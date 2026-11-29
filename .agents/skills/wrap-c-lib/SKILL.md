@@ -4,7 +4,8 @@ description: >-
   Scaffold and integrate private C wrapper libraries and matching D bindings
   for third-party C/C++ libraries (e.g., SDL3, SDL3_ttf, FFmpeg). Use this skill
   when adding, binding, or wrapping external C/C++ libraries into yvidtrim or
-  yguilib.
+  yguilib, or when adding or changing symbols in an existing wrapper or its D
+  binding.
 ---
 
 # C Wrapper & D Binding Scaffolding

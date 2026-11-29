@@ -3,8 +3,10 @@ name: gui-widget
 description: >-
   Define, scaffold, refactor, and audit GUI widgets, composite controls, and
   views (WidgetBuilder, fluent builders, ViewComponent event routing,
-  ModelTracker sync, ECS WidgetComponents). Use when constructing new widgets,
-  pages, or views, when changing Widget, WidgetComponents, or constructor
+  ModelTracker sync, ECS WidgetComponents), and write or change controllers.
+  Use when constructing new widgets, pages, or views, when writing or editing
+  a Controller, its handleEvent/update/onTimer, View/Controller wiring, or
+  animation timers, when changing Widget, WidgetComponents, or constructor
   signatures, or when moving yguilib tests to WidgetFixture.
 ---
 
@@ -12,8 +14,8 @@ description: >-
 
 This skill covers building and refactoring GUI hierarchies, reusable composite
 widgets, and ECS-style interactive controls in `yguilib`, `guidemo`, and
-`yvidtrim`: tier selection, `WidgetBuilder` rules, templates, refactoring
-workflow, and one D CLI tool.
+`yvidtrim`: tier selection, controller rules, `WidgetBuilder` rules,
+templates, refactoring workflow, and one D CLI tool.
 
 ---
 
@@ -71,11 +73,8 @@ Page class (see `source/guidemo/view.d`).
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
 - Synchronize state in `View.update()` using `ModelTracker!M.update()`.
-- Create `ModelTracker!M` and `View` before the `Controller`, pass `tracker`
-  explicitly to both `View` and `Controller`, and call
-  `app.withRootWidget(view.rootWidget())` in `main()`. Controllers never
-  create their View or touch `App`/`Window` (keeping them testable with
-  `makeHeadlessUiSystem()`).
+- Wire the View to its Controller as described in
+  [Controllers](#controllers-wiring-events--timers).
 
 ### Tier 2: Reusable Composite Widget (`*Builder` + `WidgetView`)
 Use for multi-widget controls that encapsulate child widgets, translate child
@@ -107,6 +106,31 @@ without manual controller registration (see
   step animations in `onTimer(ctx, id, dt)`, stop it with `stopTimer` when
   idle, and never request inline per-`mouseMotion` renders (latch sub-frame
   hover pulses if hover-animated).
+
+---
+
+## Controllers: Wiring, Events & Timers
+
+### View/Controller Wiring
+- Create `ModelTracker!M`, then `View(ui, tracker)`, then
+  `Controller(ui, tracker, view)`.
+- Controllers never create their View or touch `App`/`Window`; `main()` calls
+  `app.withRootWidget(view.rootWidget())`. This keeps controllers
+  headless-testable with `makeHeadlessUiSystem()` (`yguilib.uisystem`).
+
+### Event Handling
+- A `DefaultController` subclass overriding `handleEvent(AppEvent ev)` must
+  return `super.handleEvent(ev)` for unhandled events, otherwise quit and
+  redraw are lost.
+
+### Update Phases
+- Phase 2a, model sync: `Controller.update()` and `WidgetSystem.update(ctx)`
+  (`SystemPhase.update`).
+- Phase 2b, due timers: `Controller.onTimer` and `WidgetSystem.onTimer`.
+
+### Timers
+- Animate with timers (`TimerControl.startTimer`/`stopTimer`).
+- Stop each timer when idle, so `SDL_WaitEvent` sleeps at 0% CPU.
 
 ---
 

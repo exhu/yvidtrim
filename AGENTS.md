@@ -22,32 +22,13 @@ ninja -C _build && timeout 300 meson test -C _build # verify every change
   declared after the `destroy()` ones.
 
 ## Architecture Rules
-- **No direct C/C++ in D**: never import C headers or auto-bind. Wrap
-  libraries as static C libs with opaque handles and minimal APIs in
-  `yvidtrim-clibs/` or `yguilib/yguilib-clibs/`.
-- **New wrapper**: `<proj>-clibs/<proj>_<libname>.[c|h]`, test
-  `<proj>_<libname>_test.c` in that dir's `meson.build`, D `extern(C)`
-  binding in `source/yvidtrim/clibs/<libname>.d` or
-  `yguilib/source/yguilib/clibs/<libname>.d`, linked in `meson.build`.
-- **Naming**: public symbols prefixed `<proj>_<libname>_`
-  (`yvidtrim_sdl3_hello()`, `yguilib_sdl3_EventType`).
+- **No direct C/C++ in D**: never import C headers or auto-bind. Use the
+  `wrap-c-lib` skill to add or change C wrappers and their D bindings.
 - **GLES**: from D only via `glad2.gles2` (`subprojects/glad2gles31[d]/`).
 - **Independence**: `yguilib/` must not depend on `source/yvidtrim/`,
   `source/guidemo/`, or `yvidtrim-clibs/`.
 - **Threads**: GUI and graphics API on main thread only; cross-thread
   communication only via `sendAppEvent`.
-- **Controllers**: `DefaultController` subclasses overriding
-  `handleEvent(AppEvent ev)` must return `super.handleEvent(ev)` for
-  unhandled events (quit/redraw). Phase 2a: model sync
-  (`Controller.update()`, `SystemPhase.update`); Phase 2b: due timers
-  (`Controller.onTimer`, `WidgetSystem.onTimer`). Animate via
-  `TimerControl.startTimer`/`stopTimer`; stop when idle so `SDL_WaitEvent`
-  sleeps at 0% CPU.
-- **View/Controller**: create `ModelTracker!M`, then `View(ui, tracker)`,
-  then `Controller(ui, tracker, view)`. Controllers never create their View
-  or touch `App`/`Window`; `main()` calls
-  `app.withRootWidget(view.rootWidget())`. Keeps them headless-testable with
-  `makeHeadlessUiSystem()` (`yguilib.uisystem`).
 - **Pointer motion**: never coalesce `mouseMotion` events; hit-test every
   waypoint in FIFO order. Hover-animated controls latch sub-frame
   `mouseEnter`+`mouseLeave` pulses without rendering per packet.
@@ -76,13 +57,6 @@ std.logger goes to SDL; enable with e.g.
 `SDL_LOGGING=app=trace ./_build/yvidtrim`.
 
 ## Planning
-- Plans live in `plans/`: overview `plans/<name>.md` linking verifiable
-  phase files `plans/<name>-01.md` ... `-NN.md`, sized to fit context.
-  Phase files never use a `-ph` infix (no `-ph01`), even if archived
-  plans do.
+- Use the `planning` skill to write or run plans in `plans/`, and when the
+  prompt references a TODO.md item.
 - Do not read `plans/archive/` unless the user asks for it.
-- Run each phase in a fresh subagent given only its phase file; update the
-  overview's status after each phase.
-- Ask about missing/unclear info; for multiple options, recommend one.
-- If the prompt references a TODO.md item, remove it when done; otherwise
-  propose a TODO.md update in the plan.
