@@ -100,6 +100,17 @@ private:
       drawVideoSurface(w, absContentRect, r);
     }
 
+    drawContents(w, absContentRect, r);
+
+    // The border outlines the outer box: drawn outside the content clip.
+    if (w.components.border !is null) {
+      drawBorder(w, absRect, r);
+    }
+  }
+
+  /// Draws the text label and custom drawing of `w`, clipped to
+  /// `absContentRect` when `w.clipContents` is set.
+  static void drawContents(Widget w, in RectF absContentRect, Renderer r) {
     if (w.clipContents) {
       r.pushClipRect(absContentRect);
     }
@@ -113,10 +124,6 @@ private:
       drawTextLabel(w, absContentRect, r);
     }
     drawCustom(w, absContentRect, r);
-
-    if (w.components.border !is null) {
-      drawBorder(w, absRect, r);
-    }
   }
 
   /**
@@ -491,6 +498,53 @@ unittest {
   }
   assert(caught);
   assert(renderer.canvas().transform().isIdentity());
+}
+
+// A padded widget with clipContents draws its border over the full outer
+// rect, while custom drawing stays clipped to the content rect.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.render.render_types : ColorF;
+  import yguilib.widget.drawing_components : CustomDraw;
+  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.layout_components : Insets, Size;
+
+  auto gw = GlTestWindow("test_widget_painter_border_clip");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  Renderer r = gw.renderer;
+
+  auto w = new Widget(1);
+  w.rect = RectF(10, 20, 100, 80);
+  w.components.background = Background.rect(ColorF(0, 0, 1, 1));
+  w.components.border = Border.rect(ColorF(1, 0, 0, 1), 2.0f);
+  w.components.size = new Size();
+  w.components.size.padding = Insets(5, 5, 5, 5);
+  w.clipContents = true;
+  auto cd = new CustomDraw();
+  cd.drawFunc = (Renderer rr, in Widget) {
+    // Covers the whole widget; the content clip must cut it.
+    rr.drawFillRect(RectF(0, 0, 320, 240), ColorF(0, 1, 0, 1));
+  };
+  w.components.customDraw = cd;
+
+  r.clearFrame(ColorF(0, 0, 0, 1));
+  auto collector = new VisibleWidgetsCollector;
+  auto widgets = collector.collectVisibleWithViewport(w, 320, 240, false);
+  auto painter = new WidgetPainterSystem;
+  painter.drawTree(widgets, r);
+  r.flush();
+
+  // Border on all four sides, outside the content rect.
+  assert(near(60, 20, 255, 0, 0, 8));
+  assert(near(60, 99, 255, 0, 0, 8));
+  assert(near(10, 60, 255, 0, 0, 8));
+  assert(near(109, 60, 255, 0, 0, 8));
+  // Padding keeps the background; content gets the custom fill.
+  assert(near(13, 60, 0, 0, 255, 8));
+  assert(near(60, 60, 0, 255, 0, 8));
+  // Nothing outside the widget.
+  assert(near(5, 60, 0, 0, 0, 8));
 }
 
 // fitRect: contain letterboxes and pillarboxes, cover fills and overflows,
