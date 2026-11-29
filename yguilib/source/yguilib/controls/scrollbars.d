@@ -1115,7 +1115,8 @@ private:
       .fixedSize(spec.width, spec.height)
       .radius(cfg.cornerRadius)
       .fontSize(cfg.fontSize)
-      .padding(0.0f, 0.0f)
+      // 1 px vertical padding gives the 1 px caption sink room to move.
+      .padding(1.0f, 0.0f)
       .style(bs)
       .border(cfg.arrow.border, 1.0f)
       .disabledColors(cfg.disabled)
@@ -1305,6 +1306,13 @@ unittest {
     assert(comp !is null);
     assert(comp.repeat.enabled);
     assert(comp.repeat == ButtonRepeat(true, 400, 50));
+    // A full press sinks the caption by 1 px (top +1, bottom -1).
+    import yguilib.widget.layout_components : Insets;
+    assert(comp.basePadding == Insets.vh(1.0f, 0.0f));
+    comp.applySink(arrow, 1);
+    assert(arrow.components.size.padding == Insets(2.0f, 0.0f, 0.0f, 0.0f));
+    comp.applySink(arrow, 0);
+    assert(arrow.components.size.padding == Insets.vh(1.0f, 0.0f));
   }
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {
