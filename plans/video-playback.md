@@ -31,7 +31,7 @@ phase  file                     content                          status
 02     video-playback-02.md     VideoTexture + YuvPipeline (GL)  done
 03     video-playback-03.md     VideoSurface + VideoSystem       done
 04     video-playback-04.md     guidemo Video page, scrollbar    done
-05     video-playback-05.md     documentation                    pending
+05     video-playback-05.md     documentation                    done
 ```
 
 ## Notes

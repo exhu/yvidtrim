@@ -8,7 +8,8 @@
 -- file selection dialog
 - styles
 
-- video player component and system is external to yguilib to be independent from ffmpeg
+- video: presentation (VideoSurface/VideoSystem) in yguilib; decoder (FFmpeg)
+  and audio clock in yvidtrim
 
 
 - assets management (transparent mapping to embedded import string and file stream data)

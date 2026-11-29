@@ -1,5 +1,7 @@
 # Video Playback over Widget Surfaces (yguilib design proposal)
 
+> As built: see `video_playback_architecture.md`.
+
 Generic, decoder-agnostic film playback in yguilib: software decoding first,
 with the interfaces shaped so VAAPI (or similar) hardware decoding can be
 added later without changing the component or system.
@@ -186,6 +188,9 @@ final class VideoSurface : WidgetComponent {
 package(yguilib):
   VideoTexture tex;          // created lazily by the system
   TimerId timer;
+  /// Generation of the last presented frame. A newer queue generation
+  /// means a seek is pending: its first frame is shown at once,
+  /// ignoring pts and pause.
   uint seenGeneration;
 }
 ```

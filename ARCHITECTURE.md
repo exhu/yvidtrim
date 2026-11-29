@@ -2,14 +2,11 @@
 
 ## System Overview
 `yvidtrim` is a frame-accurate, keyboard-driven video trimmer in D targeting
-lossless cuts (re-encoding only GOP boundaries) with private C wrappers.
-
-Key architectural separation:
-- `yvidtrim`: Video editor application, domain logic, playback, and export.
-- `yguilib`: Independent retained-mode GUI library: ECS widget tree,
-  flexbox/anchor layout, OpenGL ES 2/3.1 rendering, loops.
-- `guidemo`: Interactive testbed showcasing GUI widgets and layout.
-- `*-clibs`: Minimal C static libraries isolating external C/C++ dependencies.
+lossless cuts (re-encoding only GOP boundaries). Packages: `yvidtrim` (app,
+domain logic, playback, export); `yguilib` (independent retained-mode GUI:
+ECS widget tree, flexbox/anchor layout, OpenGL ES 2/3.1 rendering, loops,
+video presentation); `guidemo` (interactive GUI testbed); `*-clibs` (minimal
+C static libraries isolating external C/C++ dependencies).
 
 ## Directory & Package Topology
 ```
@@ -28,7 +25,8 @@ yvidtrim/
 │       │                  # demo models, shell view, helpers, hover demo
 │       └── pages/         # Showcase views/controllers (knob_page.d: lock;
 │                          # canvas_page.d: Canvas/images/patterns/text;
-│                          # gamepad_page.d: SVG Path2d; virtlist_*.d)
+│                          # gamepad_page.d: SVG Path2d; virtlist_*.d;
+│                          # video_*.d: VideoSurface + synthetic producer)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
@@ -54,12 +52,16 @@ yvidtrim/
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
 │   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
-│   │   │   └── internal/  # pipelines, path_*, svg_path_parser,
+│   │   │   ├── video_texture.d # VideoTexture (plane textures); video_test.d
+│   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
 │   │   ├── widget/        # Widget entity, components, builder, WidgetSystem
 │   │   │   ├── virtlist_components.d # VirtListProvider & VirtListComponent
-│   │   │   └── internal/virtlist_system.d # Recycling, layout & wheel scroll
+│   │   │   ├── video_components.d    # VideoSurface component, VideoFit
+│   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
+│   │   │                  # video_system.d (VideoSystem), widget_painter.d
+│   │   ├── video/         # VideoFrame, VideoFrameQueue, MediaClock (no GL)
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/helloworld/ # Standalone Hello World example executable
@@ -75,25 +77,23 @@ yvidtrim/
 - Private C Wrappers: Never import third-party C headers directly in D. Wrap
   dependencies in private static C libs (`<proj>-clibs/<proj>_<libname>.[c|h]`)
   using opaque handles, explicit NULL docs, and matching D bindings in `clibs/`.
-- Graphics & Threading Boundary:
-  - GUI changes, widget mutations, and OpenGL ES calls (`glad2.gles2`) are
-    strictly restricted to the main thread.
-  - Background threads (playback decode, export) communicate exclusively via
-    message passing by calling `UiSystem.sendAppEvent(AppEvent)`.
-  - `MessageBus.send()`: thread-safe `synchronized` ring buffer; wakes the main
-    thread (`yguilib_sdl3_send_wake_event()`), keeps `mouseMotion` unmerged.
+- Threads: GUI changes, widget mutations and GLES calls (`glad2.gles2`) are
+  main-thread only. Background threads (decode, export) reach the GUI only
+  via `UiSystem.sendAppEvent(AppEvent)` (video producers also push frames
+  into the thread-safe `VideoFrameQueue`). `MessageBus.send()`: synchronized
+  ring buffer; wakes the main thread, keeps `mouseMotion` unmerged.
 - Memory & Safety Enforcements:
   - Hot paths use `yguilib.allochelpers` (`SmallBuffer`, `RingBuffer`,
     `ReusableArray`) in event, timer and layout loops; render code reuses
     `Appender`s and inline fixed-capacity structs (Canvas state is copied).
   - GC is permitted for widget graph construction, models, and UI event strings.
   - SDL windows/GL contexts: `destroy()`/`~this()`; GL objects and TTF fonts
-    (`Texture`, `RenderTarget`, `Font`): only main-thread `destroy()`.
-- Encapsulation & Scoping:
-  - No `public import`; packages like `yguilib.controls` import modules
-    explicitly, no `package.d`.
-  - `internal/` modules: `package(<root_pkg>):` or `private:`, never `public:`.
-  - Scoped imports defer parsing for heavy stdlib modules (e.g., `std.format`).
+    (`Texture`, `RenderTarget`, `VideoTexture`, `Font`): only main-thread
+    `destroy()`.
+- Encapsulation: no `public import`; packages like `yguilib.controls` and
+  `yguilib.video` import modules explicitly, no `package.d`; `internal/`
+  modules use `package(<root_pkg>):` or `private:`, never `public:`; scoped
+  imports defer parsing of heavy stdlib modules (e.g., `std.format`).
 
 ## Primary Data Flows
 
@@ -116,9 +116,8 @@ Phase 1: UiSystemImpl.drainMessageBus()
                     via passViewEvent (release or press trigger)
 ```
 
-**Buttons**: `ButtonSystem` is a built-in pipeline system (registered by
-`UiSystemImpl`) driving every `ButtonComponent` widget made by `ButtonBuilder`:
-plain buttons, TabControl tabs/arrows and Scrollbar arrows.
+**Buttons**: built-in `ButtonSystem` drives every `ButtonComponent` made by
+`ButtonBuilder` (plain buttons, TabControl tabs/arrows, Scrollbar arrows).
 `ButtonTrigger.release` (default) or `.press` picks when `actionEvent` fires;
 `preLayout` sets normal/disabled colours from `inputEnabled` (assign it +
 `update(visuals)`). `ButtonRepeat` (press trigger) re-sends `actionEvent`
@@ -132,14 +131,13 @@ no mouse view events, drag or capture; a disabled hittable widget swallows
 clicks. Keyboard (planned, `FocusSystem`): `KeyboardEvent`s reach the focused
 widget if `inputEnabled` (disabled: no focus); `handleInput` is pointer-only.
 
-**Cursor capture modes** (`MouseEvent.cursorCapture`, `CursorCapture` enum,
-set via `WidgetBuilder.onMouseDrag(name, mode)`), applied by
+**Cursor capture** (`MouseEvent.cursorCapture`, set via
+`WidgetBuilder.onMouseDrag(name, mode)`), applied by
 `InputSystem.syncCursorCapture` while a button pressed on the widget is held:
-- `none`: no capture; drag/release outside the window are lost.
-- `capture`: `SDL_CaptureMouse` tracks drag/release outside the window.
-- `lock`: relative mouse mode, cursor hidden; `mouseDrag` carries unbounded
-  `relX/relY` deltas, coords pinned to the press point, where the cursor is
-  warped back on release/removal/disable (knob controls, `knob_page.d`).
+`none` (drag/release outside the window are lost); `capture`
+(`SDL_CaptureMouse` tracks them); `lock` (relative mode, cursor hidden,
+unbounded `relX/relY` in `mouseDrag`, coords pinned to the press point, where
+the cursor is warped back on release/removal/disable; `knob_page.d`).
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
@@ -212,24 +210,26 @@ one RGBA8 page (512..min(4096, max), generation counter), firing
 into `TextBatch` (`TextPipeline` indexed quads, per-vertex RGBA), flushing
 on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 (swap/readback); gradient/pattern fills still mask per label.
+**Video**: a client thread pushes `VideoFrame`s into a `VideoFrameQueue`
+(empty-queue wake via `sendAppEvent`); built-in `VideoSystem` pops the frame
+due at the client `MediaClock` on one-shot timers, uploads it to a
+`VideoTexture` in render, and the painter draws it via `Renderer.drawVideo`
+(`YuvPipeline`). See `documentation/video_playback_architecture.md`.
 
 ## Idiomatic Patterns
-- Null Safety: Non-null references by default (tooling flags missing checks);
-  constructors `assert(arg !is null)`, non-null fields via `invariant` asserts.
+- Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
 - Zero-CPU Idle Sleep: Controllers and `WidgetSystem`s run owner-bound timers
   (`TimerControl.startTimer`/`stopTimer`) only while animating; idle
   `TimerService` returns `-1`, so `yguilib_sdl3_wait_event()` blocks.
-- ECS-Style Widgets: `Widget` is an entity with geometry (`RectF`), hierarchy,
-  and a `WidgetComponents` bag (`Background`, `Border`, `Size`, `FlexContainer`,
-  `MouseEvent`, custom components via `components.set!C(...)`).
+- ECS-Style Widgets: `Widget` entity (`RectF`, hierarchy) with a
+  `WidgetComponents` bag (`Background`, `Size`, ..., `components.set!C`).
 - Widget Lifecycle & Release: dispose a hierarchy via `UiSystem.releaseWidget`
   (bottom-up: unregisters views, calls `onWidgetReleased`, purges input and
   pipeline caches, then `w.release()` detaches and clears components).
 - guidemo Page Wiring: `registerDemoPages` passes page trackers to the view
   and, via `PageControllerParams`, to the controller (edits shared models;
   view-only models stay in views); trackers: `ModelTracker!M`/`<Page>Trackers`.
-- Invalidation Scopes: Fine-grained `WidgetUpdateScope` flags (`visuals`,
-  `content`, `layout`, `parentView`, `all`) prevent redundant layout passes.
+- Invalidation: `WidgetUpdateScope` (`visuals`, `layout`, ...) limits relayout.
 - Embedded Assets: files under `assets/<package_name>/` (yguilib fonts and
   shaders, guidemo images) are `import("...")`-ed in `[internal/]assets.d`.
 
