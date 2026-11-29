@@ -144,12 +144,7 @@ void main() {
   auto demoController = new DemoController(params);
   app.ui.pushController(demoController);
 
-  auto videoController = registerDemoPages(
-    app.ui, demoTracker, rootWidget, hoverBtnController
-  );
-  // No UiSystem shutdown hook exists: stop the producer thread and close
-  // the frame queue once the main loop returns (or throws).
-  scope (exit) videoController.shutdown();
+  registerDemoPages(app.ui, demoTracker, rootWidget, hoverBtnController);
   TooltipLayerBuilder tooltipLayerBuilder;
   tooltipLayerBuilder.name("demoTooltipLayer").build(app.ui, rootWidget);
   demoView.update();
@@ -165,9 +160,7 @@ void main() {
 
 private:
 
-/// Registers every demo page and returns the video page controller, which
-/// owns the producer thread and must be shut down after the main loop.
-VideoPageController registerDemoPages(
+void registerDemoPages(
   UiSystem ui,
   ref ModelTracker!DemoModel demoTracker,
   Widget rootWidget,
@@ -210,15 +203,15 @@ VideoPageController registerDemoPages(
   registerSimpleButtonPage(ui, demoTracker, rootWidget);
   registerCanvasPage(ui, demoTracker, rootWidget);
   registerGamepadPage(ui, demoTracker, rootWidget);
-  return registerVideoPage(ui, demoTracker, rootWidget);
+  registerVideoPage(ui, demoTracker, rootWidget);
 }
 
 /**
  * Creates the video page and its controller (like `registerTrackedPage`)
- * and pushes the controller. Returns the controller, so `main` can call
- * `shutdown` on it.
+ * and pushes the controller. The controller stops its producer thread in
+ * `onPop`, which runs when the main loop exits.
  */
-VideoPageController registerVideoPage(
+void registerVideoPage(
   UiSystem ui,
   ref ModelTracker!DemoModel demoTracker,
   Widget rootWidget
@@ -232,9 +225,7 @@ VideoPageController registerVideoPage(
     .withDemoTracker(demoTracker)
     .withTrackers(trackers)
     .withPage(page);
-  auto controller = new VideoPageController(params);
-  ui.pushController(controller);
-  return controller;
+  ui.pushController(new VideoPageController(params));
 }
 
 /**

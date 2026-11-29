@@ -298,7 +298,18 @@ version (unittest) {
   ) {
     assert(q !is null);
     VideoFrame f = testFrame(ptsUs, generation);
-    return q.push(f, Duration.zero);
+    const auto r = q.push(f, Duration.zero);
+    // The caller keeps ownership of a rejected frame.
+    releaseFrame(f);
+    return r;
+  }
+
+  /// Releases a frame returned by `popFirst` or `popDue`, if any.
+  void releasePopped(Nullable!VideoFrame popped) nothrow {
+    if (!popped.isNull) {
+      VideoFrame f = popped.get;
+      releaseFrame(f);
+    }
   }
 }
 
@@ -315,6 +326,7 @@ unittest {
     Nullable!VideoFrame f = q.popFirst();
     assert(!f.isNull);
     assert(f.get.ptsUs == expected);
+    releasePopped(f);
   }
   assert(q.popFirst().isNull);
   assert(q.peekNextPts().isNull);
@@ -346,8 +358,10 @@ unittest {
   VideoFrame f = testFrame(5, 0);
   assert(q.push(f, Duration.zero) == R.stale);
   assert(f.release !is null);
+  releaseFrame(f);
   assert(q.length() == 0);
   assert(pushTestFrame(q, 5, q.generation()) == R.accepted);
+  q.close();
 }
 
 unittest {
@@ -355,7 +369,7 @@ unittest {
   atomicStore(testReleaseCount, 0);
   auto q = new VideoFrameQueue(8);
   foreach (pts; [100, 200, 300, 400]) {
-    pushTestFrame(q, pts, 0);
+    assert(pushTestFrame(q, pts, 0) == VideoFrameQueue.PushResult.accepted);
   }
   Nullable!VideoFrame f = q.popDue(350);
   assert(!f.isNull);
@@ -365,9 +379,10 @@ unittest {
   // A future head returns null and keeps the frame.
   assert(q.popDue(399).isNull);
   assert(q.length() == 1);
-  VideoFrame shown = f.get;
-  releaseFrame(shown);
+  releasePopped(f);
   assert(atomicLoad(testReleaseCount) == 3);
+  q.close();
+  assert(atomicLoad(testReleaseCount) == 4);
 }
 
 unittest {
@@ -382,6 +397,7 @@ unittest {
   assert(q.isClosed());
   q.close();
   assert(q.push(f, Duration.zero) == R.closed);
+  releaseFrame(f);
 }
 
 unittest {
@@ -395,6 +411,7 @@ unittest {
   auto t = new Thread({
     VideoFrame f = testFrame(2, 0);
     atomicStore(result, cast(int) q.push(f, 30.seconds));
+    releaseFrame(f);
   });
   t.isDaemon = true;
   t.start();
@@ -414,19 +431,20 @@ unittest {
   auto q = new VideoFrameQueue(4);
   int wakes;
   q.onWake(() nothrow { ++wakes; });
-  pushTestFrame(q, 1, 0);
+  assert(pushTestFrame(q, 1, 0) == VideoFrameQueue.PushResult.accepted);
   assert(wakes == 1);
-  pushTestFrame(q, 2, 0);
+  assert(pushTestFrame(q, 2, 0) == VideoFrameQueue.PushResult.accepted);
   assert(wakes == 1);
-  q.popFirst();
-  q.popFirst();
-  pushTestFrame(q, 3, 0);
+  releasePopped(q.popFirst());
+  releasePopped(q.popFirst());
+  assert(pushTestFrame(q, 3, 0) == VideoFrameQueue.PushResult.accepted);
   assert(wakes == 1);
   q.clearWakePending();
-  pushTestFrame(q, 4, 0);
+  assert(pushTestFrame(q, 4, 0) == VideoFrameQueue.PushResult.accepted);
   assert(wakes == 1); // Not empty before this push.
-  q.popFirst();
-  q.popFirst();
-  pushTestFrame(q, 5, 0);
+  releasePopped(q.popFirst());
+  releasePopped(q.popFirst());
+  assert(pushTestFrame(q, 5, 0) == VideoFrameQueue.PushResult.accepted);
   assert(wakes == 2);
+  q.close();
 }

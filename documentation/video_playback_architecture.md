@@ -48,7 +48,7 @@ source/guidemo/pages/
   video_page.d           Page 12 view: surface, progress bar, timecode,
                          transport buttons; owns queue + SystemClock
   video_controller.d     VideoPageController: transport, seek, scrub,
-                         presented/EOS handling, shutdown()
+                         presented/EOS handling, onPop() shutdown
   video_producer.d       SyntheticVideoProducer: I420 worker thread
 ```
 
@@ -202,8 +202,10 @@ seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
   `positionUs` only from presented events of the pending generation,
   ignores stale EOS, and pauses once EOS was seen and the last frame was
   presented. Play at the end restarts from 0. Leaving the page pauses.
-- `main` calls `VideoPageController.shutdown()` (stop and join the
-  producer, `queue.close()`) after `app.run()`.
+- `VideoPageController.onPop()` stops and joins the producer and calls
+  `queue.close()`. `UiSystemImpl.mainEventLoop` pops every controller on
+  exit (also on an exception) while the window and GL context are still
+  alive, so clients need no extra shutdown call.
 
 ## 10. Extension Points
 

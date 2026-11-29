@@ -120,11 +120,11 @@ Phase 04:
   frame (`duration - frameDur`) is presented.
 - Drag pause sets `playing = false` (button shows "Play") until the drag
   end resumes. Leaving the page pauses; returning does not resume.
-- Shutdown: no UiSystem/controller shutdown hook exists. The worker is a
-  daemon thread, and `main` calls `VideoPageController.shutdown()` (stop
-  + join, `queue.close()`) in a `scope (exit)` after `app.run()`. So
-  `registerDemoPages` returns the controller, created by a dedicated
-  `registerVideoPage` (`registerTrackedPage` returns only the page).
+- Shutdown (revised after phase 05): `VideoPageController.onPop()` stops
+  and joins the producer and closes the queue; `mainEventLoop` pops all
+  controllers on exit. The worker is still a daemon thread as a fallback.
+  `registerVideoPage` exists because `registerTrackedPage` returns only
+  the page.
 - The producer starts on the first activation of the page (never in
   tests), with `seek(positionUs, queue.generation())` before `start`.
 - `DemoPage.video` is page 12 (no digit key; reach it with Tab).

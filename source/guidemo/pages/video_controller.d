@@ -61,9 +61,11 @@ final class VideoPageController : DefaultController {
 
   /**
    * Stops and joins the producer thread (if started) and closes the
-   * queue. Call once on application shutdown (after the main loop).
+   * queue. Called when the controller is popped, which includes the main
+   * loop's exit (`UiSystemImpl.mainEventLoop` pops every controller while
+   * the window and GL context are still alive). Idempotent.
    */
-  void shutdown() {
+  override void onPop() {
     if (producer !is null) {
       producer.stop();
     }
@@ -290,7 +292,7 @@ unittest {
     .withTrackers(trackers)
     .withPage(page);
   auto ctrl = new VideoPageController(params);
-  scope (exit) ctrl.shutdown();
+  scope (exit) ctrl.onPop();
   auto clock = trackers.clock;
   long fakeUs = 0;
   clock.nowUsSource(() => fakeUs);
