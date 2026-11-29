@@ -36,6 +36,9 @@
  * 5. render/image.d & render/texture.d:
  *    - Embedded PNG decoded to Image; Texture drawn 1:1, 2x, as a src
  *      sub-rect and tinted (Canvas page slot 7, [I]); F12 screenshots.
+ * 6. widget/video_components.d & video/:
+ *    - VideoSurface fed by a synthetic I420 producer thread; play/pause,
+ *      seek, frame step, scrollbar scrubbing (drag events), timecode.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -47,7 +50,8 @@
  *                 Page 3: Hover Ctrl, Page 4: Hover System,
  *                 Page 5: TabControl, Page 6: Scrollbars, Page 7: VirtList,
  *                 Page 8: Knob / cursor lock, Page 9: Button,
- *                 Page 10 ([0]): Canvas, Page 11: Gamepad)
+ *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
+ *                 Page 12: Video)
  *   [Space]       Toggle Canvas page animation (Page 10)
  *   [I]           Swap Canvas interop / image section (Page 10)
  *   [M]           Toggle multiline on interactive TextLabel
@@ -99,6 +103,9 @@ import guidemo.pages.tabcontrol_page : TabControlPage,
   TabControlPageTrackers;
 import guidemo.pages.textlabel_controller : TextLabelPageController;
 import guidemo.pages.textlabel_page : TextLabelPage;
+import guidemo.pages.video_controller : VideoPageController,
+  VideoPageControllerParams;
+import guidemo.pages.video_page : VideoPage, VideoPageTrackers;
 import guidemo.pages.virtlist_controller : VirtListPageController;
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
 import yguilib.controls.scrollbars : registerScrollbars;
@@ -137,7 +144,12 @@ void main() {
   auto demoController = new DemoController(params);
   app.ui.pushController(demoController);
 
-  registerDemoPages(app.ui, demoTracker, rootWidget, hoverBtnController);
+  auto videoController = registerDemoPages(
+    app.ui, demoTracker, rootWidget, hoverBtnController
+  );
+  // No UiSystem shutdown hook exists: stop the producer thread and close
+  // the frame queue once the main loop returns (or throws).
+  scope (exit) videoController.shutdown();
   TooltipLayerBuilder tooltipLayerBuilder;
   tooltipLayerBuilder.name("demoTooltipLayer").build(app.ui, rootWidget);
   demoView.update();
@@ -153,7 +165,9 @@ void main() {
 
 private:
 
-void registerDemoPages(
+/// Registers every demo page and returns the video page controller, which
+/// owns the producer thread and must be shut down after the main loop.
+VideoPageController registerDemoPages(
   UiSystem ui,
   ref ModelTracker!DemoModel demoTracker,
   Widget rootWidget,
@@ -196,6 +210,31 @@ void registerDemoPages(
   registerSimpleButtonPage(ui, demoTracker, rootWidget);
   registerCanvasPage(ui, demoTracker, rootWidget);
   registerGamepadPage(ui, demoTracker, rootWidget);
+  return registerVideoPage(ui, demoTracker, rootWidget);
+}
+
+/**
+ * Creates the video page and its controller (like `registerTrackedPage`)
+ * and pushes the controller. Returns the controller, so `main` can call
+ * `shutdown` on it.
+ */
+VideoPageController registerVideoPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  assert(ui !is null, "UiSystem must not be null");
+  assert(rootWidget !is null, "rootWidget must not be null");
+  auto trackers = VideoPageTrackers.make();
+  auto page = new VideoPage(ui, rootWidget, trackers);
+  VideoPageControllerParams params;
+  params.withUi(ui)
+    .withDemoTracker(demoTracker)
+    .withTrackers(trackers)
+    .withPage(page);
+  auto controller = new VideoPageController(params);
+  ui.pushController(controller);
+  return controller;
 }
 
 /**

@@ -30,7 +30,7 @@ phase  file                     content                          status
 01     video-playback-01.md     frame, queue, clock (no GL)      done
 02     video-playback-02.md     VideoTexture + YuvPipeline (GL)  done
 03     video-playback-03.md     VideoSurface + VideoSystem       done
-04     video-playback-04.md     guidemo Video page, scrollbar    pending
+04     video-playback-04.md     guidemo Video page, scrollbar    done
 05     video-playback-05.md     documentation                    pending
 ```
 
@@ -99,3 +99,32 @@ Phase 03:
   `videoSurface` was removed or replaced are forgotten.
 - Builder: `videoSurface(queue, clock)`, `videoFit(fit)`,
   `videoPresentedEvent(name)`.
+
+Phase 04:
+- Scrollbar drag events: `ScrollbarRegistration.withDragEventName` and
+  `ScrollbarBuilder.dragEvent`. The view only records state;
+  `ScrollbarWidgetView.takeDragChanges()` returns unreported
+  `isDragging` flips, and the controller emits them (value 1/0) after
+  each scrollbar event, in `updateView` (zero range ends a drag) and in
+  `unregisterViewWidget` (widget release ends a drag). A press that the
+  input system drops silently (thumb hidden mid-press) still sends no
+  thumb up, so no drag end either.
+- `SyntheticVideoProducer(ui, queue, in SyntheticVideoFormat fmt)`: the
+  planned `w/h/fps/durationUs` default params became a struct with
+  fluent `with...` setters (codestyle: no defaults, <= 3 ctor params).
+  Chroma pitch is `width / 2`. Only the box rect is restored per buffer;
+  the strip is redrawn in full each frame.
+- `videoEos` carries `value[0]` = generation; stale ones are ignored.
+  EOS arrives while the queue still holds frames, so the controller sets
+  `VideoPageModel.endOfStream` (new field) and pauses only once the last
+  frame (`duration - frameDur`) is presented.
+- Drag pause sets `playing = false` (button shows "Play") until the drag
+  end resumes. Leaving the page pauses; returning does not resume.
+- Shutdown: no UiSystem/controller shutdown hook exists. The worker is a
+  daemon thread, and `main` calls `VideoPageController.shutdown()` (stop
+  + join, `queue.close()`) in a `scope (exit)` after `app.run()`. So
+  `registerDemoPages` returns the controller, created by a dedicated
+  `registerVideoPage` (`registerTrackedPage` returns only the page).
+- The producer starts on the first activation of the page (never in
+  tests), with `seek(positionUs, queue.generation())` before `start`.
+- `DemoPage.video` is page 12 (no digit key; reach it with Tab).

@@ -218,6 +218,8 @@ struct ScrollbarRegistration {
   ScrollbarStyle style;
   FlexDirection direction = FlexDirection.row;
   string eventName = defaultScrollbarEventName;
+  /// Thumb drag start/end event name; null or empty emits no drag events.
+  string dragEventName = null;
 
   /// Sets the decrement arrow button.
   ref ScrollbarRegistration withDecButton(Widget btn) return {
@@ -260,6 +262,27 @@ struct ScrollbarRegistration {
     eventName = name;
     return this;
   }
+
+  /**
+   * Sets the view event emitted with `value[0] = 1` when a thumb drag
+   * starts and `value[0] = 0` when it ends (thumb up, zero range or widget
+   * release). Null or empty disables drag events.
+   */
+  ref ScrollbarRegistration withDragEventName(string name) return {
+    dragEventName = name;
+    return this;
+  }
+}
+
+/// Thumb drag state change of one scrollbar, reported by
+/// `ScrollbarWidgetView.takeDragChanges`.
+struct ScrollbarDragChange {
+  /// Scrollbar root widget (may be released for a release-ended drag).
+  Widget viewWidget;
+  /// Configured drag event name (non-empty).
+  string eventName;
+  /// True when the drag started, false when it ended.
+  bool dragging;
 }
 
 /// Internal bookkeeping entry tracking a registered Scrollbar composite.
@@ -272,6 +295,9 @@ private final class ScrollbarEntry {
   ScrollbarStyle style;
   FlexDirection direction;
   string eventName;
+  string dragEventName;
+  /// `isDragging` as last reported through the drag event.
+  bool reportedDragging = false;
 
   PointF lastTrackViewportSize = PointF(0.0f, 0.0f);
   float currentThumbLen = 20.0f;
@@ -312,6 +338,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     entry.style = reg.style;
     entry.direction = reg.direction;
     entry.eventName = orDefault(reg.eventName, defaultScrollbarEventName);
+    entry.dragEventName = reg.dragEventName;
     entries[viewWidget] = entry;
     syncEntryVisuals(entry);
   }
@@ -346,8 +373,41 @@ final class ScrollbarWidgetView : WidgetViewBase {
   }
 
   override void unregisterViewWidget(Widget viewWidget) {
+    if (auto entry = findEntry(entries, viewWidget)) {
+      if (entry.reportedDragging && entry.dragEventName.length > 0) {
+        endedDrags ~= ScrollbarDragChange(
+          viewWidget, entry.dragEventName, false
+        );
+      }
+    }
     entries.remove(viewWidget);
     super.unregisterViewWidget(viewWidget);
+  }
+
+  /**
+   * Returns the drag state changes not reported yet (drag starts and ends
+   * of scrollbars with a drag event name, including drags ended by
+   * unregistering) and marks them reported.
+   */
+  ScrollbarDragChange[] takeDragChanges() {
+    ScrollbarDragChange[] changes = endedDrags;
+    endedDrags = null;
+    foreach (viewWidget, entry; entries) {
+      if (entry.dragEventName.length == 0 ||
+          entry.isDragging == entry.reportedDragging) {
+        continue;
+      }
+      entry.reportedDragging = entry.isDragging;
+      changes ~= ScrollbarDragChange(
+        viewWidget, entry.dragEventName, entry.isDragging
+      );
+    }
+    return changes;
+  }
+
+  /// Returns the configured drag event name, or null.
+  string dragEventName(Widget viewWidget) {
+    return entryField!"dragEventName"(entries, viewWidget);
   }
 
   /// Returns the decrement arrow button for `viewWidget`, or null.
@@ -554,6 +614,8 @@ private:
   }
 
   ScrollbarEntry[Widget] entries;
+  /// Drag ends of unregistered scrollbars, drained by `takeDragChanges`.
+  ScrollbarDragChange[] endedDrags;
 
   static ThumbMetrics computeThumbMetrics(ScrollbarEntry entry) {
     assert(entry !is null, "entry must not be null");
@@ -792,12 +854,42 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
 
     auto sbv = findOwningView!ScrollbarWidgetView(views, ev.view.viewWidget);
     if (sbv !is null && handleScrollbarViewEvent(sbv, ev)) {
+      emitDragChanges();
       return HandleResult(HandleResult.Result.updateView, true);
     }
     return super.handleEvent(ev);
   }
 
+  /// Syncs the views, then emits drag ends caused by model changes.
+  override bool updateView() {
+    const bool changed = super.updateView();
+    emitDragChanges();
+    return changed;
+  }
+
+  /// Unregisters `viewWidget` (also on release), emitting the drag end
+  /// if it was mid-drag.
+  override void unregisterViewWidget(Widget viewWidget) {
+    super.unregisterViewWidget(viewWidget);
+    emitDragChanges();
+  }
+
 private:
+  /// Sends the drag event of every unreported thumb drag start or end.
+  void emitDragChanges() {
+    foreach (v; views) {
+      auto sbv = cast(ScrollbarWidgetView) v;
+      if (sbv is null) {
+        continue;
+      }
+      foreach (ch; sbv.takeDragChanges()) {
+        emitViewValueEvent(
+          uiSystem, ch.eventName, ch.viewWidget, ch.dragging ? 1 : 0
+        );
+      }
+    }
+  }
+
   bool handleScrollbarViewEvent(ScrollbarWidgetView sbv, AppEvent ev) {
     Widget viewWidget = ev.view.viewWidget;
     const string eventName = ev.view.eventName;
@@ -859,6 +951,13 @@ struct ScrollbarBuilder {
 
   ref ScrollbarBuilder event(string customEventName) return {
     eventName = customEventName;
+    return this;
+  }
+
+  /// Sets the thumb drag start/end event (see
+  /// `ScrollbarRegistration.withDragEventName`).
+  ref ScrollbarBuilder dragEvent(string dragEventName) return {
+    this.dragEventName = dragEventName;
     return this;
   }
 
@@ -998,7 +1097,8 @@ private:
       .withIncButton(incBtn)
       .withStyle(cfg)
       .withDirection(flexDir)
-      .withEventName(eventName);
+      .withEventName(eventName)
+      .withDragEventName(dragEventName);
     registerBuiltScrollbar(p.registry, p.root, reg);
   }
 
@@ -1116,6 +1216,7 @@ private:
 
   Nullable!(ModelTracker!ScrollbarModel) sbTracker;
   string eventName = defaultScrollbarEventName;
+  string dragEventName = null;
   FlexDirection flexDir = FlexDirection.row;
   ScrollbarStyle cfg;
   float customThickness = 0.0f;
@@ -1308,6 +1409,111 @@ unittest {
   ui.releaseWidget(sb);
   assert(!sbView.isWidgetRegistered(sb));
   assert(sb.released);
+}
+
+// Drag events: 1 on thumb down, 0 on thumb up, zero range and release.
+unittest {
+  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.events.builder : ViewAppEventBuilder;
+
+  auto ui = new RecordingUiSystem();
+  auto ctrl = registerScrollbars(ui);
+  auto sbView = cast(ScrollbarWidgetView)
+    ui.widgetViews.findByName(scrollbarWidgetViewName);
+
+  AppEvent translateChildEv(Widget root, AppEvent ev) {
+    sbView.translateEventForViewWidget(ev, root);
+    return ev;
+  }
+
+  auto tracker = ModelTracker!ScrollbarModel(
+    new ScrollbarModel().withRange(0, 100).withVisibleSize(25)
+  );
+  ScrollbarBuilder b;
+  Widget sb = b
+    .name("dragScroll")
+    .modelTracker(tracker)
+    .event("dragScrollPos")
+    .dragEvent("dragScrollDrag")
+    .build(ui, null, RectF(0, 0, 248, 22), null);
+  assert(sbView.dragEventName(sb) == "dragScrollDrag");
+  Widget thumb = sbView.thumb(sb);
+  ctrl.handleEvent(translateChildEv(
+    sb,
+    ViewAppEventBuilder(scrollbarTrackChangedEvent)
+      .widget(sbView.track(sb))
+      .valueArray(ScrollableArea.AppEventViewValue.pack(
+        PointF(0, 0), PointF(200, 16), PointF(0, 0)
+      ))
+      .build()
+  ));
+
+  AppEvent thumbEv(string name) {
+    return translateChildEv(
+      sb,
+      ViewAppEventBuilder(name)
+        .widget(thumb)
+        .valueArray(MouseEvent.AppEventViewValue.pack(
+          MouseEvent.PackParams(10, 5, 1, true, 0, 0, 50.0f, 10.0f)
+        ))
+        .build()
+    );
+  }
+
+  bool sentDrag(ulong expected) {
+    return ui.sentEvents.length == 1 &&
+      ui.sentEvents[0].view.eventName == "dragScrollDrag" &&
+      ui.sentEvents[0].view.viewWidget is sb &&
+      ui.sentEvents[0].view.value[0] == expected;
+  }
+
+  // Thumb down -> 1, thumb up -> 0, a second up sends nothing.
+  ui.sentEvents = null;
+  ctrl.handleEvent(thumbEv(scrollbarThumbDownEvent));
+  assert(sentDrag(1));
+  ui.sentEvents = null;
+  ctrl.handleEvent(thumbEv(scrollbarThumbUpEvent));
+  assert(sentDrag(0));
+  ui.sentEvents = null;
+  ctrl.handleEvent(thumbEv(scrollbarThumbUpEvent));
+  assert(ui.sentEvents.length == 0);
+
+  // A drag cancelled by a zero range (disable) ends with 0.
+  ctrl.handleEvent(thumbEv(scrollbarThumbDownEvent));
+  ui.sentEvents = null;
+  auto ed = tracker.edit();
+  ed.withRange(0, 0);
+  tracker.commit(ed);
+  ctrl.updateView();
+  assert(sentDrag(0));
+
+  // A drag cancelled by releasing the widget ends with 0.
+  ed = tracker.edit();
+  ed.withRange(0, 100);
+  tracker.commit(ed);
+  ctrl.updateView();
+  ctrl.handleEvent(thumbEv(scrollbarThumbDownEvent));
+  ui.sentEvents = null;
+  ui.releaseWidget(sb);
+  assert(sentDrag(0));
+
+  // Without a drag event name, thumb down sends no drag event.
+  ScrollbarBuilder plain;
+  Widget plainSb = plain.name("plainScroll")
+    .modelTracker(tracker)
+    .build(ui, null, RectF(0, 0, 248, 22), null);
+  assert(sbView.dragEventName(plainSb) is null);
+  ui.sentEvents = null;
+  ctrl.handleEvent(translateChildEv(
+    plainSb,
+    ViewAppEventBuilder(scrollbarThumbDownEvent)
+      .widget(sbView.thumb(plainSb))
+      .valueArray(MouseEvent.AppEventViewValue.pack(
+        MouseEvent.PackParams(10, 5, 1, true, 0, 0, 50.0f, 10.0f)
+      ))
+      .build()
+  ));
+  assert(ui.sentEvents.length == 0);
 }
 
 // Report-on-release-only vertical mode, mid-drag sync, and min thumb clamping.

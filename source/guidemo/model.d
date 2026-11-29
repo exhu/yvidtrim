@@ -30,6 +30,7 @@ enum DemoPage : size_t {
   simpleButton,
   canvas,
   gamepad,
+  video,
 }
 
 /// Display metadata for a single guidemo page.
@@ -51,6 +52,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.simpleButton: DemoPageMeta("Button", "Button"),
   DemoPage.canvas: DemoPageMeta("Canvas", "Canvas"),
   DemoPage.gamepad: DemoPageMeta("Gamepad", "Gamepad"),
+  DemoPage.video: DemoPageMeta("Video", "Video playback"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -173,3 +175,24 @@ enum CanvasSlot7 {
 
 /// Model holding Page 11 (Gamepad Canvas 2D showcase) state.
 final class GamepadPageModel : VersionedModel {}
+
+/// Model holding Page 12 (video playback showcase) state.
+final class VideoPageModel : VersionedModel {
+  /// True while the clock runs.
+  bool playing = false;
+  /// Pts of the shown frame (or the seek target) in microseconds.
+  long positionUs = 0;
+  /// Stream duration in microseconds.
+  long durationUs = 60_000_000;
+  /// Frames per second of the synthetic stream.
+  int fps = 25;
+  /// Queue generation of the last seek; older presented events are stale.
+  uint pendingGeneration = 0;
+  /// True while the progress scrollbar thumb is dragged.
+  bool dragging = false;
+  /// True when playback was paused by a drag and resumes when it ends.
+  bool resumeAfterDrag = false;
+  /// True once the producer reported the end of the stream for
+  /// `pendingGeneration`; playback pauses at the last frame.
+  bool endOfStream = false;
+}
