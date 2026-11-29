@@ -20,6 +20,10 @@ enum string texVertexShaderSource =
 enum string texFragmentShaderSource =
   import("yguilib/shaders/texture.frag.glsl");
 
+/// Video plane sampling and YUV to RGB; pairs with the texture vertex shader.
+enum string yuvFragmentShaderSource =
+  import("yguilib/shaders/yuv.frag.glsl");
+
 enum string textVertexShaderSource =
   vertPrelude ~ import("yguilib/shaders/text.vert.glsl");
 enum string textFragmentShaderSource =

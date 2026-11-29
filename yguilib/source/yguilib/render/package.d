@@ -29,6 +29,8 @@ import yguilib.render.internal.text_cache : TextRun, TextRunCache;
 import yguilib.render.render_types;
 import yguilib.render.render_target : RenderTarget;
 import yguilib.render.texture : Texture;
+import yguilib.render.internal.yuv_pipeline : YuvPipeline, YuvPlanes;
+import yguilib.render.video_texture : VideoTexture;
 import yguilib.assets : defaultTtfFontData;
 import yguilib.render.canvas : Canvas;
 
@@ -96,6 +98,7 @@ final class Renderer {
     }
     targetFrames = null;
     fTargetDepth = 0;
+    yuvPipeline.destroy();
     blurPipeline.destroy();
     patternPipeline.destroy();
     gradientPipeline.destroy();
@@ -714,6 +717,45 @@ final class Renderer {
   }
 
   /**
+   * New empty video texture for `present`/`drawVideo`. The caller owns
+   * it and must call `VideoTexture.destroy()` on the main thread.
+   *
+   * Returns: the video texture, or null if the renderer is not
+   * initialized.
+   */
+  VideoTexture createVideoTexture() {
+    if (!initialized) {
+      return null;
+    }
+    return new VideoTexture();
+  }
+
+  /**
+   * Draws the `srcPx` region (luma pixels, top-left origin) of the frame
+   * presented to `vt` stretched to `dest` (logic coordinates), converted
+   * to RGB and multiplied by `tint` (straight alpha). Like
+   * `drawImageRegion`, the Canvas transform is ignored and the
+   * `pushClipRect` scissor applies. A null `vt` (allowed) or one without
+   * a frame is a no-op.
+   */
+  void drawVideo(VideoTexture vt, RectF dest, RectF srcPx, ColorF tint) {
+    if (!initialized || vt is null || !vt.hasFrame()) {
+      return;
+    }
+    flush();
+    const float tw = cast(float)vt.width();
+    const float th = cast(float)vt.height();
+    const RectF uv = RectF(
+      srcPx.x / tw, srcPx.y / th, srcPx.width / tw, srcPx.height / th
+    );
+    const YuvPlanes planes = YuvPlanes(
+      vt.planeIds(), vt.format(), vt.matrix(), vt.range(), vt.width(),
+      vt.height()
+    );
+    yuvPipeline.draw(planes, TexturedQuad(dest, uv, tint), logicViewport());
+  }
+
+  /**
    * Reads back the `w` x `h` pixel rect at `x`, `y` (pixels, top-left
    * origin) from the currently bound framebuffer. The rect is clamped to
    * the viewport. Call it after rendering and before the buffer swap.
@@ -1262,6 +1304,7 @@ private:
     gradientPipeline.initialize(&fPrograms);
     patternPipeline.initialize(&fPrograms);
     blurPipeline.initialize(&fPrograms);
+    yuvPipeline.initialize(&fPrograms);
     import std.algorithm.comparison : min;
 
     textCache = new TextRunCache(
@@ -1433,6 +1476,7 @@ private:
   GradientPipeline gradientPipeline;
   PatternPipeline patternPipeline;
   BlurPipeline blurPipeline;
+  YuvPipeline yuvPipeline;
   /// Current program; the pipelines hold a pointer to it.
   ProgramTracker fPrograms;
   /**

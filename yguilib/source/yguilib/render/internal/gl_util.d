@@ -635,3 +635,95 @@ void deleteTexture(GLuint texId) {
   telemetryTextureFree(texId);
   glDeleteTextures(1, &texId);
 }
+
+/**
+ * Creates an uninitialized `w` x `h` texture for one video plane of
+ * `bpp` bytes per texel: 1 is `GL_R8`, 2 is `GL_RG8`, 4 is `GL_RGBA8`.
+ * Linear filtering, clamp-to-edge wrapping; leaves no texture bound.
+ * The telemetry records the plane as `ceil(w * bpp / 4)` x `h` RGBA
+ * texels (same byte count). Returns the texture id.
+ */
+GLuint allocPlaneTexture(int bpp, int w, int h) {
+  assert(w > 0 && h > 0);
+  const PlaneTexelFormat f = planeTexelFormat(bpp);
+  GLuint texId;
+  glGenTextures(1, &texId);
+  glBindTexture(GL_TEXTURE_2D, texId);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(
+    GL_TEXTURE_2D, 0, f.internalFormat, w, h, 0,
+    f.format, GL_UNSIGNED_BYTE, null
+  );
+  telemetryTextureAlloc(texId, (w * bpp + 3) / 4, h);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  return texId;
+}
+
+/**
+ * One video plane upload: `data` (`w` x `h` texels of `bpp` bytes, rows
+ * `pitch` bytes apart, first row at the top). `pitch` is a multiple of
+ * `bpp` and at least `w * bpp`.
+ */
+struct PlaneImage {
+  const(void)* data;
+  int bpp;
+  int w;
+  int h;
+  int pitch;
+}
+
+/**
+ * Writes `img` over the whole level-0 image of plane texture `texId`
+ * (created by `allocPlaneTexture` with the same `bpp` and size) with
+ * `glTexSubImage2D`, using `GL_UNPACK_ALIGNMENT` 1 and a row length of
+ * `pitch / bpp` when the rows are not tight. Resets the alignment to 4
+ * (the RGBA uploads expect it) and the row length to 0, and leaves no
+ * texture bound.
+ */
+void updatePlaneTexture(GLuint texId, const ref PlaneImage img) {
+  assert(texId != 0);
+  assert(img.data !is null);
+  assert(img.w > 0 && img.h > 0);
+  assert(img.pitch >= img.w * img.bpp && img.pitch % img.bpp == 0);
+  const PlaneTexelFormat f = planeTexelFormat(img.bpp);
+  glBindTexture(GL_TEXTURE_2D, texId);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  const int rowLen = img.pitch != img.w * img.bpp ? img.pitch / img.bpp : 0;
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, rowLen);
+  glTexSubImage2D(
+    GL_TEXTURE_2D, 0, 0, 0, img.w, img.h,
+    f.format, GL_UNSIGNED_BYTE, img.data
+  );
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+/// GL internal format and pixel format of a plane texture.
+struct PlaneTexelFormat {
+  GLint internalFormat;
+  GLenum format;
+}
+
+/// Texel formats for `bpp` bytes per texel (1, 2 or 4).
+PlaneTexelFormat planeTexelFormat(int bpp) nothrow @nogc pure @safe {
+  switch (bpp) {
+    case 1:
+      return PlaneTexelFormat(GL_R8, GL_RED);
+    case 2:
+      return PlaneTexelFormat(GL_RG8, GL_RG);
+    case 4:
+      return PlaneTexelFormat(GL_RGBA8, GL_RGBA);
+    default:
+      assert(false, "plane bpp must be 1, 2 or 4");
+  }
+}
+
+unittest {
+  assert(planeTexelFormat(1) == PlaneTexelFormat(GL_R8, GL_RED));
+  assert(planeTexelFormat(2) == PlaneTexelFormat(GL_RG8, GL_RG));
+  assert(planeTexelFormat(4) == PlaneTexelFormat(GL_RGBA8, GL_RGBA));
+}
