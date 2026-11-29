@@ -89,6 +89,10 @@ struct WidgetComponents {
   WidgetArrayComponent widgetArray;
   VirtListComponent virtList;
 
+  import yguilib.widget.video_components : VideoSurface;
+  // media
+  VideoSurface videoSurface;
+
   DebugDrawComponent debugDraw;
 
   /// True if `C` is one of the built-in component fields on `WidgetComponents`.

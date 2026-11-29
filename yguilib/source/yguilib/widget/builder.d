@@ -15,6 +15,9 @@ import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
+import yguilib.video.clock : MediaClock;
+import yguilib.video.frame_queue : VideoFrameQueue;
+import yguilib.widget.video_components : VideoFit, VideoSurface;
 import yguilib.widget.widget_view : WidgetView;
 
 /// Fluent builder for constructing and configuring widgets with orthogonal
@@ -733,6 +736,30 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Attaches a VideoSurface showing `queue` (non-null) timed by `clock`
+  /// (non-null).
+  WidgetBuilder videoSurface(VideoFrameQueue queue, MediaClock clock) {
+    fWidget.components.videoSurface = new VideoSurface(queue, clock);
+    return this;
+  }
+
+  /// Sets the VideoSurface fit mode; call `videoSurface` first.
+  WidgetBuilder videoFit(VideoFit fit) {
+    assert(fWidget.components.videoSurface !is null,
+      "call videoSurface first");
+    fWidget.components.videoSurface.fit = fit;
+    return this;
+  }
+
+  /// Sets the VideoSurface presented-frame event name (`eventName` is
+  /// allowed to be null); call `videoSurface` first.
+  WidgetBuilder videoPresentedEvent(string eventName) {
+    assert(fWidget.components.videoSurface !is null,
+      "call videoSurface first");
+    fWidget.components.videoSurface.presentedEventName = eventName;
+    return this;
+  }
+
   /// Attaches a Focus component with initial focused state.
   WidgetBuilder focus(bool focused) {
     ensureFocus().focused = focused;
@@ -1117,4 +1144,26 @@ unittest {
   assert(featureWidget.components.focus.focusRoot);
   assert(featureWidget.components.defaultButton !is null);
   assert(featureWidget.components.get!ExtraDataComponent() is extra);
+}
+
+// videoSurface, videoFit and videoPresentedEvent configure a VideoSurface.
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.video.clock : SystemClock;
+
+  auto ui = new UiSystemImpl(null);
+  auto queue = new VideoFrameQueue(2);
+  auto clock = new SystemClock();
+  auto w = WidgetBuilder.make(ui)
+    .name("video")
+    .fixedSize(160, 90)
+    .videoSurface(queue, clock)
+    .videoFit(VideoFit.cover)
+    .videoPresentedEvent("framePresented")
+    .build();
+  auto vs = w.components.videoSurface;
+  assert(vs !is null);
+  assert(vs.queue() is queue && vs.clock() is clock);
+  assert(vs.fit == VideoFit.cover);
+  assert(vs.presentedEventName == "framePresented");
 }

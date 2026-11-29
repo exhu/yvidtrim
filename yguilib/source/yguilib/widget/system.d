@@ -54,6 +54,9 @@ abstract class WidgetSystem {
   /// Priority constant for FocusSystem (runs before InputSystem in event
   /// phase).
   enum int focusSystemPriority = -100;
+  /// Priority constant for VideoSystem (presents frames before the
+  /// painter draws them in the render phase).
+  enum int videoSystemPriority = -10;
   /// Priority constant for InputSystem.
   enum int inputSystemPriority = 0;
   /// Priority constant for LayoutSystem.

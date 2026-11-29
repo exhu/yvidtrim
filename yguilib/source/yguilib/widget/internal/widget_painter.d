@@ -3,10 +3,12 @@ module yguilib.widget.internal.widget_painter;
 package(yguilib):
 
 import yguilib.render : Renderer;
+import yguilib.render.colors : brightWhite;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : DashPattern, PointF, RectF;
 import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget : Widget;
+import yguilib.widget.video_components : VideoFit, VideoSurface;
 import yguilib.widget.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidgets;
@@ -94,6 +96,10 @@ private:
       contentArea.height
     );
 
+    if (w.components.videoSurface !is null) {
+      drawVideoSurface(w, absContentRect, r);
+    }
+
     if (w.clipContents) {
       r.pushClipRect(absContentRect);
     }
@@ -132,6 +138,48 @@ private:
     scope(exit) c.restore();
     c.translate(PointF(absContentRect.x, absContentRect.y));
     cd.drawFunc(r, w);
+  }
+
+  /**
+   * Where a `vw` x `vh` frame lands in `area`: `contain` fits it inside
+   * (letterbox or pillarbox), `cover` fills `area` and overflows it (the
+   * caller clips), `stretch` is `area`. A non-positive video size returns
+   * `area`.
+   */
+  static RectF fitRect(
+    in RectF area, int vw, int vh, VideoFit fit
+  ) pure nothrow @nogc @safe {
+    if (vw <= 0 || vh <= 0 || fit == VideoFit.stretch) {
+      return area;
+    }
+    const float sx = area.width / vw;
+    const float sy = area.height / vh;
+    const bool byWidth = fit == VideoFit.contain ? sx <= sy : sx >= sy;
+    const float scale = byWidth ? sx : sy;
+    const float w = vw * scale;
+    const float h = vh * scale;
+    return RectF(
+      area.x + (area.width - w) * 0.5f, area.y + (area.height - h) * 0.5f,
+      w, h
+    );
+  }
+
+  /// Fills the content rect with the letterbox color and draws the
+  /// fitted frame clipped to it; nothing before the first upload.
+  static void drawVideoSurface(
+    Widget w, in RectF absContentRect, Renderer r
+  ) {
+    VideoSurface vs = w.components.videoSurface;
+    if (vs.tex is null || !vs.tex.hasFrame()) {
+      return;
+    }
+    r.drawFillRect(absContentRect, vs.letterbox);
+    const int vw = vs.tex.width();
+    const int vh = vs.tex.height();
+    const RectF fitted = fitRect(absContentRect, vw, vh, vs.fit);
+    r.pushClipRect(absContentRect);
+    scope(exit) r.popClipRect();
+    r.drawVideo(vs.tex, fitted, RectF(0, 0, vw, vh), brightWhite);
   }
 
   static void drawBackground(Widget w, in RectF absRect, Renderer r) {
@@ -443,4 +491,29 @@ unittest {
   }
   assert(caught);
   assert(renderer.canvas().transform().isIdentity());
+}
+
+// fitRect: contain letterboxes and pillarboxes, cover fills and overflows,
+// stretch and a zero video size return the area.
+unittest {
+  import std.math : isClose;
+
+  alias fit = WidgetPainterSystem.fitRect;
+  const RectF area = RectF(10, 20, 200, 100);
+  // 4:3 into 2:1 contain: pillarbox, height-limited.
+  const RectF p = fit(area, 400, 300, VideoFit.contain);
+  assert(isClose(p.x, 10 + (200 - 400.0f / 3) / 2) && p.y == 20);
+  assert(isClose(p.width, 400.0f / 3) && p.height == 100);
+  // 4:1 into 2:1 contain: letterbox, width-limited.
+  assert(fit(area, 400, 100, VideoFit.contain) == RectF(10, 45, 200, 50));
+  // Same aspect: exact fit.
+  assert(fit(area, 20, 10, VideoFit.contain) == area);
+  // 4:3 cover: fills the width, overflows vertically.
+  const RectF c = fit(area, 400, 300, VideoFit.cover);
+  assert(c == RectF(10, -5, 200, 150));
+  // 4:1 cover: fills the height, overflows horizontally.
+  assert(fit(area, 400, 100, VideoFit.cover) == RectF(-90, 20, 400, 100));
+  assert(fit(area, 400, 300, VideoFit.stretch) == area);
+  assert(fit(area, 0, 300, VideoFit.contain) == area);
+  assert(fit(area, 400, 0, VideoFit.cover) == area);
 }

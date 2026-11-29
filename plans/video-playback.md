@@ -29,7 +29,7 @@ phase  file                     content                          status
 -----  -----------------------  -------------------------------  -------
 01     video-playback-01.md     frame, queue, clock (no GL)      done
 02     video-playback-02.md     VideoTexture + YuvPipeline (GL)  done
-03     video-playback-03.md     VideoSurface + VideoSystem       pending
+03     video-playback-03.md     VideoSurface + VideoSystem       done
 04     video-playback-04.md     guidemo Video page, scrollbar    pending
 05     video-playback-05.md     documentation                    pending
 ```
@@ -72,3 +72,30 @@ Phase 02 (codestyle: no `out` params, > 5 params take a struct):
 - The plan's "75% red" Y=63, U=102, V=240 is 100% red in BT.709 limited;
   tests check it as (255, 0, 0) and 75% red as Y=51, U=109, V=212 ->
   (191, 0, 0).
+
+Phase 03:
+- `VideoSurface.seenGeneration` starts at `noGeneration` (`uint.max`),
+  so the first frame is shown at once, like a seek, even while paused.
+- `schedule` does not `popFirst` again while `pending` already holds a
+  frame of the current generation (two reschedules before a render would
+  otherwise skip the seek frame); a running clock may still replace it
+  with a due frame.
+- Status fields are package `fShownPtsUs`, `fVideoWidth`,
+  `fVideoHeight`, `fHasFrame`; `clockVersion` is package too.
+  `tex`, `pending`, `queue` and `clock` are `@SerIgnore`.
+- Without a renderer (headless) a visible surface's pending frame is
+  released without upload but still counts as presented: status fields
+  and the presented event are updated. Hidden surfaces only update
+  `seenGeneration` and release the frame.
+- The presented event goes through `passViewEvent` (view renaming, then
+  `host.sendAppEvent`), like VirtList's metrics event.
+- Wake event: view event `"yguilib.videoSystem.wake"` with the widget.
+  The system consumes it, but `UiSystemController` sits at the bottom of
+  the controller stack, so user controllers see it first (unconsumed by
+  `DefaultController`). A controller that consumes every view event
+  would starve the wake.
+- Tracking is a small `KnownSurface[]` (linear search), discovered from
+  `ctx.visibleWidgets` in `preLayout` and `render`; entries whose
+  `videoSurface` was removed or replaced are forgotten.
+- Builder: `videoSurface(queue, clock)`, `videoFit(fit)`,
+  `videoPresentedEvent(name)`.

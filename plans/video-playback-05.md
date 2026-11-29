@@ -68,3 +68,10 @@ in yvidtrim".
 
 ## Report
 List the files changed in a few lines.
+
+## Addendum: known limitation to document
+The VideoSystem wake is a view event (`"yguilib.videoSystem.wake"`) that
+passes through user controllers before `UiSystemController` forwards it
+to systems; a controller that consumes all view events would starve it.
+Document this under "Known limitations / future work" (a system-only
+event route, e.g. a dedicated `AppEvent` kind).
