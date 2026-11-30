@@ -364,7 +364,7 @@ unittest {
 
   auto ui = new RecordingUiSystem();
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel());
+  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
 
   DemoControllerParams params;

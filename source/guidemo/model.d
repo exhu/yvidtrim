@@ -7,6 +7,7 @@ import yguilib.model : VersionedModel;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
+import yguilib.widget.video_components : VideoFit;
 
 /// Debug draw visualization mode cycled via F1.
 enum DebugDrawMode {
@@ -195,4 +196,6 @@ final class VideoPageModel : VersionedModel {
   /// True once the producer reported the end of the stream for
   /// `pendingGeneration`; playback pauses at the last frame.
   bool endOfStream = false;
+  /// Fit of the mirror view, cycled with [C].
+  VideoFit mirrorFit = VideoFit.cover;
 }

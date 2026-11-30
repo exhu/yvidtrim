@@ -8,17 +8,19 @@
  */
 module guidemo.pages.video_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
+import guidemo.common : PageControllerParams, isKey, syncPageShellView,
   syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VideoPageModel;
 import guidemo.pages.video_page : VideoPage, VideoPageTrackers,
   videoBack5Event, videoDragEvent, videoFrameBackEvent, videoFrameFwdEvent,
-  videoFwd5Event, videoPlayEvent, videoPresentedEvent, videoSeekEvent;
+  videoFwd5Event, videoPlayEvent, videoPresentedEvent, videoSeekEvent,
+  nextVideoFit;
 import guidemo.pages.video_producer : SyntheticVideoFormat,
   SyntheticVideoProducer, videoEosEvent;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
+import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.video.clock : SystemClock;
 import yguilib.video.frame_queue : VideoFrameQueue;
@@ -96,6 +98,14 @@ final class VideoPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
+    if (ev.kind == AppEvent.Kind.keyDown
+        && isPageActive(demoTracker.model, DemoPage.video)
+        && isKey(ev, Keycode.c, Scancode.c)) {
+      auto m = tracker.edit();
+      m.mirrorFit = nextVideoFit(m.mirrorFit);
+      tracker.commit(m);
+      return HandleResult(HandleResult.Result.update, true);
+    }
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
@@ -377,6 +387,26 @@ unittest {
 
   // Unrelated events are not consumed.
   assert(!send("otherEvent", 0, 0));
+
+  // [C] cycles the mirror fit only while the page is active.
+  import yguilib.widget.video_components : VideoFit;
+
+  AppEvent keyC = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.c, Scancode.c)
+  );
+  assert(!ctrl.handleEvent(keyC).consume, "page inactive");
+  assert(m.mirrorFit == VideoFit.cover);
+  auto dmActive = demoTracker.edit();
+  dmActive.activePage = DemoPage.video;
+  // No ctrl.update(): activation would start the producer thread.
+  demoTracker.commit(dmActive);
+  assert(ctrl.handleEvent(keyC).consume);
+  assert(m.mirrorFit == VideoFit.stretch);
+  assert(ctrl.handleEvent(keyC).consume);
+  assert(m.mirrorFit == VideoFit.contain);
+  assert(ctrl.handleEvent(keyC).consume);
+  assert(m.mirrorFit == VideoFit.cover);
 
   // Leaving the page pauses; no producer was started.
   assert(ctrl.producer is null);

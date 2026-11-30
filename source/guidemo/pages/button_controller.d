@@ -186,7 +186,7 @@ unittest {
   dmInit.activePage = DemoPage.button;
   demoTracker.commit(dmInit);
 
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel());
+  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
   auto root = demoView.rootWidget();
   app.withRootWidget(root);

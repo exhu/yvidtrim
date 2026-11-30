@@ -61,6 +61,28 @@ struct VideoPageTrackers {
   }
 }
 
+/// Returns the VideoFit after `fit`, wrapping to the first one.
+VideoFit nextVideoFit(VideoFit fit) {
+  return fit == VideoFit.max ? VideoFit.min : cast(VideoFit)(fit + 1);
+}
+
+/// Returns the two-line mirror view caption for `fit`.
+string mirrorCaption(VideoFit fit) {
+  import std.conv : to;
+
+  return "Mirror view: same VideoStream, tinted.\n" ~
+    "VideoFit." ~ fit.to!string ~ "  ([C] cycles the fit)";
+}
+
+unittest {
+  assert(nextVideoFit(VideoFit.contain) == VideoFit.cover);
+  assert(nextVideoFit(VideoFit.cover) == VideoFit.stretch);
+  assert(nextVideoFit(VideoFit.stretch) == VideoFit.contain);
+  assert(mirrorCaption(VideoFit.cover) ==
+    "Mirror view: same VideoStream, tinted.\n" ~
+    "VideoFit.cover  ([C] cycles the fit)");
+}
+
 /**
  * Formats `positionUs` and `durationUs` as
  * `HH:MM:SS:FF / HH:MM:SS:FF  frame N` at `fps` (> 0) frames per second.
@@ -141,11 +163,13 @@ final class VideoPage {
     assert(root !is null);
     assert(video !is null);
     assert(mirror !is null);
+    assert(mirrorLabel !is null);
     assert(timecodeLabel !is null);
     assert(playButton !is null);
   }
 
-  /// Syncs the timecode, play caption and progress value from the model.
+  /// Syncs the timecode, play caption, progress value and mirror fit from
+  /// the model.
   void update() {
     if (tracker.update()) {
       syncWidgets();
@@ -207,6 +231,12 @@ private:
         progressTracker.commit(pm);
       }
     }
+    auto mirrorView = mirror.components.videoSurface;
+    if (mirrorView.fit != m.mirrorFit) {
+      mirrorView.fit = m.mirrorFit;
+      mirror.update(WidgetUpdateScope.visuals);
+    }
+    updateCaption(mirrorLabel, mirrorCaption(m.mirrorFit));
   }
 
   static void updateCaption(Widget w, string text) {
@@ -300,7 +330,7 @@ private:
     WidgetBuilder.make(ui)
       .parent(infoCard)
       .name("videoInfoBody")
-      .rect(RectF(16, 40, 388, 296))
+      .rect(RectF(16, 40, 388, 278))
       .text(
         "- A producer thread fills I420 frames from an\n" ~
           "  8-buffer pool into a 4-frame VideoFrameQueue.\n" ~
@@ -325,15 +355,19 @@ private:
   }
 
   /// Builds a second view of the main video's stream in the info card:
-  /// one upload per frame, drawn cropped (cover) and tinted, no event.
+  /// one upload per frame, drawn tinted with the model's fit (cover by
+  /// default, cycled with [C]), no event.
   void buildMirrorView() {
-    WidgetBuilder.make(ui)
+    const VideoFit fit = tracker.model.mirrorFit;
+    mirrorLabel = WidgetBuilder.make(ui)
       .parent(infoCard)
       .name("videoMirrorLabel")
-      .rect(RectF(16, 340, 388, 18))
-      .text("Mirror view: same VideoStream, VideoFit.cover, tinted")
+      .rect(RectF(16, 322, 388, 36))
+      .text(mirrorCaption(fit))
       .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
       .fontSize(12.0f)
+      .multiline(true)
+      .ellipsis(false)
       .build();
 
     mirror = WidgetBuilder.make(ui)
@@ -342,7 +376,7 @@ private:
       .rect(RectF(16, 362, 388, 194))
       .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
       .videoSurface(video.components.videoSurface.stream())
-      .videoFit(VideoFit.cover)
+      .videoFit(fit)
       .videoTint(ColorF(0.55f, 0.85f, 1.0f, 1.0f))
       .build();
   }
@@ -354,6 +388,7 @@ private:
   Widget video;
   Widget infoCard;
   Widget mirror;
+  Widget mirrorLabel;
   Widget timecodeLabel;
   Widget playButton;
 }
@@ -402,4 +437,14 @@ unittest {
   trackers.page.commit(m);
   page.update();
   assert(page.progressTracker.model.value == 2000);
+
+  // update() applies the mirror fit and its caption.
+  assert(mirrorView.fit == VideoFit.cover);
+  m = trackers.page.edit();
+  m.mirrorFit = VideoFit.stretch;
+  trackers.page.commit(m);
+  page.update();
+  assert(mirrorView.fit == VideoFit.stretch);
+  assert(page.mirrorLabel.components.textLabel.caption ==
+    mirrorCaption(VideoFit.stretch));
 }

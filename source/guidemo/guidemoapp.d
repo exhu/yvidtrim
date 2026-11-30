@@ -79,7 +79,7 @@ import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonSystem;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
-  CanvasPageModel, DemoModel, GamepadPageModel, KnobPageModel,
+  CanvasPageModel, DemoModel, DemoPage, GamepadPageModel, KnobPageModel,
   LayoutPainterPageModel, SimpleButtonPageModel, TextLabelPageModel;
 import guidemo.pages.button_controller : ButtonPageController;
 import guidemo.pages.button_page : ButtonPage;
@@ -131,8 +131,13 @@ void main() {
   app.ui.pushController(hoverBtnController);
 
   // Create models and shell view before DemoController.
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel());
+  // guidemo opens on the video playback page.
+  auto demoModel = new DemoModel();
+  demoModel.activePage = DemoPage.video;
+  auto demoTracker = ModelTracker!DemoModel(demoModel);
+  auto tabsTracker = ModelTracker!TabsModel(
+    createHeaderTabsModel(DemoPage.video)
+  );
   auto demoView = new DemoView(app.ui, demoTracker, tabsTracker);
   auto rootWidget = demoView.rootWidget();
   app.withRootWidget(rootWidget);

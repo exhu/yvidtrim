@@ -20,9 +20,10 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
 /// Event name emitted by the header TabControl on tab switch.
 enum headerTabSwitchEvent = "headerTabSwitch";
 
-/// Factory creating a default TabsModel initialized with header tab names.
-TabsModel createHeaderTabsModel() {
-  return new TabsModel(headerTabNames(), 0);
+/// Factory creating a TabsModel initialized with header tab names and
+/// `activeTab` selected.
+TabsModel createHeaderTabsModel(size_t activeTab) {
+  return new TabsModel(headerTabNames(), activeTab);
 }
 
 /// Shell view building and updating the shared demo frame (header and footer).
@@ -248,7 +249,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto model = new DemoModel();
   auto tracker = ModelTracker!DemoModel(model);
-  auto tabsModel = createHeaderTabsModel();
+  auto tabsModel = createHeaderTabsModel(0);
   auto tabsTracker = ModelTracker!TabsModel(tabsModel);
   auto demoView = new DemoView(ui, tracker, tabsTracker);
 
