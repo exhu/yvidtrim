@@ -1,7 +1,8 @@
 # VideoSystem related
 
-- can VideoSurface be used for the same video source? i.e. will it work correctly for the same
-shared video queue, e.g. to play back the same video (same source buffers, same time of the frame) but with different sizes and placement or effects on the screen?
+- share one video source between several VideoSurface widgets (same
+  frames, different size/placement/effects): see
+  plans/video-shared-stream.md
 
 - possible duplicated code: there's RingBuffer in allochelpers.d, and
 also looks like ring buffer adhoc implementation in as VideoFrame[]
