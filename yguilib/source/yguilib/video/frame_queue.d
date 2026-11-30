@@ -11,6 +11,7 @@ import core.sync.condition : Condition;
 import core.sync.mutex : Mutex;
 import core.time : Duration, MonoTime;
 import std.typecons : Nullable;
+import yguilib.allochelpers : RingBuffer;
 import yguilib.video.frame : releaseFrame, VideoFrame;
 
 /**
@@ -37,13 +38,14 @@ final class VideoFrameQueue {
   /// Creates an empty queue holding at most `capacity` (>= 1) frames.
   this(size_t capacity) {
     assert(capacity >= 1);
-    ring = new VideoFrame[capacity];
+    maxFrames = capacity;
+    ring.reserve(capacity);
     mutex = new Mutex();
     cond = new Condition(mutex);
   }
 
   invariant {
-    assert(ring !is null);
+    assert(maxFrames >= 1);
     assert(mutex !is null);
     assert(cond !is null);
   }
@@ -97,11 +99,11 @@ final class VideoFrameQueue {
   Nullable!VideoFrame popDue(long nowUs) {
     mutex.lock();
     scope (exit) mutex.unlock();
-    if (count == 0 || ring[head].ptsUs > nowUs) {
+    if (ring.empty || ring[0].ptsUs > nowUs) {
       return Nullable!VideoFrame.init;
     }
     VideoFrame due = takeHeadLocked();
-    while (count > 0 && ring[head].ptsUs <= nowUs) {
+    while (!ring.empty && ring[0].ptsUs <= nowUs) {
       releaseFrame(due);
       due = takeHeadLocked();
     }
@@ -116,7 +118,7 @@ final class VideoFrameQueue {
   Nullable!VideoFrame popFirst() {
     mutex.lock();
     scope (exit) mutex.unlock();
-    if (count == 0) {
+    if (ring.empty) {
       return Nullable!VideoFrame.init;
     }
     VideoFrame f = takeHeadLocked();
@@ -128,17 +130,17 @@ final class VideoFrameQueue {
   Nullable!long peekNextPts() {
     mutex.lock();
     scope (exit) mutex.unlock();
-    if (count == 0) {
+    if (ring.empty) {
       return Nullable!long.init;
     }
-    return Nullable!long(ring[head].ptsUs);
+    return Nullable!long(ring[0].ptsUs);
   }
 
   /// Main thread. Number of queued frames.
   size_t length() {
     mutex.lock();
     scope (exit) mutex.unlock();
-    return count;
+    return ring.length;
   }
 
   /**
@@ -178,9 +180,9 @@ final class VideoFrameQueue {
   }
 
 private:
-  VideoFrame[] ring;
-  size_t head;
-  size_t count;
+  // Reserved up front; never holds more than `maxFrames`, so never grows.
+  RingBuffer!VideoFrame ring;
+  size_t maxFrames;
   Mutex mutex;
   Condition cond;
   shared uint fGeneration;
@@ -207,9 +209,9 @@ private:
     if (r != PushResult.accepted) {
       return PushOutcome(r, null);
     }
-    if (count == ring.length) {
+    if (ring.length == maxFrames) {
       const MonoTime deadline = MonoTime.currTime + wait;
-      while (count == ring.length) {
+      while (ring.length == maxFrames) {
         const MonoTime now = MonoTime.currTime;
         if (now >= deadline) {
           return PushOutcome(PushResult.full, null);
@@ -222,9 +224,8 @@ private:
       }
     }
     checkPtsOrder(f);
-    const bool wasEmpty = count == 0;
-    ring[(head + count) % ring.length] = f;
-    ++count;
+    const bool wasEmpty = ring.empty;
+    ring.push(f);
     f.release = null;
     f.releaseCtx = null;
     foreach (ref p; f.planes) {
@@ -261,23 +262,19 @@ private:
     }
   }
 
-  // Lock held, count > 0.
+  // Lock held, queue not empty.
   VideoFrame takeHeadLocked() {
-    assert(count > 0);
-    VideoFrame f = ring[head];
-    ring[head] = VideoFrame.init;
-    head = (head + 1) % ring.length;
-    --count;
-    return f;
+    assert(!ring.empty);
+    return ring.tryPopFront().get;
   }
 
-  // Lock held.
+  // Lock held. Pops and releases each frame; `ring.clear()` would drop
+  // them without calling their release callbacks.
   void releaseAllLocked() {
-    while (count > 0) {
+    while (!ring.empty) {
       VideoFrame f = takeHeadLocked();
       releaseFrame(f);
     }
-    head = 0;
   }
 }
 

@@ -1,10 +1,5 @@
 # VideoSystem related
 
-- possible duplicated code: there's RingBuffer in allochelpers.d, and
-also looks like ring buffer adhoc implementation in as VideoFrame[]
-ring in frame_queue.d; if current implementation in allochelpers.d is missing,
-move there that ring buffer impl for yguilib users to reuse, e.g. when implementing decoders.
-
 - explain onWake callback in frame_queue
 
 
