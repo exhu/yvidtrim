@@ -1,3 +1,34 @@
+# VideoSystem related
+
+- add event kind WidgetSystem, e.g. to pass wake events for systems, currently only for
+VideoSystem.wakeEventName ("yguilib.videoSystem.wake")
+
+- log message from running guidemo: [yguilib.internal.memstats.logMemStats] Texture stats (RGBA8 textures only): max memory=2.57 MiB, max count=7, largest=512x512 (1.00 MiB), smallest=64x64 (16.00 KiB)
+mentions RGBA8 textures only, are video textures not tracked? Should also account for yuv etc. video textures.
+
+- can VideoSurface be used for the same video source? i.e. will it work correctly for the same
+shared video queue, e.g. to play back the same video (same source buffers, same time of the frame) but with different sizes and placement or effects on the screen?
+
+- possible duplicated code: there's RingBuffer in allochelpers.d, and
+also looks like ring buffer adhoc implementation in as VideoFrame[]
+ring in frame_queue.d; if current implementation in allochelpers.d is missing,
+move there that ring buffer impl for yguilib users to reuse, e.g. when implementing decoders.
+
+- explain onWake callback in frame_queue
+
+- explain why event instead of a callback from WidgetComponent in
+  video_system.d sendAppEvent(ViewAppEventBuilder(wakeEventName)..): is it because we need to sendAppEvent to wake the main thread, which thread is it called from?
+
+- also do we need event in VideoSurface.presentedEventName or a callback would fit it?
+Video playback is somewhat independent of user input, however logic should be updated
+from handleEvent or onTimer in controller. (see video_controller.d in guidemo)
+
+- guidemo: video_producer.d, video_controller.d, think what reusable interface
+and helpers can be extracted to assist in future implementation of decoder calls
+to ffmpeg, so that client code does not reinvent
+
+# END of video related tasks/questions
+
 - build widget library
 -- checkbox
 -- combobox
