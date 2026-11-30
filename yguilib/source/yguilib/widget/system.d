@@ -113,6 +113,18 @@ abstract class WidgetSystem {
     return SystemEventResult(false, false);
   }
 
+  /**
+   * Receives the `Kind.widgetSystem` events this system posted via
+   * `postSystemEvent`. Called on the main thread, independently of
+   * `SystemPhase.event` (no phase flag is needed). Default: ignored.
+   */
+  SystemEventResult handleSystemEvent(
+    in AppEvent.SystemData data,
+    ref WidgetSystemContext ctx
+  ) {
+    return SystemEventResult(false, false);
+  }
+
   /// Phase 2a: Non-timed model/data update.
   void update(ref WidgetSystemContext ctx) {}
 
@@ -146,6 +158,23 @@ protected:
       host.stopTimer(id);
     }
     id = invalidTimerId;
+  }
+
+  /**
+   * Posts a `Kind.widgetSystem` event for `w` (allowed to be null) with
+   * `code` to this system through `host.sendAppEvent`; no-op when `host`
+   * is null. Callable from any thread (MessageBus). The event is
+   * delivered on the main thread to `handleSystemEvent`, in FIFO order
+   * with other events, bypassing the controller stack.
+   */
+  void postSystemEvent(Widget w, uint code) {
+    WidgetSystemHost h = host;
+    if (h is null) {
+      return;
+    }
+    h.sendAppEvent(
+      AppEvent.widgetSystemEvent(AppEvent.SystemData(this, w, code))
+    );
   }
 
   /// Helper: Root-to-leaf (back-to-front) iteration over a widget list.
@@ -224,6 +253,11 @@ unittest {
   customSys.onRegister(null);
   customSys.onWindowClosed(null);
   auto res = customSys.handleEvent(ev, ctx);
+  assert(!res.consumed && !res.requestUpdateView);
+  res = customSys.handleSystemEvent(
+    AppEvent.SystemData(customSys, null, 1),
+    ctx
+  );
   assert(!res.consumed && !res.requestUpdateView);
   customSys.update(ctx);
   customSys.onTimer(ctx, 1, 0.016f);

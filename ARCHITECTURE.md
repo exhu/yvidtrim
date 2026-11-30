@@ -100,9 +100,9 @@ yvidtrim/
 ### 1. Phased Main Event Loop & Input Dispatch
 ```
 [SDL3 Event / Background Thread Wake]
-  │
   ▼ (wait_event if idle, then drain SDL via poll_event -> MessageBus)
 Phase 1: UiSystemImpl.drainMessageBus()
+  ├─► Kind.widgetSystem (any thread) ──► target.handleSystemEvent, no ctrls
   │ (top-to-bottom through ControllerStack; UiSystemController at bottom)
   ├─► User Controllers (e.g. DemoController, MainController)
   │     └─► handleEvent() ──► collects dirtyViews & needModelUpdate

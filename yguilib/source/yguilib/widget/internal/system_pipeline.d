@@ -139,6 +139,24 @@ final class WidgetSystemPipeline {
     system.onTimer(ctx, id, dt);
   }
 
+  /**
+   * Delivers a `Kind.widgetSystem` event to its target system only.
+   * A target that is no longer registered (a stale event posted before
+   * `onUnregister`) drops the event and returns `(false, false)`.
+   * Note: `window` is allowed to be null in headless tests.
+   */
+  SystemEventResult runSystemEvent(in AppEvent event, Window window) {
+    assert(event.kind == AppEvent.Kind.widgetSystem);
+    const WidgetSystem target = event.system.target;
+    foreach (s; systems[]) {
+      if (s is target) {
+        WidgetSystemContext ctx = makeContext(window);
+        return s.handleSystemEvent(event.system, ctx);
+      }
+    }
+    return SystemEventResult(false, false);
+  }
+
   /// Runs preLayout, layout (if tree layout is dirty), postLayout, and render
   /// (if tree is dirty) for `window`, followed by `window.swapBuffers()` when
   /// a frame was rendered. A pending `Window.requestScreenshot` is saved
@@ -471,6 +489,47 @@ unittest {
   assert(e1.wasCalled);
   assert(e2.wasCalled);
   assert(!e3.wasCalled); // stopped early because e2 consumed it
+}
+
+// runSystemEvent reaches only the target; unregistered targets drop it.
+unittest {
+  final class PostSys : WidgetSystem {
+    const(AppEvent.SystemData)[] received;
+
+    override SystemEventResult handleSystemEvent(
+      in AppEvent.SystemData data,
+      ref WidgetSystemContext ctx
+    ) {
+      assert(ctx.host !is null);
+      received ~= data;
+      return SystemEventResult(true, true);
+    }
+  }
+
+  auto host = new DummyHost;
+  auto pipeline = new WidgetSystemPipeline(host);
+  auto a = new PostSys();
+  auto b = new PostSys();
+  pipeline.registerSystem(a);
+  pipeline.registerSystem(b);
+
+  auto w = new Widget(1);
+  const AppEvent ev = AppEvent.widgetSystemEvent(
+    AppEvent.SystemData(b, w, 7)
+  );
+  const SystemEventResult res = pipeline.runSystemEvent(ev, null);
+  assert(res.consumed && res.requestUpdateView);
+  assert(a.received.length == 0);
+  assert(b.received.length == 1);
+  assert(b.received[0].widget is w);
+  assert(b.received[0].code == 7);
+
+  // Stale event for a system unregistered after posting: dropped.
+  pipeline.unregisterSystem(b);
+  const SystemEventResult stale = pipeline.runSystemEvent(ev, null);
+  assert(!stale.consumed && !stale.requestUpdateView);
+  assert(b.received.length == 1);
+  assert(a.received.length == 0);
 }
 
 // Verifies full frame pipeline with core systems and dirty flag separation.

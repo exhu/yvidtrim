@@ -5,7 +5,8 @@
  * one-shot timer for the next pts while the clock runs, and uploads the
  * pending frame in the render phase (before `WidgetPainterSystem` draws
  * it). Producer threads reach it only through the queue's `onWake`
- * callback, which sends a private view event via `sendAppEvent`.
+ * callback, which posts a `Kind.widgetSystem` event routed directly to
+ * this system (see `WidgetSystem.postSystemEvent`).
  */
 module yguilib.widget.internal.video_system;
 
@@ -36,7 +37,7 @@ final class VideoSystem : WidgetSystem {
   }
 
   override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.preLayout | SystemPhase.render;
+    return SystemPhase.preLayout | SystemPhase.render;
   }
 
   override void onUnregister() {
@@ -55,17 +56,16 @@ final class VideoSystem : WidgetSystem {
     }
   }
 
-  /// Consumes the private wake event and reschedules its surface.
-  override SystemEventResult handleEvent(
-    in AppEvent event,
+  /// Consumes the queue wake (`wakeCode`) and reschedules its surface.
+  override SystemEventResult handleSystemEvent(
+    in AppEvent.SystemData data,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind != AppEvent.Kind.view ||
-        event.view.eventName != wakeEventName) {
+    if (data.code != wakeCode) {
       return SystemEventResult(false, false);
     }
     // A wake sent before the widget was released finds no entry.
-    const ptrdiff_t i = indexOfWidget(event.view.widget);
+    const ptrdiff_t i = indexOfWidget(data.widget);
     if (i >= 0) {
       fKnown[i].surface.queue().clearWakePending();
       schedule(fKnown[i]);
@@ -126,8 +126,9 @@ final class VideoSystem : WidgetSystem {
   }
 
 private:
-  /// View event name of the queue wake; consumed by `handleEvent`.
-  enum string wakeEventName = "yguilib.videoSystem.wake";
+  /// System event code of the queue wake; consumed by
+  /// `handleSystemEvent`.
+  enum uint wakeCode = 1;
 
   /// A tracked widget and the surface the system set up.
   static struct KnownSurface {
@@ -260,17 +261,29 @@ private:
   }
 
   /**
-   * Wake callback for the producer thread: sends the wake event for `w`
-   * through `host` (thread-safe). Null without a host.
+   * Wake callback for the producer thread: posts the prebuilt
+   * `Kind.widgetSystem` wake for `w` through the host captured on the
+   * main thread (thread-safe). Null without a host.
+   *
+   * Runs on the producer thread, inside `VideoFrameQueue.push`, when the
+   * queue was empty. `sendAppEvent` is the
+   * only allowed path across threads and also wakes a main loop blocked
+   * in `waitForEventsIfIdle`. The event is routed directly to this
+   * system, so controllers (including modals) never see or block it.
    */
   void delegate() nothrow wakeCallback(Widget w) {
+    // Captured here on the main thread: `host` is not read on the
+    // producer thread, where `onUnregister` could race with it.
     WidgetSystemHost h = host;
     if (h is null) {
       return null;
     }
+    const AppEvent wake = AppEvent.widgetSystemEvent(
+      AppEvent.SystemData(this, w, wakeCode)
+    );
     return () nothrow {
       try {
-        h.sendAppEvent(ViewAppEventBuilder(wakeEventName).widget(w).build());
+        h.sendAppEvent(wake);
       } catch (Exception e) {
         // A lost wake only delays the frame until the next reschedule.
       }
@@ -434,12 +447,13 @@ version (unittest) {
     void deliverWake() {
       assert(host.sentEvents.length > 0);
       const AppEvent ev = host.sentEvents[$ - 1];
-      assert(ev.kind == AppEvent.Kind.view);
-      assert(ev.view.eventName == VideoSystem.wakeEventName);
-      assert(ev.view.widget is w);
+      assert(ev.kind == AppEvent.Kind.widgetSystem);
+      assert(ev.system.target is sys);
+      assert(ev.system.widget is w);
+      assert(ev.system.code == VideoSystem.wakeCode);
       host.sentEvents = host.sentEvents[0 .. $ - 1];
       auto ctx = context();
-      assert(sys.handleEvent(ev, ctx).consumed);
+      assert(sys.handleSystemEvent(ev.system, ctx).consumed);
     }
   }
 }
@@ -452,8 +466,7 @@ unittest {
   assert(ui.systemPipeline.findSystem!VideoSystem() !is null);
   auto sys = new VideoSystem();
   assert(sys.priority == WidgetSystem.videoSystemPriority);
-  assert(sys.phases ==
-    (SystemPhase.event | SystemPhase.preLayout | SystemPhase.render));
+  assert(sys.phases == (SystemPhase.preLayout | SystemPhase.render));
 }
 
 // Paused: the first frame and the first frame of a new generation are
@@ -549,10 +562,12 @@ unittest {
   rig.fireTimer();
   assert(rig.surface().pending.ptsUs == 2000);
 
-  // Other view events pass through.
+  // Other system event codes pass through.
   auto ctx = rig.context();
-  auto other = ViewAppEventBuilder("other").widget(rig.w).build();
-  assert(!rig.sys.handleEvent(other, ctx).consumed);
+  const auto other = AppEvent.SystemData(
+    rig.sys, rig.w, VideoSystem.wakeCode + 1
+  );
+  assert(!rig.sys.handleSystemEvent(other, ctx).consumed);
 }
 
 // Late frames are dropped; a hidden surface releases its frame unseen.
@@ -624,10 +639,11 @@ unittest {
   // A stale wake for the forgotten widget is consumed and ignored.
   auto ctx = rig.context();
   ctx.visibleWidgets = null;
-  auto wake = ViewAppEventBuilder(VideoSystem.wakeEventName)
-    .widget(rig.w)
-    .build();
-  assert(rig.sys.handleEvent(wake, ctx).consumed);
+  const AppEvent wake = AppEvent.widgetSystemEvent(
+    AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
+  );
+  assert(wake.system.target is rig.sys);
+  assert(rig.sys.handleSystemEvent(wake.system, ctx).consumed);
   assert(!s.hasPending);
 }
 

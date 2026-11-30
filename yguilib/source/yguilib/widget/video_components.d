@@ -45,6 +45,18 @@ final class VideoSurface : WidgetComponent {
    * View event sent after each presented frame with `value[0]` = pts in
    * microseconds (`cast(ulong)`) and `value[1]` = frame generation.
    * Null means no event.
+   *
+   * It is a controller-visible view event rather than a callback
+   * because it is sent from the render phase
+   * (`VideoSystem.presentPending` -> `sendPresented`), where mutating
+   * the model or widget tree is unsafe. As a queued view event it
+   * reaches the controller's `handleEvent` on the next loop step, so
+   * the controller can update its model (timecode label, scrubber
+   * position, frame-step state, ignoring stale generations after a
+   * seek) and get the normal update and render passes. It follows the
+   * controller-stack rules (a modal may consume it), unlike the
+   * internal queue wake, a `Kind.widgetSystem` event routed only to
+   * `VideoSystem`.
    */
   string presentedEventName;
 

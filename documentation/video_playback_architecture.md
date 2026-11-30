@@ -67,13 +67,13 @@ removed or replaced, window closed, system unregistered).
       |
       v  push(f, wait)
  +----------------+  onWake (empty -> non-empty, once until cleared)
- | VideoFrameQueue|----------> UiSystem.sendAppEvent(view event
- | (mutex, cond)  |              "yguilib.videoSystem.wake", widget)
+ | VideoFrameQueue|----------> UiSystem.sendAppEvent(widgetSystem
+ | (mutex, cond)  |              event: VideoSystem, widget, wake)
  +----------------+                     |
-      ^   popFirst/popDue               v  MessageBus -> controllers
-      |   peekNextPts       +--------------------------+
+      ^   popFirst/popDue               v  MessageBus -> main loop
+      |   peekNextPts       +--------------------------+ (no controllers)
       +---------------------| VideoSystem              |
-                            |  handleEvent (wake)      |
+                            |  handleSystemEvent (wake)|
          TimerService ----->|  onTimer (next pts)      |
          one-shot           |  preLayout (clock change)|
                             |  render: present pending |
@@ -150,8 +150,15 @@ a pending frame also update `seenGeneration`.
   head pts (`(pts - now) / 1000` ms, at least 1). No timer while paused
   and none while the queue is empty, so an idle player costs no CPU.
 - Empty queue: the next `push` that makes it non-empty calls `onWake`
-  (once until `clearWakePending`, which `handleEvent` calls); the wake
-  event reschedules.
+  (once until `clearWakePending`, which `handleSystemEvent` calls); the
+  wake event reschedules.
+- The wake is a `Kind.widgetSystem` event (`WidgetSystem.postSystemEvent`
+  is the general helper). The main loop routes it directly to
+  `VideoSystem.handleSystemEvent`, bypassing the controller stack, so no
+  controller (not even a modal one) sees or blocks it. The wake delegate
+  captures the host and a prebuilt wake event on the main thread and
+  calls `sendAppEvent` from the producer thread, so the unshared `host`
+  field is never read there (it could race `onUnregister`).
 - Clients call `notifyVideoClockChanged(w)` after every pause, resume or
   seek; `preLayout` notices the new `clockVersion` and reschedules.
 
@@ -223,12 +230,6 @@ seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
 
 ## 11. Known Limitations / Future Work
 
-- The wake is a view event (`"yguilib.videoSystem.wake"`) that passes
-  through user controllers before `UiSystemController` forwards it to the
-  systems. `DefaultController` leaves it unconsumed, but a controller that
-  consumes every view event would starve it and stall playback after an
-  empty queue. Future: a system-only event route, e.g. a dedicated
-  `AppEvent` kind.
 - Surfaces are found only among visible widgets, tracked in a small
   linear `KnownSurface[]`. A never-shown surface does not drain its
   queue; the producer then blocks on back-pressure.

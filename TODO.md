@@ -1,8 +1,5 @@
 # VideoSystem related
 
-- add event kind WidgetSystem, e.g. to pass wake events for systems, currently only for
-VideoSystem.wakeEventName ("yguilib.videoSystem.wake")
-
 - log message from running guidemo: [yguilib.internal.memstats.logMemStats] Texture stats (RGBA8 textures only): max memory=2.57 MiB, max count=7, largest=512x512 (1.00 MiB), smallest=64x64 (16.00 KiB)
 mentions RGBA8 textures only, are video textures not tracked? Should also account for yuv etc. video textures.
 
@@ -16,12 +13,6 @@ move there that ring buffer impl for yguilib users to reuse, e.g. when implement
 
 - explain onWake callback in frame_queue
 
-- explain why event instead of a callback from WidgetComponent in
-  video_system.d sendAppEvent(ViewAppEventBuilder(wakeEventName)..): is it because we need to sendAppEvent to wake the main thread, which thread is it called from?
-
-- also do we need event in VideoSurface.presentedEventName or a callback would fit it?
-Video playback is somewhat independent of user input, however logic should be updated
-from handleEvent or onTimer in controller. (see video_controller.d in guidemo)
 
 - guidemo: video_producer.d, video_controller.d, think what reusable interface
 and helpers can be extracted to assist in future implementation of decoder calls

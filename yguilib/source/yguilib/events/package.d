@@ -2,6 +2,7 @@ module yguilib.events;
 
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.widget : Widget;
+import yguilib.widget.system : WidgetSystem;
 
 /// Current and up the stack controllers decide what events are consumed,
 /// which propagated up the controller stack.
@@ -45,6 +46,10 @@ struct AppEvent {
     textInput,
     /// Application quit requested.
     appQuit,
+    /// Internal event for one WidgetSystem (see `SystemData.target`).
+    /// Routed directly to that system by the main loop; never seen by
+    /// controllers.
+    widgetSystem,
   }
 
   bool isWindowEvent() const nothrow @safe {
@@ -246,6 +251,19 @@ struct AppEvent {
     Object data;
   }
 
+  /// WidgetSystem event payload.
+  struct SystemData {
+    /// System that posted the event and receives it. Never null.
+    /// Valid when: Kind.widgetSystem.
+    WidgetSystem target;
+    /// Widget the event refers to. Allowed to be null.
+    /// Valid when: Kind.widgetSystem.
+    Widget widget;
+    /// System-defined event code.
+    /// Valid when: Kind.widgetSystem.
+    uint code;
+  }
+
   /// Event type discriminator. Valid for all events.
   @property Kind kind() const nothrow @safe {
     return fKind;
@@ -324,6 +342,16 @@ struct AppEvent {
     return payload.view;
   }
 
+  /// WidgetSystem event details.
+  /// Valid when: Kind.widgetSystem.
+  @property ref inout(SystemData) system() inout {
+    assert(
+      kind == Kind.widgetSystem,
+      "AppEvent.system accessed for wrong Kind"
+    );
+    return payload.system;
+  }
+
   /// Constructs events with kind discriminator.
   this(Kind kind) {
     fKind = kind;
@@ -386,6 +414,14 @@ struct AppEvent {
     return ev;
   }
 
+  /// Constructs a WidgetSystem event; `data.target` must not be null.
+  static AppEvent widgetSystemEvent(SystemData data) {
+    assert(data.target !is null);
+    auto ev = AppEvent(Kind.widgetSystem);
+    ev.payload.system = data;
+    return ev;
+  }
+
 package(yguilib):
   bool equalsContent(in AppEvent other) const {
     if (kind != other.kind) {
@@ -415,6 +451,10 @@ package(yguilib):
       return payload.keyData == other.payload.keyData;
     case Kind.textEditing, Kind.textInput:
       return payload.textData == other.payload.textData;
+    case Kind.widgetSystem:
+      return payload.system.target is other.payload.system.target &&
+        payload.system.widget is other.payload.system.widget &&
+        payload.system.code == other.payload.system.code;
     }
   }
 
@@ -453,6 +493,7 @@ private:
     TextData textData;
     UserData user;
     ViewData view;
+    SystemData system;
   }
   Kind fKind;
   Payload payload;
@@ -585,4 +626,43 @@ unittest {
   AppEvent uB = AppEvent.userEvent(AppEvent.UserData(10, objB));
   assert(uA1.equalsContent(uA2));
   assert(!uA1.equalsContent(uB));
+}
+
+// widgetSystemEvent: accessor and equalsContent by identity and code.
+unittest {
+  final class TestSystem : WidgetSystem {
+  }
+
+  auto sysA = new TestSystem();
+  auto sysB = new TestSystem();
+  auto w = new Widget(1);
+  auto other = new Widget(2);
+  alias SystemData = AppEvent.SystemData;
+
+  const AppEvent ev = AppEvent.widgetSystemEvent(SystemData(sysA, w, 3));
+  assert(ev.kind == AppEvent.Kind.widgetSystem);
+  assert(ev.system.target is sysA);
+  assert(ev.system.widget is w);
+  assert(ev.system.code == 3);
+  assert(!ev.isWindowEvent() && !ev.isMouseEvent());
+
+  assert(ev.equalsContent(
+    AppEvent.widgetSystemEvent(SystemData(sysA, w, 3))
+  ));
+  assert(!ev.equalsContent(
+    AppEvent.widgetSystemEvent(SystemData(sysB, w, 3))
+  ));
+  assert(!ev.equalsContent(
+    AppEvent.widgetSystemEvent(SystemData(sysA, other, 3))
+  ));
+  assert(!ev.equalsContent(
+    AppEvent.widgetSystemEvent(SystemData(sysA, w, 4))
+  ));
+  assert(!ev.equalsContent(AppEvent(AppEvent.Kind.update)));
+
+  // A null widget is allowed.
+  const AppEvent noWidget = AppEvent.widgetSystemEvent(
+    SystemData(sysA, null, 0)
+  );
+  assert(noWidget.system.widget is null);
 }

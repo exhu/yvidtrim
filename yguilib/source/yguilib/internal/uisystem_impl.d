@@ -424,6 +424,10 @@ private:
     AppEvent event,
     ref ControllerDirtyList dirtyViews
   ) {
+    assert(
+      event.kind != AppEvent.Kind.widgetSystem,
+      "widgetSystem events bypass the controller stack"
+    );
     EventBatchResult batch;
     batch.needRender = handleMainWindowEvent(event);
 
@@ -474,6 +478,14 @@ private:
       AppEvent event = nullableEvent.get();
       if (event.kind == AppEvent.Kind.update) {
         batch.needModelUpdate = true;
+        continue;
+      }
+      if (event.kind == AppEvent.Kind.widgetSystem) {
+        // Routed straight to its system; controllers never see it.
+        batch.needRender |= pipeline.runSystemEvent(
+          event,
+          fMainWindow
+        ).requestUpdateView;
         continue;
       }
       const EventBatchResult step = dispatchDiscreteEvent(event, dirtyViews);
@@ -1783,4 +1795,73 @@ unittest {
   assert(img.width() == win.renderer.pixelWidth());
   assert(img.height() == win.renderer.pixelHeight());
   assert(img.pixels[0 .. 4] == [255, 0, 0, 255]);
+}
+
+// Verifies widgetSystem events reach their system directly: a top
+// controller that consumes everything never sees or blocks them.
+unittest {
+  import yguilib.widget.system : SystemEventResult, WidgetSystemContext;
+
+  final class ConsumeAllController : DefaultController {
+    AppEvent.Kind[] seen;
+
+    this(UiSystem ui) {
+      assert(ui !is null);
+      super(ui);
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      seen ~= ev.kind;
+      return HandleResult(HandleResult.Result.nothing, true);
+    }
+  }
+
+  final class PostingSystem : WidgetSystem {
+    const(AppEvent.SystemData)[] received;
+
+    void post(Widget w, uint code) {
+      postSystemEvent(w, code);
+    }
+
+    override SystemEventResult handleSystemEvent(
+      in AppEvent.SystemData data,
+      ref WidgetSystemContext ctx
+    ) {
+      received ~= data;
+      return SystemEventResult(true, false);
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto ui = new UiSystemImpl(null);
+  auto sys = new PostingSystem();
+  ui.registerWidgetSystem(sys);
+  auto ctrl = new ConsumeAllController(ui);
+  ui.pushController(ctrl);
+
+  auto w = new Widget(ui.nextWidgetId());
+  sys.post(w, 5);
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(1)));
+  sys.post(null, 6);
+  assert(ui.runEventLoopStep());
+
+  assert(sys.received.length == 2);
+  assert(sys.received[0].target is sys);
+  assert(sys.received[0].widget is w);
+  assert(sys.received[0].code == 5);
+  assert(sys.received[1].widget is null);
+  assert(sys.received[1].code == 6);
+  assert(ctrl.seen == [AppEvent.Kind.user]);
+
+  // After unregistering, a posted event is a no-op (no host) and a
+  // stale queued one is dropped.
+  sys.post(w, 7);
+  ui.unregisterWidgetSystem(sys);
+  sys.post(w, 8);
+  assert(ui.runEventLoopStep());
+  assert(sys.received.length == 2);
+  assert(ctrl.seen == [AppEvent.Kind.user]);
+  ui.popController();
 }
