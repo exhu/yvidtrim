@@ -1,12 +1,15 @@
 /**
- * Frame scheduling and upload for `VideoSurface` widgets.
+ * Frame scheduling and upload for `VideoStream`s shown by `VideoSurface`
+ * widgets.
  *
- * `VideoSystem` pops due frames from each surface's queue, re-arms a
+ * `VideoSystem` tracks streams, each with the list of its known view
+ * widgets. Per stream it pops due frames from the queue, re-arms a
  * one-shot timer for the next pts while the clock runs, and uploads the
- * pending frame in the render phase (before `WidgetPainterSystem` draws
- * it). Producer threads reach it only through the queue's `onWake`
- * callback, which posts a `Kind.widgetSystem` event routed directly to
- * this system (see `WidgetSystem.postSystemEvent`).
+ * pending frame once in the render phase (before `WidgetPainterSystem`
+ * draws it in every view). Producer threads reach it only through the
+ * queue's `onWake` callback, which posts a `Kind.widgetSystem` event
+ * routed directly to this system (see `WidgetSystem.postSystemEvent`);
+ * the event names the stream's first view.
  */
 module yguilib.widget.internal.video_system;
 
@@ -22,12 +25,17 @@ import yguilib.video.frame : VideoFrame, releaseFrame;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.video_components : VideoSurface;
+import yguilib.widget.video_components : VideoStream, VideoSurface;
 import yguilib.widget.visible : VisibleWidgets;
 import yguilib.widget.widget_view : passViewEvent;
 import yguilib.window : Window;
 
-/// Schedules, uploads and announces the frames of `VideoSurface`s.
+/**
+ * Schedules, uploads and announces the frames of `VideoStream`s. Each
+ * stream is scheduled, timed and uploaded once, however many
+ * `VideoSurface` views show it; its texture and wake callback are
+ * released when its last view is forgotten.
+ */
 final class VideoSystem : WidgetSystem {
   this() nothrow @safe {
   }
@@ -50,13 +58,13 @@ final class VideoSystem : WidgetSystem {
   }
 
   override void onWidgetReleased(Widget w) {
-    const ptrdiff_t i = indexOfWidget(w);
-    if (i >= 0) {
-      forgetAt(i);
+    const ViewPos p = indexOfView(w);
+    if (p.found()) {
+      removeViewAt(p.stream, p.view);
     }
   }
 
-  /// Consumes the queue wake (`wakeCode`) and reschedules its surface.
+  /// Consumes the queue wake (`wakeCode`) and reschedules its stream.
   override SystemEventResult handleSystemEvent(
     in AppEvent.SystemData data,
     ref WidgetSystemContext ctx
@@ -65,18 +73,18 @@ final class VideoSystem : WidgetSystem {
       return SystemEventResult(false, false);
     }
     // A wake sent before the widget was released finds no entry.
-    const ptrdiff_t i = indexOfWidget(data.widget);
-    if (i >= 0) {
-      fKnown[i].surface.queue().clearWakePending();
-      schedule(fKnown[i]);
+    const ViewPos p = indexOfView(data.widget);
+    if (p.found()) {
+      fKnown[p.stream].stream.queue().clearWakePending();
+      schedule(fKnown[p.stream]);
     }
     return SystemEventResult(true, false);
   }
 
   override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
     foreach (ref k; fKnown) {
-      if (k.surface.timer == id) {
-        k.surface.timer = invalidTimerId; // one-shot: already gone
+      if (k.stream.timer == id) {
+        k.stream.timer = invalidTimerId; // one-shot: already gone
         schedule(k);
         return;
       }
@@ -88,7 +96,7 @@ final class VideoSystem : WidgetSystem {
     pruneDetached();
     discover(ctx.visibleWidgets);
     foreach (ref k; fKnown) {
-      VideoSurface s = k.surface;
+      VideoStream s = k.stream;
       if (s.clockVersion != s.seenClockVersion) {
         s.seenClockVersion = s.clockVersion;
         schedule(k);
@@ -97,30 +105,28 @@ final class VideoSystem : WidgetSystem {
   }
 
   /**
-   * Presents the pending frame of every visible surface (uploading it
-   * when there is a renderer) and drops the pending frame of hidden
-   * ones without uploading.
+   * Presents the pending frame of every stream with a visible view
+   * (uploading it once when there is a renderer) and drops the pending
+   * frame of streams without one, without uploading.
    */
   override void render(ref WidgetSystemContext ctx) {
     pruneDetached();
     discover(ctx.visibleWidgets);
     ++fRenderPass;
     foreach (ref vw; ctx.visibleWidgets) {
-      if (vw.widget is null || vw.widget.components.videoSurface is null) {
-        continue;
-      }
-      const ptrdiff_t i = indexOfWidget(vw.widget);
-      if (i < 0) {
-        continue;
-      }
-      fKnown[i].renderPass = fRenderPass;
-      if (fKnown[i].surface.hasPending) {
-        presentPending(fKnown[i], ctx.renderer);
+      const ViewPos p = indexOfView(vw.widget);
+      if (p.found()) {
+        fKnown[p.stream].renderPass = fRenderPass;
       }
     }
     foreach (ref k; fKnown) {
-      if (k.renderPass != fRenderPass && k.surface.hasPending) {
-        dropPending(k.surface);
+      if (!k.stream.hasPending) {
+        continue;
+      }
+      if (k.renderPass == fRenderPass) {
+        presentPending(k, ctx.renderer, ctx.visibleWidgets);
+      } else {
+        dropPending(k.stream);
       }
     }
   }
@@ -130,12 +136,23 @@ private:
   /// `handleSystemEvent`.
   enum uint wakeCode = 1;
 
-  /// A tracked widget and the surface the system set up.
-  static struct KnownSurface {
-    Widget widget;
-    VideoSurface surface;
-    /// `fRenderPass` of the last render that saw the widget visible.
+  /// A tracked stream and the view widgets that show it.
+  static struct KnownStream {
+    VideoStream stream;
+    /// Known views; never empty. `views[0]` is named in the wake event.
+    Widget[] views;
+    /// `fRenderPass` of the last render that saw any view visible.
     uint renderPass;
+  }
+
+  /// Position of a view in `fKnown`; both -1 when not found.
+  static struct ViewPos {
+    ptrdiff_t stream = -1;
+    ptrdiff_t view = -1;
+
+    bool found() const {
+      return stream >= 0;
+    }
   }
 
   /**
@@ -143,14 +160,16 @@ private:
    * a new queue generation takes its first frame at once; otherwise a
    * running clock takes the newest due frame (older ones are dropped).
    */
-  void schedule(ref KnownSurface k) {
-    if (takeFrame(k.surface)) {
-      k.widget.update(WidgetUpdateScope.visuals);
+  void schedule(ref KnownStream k) {
+    if (takeFrame(k.stream)) {
+      foreach (v; k.views) {
+        v.update(WidgetUpdateScope.visuals);
+      }
     }
-    rearmTimer(k.surface);
+    rearmTimer(k.stream);
   }
 
-  static bool takeFrame(VideoSurface s) {
+  static bool takeFrame(VideoStream s) {
     const uint gen = s.queue().generation();
     const bool seekTaken = s.hasPending && s.pending.generation == gen;
     Nullable!VideoFrame f;
@@ -172,7 +191,7 @@ private:
 
   /// One-shot timer for the head pts while running; none when paused or
   /// empty (the queue's wake reschedules).
-  void rearmTimer(VideoSurface s) {
+  void rearmTimer(VideoStream s) {
     stopTimer(s.timer);
     if (s.clock().paused()) {
       return;
@@ -194,8 +213,12 @@ private:
     return ms > uint.max ? uint.max : cast(uint) ms;
   }
 
-  void presentPending(ref KnownSurface k, Renderer r) {
-    VideoSurface s = k.surface;
+  /// Uploads the pending frame once and announces it to every visible
+  /// view of `k` among `visible`.
+  void presentPending(
+    ref KnownStream k, Renderer r, VisibleWidgets visible
+  ) {
+    VideoStream s = k.stream;
     VideoFrame f = s.pending;
     s.pending = VideoFrame.init;
     s.hasPending = false;
@@ -212,7 +235,21 @@ private:
     } else {
       releaseFrame(f);
     }
-    sendPresented(k.widget, s, f);
+    foreach (ref vw; visible) {
+      if (isViewOf(k, vw.widget)) {
+        sendPresented(vw.widget, vw.widget.components.videoSurface, f);
+      }
+    }
+  }
+
+  /// True when `w` is a known view of `k` (null `w` allowed).
+  static bool isViewOf(ref KnownStream k, Widget w) {
+    foreach (v; k.views) {
+      if (v is w) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void sendPresented(Widget w, VideoSurface s, in VideoFrame f) {
@@ -229,35 +266,83 @@ private:
     passViewEvent(host, w, ev);
   }
 
-  static void dropPending(VideoSurface s) {
+  static void dropPending(VideoStream s) {
     s.seenGeneration = s.pending.generation;
     releaseFrame(s.pending);
     s.pending = VideoFrame.init;
     s.hasPending = false;
   }
 
-  /// Starts tracking new surfaces among `widgets` and schedules them.
+  /**
+   * Starts tracking new views among `widgets`: appends each to its
+   * stream's entry, creating and scheduling the entry (and setting the
+   * queue wake) for a new stream.
+   */
   void discover(VisibleWidgets widgets) {
     foreach (ref vw; widgets) {
       Widget w = vw.widget;
       VideoSurface s = w is null ? null : w.components.videoSurface;
-      if (s is null || indexOfWidget(w) >= 0) {
+      if (s is null || indexOfView(w).found()) {
         continue;
       }
-      fKnown ~= KnownSurface(w, s, 0);
-      s.queue().onWake(wakeCallback(w));
+      const ptrdiff_t i = indexOfStream(s.stream());
+      if (i >= 0) {
+        fKnown[i].views ~= w;
+        continue;
+      }
+      debug assertQueueUnshared(s.stream());
+      fKnown ~= KnownStream(s.stream(), [w], 0);
+      s.stream().queue().onWake(wakeCallback(w));
       schedule(fKnown[$ - 1]);
     }
   }
 
-  /// Forgets widgets whose surface was removed or replaced.
+  /// A queue has a single consumer: no other known stream may use the
+  /// queue of `s`.
+  void assertQueueUnshared(VideoStream s) {
+    foreach (ref k; fKnown) {
+      assert(k.stream is s || k.stream.queue() !is s.queue(),
+        "two VideoStreams share one VideoFrameQueue");
+    }
+  }
+
+  /// Forgets views whose surface was removed or now shows another
+  /// stream.
   void pruneDetached() {
     for (size_t i = fKnown.length; i > 0; --i) {
-      const KnownSurface k = fKnown[i - 1];
-      if (k.widget.components.videoSurface !is k.surface) {
-        forgetAt(i - 1);
+      for (size_t j = fKnown[i - 1].views.length; j > 0; --j) {
+        VideoSurface s = fKnown[i - 1].views[j - 1].components.videoSurface;
+        if (s !is null && s.stream() is fKnown[i - 1].stream) {
+          continue;
+        }
+        if (removeViewAt(i - 1, j - 1)) {
+          break; // stream forgotten; entry i - 1 is now another one
+        }
       }
     }
+  }
+
+  /**
+   * Removes view `vi` of stream entry `si`. The last view forgets the
+   * stream (returns true). When the view named in the wake callback
+   * goes, the wake is re-pointed at the new first view and the stream
+   * rescheduled, since a wake already posted for the old view would be
+   * ignored.
+   */
+  bool removeViewAt(size_t si, size_t vi) {
+    Widget[] views = fKnown[si].views;
+    if (views.length == 1) {
+      forgetStreamAt(si);
+      return true;
+    }
+    fKnown[si].views = views[0 .. vi] ~ views[vi + 1 .. $];
+    if (vi == 0) {
+      VideoStream s = fKnown[si].stream;
+      s.queue().onWake(wakeCallback(fKnown[si].views[0]));
+      s.queue().clearWakePending();
+      schedule(fKnown[si]);
+    }
+    return false;
   }
 
   /**
@@ -291,9 +376,9 @@ private:
   }
 
   /// Stops the timer, frees the texture and pending frame, clears the
-  /// wake callback and removes entry `i`.
-  void forgetAt(size_t i) {
-    VideoSurface s = fKnown[i].surface;
+  /// wake callback and removes stream entry `i`.
+  void forgetStreamAt(size_t i) {
+    VideoStream s = fKnown[i].stream;
     stopTimer(s.timer);
     if (s.tex !is null) {
       s.tex.destroy();
@@ -311,23 +396,35 @@ private:
 
   void forgetAll() {
     while (fKnown.length > 0) {
-      forgetAt(fKnown.length - 1);
+      forgetStreamAt(fKnown.length - 1);
     }
   }
 
-  ptrdiff_t indexOfWidget(const Widget w) const {
-    if (w is null) {
-      return -1;
-    }
+  ptrdiff_t indexOfStream(const VideoStream s) const {
     foreach (i, ref k; fKnown) {
-      if (k.widget is w) {
+      if (k.stream is s) {
         return i;
       }
     }
     return -1;
   }
 
-  KnownSurface[] fKnown;
+  /// Stream and view index of `w` (null allowed: not found).
+  ViewPos indexOfView(const Widget w) const {
+    if (w is null) {
+      return ViewPos.init;
+    }
+    foreach (i, ref k; fKnown) {
+      foreach (j, v; k.views) {
+        if (v is w) {
+          return ViewPos(i, j);
+        }
+      }
+    }
+    return ViewPos.init;
+  }
+
+  KnownStream[] fKnown;
   uint fRenderPass;
 }
 
@@ -338,7 +435,8 @@ version (unittest) {
   import yguilib.video.frame_queue : VideoFrameQueue;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.visible : VisibleWidget;
-  import yguilib.widget.video_components : notifyVideoClockChanged;
+  import yguilib.widget.video_components : VideoFit,
+    notifyVideoClockChanged;
 
   private:
   /// Test clock with a settable time and pause state.
@@ -394,7 +492,10 @@ version (unittest) {
     assert(q.push(f, Duration.zero) == VideoFrameQueue.PushResult.accepted);
   }
 
-  /// A headless `VideoSystem` with one visible video widget.
+  /**
+   * A headless `VideoSystem` with one visible video widget `w` and,
+   * after `addMirror`, a second view `mirror` of the same stream.
+   */
   final class VideoRig {
     TimerHost host;
     VideoSystem sys;
@@ -402,6 +503,11 @@ version (unittest) {
     VideoFrameQueue queue;
     Widget w;
     bool visible = true;
+    /// Second view of the stream; null until `addMirror`.
+    Widget mirror;
+    bool mirrorVisible = true;
+    /// Widget the next wake event must name.
+    Widget wakeWidget;
 
     this() {
       host = new TimerHost();
@@ -411,11 +517,29 @@ version (unittest) {
       queue = new VideoFrameQueue(8);
       w = new Widget(1);
       w.rect = RectF(0, 0, 160, 90);
-      w.components.videoSurface = new VideoSurface(queue, clock);
+      w.components.videoSurface = new VideoSurface(
+        new VideoStream(queue, clock)
+      );
+      wakeWidget = w;
     }
 
     VideoSurface surface() {
       return w.components.videoSurface;
+    }
+
+    VideoStream stream() {
+      return surface().stream();
+    }
+
+    /// Adds `mirror`, a second view of `stream()`.
+    void addMirror() {
+      mirror = new Widget(2);
+      mirror.rect = RectF(0, 100, 80, 45);
+      mirror.components.videoSurface = new VideoSurface(stream());
+    }
+
+    VideoSurface mirrorSurface() {
+      return mirror.components.videoSurface;
     }
 
     WidgetSystemContext context() {
@@ -423,7 +547,10 @@ version (unittest) {
       ctx.host = host;
       ctx.root = w;
       if (visible) {
-        ctx.visibleWidgets = [VisibleWidget(w, w.rect)];
+        ctx.visibleWidgets ~= VisibleWidget(w, w.rect);
+      }
+      if (mirror !is null && mirrorVisible) {
+        ctx.visibleWidgets ~= VisibleWidget(mirror, mirror.rect);
       }
       return ctx;
     }
@@ -440,7 +567,7 @@ version (unittest) {
 
     void fireTimer() {
       auto ctx = context();
-      sys.onTimer(ctx, surface().timer, 0.0f);
+      sys.onTimer(ctx, stream().timer, 0.0f);
     }
 
     /// Dispatches the last sent event, which must be the wake.
@@ -449,7 +576,7 @@ version (unittest) {
       const AppEvent ev = host.sentEvents[$ - 1];
       assert(ev.kind == AppEvent.Kind.widgetSystem);
       assert(ev.system.target is sys);
-      assert(ev.system.widget is w);
+      assert(ev.system.widget is wakeWidget);
       assert(ev.system.code == VideoSystem.wakeCode);
       host.sentEvents = host.sentEvents[0 .. $ - 1];
       auto ctx = context();
@@ -477,10 +604,10 @@ unittest {
   assert(rig.queue.onWake() !is null);
   pushFrame(rig.queue, 100);
   rig.deliverWake();
-  assert(rig.surface().hasPending && rig.surface().pending.ptsUs == 100);
+  assert(rig.stream().hasPending && rig.stream().pending.ptsUs == 100);
   rig.render();
-  assert(rig.surface().shownPtsUs() == 100);
-  assert(rig.surface().seenGeneration == 0);
+  assert(rig.stream().shownPtsUs() == 100);
+  assert(rig.stream().seenGeneration == 0);
 
   // Same generation while paused: nothing is taken, even when due.
   rig.clock.now = 300;
@@ -488,24 +615,24 @@ unittest {
   rig.deliverWake();
   notifyVideoClockChanged(rig.w);
   rig.preLayout();
-  assert(!rig.surface().hasPending);
+  assert(!rig.stream().hasPending);
 
   // Seek: flush + push takes the far-future frame at once.
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 5_000_000);
   rig.deliverWake();
-  assert(rig.surface().hasPending);
-  assert(rig.surface().pending.ptsUs == 5_000_000);
+  assert(rig.stream().hasPending);
+  assert(rig.stream().pending.ptsUs == 5_000_000);
   // A second reschedule before render keeps the seek frame.
   pushFrame(rig.queue, 5_040_000);
-  rig.surface().clockChanged();
+  rig.stream().clockChanged();
   rig.preLayout();
-  assert(rig.surface().pending.ptsUs == 5_000_000);
+  assert(rig.stream().pending.ptsUs == 5_000_000);
   rig.render();
-  assert(rig.surface().shownPtsUs() == 5_000_000);
-  assert(rig.surface().seenGeneration == gen);
+  assert(rig.stream().shownPtsUs() == 5_000_000);
+  assert(rig.stream().seenGeneration == gen);
   assert(rig.host.intervals.length == 0);
-  assert(rig.surface().timer == invalidTimerId);
+  assert(rig.stream().timer == invalidTimerId);
 }
 
 // Running: the timer interval is next pts - now in ms, at least 1.
@@ -517,29 +644,29 @@ unittest {
   pushFrame(rig.queue, 21_000);
   pushFrame(rig.queue, 41_000);
   rig.preLayout();
-  assert(rig.surface().pending.ptsUs == 1000);
+  assert(rig.stream().pending.ptsUs == 1000);
   assert(rig.host.intervals == [20]);
-  assert(rig.surface().timer == 1);
+  assert(rig.stream().timer == 1);
   rig.render();
 
   rig.clock.now = 21_500;
   rig.fireTimer();
-  assert(rig.surface().pending.ptsUs == 21_000);
+  assert(rig.stream().pending.ptsUs == 21_000);
   assert(rig.host.intervals == [20, 19]);
   rig.render();
 
   rig.clock.now = 40_500;
   rig.fireTimer();
-  assert(!rig.surface().hasPending);
+  assert(!rig.stream().hasPending);
   assert(rig.host.intervals == [20, 19, 1]);
 
   // Pause: the clock change stops the timer and starts none.
-  const TimerId active = rig.surface().timer;
+  const TimerId active = rig.stream().timer;
   rig.clock.frozen = true;
   notifyVideoClockChanged(rig.w);
   rig.preLayout();
   assert(rig.host.stopped == [active]);
-  assert(rig.surface().timer == invalidTimerId);
+  assert(rig.stream().timer == invalidTimerId);
   assert(rig.host.intervals.length == 3);
 }
 
@@ -556,11 +683,11 @@ unittest {
   rig.clock.now = 1500;
   pushFrame(rig.queue, 2000);
   rig.deliverWake();
-  assert(!rig.surface().hasPending);
+  assert(!rig.stream().hasPending);
   assert(rig.host.intervals == [1]);
   rig.clock.now = 2000;
   rig.fireTimer();
-  assert(rig.surface().pending.ptsUs == 2000);
+  assert(rig.stream().pending.ptsUs == 2000);
 
   // Other system event codes pass through.
   auto ctx = rig.context();
@@ -584,11 +711,11 @@ unittest {
   rig.deliverWake();
   rig.clock.now = 35;
   rig.fireTimer();
-  assert(rig.surface().pending.ptsUs == 30);
+  assert(rig.stream().pending.ptsUs == 30);
   assert(releases == before + 2);
   rig.render(); // no renderer: released without upload
   assert(releases == before + 3);
-  assert(rig.surface().shownPtsUs() == 30);
+  assert(rig.stream().shownPtsUs() == 30);
 
   rig.clock.now = 100;
   pushFrame(rig.queue, 50);
@@ -596,8 +723,8 @@ unittest {
   rig.visible = false;
   rig.render();
   assert(releases == before + 4);
-  assert(!rig.surface().hasPending);
-  assert(rig.surface().shownPtsUs() == 30);
+  assert(!rig.stream().hasPending);
+  assert(rig.stream().shownPtsUs() == 30);
 }
 
 // The presented event carries [pts, generation].
@@ -624,11 +751,11 @@ unittest {
   pushFrame(rig.queue, 0);
   pushFrame(rig.queue, 40_000);
   rig.preLayout();
-  assert(rig.surface().hasPending);
-  const TimerId active = rig.surface().timer;
+  assert(rig.stream().hasPending);
+  const TimerId active = rig.stream().timer;
   assert(active != invalidTimerId);
   const int before = releases;
-  VideoSurface s = rig.surface();
+  VideoStream s = rig.stream();
   rig.sys.onWidgetReleased(rig.w);
   assert(releases == before + 1);
   assert(!s.hasPending);
@@ -647,8 +774,200 @@ unittest {
   assert(!s.hasPending);
 }
 
-// GL: a painted VideoSurface shows the I420 frame (contain) inside and
-// the letterbox color in the pillarbox bars.
+// Two views of one stream: one wake, one pop, one release after render,
+// the same shown pts and a single timer.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.clock.frozen = false;
+  rig.clock.now = 1000;
+  rig.preLayout();
+  assert(rig.sys.fKnown.length == 1);
+  assert(rig.sys.fKnown[0].views == [rig.w, rig.mirror]);
+  assert(rig.surface().stream() is rig.mirrorSurface().stream());
+
+  const int before = releases;
+  pushFrame(rig.queue, 1000);
+  pushFrame(rig.queue, 41_000);
+  assert(rig.host.sentEvents.length == 1); // one wake
+  rig.deliverWake();
+  assert(rig.stream().pending.ptsUs == 1000);
+  assert(rig.queue.length() == 1); // one pop
+  assert(rig.host.intervals == [40]); // one timer
+  rig.render();
+  assert(releases == before + 1);
+  assert(rig.surface().stream().shownPtsUs() == 1000);
+  assert(rig.mirrorSurface().stream().shownPtsUs() == 1000);
+
+  rig.clock.now = 41_000;
+  rig.fireTimer();
+  rig.render();
+  assert(releases == before + 2);
+  assert(rig.mirrorSurface().stream().shownPtsUs() == 41_000);
+  assert(rig.host.intervals == [40]);
+}
+
+// Seek with two views: after flush + push both show the seek frame and
+// both widgets are marked for update.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.preLayout();
+  pushFrame(rig.queue, 100);
+  rig.deliverWake();
+  rig.render();
+
+  const uint gen = rig.queue.flush();
+  pushFrame(rig.queue, 5_000_000);
+  rig.w.dirty = false;
+  rig.mirror.dirty = false;
+  rig.deliverWake();
+  assert(rig.w.dirty && rig.mirror.dirty);
+  rig.render();
+  assert(rig.surface().stream().shownPtsUs() == 5_000_000);
+  assert(rig.mirrorSurface().stream().shownPtsUs() == 5_000_000);
+  assert(rig.stream().seenGeneration == gen);
+}
+
+// Releasing one view keeps the stream, pending frame, timer and onWake
+// (re-pointed at the remaining view); releasing the last clears all.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.clock.frozen = false;
+  pushFrame(rig.queue, 0);
+  pushFrame(rig.queue, 40_000);
+  rig.preLayout();
+  VideoStream s = rig.stream();
+  assert(s.hasPending && s.timer != invalidTimerId);
+  const int before = releases;
+
+  // The view named in the wake goes: the wake is re-pointed and the
+  // stream rescheduled (the timer re-armed).
+  rig.sys.onWidgetReleased(rig.w);
+  rig.visible = false;
+  rig.wakeWidget = rig.mirror;
+  assert(rig.sys.fKnown.length == 1);
+  assert(rig.sys.fKnown[0].views == [rig.mirror]);
+  assert(releases == before);
+  assert(s.hasPending && s.timer != invalidTimerId);
+  assert(rig.host.intervals.length == 2);
+  assert(rig.queue.onWake() !is null);
+  rig.queue.onWake()();
+  rig.deliverWake();
+
+  // A stale wake for the released view is consumed and ignored.
+  auto ctx = rig.context();
+  const AppEvent stale = AppEvent.widgetSystemEvent(
+    AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
+  );
+  assert(rig.sys.handleSystemEvent(stale.system, ctx).consumed);
+
+  // The last view goes: everything is released.
+  const TimerId active = s.timer;
+  rig.sys.onWidgetReleased(rig.mirror);
+  assert(rig.sys.fKnown.length == 0);
+  assert(releases == before + 1);
+  assert(!s.hasPending && s.timer == invalidTimerId);
+  assert(rig.host.stopped[$ - 1] == active);
+  assert(rig.queue.onWake() is null);
+}
+
+// Releasing a view not named in the wake neither re-points nor
+// reschedules; a detached surface is pruned the same way.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.clock.frozen = false;
+  pushFrame(rig.queue, 0);
+  pushFrame(rig.queue, 40_000);
+  rig.preLayout();
+  assert(rig.host.intervals == [40]);
+  rig.mirror.components.videoSurface = null;
+  rig.mirror = null;
+  rig.preLayout();
+  assert(rig.sys.fKnown.length == 1);
+  assert(rig.sys.fKnown[0].views == [rig.w]);
+  assert(rig.host.intervals == [40]);
+  assert(rig.queue.onWake() !is null);
+}
+
+// The presented event is sent once per visible view with a non-null
+// name.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.surface().presentedEventName = "framePresented";
+  rig.mirrorSurface().presentedEventName = "mirrorPresented";
+  rig.preLayout();
+  pushFrame(rig.queue, 100);
+  rig.deliverWake();
+  rig.render();
+  assert(rig.host.sentEvents.length == 2);
+  assert(rig.host.sentEvents[0].view.eventName == "framePresented");
+  assert(rig.host.sentEvents[0].view.widget is rig.w);
+  assert(rig.host.sentEvents[1].view.eventName == "mirrorPresented");
+  assert(rig.host.sentEvents[1].view.widget is rig.mirror);
+  assert(rig.host.sentEvents[1].view.value[0] == 100);
+  rig.host.sentEvents = null;
+
+  // A null name sends nothing for that view.
+  rig.mirrorSurface().presentedEventName = null;
+  const uint gen = rig.queue.flush();
+  pushFrame(rig.queue, 200);
+  rig.deliverWake();
+  rig.render();
+  assert(rig.host.sentEvents.length == 1);
+  assert(rig.host.sentEvents[0].view.widget is rig.w);
+  assert(rig.host.sentEvents[0].view.value[1] == gen);
+  rig.host.sentEvents = null;
+
+  // A hidden view gets no event.
+  rig.mirrorSurface().presentedEventName = "mirrorPresented";
+  rig.visible = false;
+  rig.queue.flush();
+  pushFrame(rig.queue, 300);
+  rig.deliverWake();
+  rig.render();
+  assert(rig.host.sentEvents.length == 1);
+  assert(rig.host.sentEvents[0].view.widget is rig.mirror);
+}
+
+// One view hidden, the other visible: the frame is still presented.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.preLayout();
+  rig.visible = false;
+  const int before = releases;
+  pushFrame(rig.queue, 100);
+  rig.deliverWake();
+  rig.render();
+  assert(releases == before + 1);
+  assert(!rig.stream().hasPending);
+  assert(rig.stream().hasFrame() && rig.stream().shownPtsUs() == 100);
+  assert(rig.sys.fKnown[0].views.length == 2); // hidden view stays known
+}
+
+// Two streams never share a queue (debug builds assert in discover).
+debug unittest {
+  import core.exception : AssertError;
+  import std.exception : assertThrown;
+
+  auto rig = new VideoRig();
+  rig.preLayout();
+  rig.addMirror();
+  rig.mirror.components.videoSurface = new VideoSurface(
+    new VideoStream(rig.queue, rig.clock)
+  );
+  assertThrown!AssertError(rig.preLayout());
+  assert(rig.sys.fKnown.length == 1);
+}
+
+// GL: painted VideoSurfaces show the I420 frame. The main view (contain)
+// has the letterbox color in the pillarbox bars; a second view of the
+// same stream (stretch, green tint) at another rect shows the same
+// upload.
 unittest {
   import yguilib.render.internal.gl_test_util : GlTestWindow, nearPixel,
     readAt;
@@ -664,7 +983,12 @@ unittest {
   auto rig = new VideoRig();
   rig.w.rect = RectF(20, 20, 100, 50);
   rig.surface().letterbox = ColorF(1, 0, 0, 1);
+  rig.addMirror();
+  rig.mirror.rect = RectF(150, 20, 40, 100);
+  rig.mirrorSurface().fit = VideoFit.stretch;
+  rig.mirrorSurface().tint = ColorF(0, 1, 0, 1);
   scope(exit) rig.sys.onWidgetReleased(rig.w);
+  scope(exit) rig.sys.onWidgetReleased(rig.mirror);
   scope(exit) win.endTargets();
 
   // 4x4 white (Y=235, U=V=128, BT.709 limited).
@@ -686,6 +1010,9 @@ unittest {
   auto collector = new VisibleWidgetsCollector;
   auto widgets = collector.collectVisibleWithViewport(
     rig.w, 320.0f, 240.0f, false
+  ).dup;
+  widgets ~= collector.collectVisibleWithViewport(
+    rig.mirror, 320.0f, 240.0f, false
   );
   WidgetSystemContext ctx;
   ctx.host = rig.host;
@@ -693,8 +1020,8 @@ unittest {
   ctx.renderer = r;
   ctx.visibleWidgets = widgets;
   rig.sys.render(ctx);
-  assert(releases == before + 1); // uploaded and released
-  assert(rig.surface().tex !is null && rig.surface().tex.hasFrame());
+  assert(releases == before + 1); // uploaded once and released
+  assert(rig.stream().tex !is null && rig.stream().tex.hasFrame());
 
   r.clearFrame(ColorF(0, 0, 1, 1));
   auto painter = new WidgetPainterSystem();
@@ -708,4 +1035,15 @@ unittest {
   assert(nearPixel(readAt(110, 45), 255, 0, 0, 0));
   assert(nearPixel(readAt(5, 5), 0, 0, 255, 0));
   assert(nearPixel(readAt(70, 80), 0, 0, 255, 0));
+  // Mirror 40x100 stretched, white tinted green; blue around it.
+  assert(nearPixel(readAt(170, 70), 0, 255, 0, 3));
+  assert(nearPixel(readAt(151, 21), 0, 255, 0, 3));
+  assert(nearPixel(readAt(188, 118), 0, 255, 0, 3));
+  assert(nearPixel(readAt(145, 70), 0, 0, 255, 0));
+  assert(nearPixel(readAt(195, 70), 0, 0, 255, 0));
+
+  // Releasing one view keeps the texture and wake for the other.
+  rig.sys.onWidgetReleased(rig.w);
+  assert(rig.stream().tex !is null && rig.stream().tex.hasFrame());
+  assert(rig.queue.onWake() !is null);
 }

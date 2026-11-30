@@ -38,7 +38,7 @@ has to be thrown away, not shown.
 
 ## What it means in `VideoSystem`
 
-`VideoSurface.seenGeneration` is the generation of the last frame that was
+`VideoStream.seenGeneration` is the generation of the last frame that was
 presented, or dropped while hidden. It starts as the sentinel
 `noGeneration`, which makes the very first frame count as a new generation.
 

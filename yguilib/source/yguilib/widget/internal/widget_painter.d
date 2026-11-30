@@ -3,9 +3,9 @@ module yguilib.widget.internal.widget_painter;
 package(yguilib):
 
 import yguilib.render : Renderer;
-import yguilib.render.colors : brightWhite;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : DashPattern, PointF, RectF;
+import yguilib.render.video_texture : VideoTexture;
 import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget : Widget;
 import yguilib.widget.video_components : VideoFit, VideoSurface;
@@ -172,21 +172,23 @@ private:
   }
 
   /// Fills the content rect with the letterbox color and draws the
-  /// fitted frame clipped to it; nothing before the first upload.
+  /// stream's fitted frame, multiplied by the view's tint, clipped to
+  /// it; nothing before the first upload.
   static void drawVideoSurface(
     Widget w, in RectF absContentRect, Renderer r
   ) {
     VideoSurface vs = w.components.videoSurface;
-    if (vs.tex is null || !vs.tex.hasFrame()) {
+    VideoTexture tex = vs.stream().tex;
+    if (tex is null || !tex.hasFrame()) {
       return;
     }
     r.drawFillRect(absContentRect, vs.letterbox);
-    const int vw = vs.tex.width();
-    const int vh = vs.tex.height();
+    const int vw = tex.width();
+    const int vh = tex.height();
     const RectF fitted = fitRect(absContentRect, vw, vh, vs.fit);
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
-    r.drawVideo(vs.tex, fitted, RectF(0, 0, vw, vh), brightWhite);
+    r.drawVideo(tex, fitted, RectF(0, 0, vw, vh), vs.tint);
   }
 
   static void drawBackground(Widget w, in RectF absRect, Renderer r) {

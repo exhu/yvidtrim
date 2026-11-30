@@ -1,7 +1,8 @@
 /**
  * video_page.d - Page 12 showcase for `VideoSurface` playback: a synthetic
  * I420 stream with play/pause, seek, frame step, a scrubbing progress
- * scrollbar and a timecode label.
+ * scrollbar and a timecode label, plus a small tinted mirror view
+ * (VideoFit.cover) of the same VideoStream.
  */
 module guidemo.pages.video_page;
 
@@ -19,7 +20,7 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.video_components : VideoFit;
+import yguilib.widget.video_components : VideoFit, VideoStream;
 
 /// View event names of the Page 12 controls and video surface.
 enum videoPresentedEvent = "videoPresented";
@@ -103,7 +104,10 @@ unittest {
     "00:00:00:01 / 00:00:01:00  frame 1");
 }
 
-/// Page 12 widget container showing a VideoSurface with transport controls.
+/**
+ * Page 12 widget container showing a VideoSurface with transport controls
+ * and a second, tinted view of the same VideoStream.
+ */
 final class VideoPage {
   @disable this();
 
@@ -129,12 +133,14 @@ final class VideoPage {
 
     buildPlayerSection(trackers);
     buildInfoSection();
+    buildMirrorView();
     syncWidgets();
   }
 
   invariant {
     assert(root !is null);
     assert(video !is null);
+    assert(mirror !is null);
     assert(timecodeLabel !is null);
     assert(playButton !is null);
   }
@@ -158,9 +164,14 @@ final class VideoPage {
     );
   }
 
-  /// Returns the widget holding the VideoSurface.
+  /// Returns the widget holding the main VideoSurface.
   Widget videoWidget() {
     return video;
+  }
+
+  /// Returns the widget holding the mirror view of the main video stream.
+  Widget mirrorWidget() {
+    return mirror;
   }
 
   /// Returns the page root widget.
@@ -220,7 +231,7 @@ private:
       .name("videoSurface")
       .rect(RectF(16, 36, 768, 432))
       .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
-      .videoSurface(trackers.queue, trackers.clock)
+      .videoSurface(new VideoStream(trackers.queue, trackers.clock))
       .videoFit(VideoFit.contain)
       .videoPresentedEvent(videoPresentedEvent)
       .build();
@@ -278,7 +289,7 @@ private:
   }
 
   void buildInfoSection() {
-    auto card = makeSectionCard(
+    infoCard = makeSectionCard(
       ui,
       root,
       RectF(840, 68, 420, 572),
@@ -287,9 +298,9 @@ private:
     );
 
     WidgetBuilder.make(ui)
-      .parent(card)
+      .parent(infoCard)
       .name("videoInfoBody")
-      .rect(RectF(16, 40, 388, 516))
+      .rect(RectF(16, 40, 388, 296))
       .text(
         "- A producer thread fills I420 frames from an\n" ~
           "  8-buffer pool into a 4-frame VideoFrameQueue.\n" ~
@@ -313,11 +324,36 @@ private:
       .build();
   }
 
+  /// Builds a second view of the main video's stream in the info card:
+  /// one upload per frame, drawn cropped (cover) and tinted, no event.
+  void buildMirrorView() {
+    WidgetBuilder.make(ui)
+      .parent(infoCard)
+      .name("videoMirrorLabel")
+      .rect(RectF(16, 340, 388, 18))
+      .text("Mirror view: same VideoStream, VideoFit.cover, tinted")
+      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .fontSize(12.0f)
+      .build();
+
+    mirror = WidgetBuilder.make(ui)
+      .parent(infoCard)
+      .name("videoMirror")
+      .rect(RectF(16, 362, 388, 194))
+      .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
+      .videoSurface(video.components.videoSurface.stream())
+      .videoFit(VideoFit.cover)
+      .videoTint(ColorF(0.55f, 0.85f, 1.0f, 1.0f))
+      .build();
+  }
+
   UiSystem ui;
   ModelTracker!VideoPageModel tracker;
   ModelTracker!ScrollbarModel progressTracker;
   Widget root;
   Widget video;
+  Widget infoCard;
+  Widget mirror;
   Widget timecodeLabel;
   Widget playButton;
 }
@@ -333,6 +369,12 @@ unittest {
   assert(page.videoWidget().components.videoSurface !is null);
   assert(page.videoWidget().components.videoSurface.presentedEventName ==
     videoPresentedEvent);
+  // The mirror is a second view of the same stream, without an event.
+  auto mirrorView = page.mirrorWidget().components.videoSurface;
+  assert(mirrorView !is null);
+  assert(mirrorView.stream() is
+    page.videoWidget().components.videoSurface.stream());
+  assert(mirrorView.presentedEventName is null);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

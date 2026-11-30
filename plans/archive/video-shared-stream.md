@@ -71,9 +71,44 @@ Goal: split per-stream state (consumer of the queue) from per-view state
 ```
 phase  file                      content                          status
 -----  ------------------------  -------------------------------  -------
-01     video-shared-stream-01.md VideoStream, view split, system  todo
-02     video-shared-stream-02.md guidemo mirror view, docs, TODO  todo
+01     video-shared-stream-01.md VideoStream, view split, system  done
+02     video-shared-stream-02.md guidemo mirror view, docs, TODO  done
 ```
 
 ## Notes
 (phases append deviations from the plan here)
+
+Phase 01:
+- `VideoSystem.removeViewAt`: when the view named in the wake callback
+  goes and others remain, besides re-pointing `onWake` it also calls
+  `queue.clearWakePending()` and reschedules the stream. A wake already
+  posted for the removed view is ignored (unknown widget), which would
+  otherwise leave `wakePending` set and stall the queue.
+- Helpers not named in the plan: `VideoSystem.ViewPos` (result of
+  `indexOfView`), `isViewOf`, `assertQueueUnshared` (the debug
+  single-consumer assert, covered by a `debug unittest`).
+- Presented events go out in `ctx.visibleWidgets` order (one per
+  visible known view with a non-null name).
+- `ARCHITECTURE.md` video tree comment and Video paragraph updated in
+  place (file stays at 249 lines).
+- Not updated (left for phase 02 docs): `documentation/
+  video_playback_architecture.md` still lists `videoSurface(queue,
+  clock)`; `video_playback_architecture_comments.md` mentions
+  `VideoSurface.seenGeneration` (now `VideoStream.seenGeneration`).
+- One verify run hit a 30 s `yguilib_test` TIMEOUT instead of a fast
+  failure while a new test had a wrong assert; the rerun failed fast at
+  the assert. After the fix all runs pass.
+
+Phase 02:
+- Mirror view sits in the info card ("2. Presentation Pipeline"): the
+  body text shrank from 516 to 296 px height; below it a caption label
+  `videoMirrorLabel` and the `videoMirror` widget (388x194,
+  `VideoFit.cover`, tint `ColorF(0.55, 0.85, 1.0, 1)`). The player card
+  is unchanged. `VideoPage.mirrorWidget()` getter added for the test.
+- `ARCHITECTURE.md` needed no change (phase 01 already names
+  `VideoStream` on the tree line and in the Video paragraph).
+- Also updated the `guidemoapp.d` header (feature list item 6) and
+  section 1 (Scope) of the architecture doc.
+- Pause/seek/step updating both views was verified by the existing
+  phase 01 VideoSystem tests (seek with two views), not by running
+  guidemo; guidemo was not launched.

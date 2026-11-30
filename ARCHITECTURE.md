@@ -58,7 +58,7 @@ yvidtrim/
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
 │   │   ├── widget/        # Widget entity, components, builder, WidgetSystem
 │   │   │   ├── virtlist_components.d # VirtListProvider & VirtListComponent
-│   │   │   ├── video_components.d    # VideoSurface component, VideoFit
+│   │   │   ├── video_components.d    # VideoStream, VideoSurface view
 │   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
 │   │   │                  # video_system.d (VideoSystem), widget_painter.d
 │   │   ├── video/         # VideoFrame, VideoFrameQueue, MediaClock (no GL)
@@ -211,10 +211,10 @@ into `TextBatch` (`TextPipeline` indexed quads, per-vertex RGBA), flushing
 on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 (swap/readback); gradient/pattern fills still mask per label.
 **Video**: a client thread pushes `VideoFrame`s into a `VideoFrameQueue`
-(empty-queue wake via `sendAppEvent`); built-in `VideoSystem` pops the frame
-due at the client `MediaClock` on one-shot timers, uploads it to a
-`VideoTexture` in render, and the painter draws it via `Renderer.drawVideo`
-(`YuvPipeline`). See `documentation/video_playback_architecture.md`.
+(wake via `sendAppEvent`); its single consumer `VideoStream` is driven per
+stream by `VideoSystem` (pop due at the `MediaClock` on one-shot timers, one
+`VideoTexture` upload in render); each `VideoSurface` view of the stream is
+drawn (`Renderer.drawVideo`). See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.

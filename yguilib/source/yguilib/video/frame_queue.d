@@ -19,6 +19,11 @@ import yguilib.video.frame : releaseFrame, VideoFrame;
  * `push`, `generation` and `isClosed` may be called from any thread; all
  * other methods are main-thread only. Frames are popped in FIFO order and
  * their pts must not decrease within one generation.
+ *
+ * The queue has a single consumer: one `VideoStream`, because pops are
+ * destructive. Its `onWake` callback has a single owner too (setting it
+ * replaces the previous one). Several views share frames by sharing the
+ * stream, never by sharing the queue.
  */
 final class VideoFrameQueue {
   /// Outcome of `push`.

@@ -1,9 +1,5 @@
 # VideoSystem related
 
-- share one video source between several VideoSurface widgets (same
-  frames, different size/placement/effects): see
-  plans/video-shared-stream.md
-
 - possible duplicated code: there's RingBuffer in allochelpers.d, and
 also looks like ring buffer adhoc implementation in as VideoFrame[]
 ring in frame_queue.d; if current implementation in allochelpers.d is missing,

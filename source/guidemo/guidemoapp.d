@@ -38,7 +38,8 @@
  *      sub-rect and tinted (Canvas page slot 7, [I]); F12 screenshots.
  * 6. widget/video_components.d & video/:
  *    - VideoSurface fed by a synthetic I420 producer thread; play/pause,
- *      seek, frame step, scrollbar scrubbing (drag events), timecode.
+ *      seek, frame step, scrollbar scrubbing (drag events), timecode;
+ *      a tinted mirror view (VideoFit.cover) of the same VideoStream.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components

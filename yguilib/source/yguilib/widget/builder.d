@@ -15,9 +15,8 @@ import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
-import yguilib.video.clock : MediaClock;
-import yguilib.video.frame_queue : VideoFrameQueue;
-import yguilib.widget.video_components : VideoFit, VideoSurface;
+import yguilib.widget.video_components : VideoFit, VideoStream,
+  VideoSurface;
 import yguilib.widget.widget_view : WidgetView;
 
 /// Fluent builder for constructing and configuring widgets with orthogonal
@@ -736,10 +735,19 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Attaches a VideoSurface showing `queue` (non-null) timed by `clock`
-  /// (non-null).
-  WidgetBuilder videoSurface(VideoFrameQueue queue, MediaClock clock) {
-    fWidget.components.videoSurface = new VideoSurface(queue, clock);
+  /// Attaches a VideoSurface view of `stream` (non-null); several
+  /// widgets may show the same stream.
+  WidgetBuilder videoSurface(VideoStream stream) {
+    fWidget.components.videoSurface = new VideoSurface(stream);
+    return this;
+  }
+
+  /// Sets the VideoSurface tint multiplied into the video; call
+  /// `videoSurface` first.
+  WidgetBuilder videoTint(ColorF tint) {
+    assert(fWidget.components.videoSurface !is null,
+      "call videoSurface first");
+    fWidget.components.videoSurface.tint = tint;
     return this;
   }
 
@@ -1146,24 +1154,39 @@ unittest {
   assert(featureWidget.components.get!ExtraDataComponent() is extra);
 }
 
-// videoSurface, videoFit and videoPresentedEvent configure a VideoSurface.
+// videoSurface, videoFit, videoTint and videoPresentedEvent configure a
+// VideoSurface.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.render.colors : brightWhite;
   import yguilib.video.clock : SystemClock;
+  import yguilib.video.frame_queue : VideoFrameQueue;
 
   auto ui = new UiSystemImpl(null);
   auto queue = new VideoFrameQueue(2);
   auto clock = new SystemClock();
+  auto stream = new VideoStream(queue, clock);
   auto w = WidgetBuilder.make(ui)
     .name("video")
     .fixedSize(160, 90)
-    .videoSurface(queue, clock)
+    .videoSurface(stream)
     .videoFit(VideoFit.cover)
+    .videoTint(ColorF(0.5f, 0.5f, 0.5f, 1))
     .videoPresentedEvent("framePresented")
     .build();
   auto vs = w.components.videoSurface;
   assert(vs !is null);
-  assert(vs.queue() is queue && vs.clock() is clock);
+  assert(vs.stream() is stream);
+  assert(vs.stream().queue() is queue && vs.stream().clock() is clock);
   assert(vs.fit == VideoFit.cover);
+  assert(vs.tint == ColorF(0.5f, 0.5f, 0.5f, 1));
   assert(vs.presentedEventName == "framePresented");
+
+  // A second widget shows the same stream with the default tint.
+  auto mirror = WidgetBuilder.make(ui)
+    .videoSurface(stream)
+    .build();
+  assert(mirror.components.videoSurface.stream() is stream);
+  assert(mirror.components.videoSurface !is vs);
+  assert(mirror.components.videoSurface.tint == brightWhite);
 }

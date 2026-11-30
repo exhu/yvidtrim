@@ -1,8 +1,10 @@
 /**
  * Video presentation component: a widget that shows the frames of a
- * `VideoFrameQueue` in sync with a client `MediaClock`. `VideoSystem`
- * pops, uploads and schedules the frames; `WidgetPainterSystem` draws
- * them.
+ * `VideoFrameQueue` in sync with a client `MediaClock`. `VideoStream` is
+ * the single consumer of one queue (pending frame, texture, timer);
+ * `VideoSurface` is one widget's view of a stream. `VideoSystem` pops,
+ * uploads and schedules the frames once per stream;
+ * `WidgetPainterSystem` draws them in every view.
  * See also:
  * documentation/video_playback_architecture.md
  * documentation/video_playback_architecture_comments.md
@@ -10,7 +12,7 @@
  */
 module yguilib.widget.video_components;
 
-import yguilib.render.colors : black;
+import yguilib.render.colors : black, brightWhite;
 import yguilib.render.render_types : ColorF;
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.serhelpers : SerIgnore;
@@ -29,38 +31,20 @@ enum VideoFit {
 }
 
 /**
- * Shows the frames of `queue` when `clock` reaches their pts.
+ * The single consumer of `queue`, presenting its frames when `clock`
+ * reaches their pts.
  *
- * The client owns both objects and controls the clock (pause, resume,
- * seek); after each such change it calls `notifyVideoClockChanged` so
- * the system reschedules. A new queue generation (`queue.flush()`)
- * shows its first frame at once, even while paused.
+ * The client owns the queue and the clock and controls the clock
+ * (pause, resume, seek); after each such change it calls
+ * `notifyVideoClockChanged` on any view (or `clockChanged`) so the
+ * system reschedules. A new queue generation (`queue.flush()`) shows its
+ * first frame at once, even while paused.
+ *
+ * Frames are popped, uploaded and timed once per stream, however many
+ * `VideoSurface` views show it. Two streams must never share a queue.
  */
-final class VideoSurface : WidgetComponent {
-  /// How the frame is fitted into the content rect.
-  VideoFit fit = VideoFit.contain;
-  /// Color of the content rect around the fitted frame.
-  ColorF letterbox = black;
-  /**
-   * View event sent after each presented frame with `value[0]` = pts in
-   * microseconds (`cast(ulong)`) and `value[1]` = frame generation.
-   * Null means no event.
-   *
-   * It is a controller-visible view event rather than a callback
-   * because it is sent from the render phase
-   * (`VideoSystem.presentPending` -> `sendPresented`), where mutating
-   * the model or widget tree is unsafe. As a queued view event it
-   * reaches the controller's `handleEvent` on the next loop step, so
-   * the controller can update its model (timecode label, scrubber
-   * position, frame-step state, ignoring stale generations after a
-   * seek) and get the normal update and render passes. It follows the
-   * controller-stack rules (a modal may consume it), unlike the
-   * internal queue wake, a `Kind.widgetSystem` event routed only to
-   * `VideoSystem`.
-   */
-  string presentedEventName;
-
-  /// Creates a surface showing `queue` (non-null) timed by `clock`
+final class VideoStream {
+  /// Creates a stream consuming `queue` (non-null) timed by `clock`
   /// (non-null).
   this(VideoFrameQueue queue, MediaClock clock) {
     assert(queue !is null, "queue must not be null");
@@ -150,14 +134,72 @@ private:
 }
 
 /**
- * Marks the clock of `w`'s `VideoSurface` as changed (after pause,
- * resume or seek) and schedules a visuals update so the system
- * reschedules. `w` must be non-null and have a `videoSurface`.
+ * One widget's view of a `VideoStream`: shows the stream's current frame
+ * with its own fit, letterbox, tint and presented event.
+ *
+ * Several surfaces may share one stream: they show the same frames,
+ * uploaded once, each with its own fit, letterbox, tint and event.
+ * Several streams must never share one queue. Queue, clock and playback
+ * status are read from `stream()`.
+ */
+final class VideoSurface : WidgetComponent {
+  /// How the frame is fitted into the content rect.
+  VideoFit fit = VideoFit.contain;
+  /// Color of the content rect around the fitted frame.
+  ColorF letterbox = black;
+  /// Color multiplied into the video, e.g. to dim or tint one view.
+  ColorF tint = brightWhite;
+  /**
+   * View event sent after each presented frame with `value[0]` = pts in
+   * microseconds (`cast(ulong)`) and `value[1]` = frame generation.
+   * Null means no event.
+   *
+   * It is a controller-visible view event rather than a callback
+   * because it is sent from the render phase
+   * (`VideoSystem.presentPending` -> `sendPresented`), where mutating
+   * the model or widget tree is unsafe. As a queued view event it
+   * reaches the controller's `handleEvent` on the next loop step, so
+   * the controller can update its model (timecode label, scrubber
+   * position, frame-step state, ignoring stale generations after a
+   * seek) and get the normal update and render passes. It follows the
+   * controller-stack rules (a modal may consume it), unlike the
+   * internal queue wake, a `Kind.widgetSystem` event routed only to
+   * `VideoSystem`.
+   *
+   * Each visible view of a stream with a non-null name gets its own
+   * event for a presented frame.
+   */
+  string presentedEventName;
+
+  /// Creates a view of `stream` (non-null).
+  this(VideoStream stream) {
+    assert(stream !is null, "stream must not be null");
+    fStream = stream;
+  }
+
+  invariant {
+    assert(fStream !is null);
+  }
+
+  /// The shown stream.
+  VideoStream stream() {
+    return fStream;
+  }
+
+private:
+  @SerIgnore VideoStream fStream;
+}
+
+/**
+ * Marks the clock of the stream of `w`'s `VideoSurface` as changed (after
+ * pause, resume or seek) and schedules a visuals update so the system
+ * reschedules; every view of that stream follows. `w` must be non-null
+ * and have a `videoSurface`.
  */
 void notifyVideoClockChanged(Widget w) {
   assert(w !is null, "widget must not be null");
   assert(w.components.videoSurface !is null, "widget has no VideoSurface");
-  w.components.videoSurface.clockChanged();
+  w.components.videoSurface.stream().clockChanged();
   w.update(WidgetUpdateScope.visuals);
 }
 
@@ -166,21 +208,46 @@ unittest {
 
   auto q = new VideoFrameQueue(2);
   auto c = new SystemClock();
-  auto s = new VideoSurface(q, c);
-  assert(s.queue() is q && s.clock() is c);
+  auto st = new VideoStream(q, c);
+  assert(st.queue() is q && st.clock() is c);
+  assert(!st.hasFrame() && st.shownPtsUs() == 0);
+  assert(st.videoWidth() == 0 && st.videoHeight() == 0);
+  assert(st.timer == invalidTimerId && !st.hasPending);
+  assert(st.seenGeneration == VideoStream.noGeneration);
+  assert(st.tex is null);
+
+  auto s = new VideoSurface(st);
+  assert(s.stream() is st);
   assert(s.fit == VideoFit.contain && s.letterbox == black);
+  assert(s.tint == brightWhite);
   assert(s.presentedEventName is null);
-  assert(!s.hasFrame() && s.shownPtsUs() == 0);
-  assert(s.videoWidth() == 0 && s.videoHeight() == 0);
-  assert(s.timer == invalidTimerId && !s.hasPending);
 
   auto w = new Widget(1);
   w.components.videoSurface = s;
   w.dirty = false;
   notifyVideoClockChanged(w);
-  assert(s.clockVersion == 1 && s.seenClockVersion == 0);
+  assert(st.clockVersion == 1 && st.seenClockVersion == 0);
   assert(w.dirty);
   assert(w.components.nonNullComponentNames() == ["videoSurface"]);
   w.release();
   assert(w.components.videoSurface is null);
+}
+
+// Two surfaces sharing a stream see the same clockVersion after one
+// notify.
+unittest {
+  import yguilib.video.clock : SystemClock;
+
+  auto st = new VideoStream(new VideoFrameQueue(2), new SystemClock());
+  auto a = new Widget(1);
+  auto b = new Widget(2);
+  a.components.videoSurface = new VideoSurface(st);
+  b.components.videoSurface = new VideoSurface(st);
+  b.dirty = false;
+  notifyVideoClockChanged(a);
+  assert(a.components.videoSurface.stream().clockVersion == 1);
+  assert(b.components.videoSurface.stream().clockVersion == 1);
+  assert(!b.dirty); // only the notified widget is marked
+  a.release();
+  b.release();
 }
