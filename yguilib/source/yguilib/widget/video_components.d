@@ -3,6 +3,10 @@
  * `VideoFrameQueue` in sync with a client `MediaClock`. `VideoSystem`
  * pops, uploads and schedules the frames; `WidgetPainterSystem` draws
  * them.
+ * See also:
+ * documentation/video_playback_architecture.md
+ * documentation/video_playback_architecture_comments.md
+ * guidemo: video_page.d
  */
 module yguilib.widget.video_components;
 

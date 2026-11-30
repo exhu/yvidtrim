@@ -65,7 +65,7 @@ struct VideoFrame {
   YuvMatrix matrix = YuvMatrix.bt709;
   YuvRange range = YuvRange.limited;
   long ptsUs;      /// Presentation time in microseconds.
-  uint generation; /// Bumped by the producer on seek or flush.
+  uint generation; /// Queue generation at decode; `flush()` bumps it.
   VideoPlane[3] planes;      /// Valid when `storage == cpu`.
   DmaBufPlane[3] dmaPlanes;  /// Valid when `storage == dmaBuf`.
   uint drmFourcc;            /// Valid when `storage == dmaBuf`.
