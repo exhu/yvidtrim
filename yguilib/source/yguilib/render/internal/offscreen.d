@@ -7,7 +7,8 @@ module yguilib.render.internal.offscreen;
 package(yguilib):
 
 import glad2.gles2;
-import yguilib.internal.memstats : telemetryTextureAlloc;
+import yguilib.internal.memstats : telemetryRenderbufferAlloc,
+  telemetryRenderbufferFree, telemetryTextureAlloc;
 import yguilib.render.internal.gl_util : deleteTexture;
 
 /**
@@ -119,7 +120,7 @@ private:
     if (fbo != 0) {
       glDeleteFramebuffers(1, &fbo);
       deleteTexture(texture);
-      glDeleteRenderbuffers(1, &depthStencil);
+      deleteRenderbuffer(depthStencil);
     }
     fbo = 0;
     texture = 0;
@@ -190,7 +191,7 @@ void allocateTargetTexture(GLuint tex, int w, int h) {
   glBindTexture(GL_TEXTURE_2D, tex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
     GL_UNSIGNED_BYTE, null);
-  telemetryTextureAlloc(tex, w, h);
+  telemetryTextureAlloc(tex, w, h, 4);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -200,7 +201,8 @@ void allocateTargetTexture(GLuint tex, int w, int h) {
 
 /**
  * (Re)allocates renderbuffer `rb` as `w` x `h` of `format`; multisampled
- * with `samples` samples when `samples` >= 2.
+ * with `samples` samples when `samples` >= 2. `format` is `GL_RGBA8` or
+ * `GL_DEPTH24_STENCIL8`.
  */
 void allocateRenderbuffer(GLuint rb, GLenum format, int samples, int w,
   int h) {
@@ -212,6 +214,36 @@ void allocateRenderbuffer(GLuint rb, GLenum format, int samples, int w,
     glRenderbufferStorage(GL_RENDERBUFFER, format, w, h);
   }
   glBindRenderbuffer(GL_RENDERBUFFER, 0);
+  const int sampleCount = samples >= 2 ? samples : 1;
+  telemetryRenderbufferAlloc(
+    rb, w, h, renderbufferBytesPerPixel(format) * sampleCount
+  );
+}
+
+/**
+ * Deletes renderbuffer `rb` and records it in the memory telemetry. All
+ * renderbuffers allocated by `allocateRenderbuffer` must be deleted
+ * through this helper.
+ */
+void deleteRenderbuffer(GLuint rb) {
+  telemetryRenderbufferFree(rb);
+  glDeleteRenderbuffers(1, &rb);
+}
+
+/// Bytes per single-sample pixel of renderbuffer `format`.
+int renderbufferBytesPerPixel(GLenum format) {
+  switch (format) {
+  case GL_RGBA8:
+  case GL_DEPTH24_STENCIL8:
+    return 4;
+  default:
+    assert(false, "unsupported renderbuffer format");
+  }
+}
+
+unittest {
+  assert(renderbufferBytesPerPixel(GL_RGBA8) == 4);
+  assert(renderbufferBytesPerPixel(GL_DEPTH24_STENCIL8) == 4);
 }
 
 /**

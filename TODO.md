@@ -1,8 +1,5 @@
 # VideoSystem related
 
-- log message from running guidemo: [yguilib.internal.memstats.logMemStats] Texture stats (RGBA8 textures only): max memory=2.57 MiB, max count=7, largest=512x512 (1.00 MiB), smallest=64x64 (16.00 KiB)
-mentions RGBA8 textures only, are video textures not tracked? Should also account for yuv etc. video textures.
-
 - can VideoSurface be used for the same video source? i.e. will it work correctly for the same
 shared video queue, e.g. to play back the same video (same source buffers, same time of the frame) but with different sizes and placement or effects on the screen?
 

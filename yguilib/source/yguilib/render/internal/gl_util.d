@@ -551,7 +551,7 @@ void replaceRgbaTextureImage(
     GL_UNSIGNED_BYTE,
     pixels
   );
-  telemetryTextureAlloc(texId, w, h);
+  telemetryTextureAlloc(texId, w, h, 4);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   glBindTexture(GL_TEXTURE_2D, 0);
 }
@@ -593,7 +593,7 @@ GLuint allocRgbaTexture(int size) {
     GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0,
     GL_RGBA, GL_UNSIGNED_BYTE, zeros
   );
-  telemetryTextureAlloc(texId, size, size);
+  telemetryTextureAlloc(texId, size, size, 4);
   glBindTexture(GL_TEXTURE_2D, 0);
   return texId;
 }
@@ -640,8 +640,8 @@ void deleteTexture(GLuint texId) {
  * Creates an uninitialized `w` x `h` texture for one video plane of
  * `bpp` bytes per texel: 1 is `GL_R8`, 2 is `GL_RG8`, 4 is `GL_RGBA8`.
  * Linear filtering, clamp-to-edge wrapping; leaves no texture bound.
- * The telemetry records the plane as `ceil(w * bpp / 4)` x `h` RGBA
- * texels (same byte count). Returns the texture id.
+ * The telemetry records the plane as `w` x `h` texels of `bpp` bytes.
+ * Returns the texture id.
  */
 GLuint allocPlaneTexture(int bpp, int w, int h) {
   assert(w > 0 && h > 0);
@@ -657,7 +657,7 @@ GLuint allocPlaneTexture(int bpp, int w, int h) {
     GL_TEXTURE_2D, 0, f.internalFormat, w, h, 0,
     f.format, GL_UNSIGNED_BYTE, null
   );
-  telemetryTextureAlloc(texId, (w * bpp + 3) / 4, h);
+  telemetryTextureAlloc(texId, w, h, bpp);
   glBindTexture(GL_TEXTURE_2D, 0);
   return texId;
 }

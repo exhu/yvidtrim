@@ -222,8 +222,10 @@ private:
   }
 
   static void deleteRenderbuffer(ref GLuint rb) {
+    import yguilib.render.internal.offscreen : deleteTrackedRenderbuffer =
+      deleteRenderbuffer;
     if (rb != 0) {
-      glDeleteRenderbuffers(1, &rb);
+      deleteTrackedRenderbuffer(rb);
       rb = 0;
     }
   }

@@ -1,23 +1,35 @@
 /**
- * Optional resource telemetry (peak texture and heap usage) compiled in only
- * with `version (MemTelemetry)`, set by the Meson `memtelemetry` option.
- * Without the version every telemetry entry point is an empty stub.
+ * Optional resource telemetry (peak texture, renderbuffer and heap usage)
+ * compiled in only with `version (MemTelemetry)`, set by the Meson
+ * `memtelemetry` option. Without the version every telemetry entry point
+ * is an empty stub.
  *
- * Texture tracking is main-thread only, like all GL access.
+ * Texture and renderbuffer tracking is main-thread only, like all GL
+ * access.
  */
 module yguilib.internal.memstats;
 
 package(yguilib):
 
 version (MemTelemetry) {
-  /// Tracks live textures, peak count/memory, and largest/smallest sizes.
-  struct TextureStats {
+  /**
+   * Tracks live GL images (textures or renderbuffers) by id: peak
+   * count/memory and the largest/smallest images by bytes. Each image is
+   * `w` x `h` pixels of `bytesPerPixel` bytes (for multisampled storage,
+   * format bytes times samples).
+   */
+  struct GpuImageStats {
     struct Dim {
       int w;
       int h;
     }
 
-    Dim[uint] live;
+    struct Entry {
+      Dim dim;
+      ulong bytes;
+    }
+
+    Entry[uint] live;
     ulong curBytes;
     ulong peakBytes;
     size_t peakCount;
@@ -26,14 +38,15 @@ version (MemTelemetry) {
     Dim minDim;
     ulong minBytes;
 
-    /// Records creation of texture `id` or re-specification of its image.
-    void onAlloc(uint id, int w, int h) {
-      assert(w >= 0 && h >= 0, "texture dimensions must be >= 0");
+    /// Records creation of image `id` or re-specification of its storage.
+    void onAlloc(uint id, int w, int h, int bytesPerPixel) {
+      assert(w >= 0 && h >= 0, "image dimensions must be >= 0");
+      assert(bytesPerPixel > 0, "bytes per pixel must be > 0");
       if (auto p = id in live) {
-        curBytes -= bytesOf(*p);
+        curBytes -= p.bytes;
       }
-      live[id] = Dim(w, h);
-      const b = bytesOf(Dim(w, h));
+      const b = bytesOf(Dim(w, h), bytesPerPixel);
+      live[id] = Entry(Dim(w, h), b);
       curBytes += b;
       if (curBytes > peakBytes) {
         peakBytes = curBytes;
@@ -51,19 +64,19 @@ version (MemTelemetry) {
       }
     }
 
-    /// Records deletion of texture `id`.
+    /// Records deletion of image `id`.
     void onFree(uint id) {
       if (auto p = id in live) {
-        curBytes -= bytesOf(*p);
+        curBytes -= p.bytes;
         live.remove(id);
       }
     }
 
-    static ulong bytesOf(Dim d) {
+    static ulong bytesOf(Dim d, int bytesPerPixel) {
       if (d.w <= 0 || d.h <= 0) {
         return 0;
       }
-      return cast(ulong) d.w * d.h * 4;
+      return cast(ulong) d.w * d.h * bytesPerPixel;
     }
   }
 
@@ -103,12 +116,30 @@ version (MemTelemetry) {
     }
   }
 
-  void telemetryTextureAlloc(uint id, int w, int h) {
-    gTextures.onAlloc(id, w, h);
+  /// Records texture `id` as `w` x `h` texels of `bytesPerTexel` bytes.
+  void telemetryTextureAlloc(uint id, int w, int h, int bytesPerTexel) {
+    gTextures.onAlloc(id, w, h, bytesPerTexel);
   }
 
   void telemetryTextureFree(uint id) {
     gTextures.onFree(id);
+  }
+
+  /**
+   * Records renderbuffer `id` as `w` x `h` pixels of `bytesPerPixel`
+   * bytes (format bytes times samples when multisampled).
+   */
+  void telemetryRenderbufferAlloc(
+    uint id,
+    int w,
+    int h,
+    int bytesPerPixel
+  ) {
+    gRenderbuffers.onAlloc(id, w, h, bytesPerPixel);
+  }
+
+  void telemetryRenderbufferFree(uint id) {
+    gRenderbuffers.onFree(id);
   }
 
   void telemetrySampleHeap() {
@@ -121,15 +152,10 @@ version (MemTelemetry) {
     import std.logger : infof;
     import yguilib.texthelpers : formatBytes;
     gHeap.sample();
-    infof(
-      "Texture stats (RGBA8 textures only): max memory=%s, "
-      ~ "max count=%s, largest=%dx%d (%s), smallest=%dx%d (%s)",
-      formatBytes(gTextures.peakBytes), gTextures.peakCount,
-      gTextures.maxDim.w, gTextures.maxDim.h,
-      formatBytes(gTextures.maxBytes),
-      gTextures.minDim.w, gTextures.minDim.h,
-      formatBytes(gTextures.minBytes)
-    );
+    logImageStats("Texture stats (all formats, incl. video planes)",
+      gTextures);
+    logImageStats("Renderbuffer stats (incl. MSAA samples)",
+      gRenderbuffers);
     infof(
       "Heap stats: max GC used=%s, max GC total=%s, max non-GC=%s",
       formatBytes(gHeap.maxGcUsed), formatBytes(gHeap.maxGcTotal),
@@ -138,6 +164,18 @@ version (MemTelemetry) {
   }
 
 private:
+  void logImageStats(string title, const ref GpuImageStats s) {
+    import std.logger : infof;
+    import yguilib.texthelpers : formatBytes;
+    infof(
+      "%s: max memory=%s, max count=%s, largest=%dx%d (%s), "
+      ~ "smallest=%dx%d (%s)",
+      title, formatBytes(s.peakBytes), s.peakCount,
+      s.maxDim.w, s.maxDim.h, formatBytes(s.maxBytes),
+      s.minDim.w, s.minDim.h, formatBytes(s.minBytes)
+    );
+  }
+
   version (CRuntime_Glibc) {
     extern (C) {
       struct MallInfo2 {
@@ -157,49 +195,65 @@ private:
     }
   }
 
-  __gshared TextureStats gTextures;
+  __gshared GpuImageStats gTextures;
+  __gshared GpuImageStats gRenderbuffers;
   __gshared HeapStats gHeap;
 
 package(yguilib):
 
   unittest {
-    TextureStats t;
-    assert(t.minDim == TextureStats.Dim(0, 0));
+    GpuImageStats t;
+    assert(t.minDim == GpuImageStats.Dim(0, 0));
     assert(t.minBytes == 0);
-    t.onAlloc(1, 10, 10);
-    assert(t.minDim == TextureStats.Dim(10, 10));
+    t.onAlloc(1, 10, 10, 4);
+    assert(t.minDim == GpuImageStats.Dim(10, 10));
     assert(t.minBytes == 400);
-    t.onAlloc(2, 20, 5);
+    t.onAlloc(2, 20, 5, 4);
     assert(t.curBytes == 800);
     assert(t.peakCount == 2);
-    assert(t.minDim == TextureStats.Dim(10, 10));
+    assert(t.minDim == GpuImageStats.Dim(10, 10));
     assert(t.minBytes == 400);
-    t.onAlloc(1, 30, 10); // resize replaces the old size
+    t.onAlloc(1, 30, 10, 4); // resize replaces the old size
     assert(t.curBytes == 400 + 1200);
     assert(t.peakBytes == 1600);
-    assert(t.maxDim == TextureStats.Dim(30, 10));
+    assert(t.maxDim == GpuImageStats.Dim(30, 10));
     assert(t.maxBytes == 1200);
-    assert(t.minDim == TextureStats.Dim(10, 10));
+    assert(t.minDim == GpuImageStats.Dim(10, 10));
     assert(t.minBytes == 400);
     t.onFree(1);
     t.onFree(1); // double free is harmless
     assert(t.curBytes == 400);
     assert(t.peakBytes == 1600);
     assert(t.peakCount == 2);
-    assert(t.minDim == TextureStats.Dim(10, 10));
+    assert(t.minDim == GpuImageStats.Dim(10, 10));
     assert(t.minBytes == 400);
-    t.onAlloc(3, 4, 8);
-    assert(t.minDim == TextureStats.Dim(4, 8));
+    t.onAlloc(3, 4, 8, 4);
+    assert(t.minDim == GpuImageStats.Dim(4, 8));
     assert(t.minBytes == 128);
-    t.onAlloc(2, 2, 3); // smaller resize updates minimum
-    assert(t.minDim == TextureStats.Dim(2, 3));
+    t.onAlloc(2, 2, 3, 4); // smaller resize updates minimum
+    assert(t.minDim == GpuImageStats.Dim(2, 3));
     assert(t.minBytes == 24);
     t.onFree(2);
-    assert(t.minDim == TextureStats.Dim(2, 3));
+    assert(t.minDim == GpuImageStats.Dim(2, 3));
     assert(t.minBytes == 24);
-    t.onAlloc(4, 0, 0); // zero-sized allocation ignored for minimum
-    assert(t.minDim == TextureStats.Dim(2, 3));
+    t.onAlloc(4, 0, 0, 4); // zero-sized allocation ignored for minimum
+    assert(t.minDim == GpuImageStats.Dim(2, 3));
     assert(t.minBytes == 24);
+  }
+
+  unittest {
+    // Non-RGBA8 images keep their real size; bytes use bytesPerPixel.
+    GpuImageStats t;
+    t.onAlloc(1, 1280, 720, 1); // R8 luma plane
+    t.onAlloc(2, 640, 360, 2); // RG8 chroma plane
+    assert(t.curBytes == 1280 * 720 + 640 * 360 * 2);
+    assert(t.maxDim == GpuImageStats.Dim(1280, 720));
+    assert(t.maxBytes == 1280 * 720);
+    assert(t.minDim == GpuImageStats.Dim(640, 360));
+    t.onAlloc(1, 1280, 720, 4 * 4); // 4x multisampled RGBA8
+    assert(t.curBytes == 1280 * 720 * 16 + 640 * 360 * 2);
+    t.onFree(1);
+    assert(t.curBytes == 640 * 360 * 2);
   }
 
   unittest {
@@ -208,8 +262,10 @@ package(yguilib):
     assert(h.maxGcTotal >= h.maxGcUsed);
   }
 } else {
-  void telemetryTextureAlloc(uint, int, int) {}
+  void telemetryTextureAlloc(uint, int, int, int) {}
   void telemetryTextureFree(uint) {}
+  void telemetryRenderbufferAlloc(uint, int, int, int) {}
+  void telemetryRenderbufferFree(uint) {}
   void telemetrySampleHeap() {}
   void logMemStats() {}
 }
