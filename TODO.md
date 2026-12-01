@@ -1,6 +1,5 @@
-# VideoSystem related
-
-# END of video related tasks/questions
+- study video playback arch with new interfaces (see guidemo): VideoTransport, FrameSource, VideoProducer
+- design yvidtrim architecture, what gui elements left to implement
 
 - build widget library
 -- checkbox
