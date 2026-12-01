@@ -8,13 +8,12 @@ module guidemo.pages.video_page;
 
 import guidemo.common : makeSectionCard;
 import guidemo.model : VideoPageModel;
-import guidemo.pages.video_producer : frameFromPts;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.video.clock : SystemClock;
+import yguilib.video.clock : frameFromPts, SystemClock;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;

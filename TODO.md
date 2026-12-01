@@ -1,9 +1,5 @@
 # VideoSystem related
 
-- guidemo: video_producer.d, video_controller.d, think what reusable interface
-and helpers can be extracted to assist in future implementation of decoder calls
-to ffmpeg, so that client code does not reinvent
-
 # END of video related tasks/questions
 
 - build widget library

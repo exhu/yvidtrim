@@ -14,11 +14,15 @@ yguilib does presentation only:
 - shows one stream in any number of widgets (one upload per frame);
 - reports each presented frame to the controller as a view event.
 
+It also offers optional decoder-agnostic helpers: `VideoProducer` (a
+worker thread driving a client `FrameSource`) and `VideoTransport`
+(main-thread play/pause/seek/step/scrub/EOS over a `PlaybackClock`).
+
 yguilib does not:
-- decode (no FFmpeg; the producer is the client's code);
+- decode (no FFmpeg; the `FrameSource` is the client's code);
 - play or mix audio, or own any audio device;
-- seek a decoder: the client flushes the queue and tells its producer;
-- control the clock: `MediaClock` is read-only for yguilib.
+- seek a decoder itself (`VideoProducer` forwards seeks to the source);
+- drive the clock: presentation only reads `MediaClock`.
 
 ## 2. Modules and Ownership
 
@@ -28,7 +32,12 @@ yguilib/source/yguilib/
                          planeCount/planeSize/planeBytesPerPixel (no GL)
   video/frame_queue.d    VideoFrameQueue: bounded FIFO, generations,
                          popDue/popFirst, back-pressure, onWake
-  video/clock.d          MediaClock (read-only interface), SystemClock
+  video/clock.d          MediaClock (read-only), PlaybackClock, SystemClock,
+                         ptsFromFrame/frameFromPts
+  video/producer.d       FrameSource (client decoder), DecodeStatus,
+                         VideoProducer (worker thread, mailbox, onEnd)
+  video/transport.d      VideoTransport + VideoTransportParams,
+                         TransportState (main-thread playback logic)
   render/video_texture.d VideoTexture: one GL texture per plane of the
                          last presented frame; explicit destroy()
   render/internal/yuv_pipeline.d
@@ -51,9 +60,9 @@ source/guidemo/pages/
   video_page.d           Page 12 view: surface, tinted mirror view,
                          progress bar, timecode, transport buttons;
                          owns queue + SystemClock
-  video_controller.d     VideoPageController: transport, seek, scrub,
-                         presented/EOS handling, onPop() shutdown
-  video_producer.d       SyntheticVideoProducer: I420 worker thread
+  video_controller.d     VideoPageController: view events ->
+                         VideoTransport, model sync, onPop() shutdown
+  video_producer.d       SyntheticFrameSource: I420 FrameSource
 ```
 
 Ownership: the client creates the queue and clock (guidemo:
@@ -67,8 +76,9 @@ window closed, system unregistered).
 
 ```
  producer thread                 main (GUI) thread
+ (VideoProducer)                 (VideoTransport in the controller)
  ---------------                 -----------------
- decode/fill frame
+ FrameSource.next
       |
       v  push(f, wait)
  +----------------+  onWake (empty -> non-empty, once until cleared)
@@ -92,8 +102,9 @@ window closed, system unregistered).
 ```
 
 The producer only touches the queue (`push`, `generation`, `isClosed`) and
-`sendAppEvent`. Everything else, including `flush`, `close` and all pops,
-is main-thread only.
+`sendAppEvent` (in `VideoProducer`'s `onEnd` delegate). Everything else,
+including `flush`, `close`, all pops and `VideoTransport`, is main-thread
+only.
 
 One consumer per queue, N views:
 
@@ -131,11 +142,14 @@ time but may differ in size, placement, fit, letterbox and tint.
 - Headless (no renderer), or a stream with no visible view, releases the
   pending frame without uploading.
 - `release` callbacks run on the main thread, often under the queue lock:
-  they must be thread-safe and must not call back into the queue. The
-  guidemo producer therefore never holds its own mutex while calling the
-  queue (its release callback takes that mutex).
+  they must be thread-safe and must not call back into the queue.
+  `VideoProducer` holds no lock while calling the source or the queue, so
+  `release` may lock the source's pool (as `SyntheticFrameSource` does).
 
 ## 5. Generation and Seek Protocol
+
+`VideoTransport.seekTo` implements steps 1-3 (step 3 through its
+`onClockChanged` delegate); `onPresented` / `onEnd` implement step 7.
 
 1. Controller: `g = queue.flush()` bumps the generation, releases queued
    frames and wakes a producer blocked in `push`.
@@ -144,8 +158,9 @@ time but may differ in size, placement, fit, letterbox and tint.
 3. Controller: `notifyVideoClockChanged(widget)` bumps the `clockVersion`
    of the widget's stream and marks the widget for a visuals update; one
    view is enough, the reschedule updates every view of the stream.
-4. Producer: frames still in flight with an older generation get `stale`
-   and go back to its pool; it then pushes frames of generation `g`.
+4. `VideoProducer`: frames still in flight with an older generation get
+   `stale` and are released; it calls `FrameSource.seek(target)` and then
+   pushes frames of generation `g`.
 5. `VideoSystem.takeFrame`: when `queue.generation() != seenGeneration`,
    it takes the queue head with `popFirst`, ignoring pts and pause, so
    the seek target shows at once even while paused. If `pending` already
@@ -157,6 +172,7 @@ time but may differ in size, placement, fit, letterbox and tint.
    Presented events already in the message bus from before the seek
    still carry the old generation; the controller ignores any with
    `generation < pendingGeneration`, so the position does not jump back.
+   End-of-stream reports (`onEnd`) are filtered the same way.
 
 `seenGeneration` starts at `noGeneration` (`uint.max`), so the very first
 frame is treated like a seek and shown at once. A stream without a
@@ -227,21 +243,20 @@ visible view that drops its pending frame also updates `seenGeneration`.
 ## 8. Audio Sync for Clients
 
 yguilib never controls time. A client with audio (the yvidtrim plan)
-implements `MediaClock` from the audio device position (for example
+implements `PlaybackClock` from the audio device position (for example
 atomics written by the audio thread: played samples / rate, minus device
-latency) and reports `paused()`. Video then follows audio: late frames are
-dropped by `popDue`, early ones wait for their timer. Pause, resume and
-seek stay in the client: it stops its audio stream, flushes the queue,
-seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
+latency); its `pause`, `resume` and `seekTo` drive the audio stream.
+Video follows audio: `popDue` drops late frames, early ones wait for
+their timer. `VideoTransport` takes such a clock unchanged. `SystemClock`
 (MonoTime, `rate`, `seekTo`) covers clients without audio.
 
 ## 9. guidemo Video Page (Page 12, reach with Tab)
 
-- `SyntheticVideoProducer` (daemon thread) fills 1280x720 25 fps I420
-  frames (75% colour bars, moving box, frame-number strip) from an
-  8-buffer pool into a 4-frame queue; it sends `videoEos` (`value[0]` =
-  generation) at the end of the stream. It starts on the first page
-  activation, never in tests.
+- Uses the yguilib helpers: `SyntheticFrameSource` (a `FrameSource`)
+  fills 1280x720 25 fps I420 frames (colour bars, moving box, frame
+  number strip) from an 8-buffer pool; a `VideoProducer` pushes them into
+  a 4-frame queue; its `onEnd` sends `videoEos` (`value[0]` = generation)
+  via `sendAppEvent`. Both start on the first activation, never in tests.
 - Controls: Play/Pause, -5 s, +5 s, -1/+1 frame (pause, then seek),
   progress scrollbar (seek in ms; `dragEvent` pauses while dragging and
   resumes afterwards if it was playing), timecode label.
@@ -249,16 +264,57 @@ seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
   `VideoStream` in the info card (`VideoFit.cover`, light blue
   `videoTint`, no presented event). The controller notifies only the
   main view; pause, seek and frame step update both.
-- `VideoPageController` follows section 5 for every seek, updates
-  `positionUs` only from presented events of the pending generation,
-  ignores stale EOS, and pauses once EOS was seen and the last frame was
-  presented. Play at the end restarts from 0. Leaving the page pauses.
-- `VideoPageController.onPop()` stops and joins the producer and calls
-  `queue.close()`. `UiSystemImpl.mainEventLoop` pops every controller on
-  exit (also on an exception) while the window and GL context are still
-  alive, so clients need no extra shutdown call.
+- `VideoPageController` maps view events onto a `VideoTransport` (from
+  fluent `VideoTransportParams`) and copies its `TransportState` into
+  `VideoPageModel`. The transport follows section 5, ignores stale
+  presented/EOS reports and pauses once EOS was seen and the last frame
+  shown. Play at the end restarts from 0. Leaving the page pauses.
+- `onPop()` calls `transport.close()` (stops and joins the producer,
+  closes the queue). `UiSystemImpl.mainEventLoop` pops every controller
+  on exit (also on an exception) while the window and GL context are
+  still alive, so clients need no extra shutdown call.
 
-## 10. Extension Points
+## 10. Writing a Decoder
+
+A client implements `FrameSource`; `VideoProducer` calls it on its
+worker thread and does the rest (commands, generations, push retries,
+releasing rejected frames, one `onEnd` per generation).
+- `seek(ptsUs)`: the next frame is the one at (or nearest) the target;
+  precise seeking is the source's job.
+- `next(ref f)`: fills `f` (format, size, pts, planes, `release`; the
+  producer sets `generation`) and returns `frame`; `again` when nothing
+  is ready within about 20 ms (so stop and seek stay prompt);
+  `endOfStream` past the last frame; `failed` on a decode error.
+- Back-pressure: the queue capacity (plus the frame being pushed and the
+  stream's pending one) bounds the frames in flight, so a frame pool
+  needs only a few buffers more than the queue holds.
+
+FFmpeg sketch (pseudo-code; bindings via the `wrap-c-lib` skill):
+```
+seek(target):
+  av_seek_frame(fmt, stream, toStreamTs(target), AVSEEK_FLAG_BACKWARD)
+  avcodec_flush_buffers(codec)          // at a keyframe <= target
+  dropBefore = target                   // next() drops earlier frames
+next(f):
+  until the ~20 ms budget is used up:
+    r = avcodec_receive_frame(codec, av)
+    if r == EAGAIN: av_read_frame + avcodec_send_packet (null packet
+                    at end of file to drain); continue
+    if r == AVERROR_EOF: return endOfStream
+    if r < 0: return failed
+    pts = av.best_effort_timestamp in stream time_base -> us
+    if pts < dropBefore: av_frame_unref(av); continue
+    f: format, size, pts; planes[i] = av.data[i] / av.linesize[i];
+       matrix/range from av.colorspace / av.color_range;
+       release = av_frame_free wrapper, releaseCtx = av
+    av = av_frame_alloc()               // the old one is owned by f
+    return frame
+  return again
+```
+`release` may run on any thread (often under the queue lock): it only
+frees the `AVFrame` (or returns it to a pool), never calls the queue.
+
+## 11. Extension Points
 
 - DMA-BUF / VAAPI: `VideoFrameStorage.dmaBuf` with `dmaPlanes` and
   `drmFourcc` is declared but unused. `VideoTexture.present` would import
@@ -272,7 +328,7 @@ seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
 - Partial redraw: today a new frame dirties the widget and the whole frame
   is redrawn; a damage-rect path would redraw only the surface.
 
-## 11. Known Limitations / Future Work
+## 12. Known Limitations / Future Work
 
 - Views are found only among visible widgets; streams are tracked in a
   small linear `KnownStream[]` (view lookup is linear over all views). A
@@ -286,11 +342,16 @@ seeks its decoder and calls `notifyVideoClockChanged`. `SystemClock`
 - A press that the input system drops silently (thumb hidden mid-press)
   sends no scrollbar drag end.
 
-## 12. Testing
+## 13. Testing
 
 All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
 - `video/frame.d`, `frame_queue.d`, `clock.d`: release, plane sizes,
-  FIFO, flush, stale, popDue, full/close (threaded), onWake, clock math.
+  FIFO, flush, stale, popDue, full/close (threaded), onWake, clock math,
+  pts/frame conversions, `PlaybackClock`.
+- `video/producer.d`: fake source (fill, prompt stop, seek generation,
+  one `onEnd` per generation, failure, closed queue, all released).
+- `video/transport.d`: play/pause, seek clamp, frame steps, drag, stale
+  presented/EOS, pause at end, close; a seek with a real producer.
 - `render/video_test.d`: GL tests of `VideoTexture` and `drawVideo`
   (all formats, odd sizes, padded pitch, orientation, reallocation,
   release, no-ops) in a hidden `GlTestWindow`.
@@ -304,4 +365,5 @@ All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
 - `widget/video_components.d`, `widget/builder.d`, `widget_painter.d`
   (`fitRect`), `controls/scrollbars.d` (drag events).
 - `source/guidemo/pages/video_*.d`: controller protocol, page sync and
-  timecodes, mirror view on the same stream, producer frames and seeks.
+  timecodes, mirror view on the same stream, `SyntheticFrameSource`
+  frames and pool, a `VideoProducer` over it (fill, seek, release).

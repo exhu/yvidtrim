@@ -1,28 +1,25 @@
 /**
- * video_producer.d - Synthetic I420 frame producer for the Page 12 video
- * showcase. Simulates a decoder thread feeding a `VideoFrameQueue`.
+ * video_producer.d - Synthetic I420 frame source for the Page 12 video
+ * showcase. Simulates a decoder driven by a yguilib `VideoProducer`.
  *
- * Threads: the GUI thread calls `start`, `seek` and `stop` (commands go
- * through a mutex-protected mailbox); the worker thread talks to the GUI
- * only through `UiSystem.sendAppEvent` (the `videoEosEvent`). The worker
- * never holds the producer mutex while it calls into the queue, because
- * the queue calls the frame `release` callback (which takes the producer
- * mutex) under its own lock.
+ * Threads: `next` and `seek` run on the producer's worker thread; the
+ * frame `release` callback (which takes the pool mutex) may run on any
+ * thread, including under the queue's lock. The pool mutex is never
+ * held while calling into the queue.
  */
 module guidemo.pages.video_producer;
 
 import core.sync.condition : Condition;
 import core.sync.mutex : Mutex;
-import core.thread : Thread;
 import core.time : Duration, msecs;
 import std.typecons : Nullable;
-import yguilib.uisystem : UiSystem;
+import yguilib.video.clock : frameFromPts, ptsFromFrame;
 import yguilib.video.frame : VideoFrame, VideoFrameStorage, VideoPixelFormat,
   YuvMatrix, YuvRange, releaseFrame;
-import yguilib.video.frame_queue : VideoFrameQueue;
+import yguilib.video.producer : DecodeStatus, FrameSource;
 
-/// View event sent by the producer thread once per generation when the
-/// stream ends; `value[0]` is the generation.
+/// View event sent (via the producer's `onEnd`) once per generation when
+/// the stream ends; `value[0]` is the generation.
 enum videoEosEvent = "videoEos";
 
 /// Number of frame buffers in the producer pool.
@@ -59,37 +56,19 @@ struct SyntheticVideoFormat {
   }
 }
 
-/// Pts in microseconds of frame `frameIndex` at `fps`.
-long ptsFromFrame(long frameIndex, int fps) pure nothrow @nogc @safe {
-  return frameIndex * 1_000_000 / fps;
-}
-
-/// Index of the frame nearest to `ptsUs` at `fps`.
-long frameFromPts(long ptsUs, int fps) pure nothrow @nogc @safe {
-  return (ptsUs * fps + 500_000) / 1_000_000;
-}
-
 /**
- * Simulated decoder: a worker thread that fills I420 frames (75% colour
- * bars, a moving white box and a 16-bit frame-number strip) from a pool
- * of `videoPoolSize` buffers and pushes them into the queue.
- *
- * The thread is a daemon, so a missing `stop` cannot hang process exit;
- * the owner still calls `stop` (and closes the queue) on shutdown.
+ * Simulated decoder: fills I420 frames (75% colour bars, a moving white
+ * box and a 16-bit frame-number strip) from a pool of `videoPoolSize`
+ * buffers for a `VideoProducer`.
  */
-final class SyntheticVideoProducer {
+final class SyntheticFrameSource : FrameSource {
   @disable this();
 
-  /// Creates a stopped producer feeding `queue` (non-null) in format `fmt`;
-  /// `ui` (non-null) receives `videoEosEvent`.
-  this(UiSystem ui, VideoFrameQueue queue, in SyntheticVideoFormat fmt) {
-    assert(ui !is null, "ui must not be null");
-    assert(queue !is null, "queue must not be null");
+  /// Creates a source positioned at pts 0 producing frames in `fmt`.
+  this(in SyntheticVideoFormat fmt) {
     assert(fmt.width > 0 && fmt.width % 2 == 0, "width must be even");
     assert(fmt.height > 0 && fmt.height % 2 == 0, "height must be even");
     assert(fmt.fps > 0 && fmt.durationUs > 0);
-    this.ui = ui;
-    this.queue = queue;
     this.fmt = fmt;
     mutex = new Mutex();
     cond = new Condition(mutex);
@@ -102,50 +81,30 @@ final class SyntheticVideoProducer {
   }
 
   invariant {
-    assert(ui !is null);
-    assert(queue !is null);
     assert(mutex !is null);
     assert(cond !is null);
   }
 
-  /// Starts the worker at pts 0 with the queue's current generation.
-  void start() {
-    assert(thread is null, "producer already started");
-    workerGeneration = queue.generation();
-    thread = new Thread(&run);
-    thread.isDaemon = true;
-    thread.start();
+  /// Worker thread. The next frame is the one nearest to `ptsUs`.
+  void seek(long ptsUs) {
+    frameIndex = frameFromPts(ptsUs, fmt.fps);
   }
 
-  /// True after `start` and before `stop`.
-  bool running() const {
-    return thread !is null;
-  }
-
-  /// Makes the worker continue at `ptsUs` with frames of `generation`
-  /// (the value returned by `queue.flush()`).
-  void seek(long ptsUs, uint generation) {
-    mutex.lock();
-    scope (exit) mutex.unlock();
-    mail.hasSeek = true;
-    mail.seekPtsUs = ptsUs;
-    mail.seekGeneration = generation;
-    cond.notifyAll();
-  }
-
-  /// Stops the worker and joins it. Idempotent.
-  void stop() {
-    if (thread is null) {
-      return;
+  /**
+   * Worker thread. Fills `f` with the next frame; `again` when no pool
+   * buffer frees up within 20 ms, `endOfStream` past the duration.
+   */
+  DecodeStatus next(ref VideoFrame f) {
+    if (ptsFromFrame(frameIndex, fmt.fps) >= fmt.durationUs) {
+      return DecodeStatus.endOfStream;
     }
-    {
-      mutex.lock();
-      scope (exit) mutex.unlock();
-      mail.stop = true;
-      cond.notifyAll();
+    const Nullable!size_t idx = acquireBuffer(20.msecs);
+    if (idx.isNull) {
+      return DecodeStatus.again;
     }
-    thread.join();
-    thread = null;
+    f = fillFrame(idx.get, frameIndex);
+    ++frameIndex;
+    return DecodeStatus.frame;
   }
 
   /// Number of pool buffers not held by a frame.
@@ -162,19 +121,11 @@ final class SyntheticVideoProducer {
 private:
   /// One pool buffer: Y, U and V planes back to back.
   static struct PoolSlot {
-    SyntheticVideoProducer owner;
+    SyntheticFrameSource owner;
     ubyte[] data;
     bool free;
     bool hasBox;
     BarRect box;
-  }
-
-  /// Pending GUI-to-worker commands.
-  static struct Mailbox {
-    bool stop;
-    bool hasSeek;
-    long seekPtsUs;
-    uint seekGeneration;
   }
 
   /// Axis-aligned luma rectangle (even coordinates and sizes).
@@ -185,32 +136,12 @@ private:
     int h;
   }
 
-  /// Result of `takeMail`.
-  enum MailResult {
-    none,
-    seek,
-    stop,
-  }
-
-  /// Result of `pushFrame`.
-  enum PushOutcome {
-    pushed,
-    dropped,
-    closed,
-  }
-
-  UiSystem ui;
-  VideoFrameQueue queue;
   SyntheticVideoFormat fmt;
   Mutex mutex;
   Condition cond;
   PoolSlot[videoPoolSize] pool;
-  Mailbox mail;
-  Thread thread;
   // Worker-thread state.
-  uint workerGeneration;
-  long workerFrame;
-  bool eosSent;
+  long frameIndex;
 
   enum int stripHeight = 32;
   enum int stripBits = 16;
@@ -231,106 +162,7 @@ private:
     return (fmt.height / 6) & ~1;
   }
 
-  // Worker thread entry point.
-  void run() {
-    while (true) {
-      if (takeMail() == MailResult.stop) {
-        return;
-      }
-      if (ptsFromFrame(workerFrame, fmt.fps) >= fmt.durationUs) {
-        sendEosOnce();
-        waitForMail(50.msecs);
-        continue;
-      }
-      if (produceOne() == PushOutcome.closed) {
-        return;
-      }
-    }
-  }
-
-  // Applies a pending seek; reports stop.
-  MailResult takeMail() {
-    mutex.lock();
-    scope (exit) mutex.unlock();
-    if (mail.stop) {
-      return MailResult.stop;
-    }
-    if (!mail.hasSeek) {
-      return MailResult.none;
-    }
-    mail.hasSeek = false;
-    workerGeneration = mail.seekGeneration;
-    workerFrame = frameFromPts(mail.seekPtsUs, fmt.fps);
-    eosSent = false;
-    return MailResult.seek;
-  }
-
-  bool hasMail() {
-    mutex.lock();
-    scope (exit) mutex.unlock();
-    return mail.stop || mail.hasSeek;
-  }
-
-  void waitForMail(Duration timeout) {
-    mutex.lock();
-    scope (exit) mutex.unlock();
-    if (!mail.stop && !mail.hasSeek) {
-      cond.wait(timeout);
-    }
-  }
-
-  void sendEosOnce() {
-    import yguilib.events.builder : ViewAppEventBuilder;
-
-    if (eosSent) {
-      return;
-    }
-    eosSent = true;
-    ui.sendAppEvent(
-      ViewAppEventBuilder(videoEosEvent).value(workerGeneration).build()
-    );
-  }
-
-  // Fills and pushes the next frame, if a buffer frees up in time.
-  PushOutcome produceOne() {
-    const Nullable!size_t idx = acquireBuffer(20.msecs);
-    if (idx.isNull) {
-      return PushOutcome.dropped;
-    }
-    VideoFrame f = fillFrame(idx.get, workerFrame, workerGeneration);
-    const PushOutcome o = pushFrame(f);
-    if (o == PushOutcome.pushed) {
-      ++workerFrame;
-    }
-    return o;
-  }
-
-  // Pushes `f`, retrying while the queue is full and no command waits.
-  PushOutcome pushFrame(ref VideoFrame f) {
-    while (true) {
-      final switch (queue.push(f, 10.msecs)) {
-        case VideoFrameQueue.PushResult.accepted:
-          return PushOutcome.pushed;
-        case VideoFrameQueue.PushResult.stale:
-          releaseFrame(f);
-          // The seek command follows the flush; wait for it.
-          waitForMail(10.msecs);
-          return PushOutcome.dropped;
-        case VideoFrameQueue.PushResult.closed:
-          releaseFrame(f);
-          return PushOutcome.closed;
-        case VideoFrameQueue.PushResult.full:
-          if (hasMail()) {
-            releaseFrame(f);
-            return PushOutcome.dropped;
-          }
-          break;
-      }
-    }
-  }
-
-  // Takes a free pool buffer, waiting up to `timeout`; null on timeout or
-  // when a command arrives.
+  // Takes a free pool buffer, waiting up to `timeout`; null on timeout.
   Nullable!size_t acquireBuffer(Duration timeout) {
     mutex.lock();
     scope (exit) mutex.unlock();
@@ -341,7 +173,7 @@ private:
           return Nullable!size_t(i);
         }
       }
-      if (attempt == 0 && !mail.stop && !mail.hasSeek) {
+      if (attempt == 0) {
         cond.wait(timeout);
       }
     }
@@ -365,21 +197,22 @@ private:
     }
   }
 
-  // Draws frame `frameIndex` into buffer `idx` and wraps it.
-  VideoFrame fillFrame(size_t idx, long frameIndex, uint generation) {
+  // Draws frame `index` into buffer `idx` and wraps it (generation 0;
+  // the producer sets it).
+  VideoFrame fillFrame(size_t idx, long index) {
     PoolSlot* slot = &pool[idx];
-    const long pts = ptsFromFrame(frameIndex, fmt.fps);
+    const long pts = ptsFromFrame(index, fmt.fps);
     if (slot.hasBox) {
       fillBars(slot.data, slot.box);
     }
-    slot.box = boxRect(pts, frameIndex);
+    slot.box = boxRect(pts, index);
     slot.hasBox = true;
     fillRect(slot.data, slot.box, YuvColor(235, 128, 128));
-    drawFrameStrip(slot.data, frameIndex);
-    return wrapFrame(slot, pts, generation);
+    drawFrameStrip(slot.data, index);
+    return wrapFrame(slot, pts);
   }
 
-  VideoFrame wrapFrame(PoolSlot* slot, long pts, uint generation) {
+  VideoFrame wrapFrame(PoolSlot* slot, long pts) {
     VideoFrame f;
     f.storage = VideoFrameStorage.cpu;
     f.format = VideoPixelFormat.i420;
@@ -388,7 +221,6 @@ private:
     f.matrix = YuvMatrix.bt709;
     f.range = YuvRange.limited;
     f.ptsUs = pts;
-    f.generation = generation;
     const ubyte* base = slot.data.ptr;
     f.planes[0].data = base;
     f.planes[0].pitch = fmt.width;
@@ -486,23 +318,18 @@ private:
 
 // Frame fill (box, strip, bars) and pool return on release; no thread.
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
-
-  auto ui = makeHeadlessUiSystem();
-  auto queue = new VideoFrameQueue(4);
   SyntheticVideoFormat fmt;
   fmt.withSize(320, 180).withFps(25).withDurationUs(2_000_000);
-  auto p = new SyntheticVideoProducer(ui, queue, fmt);
-  assert(!p.running());
+  auto p = new SyntheticFrameSource(fmt);
   assert(p.freeBufferCount() == videoPoolSize);
 
   // Frame 25 (pts 1 s): box at x = 0.5 * (320 - 30) = 145 -> 144.
   const Nullable!size_t idx = p.acquireBuffer(1.msecs);
   assert(!idx.isNull);
   assert(p.freeBufferCount() == videoPoolSize - 1);
-  VideoFrame f = p.fillFrame(idx.get, 25, 3);
+  VideoFrame f = p.fillFrame(idx.get, 25);
   assert(f.ptsUs == 1_000_000);
-  assert(f.generation == 3);
+  assert(f.generation == 0);
   assert(f.format == VideoPixelFormat.i420);
   assert(f.matrix == YuvMatrix.bt709 && f.range == YuvRange.limited);
   assert(f.planes[0].pitch == 320 && f.planes[1].pitch == 160);
@@ -524,34 +351,44 @@ unittest {
   // Reusing the buffer restores the old box area to bars.
   releaseFrame(f);
   assert(p.freeBufferCount() == videoPoolSize);
-  VideoFrame g = p.fillFrame(idx.get, 0, 3);
+  VideoFrame g = p.fillFrame(idx.get, 0);
   assert(g.planes[0].data[boxY * 320 + 144] != 235);
   releaseFrame(g);
   assert(p.freeBufferCount() == videoPoolSize);
 }
 
-// The worker thread fills the queue and stops promptly.
-unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
-  import core.time : MonoTime, seconds;
+version (unittest) {
+  /// Polls `done` every millisecond for up to 5 s; returns its last value.
+  bool waitForSynthetic(scope bool delegate() done) {
+    import core.thread : Thread;
+    import core.time : MonoTime, seconds;
 
-  auto ui = makeHeadlessUiSystem();
+    const MonoTime deadline = MonoTime.currTime + 5.seconds;
+    while (!done() && MonoTime.currTime < deadline) {
+      Thread.sleep(1.msecs);
+    }
+    return done();
+  }
+}
+
+// A VideoProducer fills the queue from the source, seeks with a new
+// generation and returns every buffer after stop + close.
+unittest {
+  import yguilib.video.frame_queue : VideoFrameQueue;
+  import yguilib.video.producer : VideoProducer;
+
   auto queue = new VideoFrameQueue(4);
   SyntheticVideoFormat fmt;
   fmt.withSize(64, 36).withFps(25).withDurationUs(1_000_000);
-  auto p = new SyntheticVideoProducer(ui, queue, fmt);
-  p.start();
+  auto src = new SyntheticFrameSource(fmt);
+  auto p = new VideoProducer(queue, src, null);
+  scope (exit) queue.close();
   scope (exit) p.stop();
-  const deadline = MonoTime.currTime + 5.seconds;
-  while (queue.length() < 4 && MonoTime.currTime < deadline) {
-    Thread.sleep(1.msecs);
-  }
-  assert(queue.length() == 4);
+  p.start(0);
+  assert(waitForSynthetic(() => queue.length() == 4));
   const uint g = queue.flush();
   p.seek(500_000, g);
-  while (queue.length() == 0 && MonoTime.currTime < deadline) {
-    Thread.sleep(1.msecs);
-  }
+  assert(waitForSynthetic(() => queue.length() > 0));
   auto first = queue.popFirst();
   assert(!first.isNull);
   VideoFrame head = first.get;
@@ -562,5 +399,40 @@ unittest {
   p.stop();
   assert(!p.running());
   queue.close();
-  assert(p.freeBufferCount() == videoPoolSize);
+  assert(src.freeBufferCount() == videoPoolSize);
+}
+
+// End of stream: onEnd receives the generation once.
+unittest {
+  import core.atomic : atomicLoad, atomicOp, atomicStore;
+  import core.thread : Thread;
+  import yguilib.video.frame_queue : VideoFrameQueue;
+  import yguilib.video.producer : VideoProducer;
+
+  auto queue = new VideoFrameQueue(8);
+  SyntheticVideoFormat fmt;
+  // 25 fps, 200 ms: frames 0 .. 4.
+  fmt.withSize(64, 36).withFps(25).withDurationUs(200_000);
+  auto src = new SyntheticFrameSource(fmt);
+  shared int calls;
+  shared uint lastGeneration;
+  shared bool lastFailed;
+  auto p = new VideoProducer(queue, src, (uint generation, bool failed) {
+    atomicStore(lastGeneration, generation);
+    atomicStore(lastFailed, failed);
+    atomicOp!"+="(calls, 1);
+  });
+  scope (exit) queue.close();
+  scope (exit) p.stop();
+  const uint g0 = queue.generation();
+  p.start(0);
+  assert(waitForSynthetic(() => atomicLoad(calls) == 1));
+  assert(atomicLoad(lastGeneration) == g0);
+  assert(!atomicLoad(lastFailed));
+  assert(queue.length() == 5);
+  Thread.sleep(120.msecs);
+  assert(atomicLoad(calls) == 1, "reported once per generation");
+  p.stop();
+  queue.close();
+  assert(src.freeBufferCount() == videoPoolSize);
 }

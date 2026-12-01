@@ -18,12 +18,34 @@ interface MediaClock {
   bool paused();
 }
 
+/// Media clock the client controls (main thread). SystemClock
+/// implements it; a client with audio implements it from the
+/// audio device.
+interface PlaybackClock : MediaClock {
+  /// Freezes media time at its current value. No-op when paused.
+  void pause();
+  /// Lets media time advance again. No-op when running.
+  void resume();
+  /// Jumps to `us`; keeps the paused or running state.
+  void seekTo(long us);
+}
+
+/// Pts in microseconds of frame `frameIndex` at `fps` (> 0).
+long ptsFromFrame(long frameIndex, int fps) pure nothrow @nogc @safe {
+  return frameIndex * 1_000_000 / fps;
+}
+
+/// Index of the frame nearest to `ptsUs` at `fps` (> 0).
+long frameFromPts(long ptsUs, int fps) pure nothrow @nogc @safe {
+  return (ptsUs * fps + 500_000) / 1_000_000;
+}
+
 /**
  * Default clock driven by a monotonic time source (`MonoTime`). Starts
  * paused at 0. Media time is `base + (source - anchor) * rate` while
  * running and `base` while paused.
  */
-final class SystemClock : MediaClock {
+final class SystemClock : PlaybackClock {
   /// Creates a paused clock at 0 using `MonoTime`.
   this() {
     source = &monoNowUs;
@@ -151,6 +173,25 @@ unittest {
   assert(c.nowUs() == 150);
   fake += 100;
   assert(c.nowUs() == 350);
+}
+
+unittest {
+  // Frame/pts conversions round to the nearest frame.
+  assert(ptsFromFrame(0, 25) == 0);
+  assert(ptsFromFrame(13, 25) == 520_000);
+  assert(ptsFromFrame(1, 30) == 33_333);
+  assert(frameFromPts(0, 25) == 0);
+  assert(frameFromPts(500_000, 25) == 13);
+  assert(frameFromPts(519_999, 25) == 13);
+  assert(frameFromPts(33_333, 30) == 1);
+  foreach (i; 0 .. 100) {
+    assert(frameFromPts(ptsFromFrame(i, 30), 30) == i);
+  }
+  // SystemClock is usable through PlaybackClock.
+  PlaybackClock pc = new SystemClock();
+  pc.seekTo(1_000);
+  assert(pc.paused());
+  assert(pc.nowUs() == 1_000);
 }
 
 unittest {

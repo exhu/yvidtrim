@@ -25,8 +25,8 @@ yvidtrim/
 │       │                  # demo models, shell view, helpers, hover demo
 │       └── pages/         # Showcase views/controllers (knob_page.d: lock;
 │                          # canvas_page.d: Canvas/images/patterns/text;
-│                          # gamepad_page.d: SVG Path2d; virtlist_*.d;
-│                          # video_*.d: VideoSurface + synthetic producer)
+│                          # gamepad_page.d: SVG Path2d; virtlist_*.d; video_*:
+│                          # VideoSurface, VideoTransport, SyntheticFrameSource)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
@@ -61,7 +61,7 @@ yvidtrim/
 │   │   │   ├── video_components.d    # VideoStream, VideoSurface view
 │   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
 │   │   │                  # video_system.d (VideoSystem), widget_painter.d
-│   │   ├── video/         # VideoFrame, VideoFrameQueue, MediaClock (no GL)
+│   │   ├── video/         # frame queue, clocks, VideoProducer, VideoTransport
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/helloworld/ # Standalone Hello World example executable
@@ -210,11 +210,11 @@ one RGBA8 page (512..min(4096, max), generation counter), firing
 into `TextBatch` (`TextPipeline` indexed quads, per-vertex RGBA), flushing
 on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 (swap/readback); gradient/pattern fills still mask per label.
-**Video**: a client thread pushes `VideoFrame`s into a `VideoFrameQueue`
-(wake via `sendAppEvent`); its single consumer `VideoStream` is driven per
-stream by `VideoSystem` (pop due at the `MediaClock` on one-shot timers, one
-`VideoTexture` upload in render); each `VideoSurface` view of the stream is
-drawn (`Renderer.drawVideo`). See documentation/video_playback_architecture.md.
+**Video**: `VideoProducer` (thread) pulls frames from a client `FrameSource`
+into a `VideoFrameQueue` (wake via `sendAppEvent`); its consumer `VideoStream`
+is driven by `VideoSystem` (pop due at `MediaClock` on timers, one upload) for
+N `VideoSurface` views; main-thread `VideoTransport` runs play/seek/EOS over
+a `PlaybackClock`. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.

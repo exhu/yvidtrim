@@ -1,10 +1,11 @@
 /**
  * video_controller.d - Page 12 controller for the video playback showcase.
  *
- * Owns the synthetic producer (started on the first activation of the
- * page, so it never runs in headless tests) and drives the shared
- * `SystemClock` and `VideoFrameQueue`: play/pause, seeks, frame steps,
- * scrubbing and end of stream. Leaving the page pauses playback.
+ * Maps the page's view events onto a yguilib `VideoTransport` (play/pause,
+ * seeks, frame steps, scrubbing and end of stream) and mirrors its state
+ * into `VideoPageModel`. The synthetic source and its `VideoProducer` are
+ * started on the first activation of the page, so they never run in
+ * headless tests. Leaving the page pauses playback.
  */
 module guidemo.pages.video_controller;
 
@@ -16,14 +17,16 @@ import guidemo.pages.video_page : VideoPage, VideoPageTrackers,
   videoBack5Event, videoDragEvent, videoFrameBackEvent, videoFrameFwdEvent,
   videoFwd5Event, videoPlayEvent, videoPresentedEvent, videoSeekEvent,
   nextVideoFit;
-import guidemo.pages.video_producer : SyntheticVideoFormat,
-  SyntheticVideoProducer, videoEosEvent;
+import guidemo.pages.video_producer : SyntheticFrameSource,
+  SyntheticVideoFormat, videoEosEvent;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.video.clock : SystemClock;
 import yguilib.video.frame_queue : VideoFrameQueue;
+import yguilib.video.producer : VideoProducer;
+import yguilib.video.transport : TransportState, VideoTransport,
+  VideoTransportParams;
 import yguilib.widget.video_components : notifyVideoClockChanged;
 
 /// Parameters for constructing VideoPageController.
@@ -44,9 +47,16 @@ final class VideoPageController : DefaultController {
     super(params.ui);
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!VideoPageModel.from(params.trackers.page);
-    this.queue = params.trackers.queue;
-    this.clock = params.trackers.clock;
     this.page = params.page;
+    this.queue = params.trackers.queue;
+    const auto m = tracker.model;
+    VideoTransportParams tp;
+    tp.withQueue(params.trackers.queue)
+      .withClock(params.trackers.clock)
+      .withDurationUs(m.durationUs)
+      .withFrameDurationUs(1_000_000 / m.fps)
+      .withOnClockChanged(() => notifyVideoClockChanged(page.videoWidget()));
+    this.transport = new VideoTransport(tp);
     syncPageShellView(
       this.demoTracker.model,
       DemoPage.video,
@@ -58,7 +68,7 @@ final class VideoPageController : DefaultController {
   invariant {
     assert(page !is null);
     assert(queue !is null);
-    assert(clock !is null);
+    assert(transport !is null);
   }
 
   /**
@@ -68,10 +78,7 @@ final class VideoPageController : DefaultController {
    * the window and GL context are still alive). Idempotent.
    */
   override void onPop() {
-    if (producer !is null) {
-      producer.stop();
-    }
-    queue.close();
+    transport.close();
   }
 
   override bool update() {
@@ -110,6 +117,7 @@ final class VideoPageController : DefaultController {
       return super.handleEvent(ev);
     }
     if (handleTransport(ev.view.eventName) || handleStream(ev)) {
+      syncModel();
       return HandleResult(HandleResult.Result.update, true);
     }
     return super.handleEvent(ev);
@@ -118,20 +126,16 @@ final class VideoPageController : DefaultController {
 private:
   /// Handles the transport buttons; returns false for other events.
   bool handleTransport(string eventName) {
-    const auto m = tracker.model;
-    const long frameUs = frameDurationUs();
     if (eventName == videoPlayEvent) {
-      togglePlay();
+      transport.togglePlay();
     } else if (eventName == videoBack5Event) {
-      seekTo(m.positionUs - videoSeekStepUs);
+      transport.seekBy(-videoSeekStepUs);
     } else if (eventName == videoFwd5Event) {
-      seekTo(m.positionUs + videoSeekStepUs);
+      transport.seekBy(videoSeekStepUs);
     } else if (eventName == videoFrameBackEvent) {
-      pause();
-      seekTo(m.positionUs - frameUs);
+      transport.stepFrames(-1);
     } else if (eventName == videoFrameFwdEvent) {
-      pause();
-      seekTo(m.positionUs + frameUs);
+      transport.stepFrames(1);
     } else {
       return false;
     }
@@ -142,15 +146,21 @@ private:
   bool handleStream(AppEvent ev) {
     const string eventName = ev.view.eventName;
     if (eventName == videoSeekEvent) {
-      seekTo(cast(long) ev.view.value[0] * 1000);
+      transport.seekTo(cast(long) ev.view.value[0] * 1000);
     } else if (eventName == videoDragEvent) {
-      handleDrag(ev.view.value[0] != 0);
+      if (ev.view.value[0] != 0) {
+        transport.beginDrag();
+      } else {
+        transport.endDrag();
+      }
     } else if (eventName == videoPresentedEvent) {
-      handlePresented(
+      transport.onPresented(
         cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
       );
     } else if (eventName == videoEosEvent) {
-      handleEos(cast(uint) ev.view.value[0]);
+      // The producer pushed the last frame of this generation; the
+      // transport pauses once the last frame is shown.
+      transport.onEnd(cast(uint) ev.view.value[0]);
     } else {
       return false;
     }
@@ -160,128 +170,58 @@ private:
   /// Starts the producer on the first activation; pauses when leaving.
   void syncActivation() {
     const bool active = isPageActive(demoTracker.model, DemoPage.video);
-    if (active && producer is null) {
-      const auto m = tracker.model;
-      SyntheticVideoFormat fmt;
-      fmt.withFps(m.fps).withDurationUs(m.durationUs);
-      producer = new SyntheticVideoProducer(uiSystem(), queue, fmt);
-      producer.seek(m.positionUs, queue.generation());
-      producer.start();
-    } else if (!active && tracker.model.playing) {
-      pause();
+    if (active && transport.producer() is null) {
+      startProducer();
+    } else if (!active && transport.state().playing) {
+      transport.pause();
+      syncModel();
     }
   }
 
-  long frameDurationUs() const {
-    return 1_000_000 / tracker.model.fps;
-  }
+  /// Creates the synthetic source and producer and starts the worker at
+  /// the model position.
+  void startProducer() {
+    import yguilib.events.builder : ViewAppEventBuilder;
+    import yguilib.uisystem : UiSystem;
 
-  long lastFramePtsUs() const {
-    return tracker.model.durationUs - frameDurationUs();
-  }
-
-  /// Seeks to `us` clamped to `[0, last frame pts]`.
-  void seekTo(long us) {
-    const long last = lastFramePtsUs();
-    const long target = us < 0 ? 0 : (us > last ? last : us);
-    const uint g = queue.flush();
-    clock.seekTo(target);
-    if (producer !is null) {
-      producer.seek(target, g);
-    }
-    auto m = tracker.edit();
-    m.pendingGeneration = g;
-    m.positionUs = target;
-    m.endOfStream = false;
-    tracker.commit(m);
-    notifyVideoClockChanged(page.videoWidget());
-  }
-
-  void togglePlay() {
-    if (tracker.model.playing) {
-      pause();
-      return;
-    }
-    if (tracker.model.positionUs >= lastFramePtsUs()) {
-      seekTo(0);
-    }
-    resume();
-  }
-
-  void pause() {
-    clock.pause();
-    setPlaying(false);
-  }
-
-  void resume() {
-    clock.resume();
-    setPlaying(true);
-  }
-
-  void setPlaying(bool playing) {
-    auto m = tracker.edit();
-    m.playing = playing;
-    tracker.commit(m);
-    notifyVideoClockChanged(page.videoWidget());
-  }
-
-  void handleDrag(bool started) {
-    auto m = tracker.edit();
-    if (started) {
-      m.dragging = true;
-      m.resumeAfterDrag = m.playing;
-      tracker.commit(m);
-      if (tracker.model.resumeAfterDrag) {
-        pause();
-      }
-      return;
-    }
-    const bool resumeNow = m.resumeAfterDrag;
-    m.dragging = false;
-    m.resumeAfterDrag = false;
-    tracker.commit(m);
-    if (resumeNow) {
-      resume();
-    }
-  }
-
-  void handlePresented(long ptsUs, uint generation) {
-    if (generation < tracker.model.pendingGeneration) {
-      return;
-    }
-    auto m = tracker.edit();
-    m.positionUs = ptsUs;
-    tracker.commit(m);
-    pauseIfAtEnd();
-  }
-
-  /// The producer pushed the last frame of `generation`; the queue may
-  /// still hold a few frames, so playback pauses once the last frame is
-  /// shown.
-  void handleEos(uint generation) {
-    if (generation < tracker.model.pendingGeneration) {
-      return;
-    }
-    auto m = tracker.edit();
-    m.endOfStream = true;
-    tracker.commit(m);
-    pauseIfAtEnd();
-  }
-
-  void pauseIfAtEnd() {
     const auto m = tracker.model;
-    if (m.endOfStream && m.playing && m.positionUs >= lastFramePtsUs()) {
-      pause();
+    SyntheticVideoFormat fmt;
+    fmt.withFps(m.fps).withDurationUs(m.durationUs);
+    auto source = new SyntheticFrameSource(fmt);
+    // Runs on the worker thread; sendAppEvent is thread-safe.
+    UiSystem ui = uiSystem();
+    void onEnd(uint generation, bool failed) nothrow {
+      try {
+        ui.sendAppEvent(
+          ViewAppEventBuilder(videoEosEvent).value(generation).build()
+        );
+      } catch (Exception) {
+        // Event queue errors are fatal in practice; keep nothrow.
+      }
     }
+    auto producer = new VideoProducer(queue, source, &onEnd);
+    transport.attachProducer(producer);
+    producer.start(m.positionUs);
+  }
+
+  /// Copies the transport state into the page model.
+  void syncModel() {
+    const TransportState s = transport.state();
+    auto m = tracker.edit();
+    m.playing = s.playing;
+    m.positionUs = s.positionUs;
+    m.pendingGeneration = s.pendingGeneration;
+    m.dragging = s.dragging;
+    m.resumeAfterDrag = s.resumeAfterDrag;
+    m.endOfStream = s.endOfStream;
+    tracker.commit(m);
   }
 
   ModelTracker!DemoModel demoTracker;
   ModelTracker!VideoPageModel tracker;
   VideoFrameQueue queue;
-  SystemClock clock;
   VideoPage page;
-  /// Started on the first page activation; null before (and in tests).
-  SyntheticVideoProducer producer;
+  VideoTransport transport;
 }
 
 unittest {
@@ -409,7 +349,7 @@ unittest {
   assert(m.mirrorFit == VideoFit.cover);
 
   // Leaving the page pauses; no producer was started.
-  assert(ctrl.producer is null);
+  assert(ctrl.transport.producer() is null);
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.layoutPainter;
   demoTracker.commit(dm);
