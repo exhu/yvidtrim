@@ -1,9 +1,5 @@
 # VideoSystem related
 
-- video_system.d rearmTimer: it starts new timer each time, which is implemented in TimerService,
-need to check if this can be optimized, e.g. to reuse the same timer item there without collection
-updates.
-
 - guidemo: video_producer.d, video_controller.d, think what reusable interface
 and helpers can be extracted to assist in future implementation of decoder calls
 to ffmpeg, so that client code does not reinvent
