@@ -14,8 +14,9 @@ ninja -C _build && timeout 300 meson test -C _build # verify every change
   with `unittest` blocks needs a Meson test target using the shared
   `test_main.d`; no per-module `version (unittest) void main()`.
 - Prefer `rdmd .agents/skills/build-and-test/scripts/run_verify.d`
-  (with `--checks` for static checks + build + tests) over raw chained
-  `ninja && timeout ... meson test` commands.
+  (`--checks` for static checks + build + tests; `--run <target> -- <args>`
+  for smoke-testing built `_build/<target>` binaries) over raw
+  `ninja && timeout ... meson test` or direct `./_build/...` commands.
 - Always use a timeout and never tee test output to files: an assert in
   `scope(exit)` during unwinding can loop forever (100% CPU, fills `/tmp`).
   In GL tests, put `while (r.inTarget()) r.endTarget();` in a `scope(exit)`

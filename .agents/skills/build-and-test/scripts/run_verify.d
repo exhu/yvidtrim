@@ -122,6 +122,62 @@ int runBenchmark(
   return 0;
 }
 
+struct RunTargetParams {
+  string targetPath;
+  string[] targetArgs;
+  int expectExit;
+  int timeoutSec;
+  bool reconfigure;
+  bool clean;
+  bool testOnly;
+}
+
+int runBuiltTarget(in RunTargetParams p) {
+  int setupRes = setupMeson("_build", [], p.reconfigure);
+  if (setupRes != 0) {
+    stderr.writeln("Meson setup/reconfigure failed.");
+    return setupRes;
+  }
+  if (p.clean) {
+    int cleanRes = runCommand(["ninja", "-C", "_build", "clean"]);
+    if (cleanRes != 0) {
+      stderr.writeln("Ninja clean failed.");
+      return cleanRes;
+    }
+  }
+  if (!p.testOnly) {
+    int buildRes = runCommand(["ninja", "-C", "_build"]);
+    if (buildRes != 0) {
+      stderr.writeln(
+        "Ninja build failed. Review compiler diagnostics above."
+      );
+      return buildRes;
+    }
+    writeln("Build succeeded.");
+  }
+  return execBuiltTarget(p);
+}
+
+int execBuiltTarget(in RunTargetParams p) {
+  string binPath = buildPath("_build", p.targetPath);
+  if (!exists(binPath)) {
+    stderr.writefln("Built binary not found: %s", binPath);
+    return 1;
+  }
+  const int runTimeout = p.timeoutSec > 0 ? p.timeoutSec : 30;
+  string[] cmd = ["timeout", to!string(runTimeout), binPath] ~ p.targetArgs;
+  const int res = runCommand(cmd);
+  writefln("Target exited with %d (expected %d).", res, p.expectExit);
+  if (res != p.expectExit) {
+    stderr.writefln(
+      "Unexpected exit code from %s: got %d, expected %d.",
+      binPath, res, p.expectExit
+    );
+    return res != 0 ? res : 1;
+  }
+  return 0;
+}
+
 /**
  * Runs the static checkers via the `check` skill driver, which owns the list
  * of checks and their per-check timeouts. Returns 0 when all checkers pass.
@@ -160,6 +216,9 @@ int main(string[] args) {
   string optBench = null;
   string[] optBenchArgs;
   int optBenchRuns = 1;
+  string optRun = null;
+  string[] optRunArgs;
+  int optExpectExit = 0;
 
   GetoptResult helpInfo;
   try {
@@ -187,7 +246,7 @@ int main(string[] args) {
         &optKeepGoing,
       "test", "Run a specific test name", &optTestName,
       "timeout",
-        "Timeout in seconds (default: 300 tests, 120 bench)",
+        "Timeout in seconds (default: 300 tests, 120 bench, 30 run)",
         &optTimeout,
       "bench", "Build and run benchmark under _bench/<path>", &optBench,
       "bench-arg",
@@ -195,7 +254,14 @@ int main(string[] args) {
         &optBenchArgs,
       "bench-runs",
         "Number of sequential benchmark runs (default: 1)",
-        &optBenchRuns
+        &optBenchRuns,
+      "run", "Build and run binary under _build/<path>", &optRun,
+      "run-arg",
+        "Argument passed to --run binary (repeatable; or after --)",
+        &optRunArgs,
+      "expect-exit",
+        "Expected exit code for --run binary (default: 0)",
+        &optExpectExit
     );
   } catch (Exception e) {
     stderr.writeln("Error: ", e.msg);
@@ -204,7 +270,7 @@ int main(string[] args) {
 
   if (helpInfo.helpWanted) {
     defaultGetoptPrinter(
-      "Usage: run_verify.d [options]\n"
+      "Usage: run_verify.d [options] [-- target-args...]\n"
       ~ "Runs Ninja build and Meson test suite with error reporting.\n\n"
       ~ "Options:",
       helpInfo.options
@@ -224,6 +290,17 @@ int main(string[] args) {
     stderr.writeln("Error: --bench must be a safe relative path.");
     return 1;
   }
+  if (optRun !is null && !isSafeRelativePath(optRun)) {
+    stderr.writeln("Error: --run must be a safe relative path.");
+    return 1;
+  }
+  if (optRun !is null && (optBench !is null || optBuildOnly || optChecksOnly)) {
+    stderr.writeln(
+      "Error: --run cannot be combined with --bench, --build-only, "
+      ~ "or --checks-only."
+    );
+    return 1;
+  }
   if (optChecksOnly && (optBuildOnly || optTestOnly)) {
     stderr.writeln(
       "Error: --checks-only cannot be combined with --build-only "
@@ -241,6 +318,18 @@ int main(string[] args) {
   }
   if (optChecksOnly) {
     return 0;
+  }
+
+  if (optRun !is null) {
+    RunTargetParams rp;
+    rp.targetPath = optRun;
+    rp.targetArgs = optRunArgs ~ (args.length > 1 ? args[1 .. $] : null);
+    rp.expectExit = optExpectExit;
+    rp.timeoutSec = optTimeout;
+    rp.reconfigure = optReconfigure;
+    rp.clean = optClean;
+    rp.testOnly = optTestOnly;
+    return runBuiltTarget(rp);
   }
 
   if (optBench !is null) {

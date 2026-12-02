@@ -3,8 +3,8 @@ name: build-and-test
 description: >-
   The preferred way to build, test, and verify yvidtrim and yguilib
   (run_verify.d --checks: static checks, then Meson/Ninja build and
-  timeout-wrapped tests), plus _bench benchmark runs, reconfigure, target
-  selection, and failure log extraction.
+  timeout-wrapped tests), plus built binary smoke runs (--run), _bench
+  benchmark runs, reconfigure, target selection, and failure log extraction.
 ---
 
 # Build and Test Runner
@@ -29,6 +29,9 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d [options]
   `timeout 300 meson test -C _build`.
 - **Targeted Testing**: Supports running individual tests (e.g. `--test
   yguilib_test`).
+- **Built Binary Smoke Runs**: `--run <path>` executes `_build/<path>` under
+  `timeout` (default `30`s), forwarding `--run-arg` and trailing `-- <args...>`,
+  and checks `--expect-exit` (default `0`).
 - **Benchmark Mode**: Configures `_bench` with `-Dbenchmarks=true`, compiles
   via `ninja -C _bench`, and executes `_bench/<path>` under `timeout` (default
   `120`s) with repeatable runs (`--bench-runs`).
@@ -77,6 +80,17 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d \
   --test yguilib_test --verbose
 ```
 
+### Run a Built Binary (CLI Smoke Tests)
+```bash
+# Positive smoke test (skip rebuild after --checks)
+rdmd .agents/skills/build-and-test/scripts/run_verify.d \
+  --run yvidtrim --test-only -- --version
+
+# Negative smoke test expecting exit code 1
+rdmd .agents/skills/build-and-test/scripts/run_verify.d \
+  --run yvidtrim --test-only --expect-exit 1 -- -d /nonexistent clip.mp4
+```
+
 ### Build and Run a Benchmark
 ```bash
 rdmd .agents/skills/build-and-test/scripts/run_verify.d \
@@ -104,7 +118,12 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --reconfigure --clean
 - `--keep-going`: Run all static checkers instead of stopping at the first
   failure.
 - `--test <name>`: Run a specific test name.
-- `--timeout <sec>`: Timeout in seconds (default: `300` tests, `120` bench).
+- `--timeout <sec>`: Timeout in seconds (default: `300` tests, `120` bench,
+  `30` run).
+- `--run <path>`: Build and run binary under `_build/<path>`.
+- `--run-arg <arg>`: Argument passed to `--run` binary (repeatable; or pass
+  trailing arguments after `--`).
+- `--expect-exit <N>`: Expected exit code for `--run` binary (default: `0`).
 - `--bench <path>`: Build and run benchmark under `_bench/<path>`.
 - `--bench-arg <arg>`: Argument passed to benchmark (repeatable).
 - `--bench-runs <N>`: Number of sequential benchmark runs (default: `1`).
