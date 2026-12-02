@@ -15,6 +15,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.video.clock : frameFromPts, SystemClock;
 import yguilib.video.frame_queue : VideoFrameQueue;
+import yguilib.video.helpers : progressMaxMs;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
@@ -37,13 +38,20 @@ enum size_t videoQueueCapacity = 4;
 /// Trackers and shared playback objects of VideoPage and its controller.
 struct VideoPageTrackers {
   ModelTracker!VideoPageModel page;
+  ModelTracker!ScrollbarModel progress;
   VideoFrameQueue queue;
   SystemClock clock;
 
-  /// Creates a default model, an empty queue and a paused clock at 0.
+  /// Creates default models, an empty queue and a paused clock at 0.
   static VideoPageTrackers make() {
+    auto pageModel = new VideoPageModel();
+    const long maxMs = progressMaxMs(pageModel.durationUs, pageModel.fps);
     return VideoPageTrackers(
-      ModelTracker!VideoPageModel(new VideoPageModel()),
+      ModelTracker!VideoPageModel(pageModel),
+      ModelTracker!ScrollbarModel(
+        new ScrollbarModel().withRange(0, maxMs)
+          .withValue(0).withVisibleSize(500).withStepSize(1000)
+      ),
       new VideoFrameQueue(videoQueueCapacity),
       new SystemClock()
     );
@@ -54,6 +62,7 @@ struct VideoPageTrackers {
   static VideoPageTrackers from(ref VideoPageTrackers other) {
     return VideoPageTrackers(
       ModelTracker!VideoPageModel.from(other.page),
+      ModelTracker!ScrollbarModel.from(other.progress),
       other.queue,
       other.clock
     );
@@ -99,10 +108,12 @@ string formatTimecode(long positionUs, long durationUs, int fps) {
   );
 }
 
-/// Formats `frames` at `fps` (> 0) as `HH:MM:SS:FF`.
+/// Formats `frames` (>= 0) at `fps` (> 0) as `HH:MM:SS:FF`.
 string timecodeFromFrames(long frames, int fps) {
   import std.format : format;
 
+  assert(fps > 0, "fps must be positive");
+  assert(frames >= 0, "frames must be non-negative");
   const long totalSeconds = frames / fps;
   return format(
     "%02d:%02d:%02d:%02d",
@@ -141,11 +152,6 @@ final class VideoPage {
     assert(trackers.clock !is null, "clock must not be null");
     this.ui = ui;
     tracker = ModelTracker!VideoPageModel.from(trackers.page);
-    const auto m = tracker.model;
-    progressTracker = ModelTracker!ScrollbarModel(
-      new ScrollbarModel().withRange(0, m.durationUs / 1000)
-        .withValue(0).withVisibleSize(500).withStepSize(1000)
-    );
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("videoPage")
@@ -153,12 +159,13 @@ final class VideoPage {
       .build();
 
     buildPlayerSection(trackers);
-    buildInfoSection();
-    buildMirrorView();
-    syncWidgets();
+    auto infoCard = buildInfoSection();
+    buildMirrorView(infoCard);
+    update();
   }
 
   invariant {
+    assert(ui !is null);
     assert(root !is null);
     assert(video !is null);
     assert(mirror !is null);
@@ -167,8 +174,7 @@ final class VideoPage {
     assert(playButton !is null);
   }
 
-  /// Syncs the timecode, play caption, progress value and mirror fit from
-  /// the model.
+  /// Syncs the timecode, play caption and mirror fit from the model.
   void update() {
     if (tracker.update()) {
       syncWidgets();
@@ -202,14 +208,6 @@ final class VideoPage {
     return root;
   }
 
-  /// Shows or hides the page.
-  void visible(bool visible) {
-    if (root.visible != visible) {
-      root.visible = visible;
-      root.update(WidgetUpdateScope.layout);
-    }
-  }
-
   /// Returns whether the page is visible.
   bool visible() const {
     return root.visible;
@@ -222,14 +220,6 @@ private:
       timecodeLabel, formatTimecode(m.positionUs, m.durationUs, m.fps)
     );
     updateCaption(playButton, m.playing ? "Pause" : "Play");
-    if (!m.dragging) {
-      const long ms = progressTracker.model.clampValue(m.positionUs / 1000);
-      if (progressTracker.model.value != ms) {
-        auto pm = progressTracker.edit();
-        pm.value = ms;
-        progressTracker.commit(pm);
-      }
-    }
     auto mirrorView = mirror.components.videoSurface;
     if (mirrorView.fit != m.mirrorFit) {
       mirrorView.fit = m.mirrorFit;
@@ -267,7 +257,7 @@ private:
 
     ScrollbarBuilder sb;
     sb.name("videoProgressBar")
-      .modelTracker(progressTracker)
+      .modelTracker(trackers.progress)
       .event(videoSeekEvent)
       .dragEvent(videoDragEvent)
       .direction(FlexDirection.row)
@@ -317,8 +307,8 @@ private:
       .build(ui, parent, RectF(0, 0, 100, 34));
   }
 
-  void buildInfoSection() {
-    infoCard = makeSectionCard(
+  Widget buildInfoSection() {
+    auto card = makeSectionCard(
       ui,
       root,
       RectF(840, 68, 420, 572),
@@ -327,7 +317,7 @@ private:
     );
 
     WidgetBuilder.make(ui)
-      .parent(infoCard)
+      .parent(card)
       .name("videoInfoBody")
       .rect(RectF(16, 40, 388, 278))
       .text(
@@ -351,12 +341,14 @@ private:
       .fontSize(12.0f)
       .multiline(true)
       .build();
+    return card;
   }
 
   /// Builds a second view of the main video's stream in the info card:
   /// one upload per frame, drawn tinted with the model's fit (cover by
   /// default, cycled with [C]), no event.
-  void buildMirrorView() {
+  void buildMirrorView(Widget infoCard) {
+    assert(infoCard !is null, "infoCard must not be null");
     const VideoFit fit = tracker.model.mirrorFit;
     mirrorLabel = WidgetBuilder.make(ui)
       .parent(infoCard)
@@ -382,10 +374,8 @@ private:
 
   UiSystem ui;
   ModelTracker!VideoPageModel tracker;
-  ModelTracker!ScrollbarModel progressTracker;
   Widget root;
   Widget video;
-  Widget infoCard;
   Widget mirror;
   Widget mirrorLabel;
   Widget timecodeLabel;
@@ -399,7 +389,9 @@ unittest {
   auto parent = WidgetBuilder.make(ui).name("testRoot")
     .rect(RectF(0, 0, 1280, 720)).build();
   auto trackers = VideoPageTrackers.make();
+  assert(trackers.progress.model.max == 59_960);
   auto page = new VideoPage(ui, parent, trackers);
+  assert(!page.tracker.update(), "initial model version consumed");
   assert(page.videoWidget().components.videoSurface !is null);
   assert(page.videoWidget().components.videoSurface.presentedEventName ==
     videoPresentedEvent);
@@ -418,8 +410,7 @@ unittest {
   }
   verifyAllNamed(page.rootWidget());
 
-  // update() syncs the label and play caption; the bar follows unless
-  // dragging.
+  // update() syncs the label and play caption.
   auto m = trackers.page.edit();
   m.positionUs = 2_000_000;
   m.playing = true;
@@ -428,14 +419,6 @@ unittest {
   assert(page.timecodeLabel.components.textLabel.caption ==
     "00:00:02:00 / 00:01:00:00  frame 50");
   assert(page.playButton.components.textLabel.caption == "Pause");
-  assert(page.progressTracker.model.value == 2000);
-
-  m = trackers.page.edit();
-  m.dragging = true;
-  m.positionUs = 9_000_000;
-  trackers.page.commit(m);
-  page.update();
-  assert(page.progressTracker.model.value == 2000);
 
   // update() applies the mirror fit and its caption.
   assert(mirrorView.fit == VideoFit.cover);

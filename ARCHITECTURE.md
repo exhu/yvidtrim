@@ -61,7 +61,7 @@ yvidtrim/
 │   │   │   ├── video_components.d    # VideoStream, VideoSurface view
 │   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
 │   │   │                  # video_system.d (VideoSystem), widget_painter.d
-│   │   ├── video/         # frame queue, clocks, VideoProducer, VideoTransport
+│   │   ├── video/         # frame_queue, clock, producer, transport, helpers
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/helloworld/ # Standalone Hello World example executable

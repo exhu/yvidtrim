@@ -81,6 +81,7 @@ yguilib_src = files(
   'source/yguilib/video/clock.d',
   'source/yguilib/video/frame.d',
   'source/yguilib/video/frame_queue.d',
+  'source/yguilib/video/helpers.d',
   'source/yguilib/video/producer.d',
   'source/yguilib/video/transport.d',
   'source/yguilib/widget/builder.d',
