@@ -17,7 +17,7 @@ yvidtrim/
 │   │   ├── controller.d   # MainController: events and model sync
 │   │   ├── model.d, view.d # MainModel state; MainView widget tree
 │   │   ├── uitree/        # Declarative widget tree construction
-│   │   └── clibs/sdl3.d   # extern(C) D bindings for yvidtrim-clibs
+│   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
 │       ├── guidemoapp.d, controller.d # entry/systems; F1 debug, F12 shot
 │       ├── common.d       # PageControllerParams, section cards, page sync
@@ -67,7 +67,7 @@ yvidtrim/
 │   ├── examples/helloworld/ # Standalone Hello World example executable
 │   ├── benchmarks/        # textbench, built only with -Dbenchmarks=true
 │   └── assets/            # Embedded resources (fonts, shaders) via import("")
-├── yvidtrim-clibs/        # Private C wrappers for editor (SDL3, FFmpeg future)
+├── yvidtrim-clibs/        # Private C wrappers for editor (SDL3, FFmpeg)
 └── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
 ```
 

@@ -10,6 +10,7 @@ subdir('yguilib')
 subdir('yvidtrim-clibs')
 
 yvidtrim_lib_src = files(
+  'source/yvidtrim/clibs/ffmpeg.d',
   'source/yvidtrim/clibs/sdl3.d',
   'source/yvidtrim/controller.d',
   'source/yvidtrim/model.d',
@@ -28,7 +29,7 @@ executable(
   yvidtrim_src,
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,
-  dependencies : [yguilib_dep, yvidtrim_sdl3_dep],
+  dependencies : [yguilib_dep, yvidtrim_sdl3_dep, yvidtrim_ffmpeg_dep],
 )
 
 yvidtrim_test_exe = executable(
@@ -37,7 +38,7 @@ yvidtrim_test_exe = executable(
   d_unittest : true,
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,
-  dependencies : [yguilib_dep, yvidtrim_sdl3_dep],
+  dependencies : [yguilib_dep, yvidtrim_sdl3_dep, yvidtrim_ffmpeg_dep],
 )
 test('yvidtrim_test', yvidtrim_test_exe)
 
