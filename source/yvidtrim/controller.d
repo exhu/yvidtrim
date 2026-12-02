@@ -21,7 +21,7 @@ import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : MainModel, OverlayKind;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
-  resolveOutputPath, SmartCutPlan, SmartCutRequest;
+  OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
@@ -58,6 +58,8 @@ struct MainControllerParams {
   PlayerSession session;
   /// Explicit `-o`/`--output` path override (empty for auto-naming).
   string explicitOutput;
+  /// Output directory override for auto-naming (empty for input dir).
+  string outputDir;
   /// True when `-y`/`--overwrite` was supplied.
   bool overwrite;
 
@@ -129,6 +131,12 @@ struct MainControllerParams {
     return this;
   }
 
+  /// Sets the output directory override for auto-named exports.
+  ref MainControllerParams withOutputDir(string v) return {
+    outputDir = v;
+    return this;
+  }
+
   /// Sets whether collision overwrite is enabled.
   ref MainControllerParams withOverwrite(bool v) return {
     overwrite = v;
@@ -163,6 +171,7 @@ public:
     fKeyframes = params.keyframes;
     fSession = params.session;
     fExplicitOutput = params.explicitOutput;
+    fOutputDir = params.outputDir;
     fOverwrite = params.overwrite;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
@@ -275,6 +284,7 @@ private:
   KeyframeIndex fKeyframes;
   PlayerSession fSession;
   string fExplicitOutput;
+  string fOutputDir;
   bool fOverwrite;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
@@ -606,7 +616,13 @@ private:
     const auto st = fShuttle.state();
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
-      infoCopy.path, fExplicitOutput, fOverwrite, st.markInUs, st.markOutUs
+      OutputPathRequest()
+        .withInputPath(infoCopy.path)
+        .withExplicitOutput(fExplicitOutput)
+        .withOutputDir(fOutputDir)
+        .withOverwrite(fOverwrite)
+        .withMarkInUs(st.markInUs)
+        .withMarkOutUs(st.markOutUs)
     );
     SmartCutRequest req;
     req.withMediaInfo(infoCopy)
@@ -1280,5 +1296,73 @@ unittest {
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
   assert(!ctrl.shouldDumpOnExit());
 
+  ctrl.onPop();
+}
+
+unittest {
+  import std.algorithm.searching : canFind;
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/sample.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  info.streams = [vst];
+
+  auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf)
+    .withOutputDir("/tmp/yvidtrim_test_outdir");
+  auto ctrl = new MainController(cp);
+
+  ctrl.handleEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.right, Scancode.right, 0, false)
+  ));
+  ctrl.handleEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.i, Scancode.i, 0, false)
+  ));
+  assert(ctrl.shouldDumpOnExit());
+  assert(ctrl.formatExitDump().canFind("/tmp/yvidtrim_test_outdir/sample-"));
   ctrl.onPop();
 }

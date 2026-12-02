@@ -83,6 +83,55 @@ struct SmartCutRequest {
   }
 }
 
+/**
+ * Fluent input parameters for `resolveOutputPath` and
+ * `resolveOutputPathWithCheck`.
+ */
+struct OutputPathRequest {
+  string inputPath;
+  string explicitOutput;
+  string outputDir;
+  bool overwrite;
+  long markInUs;
+  long markOutUs;
+
+  /// Sets the source media path.
+  ref OutputPathRequest withInputPath(string v) return {
+    inputPath = v;
+    return this;
+  }
+
+  /// Sets the explicit `-o`/`--output` path override.
+  ref OutputPathRequest withExplicitOutput(string v) return {
+    explicitOutput = v;
+    return this;
+  }
+
+  /// Sets the `-d`/`--output-dir` override for auto-named exports.
+  ref OutputPathRequest withOutputDir(string v) return {
+    outputDir = v;
+    return this;
+  }
+
+  /// Sets whether existing output paths may be overwritten.
+  ref OutputPathRequest withOverwrite(bool v) return {
+    overwrite = v;
+    return this;
+  }
+
+  /// Sets the inclusive In mark in microseconds.
+  ref OutputPathRequest withMarkInUs(long v) return {
+    markInUs = v;
+    return this;
+  }
+
+  /// Sets the inclusive Out mark in microseconds.
+  ref OutputPathRequest withMarkOutUs(long v) return {
+    markOutUs = v;
+    return this;
+  }
+}
+
 /// Formats `us` rounded to milliseconds as `HHMMSS_mmm` for filenames.
 string formatFilenameTimestamp(long us) {
   import std.format : format;
@@ -99,36 +148,35 @@ string formatFilenameTimestamp(long us) {
 
 /**
  * Resolves output path using `<dir>/<stem>-<hhmmss_sss>-<hhmmss_sss>.<ext>`
- * unless `explicitOutput` is non-empty, avoiding collisions via `existsFn`
- * when `!overwrite`. `existsFn` must not be null.
+ * unless `req.explicitOutput` is non-empty, avoiding collisions via `existsFn`
+ * when `!req.overwrite`. `existsFn` must not be null.
  */
 string resolveOutputPathWithCheck(
-  string inputPath,
-  string explicitOutput,
-  bool overwrite,
-  long markInUs,
-  long markOutUs,
+  in OutputPathRequest req,
   bool delegate(string) existsFn
 ) {
   import std.conv : to;
   import std.path : baseName, buildPath, dirName, extension, stripExtension;
 
   assert(existsFn !is null, "existsFn must not be null");
-  if (explicitOutput.length > 0) {
-    return explicitOutput;
+  if (req.explicitOutput.length > 0) {
+    return req.explicitOutput;
   }
-  const string dir = dirName(inputPath);
-  const string base = baseName(inputPath);
+  const string dir =
+    req.outputDir.length > 0 ? req.outputDir : dirName(req.inputPath);
+  const string base = baseName(req.inputPath);
   const string ext = extension(base);
   const string stem = stripExtension(base);
-  const string tIn = formatFilenameTimestamp(markInUs);
-  const string tOut = formatFilenameTimestamp(markOutUs);
+  const string tIn = formatFilenameTimestamp(req.markInUs);
+  const string tOut = formatFilenameTimestamp(req.markOutUs);
   const string baseStem = stem ~ "-" ~ tIn ~ "-" ~ tOut;
-  const bool bareDir = dir == "." && !startsWithDotSlash(inputPath);
+  const bool bareDir = req.outputDir.length == 0
+    && dir == "."
+    && !startsWithDotSlash(req.inputPath);
   const string first = bareDir
     ? (baseStem ~ ext)
     : buildPath(dir, baseStem ~ ext);
-  if (overwrite || !existsFn(first)) {
+  if (req.overwrite || !existsFn(first)) {
     return first;
   }
   for (size_t n = 2; ; ++n) {
@@ -141,19 +189,10 @@ string resolveOutputPathWithCheck(
 }
 
 /// Resolves output path against the real filesystem via `std.file.exists`.
-string resolveOutputPath(
-  string inputPath,
-  string explicitOutput,
-  bool overwrite,
-  long markInUs,
-  long markOutUs
-) {
+string resolveOutputPath(in OutputPathRequest req) {
   import std.file : exists;
 
-  return resolveOutputPathWithCheck(
-    inputPath, explicitOutput, overwrite, markInUs, markOutUs,
-    (string p) => exists(p)
-  );
+  return resolveOutputPathWithCheck(req, (string p) => exists(p));
 }
 
 /// Builds a frame-accurate smart-cut `SmartCutPlan` for `req`.
@@ -168,7 +207,12 @@ SmartCutPlan buildSmartCutPlan(in SmartCutRequest req) {
   const long clampedOut = req.markOutUs > tStart ? req.markOutUs : tStart;
   const string output = req.outputPath.length > 0
     ? req.outputPath
-    : resolveOutputPath(input, "", false, tStart, clampedOut);
+    : resolveOutputPath(
+      OutputPathRequest()
+        .withInputPath(input)
+        .withMarkInUs(tStart)
+        .withMarkOutUs(clampedOut)
+    );
 
   if (!req.mediaInfo.hasVideo()) {
     const long dur = req.mediaInfo.durationUs;
@@ -916,35 +960,118 @@ unittest {
 
 unittest {
   const string p1 = resolveOutputPathWithCheck(
-    "/videos/my clip.mp4", "", false, 192_350_000, 600_000_000,
+    OutputPathRequest()
+      .withInputPath("/videos/my clip.mp4")
+      .withMarkInUs(192_350_000)
+      .withMarkOutUs(600_000_000),
     (string p) => false
   );
   assert(p1 == "/videos/my clip-000312_350-001000_000.mp4");
 
   const string pBare = resolveOutputPathWithCheck(
-    "my.mp4", "", false, 192_350_000, 600_000_000,
+    OutputPathRequest()
+      .withInputPath("my.mp4")
+      .withMarkInUs(192_350_000)
+      .withMarkOutUs(600_000_000),
     (string p) => false
   );
   assert(pBare == "my-000312_350-001000_000.mp4");
 
   const string pColl = resolveOutputPathWithCheck(
-    "/videos/my.mp4", "", false, 0, 1_000_000,
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
     (string p) => p == "/videos/my-000000_000-000001_000.mp4"
       || p == "/videos/my-000000_000-000001_000_2.mp4"
   );
   assert(pColl == "/videos/my-000000_000-000001_000_3.mp4");
 
   const string pOver = resolveOutputPathWithCheck(
-    "/videos/my.mp4", "", true, 0, 1_000_000,
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withOverwrite(true)
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
     (string p) => true
   );
   assert(pOver == "/videos/my-000000_000-000001_000.mp4");
 
   const string pExpl = resolveOutputPathWithCheck(
-    "/videos/my.mp4", "/out/custom.mkv", false, 0, 1_000_000,
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withExplicitOutput("/out/custom.mkv")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
     (string p) => true
   );
   assert(pExpl == "/out/custom.mkv");
+}
+
+unittest {
+  import std.path : buildPath;
+
+  const string pAbs = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withOutputDir("/exports")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => false
+  );
+  assert(pAbs == "/exports/my-000000_000-000001_000.mp4");
+
+  const string pSlash = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("my.mp4")
+      .withOutputDir("/exports/")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => false
+  );
+  assert(pSlash == "/exports/my-000000_000-000001_000.mp4");
+
+  const string pRelDot = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("my.mp4")
+      .withOutputDir(".")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => false
+  );
+  assert(pRelDot == buildPath(".", "my-000000_000-000001_000.mp4"));
+  assert(pRelDot != "my-000000_000-000001_000.mp4");
+
+  const string pRelSub = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withOutputDir("out")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => false
+  );
+  assert(pRelSub == buildPath("out", "my-000000_000-000001_000.mp4"));
+
+  const string pDirColl = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withOutputDir("/exports")
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => p == "/exports/my-000000_000-000001_000.mp4"
+  );
+  assert(pDirColl == "/exports/my-000000_000-000001_000_2.mp4");
+
+  const string pDirOver = resolveOutputPathWithCheck(
+    OutputPathRequest()
+      .withInputPath("/videos/my.mp4")
+      .withOutputDir("/exports")
+      .withOverwrite(true)
+      .withMarkInUs(0)
+      .withMarkOutUs(1_000_000),
+    (string p) => true
+  );
+  assert(pDirOver == "/exports/my-000000_000-000001_000.mp4");
 }
 
 unittest {

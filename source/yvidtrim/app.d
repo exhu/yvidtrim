@@ -90,6 +90,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withKeyframes(kf)
     .withSession(session)
     .withExplicitOutput(opts.explicitOutput)
+    .withOutputDir(opts.outputDir)
     .withOverwrite(opts.overwrite);
   auto controller = new MainController(cp);
   app.ui.pushController(controller);

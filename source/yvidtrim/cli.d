@@ -12,10 +12,18 @@ enum CliAction {
   exitError,
 }
 
+/// Result of validating an `--output-dir` path on the filesystem.
+enum DirCheckStatus {
+  ok,
+  notFound,
+  notADir,
+}
+
 /// Parsed command-line options for running the player.
 struct CliOptions {
   string inputPath;
   string explicitOutput;
+  string outputDir;
   bool overwrite;
 }
 
@@ -30,8 +38,27 @@ struct CliParseResult {
 
 /// Parses `rawArgs` into an action, options, and any stdout/stderr text.
 CliParseResult parseCliArgs(const(string)[] rawArgs) {
+  import std.file : exists, isDir;
+
+  return parseCliArgsWithDirCheck(rawArgs, (string dir) {
+    if (!exists(dir)) {
+      return DirCheckStatus.notFound;
+    }
+    return isDir(dir) ? DirCheckStatus.ok : DirCheckStatus.notADir;
+  });
+}
+
+/**
+ * Parses `rawArgs` using `dirCheck` to validate `--output-dir`.
+ * `dirCheck` must not be null.
+ */
+CliParseResult parseCliArgsWithDirCheck(
+  const(string)[] rawArgs,
+  DirCheckStatus delegate(string) dirCheck
+) {
   import std.getopt : config, getopt, GetOptException;
 
+  assert(dirCheck !is null, "dirCheck must not be null");
   CliParseResult res;
   string[] args = rawArgs.length > 0 ? rawArgs.dup : ["yvidtrim"];
   bool showVersion = false;
@@ -41,6 +68,8 @@ CliParseResult parseCliArgs(const(string)[] rawArgs) {
       args,
       config.bundling,
       "o|output", "Output media file path", &res.options.explicitOutput,
+      "d|output-dir", "Output directory for auto-named exports",
+      &res.options.outputDir,
       "y|overwrite", "Overwrite existing output file", &res.options.overwrite,
       "V|version", "Show version information", &showVersion
     );
@@ -54,6 +83,11 @@ CliParseResult parseCliArgs(const(string)[] rawArgs) {
     return exitErrorResult(
       "Error: " ~ ex.msg ~ "\nRun 'yvidtrim --help' for usage.\n"
     );
+  }
+
+  const string outErr = validateOutputOptions(res.options, dirCheck);
+  if (outErr.length > 0) {
+    return exitErrorResult(outErr);
   }
 
   if (args.length != 2 || args[1].length == 0) {
@@ -70,6 +104,28 @@ CliParseResult parseCliArgs(const(string)[] rawArgs) {
 }
 
 private:
+
+string validateOutputOptions(
+  in CliOptions opts,
+  DirCheckStatus delegate(string) dirCheck
+) {
+  if (opts.explicitOutput.length > 0 && opts.outputDir.length > 0) {
+    return "Error: --output and --output-dir cannot be used together.\n";
+  }
+  if (opts.outputDir.length == 0) {
+    return "";
+  }
+  final switch (dirCheck(opts.outputDir)) {
+    case DirCheckStatus.ok:
+      return "";
+    case DirCheckStatus.notFound:
+      return "Error: output directory '" ~ opts.outputDir
+        ~ "' does not exist.\n";
+    case DirCheckStatus.notADir:
+      return "Error: output directory '" ~ opts.outputDir
+        ~ "' is not a directory.\n";
+  }
+}
 
 string formatHelpText(T)(T options) {
   import std.array : appender;
@@ -119,6 +175,7 @@ unittest {
   assert(rHelp.exitCode == 0);
   assert(rHelp.outputText.canFind("Usage: yvidtrim [options] <media-file>"));
   assert(rHelp.outputText.canFind("--output"));
+  assert(rHelp.outputText.canFind("--output-dir"));
   assert(rHelp.outputText.canFind("--overwrite"));
   assert(rHelp.outputText.canFind("--version"));
 
@@ -129,7 +186,69 @@ unittest {
   assert(rValid.exitCode == 0);
   assert(rValid.options.inputPath == "clip.mp4");
   assert(rValid.options.explicitOutput == "out.mp4");
+  assert(rValid.options.outputDir.length == 0);
   assert(rValid.options.overwrite);
+
+  auto rDirValid = parseCliArgsWithDirCheck(
+    ["yvidtrim", "-d", "/exports", "clip.mp4"],
+    (string dir) => dir == "/exports"
+      ? DirCheckStatus.ok
+      : DirCheckStatus.notFound
+  );
+  assert(rDirValid.action == CliAction.run);
+  assert(rDirValid.exitCode == 0);
+  assert(rDirValid.options.outputDir == "/exports");
+  assert(rDirValid.options.inputPath == "clip.mp4");
+  assert(!rDirValid.options.overwrite);
+
+  auto rDirOverwrite = parseCliArgsWithDirCheck(
+    ["yvidtrim", "--output-dir", "/exports", "-y", "clip.mp4"],
+    (string dir) => DirCheckStatus.ok
+  );
+  assert(rDirOverwrite.action == CliAction.run);
+  assert(rDirOverwrite.options.outputDir == "/exports");
+  assert(rDirOverwrite.options.overwrite);
+
+  auto rDirMissing = parseCliArgsWithDirCheck(
+    ["yvidtrim", "-d", "/missing", "clip.mp4"],
+    (string dir) => DirCheckStatus.notFound
+  );
+  assert(rDirMissing.action == CliAction.exitError);
+  assert(rDirMissing.exitCode == 1);
+  assert(
+    rDirMissing.errorText
+      == "Error: output directory '/missing' does not exist.\n"
+  );
+
+  auto rDirNotDir = parseCliArgsWithDirCheck(
+    ["yvidtrim", "-d", "/tmp/file.txt", "clip.mp4"],
+    (string dir) => DirCheckStatus.notADir
+  );
+  assert(rDirNotDir.action == CliAction.exitError);
+  assert(rDirNotDir.exitCode == 1);
+  assert(
+    rDirNotDir.errorText
+      == "Error: output directory '/tmp/file.txt' is not a directory.\n"
+  );
+
+  auto rConflict = parseCliArgsWithDirCheck(
+    ["yvidtrim", "-d", "/exports", "-o", "/out.mp4", "clip.mp4"],
+    (string dir) => DirCheckStatus.ok
+  );
+  assert(rConflict.action == CliAction.exitError);
+  assert(rConflict.exitCode == 1);
+  assert(
+    rConflict.errorText
+      == "Error: --output and --output-dir cannot be used together.\n"
+  );
+
+  auto rVerIgnoresBadDir = parseCliArgsWithDirCheck(
+    ["yvidtrim", "--version", "-d", "/missing"],
+    (string dir) => DirCheckStatus.notFound
+  );
+  assert(rVerIgnoresBadDir.action == CliAction.exitOk);
+  assert(rVerIgnoresBadDir.exitCode == 0);
+  assert(rVerIgnoresBadDir.outputText == banner ~ "\n");
 
   auto rMissing = parseCliArgs(["yvidtrim"]);
   assert(rMissing.action == CliAction.exitError);

@@ -35,7 +35,7 @@ toggle:
 
 - [Phase 01](version-outdir-mute-fullscreen-01.md) — Done
   Version info, `vcs_tag`, `-V`/`--version`, `CHANGELOG.md`
-- [Phase 02](version-outdir-mute-fullscreen-02.md) — Pending
+- [Phase 02](version-outdir-mute-fullscreen-02.md) — Done
   `-d`/`--output-dir` CLI & `OutputPathRequest`
 - [Phase 03](version-outdir-mute-fullscreen-03.md) — Pending
   `yguilib` fullscreen & `yvidtrim` SDL3 audio mute
