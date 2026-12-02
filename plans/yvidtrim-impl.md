@@ -8,7 +8,7 @@ trimmer in D targeting lossless smart cuts, per
 
 | Phase | Scope | Status | File |
 | :--- | :--- | :--- | :--- |
-| 1 | `yguilib` Extensions | pending | [01](yvidtrim-impl-01.md) |
+| 1 | `yguilib` Extensions | done | [01](yvidtrim-impl-01.md) |
 | 2 | Private C Wrappers & D Bindings | pending | [02](yvidtrim-impl-02.md) |
 | 3 | Media Probe & Audio Master Clock | pending | [03](yvidtrim-impl-03.md) |
 | 4 | Threaded Player & J-K-L Shuttle | pending | [04](yvidtrim-impl-04.md) |

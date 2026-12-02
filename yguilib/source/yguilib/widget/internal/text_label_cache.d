@@ -5,7 +5,7 @@ import yguilib.render : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
 import yguilib.widget.internal.layout_text : FormattedTextLine,
-  TextAlignment, TextLayoutParams, layoutTextLines, measureTextContentSize;
+  TextAlignment, TextLayoutParams, layoutTextResult, measureTextContentSize;
 
 /// Shared cache key for text layout and content-size caches.
 struct TextLayoutKey {
@@ -70,6 +70,7 @@ struct TextLayoutCache {
   FormattedTextLine[] lines;
   TextLayoutKey key;
   bool valid;
+  bool truncated;
 
   /// Returns true when all key parameters match the stored state.
   bool isValid(in TextLayoutKey k) const {
@@ -77,8 +78,13 @@ struct TextLayoutCache {
   }
 
   /// Stores a freshly computed result along with the key that produced it.
-  void store(FormattedTextLine[] result, in TextLayoutKey k) {
+  void store(
+    FormattedTextLine[] result,
+    bool isTruncated,
+    in TextLayoutKey k
+  ) {
     lines = result;
+    truncated = isTruncated;
     key = k;
     valid = true;
   }
@@ -126,9 +132,9 @@ const(FormattedTextLine)[] layoutLines(
   if (cache.isValid(key)) {
     return cache.lines;
   }
-  auto result = layoutTextLines(r, font, key.toLayoutParams());
-  cache.store(result, key);
-  return result;
+  auto result = layoutTextResult(r, font, key.toLayoutParams());
+  cache.store(result.lines, result.truncated, key);
+  return result.lines;
 }
 
 /// Measures the bounding content size for given text layout parameters,
@@ -185,6 +191,7 @@ unittest {
   auto emptyLines = layoutLines(layoutCache, r, font1, emptyKey);
   assert(emptyLines.length == 0);
   assert(layoutCache.valid);
+  assert(layoutCache.truncated);
   assert(layoutCache.isValid(emptyKey));
 
   // Subsequent call hits cache without recomputing

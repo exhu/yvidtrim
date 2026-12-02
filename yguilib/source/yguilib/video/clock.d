@@ -16,6 +16,8 @@ interface MediaClock {
   long nowUs();
   /// True while media time is frozen.
   bool paused();
+  /// Playback rate (1 is real time).
+  float rate();
 }
 
 /// Media clock the client controls (main thread). SystemClock
@@ -92,7 +94,7 @@ final class SystemClock : PlaybackClock {
   }
 
   /// Playback rate (1 is real time).
-  float rate() const {
+  float rate() {
     return fRate;
   }
 
@@ -199,4 +201,12 @@ unittest {
   auto c = new SystemClock();
   assert(c.paused());
   assert(c.nowUs() == 0);
+
+  // MediaClock exposes rate() through the interface.
+  MediaClock mc = c;
+  assert(mc.rate() == 1.0f);
+  c.rate(0.5f);
+  assert(mc.rate() == 0.5f);
+  c.rate(4.0f);
+  assert(mc.rate() == 4.0f);
 }

@@ -200,8 +200,11 @@ private:
     if (next.isNull) {
       return;
     }
-    const long deltaUs = next.get - s.clock().nowUs();
-    s.timer = startTimer(timerIntervalMs(deltaUs), TimerMode.oneShot);
+    const long mediaDeltaUs = next.get - s.clock().nowUs();
+    const float r = s.clock().rate();
+    const float effRate = r > 0.01f ? r : 0.01f;
+    const long wallDeltaUs = cast(long)(cast(double)mediaDeltaUs / effRate);
+    s.timer = startTimer(timerIntervalMs(wallDeltaUs), TimerMode.oneShot);
   }
 
   /// `deltaUs` in whole milliseconds, at least 1.
@@ -439,10 +442,11 @@ version (unittest) {
     notifyVideoClockChanged;
 
   private:
-  /// Test clock with a settable time and pause state.
+  /// Test clock with a settable time, rate, and pause state.
   final class FakeClock : MediaClock {
     long now;
     bool frozen = true;
+    float fRate = 1.0f;
 
     override long nowUs() {
       return now;
@@ -450,6 +454,10 @@ version (unittest) {
 
     override bool paused() {
       return frozen;
+    }
+
+    override float rate() {
+      return fRate;
     }
   }
 
@@ -1046,4 +1054,31 @@ unittest {
   rig.sys.onWidgetReleased(rig.w);
   assert(rig.stream().tex !is null && rig.stream().tex.hasFrame());
   assert(rig.queue.onWake() !is null);
+}
+
+// Playback rate scales the timer interval and clamps non-positive rates.
+unittest {
+  auto rig = new VideoRig();
+  rig.clock.frozen = false;
+  rig.clock.now = 1_000;
+  rig.clock.fRate = 0.5f;
+  pushFrame(rig.queue, 1_000);
+  pushFrame(rig.queue, 21_000);
+  rig.preLayout();
+  rig.render();
+  assert(rig.host.intervals == [40]);
+
+  rig.clock.fRate = 4.0f;
+  rig.clock.now = 21_000;
+  pushFrame(rig.queue, 41_000);
+  rig.fireTimer();
+  rig.render();
+  assert(rig.host.intervals == [40, 5]);
+
+  rig.clock.fRate = 0.0f;
+  rig.clock.now = 41_000;
+  pushFrame(rig.queue, 51_000);
+  rig.fireTimer();
+  rig.render();
+  assert(rig.host.intervals == [40, 5, 1_000]);
 }

@@ -16,6 +16,12 @@ struct FormattedTextLine {
   float xOffset = 0.0f;
 }
 
+/// Result of laying out text lines, including whether text was truncated.
+struct TextLayoutResult {
+  FormattedTextLine[] lines;
+  bool truncated;
+}
+
 /// Horizontal text alignment options.
 enum TextAlignment {
   left,
@@ -238,21 +244,22 @@ float firstLineHeightFromFont(Renderer r, Font font, float lineStep) {
   return firstLineH > 0.0f ? firstLineH : lineStep;
 }
 
-/// Lays out lines of text with wrapping, truncation, and alignment offsets.
-FormattedTextLine[] layoutTextLines(
+/// Lays out lines of text with wrapping, truncation, and alignment
+/// offsets, reporting whether any text was truncated.
+TextLayoutResult layoutTextResult(
   Renderer r,
   Font font,
   in TextLayoutParams params
 ) {
   if (r is null || font is null || params.caption.length == 0) {
-    return [];
+    return TextLayoutResult([], false);
   }
 
-  string[] rawLines = buildRawLines(r, font, params);
+  const RawLinesResult raw = buildRawLinesResult(r, font, params);
 
   FormattedTextLine[] result;
-  result.reserve(rawLines.length);
-  foreach (lineStr; rawLines) {
+  result.reserve(raw.lines.length);
+  foreach (lineStr; raw.lines) {
     const float w = r.measureTextWithFont(lineStr, font).x;
     float xOff = 0.0f;
     final switch (params.alignment) {
@@ -270,7 +277,16 @@ FormattedTextLine[] layoutTextLines(
     }
     result ~= FormattedTextLine(lineStr, w, xOff);
   }
-  return result;
+  return TextLayoutResult(result, raw.truncated);
+}
+
+/// Lays out lines of text with wrapping, truncation, and alignment offsets.
+FormattedTextLine[] layoutTextLines(
+  Renderer r,
+  Font font,
+  in TextLayoutParams params
+) {
+  return layoutTextResult(r, font, params).lines;
 }
 
 /// Measures the bounding content size for given text layout parameters.
@@ -384,19 +400,42 @@ string truncateWithEllipsisImpl(
   return prefix ~ "...";
 }
 
+struct RawLinesResult {
+  string[] lines;
+  bool truncated;
+}
+
 string[] buildRawLines(
+  Renderer r,
+  Font font,
+  in TextLayoutParams params
+) {
+  return buildRawLinesResult(r, font, params).lines;
+}
+
+RawLinesResult buildRawLinesResult(
   Renderer r,
   Font font,
   in TextLayoutParams params
 ) {
   if (!params.multiline) {
     string single = sanitizeSingleLine(params.caption);
+    const bool overflows = r !is null && font !is null &&
+      params.availableWidth > 0.0f &&
+      r.measureTextWithFont(single, font).x > params.availableWidth;
     if (params.overflowEllipsis && params.availableWidth > 0.0f) {
       single = truncateWithEllipsis(r, font, single, params.availableWidth);
     }
-    return [single];
+    return RawLinesResult([single], overflows);
   }
+  return buildMultilineRawLines(r, font, params);
+}
 
+RawLinesResult buildMultilineRawLines(
+  Renderer r,
+  Font font,
+  in TextLayoutParams params
+) {
   string[] paragraphs = splitLines(params.caption);
   if (paragraphs.length == 0) {
     paragraphs = [""];
@@ -410,7 +449,7 @@ string[] buildRawLines(
     }
   }
   if (!(params.availableHeight > 0.0f) || rawLines.length == 0) {
-    return rawLines;
+    return RawLinesResult(rawLines, false);
   }
 
   const float lineStep = lineStepFromFont(r, font);
@@ -424,10 +463,10 @@ string[] buildRawLines(
     }
   }
   if (fitCount >= rawLines.length) {
-    return rawLines;
+    return RawLinesResult(rawLines, false);
   }
   if (fitCount == 0) {
-    return [];
+    return RawLinesResult([], true);
   }
   if (params.overflowEllipsis) {
     const string last = rawLines[fitCount - 1];
@@ -442,7 +481,7 @@ string[] buildRawLines(
       );
     }
   }
-  return rawLines[0 .. fitCount];
+  return RawLinesResult(rawLines[0 .. fitCount], true);
 }
 
 unittest {
@@ -665,4 +704,47 @@ unittest {
   );
   assert(sizeMultiWrap.x <= wrapW);
   assert(sizeMultiWrap.y > firstLineH);
+
+  // layoutTextResult truncation reporting
+  const auto resFit = layoutTextResult(
+    r, font,
+    makeParams("Hello", false, true, TextAlignment.left, 200.0f, 100.0f)
+  );
+  assert(!resFit.truncated);
+
+  const auto resSingleOverflow = layoutTextResult(
+    r, font,
+    makeParams(
+      "Long text that should overflow", false, true,
+      TextAlignment.left, fullW * 0.5f, 100.0f
+    )
+  );
+  assert(resSingleOverflow.truncated);
+
+  const auto resSingleNoEllipsis = layoutTextResult(
+    r, font,
+    makeParams(
+      "Long text that should overflow", false, false,
+      TextAlignment.left, fullW * 0.5f, 100.0f
+    )
+  );
+  assert(resSingleNoEllipsis.truncated);
+
+  const auto resMultiFit = layoutTextResult(
+    r, font,
+    makeParams(
+      "Line 1\nLine 2\nLine 3", true, true,
+      TextAlignment.left, 200.0f, 200.0f
+    )
+  );
+  assert(!resMultiFit.truncated);
+
+  const auto resMultiVertTrunc = layoutTextResult(
+    r, font,
+    makeParams(
+      "Line 1\nLine 2\nLine 3", true, true,
+      TextAlignment.left, 200.0f, limitH
+    )
+  );
+  assert(resMultiVertTrunc.truncated);
 }

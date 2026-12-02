@@ -75,6 +75,11 @@ class TextLabel : WidgetComponent {
     return this;
   }
 
+  /// Returns true when the last layout truncated or overflowed the text.
+  bool truncated() const nothrow @safe {
+    return layoutCache.valid && layoutCache.truncated;
+  }
+
   // empty means default embedded font
   string font;
   // 0 or infinity must fallback to defaultFontPtSize
@@ -359,6 +364,37 @@ unittest {
   assert(linesC3.length == 1);
   assert(linesC3[0].text == "Updated line");
   assert(linesC3.ptr != linesC1.ptr);
+
+  // truncated() reports false before layout, false when fitting,
+  // and true on horizontal single-line or vertical multiline overflow.
+  auto tlUnlaid = new TextLabel("Unlaid", ColorF(1, 1, 1, 1));
+  assert(!tlUnlaid.truncated());
+
+  assert(!tl1.truncated());
+
+  tlOverflow.overflowEllipsis = true;
+  layoutLines(
+    tlOverflow.layoutCache, r, font,
+    keyFromLabel(tlOverflow, fullW * 0.5f, 100.0f)
+  );
+  assert(tlOverflow.truncated());
+
+  tlOverflow.overflowEllipsis = false;
+  layoutLines(
+    tlOverflow.layoutCache, r, font,
+    keyFromLabel(tlOverflow, fullW * 0.5f, 100.0f)
+  );
+  assert(tlOverflow.truncated());
+
+  layoutLines(
+    tlMulti.layoutCache, r, font, keyFromLabel(tlMulti, 200.0f, 100.0f)
+  );
+  assert(!tlMulti.truncated());
+
+  layoutLines(
+    tlMulti.layoutCache, r, font, keyFromLabel(tlMulti, 200.0f, limitH)
+  );
+  assert(tlMulti.truncated());
 }
 
 unittest {

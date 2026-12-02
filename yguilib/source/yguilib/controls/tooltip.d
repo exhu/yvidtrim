@@ -26,6 +26,8 @@ final class Tooltip : WidgetComponent {
   string text;
   /// Enables or disables tooltip display for the owning widget.
   bool enabled = true;
+  /// When true, resolves text only if the owner's `TextLabel` was truncated.
+  bool onlyWhenTruncated = false;
 
   /// Constructs an enabled Tooltip with caption fallback.
   this() nothrow @safe {
@@ -39,10 +41,33 @@ final class Tooltip : WidgetComponent {
     return comp;
   }
 
+  /// Creates a Tooltip showing `hintText` only when the owner's
+  /// `TextLabel` is truncated. `hintText` is allowed to be null or empty.
+  static Tooltip whenTruncated(string hintText) nothrow @safe {
+    auto comp = new Tooltip();
+    comp.text = hintText;
+    comp.onlyWhenTruncated = true;
+    return comp;
+  }
+
+  /// Creates a Tooltip falling back to caption only when the owner's
+  /// `TextLabel` is truncated.
+  static Tooltip captionWhenTruncated() nothrow @safe {
+    auto comp = new Tooltip();
+    comp.onlyWhenTruncated = true;
+    return comp;
+  }
+
   /// Resolves the display text for `owner`. `owner` is allowed to be null.
   string resolveText(const Widget owner) const nothrow @safe {
     if (!enabled) {
       return "";
+    }
+    if (onlyWhenTruncated) {
+      if (owner is null || owner.components.textLabel is null ||
+          !owner.components.textLabel.truncated()) {
+        return "";
+      }
     }
     if (text.length > 0) {
       return text;
@@ -921,6 +946,78 @@ unittest {
 
   explicit.enabled = false;
   assert(explicit.resolveText(w) == "");
+}
+
+// Test 2b: Tooltip.onlyWhenTruncated with fitting and truncated labels.
+unittest {
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.render : Renderer;
+  import yguilib.widget.internal.text_label_cache : layoutLines,
+    TextLayoutKey;
+  import yguilib.window : Window;
+
+  yguilib_sdl3_init();
+  scope(exit) yguilib_sdl3_quit();
+
+  auto win = new Window(320, 240, "test_tooltip_truncated");
+  win.create();
+  scope(exit) win.destroy();
+
+  auto r = new Renderer(320, 240, 1.0f);
+  scope(exit) r.destroy();
+
+  auto font = r.defaultFont();
+  assert(font !is null);
+
+  auto ui = new UiSystemImpl(null);
+  const string caption = "Long caption that overflows narrow label";
+  const float fullW = r.measureTextWithFont(caption, font).x;
+
+  auto wFit = WidgetBuilder.make(ui)
+    .name("fit")
+    .text(caption)
+    .build();
+  auto wTrunc = WidgetBuilder.make(ui)
+    .name("trunc")
+    .text(caption)
+    .build();
+  auto wNoLabel = WidgetBuilder.make(ui)
+    .name("noLabel")
+    .build();
+
+  auto explicitTrunc = Tooltip.whenTruncated("Full Info");
+  auto captionTrunc = Tooltip.captionWhenTruncated();
+
+  // Before layout, truncated() is false.
+  assert(explicitTrunc.resolveText(wFit) == "");
+  assert(captionTrunc.resolveText(wFit) == "");
+  assert(explicitTrunc.resolveText(null) == "");
+  assert(explicitTrunc.resolveText(wNoLabel) == "");
+
+  TextLayoutKey keyFit;
+  keyFit.withSize(fullW + 20.0f, 100.0f)
+    .withCaption(caption)
+    .withFont(font)
+    .withMultiline(false)
+    .withEllipsis(true)
+    .withAlignment(TextLabel.Alignment.left);
+  layoutLines(wFit.components.textLabel.layoutCache, r, font, keyFit);
+  assert(!wFit.components.textLabel.truncated());
+  assert(explicitTrunc.resolveText(wFit) == "");
+  assert(captionTrunc.resolveText(wFit) == "");
+
+  TextLayoutKey keyTrunc;
+  keyTrunc.withSize(fullW * 0.5f, 100.0f)
+    .withCaption(caption)
+    .withFont(font)
+    .withMultiline(false)
+    .withEllipsis(true)
+    .withAlignment(TextLabel.Alignment.left);
+  layoutLines(wTrunc.components.textLabel.layoutCache, r, font, keyTrunc);
+  assert(wTrunc.components.textLabel.truncated());
+  assert(explicitTrunc.resolveText(wTrunc) == "Full Info");
+  assert(captionTrunc.resolveText(wTrunc) == caption);
 }
 
 // Test 3: Unobstructed hit-testing rules.
