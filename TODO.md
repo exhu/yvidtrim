@@ -1,3 +1,4 @@
+- bug: when info or help popup is displayed, tinted layer under it covers only the upper part of the video behind it
 - build widget library
 -- checkbox
 -- combobox
