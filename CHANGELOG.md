@@ -9,6 +9,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- VAAPI hardware video decoding for playback via FFmpeg, enabled
+  automatically when available with software fallback (hardware surfaces are
+  downloaded to NV12 system memory and use the regular CPU upload path).
+- CLI flag `--sw-decode` to force software video decoding; the chosen decode
+  method and reason are logged as a `video decode: ...` info line.
+
+### Fixed
+
+- Mapped `std.logger` levels to the correct SDL3 log priorities in `yguilib`
+  (previously every level landed one step lower, e.g. `info` required
+  `SDL_LOGGING=app=debug`); `trace` now maps to SDL `TRACE`, with a C
+  `_Static_assert` keeping the wrapper enum in sync with `SDL_LogPriority`.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
