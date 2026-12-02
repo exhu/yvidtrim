@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - Build-time version info (`yvidtrim <semver>+<vcsTag>`, `-dirty` suffix when
@@ -21,6 +23,13 @@ and this project adheres to
   fullscreen exit after modal overlays and WM fullscreen state sync.
 - Viewport UI mode cycling via `V` (`full` -> `videoOnly` -> `videoTimeTopLeft`
   -> `videoTimeBottomRight`) with corner-anchored timecode overlay.
+
+### Fixed
+
+- Preserved full stretched height for dual-anchored (`top` + `bottom`)
+  auto-height containers in `yguilib` `LayoutSystem` (fixing modal overlay
+  backdrops covering only the upper portion of the viewport) and re-applied
+  anchors when auto-height changes.
 
 ## [0.1.0] - 2026-12-02
 
