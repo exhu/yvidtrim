@@ -1,3 +1,5 @@
+- version information: semantic + commit hash (-dirty if working copy has
+  changes), add changelog etc.
 - sound mute by 'M' and fullscreen toggle 'F'
 
 - build widget library
