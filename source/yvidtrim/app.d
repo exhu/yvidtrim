@@ -8,6 +8,7 @@ import yguilib.controls.scrollbars : registerScrollbars, ScrollbarModel;
 import yguilib.controls.tooltip : TooltipSystem;
 import yguilib.controls.virtlist : registerVirtList;
 import yguilib.model : ModelTracker;
+import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
 import yvidtrim.controller : MainController, MainControllerParams;
 import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
@@ -15,13 +16,23 @@ import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel;
+import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
 int main(string[] args) {
-  CliOptions opts;
-  if (!parseCliArgs(args, opts)) {
-    return opts.exitCode;
+  const CliParseResult cli = parseCliArgs(args);
+  if (cli.action != CliAction.run) {
+    if (cli.outputText.length > 0) {
+      write(cli.outputText);
+      stdout.flush();
+    }
+    if (cli.errorText.length > 0) {
+      stderr.write(cli.errorText);
+      stderr.flush();
+    }
+    return cli.exitCode;
   }
+  const CliOptions opts = cli.options;
 
   const ProbeResult probed = probeMediaFile(opts.inputPath);
   if (!probed.ok) {
@@ -35,47 +46,6 @@ int main(string[] args) {
 }
 
 private:
-
-struct CliOptions {
-  string inputPath;
-  string explicitOutput;
-  bool overwrite;
-  int exitCode = 1;
-}
-
-bool parseCliArgs(string[] args, ref CliOptions opts) {
-  import std.getopt : config, defaultGetoptPrinter, getopt, GetOptException;
-
-  try {
-    auto helpInfo = getopt(
-      args,
-      config.bundling,
-      "o|output", "Output media file path", &opts.explicitOutput,
-      "y|overwrite", "Overwrite existing output file", &opts.overwrite
-    );
-    if (helpInfo.helpWanted) {
-      defaultGetoptPrinter(
-        "Usage: yvidtrim [options] <media-file>", helpInfo.options
-      );
-      opts.exitCode = 0;
-      return false;
-    }
-  } catch (GetOptException ex) {
-    stderr.writefln("Error: %s", ex.msg);
-    stderr.writeln("Run 'yvidtrim --help' for usage.");
-    opts.exitCode = 1;
-    return false;
-  }
-
-  if (args.length != 2 || args[1].length == 0) {
-    stderr.writeln("Error: expected exactly one <media-file> argument.");
-    stderr.writeln("Usage: yvidtrim [options] <media-file>");
-    opts.exitCode = 1;
-    return false;
-  }
-  opts.inputPath = args[1];
-  return true;
-}
 
 void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   yvidtrim_sdl3_audio_init();
@@ -165,7 +135,7 @@ MainModel makeInitialModel(in MediaInfo info, in KeyframeIndex kf) {
   m.markOutUs = info.lastPositionUs;
   m.filename = baseName(info.path);
   m.fullPath = info.path;
-  m.infoText = formatMediaInfoText(info, kf);
+  m.infoText = formatMediaInfoText(info, kf) ~ "\n\n" ~ yvidtrimVersionBanner();
   return m;
 }
 

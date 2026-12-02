@@ -33,6 +33,7 @@ import yvidtrim.uitree.overlays : exportActionEvent, exportLogChangedEvent,
   helpScrollbarEvent, helpScrollChangedEvent, infoScrollbarEvent,
   infoScrollChangedEvent, overlayBackdropClickEvent, overlayCloseEvent;
 import yvidtrim.uitree.timeline : timelineDragEvent, timelineSeekEvent;
+import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
 
 /// Interval in milliseconds for audio-only playback UI updates.
@@ -638,7 +639,10 @@ private:
       return;
     }
     auto m = fModelTracker.edit();
-    m.infoText = formatMediaInfoText(fMediaInfo, fKeyframes);
+    m.infoText =
+      formatMediaInfoText(fMediaInfo, fKeyframes)
+      ~ "\n\n"
+      ~ yvidtrimVersionBanner();
     fModelTracker.commit(m);
   }
 
@@ -1202,6 +1206,7 @@ unittest {
   }
 
   assert(modelTracker.model.infoText.canFind("overlay_sample.mp4"));
+  assert(modelTracker.model.infoText.canFind(yvidtrimVersionBanner()));
 
   // Start playback, then open Help via `?` -> playback pauses immediately.
   ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0));

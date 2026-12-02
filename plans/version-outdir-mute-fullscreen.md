@@ -33,7 +33,7 @@ toggle:
 
 ## Phase Status
 
-- [Phase 01](version-outdir-mute-fullscreen-01.md) — Pending
+- [Phase 01](version-outdir-mute-fullscreen-01.md) — Done
   Version info, `vcs_tag`, `-V`/`--version`, `CHANGELOG.md`
 - [Phase 02](version-outdir-mute-fullscreen-02.md) — Pending
   `-d`/`--output-dir` CLI & `OutputPathRequest`

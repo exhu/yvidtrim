@@ -1,7 +1,7 @@
 project(
   'yvidtrim',
   ['d', 'c'],
-  version : '0.1',
+  version : '0.1.0',
   meson_version : '>= 1.3.0',
   default_options : ['warning_level=3'],
 )
@@ -9,7 +9,25 @@ project(
 subdir('yguilib')
 subdir('yvidtrim-clibs')
 
+build_version_in = configure_file(
+  input : 'source/yvidtrim/build_version.d.in',
+  output : 'yvidtrim_build_version.d.in',
+  configuration : {
+    'SEMVER' : meson.project_version(),
+    'VCS_TAG' : '@VCS_TAG@',
+  },
+)
+build_version_d = vcs_tag(
+  input : build_version_in,
+  output : 'yvidtrim_build_version.d',
+  command : [
+    'git', 'describe', '--always', '--dirty', '--exclude', '*', '--abbrev=7',
+  ],
+  fallback : 'unknown',
+)
+
 yvidtrim_lib_src = files(
+  'source/yvidtrim/cli.d',
   'source/yvidtrim/clibs/ffmpeg.d',
   'source/yvidtrim/clibs/sdl3.d',
   'source/yvidtrim/controller.d',
@@ -23,6 +41,7 @@ yvidtrim_lib_src = files(
   'source/yvidtrim/uitree/mainview.d',
   'source/yvidtrim/uitree/overlays.d',
   'source/yvidtrim/uitree/timeline.d',
+  'source/yvidtrim/version_info.d',
   'source/yvidtrim/view.d',
 )
 
@@ -34,7 +53,7 @@ yvidtrim_inc = include_directories('source')
 
 executable(
   'yvidtrim',
-  yvidtrim_src,
+  yvidtrim_src + [build_version_d],
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,
   dependencies : [yguilib_dep, yvidtrim_sdl3_dep, yvidtrim_ffmpeg_dep],
@@ -42,7 +61,7 @@ executable(
 
 yvidtrim_test_exe = executable(
   'yvidtrim_test',
-  yvidtrim_lib_src + files('source/yvidtrim/test_main.d'),
+  yvidtrim_lib_src + [build_version_d] + files('source/yvidtrim/test_main.d'),
   d_unittest : true,
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,

@@ -22,6 +22,7 @@ import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
 import yguilib.widget.virtlist_components : VirtListProvider;
+import yvidtrim.version_info : yvidtrimVersionBanner;
 
 /// View event emitted when a modal dimmed backdrop is clicked.
 enum overlayBackdropClickEvent = "yvidtrimOverlayBackdropClick";
@@ -74,7 +75,8 @@ string helpShortcutsText() {
     ~ "  Timeline bar     Click or drag thumb to seek; arrows step 1 frame\n"
     ~ "  Transport bar    Click buttons for transport, marks, loop, info, ?\n"
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"
-    ~ "  Popups           Scroll with scrollbar or wheel; click backdrop/Close";
+    ~ "  Popups           Scroll with scrollbar or wheel; click backdrop/Close"
+    ~ "\n\n" ~ yvidtrimVersionBanner();
 }
 
 /// VirtListProvider backing the Export output log with O(1) line recycling.
@@ -718,6 +720,7 @@ unittest {
   assert(help.canFind("Ctrl+Enter"));
   assert(help.canFind("Ctrl+Alt+I"));
   assert(help.canFind("Shift+L"));
+  assert(help.canFind(yvidtrimVersionBanner()));
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
