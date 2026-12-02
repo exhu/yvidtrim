@@ -140,12 +140,13 @@ struct yguilib_sdl3_Window;
 struct yguilib_sdl3_GLContext;
 
 enum yguilib_sdl3_LogPriority : int {
-  verbose = 1,
-  debug_ = 2,
-  info = 3,
-  warn = 4,
-  error = 5,
-  critical = 6,
+  trace = 1,
+  verbose = 2,
+  debug_ = 3,
+  info = 4,
+  warn = 5,
+  error = 6,
+  critical = 7,
 }
 
 /// Directly mapped to SDL3 SDL_Scancode values.

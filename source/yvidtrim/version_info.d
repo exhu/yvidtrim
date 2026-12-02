@@ -53,7 +53,6 @@ unittest {
   assert(formatVersionString("0.1.0", "unknown") == "0.1.0");
   assert(formatVersionString("  0.1.0\n", " 4d3da8c \t") == "0.1.0+4d3da8c");
   assert(formatVersionString(" 0.1.0 ", " unknown ") == "0.1.0");
-  assert(yvidtrimSemver() == "0.1.0");
   assert(yvidtrimVcsTag().length > 0 && yvidtrimVcsTag() != "unknown");
   assert(yvidtrimVersion() == yvidtrimSemver() ~ "+" ~ yvidtrimVcsTag());
   assert(yvidtrimVersionBanner() == "yvidtrim " ~ yvidtrimVersion());

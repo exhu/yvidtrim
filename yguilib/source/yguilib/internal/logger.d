@@ -27,7 +27,7 @@ yguilib_sdl3_LogPriority sdlPriorityFromLogLevel(
 ) @safe pure nothrow {
   switch (lv) {
     case LogLevel.trace:
-      return yguilib_sdl3_LogPriority.verbose;
+      return yguilib_sdl3_LogPriority.trace;
     case LogLevel.info:
       return yguilib_sdl3_LogPriority.info;
     case LogLevel.warning:
@@ -61,7 +61,7 @@ unittest {
   );
   assert(
     sdlPriorityFromLogLevel(LogLevel.trace) ==
-      yguilib_sdl3_LogPriority.verbose
+      yguilib_sdl3_LogPriority.trace
   );
   assert(
     sdlPriorityFromLogLevel(LogLevel.info) ==

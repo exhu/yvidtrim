@@ -11,6 +11,18 @@ struct yguilib_sdl3_GLContext {
   SDL_GLContext handle;
 };
 
+/* yguilib_sdl3_log_priority casts straight to SDL_LogPriority. */
+_Static_assert(
+  YGUILIB_SDL3_LOG_PRIORITY_TRACE == SDL_LOG_PRIORITY_TRACE &&
+    YGUILIB_SDL3_LOG_PRIORITY_VERBOSE == SDL_LOG_PRIORITY_VERBOSE &&
+    YGUILIB_SDL3_LOG_PRIORITY_DEBUG == SDL_LOG_PRIORITY_DEBUG &&
+    YGUILIB_SDL3_LOG_PRIORITY_INFO == SDL_LOG_PRIORITY_INFO &&
+    YGUILIB_SDL3_LOG_PRIORITY_WARN == SDL_LOG_PRIORITY_WARN &&
+    YGUILIB_SDL3_LOG_PRIORITY_ERROR == SDL_LOG_PRIORITY_ERROR &&
+    YGUILIB_SDL3_LOG_PRIORITY_CRITICAL == SDL_LOG_PRIORITY_CRITICAL,
+  "yguilib_sdl3_LogPriority must match SDL_LogPriority"
+);
+
 static int g_sdl_initialized = 0;
 static uint32_t g_wake_event_type = 0;
 

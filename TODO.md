@@ -1,8 +1,3 @@
-- fix log priority mapping: `yguilib_sdl3_LogPriority`
-  (`yguilib/yguilib-clibs/yguilib_sdl3.h`, VERBOSE=1..CRITICAL=6) is passed
-  to SDL3 unchanged, but SDL3 has TRACE=1, VERBOSE=2, DEBUG=3, INFO=4..., so
-  every std.logger level lands one step lower (`info` needs
-  `SDL_LOGGING=app=debug`); then update README log hint to `app=info`
 - extract scrollable text box from yvidtrim to reusable composite widget in
   yguilib
 - extract from guidemo debug drawing toggle and screenshot saving feature into
