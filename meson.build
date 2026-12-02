@@ -13,6 +13,8 @@ yvidtrim_lib_src = files(
   'source/yvidtrim/clibs/ffmpeg.d',
   'source/yvidtrim/clibs/sdl3.d',
   'source/yvidtrim/controller.d',
+  'source/yvidtrim/media/audio_clock.d',
+  'source/yvidtrim/media/probe.d',
   'source/yvidtrim/model.d',
   'source/yvidtrim/uitree/mainview.d',
   'source/yvidtrim/view.d',
