@@ -26,6 +26,10 @@ struct AppEvent {
     windowMouseEnter,
     /// Mouse cursor left window bounds.
     windowMouseLeave,
+    /// Window entered fullscreen mode.
+    windowEnterFullscreen,
+    /// Window left fullscreen mode.
+    windowLeaveFullscreen,
     /// Synthetic window redraw trigger.
     windowRedraw,
     /// Mouse moved within window bounds.
@@ -87,17 +91,20 @@ struct AppEvent {
 
     /// New pixel width of the window.
     /// Valid when: Kind.windowResized, Kind.windowExposed,
-    /// or Kind.windowDisplayScaleChanged.
+    /// Kind.windowDisplayScaleChanged, Kind.windowEnterFullscreen,
+    /// or Kind.windowLeaveFullscreen.
     int width = 0;
 
     /// New pixel height of the window.
     /// Valid when: Kind.windowResized, Kind.windowExposed,
-    /// or Kind.windowDisplayScaleChanged.
+    /// Kind.windowDisplayScaleChanged, Kind.windowEnterFullscreen,
+    /// or Kind.windowLeaveFullscreen.
     int height = 0;
 
     /// Display scaling factor (e.g. 1.0, 2.0).
     /// Valid when: Kind.windowResized, Kind.windowExposed,
-    /// or Kind.windowDisplayScaleChanged.
+    /// Kind.windowDisplayScaleChanged, Kind.windowEnterFullscreen,
+    /// or Kind.windowLeaveFullscreen.
     float scale = 1.0f;
   }
 
@@ -277,7 +284,8 @@ struct AppEvent {
   /// Window event details.
   /// Valid when: Kind.windowClose, Kind.windowResized, Kind.windowExposed,
   /// Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
-  /// Kind.windowMouseLeave, or Kind.windowRedraw.
+  /// Kind.windowMouseLeave, Kind.windowEnterFullscreen,
+  /// Kind.windowLeaveFullscreen, or Kind.windowRedraw.
   @property ref inout(WindowData) window() inout {
     assert(isWindowEvent(), "AppEvent.window accessed for wrong Kind");
     return payload.window;
@@ -441,7 +449,8 @@ package(yguilib):
         payload.view.data is other.payload.view.data;
     case Kind.windowClose, Kind.windowResized, Kind.windowExposed,
         Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
-        Kind.windowMouseLeave, Kind.windowRedraw:
+        Kind.windowMouseLeave, Kind.windowEnterFullscreen,
+        Kind.windowLeaveFullscreen, Kind.windowRedraw:
       return payload.window == other.payload.window;
     case Kind.mouseMotion, Kind.mouseButtonDown, Kind.mouseButtonUp:
       return payload.mouse == other.payload.mouse;
@@ -471,7 +480,8 @@ private:
   static bool isWindowRedrawKind(Kind k) nothrow @safe {
     switch (k) {
       case Kind.windowDisplayScaleChanged, Kind.windowExposed,
-        Kind.windowRedraw, Kind.windowResized:
+        Kind.windowRedraw, Kind.windowResized,
+        Kind.windowEnterFullscreen, Kind.windowLeaveFullscreen:
         return true;
       default:
         return false;
@@ -596,6 +606,28 @@ unittest {
   assert(leaveEv.isWindowEvent());
   assert(!leaveEv.isWindowRedrawEvent());
   assert(leaveEv.window.windowId == 7);
+
+  foreach (fsKind; [
+    AppEvent.Kind.windowEnterFullscreen,
+    AppEvent.Kind.windowLeaveFullscreen,
+  ]) {
+    AppEvent fsEv = AppEvent.windowEvent(
+      fsKind,
+      AppEvent.WindowData(9, 1920, 1080, 1.5f)
+    );
+    assert(fsEv.kind == fsKind);
+    assert(fsEv.isWindowEvent());
+    assert(fsEv.isWindowRedrawEvent());
+    assert(fsEv.window.windowId == 9);
+    assert(fsEv.window.width == 1920);
+    assert(fsEv.window.height == 1080);
+    assert(fsEv.window.scale == 1.5f);
+    assert(fsEv.equalsContent(AppEvent.windowEvent(
+      fsKind,
+      AppEvent.WindowData(9, 1920, 1080, 1.5f)
+    )));
+    assert(!fsEv.equalsContent(ev));
+  }
 
   // makeNoRepeat sets noRepeat flag
   AppEvent nrUpdate = AppEvent.makeNoRepeat(AppEvent.Kind.update);

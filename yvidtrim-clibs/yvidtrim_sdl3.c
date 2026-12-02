@@ -1,6 +1,7 @@
 #include "yvidtrim_sdl3.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 
 static int g_audio_initialized = 0;
 
@@ -88,4 +89,21 @@ int yvidtrim_sdl3_audio_queued_bytes(yvidtrim_sdl3_AudioStream *stream) {
   }
   const int queued = SDL_GetAudioStreamQueued((SDL_AudioStream *)stream);
   return queued < 0 ? 0 : queued;
+}
+
+int yvidtrim_sdl3_audio_set_gain(
+  yvidtrim_sdl3_AudioStream *stream,
+  float gain
+) {
+  if (!stream || !isfinite(gain) || gain < 0.0f) {
+    return -1;
+  }
+  return SDL_SetAudioStreamGain((SDL_AudioStream *)stream, gain) ? 0 : -1;
+}
+
+float yvidtrim_sdl3_audio_get_gain(yvidtrim_sdl3_AudioStream *stream) {
+  if (!stream) {
+    return -1.0f;
+  }
+  return SDL_GetAudioStreamGain((SDL_AudioStream *)stream);
 }

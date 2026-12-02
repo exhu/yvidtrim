@@ -15,6 +15,8 @@ typedef enum yguilib_sdl3_EventType {
   YGUILIB_SDL3_EVENT_WINDOW_DISPLAY_SCALE_CHANGED,
   YGUILIB_SDL3_EVENT_WINDOW_MOUSE_ENTER,
   YGUILIB_SDL3_EVENT_WINDOW_MOUSE_LEAVE,
+  YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN,
+  YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN,
   YGUILIB_SDL3_EVENT_MOUSE_MOTION,
   YGUILIB_SDL3_EVENT_MOUSE_BUTTON_DOWN,
   YGUILIB_SDL3_EVENT_MOUSE_BUTTON_UP,
@@ -223,6 +225,26 @@ int yguilib_sdl3_get_window_size_in_pixels(
  *         0.0f on failure.
  */
 float yguilib_sdl3_get_window_display_scale(const yguilib_sdl3_Window *window);
+
+/**
+ * Sets whether the window is in fullscreen mode.
+ *
+ * @param window Pointer to the window handle (NULL returns -1).
+ * @param enabled Non-zero to enter fullscreen, 0 to leave fullscreen.
+ * @return 0 on success, or -1 on failure.
+ */
+int yguilib_sdl3_set_window_fullscreen(
+  yguilib_sdl3_Window *window,
+  int enabled
+);
+
+/**
+ * Checks whether the window is currently in fullscreen mode.
+ *
+ * @param window Pointer to the window handle (NULL returns 0).
+ * @return 1 if fullscreen, 0 otherwise.
+ */
+int yguilib_sdl3_is_window_fullscreen(const yguilib_sdl3_Window *window);
 
 /**
  * Creates an OpenGL ES 3.0 context for the given window.

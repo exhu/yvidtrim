@@ -52,6 +52,8 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
   void releaseWidget(Widget w);
   @property void eventStatsEnabled(bool enabled);
   @property bool eventStatsEnabled() const;
+  bool isFullscreen() const;
+  void fullscreen(bool enabled);
 
   /**
    * Requests a PNG screenshot of the main window saved to `path` after the

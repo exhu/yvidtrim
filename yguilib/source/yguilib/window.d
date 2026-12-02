@@ -85,6 +85,19 @@ class Window {
     return fTitle;
   }
 
+  /// Returns whether the window is in fullscreen mode.
+  bool isFullscreen() const {
+    return fFullscreen;
+  }
+
+  /// Sets whether the window is in fullscreen mode.
+  void fullscreen(bool enabled) {
+    fFullscreen = enabled;
+    if (handle !is null) {
+      yguilib_sdl3_set_window_fullscreen(handle, enabled ? 1 : 0);
+    }
+  }
+
   /**
    * Requests a PNG screenshot of the next rendered frame, saved to `path`
    * on the main thread after rendering and before the buffer swap. A newer
@@ -139,6 +152,9 @@ package(yguilib):
     }
     // queried after the context: a no-MSAA fallback may recreate the window
     id = yguilib_sdl3_get_window_id(handle);
+    if (fFullscreen) {
+      yguilib_sdl3_set_window_fullscreen(handle, 1);
+    }
     makeCurrent();
     if (!gladLoadGLES2(&yguilib_sdl3_gl_get_proc_address)) {
       throw new Exception(
@@ -196,6 +212,14 @@ package(yguilib):
     } else if (event.kind == AppEvent.Kind.windowDisplayScaleChanged) {
       onDisplayScaleChanged(event.window.scale);
       if (event.window.width > 0 && event.window.height > 0) {
+        onResize(event.window.width, event.window.height);
+      }
+    } else if (event.kind == AppEvent.Kind.windowEnterFullscreen ||
+        event.kind == AppEvent.Kind.windowLeaveFullscreen) {
+      fFullscreen = (event.kind == AppEvent.Kind.windowEnterFullscreen);
+      if (event.window.width > 0 && event.window.height > 0 &&
+          (event.window.width != pixelWidth ||
+            event.window.height != pixelHeight)) {
         onResize(event.window.width, event.window.height);
       }
     }
@@ -304,6 +328,7 @@ private:
   int pixelWidth;
   int pixelHeight;
   float fUnitsScaling = 1.0f;
+  bool fFullscreen = false;
   string fTitle;
   string fPendingScreenshotPath;
 
@@ -397,6 +422,36 @@ unittest {
     AppEvent.WindowData(window.id, 900, 700, 1.0f)
   ));
   assert(window.displayScaling() == 1.0f);
+
+  // Fullscreen state updates via fullscreen() and window fullscreen events.
+  assert(!window.isFullscreen());
+  window.fullscreen(true);
+  assert(window.isFullscreen());
+  window.fullscreen(false);
+  assert(!window.isFullscreen());
+
+  window.handleWindowEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowEnterFullscreen,
+    AppEvent.WindowData(window.id, 1280, 720, 1.0f)
+  ));
+  assert(window.isFullscreen());
+  assert(window.pixelWidth == 1280);
+  assert(window.pixelHeight == 720);
+
+  window.handleWindowEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowLeaveFullscreen,
+    AppEvent.WindowData(window.id, 800, 600, 1.0f)
+  ));
+  assert(!window.isFullscreen());
+  assert(window.pixelWidth == 800);
+  assert(window.pixelHeight == 600);
+
+  auto preFsWin = new Window(320, 240, "pre_fs_window");
+  preFsWin.fullscreen(true);
+  assert(preFsWin.isFullscreen());
+  preFsWin.create();
+  scope(exit) preFsWin.destroy();
+  assert(preFsWin.isFullscreen());
 
   // Invalid dimensions and scaling are rejected by assertions.
   import core.exception : AssertError;

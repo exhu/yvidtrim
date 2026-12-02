@@ -39,6 +39,16 @@ extern(C) nothrow @nogc {
 
   /// Returns queued byte count (>= 0), or 0 if stream is null or on error.
   int yvidtrim_sdl3_audio_queued_bytes(yvidtrim_sdl3_AudioStream* stream);
+
+  /// Sets stream gain (>= 0.0f finite); null or invalid gain returns -1.
+  /// Returns 0 on success or -1 on error.
+  int yvidtrim_sdl3_audio_set_gain(
+    yvidtrim_sdl3_AudioStream* stream,
+    float gain
+  );
+
+  /// Returns stream gain (>= 0.0f), or -1.0f if stream is null or on error.
+  float yvidtrim_sdl3_audio_get_gain(yvidtrim_sdl3_AudioStream* stream);
 }
 
 unittest {
@@ -47,6 +57,11 @@ unittest {
   yvidtrim_sdl3_audio_pause(null);
   yvidtrim_sdl3_audio_resume(null);
   assert(yvidtrim_sdl3_audio_queued_bytes(null) == 0);
+  assert(yvidtrim_sdl3_audio_set_gain(null, 1.0f) == -1);
+  assert(yvidtrim_sdl3_audio_set_gain(null, -1.0f) == -1);
+  assert(yvidtrim_sdl3_audio_set_gain(null, float.nan) == -1);
+  assert(yvidtrim_sdl3_audio_set_gain(null, float.infinity) == -1);
+  assert(yvidtrim_sdl3_audio_get_gain(null) == -1.0f);
   assert(yvidtrim_sdl3_audio_put(null, null, 0) == -1);
   assert(yvidtrim_sdl3_audio_open(0, 2) is null);
 }

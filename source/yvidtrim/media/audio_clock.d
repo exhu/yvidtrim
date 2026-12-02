@@ -24,6 +24,9 @@ interface AudioSink {
   /// Returns the number of bytes currently queued (>= 0).
   int queuedBytes();
 
+  /// Sets the audio output gain multiplier (>= 0.0f finite).
+  void gain(float g);
+
   /// Closes and releases the audio sink (idempotent).
   void close();
 }
@@ -69,6 +72,11 @@ final class SdlAudioSink : AudioSink {
   /// Returns the number of bytes currently queued (>= 0).
   int queuedBytes() {
     return yvidtrim_sdl3_audio_queued_bytes(fStream);
+  }
+
+  /// Sets the audio output gain multiplier (>= 0.0f finite).
+  void gain(float g) {
+    yvidtrim_sdl3_audio_set_gain(fStream, g);
   }
 
   /// Closes the SDL3 audio stream (idempotent).
@@ -273,6 +281,23 @@ final class AudioMasterClock : PlaybackClock {
     }
   }
 
+  /// True while audio output is muted.
+  bool isMuted() {
+    synchronized (fMutex) {
+      return fMuted;
+    }
+  }
+
+  /// Mutes or unmutes audio output while keeping the stream draining.
+  void muted(bool enabled) {
+    synchronized (fMutex) {
+      fMuted = enabled;
+      if (fSink !is null && !fClosed) {
+        fSink.gain(enabled ? 0.0f : 1.0f);
+      }
+    }
+  }
+
   /// Duration in microseconds of audio currently queued in the sink.
   long queuedUs() {
     synchronized (fMutex) {
@@ -317,6 +342,7 @@ private:
   bool fAudioEof = false;
   bool fHandedOffToFallback = false;
   bool fClosed = false;
+  bool fMuted = false;
 
   long bytesToUs(long byteCount) const {
     if (fBytesPerSec <= 0 || byteCount <= 0) {
@@ -367,8 +393,10 @@ version (unittest) {
     int clearCalls;
     int pauseCalls;
     int resumeCalls;
+    int gainCalls;
     int closeCalls;
     int queued;
+    float currentGain = 1.0f;
     bool isPaused = true;
     bool closed;
     int putResult = 0;
@@ -399,6 +427,11 @@ version (unittest) {
 
     int queuedBytes() {
       return queued;
+    }
+
+    void gain(float g) {
+      gainCalls++;
+      currentGain = g;
     }
 
     void close() {
@@ -546,4 +579,57 @@ unittest {
   clock.close();
   assert(sink.closed);
   assert(sink.closeCalls == 1);
+}
+
+unittest {
+  // Mute/unmute sets sink gain while keeping audio stream draining and clock
+  // continuous; silent fallback tracks isMuted without a sink.
+  long fakeTime = 0;
+  auto fb = new SystemClock();
+  fb.nowUsSource(() => fakeTime);
+  auto sink = new FakeAudioSink();
+  AudioClockParams params;
+  params.withSink(sink).withSampleRate(1_000).withChannels(1)
+    .withFallbackClock(fb);
+  auto clock = new AudioMasterClock(params);
+
+  ubyte[400] chunk; // 100 ms at 4000 bytes/sec.
+  clock.resume();
+  clock.pushPcm(0, chunk[]);
+  sink.queued = 300; // 75 ms queued -> 25_000 us.
+  assert(!clock.isMuted());
+  assert(clock.nowUs() == 25_000);
+
+  clock.muted(true);
+  assert(clock.isMuted());
+  assert(sink.gainCalls == 1);
+  assert(sink.currentGain == 0.0f);
+  assert(!sink.isPaused);
+  assert(sink.clearCalls == 0);
+  sink.queued = 200; // Draining continues smoothly while muted.
+  assert(clock.nowUs() == 50_000);
+
+  clock.muted(false);
+  assert(!clock.isMuted());
+  assert(sink.gainCalls == 2);
+  assert(sink.currentGain == 1.0f);
+  sink.queued = 100;
+  assert(clock.nowUs() == 75_000);
+
+  clock.close();
+  // Calling muted after close updates state without touching closed sink.
+  clock.muted(true);
+  assert(clock.isMuted());
+  assert(sink.gainCalls == 2);
+
+  // Silent fallback (null sink).
+  AudioClockParams silentParams;
+  silentParams.withFallbackClock(fb);
+  auto silentClock = new AudioMasterClock(silentParams);
+  scope (exit) silentClock.close();
+  assert(!silentClock.isMuted());
+  silentClock.muted(true);
+  assert(silentClock.isMuted());
+  silentClock.muted(false);
+  assert(!silentClock.isMuted());
 }

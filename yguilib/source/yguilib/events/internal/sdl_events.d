@@ -18,6 +18,8 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
     case yguilib_sdl3_EventType.windowDisplayScaleChanged:
     case yguilib_sdl3_EventType.windowMouseEnter:
     case yguilib_sdl3_EventType.windowMouseLeave:
+    case yguilib_sdl3_EventType.windowEnterFullscreen:
+    case yguilib_sdl3_EventType.windowLeaveFullscreen:
       return Nullable!AppEvent(makeWindowEvent(sdlEv));
 
     case yguilib_sdl3_EventType.mouseMotion:
@@ -88,6 +90,21 @@ AppEvent makeTextEvent(in yguilib_sdl3_Event sdlEv) {
   );
 }
 
+AppEvent makeSizedWindowEvent(
+  AppEvent.Kind kind,
+  in yguilib_sdl3_Event sdlEv
+) {
+  return AppEvent.windowEvent(
+    kind,
+    AppEvent.WindowData(
+      sdlEv.window.windowId,
+      sdlEv.window.width,
+      sdlEv.window.height,
+      sdlEv.window.scale
+    )
+  );
+}
+
 AppEvent makeWindowEvent(in yguilib_sdl3_Event sdlEv) {
   switch (sdlEv.type) {
     case yguilib_sdl3_EventType.windowClose:
@@ -96,34 +113,23 @@ AppEvent makeWindowEvent(in yguilib_sdl3_Event sdlEv) {
         AppEvent.WindowData(sdlEv.window.windowId)
       );
     case yguilib_sdl3_EventType.windowResized:
-      return AppEvent.windowEvent(
-        AppEvent.Kind.windowResized,
-        AppEvent.WindowData(
-          sdlEv.window.windowId,
-          sdlEv.window.width,
-          sdlEv.window.height,
-          sdlEv.window.scale
-        )
-      );
+      return makeSizedWindowEvent(AppEvent.Kind.windowResized, sdlEv);
     case yguilib_sdl3_EventType.windowExposed:
-      return AppEvent.windowEvent(
-        AppEvent.Kind.windowExposed,
-        AppEvent.WindowData(
-          sdlEv.window.windowId,
-          sdlEv.window.width,
-          sdlEv.window.height,
-          sdlEv.window.scale
-        )
-      );
+      return makeSizedWindowEvent(AppEvent.Kind.windowExposed, sdlEv);
     case yguilib_sdl3_EventType.windowDisplayScaleChanged:
-      return AppEvent.windowEvent(
+      return makeSizedWindowEvent(
         AppEvent.Kind.windowDisplayScaleChanged,
-        AppEvent.WindowData(
-          sdlEv.window.windowId,
-          sdlEv.window.width,
-          sdlEv.window.height,
-          sdlEv.window.scale
-        )
+        sdlEv
+      );
+    case yguilib_sdl3_EventType.windowEnterFullscreen:
+      return makeSizedWindowEvent(
+        AppEvent.Kind.windowEnterFullscreen,
+        sdlEv
+      );
+    case yguilib_sdl3_EventType.windowLeaveFullscreen:
+      return makeSizedWindowEvent(
+        AppEvent.Kind.windowLeaveFullscreen,
+        sdlEv
       );
     case yguilib_sdl3_EventType.windowMouseEnter:
       return AppEvent.windowEvent(
@@ -355,6 +361,34 @@ unittest {
   assert(!winLeaveApp.isNull);
   assert(winLeaveApp.get().kind == AppEvent.Kind.windowMouseLeave);
   assert(winLeaveApp.get().window.windowId == 42);
+
+  yguilib_sdl3_Event enterFsSdl;
+  enterFsSdl.window.type = yguilib_sdl3_EventType.windowEnterFullscreen;
+  enterFsSdl.window.windowId = 42;
+  enterFsSdl.window.width = 1920;
+  enterFsSdl.window.height = 1080;
+  enterFsSdl.window.scale = 1.25f;
+  auto enterFsApp = appEventFromSdlEvent(enterFsSdl);
+  assert(!enterFsApp.isNull);
+  assert(enterFsApp.get().kind == AppEvent.Kind.windowEnterFullscreen);
+  assert(enterFsApp.get().window.windowId == 42);
+  assert(enterFsApp.get().window.width == 1920);
+  assert(enterFsApp.get().window.height == 1080);
+  assert(enterFsApp.get().window.scale == 1.25f);
+
+  yguilib_sdl3_Event leaveFsSdl;
+  leaveFsSdl.window.type = yguilib_sdl3_EventType.windowLeaveFullscreen;
+  leaveFsSdl.window.windowId = 42;
+  leaveFsSdl.window.width = 800;
+  leaveFsSdl.window.height = 600;
+  leaveFsSdl.window.scale = 1.0f;
+  auto leaveFsApp = appEventFromSdlEvent(leaveFsSdl);
+  assert(!leaveFsApp.isNull);
+  assert(leaveFsApp.get().kind == AppEvent.Kind.windowLeaveFullscreen);
+  assert(leaveFsApp.get().window.windowId == 42);
+  assert(leaveFsApp.get().window.width == 800);
+  assert(leaveFsApp.get().window.height == 600);
+  assert(leaveFsApp.get().window.scale == 1.0f);
 
   yguilib_sdl3_Event quitSdl;
   quitSdl.type = yguilib_sdl3_EventType.quit;

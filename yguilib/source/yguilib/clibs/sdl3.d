@@ -12,6 +12,8 @@ enum yguilib_sdl3_EventType : int {
   windowDisplayScaleChanged,
   windowMouseEnter,
   windowMouseLeave,
+  windowEnterFullscreen,
+  windowLeaveFullscreen,
   mouseMotion,
   mouseButtonDown,
   mouseButtonUp,
@@ -738,6 +740,15 @@ extern(C) nothrow @nogc {
     const(yguilib_sdl3_Window)* window
   );
 
+  /// Sets window fullscreen mode; null window returns -1. Returns 0 or -1.
+  int yguilib_sdl3_set_window_fullscreen(
+    yguilib_sdl3_Window* window,
+    int enabled
+  );
+
+  /// Returns 1 if window is fullscreen, 0 otherwise (null returns 0).
+  int yguilib_sdl3_is_window_fullscreen(const(yguilib_sdl3_Window)* window);
+
   /// Creates an OpenGL ES 3.0 context; window must be non-null.
   /// Returns null on failure. Free with yguilib_sdl3_gl_destroy_context.
   yguilib_sdl3_GLContext* yguilib_sdl3_gl_create_context(
@@ -813,5 +824,7 @@ unittest {
   yguilib_sdl3_gl_destroy_context(null);
   assert(yguilib_sdl3_get_window_id(null) == 0);
   assert(yguilib_sdl3_get_window_display_scale(null) == 0.0f);
+  assert(yguilib_sdl3_set_window_fullscreen(null, 1) == -1);
+  assert(yguilib_sdl3_is_window_fullscreen(null) == 0);
   assert(yguilib_sdl3_get_key_from_name(null) == 0);
 }

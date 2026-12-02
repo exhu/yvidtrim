@@ -174,6 +174,9 @@ interface TransportHost {
   /// Enables or mutes audio decoding.
   void audioEnabled(bool enabled);
 
+  /// Mutes or unmutes audio output gain without stopping clock sync.
+  void muted(bool enabled);
+
   /// Returns current playback clock time in microseconds.
   long clockNowUs();
 
@@ -375,6 +378,19 @@ public:
       return;
     }
     fSource.audioEnabled(enabled);
+  }
+
+  /// True while audio output is muted.
+  bool isMuted() {
+    return fClock.isMuted();
+  }
+
+  /// Mutes or unmutes audio output gain without stopping clock sync.
+  void muted(bool enabled) {
+    if (fClosed) {
+      return;
+    }
+    fClock.muted(enabled);
   }
 
   /// Current media clock timestamp in microseconds.
@@ -627,6 +643,9 @@ version (unittest) {
       return queued;
     }
 
+    void gain(float g) {
+    }
+
     void close() {
     }
   }
@@ -804,10 +823,19 @@ unittest {
   assert(session.clock().rate() == 2.0f);
   session.audioEnabled(false);
   assert(!session.source().audioEnabled());
+  assert(!session.isMuted());
+  session.muted(true);
+  assert(session.isMuted());
+  assert(session.clock().isMuted());
+  session.muted(false);
+  assert(!session.isMuted());
+  assert(!session.clock().isMuted());
   session.pause();
   assert(session.clock().paused());
 
   session.close();
+  session.muted(true);
+  assert(!session.isMuted());
   session.close();
   assert(session.isClosed());
   assert(!session.producer().running());

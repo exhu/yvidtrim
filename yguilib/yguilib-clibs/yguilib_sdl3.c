@@ -66,6 +66,14 @@ static int convert_window_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
       dst->type = YGUILIB_SDL3_EVENT_WINDOW_MOUSE_LEAVE;
       dst->window.window_id = src->window.windowID;
       return 1;
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+      dst->type = YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN;
+      fill_window_size_and_scale(src->window.windowID, 0, 0, dst);
+      return 1;
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+      dst->type = YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN;
+      fill_window_size_and_scale(src->window.windowID, 0, 0, dst);
+      return 1;
     default:
       return 0;
   }
@@ -320,6 +328,24 @@ float yguilib_sdl3_get_window_display_scale(const yguilib_sdl3_Window *window) {
     return 0.0f;
   }
   return SDL_GetWindowDisplayScale(window->handle);
+}
+
+int yguilib_sdl3_set_window_fullscreen(
+  yguilib_sdl3_Window *window,
+  int enabled
+) {
+  if (!window || !window->handle) {
+    return -1;
+  }
+  return SDL_SetWindowFullscreen(window->handle, enabled != 0) ? 0 : -1;
+}
+
+int yguilib_sdl3_is_window_fullscreen(const yguilib_sdl3_Window *window) {
+  if (!window || !window->handle) {
+    return 0;
+  }
+  const SDL_WindowFlags flags = SDL_GetWindowFlags(window->handle);
+  return (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
 }
 
 /*

@@ -712,12 +712,19 @@ unittest {
     override @property bool eventStatsEnabled() const {
       return false;
     }
+    override bool isFullscreen() const {
+      return fFullscreen;
+    }
+    override void fullscreen(bool enabled) {
+      fFullscreen = enabled;
+    }
     override string dumpInfo() {
       return "{}";
     }
 
   private:
     uint fNextWidgetId = 1;
+    bool fFullscreen = false;
   }
 
   auto testUi = new TestUiSystem();

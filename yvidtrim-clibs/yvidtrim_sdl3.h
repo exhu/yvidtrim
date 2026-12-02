@@ -90,6 +90,27 @@ void yvidtrim_sdl3_audio_resume(yvidtrim_sdl3_AudioStream *stream);
  */
 int yvidtrim_sdl3_audio_queued_bytes(yvidtrim_sdl3_AudioStream *stream);
 
+/**
+ * Sets the gain multiplier on the audio stream (0.0f is silent, 1.0f is unity).
+ *
+ * @param stream Target audio stream (NULL returns -1).
+ * @param gain Non-negative finite gain multiplier (negative, NaN, or Inf
+ *   returns -1).
+ * @return 0 on success, or -1 on invalid arguments or SDL error.
+ */
+int yvidtrim_sdl3_audio_set_gain(
+  yvidtrim_sdl3_AudioStream *stream,
+  float gain
+);
+
+/**
+ * Returns the current gain multiplier of the audio stream.
+ *
+ * @param stream Target audio stream (NULL returns -1.0f).
+ * @return Current gain (>= 0.0f), or -1.0f if stream is NULL or on SDL error.
+ */
+float yvidtrim_sdl3_audio_get_gain(yvidtrim_sdl3_AudioStream *stream);
+
 #ifdef __cplusplus
 }
 #endif

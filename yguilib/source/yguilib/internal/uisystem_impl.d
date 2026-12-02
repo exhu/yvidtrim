@@ -117,6 +117,21 @@ class UiSystemImpl : UiSystem {
     return fEventStatsEnabled;
   }
 
+  override bool isFullscreen() const {
+    if (fMainWindow !is null) {
+      return fMainWindow.isFullscreen();
+    }
+    return fHeadlessFullscreen;
+  }
+
+  override void fullscreen(bool enabled) {
+    if (fMainWindow !is null) {
+      fMainWindow.fullscreen(enabled);
+    } else {
+      fHeadlessFullscreen = enabled;
+    }
+  }
+
   override @property Window mainWindow() {
     return fMainWindow;
   }
@@ -585,6 +600,7 @@ private:
   SmallBuffer!(Widget, 16) releasingWidgets;
   uint fNextWidgetId = 1;
   bool fEventStatsEnabled = false;
+  bool fHeadlessFullscreen = false;
 }
 
 ////// TESTS /////
@@ -1864,4 +1880,24 @@ unittest {
   assert(sys.received.length == 2);
   assert(ctrl.seen == [AppEvent.Kind.user]);
   ui.popController();
+}
+
+// Verifies isFullscreen/fullscreen in headless and windowed UiSystemImpl.
+unittest {
+  auto headless = new UiSystemImpl(null);
+  assert(!headless.isFullscreen());
+  headless.fullscreen(true);
+  assert(headless.isFullscreen());
+  headless.fullscreen(false);
+  assert(!headless.isFullscreen());
+
+  auto win = new Window(320, 240, "fs_ui_test");
+  auto windowed = new UiSystemImpl(win);
+  assert(!windowed.isFullscreen());
+  windowed.fullscreen(true);
+  assert(windowed.isFullscreen());
+  assert(win.isFullscreen());
+  windowed.fullscreen(false);
+  assert(!windowed.isFullscreen());
+  assert(!win.isFullscreen());
 }

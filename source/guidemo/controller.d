@@ -350,6 +350,14 @@ unittest {
       return inner.eventStatsEnabled;
     }
 
+    override bool isFullscreen() const {
+      return inner.isFullscreen();
+    }
+
+    override void fullscreen(bool enabled) {
+      inner.fullscreen(enabled);
+    }
+
     override void requestScreenshot(string path) {
       paths ~= path;
     }

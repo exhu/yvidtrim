@@ -150,7 +150,19 @@ int main(void) {
   assert(display_scale > 0.0f);
   assert(YGUILIB_SDL3_EVENT_WINDOW_MOUSE_ENTER > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_MOUSE_LEAVE > 0);
+  assert(YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN > 0);
+  assert(YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN > 0);
   assert(YGUILIB_SDL3_EVENT_MOUSE_WHEEL > 0);
+
+  assert(yguilib_sdl3_set_window_fullscreen(NULL, 1) == -1);
+  assert(yguilib_sdl3_is_window_fullscreen(NULL) == 0);
+  assert(yguilib_sdl3_is_window_fullscreen(win) == 0);
+  (void)yguilib_sdl3_set_window_fullscreen(win, 1);
+  int fs = yguilib_sdl3_is_window_fullscreen(win);
+  assert(fs == 0 || fs == 1);
+  (void)yguilib_sdl3_set_window_fullscreen(win, 0);
+  fs = yguilib_sdl3_is_window_fullscreen(win);
+  assert(fs == 0 || fs == 1);
 
   int start_text_res = yguilib_sdl3_start_text_input(win);
   assert(start_text_res == 0);

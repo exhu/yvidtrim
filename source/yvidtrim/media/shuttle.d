@@ -83,6 +83,7 @@ struct ShuttleState {
   long markOutUs;
   long initialMarkOutUs;
   bool loopEnabled;
+  bool muted;
   bool dragging;
   bool endOfStream;
   bool kHeld;
@@ -324,6 +325,17 @@ public:
   /// Toggles loop playback between `markInUs` and `markOutUs`.
   void toggleLoop() {
     fState.loopEnabled = !fState.loopEnabled;
+  }
+
+  /// Toggles audio mute state and forwards it to the transport host.
+  void toggleMute() {
+    muted(!fState.muted);
+  }
+
+  /// Sets audio mute state to `enabled` and forwards it to the transport host.
+  void muted(bool enabled) {
+    fState.muted = enabled;
+    fHost.muted(fState.muted);
   }
 
   /// Records that the current marks have been exported.
@@ -656,11 +668,13 @@ version (unittest) {
     RecordedSeek[] seeks;
     int playCalls;
     int pauseCalls;
+    int muteCalls;
     int notifyCalls;
     float[] rates;
     bool[] audioStates;
     bool isPaused = true;
     bool isAudioEnabled = true;
+    bool isMuted;
     float currentRate = 1.0f;
     long nowUs;
 
@@ -687,6 +701,11 @@ version (unittest) {
     void audioEnabled(bool enabled) {
       isAudioEnabled = enabled;
       audioStates ~= enabled;
+    }
+
+    void muted(bool enabled) {
+      muteCalls++;
+      isMuted = enabled;
     }
 
     long clockNowUs() {
@@ -1049,4 +1068,15 @@ unittest {
   longSh.jumpToStart();
   longSh.markInAtCurrent();
   assert(!ls.marksDifferFromInitial && !longSh.shouldDumpOnExit());
+
+  // toggleMute and muted update ShuttleState and forward to TransportHost.
+  assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 0);
+  longSh.toggleMute();
+  assert(ls.muted && longHost.isMuted && longHost.muteCalls == 1);
+  longSh.toggleMute();
+  assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 2);
+  longSh.muted(true);
+  assert(ls.muted && longHost.isMuted && longHost.muteCalls == 3);
+  longSh.muted(false);
+  assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 4);
 }
