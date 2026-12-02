@@ -1,3 +1,5 @@
+- sound mute by 'M' and fullscreen toggle 'F'
+
 - study video playback arch with new interfaces (see guidemo): VideoTransport, FrameSource, VideoProducer
 - design yvidtrim architecture, what gui elements left to implement
 
