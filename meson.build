@@ -18,6 +18,8 @@ yvidtrim_lib_src = files(
   'source/yvidtrim/media/probe.d',
   'source/yvidtrim/media/shuttle.d',
   'source/yvidtrim/model.d',
+  'source/yvidtrim/smartcut/planner.d',
+  'source/yvidtrim/smartcut/runner.d',
   'source/yvidtrim/uitree/mainview.d',
   'source/yvidtrim/view.d',
 )
