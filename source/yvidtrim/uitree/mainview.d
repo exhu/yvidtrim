@@ -1,138 +1,382 @@
+/**
+ * Declarative widget tree construction for the `yvidtrim` main player window.
+ */
 module yvidtrim.uitree.mainview;
 
-import colors = yguilib.render.colors;
-import yguilib.render.render_types : ColorF;
+import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.common : WidgetColors;
+import yguilib.controls.scrollbars : ScrollbarModel;
+import yguilib.controls.tooltip : Tooltip, TooltipLayerBuilder;
+import yguilib.model : ModelTracker;
+import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Border;
-import yguilib.widget.layout_components : Insets, JustifyContent;
+import yguilib.widget.drawing_components : TextLabel;
+import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.video_components : VideoFit, VideoStream;
+import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
+/// View event emitted by `VideoSurface` when a video frame is presented.
+enum videoPresentedEvent = "yvidtrimVideoPresented";
+
+/// Transport and mark button view event names.
+enum transportBeginEvent = "yvidtrimBegin";
+enum transportRewindEvent = "yvidtrimRewind";
+enum transportPrevFrameEvent = "yvidtrimPrevFrame";
+enum transportPlayEvent = "yvidtrimPlay";
+enum transportNextFrameEvent = "yvidtrimNextFrame";
+enum transportForwardEvent = "yvidtrimForward";
+enum transportEndEvent = "yvidtrimEnd";
+enum transportMarkInEvent = "yvidtrimMarkIn";
+enum transportMarkOutEvent = "yvidtrimMarkOut";
+enum transportLoopEvent = "yvidtrimLoop";
+enum transportInfoEvent = "yvidtrimInfo";
+enum transportHelpEvent = "yvidtrimHelp";
+
+/// Resting colors for the Loop toggle button when loop is disabled.
+enum loopOffColors = WidgetColors(
+  ColorF(0.20f, 0.22f, 0.28f, 1.0f),
+  ColorF(0.35f, 0.38f, 0.48f, 1.0f),
+  ColorF(0.95f, 0.95f, 0.95f, 1.0f)
+);
+
+/// Resting colors for the Loop toggle button when loop is enabled.
+enum loopOnColors = WidgetColors(
+  ColorF(0.16f, 0.44f, 0.62f, 1.0f),
+  ColorF(0.34f, 0.76f, 0.96f, 1.0f),
+  ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+);
+
+/// Widget handles belonging to the `yvidtrim` main window tree.
 struct MainViewWidgets {
   Widget root;
-  Widget toggle;
-  Widget alpha;
-  Widget container;
+  Widget videoViewport;
+  Widget videoSurface;
+  Widget noVideoLabel;
+  Widget hudBadge;
+  TimelineWidgets timeline;
+  Widget infoStrip;
+  Widget timecodeLabel;
+  Widget marksLabel;
+  Widget filenameLabel;
+  Widget transportBar;
+  Widget playButton;
+  Widget loopButton;
+  Widget tooltipLayer;
 }
 
-MainViewWidgets makeMainViewWidgets(UiSystem ui) {
+/**
+ * Constructs the resizable `yvidtrim` main window widget tree.
+ *
+ * `stream` is `@nullable` for audio-only media and headless unit tests.
+ */
+MainViewWidgets makeMainViewWidgets(
+  UiSystem ui,
+  VideoStream stream,
+  ref ModelTracker!ScrollbarModel sbTracker
+) {
   assert(ui !is null, "UiSystem must not be null");
 
   MainViewWidgets widgets;
-  widgets.root = makeRoot(ui);
-  widgets.alpha = makeAlpha(ui, widgets.root);
-  widgets.toggle = makeToggle(ui, widgets.root);
-  widgets.container = makeContainer(ui, widgets.root);
+  widgets.root = WidgetBuilder.make(ui)
+    .name("mainRoot")
+    .rect(RectF(0, 0, 1280, 720))
+    .flexColumn()
+    .gap(0.0f)
+    .justify(JustifyContent.start)
+    .alignItems(AlignItems.stretch)
+    .bg(ColorF(0.06f, 0.07f, 0.09f, 1.0f))
+    .build();
 
-  // TODO demo all other supported flex etc.
-  addRightTopAnchor(ui, widgets.root);
-  addLeftBottomAnchor(ui, widgets.root);
-  addRightBottomAnchor(ui, widgets.root);
+  buildViewport(ui, widgets, stream);
+  widgets.timeline = buildTimelineBar(ui, widgets.root, sbTracker);
+  buildInfoStrip(ui, widgets);
+  buildTransportBar(ui, widgets);
+
+  TooltipLayerBuilder tooltipBuilder;
+  widgets.tooltipLayer = tooltipBuilder
+    .name("tooltipLayer")
+    .build(ui, widgets.root);
 
   return widgets;
 }
 
 private:
 
-Widget makeRoot(UiSystem ui) {
-  return WidgetBuilder.make(ui)
-    .name("root")
-    .bounds(10, 10, 200, 200)
-    .view()
-    .bg(ColorF(0.5f, 0.5f, 0.0f, 1.0f))
-    .build();
+struct TransportBtnSpec {
+  string name;
+  string caption;
+  float width;
+  string eventName;
+  string hint;
 }
 
-Widget makeAlpha(UiSystem ui, Widget parent) {
-  return WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("alphaWidget")
-    .bounds(35, 45, 150, 190)
-    .bg(ColorF(0.0f, 1.0f, 0.5f, 0.3f))
-    .border(ColorF(0.0f, 0.0f, 0.5f, 1.0f))
-    .borderWidth(2.0f)
-    .borderStyle(Border.Style.roundDashed)
-    .borderRadius(10.0f)
-    .text("Hello-0123456789")
-    .textColor(ColorF(0.0f, 0.0f, 1.0f, 1.0f))
-    .autoSize()
+void buildViewport(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  VideoStream stream
+) {
+  widgets.videoViewport = WidgetBuilder.make(ui)
+    .parent(widgets.root)
+    .name("videoViewport")
+    .rect(RectF(0, 0, 1280, 630))
+    .fractionWidth(1.0f)
+    .fractionHeight(1.0f)
+    .minHeight(1.0f)
+    .flexColumn()
+    .justify(JustifyContent.center)
+    .alignItems(AlignItems.center)
     .clipChildren(true)
+    .bg(ColorF(0.03f, 0.03f, 0.04f, 1.0f))
+    .build();
+
+  widgets.videoSurface = makeVideoSurfaceWidget(
+    ui, widgets.videoViewport, stream
+  );
+
+  widgets.noVideoLabel = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("noVideoLabel")
+    .rect(RectF(0, 0, 120, 32))
+    .autoSize()
+    .visible(stream is null)
+    .text("No video")
+    .textColor(ColorF(0.62f, 0.66f, 0.74f, 1.0f))
+    .fontSize(22.0f)
+    .textAlign(TextLabel.Alignment.center)
+    .build();
+
+  widgets.hudBadge = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("hudBadge")
+    .rect(RectF(12, 12, 80, 26))
+    .autoSize()
+    .anchorLeft(12.0f)
+    .anchorTop(12.0f)
+    .paddingVh(4.0f, 10.0f)
+    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.84f))
+    .bgRadius(5.0f)
+    .border(ColorF(0.32f, 0.42f, 0.56f, 0.90f))
+    .borderWidth(1.0f)
+    .text("")
+    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+    .fontSize(13.0f)
+    .visible(false)
     .build();
 }
 
-Widget makeToggle(UiSystem ui, Widget parent) {
-  return WidgetBuilder.make(ui)
+Widget makeVideoSurfaceWidget(
+  UiSystem ui,
+  Widget parent,
+  VideoStream stream
+) {
+  auto b = WidgetBuilder.make(ui)
     .parent(parent)
-    .name("toggleWidget")
-    .bounds(15, 15, 300, 90)
-    .roundBg(ColorF(0.5f, 1.0f, 0.5f, 0.3f))
-    .bgRadius(15.0f)
-    .build();
-}
-
-Widget makeContainer(UiSystem ui, Widget parent) {
-  const auto brownMargin = Insets.horizontal(10.0f)
-    .withTop(14.0f)
-    .withBottom(15.0f);
-  return WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("container")
-    .pos(35, 250)
-    .size(400, 300)
-    .bg(colors.darkGray)
-    .border(colors.brightWhite)
-    .borderWidth(3.0f)
-    .borderStyle(Border.Style.dashed)
-    .flexRow()
-    .gap(8.0f)
-    .justify(JustifyContent.start)
-    .children(
-      WidgetBuilder.make(ui)
-        .name("yellowBox")
-        .pos(5, 8)
-        .fixedSize(100.0f, 40.0f)
-        .bg(colors.yellow)
-        .build(),
-      WidgetBuilder.make(ui)
-        .name("brownBox")
-        .pos(15, 18)
-        .fixedSize(110.0f, 50.0f)
-        .bg(colors.brown)
-        .margin(brownMargin)
-        .build()
-    )
-    .build();
-}
-
-void addRightTopAnchor(UiSystem ui, Widget parent) {
-  WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("rightTopAnchor")
-    .size(30, 30)
-    .bg(colors.red)
+    .name("videoSurface")
+    .rect(RectF(0, 0, 1280, 630))
+    .autoSize()
+    .anchorLeft(0.0f)
+    .anchorTop(0.0f)
     .anchorRight(0.0f)
-    .anchorTop(3.0f)
+    .anchorBottom(0.0f)
+    .visible(stream !is null);
+  if (stream !is null) {
+    b.videoSurface(stream)
+      .videoFit(VideoFit.contain)
+      .videoPresentedEvent(videoPresentedEvent);
+  }
+  return b.build();
+}
+
+void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
+  widgets.infoStrip = WidgetBuilder.make(ui)
+    .parent(widgets.root)
+    .name("infoStrip")
+    .rect(RectF(0, 0, 1280, 24))
+    .fractionWidth(1.0f)
+    .fixedHeight(24.0f)
+    .paddingVh(0.0f, 12.0f)
+    .flexRow()
+    .gap(12.0f)
+    .justify(JustifyContent.spaceBetween)
+    .alignItems(AlignItems.center)
+    .bg(ColorF(0.10f, 0.11f, 0.14f, 1.0f))
+    .build();
+
+  widgets.timecodeLabel = WidgetBuilder.make(ui)
+    .parent(widgets.infoStrip)
+    .name("timecodeLabel")
+    .rect(RectF(0, 0, 280, 18))
+    .autoSize()
+    .text("00:00:00:00 / 00:00:00:00  frame 0  [0.0x]")
+    .textColor(ColorF(0.92f, 0.94f, 0.98f, 1.0f))
+    .fontSize(12.0f)
+    .ellipsis(false)
+    .build();
+
+  widgets.marksLabel = WidgetBuilder.make(ui)
+    .parent(widgets.infoStrip)
+    .name("marksLabel")
+    .rect(RectF(0, 0, 340, 18))
+    .autoSize()
+    .text("In 00:00:00:00  Out 00:00:00:00  (Dur 00:00:00:00)")
+    .textColor(ColorF(0.74f, 0.84f, 0.95f, 1.0f))
+    .fontSize(12.0f)
+    .ellipsis(false)
+    .build();
+
+  widgets.filenameLabel = WidgetBuilder.make(ui)
+    .parent(widgets.infoStrip)
+    .name("filenameLabel")
+    .rect(RectF(0, 0, 240, 18))
+    .fractionWidth(1.0f)
+    .minWidth(48.0f)
+    .autoHeight()
+    .text("")
+    .textColor(ColorF(0.76f, 0.79f, 0.85f, 1.0f))
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.right)
+    .ellipsis(true)
+    .component(Tooltip.captionWhenTruncated())
     .build();
 }
 
-void addLeftBottomAnchor(UiSystem ui, Widget parent) {
-  WidgetBuilder.make(ui)
+void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
+  auto bar = WidgetBuilder.make(ui)
+    .parent(widgets.root)
+    .name("transportBar")
+    .rect(RectF(0, 0, 1280, 38))
+    .fractionWidth(1.0f)
+    .fixedHeight(38.0f)
+    .paddingVh(4.0f, 10.0f)
+    .flexRow()
+    .gap(6.0f)
+    .justify(JustifyContent.center)
+    .alignItems(AlignItems.center)
+    .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
+    .build();
+  widgets.transportBar = bar;
+
+  addNavButtons(ui, bar, widgets);
+  makeSeparator(ui, bar, "transportSep1");
+  addMarkButtons(ui, bar, widgets);
+  makeSeparator(ui, bar, "transportSep2");
+  addUtilityButtons(ui, bar);
+}
+
+void addNavButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
+  static immutable TransportBtnSpec[7] specs = [
+    TransportBtnSpec("btnBegin", "|<", 36.0f, transportBeginEvent,
+      "Jump to start (Home)"),
+    TransportBtnSpec("btnRewind", "<<", 36.0f, transportRewindEvent,
+      "Shuttle backward (J)"),
+    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, transportPrevFrameEvent,
+      "Previous frame ([ / Left)"),
+    TransportBtnSpec("btnPlay", "Play", 64.0f, transportPlayEvent,
+      "Play / Pause (Space / K)"),
+    TransportBtnSpec("btnNextFrame", "|>", 36.0f, transportNextFrameEvent,
+      "Next frame (] / Right)"),
+    TransportBtnSpec("btnForward", ">>", 36.0f, transportForwardEvent,
+      "Shuttle forward (L)"),
+    TransportBtnSpec("btnEnd", ">|", 36.0f, transportEndEvent,
+      "Jump to end (End)"),
+  ];
+  foreach (ref spec; specs) {
+    Widget btn = makeTransportButton(ui, bar, spec);
+    if (spec.name == "btnPlay") {
+      widgets.playButton = btn;
+    }
+  }
+}
+
+void addMarkButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
+  static immutable TransportBtnSpec[3] specs = [
+    TransportBtnSpec("btnMarkIn", "In", 42.0f, transportMarkInEvent,
+      "Set Mark In (i)"),
+    TransportBtnSpec("btnMarkOut", "Out", 46.0f, transportMarkOutEvent,
+      "Set Mark Out (o)"),
+    TransportBtnSpec("btnLoop", "Loop", 76.0f, transportLoopEvent,
+      "Toggle loop between In and Out (Shift+L)"),
+  ];
+  foreach (ref spec; specs) {
+    Widget btn = makeTransportButton(ui, bar, spec);
+    if (spec.name == "btnLoop") {
+      widgets.loopButton = btn;
+    }
+  }
+}
+
+void addUtilityButtons(UiSystem ui, Widget bar) {
+  static immutable TransportBtnSpec[2] specs = [
+    TransportBtnSpec("btnInfo", "Info", 50.0f, transportInfoEvent,
+      "Media Information (Ctrl+Alt+I)"),
+    TransportBtnSpec("btnHelp", "?", 34.0f, transportHelpEvent,
+      "Keyboard Shortcuts (?)"),
+  ];
+  foreach (ref spec; specs) {
+    makeTransportButton(ui, bar, spec);
+  }
+}
+
+Widget makeTransportButton(
+  UiSystem ui,
+  Widget parent,
+  in TransportBtnSpec spec
+) {
+  ButtonBuilder b;
+  return b.name(spec.name)
+    .text(spec.caption)
+    .fixedSize(spec.width, 28.0f)
+    .radius(4.0f)
+    .padding(4.0f, 8.0f)
+    .fontSize(12.5f)
+    .action(spec.eventName)
+    .tooltipText(spec.hint)
+    .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
+}
+
+Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
+  return WidgetBuilder.make(ui)
     .parent(parent)
-    .name("leftBottomAnchor")
-    .size(30, 30)
-    .bg(colors.brightRed)
-    .anchorLeft(3.0f)
-    .anchorBottom(7.0f)
+    .name(sepName)
+    .rect(RectF(0, 0, 1, 22))
+    .fixedSize(1.0f, 22.0f)
+    .marginHorizontal(4.0f)
+    .bg(ColorF(0.24f, 0.27f, 0.34f, 1.0f))
     .build();
 }
 
-void addRightBottomAnchor(UiSystem ui, Widget parent) {
-  WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("rightBottomAnchor")
-    .size(30, 30)
-    .bg(colors.magenta)
-    .anchorRight(5.0f)
-    .anchorBottom(2.0f)
-    .build();
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widget.layout_components : SizingMode;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto widgets = makeMainViewWidgets(ui, null, sbTracker);
+
+  assert(widgets.root !is null);
+  assert(widgets.root.name == "mainRoot");
+  assert(widgets.videoViewport.components.size !is null);
+  assert(widgets.videoViewport.components.size.height.mode ==
+    SizingMode.fraction);
+  assert(widgets.timeline.root.components.size.height.mode ==
+    SizingMode.fixed);
+  assert(widgets.infoStrip.components.size.height.mode == SizingMode.fixed);
+  assert(widgets.transportBar.components.size.height.mode ==
+    SizingMode.fixed);
+  assert(widgets.noVideoLabel.visible);
+  assert(!widgets.videoSurface.visible);
+  assert(widgets.tooltipLayer !is null);
+  assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
+
+  void verifyAllNamed(Widget w) {
+    assert(w.name.length > 0, "Widget missing name");
+    foreach (child; w.children) {
+      verifyAllNamed(child);
+    }
+  }
+  verifyAllNamed(widgets.root);
 }

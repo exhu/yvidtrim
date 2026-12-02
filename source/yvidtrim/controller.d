@@ -1,141 +1,853 @@
+/**
+ * Main player controller handling keyboard shortcuts, view events, timers,
+ * and smart-cut stdout command dumping.
+ */
 module yvidtrim.controller;
 
 import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : Keycode;
+import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
+import yguilib.timercontrol : TimerId, invalidTimerId;
+import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget.layout_components : AlignItems;
+import yvidtrim.media.player : PlayerSession, videoEosEvent;
+import yvidtrim.media.probe : KeyframeIndex, MediaInfo;
+import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
+  ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : MainModel;
+import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
+  resolveOutputPath, SmartCutPlan, SmartCutRequest;
+import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
+  transportForwardEvent, transportHelpEvent, transportInfoEvent,
+  transportLoopEvent, transportMarkInEvent, transportMarkOutEvent,
+  transportNextFrameEvent, transportPlayEvent, transportPrevFrameEvent,
+  transportRewindEvent, videoPresentedEvent;
+import yvidtrim.uitree.timeline : timelineDragEvent, timelineSeekEvent;
 import yvidtrim.view : MainView;
 
+/// Interval in milliseconds for audio-only playback UI updates.
+enum uint audioUiRefreshIntervalMs = 33;
+
+/// Fluent parameters for constructing `MainController`.
+struct MainControllerParams {
+  /// Active UI system (non-null).
+  UiSystem ui;
+  /// Main window view (non-null).
+  MainView view;
+  /// Shuttle and mark state machine (non-null).
+  ShuttleController shuttle;
+  /// Probed media metadata.
+  MediaInfo mediaInfo;
+  /// Video keyframe index.
+  KeyframeIndex keyframes;
+  /// Active player session (`@nullable` for headless unit tests).
+  PlayerSession session;
+  /// Explicit `-o`/`--output` path override (empty for auto-naming).
+  string explicitOutput;
+  /// True when `-y`/`--overwrite` was supplied.
+  bool overwrite;
+
+  /// Tracked main application model (must be set via `withModelTracker`).
+  ref ModelTracker!MainModel modelTracker() return {
+    return fModelTracker.get;
+  }
+
+  /// Tracked scrollbar model (must be set via `withScrollbarTracker`).
+  ref ModelTracker!ScrollbarModel scrollbarTracker() return {
+    return fScrollbarTracker.get;
+  }
+
+  /// Sets the UI system (non-null).
+  ref MainControllerParams withUi(UiSystem v) return {
+    ui = v;
+    return this;
+  }
+
+  /// Sets the main model tracker.
+  ref MainControllerParams withModelTracker(
+    ref ModelTracker!MainModel v
+  ) return {
+    fModelTracker = ModelTracker!MainModel.from(v);
+    return this;
+  }
+
+  /// Sets the scrollbar model tracker.
+  ref MainControllerParams withScrollbarTracker(
+    ref ModelTracker!ScrollbarModel v
+  ) return {
+    fScrollbarTracker = ModelTracker!ScrollbarModel.from(v);
+    return this;
+  }
+
+  /// Sets the main view (non-null).
+  ref MainControllerParams withView(MainView v) return {
+    view = v;
+    return this;
+  }
+
+  /// Sets the shuttle controller (non-null).
+  ref MainControllerParams withShuttle(ShuttleController v) return {
+    shuttle = v;
+    return this;
+  }
+
+  /// Sets the probed media metadata.
+  ref MainControllerParams withMediaInfo(MediaInfo v) return {
+    mediaInfo = v;
+    return this;
+  }
+
+  /// Sets the keyframe index.
+  ref MainControllerParams withKeyframes(KeyframeIndex v) return {
+    keyframes = v;
+    return this;
+  }
+
+  /// Sets the player session (`@nullable`).
+  ref MainControllerParams withSession(PlayerSession v) return {
+    session = v;
+    return this;
+  }
+
+  /// Sets the explicit output path override.
+  ref MainControllerParams withExplicitOutput(string v) return {
+    explicitOutput = v;
+    return this;
+  }
+
+  /// Sets whether collision overwrite is enabled.
+  ref MainControllerParams withOverwrite(bool v) return {
+    overwrite = v;
+    return this;
+  }
+
+private:
+  import std.typecons : Nullable;
+
+  Nullable!(ModelTracker!MainModel) fModelTracker;
+  Nullable!(ModelTracker!ScrollbarModel) fScrollbarTracker;
+}
+
+/// Main application controller coordinating input, shuttle, view, and exit.
 final class MainController : DefaultController {
 public:
   @disable this();
 
-  this(
-    UiSystem ui,
-    ref ModelTracker!MainModel otherTracker,
-    MainView view
-  ) {
-    assert(ui !is null, "UiSystem must not be null");
-    assert(view !is null, "MainView must not be null");
-    super(ui);
-    this.view = view;
-    this.t = ModelTracker!MainModel.from(otherTracker);
+  /// Constructs `MainController` from `params` and syncs initial state.
+  this(ref MainControllerParams params) {
+    assert(params.ui !is null, "UiSystem must not be null");
+    assert(params.view !is null, "MainView must not be null");
+    assert(params.shuttle !is null, "ShuttleController must not be null");
+    super(params.ui);
+    fModelTracker = ModelTracker!MainModel.from(params.modelTracker);
+    fScrollbarTracker = ModelTracker!ScrollbarModel.from(
+      params.scrollbarTracker
+    );
+    fView = params.view;
+    fShuttle = params.shuttle;
+    fMediaInfo = params.mediaInfo;
+    fKeyframes = params.keyframes;
+    fSession = params.session;
+    fExplicitOutput = params.explicitOutput;
+    fOverwrite = params.overwrite;
+    syncFromShuttle();
   }
 
   invariant {
-    assert(view !is null);
+    assert(fView !is null);
+    assert(fShuttle !is null);
   }
 
-  override bool updateView() {
-    view.update();
-    return true;
+  override void onPop() {
+    stopAllTimers();
+    if (fSession !is null) {
+      fSession.close();
+    }
   }
 
   override bool update() {
-    import std.algorithm.comparison : clamp;
+    const bool modelChanged = fModelTracker.update();
+    const bool sbChanged = fScrollbarTracker.update();
+    return modelChanged || sbChanged;
+  }
 
-    auto model = t.edit();
-    if (model.qPressed) {
-      sendQuit();
+  override bool updateView() {
+    fView.update();
+    return true;
+  }
+
+  override bool onTimer(TimerId id, float dt) {
+    if (id == invalidTimerId) {
+      return false;
     }
-
-    if (model.aPressed) {
-      size_t e = cast(size_t)model.alignItems;
-      e += 1;
-      e = e % AlignItems.max;
-
-      model.alignItems = cast(AlignItems)e;
-      model.aPressed = false;
+    if (id == fShuttleTimerId) {
+      fShuttle.onShuttleTick(cast(double) dt);
+      syncFromShuttle();
+      return true;
     }
-
-    model.toggleVisible ^= true;
-    model.alphaValue = clamp((model.alphaValue + 0.01f) % 1.0f, 0.1f, 1.0f);
-    t.commit(model);
-
-    return t.update();
+    if (id == fDwellTimerId) {
+      fDwellTimerId = invalidTimerId;
+      fShuttle.onDwellTimer();
+      syncFromShuttle();
+      return true;
+    }
+    if (id == fAudioUiTimerId) {
+      fShuttle.onAudioUiTick();
+      syncFromShuttle();
+      return true;
+    }
+    return false;
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.keyUp) {
-      if (ev.keyData.key == Keycode.q) {
-        auto model = t.edit();
-        model.qPressed = true;
-        t.commit(model);
+    if (ev.kind == AppEvent.Kind.keyDown) {
+      auto res = handleKeyDown(ev);
+      if (res.consume || res.result != HandleResult.Result.nothing) {
+        return res;
+      }
+    } else if (ev.kind == AppEvent.Kind.keyUp) {
+      if (handleKeyUp(ev)) {
         return HandleResult(HandleResult.Result.update, true);
-      } else if (ev.keyData.key == Keycode.a) {
-        auto model = t.edit();
-        model.aPressed = true;
-        t.commit(model);
+      }
+    } else if (ev.kind == AppEvent.Kind.view) {
+      if (handleViewEvent(ev)) {
         return HandleResult(HandleResult.Result.update, true);
       }
     }
-
     return super.handleEvent(ev);
   }
 
+  /// True when marks differ from initial defaults and were not exported.
+  bool shouldDumpOnExit() const {
+    return fShuttle.shouldDumpOnExit();
+  }
+
+  /// Formats the smart-cut shell command(s) for the current marks.
+  string formatExitDump() const {
+    const auto st = fShuttle.state();
+    MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
+    const string outPath = resolveOutputPath(
+      infoCopy.path, fExplicitOutput, fOverwrite, st.markInUs, st.markOutUs
+    );
+    SmartCutRequest req;
+    req.withMediaInfo(infoCopy)
+      .withKeyframes(fKeyframes)
+      .withInputPath(infoCopy.path)
+      .withOutputPath(outPath)
+      .withMarkInUs(st.markInUs)
+      .withMarkOutUs(st.markOutUs);
+    const SmartCutPlan plan = buildSmartCutPlan(req);
+    return formatPlanForStdout(plan);
+  }
+
 private:
-  MainView view;
-  ModelTracker!MainModel t;
+  ModelTracker!MainModel fModelTracker;
+  ModelTracker!ScrollbarModel fScrollbarTracker;
+  MainView fView;
+  ShuttleController fShuttle;
+  MediaInfo fMediaInfo;
+  KeyframeIndex fKeyframes;
+  PlayerSession fSession;
+  string fExplicitOutput;
+  bool fOverwrite;
+
+  TimerId fShuttleTimerId = invalidTimerId;
+  TimerId fDwellTimerId = invalidTimerId;
+  TimerId fAudioUiTimerId = invalidTimerId;
+
+  HandleResult handleKeyDown(AppEvent ev) {
+    const ushort mod = ev.keyData.mod;
+    const bool ctrl = (mod & Keymod.ctrl) != 0;
+    const bool alt = (mod & Keymod.alt) != 0;
+    const bool gui = (mod & Keymod.gui) != 0;
+    if (ctrl || alt || gui) {
+      return HandleResult(HandleResult.Result.nothing, false);
+    }
+    const bool shift = (mod & Keymod.shift) != 0;
+    const bool rep = ev.keyData.repeat;
+
+    if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
+      return HandleResult(HandleResult.Result.quit, true);
+    }
+    if (dispatchPlaybackKey(ev, shift, rep)
+        || dispatchNavAndMarkKey(ev, shift, rep)) {
+      syncFromShuttle();
+      return HandleResult(HandleResult.Result.update, true);
+    }
+    return HandleResult(HandleResult.Result.nothing, false);
+  }
+
+  bool dispatchPlaybackKey(AppEvent ev, bool shift, bool rep) {
+    if (isKey(ev, Keycode.space, Scancode.space) && !shift && !rep) {
+      fShuttle.togglePlayPause();
+      return true;
+    }
+    if (isKey(ev, Keycode.k, Scancode.k) && !shift && !rep) {
+      fShuttle.pressK();
+      return true;
+    }
+    if (isKey(ev, Keycode.j, Scancode.j) && !shift && !rep) {
+      if (fShuttle.state().kHeld) {
+        fShuttle.pressKNeighbor(-1);
+      } else {
+        fShuttle.pressJ();
+      }
+      return true;
+    }
+    return dispatchKeyL(ev, shift, rep);
+  }
+
+  bool dispatchKeyL(AppEvent ev, bool shift, bool rep) {
+    if (!isKey(ev, Keycode.l, Scancode.l) || rep) {
+      return false;
+    }
+    if (shift) {
+      fShuttle.toggleLoop();
+    } else if (fShuttle.state().kHeld) {
+      fShuttle.pressKNeighbor(1);
+    } else {
+      fShuttle.pressL();
+    }
+    return true;
+  }
+
+  bool dispatchNavAndMarkKey(AppEvent ev, bool shift, bool rep) {
+    if (dispatchStepKey(ev, shift)) {
+      return true;
+    }
+    if (rep) {
+      return false;
+    }
+    if (isKey(ev, Keycode.i, Scancode.i)) {
+      if (shift) {
+        fShuttle.jumpToMarkIn();
+      } else {
+        fShuttle.markInAtCurrent();
+      }
+      return true;
+    }
+    if (isKey(ev, Keycode.o, Scancode.o)) {
+      if (shift) {
+        fShuttle.jumpToMarkOut();
+      } else {
+        fShuttle.markOutAtCurrent();
+      }
+      return true;
+    }
+    if (!shift && isEnterKey(ev)) {
+      dumpPlanToStdout();
+      return true;
+    }
+    return false;
+  }
+
+  bool dispatchStepKey(AppEvent ev, bool shift) {
+    if (!shift && isKey(ev, Keycode.leftbracket, Scancode.leftbracket)) {
+      fShuttle.stepFrames(-1);
+      return true;
+    }
+    if (!shift && isKey(ev, Keycode.rightbracket, Scancode.rightbracket)) {
+      fShuttle.stepFrames(1);
+      return true;
+    }
+    if (isKey(ev, Keycode.left, Scancode.left)) {
+      if (shift) {
+        fShuttle.stepSeconds(-1);
+      } else {
+        fShuttle.stepFrames(-1);
+      }
+      return true;
+    }
+    if (isKey(ev, Keycode.right, Scancode.right)) {
+      if (shift) {
+        fShuttle.stepSeconds(1);
+      } else {
+        fShuttle.stepFrames(1);
+      }
+      return true;
+    }
+    if (!shift && isKey(ev, Keycode.home, Scancode.home)) {
+      fShuttle.jumpToStart();
+      return true;
+    }
+    if (!shift && isKey(ev, Keycode.end, Scancode.end)) {
+      fShuttle.jumpToEnd();
+      return true;
+    }
+    return false;
+  }
+
+  bool handleKeyUp(AppEvent ev) {
+    bool handled = false;
+    if (isKey(ev, Keycode.k, Scancode.k)) {
+      fShuttle.releaseK();
+      handled = true;
+    } else if (isKey(ev, Keycode.j, Scancode.j)) {
+      fShuttle.releaseKNeighbor(-1);
+      handled = true;
+    } else if (isKey(ev, Keycode.l, Scancode.l)) {
+      fShuttle.releaseKNeighbor(1);
+      handled = true;
+    }
+    if (handled) {
+      syncFromShuttle();
+    }
+    return handled;
+  }
+
+  bool handleViewEvent(AppEvent ev) {
+    const string name = ev.view.eventName;
+    if (name == videoPresentedEvent) {
+      fShuttle.onPresented(
+        cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
+      );
+    } else if (name == videoEosEvent) {
+      fShuttle.onEnd();
+    } else if (name == timelineDragEvent) {
+      handleTimelineDrag(ev.view.value[0] != 0);
+    } else if (name == timelineSeekEvent) {
+      handleTimelineSeek(cast(long) ev.view.value[0] * 1000L);
+    } else if (!handleTransportAction(name)) {
+      return false;
+    }
+    syncFromShuttle();
+    return true;
+  }
+
+  void handleTimelineDrag(bool active) {
+    fView.scrubDragging(active);
+    if (active) {
+      fShuttle.beginDrag();
+    } else {
+      fShuttle.endDrag();
+    }
+  }
+
+  void handleTimelineSeek(long targetUs) {
+    if (fShuttle.state().dragging) {
+      fShuttle.scrubTo(targetUs);
+      return;
+    }
+    fShuttle.beginDrag();
+    fShuttle.scrubTo(targetUs);
+    fShuttle.endDrag();
+  }
+
+  bool handleTransportAction(string name) {
+    if (name == transportBeginEvent) {
+      fShuttle.jumpToStart();
+    } else if (name == transportRewindEvent) {
+      fShuttle.pressJ();
+    } else if (name == transportPrevFrameEvent) {
+      fShuttle.stepFrames(-1);
+    } else if (name == transportPlayEvent) {
+      fShuttle.togglePlayPause();
+    } else if (name == transportNextFrameEvent) {
+      fShuttle.stepFrames(1);
+    } else if (name == transportForwardEvent) {
+      fShuttle.pressL();
+    } else if (name == transportEndEvent) {
+      fShuttle.jumpToEnd();
+    } else if (name == transportMarkInEvent) {
+      fShuttle.markInAtCurrent();
+    } else if (name == transportMarkOutEvent) {
+      fShuttle.markOutAtCurrent();
+    } else if (name == transportLoopEvent) {
+      fShuttle.toggleLoop();
+    } else if (name == transportInfoEvent || name == transportHelpEvent) {
+      return true;
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  void dumpPlanToStdout() {
+    import std.stdio : stdout, write;
+
+    const string dump = formatExitDump();
+    if (dump.length > 0) {
+      write(dump);
+      stdout.flush();
+    }
+    fShuttle.markExported();
+  }
+
+  void syncFromShuttle() {
+    syncModelFromShuttle();
+    syncTimers();
+  }
+
+  void syncModelFromShuttle() {
+    const ShuttleState st = fShuttle.state();
+    const auto cur = fModelTracker.model;
+    const bool hasVid = fShuttle.hasVideo();
+    const long durUs = fShuttle.durationUs();
+    const long fdUs = fShuttle.frameDurationUs();
+    if (cur.hasVideo == hasVid && cur.playing == st.playing
+        && cur.speed == st.speed && cur.positionUs == st.positionUs
+        && cur.durationUs == durUs && cur.frameDurationUs == fdUs
+        && cur.markInUs == st.markInUs && cur.markOutUs == st.markOutUs
+        && cur.loopEnabled == st.loopEnabled) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.hasVideo = hasVid;
+    m.playing = st.playing;
+    m.speed = st.speed;
+    m.positionUs = st.positionUs;
+    m.durationUs = durUs;
+    m.frameDurationUs = fdUs;
+    m.markInUs = st.markInUs;
+    m.markOutUs = st.markOutUs;
+    m.loopEnabled = st.loopEnabled;
+    fModelTracker.commit(m);
+  }
+
+  void syncTimers() {
+    const ShuttleState st = fShuttle.state();
+    const bool wantShuttle = st.needsShuttleTimer && !st.dragging;
+    syncRepeatTimer(fShuttleTimerId, wantShuttle, shuttleTickIntervalMs);
+    syncDwellTimer(st.needsDwellTimer);
+    const bool wantAudioUi = st.needsAudioUiTimer && !st.dragging;
+    syncRepeatTimer(fAudioUiTimerId, wantAudioUi, audioUiRefreshIntervalMs);
+  }
+
+  void syncRepeatTimer(ref TimerId id, bool active, uint intervalMs) {
+    if (active) {
+      if (id == invalidTimerId) {
+        id = startTimer(intervalMs, TimerMode.repeat);
+      }
+    } else {
+      stopTimer(id);
+    }
+  }
+
+  void syncDwellTimer(bool active) {
+    if (active) {
+      if (fDwellTimerId == invalidTimerId) {
+        fDwellTimerId = startTimer(kDwellDelayMs, TimerMode.oneShot);
+      }
+    } else {
+      stopTimer(fDwellTimerId);
+    }
+  }
+
+  void stopAllTimers() {
+    stopTimer(fShuttleTimerId);
+    stopTimer(fDwellTimerId);
+    stopTimer(fAudioUiTimerId);
+  }
+}
+
+private:
+
+bool isKey(AppEvent ev, Keycode key, Scancode scancode) {
+  return ev.keyData.key == key || ev.keyData.scancode == scancode;
+}
+
+bool isEnterKey(AppEvent ev) {
+  return isKey(ev, Keycode.return_, Scancode.return_)
+    || isKey(ev, Keycode.kpEnter, Scancode.kpEnter);
+}
+
+MediaInfo cloneMediaInfo(in MediaInfo src) {
+  MediaInfo copy;
+  copy.path = src.path;
+  copy.formatName = src.formatName;
+  copy.durationUs = src.durationUs;
+  copy.startTimeUs = src.startTimeUs;
+  copy.bitRate = src.bitRate;
+  copy.primaryVideoIndex = src.primaryVideoIndex;
+  copy.primaryAudioIndex = src.primaryAudioIndex;
+  copy.frameDurationUs = src.frameDurationUs;
+  copy.lastPositionUs = src.lastPositionUs;
+  copy.streams = src.streams.dup;
+  return copy;
 }
 
 unittest {
-  import yguilib.events.keyboard : Scancode;
+  import std.string : indexOf;
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  auto tracker = ModelTracker!MainModel(new MainModel());
-  auto view = new MainView(ui, tracker);
-  auto controller = new MainController(ui, tracker, view);
+  ui.pushController(registerScrollbars(ui));
+  auto host = new FakeTransportHost();
 
-  const auto aEvent = AppEvent.keyEvent(
-    AppEvent.Kind.keyUp,
-    AppEvent.KeyData(1, Keycode.a, Scancode.a, 0, false)
-  );
-  const auto aResult = controller.handleEvent(aEvent);
-  assert(aResult.result == HandleResult.Result.update);
-  assert(aResult.consume);
-  assert(tracker.model.aPressed);
+  MediaInfo info;
+  info.path = "/tmp/sample.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  info.streams = [vst];
 
-  assert(controller.update());
-  assert(!tracker.model.aPressed);
-  assert(tracker.model.alignItems == cast(AlignItems)1);
+  auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L, 8_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
 
-  assert(controller.updateView());
-  Widget container;
-  foreach (child; view.rootWidget().children) {
-    if (child.name == "container") {
-      container = child;
-      break;
-    }
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf);
+  auto ctrl = new MainController(cp);
+
+  AppEvent keyEv(
+    AppEvent.Kind kind,
+    Keycode key,
+    Scancode sc,
+    ushort mod,
+    bool rep
+  ) {
+    return AppEvent.keyEvent(kind, AppEvent.KeyData(1, key, sc, mod, rep));
   }
-  assert(container !is null);
-  assert(container.components.flexContainer !is null);
-  assert(
-    container.components.flexContainer.alignItems == cast(AlignItems)1
+
+  // `v` is intentionally unused and must remain unhandled.
+  auto vRes = ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.v, Scancode.v, 0, false)
+  );
+  assert(vRes.result == HandleResult.Result.nothing);
+  assert(!vRes.consume);
+
+  // Space toggles play -> +1x, then pause -> 0x.
+  assert(ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
+  ).consume);
+  assert(shuttle.state().playing && shuttle.state().speed == 1.0);
+  assert(ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
+  ).consume);
+  assert(!shuttle.state().playing && shuttle.state().speed == 0.0);
+
+  // J / L shuttle and timer lifecycle.
+  assert(ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
+  ).consume);
+  assert(shuttle.state().speed == 1.0);
+  assert(ctrl.fShuttleTimerId == invalidTimerId);
+  foreach (_; 0 .. 3) {
+    ctrl.handleEvent(
+      keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
+    );
+  }
+  assert(shuttle.state().speed == 8.0);
+  assert(ctrl.fShuttleTimerId != invalidTimerId);
+
+  // K parks immediately and stops shuttle timer.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.k, Scancode.k, 0, false)
+  );
+  assert(shuttle.state().speed == 0.0);
+  assert(ctrl.fShuttleTimerId == invalidTimerId);
+
+  // K + tap L steps +1 frame; K + hold L -> dwell timer -> +0.5x.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
+  );
+  assert(ctrl.fDwellTimerId != invalidTimerId);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
+  );
+  assert(ctrl.fDwellTimerId == invalidTimerId);
+  assert(shuttle.state().positionUs == 40_000);
+
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
+  );
+  const TimerId dwellId = ctrl.fDwellTimerId;
+  assert(dwellId != invalidTimerId);
+  assert(ctrl.onTimer(dwellId, 0.25f));
+  assert(shuttle.state().speed == 0.5);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
+  );
+  assert(shuttle.state().speed == 0.0);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyUp, Keycode.k, Scancode.k, 0, false)
   );
 
-  const auto qEvent = AppEvent.keyEvent(
-    AppEvent.Kind.keyUp,
-    AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
+  // Step brackets, Shift+arrows, Home/End, marks auto-swap, Shift+I/O.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.rightbracket, Scancode.rightbracket,
+      0, false)
   );
-  const auto qResult = controller.handleEvent(qEvent);
-  assert(qResult.result == HandleResult.Result.update);
-  assert(qResult.consume);
-  assert(tracker.model.qPressed);
-
-  const auto closeEvent = AppEvent.makeNoRepeat(AppEvent.Kind.windowClose);
-  const auto closeResult = controller.handleEvent(closeEvent);
-  assert(closeResult.result == HandleResult.Result.quit);
-
-  const auto otherKeyEvent = AppEvent.keyEvent(
-    AppEvent.Kind.keyUp,
-    AppEvent.KeyData(1, Keycode.b, Scancode.b, 0, false)
+  assert(shuttle.state().positionUs == 80_000);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.leftbracket, Scancode.leftbracket,
+      0, false)
   );
-  const auto otherResult = controller.handleEvent(otherKeyEvent);
-  assert(otherResult.result == HandleResult.Result.nothing);
-  assert(!otherResult.consume);
+  assert(shuttle.state().positionUs == 40_000);
+
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
+      Keymod.shift, false)
+  );
+  assert(shuttle.state().positionUs == 1_040_000);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, 0, false)
+  );
+  assert(shuttle.state().markOutUs == 1_040_000);
+
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
+      Keymod.shift, false)
+  );
+  // Setting In past Out auto-swaps.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, 0, false)
+  );
+  assert(shuttle.state().markInUs == 1_040_000);
+  assert(shuttle.state().markOutUs == 2_040_000);
+  assert(ctrl.shouldDumpOnExit());
+  assert(ctrl.formatExitDump().indexOf("ffmpeg") >= 0);
+
+  // Shift+I / Shift+O jump to marks; Home / End jump to bounds.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.home, Scancode.home, 0, false)
+  );
+  assert(shuttle.state().positionUs == 0);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, Keymod.shift, false)
+  );
+  assert(shuttle.state().positionUs == 2_040_000);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, Keymod.shift, false)
+  );
+  assert(shuttle.state().positionUs == 1_040_000);
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.end, Scancode.end, 0, false)
+  );
+  assert(shuttle.state().positionUs == 9_960_000);
+
+  // Shift+L toggles loop.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, Keymod.shift, false)
+  );
+  assert(shuttle.state().loopEnabled);
+
+  // Enter marks current marks as exported and clears exit-dump flag.
+  ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.return_, Scancode.return_, 0, false)
+  );
+  assert(!ctrl.shouldDumpOnExit());
+
+  // Timeline drag + seek + quit.
+  ctrl.handleEvent(
+    ViewAppEventBuilder(timelineDragEvent).value(1).build()
+  );
+  assert(view.isScrubDragging());
+  ctrl.handleEvent(
+    ViewAppEventBuilder(timelineSeekEvent).value(3_000).build()
+  );
+  assert(shuttle.state().positionUs == 3_000_000);
+  ctrl.handleEvent(
+    ViewAppEventBuilder(timelineDragEvent).value(0).build()
+  );
+  assert(!view.isScrubDragging());
+
+  auto qRes = ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.q, Scancode.q, 0, false)
+  );
+  assert(qRes.result == HandleResult.Result.quit);
+  assert(qRes.consume);
+
+  ctrl.onPop();
+  assert(ctrl.fShuttleTimerId == invalidTimerId);
+  assert(ctrl.fDwellTimerId == invalidTimerId);
+  assert(ctrl.fAudioUiTimerId == invalidTimerId);
+}
+
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/audio.mp3";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 10_000_000;
+  info.primaryAudioIndex = 0;
+  StreamInfo ast;
+  ast.index = 0;
+  ast.kind = StreamKind.audio;
+  ast.codecName = "mp3";
+  info.streams = [ast];
+
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(KeyframeIndex.init)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(false);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(KeyframeIndex.init);
+  auto ctrl = new MainController(cp);
+
+  // Audio-only playback activates 33 ms UI refresh timer and stops on pause.
+  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  assert(shuttle.state().playing);
+  assert(ctrl.fAudioUiTimerId != invalidTimerId);
+  host.nowUs = 2_500_000;
+  assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+  assert(shuttle.state().positionUs == 2_500_000);
+
+  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  assert(!shuttle.state().playing);
+  assert(ctrl.fAudioUiTimerId == invalidTimerId);
+
+  ctrl.onPop();
 }

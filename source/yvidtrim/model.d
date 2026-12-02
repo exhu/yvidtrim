@@ -1,12 +1,39 @@
+/// Application state model for `yvidtrim`.
 module yvidtrim.model;
 
 import yguilib.model : VersionedModel;
-import yguilib.widget.layout_components : AlignItems;
+import yvidtrim.smartcut.runner : ExportStatus;
 
+/// Active modal overlay shown over the main player window.
+enum OverlayKind {
+  none,
+  help,
+  info,
+  exportLog,
+}
+
+/// Shared GUI state synchronized between `MainController` and `MainView`.
 final class MainModel : VersionedModel {
-  bool toggleVisible = true;
-  float alphaValue = 0.3f;
-  bool qPressed;
-  bool aPressed;
-  AlignItems alignItems;
+  bool hasVideo;
+  bool playing;
+  double speed = 0.0;
+  long positionUs;
+  long durationUs;
+  long frameDurationUs = 40_000;
+  long markInUs;
+  long markOutUs;
+  bool loopEnabled;
+  string filename;
+  string fullPath;
+  string statusMessage;
+
+  OverlayKind activeOverlay = OverlayKind.none;
+  string infoText;
+  string helpText;
+  ExportStatus exportStatus = ExportStatus.idle;
+  string exportTitle;
+  string exportStepTitle;
+  double exportProgress = 0.0;
+  string exportProgressText;
+  bool exportFinished;
 }

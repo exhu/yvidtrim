@@ -13,7 +13,7 @@ trimmer in D targeting lossless smart cuts, per
 | 3 | Media Probe & Audio Master Clock | done | [03](yvidtrim-impl-03.md) |
 | 4 | Threaded Player & J-K-L Shuttle | done | [04](yvidtrim-impl-04.md) |
 | 5 | Smart Cut Planner & Async Runner | done | [05](yvidtrim-impl-05.md) |
-| 6 | Main UI, Timeline & Shortcuts | pending | [06](yvidtrim-impl-06.md) |
+| 6 | Main UI, Timeline & Shortcuts | done | [06](yvidtrim-impl-06.md) |
 | 7 | Overlays, Docs & Verification | pending | [07](yvidtrim-impl-07.md) |
 
 ## Verification Gate (Per Phase)
