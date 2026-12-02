@@ -13,7 +13,8 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app.d, cli.d, version_info.d, controller.d, model.d, view.d
+│   │   ├── app.d, controller.d, model.d, view.d
+│   │   ├── cli.d, version_info.d # CLI flags (-V, -d, -o, -y), VCS banner
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
 │   │   ├── uitree/        # mainview.d, timeline.d, overlays.d (modals)
@@ -239,11 +240,10 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 `extern(C)` in `<pkg>/clibs/<libname>.d`, linked in `meson.build`.
 ### Adding a Custom GUI Widget System & Component
-Create `MyComponent : WidgetComponent` and `MySystem : WidgetSystem` (set
-`phases`: `event`/`preLayout`/`layout`/`postLayout`/`render`, a priority, and
-override phase methods); register via `app.ui.registerWidgetSystem()` and
-attach with `widget.components.set(new MyComponent())`.
+Create `MyComponent : WidgetComponent` and `MySystem : WidgetSystem` (`phases`,
+priority, phase overrides); call `app.ui.registerWidgetSystem()` and
+`widget.components.set(new MyComponent())`.
 ### Adding a Subsystem with Package Facade
-`<root_pkg>/<subsystem>/` with the public API in `package.d`, helpers in
-`internal/*.d` (`package(<root_pkg>):`, never `public:`); verify with
+`<root_pkg>/<subsystem>/` with public API in `package.d`, helpers in
+`internal/*.d` (`package(<root_pkg>):`, no `public:`); check with
 `rdmd .agents/skills/check/scripts/check_boundaries.d`.

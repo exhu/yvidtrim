@@ -19,16 +19,17 @@ import yvidtrim.media.player : PlayerSession, videoEosEvent;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
-import yvidtrim.model : MainModel, OverlayKind;
+import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
-  transportForwardEvent, transportHelpEvent, transportInfoEvent,
-  transportLoopEvent, transportMarkInEvent, transportMarkOutEvent,
-  transportNextFrameEvent, transportPlayEvent, transportPrevFrameEvent,
-  transportRewindEvent, videoPresentedEvent;
+  transportForwardEvent, transportFullscreenEvent, transportHelpEvent,
+  transportInfoEvent, transportLoopEvent, transportMarkInEvent,
+  transportMarkOutEvent, transportMuteEvent, transportNextFrameEvent,
+  transportPlayEvent, transportPrevFrameEvent, transportRewindEvent,
+  videoPresentedEvent;
 import yvidtrim.uitree.overlays : exportActionEvent, exportLogChangedEvent,
   helpScrollbarEvent, helpScrollChangedEvent, infoScrollbarEvent,
   infoScrollChangedEvent, overlayBackdropClickEvent, overlayCloseEvent;
@@ -176,6 +177,7 @@ public:
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
+    syncFullscreenModel(uiSystem.isFullscreen());
     syncFromShuttle();
   }
 
@@ -232,14 +234,15 @@ public:
   }
 
   override HandleResult handleEvent(AppEvent ev) {
+    if (ev.kind == AppEvent.Kind.windowEnterFullscreen
+        || ev.kind == AppEvent.Kind.windowLeaveFullscreen) {
+      syncFullscreenModel(ev.kind == AppEvent.Kind.windowEnterFullscreen);
+      return forwardWindowRedrawEvent(ev);
+    }
     if (ev.kind == AppEvent.Kind.windowResized
         || ev.kind == AppEvent.Kind.windowExposed
         || ev.kind == AppEvent.Kind.windowDisplayScaleChanged) {
-      auto res = super.handleEvent(ev);
-      if (res.result == HandleResult.Result.nothing) {
-        return HandleResult(HandleResult.Result.updateView, res.consume);
-      }
-      return res;
+      return forwardWindowRedrawEvent(ev);
     }
     if (ev.kind == AppEvent.Kind.mouseWheel) {
       const OverlayKind ov = fModelTracker.model.activeOverlay;
@@ -294,6 +297,14 @@ private:
   TimerId fDwellTimerId = invalidTimerId;
   TimerId fAudioUiTimerId = invalidTimerId;
 
+  HandleResult forwardWindowRedrawEvent(AppEvent ev) {
+    auto res = super.handleEvent(ev);
+    if (res.result == HandleResult.Result.nothing) {
+      return HandleResult(HandleResult.Result.updateView, res.consume);
+    }
+    return res;
+  }
+
   HandleResult handleKeyDown(AppEvent ev) {
     const ushort mod = ev.keyData.mod;
     const bool ctrl = (mod & Keymod.ctrl) != 0;
@@ -315,6 +326,9 @@ private:
 
     if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
       return HandleResult(HandleResult.Result.quit, true);
+    }
+    if (!shift && !rep && handleViewModeAndUtilityKey(ev)) {
+      return HandleResult(HandleResult.Result.update, true);
     }
     if (dispatchPlaybackKey(ev, shift, rep)
         || dispatchNavAndMarkKey(ev, shift, rep)) {
@@ -370,7 +384,28 @@ private:
       }
       return HandleResult(HandleResult.Result.nothing, true);
     }
+    if (m.activeOverlay == OverlayKind.none && uiSystem.isFullscreen()) {
+      applyFullscreen(false);
+      return HandleResult(HandleResult.Result.update, true);
+    }
     return HandleResult(HandleResult.Result.nothing, false);
+  }
+
+  bool handleViewModeAndUtilityKey(AppEvent ev) {
+    if (isKey(ev, Keycode.m, Scancode.m)) {
+      fShuttle.toggleMute();
+      syncFromShuttle();
+      return true;
+    }
+    if (isKey(ev, Keycode.f, Scancode.f)) {
+      toggleFullscreen();
+      return true;
+    }
+    if (isKey(ev, Keycode.v, Scancode.v)) {
+      cycleViewportUiMode();
+      return true;
+    }
+    return false;
   }
 
   bool dispatchPlaybackKey(AppEvent ev, bool shift, bool rep) {
@@ -602,6 +637,10 @@ private:
       fShuttle.markOutAtCurrent();
     } else if (name == transportLoopEvent) {
       fShuttle.toggleLoop();
+    } else if (name == transportMuteEvent) {
+      fShuttle.toggleMute();
+    } else if (name == transportFullscreenEvent) {
+      toggleFullscreen();
     } else if (name == transportInfoEvent) {
       toggleOverlay(OverlayKind.info);
     } else if (name == transportHelpEvent) {
@@ -771,6 +810,30 @@ private:
     }
   }
 
+  void toggleFullscreen() {
+    applyFullscreen(!uiSystem.isFullscreen());
+  }
+
+  void applyFullscreen(bool enabled) {
+    uiSystem.fullscreen(enabled);
+    syncFullscreenModel(uiSystem.isFullscreen());
+  }
+
+  void syncFullscreenModel(bool enabled) {
+    if (fModelTracker.model.fullscreen == enabled) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.fullscreen = enabled;
+    fModelTracker.commit(m);
+  }
+
+  void cycleViewportUiMode() {
+    auto m = fModelTracker.edit();
+    m.viewportUiMode = nextViewportUiMode(fModelTracker.model.viewportUiMode);
+    fModelTracker.commit(m);
+  }
+
   void syncFromShuttle() {
     syncModelFromShuttle();
     syncTimers();
@@ -786,7 +849,7 @@ private:
         && cur.speed == st.speed && cur.positionUs == st.positionUs
         && cur.durationUs == durUs && cur.frameDurationUs == fdUs
         && cur.markInUs == st.markInUs && cur.markOutUs == st.markOutUs
-        && cur.loopEnabled == st.loopEnabled) {
+        && cur.loopEnabled == st.loopEnabled && cur.muted == st.muted) {
       return;
     }
     auto m = fModelTracker.edit();
@@ -799,6 +862,7 @@ private:
     m.markInUs = st.markInUs;
     m.markOutUs = st.markOutUs;
     m.loopEnabled = st.loopEnabled;
+    m.muted = st.muted;
     fModelTracker.commit(m);
   }
 
@@ -852,6 +916,19 @@ bool isEnterKey(AppEvent ev) {
 bool isQuestionKey(AppEvent ev, bool shift) {
   return ev.keyData.key == Keycode.question
     || (shift && isKey(ev, Keycode.slash, Scancode.slash));
+}
+
+ViewportUiMode nextViewportUiMode(ViewportUiMode mode) {
+  final switch (mode) {
+    case ViewportUiMode.full:
+      return ViewportUiMode.videoOnly;
+    case ViewportUiMode.videoOnly:
+      return ViewportUiMode.videoTimeTopLeft;
+    case ViewportUiMode.videoTimeTopLeft:
+      return ViewportUiMode.videoTimeBottomRight;
+    case ViewportUiMode.videoTimeBottomRight:
+      return ViewportUiMode.full;
+  }
 }
 
 MediaInfo cloneMediaInfo(in MediaInfo src) {
@@ -934,12 +1011,12 @@ unittest {
     return AppEvent.keyEvent(kind, AppEvent.KeyData(1, key, sc, mod, rep));
   }
 
-  // `v` is intentionally unused and must remain unhandled.
-  auto vRes = ctrl.handleEvent(
-    keyEv(AppEvent.Kind.keyDown, Keycode.v, Scancode.v, 0, false)
+  // `x` is intentionally unused and must remain unhandled.
+  auto xRes = ctrl.handleEvent(
+    keyEv(AppEvent.Kind.keyDown, Keycode.x, Scancode.x, 0, false)
   );
-  assert(vRes.result == HandleResult.Result.nothing);
-  assert(!vRes.consume);
+  assert(xRes.result == HandleResult.Result.nothing);
+  assert(!xRes.consume);
 
   // Space toggles play -> +1x, then pause -> 0x.
   assert(ctrl.handleEvent(
@@ -1364,5 +1441,146 @@ unittest {
   ));
   assert(ctrl.shouldDumpOnExit());
   assert(ctrl.formatExitDump().canFind("/tmp/yvidtrim_test_outdir/sample-"));
+  ctrl.onPop();
+}
+
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/sample.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  info.streams = [vst];
+
+  auto kf = KeyframeIndex([0L, 2_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf);
+  auto ctrl = new MainController(cp);
+
+  AppEvent keyEv(Keycode key, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, mod, false)
+    );
+  }
+
+  // M key and Mute button toggle mute on shuttle, host, and model.
+  assert(!modelTracker.model.muted && !host.isMuted);
+  assert(ctrl.handleEvent(keyEv(Keycode.m, Scancode.m, 0)).consume);
+  assert(modelTracker.model.muted && host.isMuted);
+  assert(ctrl.handleEvent(ViewAppEventBuilder(transportMuteEvent).build())
+    .consume);
+  assert(!modelTracker.model.muted && !host.isMuted);
+
+  // F and Full button toggle fullscreen; Esc exits fullscreen after overlays.
+  assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
+  assert(ctrl.handleEvent(keyEv(Keycode.f, Scancode.f, 0)).consume);
+  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+
+  // Esc dismisses Help overlay first before exiting fullscreen.
+  assert(
+    ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
+      .consume
+  );
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+
+  // Esc with no overlay exits fullscreen; next Esc is unhandled.
+  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
+  auto escPlain = ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
+  assert(!escPlain.consume && escPlain.result == HandleResult.Result.nothing);
+
+  // Full button and WM fullscreen events sync model state.
+  assert(
+    ctrl.handleEvent(ViewAppEventBuilder(transportFullscreenEvent).build())
+      .consume
+  );
+  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+  auto leaveRes = ctrl.handleEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowLeaveFullscreen, AppEvent.WindowData(1, 1280, 720, 1.0f)
+  ));
+  assert(leaveRes.result == HandleResult.Result.updateView);
+  assert(!modelTracker.model.fullscreen);
+  auto enterRes = ctrl.handleEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowEnterFullscreen,
+    AppEvent.WindowData(1, 1920, 1080, 1.0f)
+  ));
+  assert(enterRes.result == HandleResult.Result.updateView);
+  assert(modelTracker.model.fullscreen);
+
+  // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
+  assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
+  assert(ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0)).consume);
+  assert(shuttle.state().playing);
+
+  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoOnly);
+  assert(shuttle.state().playing);
+
+  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeTopLeft);
+
+  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(
+    modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
+  );
+
+  // Help overlay blocks V while open; closing restores V cycling back to full.
+  assert(
+    ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
+      .consume
+  );
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(
+    modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
+  );
+  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
+
   ctrl.onPop();
 }

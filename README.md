@@ -16,6 +16,32 @@ meson setup _build .
 ninja -C _build
 ```
 
+## Usage & Shortcuts
+Run `yvidtrim` on a media file:
+```
+./_build/yvidtrim [options] <media-file>
+```
+CLI options:
+* `-o`, `--output <path>`: Explicit output media file path
+* `-d`, `--output-dir <dir>`: Output directory for auto-named exports
+* `-y`, `--overwrite`: Overwrite existing output file
+* `-V`, `--version`: Print version (`<semver>+<vcsTag>`) and exit
+* `-h`, `--help`: Show CLI usage and exit
+
+Player keyboard shortcuts (also listed in-app via `?`):
+* `Space` / `J` / `K` / `L`: Play/pause and shuttle (`-32x`..`+32x`;
+  `K`+tap/hold for 1-frame step or `+-0.5x`)
+* `[` / `]`, `Left` / `Right`: Step 1 frame (`Shift+Left/Right` steps 1 second)
+* `Home` / `End`: Jump to start / end
+* `i` / `o`, `Shift+I` / `O`, `Shift+L`: Set/jump Mark In/Out and toggle loop
+* `M`: Toggle audio mute (`Mute` button, `MUTED` HUD badge)
+* `F`: Toggle fullscreen (`Full` button; `Esc` exits when no popup is open)
+* `V`: Cycle viewport UI (full UI, video-only, top-left/bottom-right timecode)
+* `Enter` / `Ctrl+Enter`: Dump smart-cut `ffmpeg` plan / run smart-cut export
+* `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## Dependencies
 The project depends on external C and C++ libraries, e.g. SDL3,
 ffmpeg, however full C bindings for D are not used, and not generated.

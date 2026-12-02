@@ -39,5 +39,5 @@ toggle:
   `-d`/`--output-dir` CLI & `OutputPathRequest`
 - [Phase 03](version-outdir-mute-fullscreen-03.md) — Done
   `yguilib` fullscreen & `yvidtrim` SDL3 audio mute
-- [Phase 04](version-outdir-mute-fullscreen-04.md) — Pending
+- [Phase 04](version-outdir-mute-fullscreen-04.md) — Done
   UI controls, `M`/`F`/`V`/`Esc`, overlays, docs, `TODO.md`

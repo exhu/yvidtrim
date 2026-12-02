@@ -32,6 +32,8 @@ enum transportEndEvent = "yvidtrimEnd";
 enum transportMarkInEvent = "yvidtrimMarkIn";
 enum transportMarkOutEvent = "yvidtrimMarkOut";
 enum transportLoopEvent = "yvidtrimLoop";
+enum transportMuteEvent = "yvidtrimMute";
+enum transportFullscreenEvent = "yvidtrimFullscreen";
 enum transportInfoEvent = "yvidtrimInfo";
 enum transportHelpEvent = "yvidtrimHelp";
 
@@ -49,6 +51,13 @@ enum loopOnColors = WidgetColors(
   ColorF(1.0f, 1.0f, 1.0f, 1.0f)
 );
 
+/// Resting colors for the Mute toggle button when audio is muted.
+enum muteOnColors = WidgetColors(
+  ColorF(0.58f, 0.20f, 0.20f, 1.0f),
+  ColorF(0.88f, 0.36f, 0.36f, 1.0f),
+  ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+);
+
 /// Widget handles belonging to the `yvidtrim` main window tree.
 struct MainViewWidgets {
   Widget root;
@@ -56,6 +65,7 @@ struct MainViewWidgets {
   Widget videoSurface;
   Widget noVideoLabel;
   Widget hudBadge;
+  Widget videoTimecodeOverlay;
   TimelineWidgets timeline;
   Widget infoStrip;
   Widget timecodeLabel;
@@ -64,6 +74,8 @@ struct MainViewWidgets {
   Widget transportBar;
   Widget playButton;
   Widget loopButton;
+  Widget muteButton;
+  Widget fullscreenButton;
   OverlayWidgets overlays;
   Widget tooltipLayer;
 }
@@ -167,6 +179,22 @@ void buildViewport(
     .fontSize(13.0f)
     .visible(false)
     .build();
+
+  widgets.videoTimecodeOverlay = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("videoTimecodeOverlay")
+    .rect(RectF(12, 12, 120, 26))
+    .autoSize()
+    .anchorLeft(12.0f)
+    .anchorTop(12.0f)
+    .paddingVh(4.0f, 8.0f)
+    .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
+    .text("")
+    .textColor(ColorF(1.0f, 1.0f, 1.0f, 1.0f))
+    .fontSize(15.0f)
+    .ellipsis(false)
+    .visible(false)
+    .build();
 }
 
 Widget makeVideoSurfaceWidget(
@@ -265,7 +293,7 @@ void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
   makeSeparator(ui, bar, "transportSep1");
   addMarkButtons(ui, bar, widgets);
   makeSeparator(ui, bar, "transportSep2");
-  addUtilityButtons(ui, bar);
+  addUtilityButtons(ui, bar, widgets);
 }
 
 void addNavButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
@@ -310,15 +338,24 @@ void addMarkButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
   }
 }
 
-void addUtilityButtons(UiSystem ui, Widget bar) {
-  static immutable TransportBtnSpec[2] specs = [
+void addUtilityButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
+  static immutable TransportBtnSpec[4] specs = [
+    TransportBtnSpec("btnMute", "Mute", 58.0f, transportMuteEvent,
+      "Toggle sound mute (M)"),
+    TransportBtnSpec("btnFullscreen", "Full", 48.0f, transportFullscreenEvent,
+      "Toggle fullscreen (F)"),
     TransportBtnSpec("btnInfo", "Info", 50.0f, transportInfoEvent,
       "Media Information (Ctrl+Alt+I)"),
     TransportBtnSpec("btnHelp", "?", 34.0f, transportHelpEvent,
       "Keyboard Shortcuts (?)"),
   ];
   foreach (ref spec; specs) {
-    makeTransportButton(ui, bar, spec);
+    Widget btn = makeTransportButton(ui, bar, spec);
+    if (spec.name == "btnMute") {
+      widgets.muteButton = btn;
+    } else if (spec.name == "btnFullscreen") {
+      widgets.fullscreenButton = btn;
+    }
   }
 }
 
@@ -374,6 +411,13 @@ unittest {
     SizingMode.fixed);
   assert(widgets.noVideoLabel.visible);
   assert(!widgets.videoSurface.visible);
+  assert(widgets.videoTimecodeOverlay !is null);
+  assert(widgets.videoTimecodeOverlay.name == "videoTimecodeOverlay");
+  assert(!widgets.videoTimecodeOverlay.visible);
+  assert(widgets.muteButton !is null);
+  assert(widgets.muteButton.name == "btnMute");
+  assert(widgets.fullscreenButton !is null);
+  assert(widgets.fullscreenButton.name == "btnFullscreen");
   assert(widgets.overlays.helpOverlay !is null);
   assert(widgets.overlays.infoOverlay !is null);
   assert(widgets.overlays.exportOverlay !is null);

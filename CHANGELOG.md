@@ -9,6 +9,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Build-time version info (`yvidtrim <semver>+<vcsTag>`, `-dirty` suffix when
+  uncommitted changes exist) via `-V`/`--version` and Help/Info overlays.
+- Output directory CLI flag `-d`/`--output-dir` for auto-named smart-cut
+  exports (validated as an existing directory, mutually exclusive with `-o`).
+- Audio mute toggle via `M` shortcut and `Mute` transport button, with `MUTED`
+  HUD badge feedback.
+- Fullscreen toggle via `F` shortcut and `Full` transport button, with `Esc`
+  fullscreen exit after modal overlays and WM fullscreen state sync.
+- Viewport UI mode cycling via `V` (`full` -> `videoOnly` -> `videoTimeTopLeft`
+  -> `videoTimeBottomRight`) with corner-anchored timecode overlay.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

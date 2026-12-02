@@ -12,6 +12,14 @@ enum OverlayKind {
   exportLog,
 }
 
+/// Viewport UI chrome and overlay timecode visibility mode.
+enum ViewportUiMode {
+  full,
+  videoOnly,
+  videoTimeTopLeft,
+  videoTimeBottomRight,
+}
+
 /// Shared GUI state synchronized between `MainController` and `MainView`.
 final class MainModel : VersionedModel {
   bool hasVideo;
@@ -23,6 +31,9 @@ final class MainModel : VersionedModel {
   long markInUs;
   long markOutUs;
   bool loopEnabled;
+  bool muted;
+  bool fullscreen;
+  ViewportUiMode viewportUiMode = ViewportUiMode.full;
   string filename;
   string fullPath;
   string statusMessage;

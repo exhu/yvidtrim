@@ -4,6 +4,7 @@
 module yvidtrim.view;
 
 import yguilib.controls.button : applyButtonRestColors;
+import yguilib.controls.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
@@ -13,10 +14,10 @@ import yguilib.widget.layout_components : Dimension, SizingMode;
 import yguilib.widget.video_components : VideoStream;
 import yguilib.widget.virtlist_components : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
-import yvidtrim.model : MainModel, OverlayKind;
+import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainViewWidgets,
-  makeMainViewWidgets;
+  makeMainViewWidgets, muteOnColors;
 
 /// Fluent parameters for constructing `MainView`.
 struct MainViewParams {
@@ -92,13 +93,19 @@ public:
     assert(fWidgets.videoSurface !is null);
     assert(fWidgets.noVideoLabel !is null);
     assert(fWidgets.hudBadge !is null);
+    assert(fWidgets.videoTimecodeOverlay !is null);
+    assert(fWidgets.timeline.root !is null);
     assert(fWidgets.timeline.markerOverlay !is null);
     assert(fWidgets.timeline.state !is null);
+    assert(fWidgets.infoStrip !is null);
     assert(fWidgets.timecodeLabel !is null);
     assert(fWidgets.marksLabel !is null);
     assert(fWidgets.filenameLabel !is null);
+    assert(fWidgets.transportBar !is null);
     assert(fWidgets.playButton !is null);
     assert(fWidgets.loopButton !is null);
+    assert(fWidgets.muteButton !is null);
+    assert(fWidgets.fullscreenButton !is null);
     assert(fWidgets.overlays.helpOverlay !is null);
     assert(fWidgets.overlays.infoOverlay !is null);
     assert(fWidgets.overlays.exportOverlay !is null);
@@ -234,10 +241,15 @@ private:
   bool fScrubDragging;
   bool fLoopColorsSynced;
   bool fAppliedLoop;
+  bool fMuteColorsSynced;
+  bool fAppliedMute;
+  bool fFullscreenColorsSynced;
+  bool fAppliedFullscreen;
 
   void syncWidgets() {
     const auto m = fTracker.model;
     syncVideoVisibility(m);
+    syncViewportUiMode(m);
     syncHudBadge(m);
     syncInfoStrip(m);
     syncButtons(m);
@@ -339,10 +351,34 @@ private:
     updateVisibility(fWidgets.noVideoLabel, !m.hasVideo);
   }
 
+  void syncViewportUiMode(const MainModel m) {
+    const bool showChrome = (m.viewportUiMode == ViewportUiMode.full);
+    updateVisibility(fWidgets.timeline.root, showChrome);
+    updateVisibility(fWidgets.infoStrip, showChrome);
+    updateVisibility(fWidgets.transportBar, showChrome);
+
+    const bool showTc = m.viewportUiMode == ViewportUiMode.videoTimeTopLeft
+      || m.viewportUiMode == ViewportUiMode.videoTimeBottomRight;
+    updateVisibility(fWidgets.videoTimecodeOverlay, showTc);
+    if (!showTc) {
+      return;
+    }
+    const long fd = m.frameDurationUs > 0 ? m.frameDurationUs : 40_000;
+    const long posClamped = m.positionUs > 0 ? m.positionUs : 0;
+    updateCaption(
+      fWidgets.videoTimecodeOverlay,
+      formatVideoOverlayTimecode(posClamped, fd, m.playing)
+    );
+    syncTimecodeCorner(fWidgets.videoTimecodeOverlay, m.viewportUiMode);
+  }
+
   void syncHudBadge(const MainModel m) {
     const bool showSpeed = m.speed != 0.0 && m.speed != 1.0;
-    const bool showHud = showSpeed || m.loopEnabled;
-    const string text = formatHudText(m.speed, showSpeed, m.loopEnabled);
+    const bool showHud = m.viewportUiMode == ViewportUiMode.full
+      && (showSpeed || m.loopEnabled || m.muted);
+    const string text = formatHudText(
+      m.speed, showSpeed, m.loopEnabled, m.muted
+    );
     updateCaption(fWidgets.hudBadge, text);
     updateVisibility(fWidgets.hudBadge, showHud);
   }
@@ -367,14 +403,22 @@ private:
   void syncButtons(const MainModel m) {
     updateCaption(fWidgets.playButton, m.playing ? "Pause" : "Play");
     updateCaption(fWidgets.loopButton, m.loopEnabled ? "Loop: ON" : "Loop");
-    if (!fLoopColorsSynced || fAppliedLoop != m.loopEnabled) {
-      fLoopColorsSynced = true;
-      fAppliedLoop = m.loopEnabled;
-      applyButtonRestColors(
-        fWidgets.loopButton,
-        m.loopEnabled ? loopOnColors : loopOffColors
-      );
-    }
+    updateCaption(fWidgets.muteButton, m.muted ? "Muted" : "Mute");
+    updateCaption(
+      fWidgets.fullscreenButton, m.fullscreen ? "Full: ON" : "Full"
+    );
+    syncToggleButtonColors(
+      fWidgets.loopButton, m.loopEnabled, loopOnColors, loopOffColors,
+      fLoopColorsSynced, fAppliedLoop
+    );
+    syncToggleButtonColors(
+      fWidgets.muteButton, m.muted, muteOnColors, loopOffColors,
+      fMuteColorsSynced, fAppliedMute
+    );
+    syncToggleButtonColors(
+      fWidgets.fullscreenButton, m.fullscreen, loopOnColors, loopOffColors,
+      fFullscreenColorsSynced, fAppliedFullscreen
+    );
   }
 
   void syncTimeline(const MainModel m) {
@@ -417,6 +461,51 @@ private:
 }
 
 private:
+
+void syncToggleButtonColors(
+  Widget btn,
+  bool enabled,
+  WidgetColors onColors,
+  WidgetColors offColors,
+  ref bool synced,
+  ref bool applied
+) {
+  if (!synced || applied != enabled) {
+    synced = true;
+    applied = enabled;
+    applyButtonRestColors(btn, enabled ? onColors : offColors);
+  }
+}
+
+void syncTimecodeCorner(Widget overlay, ViewportUiMode mode) {
+  auto anchor = overlay.components.anchor;
+  if (anchor is null) {
+    return;
+  }
+  const bool bottomRight = (mode == ViewportUiMode.videoTimeBottomRight);
+  const bool matches = bottomRight
+    ? (anchor.left.isNull && anchor.top.isNull
+      && !anchor.right.isNull && anchor.right.get == 12.0f
+      && !anchor.bottom.isNull && anchor.bottom.get == 12.0f)
+    : (!anchor.left.isNull && anchor.left.get == 12.0f
+      && !anchor.top.isNull && anchor.top.get == 12.0f
+      && anchor.right.isNull && anchor.bottom.isNull);
+  if (matches) {
+    return;
+  }
+  if (bottomRight) {
+    anchor.left.nullify();
+    anchor.top.nullify();
+    anchor.right = 12.0f;
+    anchor.bottom = 12.0f;
+  } else {
+    anchor.left = 12.0f;
+    anchor.top = 12.0f;
+    anchor.right.nullify();
+    anchor.bottom.nullify();
+  }
+  overlay.update(WidgetUpdateScope.layout);
+}
 
 void updateVisibility(Widget w, bool visible) {
   if (w.visible != visible) {
@@ -514,17 +603,28 @@ string formatSpeedTag(double speed) {
   return format("%.1fx", speed);
 }
 
-string formatHudText(double speed, bool showSpeed, bool loopEnabled) {
-  if (showSpeed && loopEnabled) {
-    return formatSpeedTag(speed) ~ "  LOOP";
-  }
+string formatVideoOverlayTimecode(long posUs, long fd, bool playing) {
+  const string tc = formatTimecodeUs(posUs, fd);
+  return playing ? tc : tc ~ " stopped";
+}
+
+string formatHudText(
+  double speed,
+  bool showSpeed,
+  bool loopEnabled,
+  bool muted
+) {
+  string text;
   if (showSpeed) {
-    return formatSpeedTag(speed);
+    text = formatSpeedTag(speed);
   }
   if (loopEnabled) {
-    return "LOOP";
+    text = text.length > 0 ? text ~ "  LOOP" : "LOOP";
   }
-  return "";
+  if (muted) {
+    text = text.length > 0 ? text ~ "  MUTED" : "MUTED";
+  }
+  return text;
 }
 
 string formatTimecodeLine(
@@ -731,4 +831,115 @@ unittest {
   assert(view.fWidgets.overlays.helpCard.rect.height <= 268.0f);
   assert(view.fWidgets.overlays.exportCard.rect.width <= 396.0f);
   assert(view.fWidgets.overlays.exportCard.rect.height <= 276.0f);
+}
+
+unittest {
+  import yguilib.controls.button : ButtonComponent;
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  auto muteComp = view.fWidgets.muteButton.components.get!ButtonComponent();
+  auto fullComp =
+    view.fWidgets.fullscreenButton.components.get!ButtonComponent();
+  assert(muteComp !is null && fullComp !is null);
+  assert(view.fWidgets.muteButton.components.textLabel.caption == "Mute");
+  assert(view.fWidgets.fullscreenButton.components.textLabel.caption == "Full");
+  assert(muteComp.style.normal == loopOffColors);
+  assert(fullComp.style.normal == loopOffColors);
+
+  // MUTED badge alone and combined with speed + loop, plus button toggles.
+  auto m = modelTracker.edit();
+  m.muted = true;
+  m.fullscreen = true;
+  modelTracker.commit(m);
+  view.update();
+  assert(view.fWidgets.hudBadge.visible);
+  assert(view.fWidgets.hudBadge.components.textLabel.caption == "MUTED");
+  assert(view.fWidgets.muteButton.components.textLabel.caption == "Muted");
+  assert(muteComp.style.normal == muteOnColors);
+  assert(
+    view.fWidgets.fullscreenButton.components.textLabel.caption == "Full: ON"
+  );
+  assert(fullComp.style.normal == loopOnColors);
+
+  auto m2 = modelTracker.edit();
+  m2.speed = 2.0;
+  m2.loopEnabled = true;
+  m2.positionUs = 1_040_000;
+  m2.frameDurationUs = 40_000;
+  modelTracker.commit(m2);
+  view.update();
+  assert(
+    view.fWidgets.hudBadge.components.textLabel.caption == "2x  LOOP  MUTED"
+  );
+
+  // ViewportUiMode.videoOnly hides chrome, hudBadge, and timecode overlay.
+  auto mVo = modelTracker.edit();
+  mVo.viewportUiMode = ViewportUiMode.videoOnly;
+  mVo.activeOverlay = OverlayKind.help;
+  modelTracker.commit(mVo);
+  view.update();
+  assert(!view.fWidgets.timeline.root.visible);
+  assert(!view.fWidgets.infoStrip.visible);
+  assert(!view.fWidgets.transportBar.visible);
+  assert(!view.fWidgets.hudBadge.visible);
+  assert(!view.fWidgets.videoTimecodeOverlay.visible);
+  assert(view.fWidgets.overlays.helpOverlay.visible);
+
+  // ViewportUiMode.videoTimeTopLeft shows stopped timecode at top-left.
+  auto mTl = modelTracker.edit();
+  mTl.viewportUiMode = ViewportUiMode.videoTimeTopLeft;
+  mTl.playing = false;
+  modelTracker.commit(mTl);
+  view.update();
+  auto tc = view.fWidgets.videoTimecodeOverlay;
+  assert(tc.visible);
+  assert(tc.components.textLabel.caption == "00:00:01:01 stopped");
+  assert(!tc.components.anchor.left.isNull);
+  assert(tc.components.anchor.left.get == 12.0f);
+  assert(!tc.components.anchor.top.isNull);
+  assert(tc.components.anchor.top.get == 12.0f);
+  assert(tc.components.anchor.right.isNull);
+  assert(tc.components.anchor.bottom.isNull);
+
+  // ViewportUiMode.videoTimeBottomRight + playing swaps corner & omits suffix.
+  auto mBr = modelTracker.edit();
+  mBr.viewportUiMode = ViewportUiMode.videoTimeBottomRight;
+  mBr.playing = true;
+  modelTracker.commit(mBr);
+  view.update();
+  assert(tc.visible);
+  assert(tc.components.textLabel.caption == "00:00:01:01");
+  assert(tc.components.anchor.left.isNull);
+  assert(tc.components.anchor.top.isNull);
+  assert(!tc.components.anchor.right.isNull);
+  assert(tc.components.anchor.right.get == 12.0f);
+  assert(!tc.components.anchor.bottom.isNull);
+  assert(tc.components.anchor.bottom.get == 12.0f);
+  assert(view.fWidgets.overlays.helpOverlay.visible);
+
+  // Back to full restores chrome and hudBadge.
+  auto mFull = modelTracker.edit();
+  mFull.viewportUiMode = ViewportUiMode.full;
+  mFull.activeOverlay = OverlayKind.none;
+  modelTracker.commit(mFull);
+  view.update();
+  assert(view.fWidgets.timeline.root.visible);
+  assert(view.fWidgets.infoStrip.visible);
+  assert(view.fWidgets.transportBar.visible);
+  assert(view.fWidgets.hudBadge.visible);
+  assert(!tc.visible);
 }

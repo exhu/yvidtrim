@@ -63,17 +63,22 @@ string helpShortcutsText() {
     ~ "  Shift+I / O      Jump playhead to Mark In / Mark Out\n"
     ~ "  Shift+L          Toggle Loop between Mark In and Mark Out\n"
     ~ "\n"
+    ~ "VIEW, AUDIO & WINDOW\n"
+    ~ "  M                Toggle audio mute\n"
+    ~ "  F                Toggle fullscreen window\n"
+    ~ "  V                Cycle viewport UI (full / video / timecode corners)\n"
+    ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ "  Enter            Dump smart-cut ffmpeg commands to stdout\n"
     ~ "  Ctrl+Enter       Dump commands to stdout and run smart-cut export\n"
     ~ "  Ctrl+Alt+I       Toggle Media Information popup\n"
     ~ "  ? (Shift+/)      Toggle Keyboard Shortcuts Help popup\n"
-    ~ "  Esc              Close Help / Info popup, or finished Export popup\n"
+    ~ "  Esc              Close popup, or exit fullscreen when none is open\n"
     ~ "  q                Quit (dumps unexported changed marks on exit)\n"
     ~ "\n"
     ~ "MOUSE CONTROLS\n"
     ~ "  Timeline bar     Click or drag thumb to seek; arrows step 1 frame\n"
-    ~ "  Transport bar    Click buttons for transport, marks, loop, info, ?\n"
+    ~ "  Transport bar    Transport, marks, loop, mute, full, Info, ? buttons\n"
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"
     ~ "  Popups           Scroll with scrollbar or wheel; click backdrop/Close"
     ~ "\n\n" ~ yvidtrimVersionBanner();
@@ -720,6 +725,10 @@ unittest {
   assert(help.canFind("Ctrl+Enter"));
   assert(help.canFind("Ctrl+Alt+I"));
   assert(help.canFind("Shift+L"));
+  assert(help.canFind("Toggle audio mute"));
+  assert(help.canFind("Toggle fullscreen window"));
+  assert(help.canFind("Cycle viewport UI"));
+  assert(help.canFind("exit fullscreen"));
   assert(help.canFind(yvidtrimVersionBanner()));
 
   auto ui = makeHeadlessUiSystem();
