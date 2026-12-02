@@ -12,11 +12,11 @@ C static libraries isolating external C/C++ dependencies).
 ```
 yvidtrim/
 ├── source/
-│   ├── yvidtrim/          # Video trimmer entry point, models, controllers
-│   │   ├── app.d          # Entry point wiring model/view/ctrl
-│   │   ├── controller.d   # MainController: events and model sync
-│   │   ├── model.d, view.d # MainModel state; MainView widget tree
-│   │   ├── uitree/        # Declarative widget tree construction
+│   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
+│   │   ├── app.d, controller.d, model.d, view.d # CLI, MVC, shuttle/export
+│   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
+│   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
+│   │   ├── uitree/        # mainview.d, timeline.d, overlays.d (modals)
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
 │       ├── guidemoapp.d, controller.d # entry/systems; F1 debug, F12 shot
@@ -46,7 +46,7 @@ yvidtrim/
 │   │   │   ├── scrollbars.d          # Composite Scrollbar widget & view
 │   │   │   ├── tabcontrol.d          # Composite TabControl widget & view
 │   │   │   ├── testing.d             # Shared unittest helpers & mock hosts
-│   │   │   ├── tooltip.d             # Tooltip component, overlay & system
+│   │   │   ├── tooltip.d             # Tooltip (whenTruncated), layer & sys
 │   │   │   └── virtlist.d            # Composite VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
@@ -61,13 +61,13 @@ yvidtrim/
 │   │   │   ├── video_components.d    # VideoStream, VideoSurface view
 │   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
 │   │   │                  # video_system.d (VideoSystem), widget_painter.d
-│   │   ├── video/         # frame_queue, clock, producer, transport, helpers
+│   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/helloworld/ # Standalone Hello World example executable
 │   ├── benchmarks/        # textbench, built only with -Dbenchmarks=true
 │   └── assets/            # Embedded resources (fonts, shaders) via import("")
-├── yvidtrim-clibs/        # Private C wrappers for editor (SDL3, FFmpeg)
+├── yvidtrim-clibs/        # Private C wrappers: SDL3 audio, FFmpeg decode
 └── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
 ```
 

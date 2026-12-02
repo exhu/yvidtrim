@@ -5,12 +5,16 @@ module yvidtrim.view;
 
 import yguilib.controls.button : applyButtonRestColors;
 import yguilib.controls.scrollbars : ScrollbarModel;
+import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget.layout_components : Dimension, SizingMode;
 import yguilib.widget.video_components : VideoStream;
+import yguilib.widget.virtlist_components : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
-import yvidtrim.model : MainModel;
+import yvidtrim.model : MainModel, OverlayKind;
+import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainViewWidgets,
   makeMainViewWidgets;
 
@@ -95,13 +99,22 @@ public:
     assert(fWidgets.filenameLabel !is null);
     assert(fWidgets.playButton !is null);
     assert(fWidgets.loopButton !is null);
+    assert(fWidgets.overlays.helpOverlay !is null);
+    assert(fWidgets.overlays.infoOverlay !is null);
+    assert(fWidgets.overlays.exportOverlay !is null);
+    assert(fWidgets.overlays.helpTextLabel !is null);
+    assert(fWidgets.overlays.infoTextLabel !is null);
+    assert(fWidgets.overlays.exportVirtList !is null);
+    assert(fWidgets.overlays.exportActionButton !is null);
+    assert(fWidgets.overlays.exportProgressState !is null);
   }
 
-  /// Syncs widget state from `MainModel` if the model version changed.
+  /// Syncs widget state from `MainModel` and clamps overlay card sizes.
   void update() {
     if (fTracker.update()) {
       syncWidgets();
     }
+    syncOverlaySizes();
   }
 
   /// Marks whether the timeline thumb is currently being dragged by the user.
@@ -124,6 +137,95 @@ public:
     return fWidgets.videoSurface;
   }
 
+  /// Clears buffered Export log lines and resets the VirtList scroll position.
+  void clearExportLog() {
+    const size_t prevCount =
+      fWidgets.overlays.exportListTracker().model.itemsCount;
+    fWidgets.overlays.exportLogProvider.clear();
+    auto edit = fWidgets.overlays.exportListTracker().edit();
+    if (prevCount > 0) {
+      edit.removeItems(0, prevCount);
+    }
+    edit.requestScrollToIndex(0);
+    fWidgets.overlays.exportListTracker().commit(edit);
+  }
+
+  /// Appends `lines` to the Export log, auto-scrolling when at the bottom.
+  void appendExportLogLines(const(string)[] lines, ref bool autoScroll) {
+    if (lines.length == 0) {
+      return;
+    }
+    const size_t prevCount =
+      fWidgets.overlays.exportListTracker().model.itemsCount;
+    auto vc = exportVirtListComponent();
+    if (vc !is null && vc.itemsCount == prevCount
+        && vc.totalMainSize > vc.viewportMainSize) {
+      autoScroll =
+        vc.mainOffset >= (vc.totalMainSize - vc.viewportMainSize - 24.0f);
+    }
+    fWidgets.overlays.exportLogProvider.appendLines(lines);
+    const size_t newCount = fWidgets.overlays.exportLogProvider.count();
+    auto edit = fWidgets.overlays.exportListTracker().edit();
+    edit.insertItems(prevCount, lines.length);
+    if (autoScroll && newCount > 0) {
+      edit.requestScrollToIndex(newCount - 1);
+    }
+    fWidgets.overlays.exportListTracker().commit(edit);
+  }
+
+  /// Synchronizes ScrollbarModel metrics for the Help or Info popup.
+  void syncOverlayScrollMetrics(
+    OverlayKind kind,
+    long maxScroll,
+    long visibleSize,
+    long value
+  ) {
+    if (kind == OverlayKind.help) {
+      updateScrollbarModel(
+        fWidgets.overlays.helpSbTracker(), maxScroll, visibleSize, value
+      );
+    } else if (kind == OverlayKind.info) {
+      updateScrollbarModel(
+        fWidgets.overlays.infoSbTracker(), maxScroll, visibleSize, value
+      );
+    }
+  }
+
+  /// Scrolls the Help or Info `ScrollableArea` vertically to `offsetY`.
+  void applyOverlayScrollOffset(OverlayKind kind, float offsetY) {
+    Widget area = overlayScrollArea(kind);
+    if (area is null || area.components.scrollableArea is null) {
+      return;
+    }
+    const float clamped = offsetY > 0.0f ? offsetY : 0.0f;
+    if (area.components.scrollableArea.offset.y != clamped) {
+      area.components.scrollableArea.offset.y = clamped;
+      area.update(WidgetUpdateScope.layout);
+    }
+  }
+
+  /// Scrolls the Help or Info `ScrollableArea` vertically by `deltaY`.
+  void scrollOverlayBy(OverlayKind kind, float deltaY) {
+    Widget area = overlayScrollArea(kind);
+    if (area is null || area.components.scrollableArea is null) {
+      return;
+    }
+    auto sa = area.components.scrollableArea;
+    const float maxY = sa.contentSize.y > sa.viewportSize.y
+      ? sa.contentSize.y - sa.viewportSize.y
+      : 0.0f;
+    float nextY = sa.offset.y + deltaY;
+    if (nextY < 0.0f) {
+      nextY = 0.0f;
+    } else if (nextY > maxY) {
+      nextY = maxY;
+    }
+    if (sa.offset.y != nextY) {
+      sa.offset.y = nextY;
+      area.update(WidgetUpdateScope.layout);
+    }
+  }
+
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
@@ -141,6 +243,93 @@ private:
     syncButtons(m);
     syncTimeline(m);
     syncScrollbar(m);
+    syncOverlays(m);
+  }
+
+  void syncOverlays(const MainModel m) {
+    updateVisibility(
+      fWidgets.overlays.helpOverlay, m.activeOverlay == OverlayKind.help
+    );
+    updateVisibility(
+      fWidgets.overlays.infoOverlay, m.activeOverlay == OverlayKind.info
+    );
+    updateVisibility(
+      fWidgets.overlays.exportOverlay, m.activeOverlay == OverlayKind.exportLog
+    );
+    if (m.helpText.length > 0) {
+      updateCaption(fWidgets.overlays.helpTextLabel, m.helpText);
+    }
+    updateCaption(fWidgets.overlays.infoTextLabel, m.infoText);
+    updateCaption(fWidgets.overlays.exportTitleLabel, m.exportTitle);
+    updateCaption(fWidgets.overlays.exportStepLabel, m.exportStepTitle);
+    updateCaption(fWidgets.overlays.exportProgressLabel, m.exportProgressText);
+    updateCaption(
+      fWidgets.overlays.exportActionButton,
+      m.exportFinished ? "Close" : "Cancel"
+    );
+    syncExportProgress(m);
+  }
+
+  void syncExportProgress(const MainModel m) {
+    import std.algorithm.comparison : clamp;
+
+    auto st = fWidgets.overlays.exportProgressState;
+    const double prog = clamp(m.exportProgress, 0.0, 1.0);
+    const bool active = m.exportStatus == ExportStatus.running;
+    const bool failed = m.exportStatus == ExportStatus.failed;
+    const bool cancelled = m.exportStatus == ExportStatus.cancelled;
+    if (st.progress == prog && st.active == active
+        && st.failed == failed && st.cancelled == cancelled) {
+      return;
+    }
+    st.progress = prog;
+    st.active = active;
+    st.failed = failed;
+    st.cancelled = cancelled;
+    fWidgets.overlays.exportProgressBar.update(WidgetUpdateScope.visuals);
+  }
+
+  void syncOverlaySizes() {
+    const float winW = fWidgets.root.rect.width;
+    const float winH = fWidgets.root.rect.height;
+    if (winW <= 0.0f || winH <= 0.0f) {
+      return;
+    }
+    const float helpW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
+    const float helpH = clampCardDim(480.0f, winH - 32.0f, 180.0f);
+    if (applyCardSize(fWidgets.overlays.helpCard, helpW, helpH)) {
+      applyWrapWidth(fWidgets.overlays.helpTextLabel, helpW - 88.0f);
+    }
+    const float infoW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
+    const float infoH = clampCardDim(460.0f, winH - 32.0f, 180.0f);
+    if (applyCardSize(fWidgets.overlays.infoCard, infoW, infoH)) {
+      applyWrapWidth(fWidgets.overlays.infoTextLabel, infoW - 88.0f);
+    }
+    const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
+    const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
+    applyCardSize(fWidgets.overlays.exportCard, expW, expH);
+  }
+
+  Widget overlayScrollArea(OverlayKind kind) {
+    if (kind == OverlayKind.help) {
+      return fWidgets.overlays.helpScrollArea;
+    }
+    if (kind == OverlayKind.info) {
+      return fWidgets.overlays.infoScrollArea;
+    }
+    return null;
+  }
+
+  VirtListComponent exportVirtListComponent() {
+    if (auto wv = fUi.widgetViews.findByName(virtListWidgetViewName)) {
+      if (auto vlv = cast(VirtListWidgetView) wv) {
+        Widget vp = vlv.viewport(fWidgets.overlays.exportVirtList);
+        if (vp !is null) {
+          return vp.components.virtList;
+        }
+      }
+    }
+    return null;
   }
 
   void syncVideoVisibility(const MainModel m) {
@@ -244,6 +433,68 @@ void updateCaption(Widget w, string caption) {
   }
 }
 
+void updateScrollbarModel(
+  ref ModelTracker!ScrollbarModel tracker,
+  long maxScroll,
+  long visibleSize,
+  long value
+) {
+  const long clampedMax = maxScroll > 0 ? maxScroll : 0;
+  const long clampedVis = visibleSize > 0 ? visibleSize : 1;
+  const long clampedVal = value < 0
+    ? 0
+    : (value > clampedMax ? clampedMax : value);
+  const auto cur = tracker.model;
+  if (cur.min == 0 && cur.max == clampedMax && cur.visibleSize == clampedVis
+      && cur.value == clampedVal) {
+    return;
+  }
+  auto edit = tracker.edit();
+  edit.updateMetrics(0, clampedMax, clampedVis, 24, clampedVal);
+  tracker.commit(edit);
+}
+
+float clampCardDim(float desired, float avail, float minPref) {
+  const float maxAvail = avail > 0.0f ? avail : 1.0f;
+  float target = desired > maxAvail ? maxAvail : desired;
+  if (target < minPref && maxAvail >= minPref) {
+    target = minPref;
+  }
+  return target;
+}
+
+bool applyCardSize(Widget card, float w, float h) {
+  if (card is null || card.components.size is null) {
+    return false;
+  }
+  auto sz = card.components.size;
+  if (sz.width.mode == SizingMode.fixed && sz.height.mode == SizingMode.fixed
+      && sz.width.value == w && sz.height.value == h
+      && card.rect.width == w && card.rect.height == h) {
+    return false;
+  }
+  sz.width = Dimension(w, SizingMode.fixed);
+  sz.height = Dimension(h, SizingMode.fixed);
+  card.rect.width = w;
+  card.rect.height = h;
+  card.update(WidgetUpdateScope.layout);
+  return true;
+}
+
+void applyWrapWidth(Widget label, float rawWidth) {
+  if (label is null || label.components.size is null) {
+    return;
+  }
+  const float w = rawWidth > 80.0f ? rawWidth : 80.0f;
+  auto sz = label.components.size;
+  if (sz.width.mode == SizingMode.fixed && sz.width.value == w) {
+    return;
+  }
+  sz.width = Dimension(w, SizingMode.fixed);
+  label.rect.width = w;
+  label.update(WidgetUpdateScope.layout);
+}
+
 string formatSpeedTag(double speed) {
   import std.format : format;
 
@@ -308,10 +559,12 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 unittest {
   import yguilib.controls.button : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
@@ -382,12 +635,14 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.video.clock : SystemClock;
   import yguilib.video.frame_queue : VideoFrameQueue;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
   initModel.hasVideo = true;
@@ -410,4 +665,70 @@ unittest {
   view.update();
   assert(!view.videoWidget().visible);
   assert(view.fWidgets.noVideoLabel.visible);
+}
+
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.render.render_types : RectF;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  auto m = modelTracker.edit();
+  m.activeOverlay = OverlayKind.info;
+  m.infoText = "Stream #0: h264";
+  modelTracker.commit(m);
+  view.update();
+  assert(!view.fWidgets.overlays.helpOverlay.visible);
+  assert(view.fWidgets.overlays.infoOverlay.visible);
+  assert(!view.fWidgets.overlays.exportOverlay.visible);
+  assert(view.fWidgets.overlays.infoTextLabel.components.textLabel.caption
+    == "Stream #0: h264");
+
+  auto mExp = modelTracker.edit();
+  mExp.activeOverlay = OverlayKind.exportLog;
+  mExp.exportStatus = ExportStatus.running;
+  mExp.exportTitle = "Export: out.mp4";
+  mExp.exportStepTitle = "Step 1/1: Stream copy";
+  mExp.exportProgress = 0.45;
+  mExp.exportProgressText = "45%  00:00:04.500 / 00:00:10.000";
+  mExp.exportFinished = false;
+  modelTracker.commit(mExp);
+  view.update();
+
+  assert(view.fWidgets.overlays.exportOverlay.visible);
+  assert(view.fWidgets.overlays.exportActionButton.components.textLabel.caption
+    == "Cancel");
+  assert(view.fWidgets.overlays.exportProgressState.progress == 0.45);
+  assert(view.fWidgets.overlays.exportProgressState.active);
+
+  auto mDone = modelTracker.edit();
+  mDone.exportStatus = ExportStatus.succeeded;
+  mDone.exportProgress = 1.0;
+  mDone.exportProgressText = "Done: out.mp4";
+  mDone.exportFinished = true;
+  modelTracker.commit(mDone);
+  view.update();
+  assert(view.fWidgets.overlays.exportActionButton.components.textLabel.caption
+    == "Close");
+  assert(!view.fWidgets.overlays.exportProgressState.active);
+
+  // Small window clamps centered overlay cards safely within bounds.
+  view.rootWidget().rect = RectF(0, 0, 420, 300);
+  view.update();
+  assert(view.fWidgets.overlays.helpCard.rect.width <= 388.0f);
+  assert(view.fWidgets.overlays.helpCard.rect.height <= 268.0f);
+  assert(view.fWidgets.overlays.exportCard.rect.width <= 396.0f);
+  assert(view.fWidgets.overlays.exportCard.rect.height <= 276.0f);
 }

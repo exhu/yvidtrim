@@ -1,8 +1,5 @@
 - sound mute by 'M' and fullscreen toggle 'F'
 
-- study video playback arch with new interfaces (see guidemo): VideoTransport, FrameSource, VideoProducer
-- design yvidtrim architecture, what gui elements left to implement
-
 - build widget library
 -- checkbox
 -- combobox
@@ -12,9 +9,6 @@
 -- yes/no dialog
 -- file selection dialog
 - styles
-
-- video: presentation (VideoSurface/VideoSystem) in yguilib; decoder (FFmpeg)
-  and audio clock in yvidtrim
 
 
 - assets management (transparent mapping to embedded import string and file stream data)

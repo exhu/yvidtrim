@@ -4,31 +4,42 @@
  */
 module yvidtrim.controller;
 
+import std.path : baseName;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
+import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
+import yguilib.widget.scroll_components : ScrollableArea;
 import yvidtrim.media.player : PlayerSession, videoEosEvent;
-import yvidtrim.media.probe : KeyframeIndex, MediaInfo;
+import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
-import yvidtrim.model : MainModel;
+import yvidtrim.model : MainModel, OverlayKind;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   resolveOutputPath, SmartCutPlan, SmartCutRequest;
+import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
+  ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
   transportForwardEvent, transportHelpEvent, transportInfoEvent,
   transportLoopEvent, transportMarkInEvent, transportMarkOutEvent,
   transportNextFrameEvent, transportPlayEvent, transportPrevFrameEvent,
   transportRewindEvent, videoPresentedEvent;
+import yvidtrim.uitree.overlays : exportActionEvent, exportLogChangedEvent,
+  helpScrollbarEvent, helpScrollChangedEvent, infoScrollbarEvent,
+  infoScrollChangedEvent, overlayBackdropClickEvent, overlayCloseEvent;
 import yvidtrim.uitree.timeline : timelineDragEvent, timelineSeekEvent;
 import yvidtrim.view : MainView;
 
 /// Interval in milliseconds for audio-only playback UI updates.
 enum uint audioUiRefreshIntervalMs = 33;
+
+/// View event posted from the background export worker to wake the main loop.
+enum exportUpdateEvent = "yvidtrimExportUpdate";
 
 /// Fluent parameters for constructing `MainController`.
 struct MainControllerParams {
@@ -152,16 +163,25 @@ public:
     fSession = params.session;
     fExplicitOutput = params.explicitOutput;
     fOverwrite = params.overwrite;
+    fExportQueue = new ExportEventQueue(&postExportWakeEvent);
+    fExportRunner = new ExportRunner(fExportQueue);
+    ensureInfoTextPopulated();
     syncFromShuttle();
   }
 
   invariant {
     assert(fView !is null);
     assert(fShuttle !is null);
+    assert(fExportQueue !is null);
+    assert(fExportRunner !is null);
   }
 
   override void onPop() {
     stopAllTimers();
+    if (fExportQueue.currentStatus() == ExportStatus.running) {
+      fExportRunner.requestCancel();
+    }
+    fExportRunner.waitForCompletion();
     if (fSession !is null) {
       fSession.close();
     }
@@ -202,6 +222,22 @@ public:
   }
 
   override HandleResult handleEvent(AppEvent ev) {
+    if (ev.kind == AppEvent.Kind.windowResized
+        || ev.kind == AppEvent.Kind.windowExposed
+        || ev.kind == AppEvent.Kind.windowDisplayScaleChanged) {
+      auto res = super.handleEvent(ev);
+      if (res.result == HandleResult.Result.nothing) {
+        return HandleResult(HandleResult.Result.updateView, res.consume);
+      }
+      return res;
+    }
+    if (ev.kind == AppEvent.Kind.mouseWheel) {
+      const OverlayKind ov = fModelTracker.model.activeOverlay;
+      if (ov == OverlayKind.help || ov == OverlayKind.info) {
+        fView.scrollOverlayBy(ov, -ev.wheel.y * 40.0f);
+        return HandleResult(HandleResult.Result.updateView, true);
+      }
+    }
     if (ev.kind == AppEvent.Kind.keyDown) {
       auto res = handleKeyDown(ev);
       if (res.consume || res.result != HandleResult.Result.nothing) {
@@ -226,20 +262,7 @@ public:
 
   /// Formats the smart-cut shell command(s) for the current marks.
   string formatExitDump() const {
-    const auto st = fShuttle.state();
-    MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
-    const string outPath = resolveOutputPath(
-      infoCopy.path, fExplicitOutput, fOverwrite, st.markInUs, st.markOutUs
-    );
-    SmartCutRequest req;
-    req.withMediaInfo(infoCopy)
-      .withKeyframes(fKeyframes)
-      .withInputPath(infoCopy.path)
-      .withOutputPath(outPath)
-      .withMarkInUs(st.markInUs)
-      .withMarkOutUs(st.markOutUs);
-    const SmartCutPlan plan = buildSmartCutPlan(req);
-    return formatPlanForStdout(plan);
+    return formatPlanForStdout(buildCurrentSmartCutPlan());
   }
 
 private:
@@ -252,6 +275,9 @@ private:
   PlayerSession fSession;
   string fExplicitOutput;
   bool fOverwrite;
+  ExportEventQueue fExportQueue;
+  ExportRunner fExportRunner;
+  bool fExportAutoScroll = true;
 
   TimerId fShuttleTimerId = invalidTimerId;
   TimerId fDwellTimerId = invalidTimerId;
@@ -262,11 +288,19 @@ private:
     const bool ctrl = (mod & Keymod.ctrl) != 0;
     const bool alt = (mod & Keymod.alt) != 0;
     const bool gui = (mod & Keymod.gui) != 0;
+    const bool shift = (mod & Keymod.shift) != 0;
+    const bool rep = ev.keyData.repeat;
+
+    auto ovRes = handleOverlayKeyDown(ev, ctrl, alt, gui, shift, rep);
+    if (ovRes.consume || ovRes.result != HandleResult.Result.nothing) {
+      return ovRes;
+    }
     if (ctrl || alt || gui) {
       return HandleResult(HandleResult.Result.nothing, false);
     }
-    const bool shift = (mod & Keymod.shift) != 0;
-    const bool rep = ev.keyData.repeat;
+    if (fModelTracker.model.activeOverlay != OverlayKind.none) {
+      return HandleResult(HandleResult.Result.nothing, true);
+    }
 
     if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
       return HandleResult(HandleResult.Result.quit, true);
@@ -275,6 +309,55 @@ private:
         || dispatchNavAndMarkKey(ev, shift, rep)) {
       syncFromShuttle();
       return HandleResult(HandleResult.Result.update, true);
+    }
+    return HandleResult(HandleResult.Result.nothing, false);
+  }
+
+  HandleResult handleOverlayKeyDown(
+    AppEvent ev,
+    bool ctrl,
+    bool alt,
+    bool gui,
+    bool shift,
+    bool rep
+  ) {
+    if (ctrl && alt && !gui && !rep && isKey(ev, Keycode.i, Scancode.i)) {
+      toggleOverlay(OverlayKind.info);
+      syncFromShuttle();
+      return HandleResult(HandleResult.Result.update, true);
+    }
+    if (ctrl && !alt && !gui && !shift && !rep && isEnterKey(ev)) {
+      startExportOverlay();
+      syncFromShuttle();
+      return HandleResult(HandleResult.Result.update, true);
+    }
+    if (ctrl || alt || gui || rep) {
+      return HandleResult(HandleResult.Result.nothing, false);
+    }
+    if (isQuestionKey(ev, shift)) {
+      toggleOverlay(OverlayKind.help);
+      syncFromShuttle();
+      return HandleResult(HandleResult.Result.update, true);
+    }
+    if (!shift && isKey(ev, Keycode.escape, Scancode.escape)) {
+      return handleEscapeKey();
+    }
+    return HandleResult(HandleResult.Result.nothing, false);
+  }
+
+  HandleResult handleEscapeKey() {
+    const auto m = fModelTracker.model;
+    if (m.activeOverlay == OverlayKind.help
+        || m.activeOverlay == OverlayKind.info) {
+      closeOverlay();
+      return HandleResult(HandleResult.Result.update, true);
+    }
+    if (m.activeOverlay == OverlayKind.exportLog) {
+      if (m.exportFinished) {
+        closeOverlay();
+        return HandleResult(HandleResult.Result.update, true);
+      }
+      return HandleResult(HandleResult.Result.nothing, true);
     }
     return HandleResult(HandleResult.Result.nothing, false);
   }
@@ -409,11 +492,63 @@ private:
       handleTimelineDrag(ev.view.value[0] != 0);
     } else if (name == timelineSeekEvent) {
       handleTimelineSeek(cast(long) ev.view.value[0] * 1000L);
+    } else if (handleOverlayViewEvent(ev, name)) {
+      return true;
     } else if (!handleTransportAction(name)) {
       return false;
     }
     syncFromShuttle();
     return true;
+  }
+
+  bool handleOverlayViewEvent(AppEvent ev, string name) {
+    if (name == exportUpdateEvent) {
+      handleExportUpdate();
+      return true;
+    }
+    if (name == overlayCloseEvent || name == overlayBackdropClickEvent) {
+      const auto ov = fModelTracker.model.activeOverlay;
+      if (ov == OverlayKind.help || ov == OverlayKind.info) {
+        closeOverlay();
+      }
+      return true;
+    }
+    if (name == exportActionEvent) {
+      handleExportActionButton();
+      return true;
+    }
+    if (name == helpScrollChangedEvent || name == infoScrollChangedEvent) {
+      handleOverlayScrollChanged(name == helpScrollChangedEvent, ev);
+      return true;
+    }
+    if (name == helpScrollbarEvent || name == infoScrollbarEvent) {
+      const OverlayKind k = name == helpScrollbarEvent
+        ? OverlayKind.help
+        : OverlayKind.info;
+      fView.applyOverlayScrollOffset(k, cast(float) ev.view.value[0]);
+      return true;
+    }
+    if (name == exportLogChangedEvent) {
+      return true;
+    }
+    return false;
+  }
+
+  void handleOverlayScrollChanged(bool isHelp, AppEvent ev) {
+    import std.math : ceil, round;
+
+    const auto val = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
+    const long maxScroll = val.contentSize.y > val.viewportSize.y
+      ? cast(long) ceil(val.contentSize.y - val.viewportSize.y)
+      : 0;
+    const long visSize = val.viewportSize.y > 1.0f
+      ? cast(long) round(val.viewportSize.y)
+      : 1;
+    const long curVal = cast(long) round(val.offset.y);
+    fView.syncOverlayScrollMetrics(
+      isHelp ? OverlayKind.help : OverlayKind.info,
+      maxScroll, visSize, curVal
+    );
   }
 
   void handleTimelineDrag(bool active) {
@@ -456,23 +591,164 @@ private:
       fShuttle.markOutAtCurrent();
     } else if (name == transportLoopEvent) {
       fShuttle.toggleLoop();
-    } else if (name == transportInfoEvent || name == transportHelpEvent) {
-      return true;
+    } else if (name == transportInfoEvent) {
+      toggleOverlay(OverlayKind.info);
+    } else if (name == transportHelpEvent) {
+      toggleOverlay(OverlayKind.help);
     } else {
       return false;
     }
     return true;
   }
 
+  SmartCutPlan buildCurrentSmartCutPlan() const {
+    const auto st = fShuttle.state();
+    MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
+    const string outPath = resolveOutputPath(
+      infoCopy.path, fExplicitOutput, fOverwrite, st.markInUs, st.markOutUs
+    );
+    SmartCutRequest req;
+    req.withMediaInfo(infoCopy)
+      .withKeyframes(fKeyframes)
+      .withInputPath(infoCopy.path)
+      .withOutputPath(outPath)
+      .withMarkInUs(st.markInUs)
+      .withMarkOutUs(st.markOutUs);
+    return buildSmartCutPlan(req);
+  }
+
   void dumpPlanToStdout() {
+    printPlanToStdout(buildCurrentSmartCutPlan());
+    fShuttle.markExported();
+  }
+
+  void printPlanToStdout(in SmartCutPlan plan) {
     import std.stdio : stdout, write;
 
-    const string dump = formatExitDump();
+    const string dump = formatPlanForStdout(plan);
     if (dump.length > 0) {
       write(dump);
       stdout.flush();
     }
+  }
+
+  void ensureInfoTextPopulated() {
+    if (fModelTracker.model.infoText.length > 0
+        || fMediaInfo.path.length == 0) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.infoText = formatMediaInfoText(fMediaInfo, fKeyframes);
+    fModelTracker.commit(m);
+  }
+
+  bool isExportRunning() const {
+    const auto m = fModelTracker.model;
+    return m.activeOverlay == OverlayKind.exportLog && !m.exportFinished;
+  }
+
+  void toggleOverlay(OverlayKind kind) {
+    if (isExportRunning()) {
+      return;
+    }
+    if (fModelTracker.model.activeOverlay == kind) {
+      closeOverlay();
+      return;
+    }
+    fShuttle.pause();
+    fView.applyOverlayScrollOffset(kind, 0.0f);
+    auto m = fModelTracker.edit();
+    m.activeOverlay = kind;
+    fModelTracker.commit(m);
+  }
+
+  void closeOverlay() {
+    auto m = fModelTracker.edit();
+    m.activeOverlay = OverlayKind.none;
+    fModelTracker.commit(m);
+  }
+
+  void startExportOverlay() {
+    import std.format : format;
+
+    if (isExportRunning()) {
+      return;
+    }
+    fShuttle.pause();
+    SmartCutPlan plan = buildCurrentSmartCutPlan();
+    printPlanToStdout(plan);
     fShuttle.markExported();
+
+    fExportAutoScroll = true;
+    fView.clearExportLog();
+    if (plan.warnings.length > 0) {
+      string[] warnLines;
+      warnLines.reserve(plan.warnings.length);
+      foreach (w; plan.warnings) {
+        warnLines ~= "Warning: " ~ w;
+      }
+      fView.appendExportLogLines(warnLines, fExportAutoScroll);
+    }
+
+    auto m = fModelTracker.edit();
+    m.activeOverlay = OverlayKind.exportLog;
+    m.exportStatus = ExportStatus.running;
+    m.exportTitle = "Export: " ~ baseName(plan.outputPath);
+    m.exportStepTitle = plan.steps.length > 0
+      ? format("Step 1/%d: %s", plan.steps.length, plan.steps[0].description)
+      : "Preparing export...";
+    m.exportProgress = 0.0;
+    m.exportProgressText = "0%  Starting...";
+    m.exportFinished = false;
+    fModelTracker.commit(m);
+
+    fExportRunner.start(plan);
+  }
+
+  void handleExportActionButton() {
+    const auto m = fModelTracker.model;
+    if (m.activeOverlay != OverlayKind.exportLog) {
+      return;
+    }
+    if (m.exportFinished) {
+      closeOverlay();
+    } else {
+      fExportRunner.requestCancel();
+      handleExportUpdate();
+    }
+  }
+
+  void handleExportUpdate() {
+    import std.format : format;
+
+    const ExportSnapshot snap = fExportQueue.drain();
+    if (snap.newLines.length > 0) {
+      fView.appendExportLogLines(snap.newLines, fExportAutoScroll);
+    }
+    const bool finished = snap.status == ExportStatus.succeeded
+      || snap.status == ExportStatus.failed
+      || snap.status == ExportStatus.cancelled;
+    auto m = fModelTracker.edit();
+    m.exportStatus = snap.status;
+    if (snap.stepCount > 0 && snap.stepDescription.length > 0) {
+      m.exportStepTitle = format(
+        "Step %d/%d: %s",
+        snap.stepIndex + 1, snap.stepCount, snap.stepDescription
+      );
+    }
+    m.exportProgress = snap.overallProgress;
+    if (snap.progressText.length > 0) {
+      m.exportProgressText = snap.progressText;
+    }
+    m.exportFinished = finished;
+    fModelTracker.commit(m);
+  }
+
+  void postExportWakeEvent() nothrow {
+    try {
+      uiSystem.sendAppEvent(ViewAppEventBuilder(exportUpdateEvent).build());
+    } catch (Throwable) {
+    }
   }
 
   void syncFromShuttle() {
@@ -553,6 +829,11 @@ bool isEnterKey(AppEvent ev) {
     || isKey(ev, Keycode.kpEnter, Scancode.kpEnter);
 }
 
+bool isQuestionKey(AppEvent ev, bool shift) {
+  return ev.keyData.key == Keycode.question
+    || (shift && isKey(ev, Keycode.slash, Scancode.slash));
+}
+
 MediaInfo cloneMediaInfo(in MediaInfo src) {
   MediaInfo copy;
   copy.path = src.path;
@@ -571,6 +852,7 @@ MediaInfo cloneMediaInfo(in MediaInfo src) {
 unittest {
   import std.string : indexOf;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -579,6 +861,7 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -788,6 +1071,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -796,6 +1080,7 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -848,6 +1133,147 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
   assert(!shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId == invalidTimerId);
+
+  ctrl.onPop();
+}
+
+unittest {
+  import std.algorithm.searching : canFind;
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/overlay_sample.mp4";
+  info.formatName = "mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  vst.width = 1280;
+  vst.height = 720;
+  info.streams = [vst];
+
+  auto kf = KeyframeIndex([0L, 5_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf);
+  auto ctrl = new MainController(cp);
+
+  AppEvent keyEv(Keycode key, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, mod, false)
+    );
+  }
+
+  assert(modelTracker.model.infoText.canFind("overlay_sample.mp4"));
+
+  // Start playback, then open Help via `?` -> playback pauses immediately.
+  ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0));
+  assert(shuttle.state().playing);
+  ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift));
+  assert(!shuttle.state().playing);
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+
+  // Player keys are blocked while modal Help is open; Esc dismisses it.
+  ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0));
+  assert(!shuttle.state().playing);
+  ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+
+  // Help button toggles Help, backdrop click dismisses it.
+  ctrl.handleEvent(ViewAppEventBuilder(transportHelpEvent).build());
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  ctrl.handleEvent(ViewAppEventBuilder(overlayBackdropClickEvent).build());
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+
+  // Ctrl+Alt+I opens Info and pauses playback; Close button dismisses it.
+  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  assert(shuttle.state().playing);
+  ctrl.handleEvent(
+    keyEv(Keycode.i, Scancode.i, Keymod.ctrl | Keymod.alt)
+  );
+  assert(!shuttle.state().playing);
+  assert(modelTracker.model.activeOverlay == OverlayKind.info);
+  ctrl.handleEvent(ViewAppEventBuilder(overlayCloseEvent).build());
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+
+  // Export running -> Esc/backdrop do not dismiss -> Cancel -> Close.
+  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  assert(shuttle.state().playing);
+  ctrl.fExportQueue.reset("/tmp/out.mp4", 1);
+  ctrl.fExportQueue.pushStepUpdate(
+    "frame=10 time=00:00:01.00", true, 0, "Stream copy", 0.5, "50%"
+  );
+  {
+    shuttle.pause();
+    auto m = modelTracker.edit();
+    m.activeOverlay = OverlayKind.exportLog;
+    m.exportStatus = ExportStatus.running;
+    m.exportFinished = false;
+    modelTracker.commit(m);
+  }
+  ctrl.handleEvent(ViewAppEventBuilder(exportUpdateEvent).build());
+  assert(!shuttle.state().playing);
+  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.model.exportProgress == 0.5);
+  assert(!modelTracker.model.exportFinished);
+
+  ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
+  ctrl.handleEvent(ViewAppEventBuilder(overlayBackdropClickEvent).build());
+  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
+
+  // Clicking Cancel transitions to cancelled & finished ("Close" button).
+  ctrl.handleEvent(ViewAppEventBuilder(exportActionEvent).build());
+  assert(modelTracker.model.exportStatus == ExportStatus.cancelled);
+  assert(modelTracker.model.exportFinished);
+
+  // Clicking Close (or pressing Esc) now dismisses the Export overlay.
+  ctrl.handleEvent(ViewAppEventBuilder(exportActionEvent).build());
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+
+  // Ctrl+Enter starts export, pauses playback, and marks marks exported.
+  ctrl.handleEvent(keyEv(Keycode.right, Scancode.right, 0));
+  ctrl.handleEvent(keyEv(Keycode.i, Scancode.i, 0));
+  assert(ctrl.shouldDumpOnExit());
+  ctrl.handleEvent(keyEv(Keycode.return_, Scancode.return_, Keymod.ctrl));
+  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
+  assert(!ctrl.shouldDumpOnExit());
 
   ctrl.onPop();
 }

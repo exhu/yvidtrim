@@ -15,6 +15,7 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.video_components : VideoFit, VideoStream;
+import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
 /// View event emitted by `VideoSurface` when a video frame is presented.
@@ -63,6 +64,7 @@ struct MainViewWidgets {
   Widget transportBar;
   Widget playButton;
   Widget loopButton;
+  OverlayWidgets overlays;
   Widget tooltipLayer;
 }
 
@@ -98,6 +100,7 @@ MainViewWidgets makeMainViewWidgets(
   widgets.tooltipLayer = tooltipBuilder
     .name("tooltipLayer")
     .build(ui, widgets.root);
+  widgets.overlays = buildOverlays(ui, widgets.root, widgets.tooltipLayer);
 
   return widgets;
 }
@@ -349,11 +352,13 @@ Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   auto widgets = makeMainViewWidgets(ui, null, sbTracker);
 
@@ -369,8 +374,12 @@ unittest {
     SizingMode.fixed);
   assert(widgets.noVideoLabel.visible);
   assert(!widgets.videoSurface.visible);
+  assert(widgets.overlays.helpOverlay !is null);
+  assert(widgets.overlays.infoOverlay !is null);
+  assert(widgets.overlays.exportOverlay !is null);
   assert(widgets.tooltipLayer !is null);
   assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
+  assert(widgets.root.children[$ - 2] is widgets.overlays.exportOverlay);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

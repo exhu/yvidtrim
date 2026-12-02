@@ -21,6 +21,7 @@ yvidtrim_lib_src = files(
   'source/yvidtrim/smartcut/planner.d',
   'source/yvidtrim/smartcut/runner.d',
   'source/yvidtrim/uitree/mainview.d',
+  'source/yvidtrim/uitree/overlays.d',
   'source/yvidtrim/uitree/timeline.d',
   'source/yvidtrim/view.d',
 )

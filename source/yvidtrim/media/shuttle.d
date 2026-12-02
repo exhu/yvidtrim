@@ -168,6 +168,15 @@ public:
     applySpeed(1.0);
   }
 
+  /// Pauses active playback or shuttle cleanly at the current position.
+  void pause() {
+    clearDwellState();
+    fState.kHeld = false;
+    if (fState.speed != 0.0) {
+      applySpeed(0.0);
+    }
+  }
+
   /// Advances forward shuttle (`L` without `K`): `<= 0 -> +1`, else x2 to +32.
   void pressL() {
     const double next = fState.speed <= 0.0
