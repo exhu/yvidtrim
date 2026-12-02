@@ -1,4 +1,9 @@
-- bug: when info or help popup is displayed, tinted layer under it covers only the upper part of the video behind it
+- add vaapi decoding acceleration (via ffmpeg) for playback: autoenabled if available, or force software decoder via command line switch
+- extract scrollable text box from yvidtrim to reusable composite widget in
+  yguilib
+- extract from guidemo debug drawing toggle and screenshot saving feature into
+  reusable code in yguilib
+
 - build widget library
 -- checkbox
 -- combobox

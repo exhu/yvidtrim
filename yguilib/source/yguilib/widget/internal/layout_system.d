@@ -49,6 +49,11 @@ final class LayoutSystem : TwoPassWidgetSystem {
       if (szComp is null || szComp.height.mode != SizingMode.auto_) {
         continue;
       }
+      const Anchor anchor = w.components.anchor;
+      if (anchor !is null && !anchor.top.isNull && !anchor.bottom.isNull) {
+        continue;
+      }
+      const float prevHeight = w.rect.height;
       const PointF contentSize = calcContentSize(w, ctx.renderer);
       const PointF padBorder = calcPaddingAndBorder(
         szComp, w.components.border
@@ -61,6 +66,9 @@ final class LayoutSystem : TwoPassWidgetSystem {
         .withMinVal(szComp.minHeight)
         .withMaxVal(szComp.maxHeight);
       w.rect.height = computeDimension(hp);
+      if (w.rect.height != prevHeight && anchor !is null) {
+        handleAnchorComp(w);
+      }
     }
   }
 
@@ -754,5 +762,60 @@ unittest {
   auto ls = new LayoutSystem();
   assert(ls.priority == WidgetSystem.layoutSystemPriority);
   assert(ls.phases == SystemPhase.layout);
+}
+
+// Dual-anchored auto-size flex container keeps full stretched height.
+unittest {
+  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+  auto collector = new VisibleWidgetsCollector();
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 1280, 720));
+
+  auto backdrop = fix.makeChildWithRect(root, RectF(0, 0, 1280, 720));
+  auto bSz = new Size();
+  bSz.width = Dimension(0, SizingMode.auto_);
+  bSz.height = Dimension(0, SizingMode.auto_);
+  backdrop.components.size = bSz;
+
+  auto anchor = new Anchor();
+  anchor.left = 0.0f;
+  anchor.top = 0.0f;
+  anchor.right = 0.0f;
+  anchor.bottom = 0.0f;
+  backdrop.components.anchor = anchor;
+
+  auto flex = new FlexContainer();
+  flex.direction = FlexDirection.column;
+  flex.justify = JustifyContent.center;
+  flex.alignItems = AlignItems.center;
+  backdrop.components.flexContainer = flex;
+
+  auto card = fix.makeChildWithRect(backdrop, RectF(0, 0, 640, 480));
+  auto cSz = new Size();
+  cSz.width = Dimension(640, SizingMode.fixed);
+  cSz.height = Dimension(480, SizingMode.fixed);
+  card.components.size = cSz;
+
+  auto vis = collector.collectVisibleWithViewport(root, 1280, 720, true);
+  WidgetSystemContext ctx;
+  ctx.root = root;
+  ctx.unclippedWidgets = vis;
+  ls.layout(ctx);
+
+  assert(backdrop.rect == RectF(0, 0, 1280, 720));
+  assert(card.rect == RectF(320, 120, 640, 480));
+
+  // Verify resize updates both backdrop and centered card.
+  root.rect = RectF(0, 0, 1600, 900);
+  vis = collector.collectVisibleWithViewport(root, 1600, 900, true);
+  ctx.unclippedWidgets = vis;
+  ls.layout(ctx);
+
+  assert(backdrop.rect == RectF(0, 0, 1600, 900));
+  assert(card.rect == RectF(480, 210, 640, 480));
 }
 
