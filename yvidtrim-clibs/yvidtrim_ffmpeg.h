@@ -90,6 +90,25 @@ typedef enum yvidtrim_ffmpeg_PixFmt {
   YVIDTRIM_FFMPEG_PIX_NV12 = 2,
 } yvidtrim_ffmpeg_PixFmt;
 
+/** Flags for yvidtrim_ffmpeg_player_open (bitwise OR). */
+typedef enum yvidtrim_ffmpeg_OpenFlags {
+  /** Force software video decoding (skip VAAPI). */
+  YVIDTRIM_FFMPEG_OPEN_SW_DECODE = 1,
+} yvidtrim_ffmpeg_OpenFlags;
+
+/** Video decode backend status and the reason for software fallback. */
+typedef enum yvidtrim_ffmpeg_HwStatus {
+  YVIDTRIM_FFMPEG_HW_PENDING = 0,     /* device ok, no frame yet  */
+  YVIDTRIM_FFMPEG_HW_VAAPI = 1,       /* frames decoded on GPU    */
+  YVIDTRIM_FFMPEG_HW_SW_FORCED = 2,   /* SW_DECODE flag           */
+  YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO = 3, /* audio-only open          */
+  YVIDTRIM_FFMPEG_HW_SW_CODEC = 4,    /* codec has no VAAPI cfg   */
+  YVIDTRIM_FFMPEG_HW_SW_DEVICE = 5,   /* av_hwdevice_ctx_create   */
+  /* get_format: profile/size not offered by driver */
+  YVIDTRIM_FFMPEG_HW_SW_FORMAT = 6,
+  YVIDTRIM_FFMPEG_HW_SW_TRANSFER = 7  /* hw->sys download failed  */
+} yvidtrim_ffmpeg_HwStatus;
+
 typedef struct yvidtrim_ffmpeg_StepResult {
   yvidtrim_ffmpeg_StepKind kind;
   int64_t pts_us;
@@ -187,6 +206,8 @@ void yvidtrim_ffmpeg_probe_close(yvidtrim_ffmpeg_Probe *probe);
  * @param path UTF-8 file path (must not be NULL; NULL returns NULL).
  * @param video_idx Video stream index, or -1 for audio-only.
  * @param audio_idx Audio stream index, or -1 for video-only.
+ * @param flags Bitwise OR of yvidtrim_ffmpeg_OpenFlags; 0 tries VAAPI video
+ *   decoding and falls back to software automatically.
  * @param err_buf Optional buffer for error diagnostics (may be NULL).
  * @param err_cap Capacity of err_buf in bytes (ignored if err_buf is NULL).
  * @return Player handle on success (free with yvidtrim_ffmpeg_player_close),
@@ -196,8 +217,27 @@ yvidtrim_ffmpeg_Player *yvidtrim_ffmpeg_player_open(
   const char *path,
   int video_idx,
   int audio_idx,
+  int flags,
   char *err_buf,
   size_t err_cap
+);
+
+/**
+ * Reports the video decode backend and the reason for software fallback.
+ * The decoder negotiates its pixel format lazily, so the result is PENDING
+ * until the first video frame and may change if the stream renegotiates.
+ *
+ * @param player Player handle (NULL returns YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO).
+ * @param detail Optional buffer receiving a NUL-terminated detail string
+ *   (codec name, profile and coded size, error text, or device node); may
+ *   be NULL.
+ * @param detail_cap Capacity of detail in bytes (ignored if detail is NULL).
+ * @return Current hardware decode status.
+ */
+yvidtrim_ffmpeg_HwStatus yvidtrim_ffmpeg_player_hw_status(
+  const yvidtrim_ffmpeg_Player *player,
+  char *detail,
+  size_t detail_cap
 );
 
 /**

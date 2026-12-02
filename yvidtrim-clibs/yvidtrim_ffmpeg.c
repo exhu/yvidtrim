@@ -7,6 +7,7 @@
 #include <libavutil/dict.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
 #include <libavutil/time.h>
@@ -58,6 +59,14 @@ struct yvidtrim_ffmpeg_Player {
   int demux_eof;
   int video_eof;
   int audio_eof;
+  AVBufferRef *hw_device_ctx;
+  enum AVPixelFormat hw_pix_fmt;
+  AVFrame *hw_sw_frame;
+  yvidtrim_ffmpeg_HwStatus hw_status;
+  char hw_detail[128];
+  int hw_alt_dec;   /* VAAPI-only decoder chosen over the default one */
+  int hw_reopen;    /* alt decoder rejected by driver: reopen in sw   */
+  int64_t last_seek_us;
 };
 
 static void write_err(
@@ -493,9 +502,162 @@ void yvidtrim_ffmpeg_probe_close(yvidtrim_ffmpeg_Probe *probe) {
   free(probe);
 }
 
+static void set_hw_status(
+  yvidtrim_ffmpeg_Player *p,
+  yvidtrim_ffmpeg_HwStatus status,
+  const char *detail
+) {
+  p->hw_status = status;
+  copy_str(p->hw_detail, sizeof(p->hw_detail), detail);
+}
+
+static void set_hw_format_fallback(
+  yvidtrim_ffmpeg_Player *p,
+  const AVCodecContext *ctx
+) {
+  const char *profile = avcodec_profile_name(ctx->codec_id, ctx->profile);
+  char detail[sizeof(p->hw_detail)];
+  snprintf(
+    detail,
+    sizeof(detail),
+    "%s %s %dx%d",
+    avcodec_get_name(ctx->codec_id),
+    profile ? profile : "unknown-profile",
+    ctx->coded_width,
+    ctx->coded_height
+  );
+  set_hw_status(p, YVIDTRIM_FFMPEG_HW_SW_FORMAT, detail);
+}
+
+static enum AVPixelFormat vaapi_get_format(
+  AVCodecContext *ctx,
+  const enum AVPixelFormat *fmts
+) {
+  yvidtrim_ffmpeg_Player *p = (yvidtrim_ffmpeg_Player *)ctx->opaque;
+  for (const enum AVPixelFormat *f = fmts; *f != AV_PIX_FMT_NONE; f++) {
+    if (*f == p->hw_pix_fmt) {
+      p->hw_status = YVIDTRIM_FFMPEG_HW_VAAPI;
+      return *f;
+    }
+  }
+  set_hw_format_fallback(p, ctx);
+  /* An alternate decoder (e.g. native av1) cannot decode in software;
+   * the step loop swaps in the default decoder when it errors out. */
+  p->hw_reopen = p->hw_alt_dec;
+  for (const enum AVPixelFormat *f = fmts; *f != AV_PIX_FMT_NONE; f++) {
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*f);
+    if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL)) {
+      return *f;
+    }
+  }
+  return AV_PIX_FMT_NONE;
+}
+
+static int find_vaapi_config(
+  const AVCodec *dec,
+  enum AVPixelFormat *pix_fmt_out
+) {
+  for (int i = 0; ; i++) {
+    const AVCodecHWConfig *cfg = avcodec_get_hw_config(dec, i);
+    if (!cfg) {
+      return -1;
+    }
+    if ((cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)
+        && cfg->device_type == AV_HWDEVICE_TYPE_VAAPI) {
+      *pix_fmt_out = cfg->pix_fmt;
+      return 0;
+    }
+  }
+}
+
+/* Tries DRM render nodes first so the chosen node can be reported, then
+ * FFmpeg's default device lookup. Returns 0 or the last AVERROR. */
+static int create_vaapi_device(yvidtrim_ffmpeg_Player *p) {
+  char node[32];
+  for (int i = 128; i < 136; i++) {
+    snprintf(node, sizeof(node), "/dev/dri/renderD%d", i);
+    if (av_hwdevice_ctx_create(
+          &p->hw_device_ctx, AV_HWDEVICE_TYPE_VAAPI, node, NULL, 0
+        ) == 0) {
+      copy_str(p->hw_detail, sizeof(p->hw_detail), node);
+      return 0;
+    }
+  }
+  const int rc = av_hwdevice_ctx_create(
+    &p->hw_device_ctx, AV_HWDEVICE_TYPE_VAAPI, NULL, NULL, 0
+  );
+  if (rc == 0) {
+    copy_str(p->hw_detail, sizeof(p->hw_detail), "default");
+  }
+  return rc;
+}
+
+/* The default decoder may lack VAAPI (e.g. libdav1d for AV1); returns
+ * another decoder for the same codec that has it (e.g. native av1). */
+static const AVCodec *find_vaapi_decoder(enum AVCodecID id) {
+  void *it = NULL;
+  const AVCodec *c = NULL;
+  enum AVPixelFormat fmt = AV_PIX_FMT_NONE;
+  while ((c = av_codec_iterate(&it)) != NULL) {
+    if (c->id == id && av_codec_is_decoder(c)
+        && find_vaapi_config(c, &fmt) == 0) {
+      return c;
+    }
+  }
+  return NULL;
+}
+
+/* Picks the video decoder. When VAAPI applies, creates the device, sets
+ * hw_pix_fmt and status PENDING; otherwise records why software is used
+ * and returns sw_dec. */
+static const AVCodec *select_video_decoder(
+  yvidtrim_ffmpeg_Player *p,
+  const AVCodec *sw_dec,
+  int flags
+) {
+  if (flags & YVIDTRIM_FFMPEG_OPEN_SW_DECODE) {
+    set_hw_status(p, YVIDTRIM_FFMPEG_HW_SW_FORCED, "");
+    return sw_dec;
+  }
+  const AVCodec *dec = sw_dec;
+  if (find_vaapi_config(dec, &p->hw_pix_fmt) != 0) {
+    dec = find_vaapi_decoder(sw_dec->id);
+    if (!dec || find_vaapi_config(dec, &p->hw_pix_fmt) != 0) {
+      p->hw_pix_fmt = AV_PIX_FMT_NONE;
+      set_hw_status(p, YVIDTRIM_FFMPEG_HW_SW_CODEC, sw_dec->name);
+      return sw_dec;
+    }
+  }
+  const int rc = create_vaapi_device(p);
+  if (rc < 0) {
+    char av_err[AV_ERROR_MAX_STRING_SIZE];
+    av_strerror(rc, av_err, sizeof(av_err));
+    p->hw_pix_fmt = AV_PIX_FMT_NONE;
+    set_hw_status(p, YVIDTRIM_FFMPEG_HW_SW_DEVICE, av_err);
+    return sw_dec;
+  }
+  p->hw_alt_dec = (dec != sw_dec);
+  p->hw_status = YVIDTRIM_FFMPEG_HW_PENDING;
+  return dec;
+}
+
+/* Returns 0 on success, -1 when out of memory. */
+static int attach_vaapi(yvidtrim_ffmpeg_Player *p, AVCodecContext *ctx) {
+  ctx->hw_device_ctx = av_buffer_ref(p->hw_device_ctx);
+  if (!ctx->hw_device_ctx) {
+    return -1;
+  }
+  ctx->opaque = p;
+  ctx->get_format = vaapi_get_format;
+  return 0;
+}
+
+/* hw_player is non-NULL for the video decoder (VAAPI attempt and frame
+ * threading), NULL for audio. */
 static int open_decoder(
+  yvidtrim_ffmpeg_Player *hw_player,
   const AVStream *st,
-  int multi_thread,
+  int flags,
   AVCodecContext **ctx_out,
   char *err_buf,
   size_t err_cap
@@ -505,18 +667,25 @@ static int open_decoder(
     write_err(err_buf, err_cap, "Decoder not found", 0);
     return -1;
   }
+  if (hw_player) {
+    dec = select_video_decoder(hw_player, dec, flags);
+  }
   AVCodecContext *ctx = avcodec_alloc_context3(dec);
   if (!ctx) {
     write_err(err_buf, err_cap, "Failed to allocate codec context", 0);
     return -1;
   }
   int rc = avcodec_parameters_to_context(ctx, st->codecpar);
-  if (rc < 0) {
-    write_err(err_buf, err_cap, "Failed to copy codec parameters", rc);
+  const int want_hw = hw_player && hw_player->hw_pix_fmt != AV_PIX_FMT_NONE;
+  if (rc < 0 || (want_hw && attach_vaapi(hw_player, ctx) != 0)) {
+    write_err(err_buf, err_cap, "Failed to set up codec context", rc);
     avcodec_free_context(&ctx);
     return -1;
   }
-  if (multi_thread) {
+  /* Keep frame threading even with VAAPI: get_format may still fall back
+   * to software (SW_FORMAT), which must not run single-threaded. Frames
+   * are downloaded right away, so extra hw surfaces stay bounded. */
+  if (hw_player) {
     ctx->thread_count = 0;
   }
   rc = avcodec_open2(ctx, dec, NULL);
@@ -603,19 +772,30 @@ static int validate_player_streams(
 
 static int init_player_codecs(
   yvidtrim_ffmpeg_Player *p,
+  int flags,
   char *err_buf,
   size_t err_cap
 ) {
   if (p->video_idx >= 0) {
     if (open_decoder(
-          p->fmt_ctx->streams[p->video_idx], 1, &p->v_ctx, err_buf, err_cap
+          p,
+          p->fmt_ctx->streams[p->video_idx],
+          flags,
+          &p->v_ctx,
+          err_buf,
+          err_cap
         ) != 0) {
       return -1;
     }
   }
   if (p->audio_idx >= 0) {
     if (open_decoder(
-          p->fmt_ctx->streams[p->audio_idx], 0, &p->a_ctx, err_buf, err_cap
+          NULL,
+          p->fmt_ctx->streams[p->audio_idx],
+          0,
+          &p->a_ctx,
+          err_buf,
+          err_cap
         ) != 0) {
       return -1;
     }
@@ -635,10 +815,41 @@ static int init_player_codecs(
   return 0;
 }
 
+/* Fills fields of a zeroed player; allocation failures leave NULL members
+ * for the caller to check. */
+static void init_player_state(
+  yvidtrim_ffmpeg_Player *p,
+  AVFormatContext *fmt_ctx,
+  int video_idx,
+  int audio_idx
+) {
+  p->fmt_ctx = fmt_ctx;
+  p->video_idx = video_idx;
+  p->audio_idx = audio_idx;
+  p->start_time_us = compute_start_time_us(fmt_ctx);
+  p->drop_before_us = INT64_MIN;
+  p->audio_enabled = 1;
+  p->video_eof = (video_idx < 0);
+  p->audio_eof = (audio_idx < 0);
+  p->hw_pix_fmt = AV_PIX_FMT_NONE;
+  p->hw_status = video_idx < 0
+    ? YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO
+    : YVIDTRIM_FFMPEG_HW_PENDING;
+  p->tmp_pkt = av_packet_alloc();
+  p->tmp_frame = av_frame_alloc();
+  p->hw_sw_frame = av_frame_alloc();
+  for (unsigned int i = 0; i < fmt_ctx->nb_streams; i++) {
+    if ((int)i != video_idx && (int)i != audio_idx) {
+      fmt_ctx->streams[i]->discard = AVDISCARD_ALL;
+    }
+  }
+}
+
 yvidtrim_ffmpeg_Player *yvidtrim_ffmpeg_player_open(
   const char *path,
   int video_idx,
   int audio_idx,
+  int flags,
   char *err_buf,
   size_t err_cap
 ) {
@@ -663,23 +874,9 @@ yvidtrim_ffmpeg_Player *yvidtrim_ffmpeg_player_open(
     avformat_close_input(&fmt_ctx);
     return NULL;
   }
-  p->fmt_ctx = fmt_ctx;
-  p->video_idx = video_idx;
-  p->audio_idx = audio_idx;
-  p->start_time_us = compute_start_time_us(fmt_ctx);
-  p->drop_before_us = INT64_MIN;
-  p->audio_enabled = 1;
-  p->video_eof = (video_idx < 0);
-  p->audio_eof = (audio_idx < 0);
-  p->tmp_pkt = av_packet_alloc();
-  p->tmp_frame = av_frame_alloc();
-  for (unsigned int i = 0; i < fmt_ctx->nb_streams; i++) {
-    if ((int)i != video_idx && (int)i != audio_idx) {
-      fmt_ctx->streams[i]->discard = AVDISCARD_ALL;
-    }
-  }
-  if (!p->tmp_pkt || !p->tmp_frame
-      || init_player_codecs(p, err_buf, err_cap) != 0) {
+  init_player_state(p, fmt_ctx, video_idx, audio_idx);
+  if (!p->tmp_pkt || !p->tmp_frame || !p->hw_sw_frame
+      || init_player_codecs(p, flags, err_buf, err_cap) != 0) {
     yvidtrim_ffmpeg_player_close(p);
     return NULL;
   }
@@ -723,7 +920,35 @@ int yvidtrim_ffmpeg_player_seek(
   player->audio_eof = (player->audio_idx < 0);
   player->keyframe_only = (keyframe_only != 0);
   player->drop_before_us = keyframe_only ? INT64_MIN : target_us;
+  player->last_seek_us = target_us;
   return 0;
+}
+
+/* Replaces the VAAPI-only alternate decoder with the default software
+ * one after the driver rejected the stream, keeping the SW_FORMAT reason,
+ * and restarts decoding from the last seek target. Returns 0 or -1. */
+static int reopen_video_sw(yvidtrim_ffmpeg_Player *p) {
+  const yvidtrim_ffmpeg_HwStatus status = p->hw_status;
+  char detail[sizeof(p->hw_detail)];
+  copy_str(detail, sizeof(detail), p->hw_detail);
+  avcodec_free_context(&p->v_ctx);
+  p->hw_reopen = 0;
+  p->hw_alt_dec = 0;
+  p->hw_pix_fmt = AV_PIX_FMT_NONE;
+  char err[128];
+  const int rc = open_decoder(
+    p,
+    p->fmt_ctx->streams[p->video_idx],
+    YVIDTRIM_FFMPEG_OPEN_SW_DECODE,
+    &p->v_ctx,
+    err,
+    sizeof(err)
+  );
+  set_hw_status(p, status, detail);
+  if (rc != 0) {
+    return -1;
+  }
+  return yvidtrim_ffmpeg_player_seek(p, p->last_seek_us, p->keyframe_only);
 }
 
 static AVFrame *convert_to_i420(
@@ -857,11 +1082,42 @@ static int emit_held_before(
   return rc == 0 ? 1 : -1;
 }
 
-static int handle_decoded_video(
+/* Downloads a VAAPI surface into p->hw_sw_frame (normally NV12) so no
+ * hardware surface is held past this call. Returns the frame to use, or
+ * NULL on failure (out filled with STEP_ERROR). */
+static AVFrame *download_hw_frame(
   yvidtrim_ffmpeg_Player *p,
   AVFrame *frame,
   yvidtrim_ffmpeg_StepResult *out
 ) {
+  if (frame->format != p->hw_pix_fmt || p->hw_pix_fmt == AV_PIX_FMT_NONE) {
+    return frame;
+  }
+  av_frame_unref(p->hw_sw_frame);
+  int rc = av_hwframe_transfer_data(p->hw_sw_frame, frame, 0);
+  if (rc >= 0) {
+    rc = av_frame_copy_props(p->hw_sw_frame, frame);
+  }
+  if (rc < 0) {
+    char av_err[AV_ERROR_MAX_STRING_SIZE];
+    av_strerror(rc, av_err, sizeof(av_err));
+    set_hw_status(p, YVIDTRIM_FFMPEG_HW_SW_TRANSFER, av_err);
+    out->kind = YVIDTRIM_FFMPEG_STEP_ERROR;
+    write_err(out->err_msg, sizeof(out->err_msg), "HW frame transfer", rc);
+    return NULL;
+  }
+  return p->hw_sw_frame;
+}
+
+static int handle_decoded_video(
+  yvidtrim_ffmpeg_Player *p,
+  AVFrame *hw_or_sw_frame,
+  yvidtrim_ffmpeg_StepResult *out
+) {
+  AVFrame *frame = download_hw_frame(p, hw_or_sw_frame, out);
+  if (!frame) {
+    return -1;
+  }
   const AVStream *st = p->fmt_ctx->streams[p->video_idx];
   const int64_t raw_ts = frame->best_effort_timestamp != AV_NOPTS_VALUE
     ? frame->best_effort_timestamp
@@ -987,6 +1243,9 @@ static int drain_video_decoder(
       }
       return 0;
     }
+    if (rc < 0 && p->hw_reopen && reopen_video_sw(p) == 0) {
+      return 0;
+    }
     if (rc < 0) {
       out->kind = YVIDTRIM_FFMPEG_STEP_ERROR;
       write_err(out->err_msg, sizeof(out->err_msg), "Video decode error", rc);
@@ -1070,6 +1329,9 @@ static int step_demux_one(
     send_rc = avcodec_send_packet(p->a_ctx, p->tmp_pkt);
   }
   av_packet_unref(p->tmp_pkt);
+  if (send_rc < 0 && p->hw_reopen) {
+    return reopen_video_sw(p) == 0 ? 0 : -1;
+  }
   if (send_rc < 0 && send_rc != AVERROR(EAGAIN) && send_rc != AVERROR_EOF) {
     out->kind = YVIDTRIM_FFMPEG_STEP_ERROR;
     write_err(out->err_msg, sizeof(out->err_msg), "Send packet error", send_rc);
@@ -1134,6 +1396,19 @@ void yvidtrim_ffmpeg_player_set_audio_enabled(
   player->audio_enabled = (enabled != 0);
 }
 
+yvidtrim_ffmpeg_HwStatus yvidtrim_ffmpeg_player_hw_status(
+  const yvidtrim_ffmpeg_Player *player,
+  char *detail,
+  size_t detail_cap
+) {
+  if (!player) {
+    copy_str(detail, detail_cap, "");
+    return YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO;
+  }
+  copy_str(detail, detail_cap, player->hw_detail);
+  return player->hw_status;
+}
+
 void yvidtrim_ffmpeg_frame_release(void *handle) {
   if (!handle) {
     return;
@@ -1150,11 +1425,13 @@ void yvidtrim_ffmpeg_player_close(yvidtrim_ffmpeg_Player *player) {
   av_frame_free(&player->held_before);
   av_frame_free(&player->held_after);
   av_frame_free(&player->tmp_frame);
+  av_frame_free(&player->hw_sw_frame);
   av_packet_free(&player->tmp_pkt);
   swr_free(&player->swr_ctx);
   sws_freeContext(player->sws_ctx);
   avcodec_free_context(&player->v_ctx);
   avcodec_free_context(&player->a_ctx);
+  av_buffer_unref(&player->hw_device_ctx);
   avformat_close_input(&player->fmt_ctx);
   free(player->audio_buf);
   free(player);

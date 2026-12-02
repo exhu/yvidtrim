@@ -43,6 +43,7 @@ public:
     fAudioClock = audioClock;
     atomicStore(fAudioEnabled, true);
     atomicStore(fKeyframeOnly, false);
+    logHwStatusChange();
   }
 
   invariant {
@@ -67,6 +68,14 @@ public:
   /// Enables or disables audio decoding on the worker. Thread-safe.
   void audioEnabled(bool enabled) {
     atomicStore(fAudioEnabled, enabled);
+  }
+
+  /**
+   * Sets the video codec name shown in the VAAPI decode log line; call
+   * before the producer thread starts.
+   */
+  void videoCodecName(string name) {
+    fVideoCodecName = name;
   }
 
   /// True while the underlying FFmpeg player handle is open.
@@ -123,6 +132,30 @@ private:
   shared bool fKeyframeOnly;
   shared bool fAudioEnabled;
   bool fLastAudioEnabled = true;
+  string fVideoCodecName;
+  yvidtrim_ffmpeg_HwStatus fLoggedHwStatus = yvidtrim_ffmpeg_HwStatus.pending;
+
+  /**
+   * Logs the decode backend at `info` level when it has settled (not
+   * pending) and differs from the last logged status.
+   */
+  void logHwStatusChange() {
+    import std.logger : info;
+
+    char[160] detail = '\0';
+    const yvidtrim_ffmpeg_HwStatus st = yvidtrim_ffmpeg_player_hw_status(
+      fPlayer, detail.ptr, detail.length
+    );
+    if (st == yvidtrim_ffmpeg_HwStatus.pending || st == fLoggedHwStatus) {
+      return;
+    }
+    fLoggedHwStatus = st;
+    string text = stringFromChars(detail[]);
+    if (st == yvidtrim_ffmpeg_HwStatus.vaapi && fVideoCodecName.length > 0) {
+      text = fVideoCodecName ~ " via " ~ text;
+    }
+    info(describeHwStatus(st, text));
+  }
 
   void syncAudioFlag(bool wantAudio) {
     if (wantAudio != fLastAudioEnabled) {
@@ -140,6 +173,7 @@ private:
       case yvidtrim_ffmpeg_StepKind.again:
         return DecodeStatus.again;
       case yvidtrim_ffmpeg_StepKind.video:
+        logHwStatusChange();
         populateVideoFrame(res, f);
         return DecodeStatus.frame;
       case yvidtrim_ffmpeg_StepKind.audio:
@@ -199,6 +233,8 @@ struct PlayerSessionParams {
    * posts `videoEosEvent` via `ui.sendAppEvent`.
    */
   void delegate(uint generation, bool failed) nothrow onEos;
+  /// Forces software video decoding (VAAPI is tried otherwise).
+  bool swDecode;
 
   /// Sets the UI system (non-null).
   ref PlayerSessionParams withUi(UiSystem v) return {
@@ -231,6 +267,12 @@ struct PlayerSessionParams {
     onEos = cb;
     return this;
   }
+
+  /// Sets whether software video decoding is forced.
+  ref PlayerSessionParams withSwDecode(bool v) return {
+    swDecode = v;
+    return this;
+  }
 }
 
 /**
@@ -253,12 +295,18 @@ public:
     fVideoWidget = params.videoWidget;
     fOnEos = params.onEos;
 
-    yvidtrim_ffmpeg_Player* rawPlayer = openFfmpegPlayer(fMediaInfo);
+    yvidtrim_ffmpeg_Player* rawPlayer = openFfmpegPlayer(
+      fMediaInfo, params.swDecode
+    );
     scope (failure) yvidtrim_ffmpeg_player_close(rawPlayer);
 
     fQueue = new VideoFrameQueue(6);
     fClock = createAudioClock(fMediaInfo, fHasAudioSink);
     fSource = new FfmpegFrameSource(rawPlayer, fClock);
+    const StreamInfo* vid = fMediaInfo.primaryVideo();
+    if (vid !is null) {
+      fSource.videoCodecName(vid.codecName);
+    }
     fSource.audioEnabled(fMediaInfo.hasAudio());
     fStream = new VideoStream(fQueue, fClock);
     fProducer = new VideoProducer(fQueue, fSource, &handleProducerEnd);
@@ -520,7 +568,38 @@ string stringFromChars(const(char)[] buf) {
   return buf.idup;
 }
 
-yvidtrim_ffmpeg_Player* openFfmpegPlayer(in MediaInfo info) {
+/**
+ * Formats the `info` log line for decode backend `st`. `detail` is the
+ * wrapper's reason text; for `vaapi` it is "<codec> via <device>".
+ */
+string describeHwStatus(
+  yvidtrim_ffmpeg_HwStatus st,
+  const(char)[] detail
+) pure {
+  const string d = detail.idup;
+  final switch (st) {
+    case yvidtrim_ffmpeg_HwStatus.pending:
+      return "video decode: pending";
+    case yvidtrim_ffmpeg_HwStatus.vaapi:
+      return "video decode: VAAPI (" ~ d ~ ")";
+    case yvidtrim_ffmpeg_HwStatus.swForced:
+      return "video decode: software (forced by --sw-decode)";
+    case yvidtrim_ffmpeg_HwStatus.swNoVideo:
+      return "video decode: software (no video stream)";
+    case yvidtrim_ffmpeg_HwStatus.swCodec:
+      return "video decode: software (codec '" ~ d
+        ~ "' has no VAAPI support)";
+    case yvidtrim_ffmpeg_HwStatus.swDevice:
+      return "video decode: software (VAAPI device init failed: " ~ d ~ ")";
+    case yvidtrim_ffmpeg_HwStatus.swFormat:
+      return "video decode: software (VAAPI rejected " ~ d ~ ")";
+    case yvidtrim_ffmpeg_HwStatus.swTransfer:
+      return "video decode: software (VAAPI frame download failed: " ~ d
+        ~ ")";
+  }
+}
+
+yvidtrim_ffmpeg_Player* openFfmpegPlayer(in MediaInfo info, bool swDecode) {
   import std.string : toStringz;
 
   char[512] errBuf = '\0';
@@ -528,6 +607,7 @@ yvidtrim_ffmpeg_Player* openFfmpegPlayer(in MediaInfo info) {
     info.path.toStringz(),
     info.primaryVideoIndex,
     info.primaryAudioIndex,
+    swDecode ? yvidtrim_ffmpeg_OpenFlags.swDecode : 0,
     errBuf.ptr,
     errBuf.length
   );
@@ -694,6 +774,40 @@ unittest {
 }
 
 unittest {
+  // describeHwStatus formats every decode backend status.
+  alias Hw = yvidtrim_ffmpeg_HwStatus;
+  assert(describeHwStatus(Hw.pending, "") == "video decode: pending");
+  assert(
+    describeHwStatus(Hw.vaapi, "h264 via /dev/dri/renderD128")
+      == "video decode: VAAPI (h264 via /dev/dri/renderD128)"
+  );
+  assert(
+    describeHwStatus(Hw.swForced, "")
+      == "video decode: software (forced by --sw-decode)"
+  );
+  assert(
+    describeHwStatus(Hw.swNoVideo, "")
+      == "video decode: software (no video stream)"
+  );
+  assert(
+    describeHwStatus(Hw.swCodec, "mpeg4")
+      == "video decode: software (codec 'mpeg4' has no VAAPI support)"
+  );
+  assert(
+    describeHwStatus(Hw.swDevice, "No such device")
+      == "video decode: software (VAAPI device init failed: No such device)"
+  );
+  assert(
+    describeHwStatus(Hw.swFormat, "hevc Main 10 1920x1080")
+      == "video decode: software (VAAPI rejected hevc Main 10 1920x1080)"
+  );
+  assert(
+    describeHwStatus(Hw.swTransfer, "I/O error")
+      == "video decode: software (VAAPI frame download failed: I/O error)"
+  );
+}
+
+unittest {
   // PlayerSession throws cleanly when media file cannot be opened.
   import yguilib.uisystem : makeHeadlessUiSystem;
 
@@ -736,7 +850,7 @@ unittest {
   scope (exit) clock.close();
 
   auto raw = yvidtrim_ffmpeg_player_open(
-    wavPath.toStringz(), -1, pr.info.primaryAudioIndex, null, 0
+    wavPath.toStringz(), -1, pr.info.primaryAudioIndex, 0, null, 0
   );
   assert(raw !is null);
   auto src = new FfmpegFrameSource(raw, clock);

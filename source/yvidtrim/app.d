@@ -60,7 +60,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   registerUiSystems(app);
 
   PlayerSessionParams sessionParams;
-  sessionParams.withUi(app.ui).withMediaInfo(info).withKeyframes(kf);
+  sessionParams.withUi(app.ui).withMediaInfo(info).withKeyframes(kf)
+    .withSwDecode(opts.swDecode);
   auto session = new PlayerSession(sessionParams);
   scope (exit) session.close();
 

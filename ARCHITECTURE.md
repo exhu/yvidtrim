@@ -68,7 +68,7 @@ yvidtrim/
 │   ├── examples/helloworld/ # Standalone Hello World example executable
 │   ├── benchmarks/        # textbench, built only with -Dbenchmarks=true
 │   └── assets/            # Embedded resources (fonts, shaders) via import("")
-├── yvidtrim-clibs/        # Private C wrappers: SDL3 audio, FFmpeg decode
+├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
 └── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
 ```
 

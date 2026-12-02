@@ -25,6 +25,10 @@ CLI options:
 * `-o`, `--output <path>`: Explicit output media file path
 * `-d`, `--output-dir <dir>`: Output directory for auto-named exports
 * `-y`, `--overwrite`: Overwrite existing output file
+* `--sw-decode`: Force software video decoding. By default VAAPI hardware
+  decoding is used when available, with software fallback; run with
+  `SDL_LOGGING=app=trace` to see the `video decode: ...` line naming the
+  method in use and why
 * `-V`, `--version`: Print version (`<semver>+<vcsTag>`) and exit
 * `-h`, `--help`: Show CLI usage and exit
 

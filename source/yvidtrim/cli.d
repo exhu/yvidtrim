@@ -25,6 +25,7 @@ struct CliOptions {
   string explicitOutput;
   string outputDir;
   bool overwrite;
+  bool swDecode;
 }
 
 /// Result of parsing command-line arguments.
@@ -71,6 +72,8 @@ CliParseResult parseCliArgsWithDirCheck(
       "d|output-dir", "Output directory for auto-named exports",
       &res.options.outputDir,
       "y|overwrite", "Overwrite existing output file", &res.options.overwrite,
+      "sw-decode", "Force software video decoding (disable VAAPI)",
+      &res.options.swDecode,
       "V|version", "Show version information", &showVersion
     );
     if (showVersion) {
@@ -178,6 +181,7 @@ unittest {
   assert(rHelp.outputText.canFind("--output-dir"));
   assert(rHelp.outputText.canFind("--overwrite"));
   assert(rHelp.outputText.canFind("--version"));
+  assert(rHelp.outputText.canFind("--sw-decode"));
 
   auto rValid = parseCliArgs([
     "yvidtrim", "-o", "out.mp4", "-y", "clip.mp4"
@@ -188,6 +192,13 @@ unittest {
   assert(rValid.options.explicitOutput == "out.mp4");
   assert(rValid.options.outputDir.length == 0);
   assert(rValid.options.overwrite);
+  assert(!rValid.options.swDecode);
+
+  auto rSw = parseCliArgs(["yvidtrim", "--sw-decode", "clip.mp4"]);
+  assert(rSw.action == CliAction.run);
+  assert(rSw.exitCode == 0);
+  assert(rSw.options.inputPath == "clip.mp4");
+  assert(rSw.options.swDecode);
 
   auto rDirValid = parseCliArgsWithDirCheck(
     ["yvidtrim", "-d", "/exports", "clip.mp4"],

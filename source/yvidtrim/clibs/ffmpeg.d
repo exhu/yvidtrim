@@ -76,6 +76,24 @@ enum yvidtrim_ffmpeg_PixFmt : int {
   nv12 = 2,
 }
 
+/// Flags for yvidtrim_ffmpeg_player_open (bitwise OR).
+enum yvidtrim_ffmpeg_OpenFlags : int {
+  /// Force software video decoding (skip VAAPI).
+  swDecode = 1,
+}
+
+/// Video decode backend status and the reason for software fallback.
+enum yvidtrim_ffmpeg_HwStatus : int {
+  pending = 0,
+  vaapi = 1,
+  swForced = 2,
+  swNoVideo = 3,
+  swCodec = 4,
+  swDevice = 5,
+  swFormat = 6,
+  swTransfer = 7,
+}
+
 extern(C) struct yvidtrim_ffmpeg_StepResult {
   yvidtrim_ffmpeg_StepKind kind;
   long pts_us;
@@ -143,13 +161,24 @@ extern(C) nothrow @nogc {
   void yvidtrim_ffmpeg_probe_close(yvidtrim_ffmpeg_Probe* probe);
 
   /// Opens player for videoIdx and/or audioIdx (-1 disables); path non-null.
+  /// flags: 0 (auto VAAPI, SW fallback) or yvidtrim_ffmpeg_OpenFlags bits.
   /// errBuf may be null. Returns null on failure. Free with player_close.
   yvidtrim_ffmpeg_Player* yvidtrim_ffmpeg_player_open(
     const(char)* path,
     int videoIdx,
     int audioIdx,
+    int flags,
     char* errBuf,
     size_t errCap
+  );
+
+  /// Returns the video decode backend status (PENDING until the first video
+  /// frame); null player returns swNoVideo. detail may be null, otherwise it
+  /// receives a NUL-terminated reason (codec, profile/size, error, device).
+  yvidtrim_ffmpeg_HwStatus yvidtrim_ffmpeg_player_hw_status(
+    const(yvidtrim_ffmpeg_Player)* player,
+    char* detail,
+    size_t detailCap
   );
 
   /// Seeks player to targetUs (>= 0); player must be non-null. Returns 0 or -1.
@@ -190,7 +219,17 @@ unittest {
   yvidtrim_ffmpeg_probe_close(null);
 
   assert(
-    yvidtrim_ffmpeg_player_open(null, 0, -1, err.ptr, err.length) is null
+    yvidtrim_ffmpeg_player_open(null, 0, -1, 0, err.ptr, err.length) is null
+  );
+  err[0] = 'x';
+  assert(
+    yvidtrim_ffmpeg_player_hw_status(null, err.ptr, err.length)
+      == yvidtrim_ffmpeg_HwStatus.swNoVideo
+  );
+  assert(err[0] == '\0');
+  assert(
+    yvidtrim_ffmpeg_player_hw_status(null, null, 0)
+      == yvidtrim_ffmpeg_HwStatus.swNoVideo
   );
   assert(yvidtrim_ffmpeg_player_seek(null, 0, 0) == -1);
   assert(yvidtrim_ffmpeg_player_step(null, 0, null) == -1);

@@ -316,6 +316,10 @@ frees the `AVFrame` (or returns it to a pool), never calls the queue.
 
 ## 11. Extension Points
 
+- VAAPI decoding is implemented as a download path: the FFmpeg wrapper
+  copies each hardware surface to system memory (NV12) and the frame
+  takes the normal `cpu` upload path (`--sw-decode` disables it).
+  Zero-copy presentation is still future work (next item).
 - DMA-BUF / VAAPI: `VideoFrameStorage.dmaBuf` with `dmaPlanes` and
   `drmFourcc` is declared but unused. `VideoTexture.present` would import
   the planes via EGLImage into the same plane textures and hold the frame

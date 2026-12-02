@@ -5,6 +5,7 @@
 #include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
 #include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
 
 #include <assert.h>
@@ -65,20 +66,26 @@ static void flush_encoder(
   }
 }
 
-static void add_video_stream(TestMuxer *m) {
-  const AVCodec *enc = avcodec_find_encoder(AV_CODEC_ID_MPEG4);
+static void add_video_stream(
+  TestMuxer *m,
+  const AVCodec *enc,
+  enum AVPixelFormat pix_fmt
+) {
   assert(enc != NULL);
   m->v_st = avformat_new_stream(m->fmt, NULL);
   assert(m->v_st != NULL);
   m->v_ctx = avcodec_alloc_context3(enc);
   assert(m->v_ctx != NULL);
+  if (strcmp(enc->name, "libaom-av1") == 0) {
+    assert(av_opt_set(m->v_ctx->priv_data, "cpu-used", "8", 0) >= 0);
+  }
   m->v_ctx->width = 64;
   m->v_ctx->height = 64;
   m->v_ctx->time_base = (AVRational){1, 10};
   m->v_ctx->framerate = (AVRational){10, 1};
   m->v_ctx->gop_size = 5;
   m->v_ctx->max_b_frames = 0;
-  m->v_ctx->pix_fmt = AV_PIX_FMT_YUV420P;
+  m->v_ctx->pix_fmt = pix_fmt;
   if (m->fmt->oformat->flags & AVFMT_GLOBALHEADER) {
     m->v_ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
   }
@@ -117,14 +124,17 @@ static void write_video_frames(TestMuxer *m, AVPacket *pkt, int count) {
   f->width = m->v_ctx->width;
   f->height = m->v_ctx->height;
   assert(av_frame_get_buffer(f, 32) >= 0);
+  const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(f->format);
+  assert(desc != NULL);
   for (int i = 0; i < count; i++) {
     assert(av_frame_make_writable(f) >= 0);
     memset(f->data[0], 64, (size_t)f->linesize[0] * f->height);
     for (int row = 0; row < 4; row++) {
       memset(f->data[0] + (8 + row) * f->linesize[0] + (i % 16), 200, 4);
     }
-    memset(f->data[1], 128, (size_t)f->linesize[1] * (f->height / 2));
-    memset(f->data[2], 128, (size_t)f->linesize[2] * (f->height / 2));
+    const int ch = AV_CEIL_RSHIFT(f->height, desc->log2_chroma_h);
+    memset(f->data[1], 128, (size_t)f->linesize[1] * ch);
+    memset(f->data[2], 128, (size_t)f->linesize[2] * ch);
     f->pts = i;
     f->duration = 1;
     assert(avcodec_send_frame(m->v_ctx, f) >= 0);
@@ -194,7 +204,9 @@ static void create_test_clip(const char *path, int with_video) {
   memset(&m, 0, sizeof(m));
   assert(avformat_alloc_output_context2(&m.fmt, NULL, NULL, path) >= 0);
   if (with_video) {
-    add_video_stream(&m);
+    add_video_stream(
+      &m, avcodec_find_encoder(AV_CODEC_ID_MPEG4), AV_PIX_FMT_YUV420P
+    );
     add_audio_stream(&m, AV_CODEC_ID_AAC, AV_SAMPLE_FMT_FLTP);
   } else {
     add_audio_stream(&m, AV_CODEC_ID_PCM_S16LE, AV_SAMPLE_FMT_S16);
@@ -242,12 +254,19 @@ static void test_null_and_invalid(const char *va_path) {
   yvidtrim_ffmpeg_probe_close(NULL);
 
   err[0] = '\0';
-  assert(yvidtrim_ffmpeg_player_open(NULL, 0, -1, err, sizeof(err)) == NULL);
+  assert(yvidtrim_ffmpeg_player_open(NULL, 0, -1, 0,
+    err, sizeof(err)) == NULL);
   assert(err[0] != '\0');
-  assert(yvidtrim_ffmpeg_player_open(va_path, -1, -1,
+  assert(yvidtrim_ffmpeg_player_open(va_path, -1, -1, 0,
     err, sizeof(err)) == NULL);
-  assert(yvidtrim_ffmpeg_player_open(va_path, 99, -1,
+  assert(yvidtrim_ffmpeg_player_open(va_path, 99, -1, 0,
     err, sizeof(err)) == NULL);
+  err[0] = 'x';
+  assert(yvidtrim_ffmpeg_player_hw_status(NULL, err, sizeof(err))
+    == YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO);
+  assert(err[0] == '\0');
+  assert(yvidtrim_ffmpeg_player_hw_status(NULL, NULL, 0)
+    == YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO);
   assert(yvidtrim_ffmpeg_player_seek(NULL, 0, 0) == -1);
   yvidtrim_ffmpeg_StepResult res;
   assert(yvidtrim_ffmpeg_player_step(NULL, 0, &res) == -1);
@@ -358,7 +377,7 @@ static void test_player_precise_seek(yvidtrim_ffmpeg_Player *pl) {
 static void test_player_va(const char *va_path) {
   char err[128] = {0};
   yvidtrim_ffmpeg_Player *pl = yvidtrim_ffmpeg_player_open(
-    va_path, 0, 1, err, sizeof(err)
+    va_path, 0, 1, YVIDTRIM_FFMPEG_OPEN_SW_DECODE, err, sizeof(err)
   );
   assert(pl != NULL);
   assert(yvidtrim_ffmpeg_player_step(pl, 0, NULL) == -1);
@@ -367,6 +386,8 @@ static void test_player_va(const char *va_path) {
   int ac = 0;
   step_to_eof(pl, &vc, &ac);
   assert(vc == 20 && ac > 0);
+  assert(yvidtrim_ffmpeg_player_hw_status(pl, NULL, 0)
+    == YVIDTRIM_FFMPEG_HW_SW_FORCED);
 
   test_player_precise_seek(pl);
 
@@ -389,6 +410,112 @@ static void test_player_va(const char *va_path) {
   yvidtrim_ffmpeg_player_close(pl);
 }
 
+static const char *hw_status_name(yvidtrim_ffmpeg_HwStatus s) {
+  static const char *const names[] = {
+    "PENDING", "VAAPI", "SW_FORCED", "SW_NO_VIDEO",
+    "SW_CODEC", "SW_DEVICE", "SW_FORMAT", "SW_TRANSFER",
+  };
+  const int i = (int)s;
+  return i >= 0 && i < (int)(sizeof(names) / sizeof(names[0]))
+    ? names[i]
+    : "?";
+}
+
+static void check_any_video_frame(const yvidtrim_ffmpeg_StepResult *r) {
+  assert(r->width == 64 && r->height == 64);
+  assert(r->frame_handle != NULL);
+  assert(r->planes[0] && r->planes[1]);
+  assert(r->pitches[0] > 0 && r->pitches[1] > 0);
+  if (r->pix_fmt == YVIDTRIM_FFMPEG_PIX_I420) {
+    assert(r->planes[2] && r->pitches[2] > 0);
+  } else {
+    assert(r->pix_fmt == YVIDTRIM_FFMPEG_PIX_NV12);
+  }
+}
+
+/* Auto mode: VAAPI when available, otherwise software; passes either way.
+ * Returns the number of decoded video frames. */
+static int decode_auto(const char *path, int audio_idx, const char *label) {
+  char err[128] = {0};
+  yvidtrim_ffmpeg_Player *pl = yvidtrim_ffmpeg_player_open(
+    path, 0, audio_idx, 0, err, sizeof(err)
+  );
+  assert(pl != NULL);
+  yvidtrim_ffmpeg_StepResult r;
+  int vc = 0;
+  for (;;) {
+    assert(yvidtrim_ffmpeg_player_step(pl, 0, &r) == 0);
+    if (r.kind == YVIDTRIM_FFMPEG_STEP_EOF) {
+      break;
+    }
+    if (r.kind != YVIDTRIM_FFMPEG_STEP_VIDEO) {
+      continue;
+    }
+    check_any_video_frame(&r);
+    yvidtrim_ffmpeg_frame_release(r.frame_handle);
+    if (vc++ == 0) {
+      char detail[128];
+      const yvidtrim_ffmpeg_HwStatus s = yvidtrim_ffmpeg_player_hw_status(
+        pl, detail, sizeof(detail)
+      );
+      assert(s != YVIDTRIM_FFMPEG_HW_PENDING);
+      printf("%s hw status: %s (%s)\n", label, hw_status_name(s), detail);
+    }
+  }
+  yvidtrim_ffmpeg_player_close(pl);
+  return vc;
+}
+
+static void test_hw_auto_decodes(const char *va_path) {
+  assert(decode_auto(va_path, 1, "mpeg4") == 20);
+}
+
+static void create_video_only_clip(
+  const char *path,
+  const AVCodec *enc,
+  enum AVPixelFormat pix_fmt
+) {
+  TestMuxer m;
+  memset(&m, 0, sizeof(m));
+  assert(avformat_alloc_output_context2(&m.fmt, NULL, NULL, path) >= 0);
+  add_video_stream(&m, enc, pix_fmt);
+  assert(avio_open(&m.fmt->pb, path, AVIO_FLAG_WRITE) >= 0);
+  assert(avformat_write_header(m.fmt, NULL) >= 0);
+  AVPacket *pkt = av_packet_alloc();
+  assert(pkt != NULL);
+  write_video_frames(&m, pkt, 20);
+  flush_encoder(m.fmt, m.v_ctx, m.v_st, pkt);
+  av_packet_free(&pkt);
+  assert(av_write_trailer(m.fmt) >= 0);
+  avio_closep(&m.fmt->pb);
+  avcodec_free_context(&m.v_ctx);
+  avformat_free_context(m.fmt);
+}
+
+/* AV1: the default decoder (libdav1d) has no VAAPI, so the native av1
+ * decoder is chosen. It cannot decode in software, so a stream the driver
+ * rejects (4:4:4 High) must reopen the default decoder without losing
+ * frames. */
+static void test_av1_decoder_selection(int pid) {
+  const AVCodec *enc = avcodec_find_encoder_by_name("libaom-av1");
+  if (!enc) {
+    printf("av1: skipped (no libaom-av1 encoder)\n");
+    return;
+  }
+  const enum AVPixelFormat fmts[] = {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV444P};
+  const char *labels[] = {"av1-420", "av1-444"};
+  for (int i = 0; i < 2; i++) {
+    char path[128];
+    snprintf(
+      path, sizeof(path), "/tmp/yvidtrim_test_%d_%s.mkv", pid, labels[i]
+    );
+    unlink(path);
+    create_video_only_clip(path, enc, fmts[i]);
+    assert(decode_auto(path, -1, labels[i]) == 20);
+    unlink(path);
+  }
+}
+
 static void test_audio_only(const char *ao_path) {
   char err[128] = {0};
   yvidtrim_ffmpeg_Probe *p = yvidtrim_ffmpeg_probe_open(
@@ -401,9 +528,11 @@ static void test_audio_only(const char *ao_path) {
   yvidtrim_ffmpeg_probe_close(p);
 
   yvidtrim_ffmpeg_Player *pl = yvidtrim_ffmpeg_player_open(
-    ao_path, -1, 0, err, sizeof(err)
+    ao_path, -1, 0, 0, err, sizeof(err)
   );
   assert(pl != NULL);
+  assert(yvidtrim_ffmpeg_player_hw_status(pl, NULL, 0)
+    == YVIDTRIM_FFMPEG_HW_SW_NO_VIDEO);
   int vc = 0;
   int ac = 0;
   step_to_eof(pl, &vc, &ac);
@@ -432,6 +561,8 @@ int main(void) {
   test_null_and_invalid(va_path);
   test_probe_va(va_path);
   test_player_va(va_path);
+  test_hw_auto_decodes(va_path);
+  test_av1_decoder_selection(pid);
   test_audio_only(ao_path);
 
   unlink(va_path);
