@@ -11,7 +11,7 @@ trimmer in D targeting lossless smart cuts, per
 | 1 | `yguilib` Extensions | done | [01](yvidtrim-impl-01.md) |
 | 2 | Private C Wrappers & D Bindings | done | [02](yvidtrim-impl-02.md) |
 | 3 | Media Probe & Audio Master Clock | done | [03](yvidtrim-impl-03.md) |
-| 4 | Threaded Player & J-K-L Shuttle | pending | [04](yvidtrim-impl-04.md) |
+| 4 | Threaded Player & J-K-L Shuttle | done | [04](yvidtrim-impl-04.md) |
 | 5 | Smart Cut Planner & Async Runner | pending | [05](yvidtrim-impl-05.md) |
 | 6 | Main UI, Timeline & Shortcuts | pending | [06](yvidtrim-impl-06.md) |
 | 7 | Overlays, Docs & Verification | pending | [07](yvidtrim-impl-07.md) |
