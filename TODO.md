@@ -2,6 +2,9 @@
   reusable code in yguilib/source/yguilib/utils/ , e.g. a controller builder which accepts
   shortcut keys to use to toggle debug draw (alt+f12 by default) and optionally multiple debug draw root widgets, e.g. like in guidemo it could toggle the whole tree, or only subtree (e.g. only pages in guidemo), and another controller builder that takes screenshot key shortcut and directory path to save images to, or builds a default controller which handles F12 for screenshots and saves to current dir. Both builders/controllers must be implemented in separate modules inside yguilib.utils package.
 
+- implement focus system, focus groups (tab, shift-tab cycles inside), jump between focus groups (which hotkey?)
+- modal dialog
+
 - build widget library
 -- checkbox
 -- combobox
@@ -17,8 +20,6 @@
 - extended font management (proper name, styles)
 - define modal controller rules (some controllers must still handle events, when modal is active)
 - add modal dialog displayed by model on key (and closed by click)
-- focus
-- modal dialog
 - text input
 
 - invent a text format to construct widget trees to allow for visual editing
