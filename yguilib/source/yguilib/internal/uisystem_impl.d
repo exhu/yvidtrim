@@ -19,6 +19,7 @@ import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
+import yguilib.widget.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widget.internal.focus_system : FocusSystem;
 import yguilib.widget.internal.input_system;
 import yguilib.widget.internal.layout_system : LayoutSystem;
@@ -43,12 +44,14 @@ class UiSystemImpl : UiSystem {
     messageBus = MessageBus(this);
     fEventStatsEnabled = messageBus.statsEnabled;
     pipeline = new WidgetSystemPipeline(this);
-    pipeline.registerSystem(new FocusSystem());
+    focusSystem = new FocusSystem();
+    pipeline.registerSystem(focusSystem);
     pipeline.registerSystem(new InputSystem(this));
     pipeline.registerSystem(new LayoutSystem());
     pipeline.registerSystem(new VirtListSystem(this));
     pipeline.registerSystem(new ScrollSystem(this));
     pipeline.registerSystem(new WidgetPainterSystem());
+    pipeline.registerSystem(new FocusRingSystem(focusSystem));
     debug {
       pipeline.registerSystem(new DebugDrawSystem());
     } else {
@@ -66,6 +69,7 @@ class UiSystemImpl : UiSystem {
 
   invariant {
     assert(pipeline !is null);
+    assert(focusSystem !is null);
     assert(fWidgetViewControllers !is null);
     assert(fWidgetViews !is null);
   }
@@ -175,12 +179,21 @@ class UiSystemImpl : UiSystem {
     controllers.pop();
   }
 
-  override void pushFocusRoot(Widget w) {
-    // TODO
+  override void focusWidget(Widget w) {
+    focusSystem.focusWidget(w);
   }
 
-  override void popFocusRoot() {
-    // TODO
+  override bool focusGroupWithName(string name) {
+    return focusSystem.focusGroupWithName(name);
+  }
+
+  /// Returns the focused widget, or null when none is focused.
+  override Widget focusedWidget() {
+    return focusSystem.focusedWidget();
+  }
+
+  override void clearFocus() {
+    focusSystem.clearFocus();
   }
 
   override void releaseWidget(Widget w) {
@@ -595,6 +608,7 @@ private:
   TimerService timerService;
   Window fMainWindow;
   WidgetSystemPipeline pipeline;
+  FocusSystem focusSystem;
   ObjectRegistry!WidgetViewController fWidgetViewControllers;
   ObjectRegistry!WidgetView fWidgetViews;
   SmallBuffer!(Widget, 16) releasingWidgets;

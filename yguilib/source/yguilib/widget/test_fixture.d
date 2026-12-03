@@ -67,6 +67,26 @@ class MockWidgetSystemHost : WidgetSystemHost {
   override @property ObjectRegistry!WidgetView widgetViews() {
     return views;
   }
+
+  override void focusWidget(Widget w) {
+    focused = w;
+  }
+
+  override bool focusGroupWithName(string name) {
+    return false;
+  }
+
+  /// Returns the widget last passed to `focusWidget` (null when none).
+  override Widget focusedWidget() {
+    return focused;
+  }
+
+  override void clearFocus() {
+    focused = null;
+  }
+
+  /// Widget recorded by `focusWidget`; null when none.
+  Widget focused;
 }
 
 /**

@@ -114,6 +114,27 @@ Widget makeSectionCard(
   return card;
 }
 
+/// Focus group name of every demo page root (only the active page is
+/// visible, so only its group is in the focus scope).
+enum string contentFocusGroupName = "content";
+
+/**
+ * Makes `w` the root of the focus group `groupName` (F6 / Shift+F6 jump
+ * between groups, Tab / Shift+Tab cycle inside one). `w` itself is not
+ * focusable; its focusable descendants become the group members.
+ */
+void markFocusGroup(Widget w, string groupName) {
+  import yguilib.widget.input_components : Focus;
+
+  assert(w !is null, "w must not be null");
+  if (w.components.focus is null) {
+    w.components.focus = new Focus();
+  }
+  w.components.focus.focusRoot = true;
+  w.components.focus.skip = true;
+  w.components.focus.focusGroupName = groupName;
+}
+
 /// Synchronizes the shared `DemoModel.statusText` for an active page.
 /// Returns true if `statusText` was updated.
 bool syncPageStatus(
@@ -187,4 +208,23 @@ unittest {
   tracker.commit(m);
   syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
   assert(pageRoot.visible);
+}
+
+// markFocusGroup makes a non-focusable named group root
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  auto w = new Widget(ui.nextWidgetId());
+  markFocusGroup(w, contentFocusGroupName);
+  assert(w.components.focus !is null);
+  assert(w.components.focus.focusRoot);
+  assert(w.components.focus.skip);
+  assert(w.components.focus.focusGroupName == "content");
+
+  // An existing Focus component is reused
+  auto f = w.components.focus;
+  markFocusGroup(w, "other");
+  assert(w.components.focus is f);
+  assert(f.focusGroupName == "other");
 }

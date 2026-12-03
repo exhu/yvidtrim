@@ -20,7 +20,7 @@ import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF;
-import yguilib.uisystem : UiRegistry, UiSystem;
+import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : Border, TextLabel;
@@ -430,9 +430,14 @@ public:
     return null;
   }
 
-  /// Finds the visible enabled `ScrollableTextBox` target for scroll keys.
+  /// Finds the visible enabled `ScrollableTextBox` target for scroll keys:
+  /// the focused widget or its nearest textbox ancestor (via `focus`), else
+  /// the last clicked box, else the topmost visible one.
   /// `visibleWidgets` is allowed to be empty.
   Widget findKeyboardTarget(VisibleWidgets visibleWidgets) {
+    if (Widget focused = focusedTextBox()) {
+      return focused;
+    }
     if (isKeyboardEligible(fActiveWidget)) {
       return fActiveWidget;
     }
@@ -457,11 +462,27 @@ public:
 
 package(yguilib):
   UiRegistry registry = null;
+  /// Focus source for `findKeyboardTarget`; null skips the focus lookup.
+  FocusControl focus = null;
 
 private:
   ScrollableTextBoxEntry[Widget] entries;
   Widget[Widget] scrollbarToRoot;
   Widget fActiveWidget;
+
+  /// Returns the keyboard-eligible textbox that is the focused widget or
+  /// its nearest ancestor, or null.
+  Widget focusedTextBox() {
+    if (focus is null) {
+      return null;
+    }
+    for (Widget w = focus.focusedWidget(); w !is null; w = w.parent) {
+      if (findEntry(entries, w) !is null) {
+        return isKeyboardEligible(w) ? w : null;
+      }
+    }
+    return null;
+  }
 
   Widget findHitInVisible(PointF p, VisibleWidgets visibleWidgets) {
     size_t hitIdx = size_t.max;
@@ -1061,6 +1082,7 @@ public:
       .alignItems(AlignItems.stretch)
       .viewEvents(renameMap)
       .viewName(scrollableTextBoxWidgetViewName)
+      .focus(false)
       .build();
 
     buildAndRegisterParts(
@@ -1223,6 +1245,7 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
       ui, scrollableTextBoxWidgetViewName
     )) {
     stbv.registry = ui;
+    stbv.focus = ui;
   }
   return ctrl;
 }
@@ -1571,4 +1594,82 @@ unittest {
   assert(stbv.findHitWidget(
     PointF(20.0f, 20.0f), vis[0 .. 1]
   ) is box1);
+}
+
+// The keyboard scroll target follows focus (the focused box or the nearest
+// box ancestor of the focused widget) before the clicked-box fallback.
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.widget.input_components : Focus;
+
+  auto ui = new RecordingUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  auto ctrl = registerScrollableTextBox(ui);
+  ui.pushController(ctrl);
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+
+  Widget box1 = ScrollableTextBoxBuilder()
+    .name("boxOne")
+    .text("A")
+    .build(ui, null, RectF(0, 0, 200, 150), ui);
+  Widget box2 = ScrollableTextBoxBuilder()
+    .name("boxTwo")
+    .text("B")
+    .build(ui, null, RectF(220, 0, 200, 150), ui);
+  assert(box1.components.focus !is null);
+  assert(!box1.components.focus.focused);
+
+  foreach (b; [box1, box2]) {
+    auto val = ScrollableArea.AppEventViewValue.pack(
+      PointF(160, 500), PointF(160, 150), PointF(0, 0)
+    );
+    ctrl.handleEvent(
+      ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+        .widget(stbv.scrollArea(b))
+        .viewWidget(b)
+        .valueArray(val)
+        .build()
+    );
+  }
+
+  float offsetOf(Widget b) {
+    return stbv.scrollArea(b).components.scrollableArea.offset.y;
+  }
+
+  void pressJ() {
+    assert(ctrl.handleEvent(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
+    )).consume);
+  }
+
+  // box1 is the clicked (active) box, but focused box2 wins.
+  stbv.activateWidget(box1);
+  ui.focusWidget(box2);
+  assert(ui.focusedWidget() is box2);
+  assert(stbv.findKeyboardTarget(null) is box2);
+  pressJ();
+  assert(offsetOf(box2) == 24.0f && offsetOf(box1) == 0.0f);
+
+  // A focused descendant resolves to its box.
+  Widget label2 = stbv.textLabel(box2);
+  label2.components.focus = new Focus();
+  ui.focusWidget(label2);
+  assert(ui.focusedWidget() is label2);
+  assert(stbv.findKeyboardTarget(null) is box2);
+
+  // Without focus the clicked box is used again.
+  ui.clearFocus();
+  assert(stbv.findKeyboardTarget(null) is box1);
+  pressJ();
+  assert(offsetOf(box1) == 24.0f && offsetOf(box2) == 24.0f);
+
+  // A disabled focused box falls back as well.
+  ui.focusWidget(box2);
+  box2.inputEnabled = false;
+  assert(stbv.findKeyboardTarget(null) is box1);
 }

@@ -250,7 +250,7 @@ Video follows audio: `popDue` drops late frames, early ones wait for
 their timer. `VideoTransport` takes such a clock unchanged. `SystemClock`
 (MonoTime, `rate`, `seekTo`) covers clients without audio.
 
-## 9. guidemo Video Page (Page 12, reach with Tab)
+## 9. guidemo Video Page (Page 12, reach with Ctrl+Tab)
 
 - Uses the yguilib helpers: `SyntheticFrameSource` (a `FrameSource`)
   fills 1280x720 25 fps I420 frames (colour bars, moving box, frame

@@ -23,11 +23,9 @@ yvidtrim/
 │       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
-│       │                  # demo models, shell view, helpers, hover demo
-│       └── pages/         # Showcase views/controllers (knob_page.d: lock;
-│                          # canvas_page.d: Canvas/images/patterns/text;
-│                          # gamepad_page.d: SVG Path2d; virtlist_*.d; video_*:
-│                          # VideoSurface, VideoTransport, SyntheticFrameSource)
+│       └── pages/         # Showcase views/controllers (knob: lock; canvas:
+│                          # Canvas/images/patterns/text; gamepad: Path2d;
+│                          # virtlist_*.d; video_*: VideoSurface, transport)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
@@ -59,14 +57,13 @@ yvidtrim/
 │   │   ├── widget/        # Widget entity, components, builder, WidgetSystem
 │   │   │   ├── virtlist_components.d # VirtListProvider & VirtListComponent
 │   │   │   ├── video_components.d    # VideoStream, VideoSurface view
-│   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
-│   │   │                  # video_system.d (VideoSystem), widget_painter.d
+│   │   │   └── internal/  # virtlist_system, video_system, widget_painter,
+│   │   │                  # focus_system (Tab/F6), focus_ring_system (ring)
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
-│   ├── examples/helloworld/ # Standalone Hello World example executable
-│   ├── benchmarks/        # textbench, built only with -Dbenchmarks=true
+│   ├── examples/, benchmarks/ # helloworld; textbench (-Dbenchmarks=true)
 │   └── assets/            # Embedded resources (fonts, shaders) via import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
 └── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
@@ -89,12 +86,10 @@ yvidtrim/
     `Appender`s and inline fixed-capacity structs (Canvas state is copied).
   - GC is permitted for widget graph construction, models, and UI event strings.
   - SDL windows/GL contexts: `destroy()`/`~this()`; GL objects and TTF fonts
-    (`Texture`, `RenderTarget`, `VideoTexture`, `Font`): only main-thread
-    `destroy()`.
-- Encapsulation: no `public import`; packages like `yguilib.controls` and
-  `yguilib.video` import modules explicitly, no `package.d`; `internal/`
-  modules use `package(<root_pkg>):` or `private:`, never `public:`; scoped
-  imports defer parsing of heavy stdlib modules (e.g., `std.format`).
+    (`Texture`, `RenderTarget`, `VideoTexture`, `Font`): main-thread destroy.
+- Encapsulation: no `public import`; no facade `package.d` (`yguilib.controls`,
+  `yguilib.video`); `internal/` modules use `package(<root_pkg>):`/`private:`,
+  never `public:`; scoped imports defer heavy stdlib parsing (`std.format`).
 
 ## Primary Data Flows
 
@@ -107,14 +102,14 @@ Phase 1: UiSystemImpl.drainMessageBus()
   │ (top-to-bottom through ControllerStack; UiSystemController at bottom)
   ├─► User Controllers (e.g. DemoController, MainController)
   │     └─► handleEvent() ──► collects dirtyViews & needModelUpdate
-  │
+  │         (keys come here first: never consume Tab/Shift+Tab/F6)
   └─► UiSystemController
         └─► WidgetSystemPipeline.handleEvent()
-              ├─► FocusSystem (priority -100)
+              ├─► FocusSystem (-100) ──► Tab/F6 (consumed), click focus
               ├─► InputSystem (priority 0) ──► bubbles MouseEvent through
               │     ViewComponent.renameEvents ──► UiSystem.sendAppEvent()
-              └─► ButtonSystem (built in) ──► press anim + actionEvent
-                    via passViewEvent (release or press trigger)
+              └─► ButtonSystem (built in) ──► press anim + actionEvent via
+                    passViewEvent (release/press trigger; Enter/Space)
 ```
 
 **Buttons**: built-in `ButtonSystem` drives every `ButtonComponent` made by
@@ -128,17 +123,21 @@ while held: delay then interval timer, stopped on release/disable/hide.
 hittable: it takes part in pointer hit-tests and blocks click/hover-through
 to widgets behind it (`WidgetBuilder.onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` (default true) is the enabled state: disabled visuals,
-no mouse view events, drag or capture; a disabled hittable widget swallows
-clicks. Keyboard (planned, `FocusSystem`): `KeyboardEvent`s reach the focused
-widget if `inputEnabled` (disabled: no focus); `handleInput` is pointer-only.
+no mouse view events, drag, capture or focus; a disabled hittable widget
+swallows clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`):
+scope = last visible enabled `modalRoot`, else root; a `focusRoot` starts a
+group (a member unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump
+groups (memory); clicks focus without the `FocusRingSystem` ring (render,
+priority 50). `FocusControl` (`UiSystem`) focuses widgets/named groups.
+Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
+out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 
-**Cursor capture** (`MouseEvent.cursorCapture`, set via
-`WidgetBuilder.onMouseDrag(name, mode)`), applied by
-`InputSystem.syncCursorCapture` while a button pressed on the widget is held:
-`none` (drag/release outside the window are lost); `capture`
-(`SDL_CaptureMouse` tracks them); `lock` (relative mode, cursor hidden,
-unbounded `relX/relY` in `mouseDrag`, coords pinned to the press point, where
-the cursor is warped back on release/removal/disable; `knob_page.d`).
+**Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
+is applied by `InputSystem.syncCursorCapture` while a press on it is held:
+`none` (outside drag/release lost); `capture` (`SDL_CaptureMouse` tracks
+them); `lock` (relative mode, cursor hidden, unbounded `relX/relY` in
+`mouseDrag`, coords pinned to the press point, where the cursor is warped
+back on release/removal/disable; `knob_page.d`).
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
@@ -170,6 +169,7 @@ Phase 3 (if dirty): UiSystemImpl ──► WidgetSystemPipeline.updateAndRender(
   │
   ├─► 3. Render Phase (if rootWidget.isTreeDirty()):
   │     ├─► WidgetPainterSystem draws backgrounds, borders, text, customDraw
+  │     ├─► FocusRingSystem (50) strokes the focused rect if focus-visible
   │     └─► DebugDrawSystem (debug only) draws unclipped outlines & labels
   │
   ├─► 4. Screenshot (UiSystem.requestScreenshot(path) pending, root dirty):

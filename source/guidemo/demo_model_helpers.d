@@ -33,16 +33,13 @@ string formatPageStatus(DemoPage page, string details) {
 string formatGlobalHints(string debugDrawLabel) {
   import std.format : format;
 
+  enum string tail = "[Tab/F6] Focus | [Alt+F12] Debug draw: %s | "
+    ~ "[F12] Screenshot | [Q/Esc] Quit";
   if (demoPages.length >= 10) {
-    return format(
-      "[Tab/1-0] Page | [Alt+F12] Debug draw: %s | [F12] Screenshot | "
-        ~ "[Q/Esc] Quit",
-      debugDrawLabel
-    );
+    return format("[Ctrl+Tab/1-0] Page | " ~ tail, debugDrawLabel);
   }
   return format(
-    "[Tab/1-%d] Page | [Alt+F12] Debug draw: %s | [F12] Screenshot | "
-      ~ "[Q/Esc] Quit",
+    "[Ctrl+Tab/1-%d] Page | " ~ tail,
     demoPages.length,
     debugDrawLabel
   );
@@ -80,13 +77,13 @@ unittest {
   );
   assert(
     formatGlobalHints("off") ==
-      "[Tab/1-0] Page | [Alt+F12] Debug draw: off | [F12] Screenshot | "
-        ~ "[Q/Esc] Quit"
+      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | [Alt+F12] Debug draw: off | "
+        ~ "[F12] Screenshot | [Q/Esc] Quit"
   );
   assert(
     formatGlobalHints("page+hidden") ==
-      "[Tab/1-0] Page | [Alt+F12] Debug draw: page+hidden | "
-        ~ "[F12] Screenshot | [Q/Esc] Quit"
+      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | "
+        ~ "[Alt+F12] Debug draw: page+hidden | [F12] Screenshot | [Q/Esc] Quit"
   );
 
   auto tabs = headerTabNames();

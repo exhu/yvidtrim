@@ -1154,6 +1154,7 @@ private:
       .action(spec.eventName)
       .enabled(false)
       .visible(false)
+      .focusable(false)
       .build(ui, root, RectF(0, 0, spec.width, spec.height));
   }
 
@@ -1580,6 +1581,7 @@ unittest {
     assert(comp.trigger == ButtonTrigger.press);
     assert(!comp.repeat.enabled);
     assert(comp.actionEvent == tabButtonPressEvent);
+    assert(tab.components.focus !is null);
   }
 
   // Active / inactive colours
@@ -1602,6 +1604,8 @@ unittest {
     assert(comp.repeat.enabled);
     assert(comp.repeat == TabControlStyle.init.arrowRepeat);
     assert(!arrow.inputEnabled && !arrow.visible);
+    // Arrow buttons are not focusable; tabs are.
+    assert(arrow.components.focus is null);
     assert(comp.style.normal == tabInactiveColors);
     assert(comp.style.disabled == TabControlStyle.init.disabled);
     assert(arrow.components.background.color ==

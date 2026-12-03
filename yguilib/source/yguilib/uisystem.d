@@ -18,9 +18,23 @@ interface ControllerStack {
   void pushModalController(Controller c);
 }
 
+/**
+ * Explicit keyboard focus control. The focus tree comes from the widget
+ * tree (`Focus` components); see `yguilib.widget.input_components.Focus`.
+ * Main-thread only.
+ */
 interface FocusControl {
-  void popFocusRoot();
-  void pushFocusRoot(Widget w);
+  /// Focuses `w` (shown as focus-visible). A no-op (with a trace log) when
+  /// `w` is not focusable in the current scope.
+  void focusWidget(Widget w);
+  /// Focuses the remembered (else the first) member of the group whose root
+  /// has `Focus.focusGroupName == name`. Returns false if no such group is
+  /// found in the current scope or it has no focusable members.
+  bool focusGroupWithName(string name);
+  /// Returns the focused widget, or null when none is focused.
+  Widget focusedWidget();
+  /// Removes focus from the focused widget (no-op when none).
+  void clearFocus();
 }
 
 interface EventControl {

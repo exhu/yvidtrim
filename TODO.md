@@ -1,17 +1,8 @@
-- implement focus system: focus groups (tab, shift-tab cycles inside forward/back), jump
-between focus groups (which hotkey? propose a shortcut used to jump between
-tool areas in other apps? also focus subsystem must support explicit message or call that sets
-focus to a widget by focus group name, see final class Focus in
-yguilib/source/yguilib/widget/input_components.d). focus group marks the widget with that
-component and all child widgets until next Focus component with focus group flag
-as controls that participate in the same focus cycle.
-
 - modal dialog
 
 - build widget library
 -- checkbox
 -- combobox
--- focus system (tab/shift-tab)
 -- edit field, including multiline edit, edit field focus escape support
 -- ff/rewind knob for scrubbing video
 -- yes/no dialog

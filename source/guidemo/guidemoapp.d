@@ -47,12 +47,17 @@
  * update this demo with dedicated visual sections and interactive controls.
  *
  * KEYBOARD CONTROLS:
- *   [Tab]/[1-9,0] Switch demo page (Page 1: Layout, Page 2: TextLabel,
+ *   [1-9,0]       Switch demo page (Page 1: Layout, Page 2: TextLabel,
  *                 Page 3: Hover Ctrl, Page 4: Hover System,
  *                 Page 5: TabControl, Page 6: Scrollbars, Page 7: VirtList,
  *                 Page 8: Knob / cursor lock, Page 9: Button,
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
  *                 Page 12: Video)
+ *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
+ *   [Tab]/[Shift+Tab] Move focus inside the focus group
+ *   [F6]/[Shift+F6] Move focus to the next / previous focus group
+ *                 ("pages" tab bar, page "content", Page 9 button cards)
+ *   [Enter]/[Space] Press the focused button
  *   [Space]       Toggle Canvas page animation (Page 10)
  *   [I]           Swap Canvas interop / image section (Page 10)
  *   [M]           Toggle multiline on interactive TextLabel
@@ -217,6 +222,7 @@ Widget[] registerDemoPages(
   Widget rootWidget,
   HoverButtonController hoverBtnController
 ) {
+  import guidemo.common : contentFocusGroupName, markFocusGroup;
   import guidemo.demo_model_helpers : pageCount;
 
   assert(ui !is null, "UiSystem must not be null");
@@ -259,6 +265,9 @@ Widget[] registerDemoPages(
   roots ~= registerGamepadPage(ui, demoTracker, rootWidget);
   roots ~= registerVideoPage(ui, demoTracker, rootWidget);
   assert(roots.length == pageCount(), "a demo page is not registered");
+  foreach (pageRoot; roots) {
+    markFocusGroup(pageRoot, contentFocusGroupName);
+  }
   return roots;
 }
 

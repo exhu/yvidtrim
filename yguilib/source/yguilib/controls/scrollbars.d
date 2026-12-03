@@ -1124,6 +1124,7 @@ private:
       .trigger(ButtonTrigger.press)
       .repeat(cfg.arrowRepeat)
       .action(spec.eventName)
+      .focusable(false)
       .build(ui, root, RectF(0, 0, spec.width, spec.height));
   }
 
@@ -1304,6 +1305,8 @@ unittest {
   foreach (arrow; [decBtn, incBtn]) {
     auto comp = arrow.components.get!ButtonComponent();
     assert(comp !is null);
+    // Arrow buttons opt out of keyboard focus.
+    assert(arrow.components.focus is null);
     assert(comp.repeat.enabled);
     assert(comp.repeat == ButtonRepeat(true, 400, 50));
     // A full press sinks the caption by 1 px (top +1, bottom -1).

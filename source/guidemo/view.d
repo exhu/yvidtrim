@@ -17,6 +17,9 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
 /// Event name emitted by the header TabControl on tab switch.
 enum headerTabSwitchEvent = "headerTabSwitch";
 
+/// Focus group name of the header page tab bar.
+enum string pagesFocusGroupName = "pages";
+
 /// Factory creating a TabsModel initialized with header tab names and
 /// `activeTab` selected.
 TabsModel createHeaderTabsModel(size_t activeTab) {
@@ -109,6 +112,9 @@ private:
       .bgRadius(6.0f)
       .border(ColorF(0.22f, 0.25f, 0.32f, 1.0f))
       .borderWidth(1.0f)
+      .focusRoot(true)
+      .focusSkip(true)
+      .focusGroupName(pagesFocusGroupName)
       .build();
 
     buildHeaderTitleBox(header);
@@ -221,6 +227,11 @@ unittest {
   assert(header.components.flexContainer !is null);
   assert(header.components.flexContainer.direction == FlexDirection.row);
   assert(header.children.length == 2);
+  // The header is the non-focusable root of the "pages" focus group
+  assert(header.components.focus !is null);
+  assert(header.components.focus.focusRoot);
+  assert(header.components.focus.skip);
+  assert(header.components.focus.focusGroupName == pagesFocusGroupName);
 
   auto titleBox = header.children[0];
   assert(titleBox.components.flexContainer !is null);

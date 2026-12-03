@@ -549,7 +549,7 @@ private:
         format(
           "[M] Toggle multiline | [E] Toggle ellipsis | " ~
             "[L] Cycle alignment\n" ~
-            "[T] Cycle sample text | [Tab] or [1-%d] Switch demo pages",
+            "[T] Cycle sample text | [Ctrl+Tab] or [1-%d] Switch demo pages",
           pageCount()
         ),
         ColorF(0.65f, 0.72f, 0.85f, 1.0f)

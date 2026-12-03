@@ -685,8 +685,14 @@ unittest {
     override void popController() {}
     override void pushController(Controller c) {}
     override void pushModalController(Controller c) {}
-    override void popFocusRoot() {}
-    override void pushFocusRoot(Widget w) {}
+    override void focusWidget(Widget w) {}
+    override bool focusGroupWithName(string name) {
+      return false;
+    }
+    override Widget focusedWidget() {
+      return null;
+    }
+    override void clearFocus() {}
     override void registerWidgetSystem(WidgetSystem system) {}
     override void unregisterWidgetSystem(WidgetSystem system) {}
     override protected WidgetSystem findWidgetSystemByType(

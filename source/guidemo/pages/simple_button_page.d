@@ -4,7 +4,7 @@
  */
 module guidemo.pages.simple_button_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder, ButtonStyle;
 import yguilib.controls.common : WidgetColors;
@@ -23,6 +23,12 @@ enum simpleBtnTargetEvent = "simpleBtnTarget";
 enum simpleBtnToggleEvent = "simpleBtnToggle";
 enum simpleBtnFixedEvent = "simpleBtnFixed";
 enum simpleBtnAutoEvent = "simpleBtnAuto";
+
+/// Focus group names of the Page 9 section cards (F6 jumps between them,
+/// Tab cycles the buttons of one card).
+enum string simpleBtnStylesFocusGroup = "buttonStyles";
+enum string simpleBtnDisabledFocusGroup = "buttonDisabled";
+enum string simpleBtnSizingFocusGroup = "buttonSizing";
 
 /// Page 9 widget container showcasing the plain push button control.
 final class SimpleButtonPage {
@@ -137,6 +143,7 @@ private:
       "1. Styles",
       "simpleBtnStylesCard"
     );
+    markFocusGroup(card, simpleBtnStylesFocusGroup);
     auto row = makeButtonRow(card, "simpleBtnStylesRow", 44.0f);
 
     ButtonBuilder primary;
@@ -173,6 +180,7 @@ private:
       "2. Disabled state",
       "simpleBtnDisabledCard"
     );
+    markFocusGroup(card, simpleBtnDisabledFocusGroup);
     auto row = makeButtonRow(card, "simpleBtnDisabledRow", 44.0f);
 
     ButtonBuilder target;
@@ -211,6 +219,7 @@ private:
       "3. Sizing",
       "simpleBtnSizingCard"
     );
+    markFocusGroup(card, simpleBtnSizingFocusGroup);
     auto row = makeButtonRow(card, "simpleBtnSizingRow", 44.0f);
 
     ButtonBuilder fixed;

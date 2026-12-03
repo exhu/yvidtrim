@@ -37,6 +37,10 @@ enum transportFullscreenEvent = "yvidtrimFullscreen";
 enum transportInfoEvent = "yvidtrimInfo";
 enum transportHelpEvent = "yvidtrimHelp";
 
+/// Focus group name of the transport bar buttons (the only focusable
+/// controls of the main window; overlays are modal focus scopes).
+enum string transportFocusGroupName = "transport";
+
 /// Resting colors for the Loop toggle button when loop is disabled.
 enum loopOffColors = WidgetColors(
   ColorF(0.20f, 0.22f, 0.28f, 1.0f),
@@ -286,6 +290,9 @@ void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
     .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
+    .focusRoot(true)
+    .focusSkip(true)
+    .focusGroupName(transportFocusGroupName)
     .build();
   widgets.transportBar = bar;
 
@@ -426,6 +433,22 @@ unittest {
   assert(widgets.tooltipLayer !is null);
   assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
   assert(widgets.root.children[$ - 2] is widgets.overlays.exportOverlay);
+
+  // The transport bar is the "transport" focus group of its buttons.
+  auto barFocus = widgets.transportBar.components.focus;
+  assert(barFocus !is null && barFocus.focusRoot && barFocus.skip);
+  assert(barFocus.focusGroupName == transportFocusGroupName);
+  ui.focusWidget(widgets.playButton);
+  assert(ui.focusedWidget() is widgets.playButton);
+  assert(ui.focusGroupWithName(transportFocusGroupName));
+  assert(ui.focusedWidget() is widgets.playButton);
+  // A visible modal overlay hides the transport group from the scope.
+  widgets.overlays.helpOverlay.visible = true;
+  assert(!ui.focusGroupWithName(transportFocusGroupName));
+  assert(ui.focusGroupWithName("helpOverlay"));
+  assert(ui.focusedWidget().isChildOf(widgets.overlays.helpOverlay));
+  widgets.overlays.helpOverlay.visible = false;
+  ui.clearFocus();
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

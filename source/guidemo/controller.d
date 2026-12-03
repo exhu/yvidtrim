@@ -7,7 +7,7 @@ import std.logger : tracef;
 
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : Keycode, Scancode;
+import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
@@ -16,6 +16,13 @@ import guidemo.demo_model_helpers : pageCount;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabsModel;
 import guidemo.view : DemoView, headerTabSwitchEvent;
+
+/// Ctrl+Tab: next demo page (wraps).
+enum nextPageShortcut = KeyShortcut(Keycode.tab, Scancode.tab, Keymod.ctrl);
+/// Ctrl+Shift+Tab: previous demo page (wraps).
+enum prevPageShortcut = KeyShortcut(
+  Keycode.tab, Scancode.tab, Keymod.ctrl | Keymod.shift
+);
 
 /// Parameters for constructing DemoController.
 struct DemoControllerParams {
@@ -149,8 +156,12 @@ private:
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
 
-    if (isKey(ev, Keycode.tab, Scancode.tab)) {
+    // Plain Tab / Shift+Tab and F6 are left to the yguilib FocusSystem.
+    if (nextPageShortcut.matches(ev)) {
       model.activePage = (model.activePage + 1) % pageCount();
+      consumed = true;
+    } else if (prevPageShortcut.matches(ev)) {
+      model.activePage = (model.activePage + pageCount() - 1) % pageCount();
       consumed = true;
     } else {
       // [0] selects page 10
@@ -269,4 +280,41 @@ unittest {
   assert(demoCtrl.handleEvent(evKey0).consume);
   assert(demoCtrl.tracker.model.activePage == 9);
   assert(demoCtrl.tabsTracker.model.activeTab == 9);
+
+  // Plain Tab / Shift+Tab and F6 are left to the FocusSystem
+  AppEvent makeModKeyDown(Keycode k, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, k, sc, mod, false)
+    );
+  }
+
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.tab, Scancode.tab))
+    .consume);
+  assert(!demoCtrl.handleEvent(
+    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lshift)
+  ).consume);
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f6, Scancode.f6))
+    .consume);
+  assert(demoCtrl.tracker.model.activePage == 9);
+
+  // Ctrl+Tab / Ctrl+Shift+Tab switch pages, wrapping both ways
+  const size_t last = pageCount() - 1;
+  auto ctrlTab =
+    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lctrl);
+  auto ctrlShiftTab = makeModKeyDown(
+    Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift
+  );
+  assert(demoCtrl.handleEvent(ctrlTab).consume);
+  assert(demoCtrl.tracker.model.activePage == 10);
+  assert(demoCtrl.tabsTracker.model.activeTab == 10);
+  assert(demoCtrl.handleEvent(ctrlShiftTab).consume);
+  assert(demoCtrl.tracker.model.activePage == 9);
+  demoCtrl.handleEvent(makeKeyDown(Keycode.key1, Scancode.key1));
+  assert(demoCtrl.tracker.model.activePage == 0);
+  assert(demoCtrl.handleEvent(ctrlShiftTab).consume);
+  assert(demoCtrl.tracker.model.activePage == last);
+  assert(demoCtrl.tabsTracker.model.activeTab == last);
+  assert(demoCtrl.handleEvent(ctrlTab).consume);
+  assert(demoCtrl.tracker.model.activePage == 0);
 }

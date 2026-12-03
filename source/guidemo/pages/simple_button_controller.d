@@ -122,6 +122,8 @@ private:
 }
 
 unittest {
+  import guidemo.pages.simple_button_page : simpleBtnDisabledFocusGroup,
+    simpleBtnSizingFocusGroup, simpleBtnStylesFocusGroup;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
@@ -187,4 +189,15 @@ unittest {
   assert(ctrl.update());
   ctrl.updateView();
   assert(page.visible());
+
+  // Each section card is a named focus group of its buttons.
+  ui.focusWidget(page.primaryButton());
+  assert(ui.focusedWidget() is page.primaryButton());
+  assert(ui.focusGroupWithName(simpleBtnDisabledFocusGroup));
+  assert(ui.focusedWidget() is page.targetButton());
+  assert(ui.focusGroupWithName(simpleBtnSizingFocusGroup));
+  assert(ui.focusedWidget().name == "simpleBtnFixed");
+  assert(ui.focusGroupWithName(simpleBtnStylesFocusGroup));
+  assert(ui.focusedWidget() is page.primaryButton());
+  ui.clearFocus();
 }

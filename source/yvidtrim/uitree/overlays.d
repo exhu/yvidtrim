@@ -69,6 +69,11 @@ string helpShortcutsText() {
     ~ "  Esc              Close popup, or exit fullscreen when none is open\n"
     ~ "  q                Quit (dumps unexported changed marks on exit)\n"
     ~ "\n"
+    ~ "KEYBOARD FOCUS\n"
+    ~ "  Tab / Shift+Tab  Focus next / previous button (or popup text)\n"
+    ~ "  F6 / Shift+F6    Focus next / previous area (one in popups)\n"
+    ~ "  Enter / Space    Press the focused button in popups\n"
+    ~ "\n"
     ~ "MOUSE CONTROLS\n"
     ~ "  Timeline bar     Click or drag thumb to seek; arrows step 1 frame\n"
     ~ "  Transport bar    Transport, marks, loop, mute, full, Info, ? buttons\n"
@@ -332,6 +337,10 @@ Widget makeBackdrop(UiSystem ui, Widget parent, string name) {
     .alignItems(AlignItems.center)
     .bg(ColorF(0.02f, 0.03f, 0.05f, 0.72f))
     .onMouseDown(overlayBackdropClickEvent)
+    // While visible, the overlay is the focus scope and its only group.
+    .focusModalRoot(true)
+    .focusSkip(true)
+    .focusGroupName(name)
     .build();
 }
 
@@ -674,7 +683,23 @@ unittest {
     assert(!ov.visible);
     assert(ov.handleInput);
     assert(ov.components.anchor !is null);
+    // Each overlay is a non-focusable modal focus scope named like it.
+    assert(ov.components.focus !is null);
+    assert(ov.components.focus.modalRoot);
+    assert(ov.components.focus.skip);
+    assert(ov.components.focus.focusGroupName == ov.name);
   }
+
+  // A visible overlay scopes focus to its Close button and text box.
+  ow.helpOverlay.visible = true;
+  ui.focusWidget(ow.helpTextBox);
+  assert(ui.focusedWidget() is ow.helpTextBox);
+  assert(ui.focusGroupWithName("helpOverlay"));
+  assert(ui.focusedWidget() is ow.helpTextBox); // remembered member
+  // The info overlay is hidden, so it is not in the focus scope.
+  assert(!ui.focusGroupWithName("infoOverlay"));
+  ui.clearFocus();
+  ow.helpOverlay.visible = false;
   assert(ow.helpTextBox.components.size.width.mode == SizingMode.fraction);
   assert(ow.helpTextBox.components.size.height.mode == SizingMode.fraction);
   assert(ow.infoTextBox.components.size.width.mode == SizingMode.fraction);

@@ -41,6 +41,14 @@
  *   are skipped; dragging back resumes them. Repeat stops on release,
  *   disable, hide, widget release, a press on another button and system
  *   unregister.
+ * - Keyboard: buttons get a `Focus` component unless built with
+ *   `.focusable(false)`. Enter, keypad Enter or Space (no Ctrl/Alt/Gui) on
+ *   the focused enabled button (`WidgetSystemHost.focusedWidget`) is
+ *   consumed and acts like a primary mouse press: keyDown starts the press
+ *   (the `.press` trigger fires and repeats while held), releasing that key
+ *   un-sinks it and fires the `.release` trigger if the button is still
+ *   focused. Pointer motion, mouse release and window leave do not affect a
+ *   key press.
  * - Timers: the system runs a 60 FPS repeat timer only while some button
  *   animates and stops it once all settle (0% CPU when idle). The auto-
  *   repeat timer runs only while a repeat button is held.
@@ -53,6 +61,7 @@ import yguilib.controls.common : ButtonBaseConfig, WidgetColors,
 import yguilib.controls.internal.button_support : ButtonAnimDriver,
   ButtonBuilderCommon, PressTracker, emitButtonAction;
 import yguilib.events : AppEvent;
+import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerMode;
@@ -186,6 +195,7 @@ struct ButtonBuilder {
   ButtonStyle buttonStyle;
   bool isEnabled = true;
   bool isVisible = true;
+  bool isFocusable = true;
   ButtonTrigger buttonTrigger = ButtonTrigger.release;
   ButtonRepeat buttonRepeat;
 
@@ -255,6 +265,13 @@ struct ButtonBuilder {
     return this;
   }
 
+  /// Sets whether the button gets a `Focus` component (default true), so
+  /// Tab can reach it and Enter/Space press it.
+  ref ButtonBuilder focusable(bool on) return {
+    isFocusable = on;
+    return this;
+  }
+
   /// Builds the button widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(
@@ -285,6 +302,9 @@ struct ButtonBuilder {
     }
     if (!isVisible) {
       b.visible(false);
+    }
+    if (isFocusable) {
+      b.focus(false);
     }
     Widget w = b.build();
     if (!isEnabled) {
@@ -378,6 +398,10 @@ final class ButtonSystem : WidgetSystem {
     case AppEvent.Kind.windowMouseLeave:
       handleWindowMouseLeave(ctx);
       break;
+    case AppEvent.Kind.keyDown:
+      return SystemEventResult(handleKeyDown(event, ctx), false);
+    case AppEvent.Kind.keyUp:
+      return SystemEventResult(handleKeyUp(event, ctx), false);
     default:
       break;
     }
@@ -541,11 +565,22 @@ private:
     if (comp is null || !hit.inputEnabled) {
       return;
     }
+    beginPress(hit, comp, ctx);
+    pressedByKey = false;
+  }
+
+  /// Starts the press of enabled button `w` (component `comp`): press
+  /// visuals, the `.press` trigger action and its auto-repeat.
+  void beginPress(
+    Widget w,
+    ButtonComponent comp,
+    ref WidgetSystemContext ctx
+  ) {
     comp.isPressed = true;
-    press.begin(hit);
-    trackActiveButton(hit, ctx.host);
+    press.begin(w);
+    trackActiveButton(w, ctx.host);
     if (comp.trigger == ButtonTrigger.press) {
-      emitButtonAction(ctx, hit, comp.actionEvent);
+      emitButtonAction(ctx, w, comp.actionEvent);
     }
     if (comp.trigger == ButtonTrigger.press && comp.repeat.enabled) {
       startRepeat(comp);
@@ -554,7 +589,85 @@ private:
     }
   }
 
+  /// Ends the active press of `comp` (un-sinks it, stops repeat) and returns
+  /// the released button.
+  Widget endPress(ButtonComponent comp, ref WidgetSystemContext ctx) {
+    Widget target = press.end();
+    stopRepeat();
+    comp.isPressed = false;
+    trackActiveButton(target, ctx.host);
+    return target;
+  }
+
+  /// True while the active press was started by an activation key.
+  bool isKeyPressActive() const nothrow @safe {
+    return pressedByKey && press.pressed !is null;
+  }
+
+  /// Returns the focused enabled button (from `ctx.host`, else `host`), or
+  /// null.
+  Widget focusedButton(ref WidgetSystemContext ctx) {
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (h is null) {
+      return null;
+    }
+    Widget w = h.focusedWidget();
+    if (w is null || w.released || !w.inputEnabled ||
+        w.components.get!ButtonComponent() is null) {
+      return null;
+    }
+    return w;
+  }
+
+  /// Enter/Space on the focused button starts its press (like a primary
+  /// mouse press). Returns true if the key was consumed.
+  bool handleKeyDown(in AppEvent event, ref WidgetSystemContext ctx) {
+    if (!isActivationKey(event.keyData)) {
+      return false;
+    }
+    Widget w = focusedButton(ctx);
+    if (w is null) {
+      return false;
+    }
+    if (press.pressed is w || event.keyData.repeat) {
+      // Already held (auto-repeat or a second activation key).
+      return true;
+    }
+    if (press.pressed !is null) {
+      cancelActivePress(ctx.host);
+    }
+    beginPress(w, w.components.get!ButtonComponent(), ctx);
+    pressedByKey = true;
+    pressScancode = event.keyData.scancode;
+    return true;
+  }
+
+  /// Releasing the key that started a key press ends it and, for the
+  /// `.release` trigger, sends the action if the button is still focused.
+  /// Returns true if the key was consumed.
+  bool handleKeyUp(in AppEvent event, ref WidgetSystemContext ctx) {
+    if (!isActivationKey(event.keyData)) {
+      return false;
+    }
+    if (isKeyPressActive() && event.keyData.scancode == pressScancode) {
+      auto comp = pressedComponent();
+      if (comp is null) {
+        return true;
+      }
+      Widget target = endPress(comp, ctx);
+      if (comp.trigger == ButtonTrigger.release &&
+          focusedButton(ctx) is target) {
+        emitButtonAction(ctx, target, comp.actionEvent);
+      }
+      return true;
+    }
+    return focusedButton(ctx) !is null;
+  }
+
   void handleMouseMotion(in AppEvent event, ref WidgetSystemContext ctx) {
+    if (isKeyPressActive()) {
+      return;
+    }
     auto comp = pressedComponent();
     if (comp is null) {
       return;
@@ -569,17 +682,14 @@ private:
   }
 
   void handleMouseButtonUp(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (event.mouse.button != 1) {
+    if (event.mouse.button != 1 || isKeyPressActive()) {
       return;
     }
     auto comp = pressedComponent();
     if (comp is null) {
       return;
     }
-    Widget target = press.end();
-    stopRepeat();
-    comp.isPressed = false;
-    trackActiveButton(target, ctx.host);
+    Widget target = endPress(comp, ctx);
 
     if (comp.trigger != ButtonTrigger.release) {
       return;
@@ -592,6 +702,9 @@ private:
   }
 
   void handleWindowMouseLeave(ref WidgetSystemContext ctx) {
+    if (isKeyPressActive()) {
+      return;
+    }
     cancelActivePress(ctx.host);
   }
 
@@ -640,6 +753,21 @@ private:
   ButtonAnimDriver anim;
   TimerId repeatTimerId = invalidTimerId;
   bool repeatInDelay = false;
+  /// True when the active press was started by an activation key.
+  bool pressedByKey = false;
+  /// Scancode of the activation key holding the press.
+  Scancode pressScancode;
+
+  /// Returns true for an Enter, keypad Enter or Space key without Ctrl, Alt
+  /// or Gui.
+  static bool isActivationKey(in AppEvent.KeyData k) {
+    if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
+      return false;
+    }
+    return k.key == Keycode.return_ || k.scancode == Scancode.return_ ||
+      k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter ||
+      k.key == Keycode.space || k.scancode == Scancode.space;
+  }
 }
 
 version (unittest) private AppEvent mouseEv(
@@ -1224,4 +1352,164 @@ unittest {
   assert(sys.press.pressed is null);
   assert(sys.repeatTimerId == invalidTimerId);
   assert(!comp1.isPressed);
+}
+
+version (unittest) private AppEvent keyEv(
+  AppEvent.Kind kind,
+  Keycode kc,
+  Scancode sc,
+  bool repeat
+) {
+  return AppEvent.keyEvent(kind, AppEvent.KeyData(1, kc, sc, 0, repeat));
+}
+
+// Keyboard: focusable default, Enter/Space/keypad Enter act only on the
+// focused enabled button, press/release triggers and key repeat.
+unittest {
+  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widget.visible : VisibleWidget;
+
+  enum AppEvent.Kind down = AppEvent.Kind.keyDown;
+  enum AppEvent.Kind up = AppEvent.Kind.keyUp;
+  auto host = new DummyWidgetSystemHost();
+  auto testUi = new UiSystemImpl(null);
+
+  ButtonBuilder b1;
+  auto ok = b1.action("ok").build(testUi, null, RectF(0, 0, 80, 30));
+  ButtonBuilder b2;
+  auto other = b2.action("other").build(testUi, null, RectF(100, 0, 80, 30));
+  ButtonBuilder b3;
+  auto plain = b3.focusable(false).build(testUi, null, RectF(0, 0, 80, 30));
+  assert(ok.components.focus !is null && !ok.components.focus.focused);
+  assert(plain.components.focus is null);
+  auto okComp = ok.components.get!ButtonComponent();
+
+  auto sys = new ButtonSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(ok, RectF(0, 0, 80, 30), false, RectF.init),
+    VisibleWidget(other, RectF(100, 0, 80, 30), false, RectF.init),
+  ];
+
+  // Nothing focused: keys pass through.
+  auto res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+    false), ctx);
+  assert(!res.consumed && !okComp.isPressed);
+  assert(!sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_,
+    false), ctx).consumed);
+
+  // Enter on the focused button: down presses, up fires once (release).
+  host.focusWidget(ok);
+  res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+    false), ctx);
+  assert(res.consumed && okComp.isPressed);
+  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.sentEvents.length == 0);
+  // Auto-repeat and pointer motion/release keep the key press.
+  assert(sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+    true), ctx).consumed);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
+  sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
+  assert(okComp.isPressed && host.sentEvents.length == 0);
+  // Another activation key's release does not end the press.
+  assert(sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false),
+    ctx).consumed);
+  assert(okComp.isPressed);
+  assert(sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_,
+    false), ctx).consumed);
+  assert(!okComp.isPressed);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].view.eventName == "ok");
+  assert(host.sentEvents[0].view.widget is ok);
+
+  // Space and keypad Enter work too; only the focused button fires.
+  host.sentEvents = null;
+  host.focusWidget(other);
+  sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false), ctx);
+  sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false), ctx);
+  sys.handleEvent(keyEv(down, Keycode.kpEnter, Scancode.kpEnter, false),
+    ctx);
+  sys.handleEvent(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
+  assert(host.sentEvents.length == 2);
+  assert(host.sentEvents[0].view.eventName == "other");
+  assert(host.sentEvents[1].view.widget is other);
+
+  // Other keys and Ctrl+Enter are not consumed.
+  assert(!sys.handleEvent(keyEv(down, Keycode.a, Scancode.a, false),
+    ctx).consumed);
+  assert(!sys.handleEvent(AppEvent.keyEvent(down, AppEvent.KeyData(1,
+    Keycode.return_, Scancode.return_, Keymod.lctrl, false)), ctx).consumed);
+
+  // Focus moved away while held: release un-presses without firing.
+  host.sentEvents = null;
+  host.focusWidget(ok);
+  sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false), ctx);
+  host.focusWidget(other);
+  sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false), ctx);
+  assert(!okComp.isPressed && sys.press.pressed is null);
+  assert(host.sentEvents.length == 0);
+
+  // A disabled focused button does nothing.
+  ok.inputEnabled = false;
+  host.focusWidget(ok);
+  res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+    false), ctx);
+  assert(!res.consumed && !okComp.isPressed);
+  sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_, false), ctx);
+  assert(host.sentEvents.length == 0);
+  ok.inputEnabled = true;
+
+  // A focused widget without ButtonComponent is ignored.
+  auto notButton = testUi.makeWidget();
+  host.focusWidget(notButton);
+  assert(!sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false),
+    ctx).consumed);
+  sys.onUnregister();
+}
+
+// Keyboard on press-trigger buttons with ButtonRepeat: fires on keyDown,
+// repeats while held, stops on keyUp.
+unittest {
+  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widget.visible : VisibleWidget;
+
+  auto host = new DummyWidgetSystemHost();
+  auto testUi = new UiSystemImpl(null);
+  ButtonBuilder b;
+  auto btn = b.action("step")
+    .trigger(ButtonTrigger.press)
+    .repeatWithTiming(300, 50)
+    .build(testUi, null, RectF(0, 0, 80, 30));
+  auto sys = new ButtonSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
+  ];
+
+  host.focusWidget(btn);
+  sys.handleEvent(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
+    false), ctx);
+  assert(host.sentEvents.length == 1);
+  assert(host.isTimerActive(sys.repeatTimerId));
+  sys.onTimer(ctx, sys.repeatTimerId, 0.3f);
+  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
+  assert(host.sentEvents.length == 3);
+  // OS key repeat does not add events; the timer drives repeat.
+  sys.handleEvent(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
+    true), ctx);
+  assert(host.sentEvents.length == 3);
+  const TimerId intervalId = sys.repeatTimerId;
+  sys.handleEvent(keyEv(AppEvent.Kind.keyUp, Keycode.space, Scancode.space,
+    false), ctx);
+  assert(sys.repeatTimerId == invalidTimerId);
+  assert(!host.isTimerActive(intervalId));
+  assert(host.sentEvents.length == 3);
+  sys.onUnregister();
 }

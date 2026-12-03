@@ -786,6 +786,32 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Sets the name used by `FocusControl.focusGroupWithName` to find the
+  /// focus group started by this widget.
+  WidgetBuilder focusGroupName(string name) {
+    ensureFocus().focusGroupName = name;
+    return this;
+  }
+
+  /// Marks this widget as a modal focus scope while it is visible and
+  /// input-enabled.
+  WidgetBuilder focusModalRoot(bool modal) {
+    ensureFocus().modalRoot = modal;
+    return this;
+  }
+
+  /// Sets the view event name sent when this widget gains focus.
+  WidgetBuilder onFocusIn(string eventName) {
+    ensureFocus().focusIn = eventName;
+    return this;
+  }
+
+  /// Sets the view event name sent when this widget loses focus.
+  WidgetBuilder onFocusOut(string eventName) {
+    ensureFocus().focusOut = eventName;
+    return this;
+  }
+
   /// Marks this widget as the default button activated by Enter.
   WidgetBuilder defaultButton(bool isDefault) {
     if (isDefault) {
@@ -1136,6 +1162,10 @@ unittest {
     .focus(true)
     .focusSkip(false)
     .focusRoot(true)
+    .focusGroupName("features")
+    .focusModalRoot(true)
+    .onFocusIn("featureFocusIn")
+    .onFocusOut("featureFocusOut")
     .defaultButton(true)
     .component(extra)
     .build();
@@ -1150,6 +1180,10 @@ unittest {
   assert(featureWidget.components.focus.focused);
   assert(!featureWidget.components.focus.skip);
   assert(featureWidget.components.focus.focusRoot);
+  assert(featureWidget.components.focus.focusGroupName == "features");
+  assert(featureWidget.components.focus.modalRoot);
+  assert(featureWidget.components.focus.focusIn == "featureFocusIn");
+  assert(featureWidget.components.focus.focusOut == "featureFocusOut");
   assert(featureWidget.components.defaultButton !is null);
   assert(featureWidget.components.get!ExtraDataComponent() is extra);
 }

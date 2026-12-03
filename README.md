@@ -108,7 +108,10 @@ Features demonstrated:
   gap spacing, `JustifyContent`, `AlignItems`, and out-of-flow `Anchor` pinning.
 
 Interactive keyboard controls:
-* `[Tab]` / `[1]` / `[2]`: Switch demo page (Layout & Painter <-> TextLabel)
+* `[Ctrl+Tab]` / `[Ctrl+Shift+Tab]` / `[1]`-`[0]`: Switch demo page
+* `[Tab]` / `[Shift+Tab]`: Move focus inside a focus group
+* `[F6]` / `[Shift+F6]`: Move focus between focus groups
+* `[Enter]` / `[Space]`: Press the focused button
 * `[M]`: Toggle multiline on interactive TextLabel
 * `[E]`: Toggle overflow ellipsis on interactive TextLabel
 * `[L]`: Cycle alignment (left -> center -> right)

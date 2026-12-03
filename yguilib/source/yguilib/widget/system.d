@@ -4,14 +4,16 @@ import yguilib.events : AppEvent;
 import yguilib.render : Renderer;
 import yguilib.timercontrol : TimerControl, TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
-import yguilib.uisystem : EventControl, UiRegistry;
+import yguilib.uisystem : EventControl, FocusControl, UiRegistry;
 import yguilib.widget : Widget;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.window : Window;
 
 /// Narrow host interface providing UI-system services needed by WidgetSystems.
-/// Exposes `sendAppEvent` via `EventControl` and timers via `TimerControl`.
-interface WidgetSystemHost : EventControl, TimerControl, UiRegistry {
+/// Exposes `sendAppEvent` via `EventControl`, timers via `TimerControl`, and
+/// explicit focus via `FocusControl`.
+interface WidgetSystemHost : EventControl, TimerControl, UiRegistry,
+  FocusControl {
 }
 
 /// Flags indicating which pipeline phases a WidgetSystem participates in.
@@ -67,6 +69,9 @@ abstract class WidgetSystem {
   enum int scrollSystemPriority = 10;
   /// Priority constant for WidgetPainterSystem.
   enum int painterSystemPriority = 0;
+  /// Priority constant for FocusRingSystem (draws over the painted widgets,
+  /// below debug overlays).
+  enum int focusRingSystemPriority = 50;
   /// Priority constant for DebugDrawSystem (runs after WidgetPainterSystem).
   enum int debugDrawSystemPriority = 100;
   /// Default priority for user-defined systems when not specified.
@@ -238,6 +243,10 @@ unittest {
   assert(WidgetSystem.inputSystemPriority == 0);
   assert(WidgetSystem.layoutSystemPriority == 0);
   assert(WidgetSystem.painterSystemPriority == 0);
+  assert(WidgetSystem.focusRingSystemPriority >
+    WidgetSystem.painterSystemPriority);
+  assert(WidgetSystem.focusRingSystemPriority <
+    WidgetSystem.debugDrawSystemPriority);
   assert(WidgetSystem.defaultPriority == 0);
 
   auto defSys = new TestSystem(WidgetSystem.defaultPriority);

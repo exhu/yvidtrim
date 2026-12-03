@@ -1,23 +1,43 @@
 module yguilib.widget.input_components;
 import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
 
-/// participates in focus loop
+/**
+ * participates in focus loop
+ *
+ * A widget is focusable when it has `Focus`, `skip` is false, it is not
+ * released, it and all its ancestors are visible, and its `inputEnabled` is
+ * true. Only widgets inside the current focus scope (see `modalRoot`) count.
+ */
 final class Focus : WidgetComponent {
   /// currently in focus, mark one control with true to mark the first focused
   /// item. Only one widget can be focused between focusRoots
+  /// Kept in sync by FocusSystem; a widget marked before any focus exists is
+  /// focused by the first Tab in its scope.
   bool focused;
   /// does not participate in focus loop, cannot be focused
   bool skip;
   /// focus is cycling between all the widgets from this root to the next
   /// in hierarchy, marks the focus group start.
+  /// A widget belongs to its nearest `focusRoot` ancestor-or-self inside the
+  /// scope (the scope root is an implicit group). Tab/Shift+Tab cycle inside
+  /// a group, F6/Shift+F6 move between non-empty groups. A hidden or
+  /// disabled group root removes its whole subtree, nested groups included.
+  /// The root itself is a member unless `skip` is set.
   bool focusRoot;
-  /// disables other focus groups up the tree, e.g. when a modal popup/dialog is displayed
-  /// it's root widget has Focus component with modalRoot = true, so that controls below it
-  /// cannot be focused while it's visible.
+  /// disables other focus groups up the tree, e.g. when a modal popup/dialog
+  /// is displayed it's root widget has Focus component with modalRoot = true,
+  /// so that controls below it cannot be focused while it's visible.
+  /// The scope is the last active (effectively visible and input-enabled)
+  /// `modalRoot` in pre-order, else the window root.
   bool modalRoot;
-  /// optional label to set focus to a named focus group (it does not reuse Widget name to have
-  /// flexibility.
+  /// optional label to set focus to a named focus group (it does not reuse
+  /// Widget name to have flexibility. Used with `focusRoot` (or on the scope
+  /// root) by `FocusControl.focusGroupWithName`.
   string focusGroupName;
+  /// View event name sent when this widget gains focus (empty = none).
+  string focusIn;
+  /// View event name sent when this widget loses focus (empty = none).
+  string focusOut;
 }
 
 /// this button is pressed by enter
