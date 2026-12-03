@@ -9,8 +9,15 @@ final class Focus : WidgetComponent {
   /// does not participate in focus loop, cannot be focused
   bool skip;
   /// focus is cycling between all the widgets from this root to the next
-  /// in hierarchy
+  /// in hierarchy, marks the focus group start.
   bool focusRoot;
+  /// disables other focus groups up the tree, e.g. when a modal popup/dialog is displayed
+  /// it's root widget has Focus component with modalRoot = true, so that controls below it
+  /// cannot be focused while it's visible.
+  bool modalRoot;
+  /// optional label to set focus to a named focus group (it does not reuse Widget name to have
+  /// flexibility.
+  string focusGroupName;
 }
 
 /// this button is pressed by enter
