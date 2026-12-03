@@ -1,7 +1,9 @@
 - extract scrollable text box (used in info, help popups) from yvidtrim to
-  reusable composite widget in yguilib/source/yguilib/controls
+  reusable composite widget in yguilib/source/yguilib/controls, also add
+  handling of j,k and down, up arrow keys to scroll down, up; add mouse wheel handling over text box to scroll, and add page down, up to scroll by pages, ctrl+home, ctrl+end to jump to first and last page of text.
 - extract from guidemo debug drawing toggle and screenshot saving feature into
-  reusable code in yguilib/source/yguilib/utils/
+  reusable code in yguilib/source/yguilib/utils/ , e.g. a controller builder which accepts
+  shortcut keys to use to toggle debug draw (alt+f12 by default) and optionally multiple debug draw root widgets, e.g. like in guidemo it could toggle the whole tree, or only subtree (e.g. only pages in guidemo), and another controller builder that takes screenshot key shortcut and directory path to save images to, or builds a default controller which handles F12 for screenshots and saves to current dir. Both builders/controllers must be implemented in separate modules inside yguilib.utils package.
 
 - build widget library
 -- checkbox
