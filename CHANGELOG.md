@@ -9,6 +9,26 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- Reusable `ScrollableTextBox` composite control in `yguilib` (scroll area,
+  wrapping multiline label, vertical scrollbar) with mouse wheel scrolling,
+  `j`/`k` and `Down`/`Up` line scrolling, `PageDown`/`PageUp` paging, and
+  `Ctrl+Home`/`Ctrl+End` jumps; the Help and Media Information overlays now
+  use it.
+- `yguilib.utils` package with fluent-built `ScreenshotController` (`F12`
+  by default, configurable output directory) and `DebugDrawController`
+  (`Alt+F12` by default, multiple debug draw target subtrees), plus a
+  `KeyShortcut` helper in `yguilib.events.keyboard`.
+- `F12` screenshots and `Alt+F12` debug draw toggle in `yvidtrim`.
+
+### Changed
+
+- `guidemo` uses the shared `yguilib.utils` controllers; its debug draw
+  cycle moved from `F1` to `Alt+F12`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
