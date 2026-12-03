@@ -14,7 +14,6 @@ import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget.scroll_components : ScrollableArea;
 import yvidtrim.media.player : PlayerSession, videoEosEvent;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
@@ -31,8 +30,7 @@ import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
   transportPlayEvent, transportPrevFrameEvent, transportRewindEvent,
   videoPresentedEvent;
 import yvidtrim.uitree.overlays : exportActionEvent, exportLogChangedEvent,
-  helpScrollbarEvent, helpScrollChangedEvent, infoScrollbarEvent,
-  infoScrollChangedEvent, overlayBackdropClickEvent, overlayCloseEvent;
+  overlayBackdropClickEvent, overlayCloseEvent;
 import yvidtrim.uitree.timeline : timelineDragEvent, timelineSeekEvent;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
@@ -244,13 +242,6 @@ public:
         || ev.kind == AppEvent.Kind.windowDisplayScaleChanged) {
       return forwardWindowRedrawEvent(ev);
     }
-    if (ev.kind == AppEvent.Kind.mouseWheel) {
-      const OverlayKind ov = fModelTracker.model.activeOverlay;
-      if (ov == OverlayKind.help || ov == OverlayKind.info) {
-        fView.scrollOverlayBy(ov, -ev.wheel.y * 40.0f);
-        return HandleResult(HandleResult.Result.updateView, true);
-      }
-    }
     if (ev.kind == AppEvent.Kind.keyDown) {
       auto res = handleKeyDown(ev);
       if (res.consume || res.result != HandleResult.Result.nothing) {
@@ -321,7 +312,7 @@ private:
       return HandleResult(HandleResult.Result.nothing, false);
     }
     if (fModelTracker.model.activeOverlay != OverlayKind.none) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult(HandleResult.Result.nothing, false);
     }
 
     if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
@@ -563,38 +554,10 @@ private:
       handleExportActionButton();
       return true;
     }
-    if (name == helpScrollChangedEvent || name == infoScrollChangedEvent) {
-      handleOverlayScrollChanged(name == helpScrollChangedEvent, ev);
-      return true;
-    }
-    if (name == helpScrollbarEvent || name == infoScrollbarEvent) {
-      const OverlayKind k = name == helpScrollbarEvent
-        ? OverlayKind.help
-        : OverlayKind.info;
-      fView.applyOverlayScrollOffset(k, cast(float) ev.view.value[0]);
-      return true;
-    }
     if (name == exportLogChangedEvent) {
       return true;
     }
     return false;
-  }
-
-  void handleOverlayScrollChanged(bool isHelp, AppEvent ev) {
-    import std.math : ceil, round;
-
-    const auto val = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
-    const long maxScroll = val.contentSize.y > val.viewportSize.y
-      ? cast(long) ceil(val.contentSize.y - val.viewportSize.y)
-      : 0;
-    const long visSize = val.viewportSize.y > 1.0f
-      ? cast(long) round(val.viewportSize.y)
-      : 1;
-    const long curVal = cast(long) round(val.offset.y);
-    fView.syncOverlayScrollMetrics(
-      isHelp ? OverlayKind.help : OverlayKind.info,
-      maxScroll, visSize, curVal
-    );
   }
 
   void handleTimelineDrag(bool active) {
@@ -715,7 +678,7 @@ private:
       return;
     }
     fShuttle.pause();
-    fView.applyOverlayScrollOffset(kind, 0.0f);
+    fView.resetOverlayScroll(kind);
     auto m = fModelTracker.edit();
     m.activeOverlay = kind;
     fModelTracker.commit(m);
@@ -949,6 +912,7 @@ MediaInfo cloneMediaInfo(in MediaInfo src) {
 unittest {
   import std.string : indexOf;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -959,6 +923,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1168,6 +1133,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -1178,6 +1144,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1237,6 +1204,7 @@ unittest {
 unittest {
   import std.algorithm.searching : canFind;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -1247,6 +1215,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1379,6 +1348,7 @@ unittest {
 unittest {
   import std.algorithm.searching : canFind;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -1388,6 +1358,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1446,6 +1417,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -1456,6 +1428,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1574,13 +1547,179 @@ unittest {
       .consume
   );
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  auto blockedV = ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0));
+  assert(!blockedV.consume && blockedV.result == HandleResult.Result.nothing);
   assert(
     modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
   );
   assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
+
+  ctrl.onPop();
+}
+
+// Help/Info overlay scroll keys & wheel fall through MainController without
+// triggering shuttle, while j/k still drive shuttle when overlays are closed.
+unittest {
+  import yguilib.controls.common : findWidgetView;
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+    scrollableTextBoxAreaChangedEvent, ScrollableTextBoxWidgetView,
+    scrollableTextBoxWidgetViewName;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.render.render_types : PointF, RectF;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widget : Widget;
+  import yguilib.widget.scroll_components : ScrollableArea;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  auto stbCtrl = registerScrollableTextBox(ui);
+  ui.pushController(stbCtrl);
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/scroll_overlay.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  info.streams = [vst];
+
+  auto kf = KeyframeIndex([0L, 2_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf);
+  auto ctrl = new MainController(cp);
+
+  Widget findByName(Widget w, string targetName) {
+    if (w is null) {
+      return null;
+    }
+    if (w.name == targetName) {
+      return w;
+    }
+    foreach (c; w.children) {
+      if (Widget found = findByName(c, targetName)) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  AppEvent keyEv(Keycode key, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, mod, false)
+    );
+  }
+
+  HandleResult dispatch(AppEvent ev) {
+    auto res = ctrl.handleEvent(ev);
+    if (!res.consume) {
+      return stbCtrl.handleEvent(ev);
+    }
+    return res;
+  }
+
+  Widget helpOv = findByName(view.rootWidget(), "helpOverlay");
+  Widget helpCard = findByName(helpOv, "helpCard");
+  Widget helpBox = findByName(helpCard, "helpTextBox");
+  assert(helpOv !is null && helpCard !is null && helpBox !is null);
+  helpOv.rect = RectF(0, 0, 1280, 720);
+  helpCard.rect = RectF(320, 120, 640, 480);
+  helpBox.rect = RectF(16, 56, 608, 408);
+
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  Widget area = stbv.scrollArea(helpBox);
+  assert(area !is null);
+  stbCtrl.handleEvent(
+    ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+      .widget(area)
+      .viewWidget(helpBox)
+      .valueArray(ScrollableArea.AppEventViewValue.pack(
+        PointF(560, 1000), PointF(560, 400), PointF(0, 0)
+      ))
+      .build()
+  );
+
+  // Open Help overlay and confirm j/k/Up/Down/PgDn/PgUp/Ctrl+Home/End scroll.
+  assert(
+    dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)).consume
+  );
+  view.update();
+  assert(helpOv.visible);
+  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 24.0f);
+  assert(shuttle.state().speed == 0.0);
+
+  assert(dispatch(keyEv(Keycode.down, Scancode.down, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 48.0f);
+  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 24.0f);
+  assert(dispatch(keyEv(Keycode.up, Scancode.up, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 0.0f);
+  assert(dispatch(keyEv(Keycode.pagedown, Scancode.pagedown, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 400.0f);
+  assert(dispatch(keyEv(Keycode.pageup, Scancode.pageup, 0)).consume);
+  assert(area.components.scrollableArea.offset.y == 0.0f);
+  assert(dispatch(keyEv(Keycode.end, Scancode.end, Keymod.ctrl)).consume);
+  assert(area.components.scrollableArea.offset.y == 600.0f);
+  assert(dispatch(keyEv(Keycode.home, Scancode.home, Keymod.ctrl)).consume);
+  assert(area.components.scrollableArea.offset.y == 0.0f);
+
+  // Wheel over helpBox scrolls; wheel outside helpBox does not.
+  assert(dispatch(AppEvent.wheelEvent(
+    AppEvent.WheelData(1, 0.0f, -1.0f, 400.0f, 300.0f, 1, 0, -1)
+  )).consume);
+  assert(area.components.scrollableArea.offset.y == 40.0f);
+  assert(!dispatch(AppEvent.wheelEvent(
+    AppEvent.WheelData(1, 0.0f, -1.0f, 20.0f, 20.0f, 1, 0, -1)
+  )).consume);
+  assert(area.components.scrollableArea.offset.y == 40.0f);
+
+  // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
+  assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  view.update();
+  assert(!helpOv.visible);
+  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
+  assert(shuttle.state().speed == -1.0);
+  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
+  assert(shuttle.state().speed == 0.0);
+  assert(area.components.scrollableArea.offset.y == 40.0f);
 
   ctrl.onPop();
 }

@@ -389,6 +389,7 @@ Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
@@ -396,6 +397,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   auto widgets = makeMainViewWidgets(ui, null, sbTracker);
 

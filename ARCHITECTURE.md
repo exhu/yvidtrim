@@ -44,8 +44,8 @@ yvidtrim/
 │   │   │   ├── composite_view.d      # Free helpers for composite views
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
 │   │   │   ├── internal/             # axis.d (axis helper), button_support.d
-│   │   │   ├── scrollbars.d          # Composite Scrollbar widget & view
-│   │   │   ├── tabcontrol.d          # Composite TabControl widget & view
+│   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
+│   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
 │   │   │   ├── testing.d             # Shared unittest helpers & mock hosts
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated), layer & sys
 │   │   │   └── virtlist.d            # Composite VirtList widget & view

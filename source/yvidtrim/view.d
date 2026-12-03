@@ -6,6 +6,7 @@ module yvidtrim.view;
 import yguilib.controls.button : applyButtonRestColors;
 import yguilib.controls.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarModel;
+import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
@@ -109,8 +110,8 @@ public:
     assert(fWidgets.overlays.helpOverlay !is null);
     assert(fWidgets.overlays.infoOverlay !is null);
     assert(fWidgets.overlays.exportOverlay !is null);
-    assert(fWidgets.overlays.helpTextLabel !is null);
-    assert(fWidgets.overlays.infoTextLabel !is null);
+    assert(fWidgets.overlays.helpTextBox !is null);
+    assert(fWidgets.overlays.infoTextBox !is null);
     assert(fWidgets.overlays.exportVirtList !is null);
     assert(fWidgets.overlays.exportActionButton !is null);
     assert(fWidgets.overlays.exportProgressState !is null);
@@ -180,56 +181,16 @@ public:
     fWidgets.overlays.exportListTracker().commit(edit);
   }
 
-  /// Synchronizes ScrollbarModel metrics for the Help or Info popup.
-  void syncOverlayScrollMetrics(
-    OverlayKind kind,
-    long maxScroll,
-    long visibleSize,
-    long value
-  ) {
+  /// Resets the vertical scroll position of the Help or Info popup to top.
+  void resetOverlayScroll(OverlayKind kind) {
     if (kind == OverlayKind.help) {
-      updateScrollbarModel(
-        fWidgets.overlays.helpSbTracker(), maxScroll, visibleSize, value
-      );
+      auto ed = fWidgets.overlays.helpTextBoxTracker().edit();
+      ed.requestScrollToTop();
+      fWidgets.overlays.helpTextBoxTracker().commit(ed);
     } else if (kind == OverlayKind.info) {
-      updateScrollbarModel(
-        fWidgets.overlays.infoSbTracker(), maxScroll, visibleSize, value
-      );
-    }
-  }
-
-  /// Scrolls the Help or Info `ScrollableArea` vertically to `offsetY`.
-  void applyOverlayScrollOffset(OverlayKind kind, float offsetY) {
-    Widget area = overlayScrollArea(kind);
-    if (area is null || area.components.scrollableArea is null) {
-      return;
-    }
-    const float clamped = offsetY > 0.0f ? offsetY : 0.0f;
-    if (area.components.scrollableArea.offset.y != clamped) {
-      area.components.scrollableArea.offset.y = clamped;
-      area.update(WidgetUpdateScope.layout);
-    }
-  }
-
-  /// Scrolls the Help or Info `ScrollableArea` vertically by `deltaY`.
-  void scrollOverlayBy(OverlayKind kind, float deltaY) {
-    Widget area = overlayScrollArea(kind);
-    if (area is null || area.components.scrollableArea is null) {
-      return;
-    }
-    auto sa = area.components.scrollableArea;
-    const float maxY = sa.contentSize.y > sa.viewportSize.y
-      ? sa.contentSize.y - sa.viewportSize.y
-      : 0.0f;
-    float nextY = sa.offset.y + deltaY;
-    if (nextY < 0.0f) {
-      nextY = 0.0f;
-    } else if (nextY > maxY) {
-      nextY = maxY;
-    }
-    if (sa.offset.y != nextY) {
-      sa.offset.y = nextY;
-      area.update(WidgetUpdateScope.layout);
+      auto ed = fWidgets.overlays.infoTextBoxTracker().edit();
+      ed.requestScrollToTop();
+      fWidgets.overlays.infoTextBoxTracker().commit(ed);
     }
   }
 
@@ -269,9 +230,9 @@ private:
       fWidgets.overlays.exportOverlay, m.activeOverlay == OverlayKind.exportLog
     );
     if (m.helpText.length > 0) {
-      updateCaption(fWidgets.overlays.helpTextLabel, m.helpText);
+      updateTextBoxContent(fWidgets.overlays.helpTextBoxTracker(), m.helpText);
     }
-    updateCaption(fWidgets.overlays.infoTextLabel, m.infoText);
+    updateTextBoxContent(fWidgets.overlays.infoTextBoxTracker(), m.infoText);
     updateCaption(fWidgets.overlays.exportTitleLabel, m.exportTitle);
     updateCaption(fWidgets.overlays.exportStepLabel, m.exportStepTitle);
     updateCaption(fWidgets.overlays.exportProgressLabel, m.exportProgressText);
@@ -309,27 +270,13 @@ private:
     }
     const float helpW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
     const float helpH = clampCardDim(480.0f, winH - 32.0f, 180.0f);
-    if (applyCardSize(fWidgets.overlays.helpCard, helpW, helpH)) {
-      applyWrapWidth(fWidgets.overlays.helpTextLabel, helpW - 88.0f);
-    }
+    applyCardSize(fWidgets.overlays.helpCard, helpW, helpH);
     const float infoW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
     const float infoH = clampCardDim(460.0f, winH - 32.0f, 180.0f);
-    if (applyCardSize(fWidgets.overlays.infoCard, infoW, infoH)) {
-      applyWrapWidth(fWidgets.overlays.infoTextLabel, infoW - 88.0f);
-    }
+    applyCardSize(fWidgets.overlays.infoCard, infoW, infoH);
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
     applyCardSize(fWidgets.overlays.exportCard, expW, expH);
-  }
-
-  Widget overlayScrollArea(OverlayKind kind) {
-    if (kind == OverlayKind.help) {
-      return fWidgets.overlays.helpScrollArea;
-    }
-    if (kind == OverlayKind.info) {
-      return fWidgets.overlays.infoScrollArea;
-    }
-    return null;
   }
 
   VirtListComponent exportVirtListComponent() {
@@ -522,25 +469,15 @@ void updateCaption(Widget w, string caption) {
   }
 }
 
-void updateScrollbarModel(
-  ref ModelTracker!ScrollbarModel tracker,
-  long maxScroll,
-  long visibleSize,
-  long value
+void updateTextBoxContent(
+  ref ModelTracker!ScrollableTextBoxModel tracker,
+  string text
 ) {
-  const long clampedMax = maxScroll > 0 ? maxScroll : 0;
-  const long clampedVis = visibleSize > 0 ? visibleSize : 1;
-  const long clampedVal = value < 0
-    ? 0
-    : (value > clampedMax ? clampedMax : value);
-  const auto cur = tracker.model;
-  if (cur.min == 0 && cur.max == clampedMax && cur.visibleSize == clampedVis
-      && cur.value == clampedVal) {
-    return;
+  if (tracker.model.text != text) {
+    auto edit = tracker.edit();
+    edit.text = text;
+    tracker.commit(edit);
   }
-  auto edit = tracker.edit();
-  edit.updateMetrics(0, clampedMax, clampedVis, 24, clampedVal);
-  tracker.commit(edit);
 }
 
 float clampCardDim(float desired, float avail, float minPref) {
@@ -568,20 +505,6 @@ bool applyCardSize(Widget card, float w, float h) {
   card.rect.height = h;
   card.update(WidgetUpdateScope.layout);
   return true;
-}
-
-void applyWrapWidth(Widget label, float rawWidth) {
-  if (label is null || label.components.size is null) {
-    return;
-  }
-  const float w = rawWidth > 80.0f ? rawWidth : 80.0f;
-  auto sz = label.components.size;
-  if (sz.width.mode == SizingMode.fixed && sz.width.value == w) {
-    return;
-  }
-  sz.width = Dimension(w, SizingMode.fixed);
-  label.rect.width = w;
-  label.update(WidgetUpdateScope.layout);
 }
 
 string formatSpeedTag(double speed) {
@@ -659,12 +582,14 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 unittest {
   import yguilib.controls.button : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
@@ -735,6 +660,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.video.clock : SystemClock;
@@ -743,6 +669,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
   initModel.hasVideo = true;
@@ -768,7 +695,10 @@ unittest {
 }
 
 unittest {
+  import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+    ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -776,6 +706,8 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  auto stbCtrl = registerScrollableTextBox(ui);
+  ui.pushController(stbCtrl);
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
@@ -790,11 +722,17 @@ unittest {
   m.infoText = "Stream #0: h264";
   modelTracker.commit(m);
   view.update();
+  stbCtrl.updateView();
   assert(!view.fWidgets.overlays.helpOverlay.visible);
   assert(view.fWidgets.overlays.infoOverlay.visible);
   assert(!view.fWidgets.overlays.exportOverlay.visible);
-  assert(view.fWidgets.overlays.infoTextLabel.components.textLabel.caption
+  assert(view.fWidgets.overlays.infoTextBoxTracker().model.text
     == "Stream #0: h264");
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  assert(stbv.textLabel(view.fWidgets.overlays.infoTextBox)
+    .components.textLabel.caption == "Stream #0: h264");
 
   auto mExp = modelTracker.edit();
   mExp.activeOverlay = OverlayKind.exportLog;
@@ -836,12 +774,14 @@ unittest {
 unittest {
   import yguilib.controls.button : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 

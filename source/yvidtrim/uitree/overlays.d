@@ -6,7 +6,8 @@ module yvidtrim.uitree.overlays;
 
 import std.typecons : Nullable;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel;
+import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
+  ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
 import yguilib.model : ModelTracker;
@@ -28,14 +29,6 @@ import yvidtrim.version_info : yvidtrimVersionBanner;
 enum overlayBackdropClickEvent = "yvidtrimOverlayBackdropClick";
 /// View event emitted when a Help or Info Close button is clicked.
 enum overlayCloseEvent = "yvidtrimOverlayClose";
-/// View event emitted when the Help ScrollableArea layout/offset changes.
-enum helpScrollChangedEvent = "yvidtrimHelpScrollChanged";
-/// View event emitted when the Help vertical scrollbar moves.
-enum helpScrollbarEvent = "yvidtrimHelpScrollbar";
-/// View event emitted when the Info ScrollableArea layout/offset changes.
-enum infoScrollChangedEvent = "yvidtrimInfoScrollChanged";
-/// View event emitted when the Info vertical scrollbar moves.
-enum infoScrollbarEvent = "yvidtrimInfoScrollbar";
 /// View event emitted when the Export VirtList visible window changes.
 enum exportLogChangedEvent = "yvidtrimExportLogChanged";
 /// View event emitted when the Export Cancel/Close button is clicked.
@@ -80,7 +73,8 @@ string helpShortcutsText() {
     ~ "  Timeline bar     Click or drag thumb to seek; arrows step 1 frame\n"
     ~ "  Transport bar    Transport, marks, loop, mute, full, Info, ? buttons\n"
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"
-    ~ "  Popups           Scroll with scrollbar or wheel; click backdrop/Close"
+    ~ "  Popups           Scroll: j/k, Up/Down, PgUp/PgDn, Ctrl+Home/End,\n"
+    ~ "                   wheel, or scrollbar; click backdrop/Close"
     ~ "\n\n" ~ yvidtrimVersionBanner();
 }
 
@@ -178,15 +172,11 @@ final class ExportProgressState {
 struct OverlayWidgets {
   Widget helpOverlay;
   Widget helpCard;
-  Widget helpScrollArea;
-  Widget helpTextLabel;
-  Widget helpScrollbar;
+  Widget helpTextBox;
 
   Widget infoOverlay;
   Widget infoCard;
-  Widget infoScrollArea;
-  Widget infoTextLabel;
-  Widget infoScrollbar;
+  Widget infoTextBox;
 
   Widget exportOverlay;
   Widget exportCard;
@@ -199,14 +189,14 @@ struct OverlayWidgets {
   Widget exportProgressLabel;
   Widget exportActionButton;
 
-  /// Tracked Help scrollbar model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollbarModel helpSbTracker() return {
-    return fHelpSbTracker.get;
+  /// Tracked Help text box model (initialized by `buildOverlays`).
+  ref ModelTracker!ScrollableTextBoxModel helpTextBoxTracker() return {
+    return fHelpTextBoxTracker.get;
   }
 
-  /// Tracked Info scrollbar model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollbarModel infoSbTracker() return {
-    return fInfoSbTracker.get;
+  /// Tracked Info text box model (initialized by `buildOverlays`).
+  ref ModelTracker!ScrollableTextBoxModel infoTextBoxTracker() return {
+    return fInfoTextBoxTracker.get;
   }
 
   /// Tracked Export log VirtList model (initialized by `buildOverlays`).
@@ -215,8 +205,8 @@ struct OverlayWidgets {
   }
 
 private:
-  Nullable!(ModelTracker!ScrollbarModel) fHelpSbTracker;
-  Nullable!(ModelTracker!ScrollbarModel) fInfoSbTracker;
+  Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
+  Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!VirtListModel) fExportListTracker;
 }
 
@@ -252,13 +242,8 @@ struct TextPopupSpec {
   string headerName;
   string titleText;
   string closeBtnName;
-  string bodyRowName;
-  string scrollAreaName;
-  string scrollChangedEv;
-  string textLabelName;
+  string textBoxName;
   string initialText;
-  string scrollbarName;
-  string scrollbarEv;
   float cardWidth;
   float cardHeight;
 }
@@ -266,74 +251,58 @@ struct TextPopupSpec {
 struct TextPopupRefs {
   Widget overlay;
   Widget card;
-  Widget scrollArea;
-  Widget textLabel;
-  Widget scrollbar;
+  Widget textBox;
 }
 
 void buildHelpOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
-  auto sbTracker = ModelTracker!ScrollbarModel(
-    new ScrollbarModel().withRange(0, 0).withVisibleSize(1).withStepSize(24)
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText(helpShortcutsText())
   );
-  ow.fHelpSbTracker = ModelTracker!ScrollbarModel.from(sbTracker);
+  ow.fHelpTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
   TextPopupSpec spec;
   spec.overlayName = "helpOverlay";
   spec.cardName = "helpCard";
   spec.headerName = "helpHeader";
   spec.titleText = "Keyboard Shortcuts";
   spec.closeBtnName = "helpCloseBtn";
-  spec.bodyRowName = "helpBodyRow";
-  spec.scrollAreaName = "helpScrollArea";
-  spec.scrollChangedEv = helpScrollChangedEvent;
-  spec.textLabelName = "helpTextLabel";
+  spec.textBoxName = "helpTextBox";
   spec.initialText = helpShortcutsText();
-  spec.scrollbarName = "helpScrollbar";
-  spec.scrollbarEv = helpScrollbarEvent;
   spec.cardWidth = 640.0f;
   spec.cardHeight = 480.0f;
 
-  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.helpSbTracker());
+  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.helpTextBoxTracker());
   ow.helpOverlay = refs.overlay;
   ow.helpCard = refs.card;
-  ow.helpScrollArea = refs.scrollArea;
-  ow.helpTextLabel = refs.textLabel;
-  ow.helpScrollbar = refs.scrollbar;
+  ow.helpTextBox = refs.textBox;
 }
 
 void buildInfoOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
-  auto sbTracker = ModelTracker!ScrollbarModel(
-    new ScrollbarModel().withRange(0, 0).withVisibleSize(1).withStepSize(24)
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText("")
   );
-  ow.fInfoSbTracker = ModelTracker!ScrollbarModel.from(sbTracker);
+  ow.fInfoTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
   TextPopupSpec spec;
   spec.overlayName = "infoOverlay";
   spec.cardName = "infoCard";
   spec.headerName = "infoHeader";
   spec.titleText = "Media Information";
   spec.closeBtnName = "infoCloseBtn";
-  spec.bodyRowName = "infoBodyRow";
-  spec.scrollAreaName = "infoScrollArea";
-  spec.scrollChangedEv = infoScrollChangedEvent;
-  spec.textLabelName = "infoTextLabel";
+  spec.textBoxName = "infoTextBox";
   spec.initialText = "";
-  spec.scrollbarName = "infoScrollbar";
-  spec.scrollbarEv = infoScrollbarEvent;
   spec.cardWidth = 640.0f;
   spec.cardHeight = 460.0f;
 
-  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.infoSbTracker());
+  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.infoTextBoxTracker());
   ow.infoOverlay = refs.overlay;
   ow.infoCard = refs.card;
-  ow.infoScrollArea = refs.scrollArea;
-  ow.infoTextLabel = refs.textLabel;
-  ow.infoScrollbar = refs.scrollbar;
+  ow.infoTextBox = refs.textBox;
 }
 
 TextPopupRefs buildTextPopup(
   UiSystem ui,
   Widget root,
   in TextPopupSpec spec,
-  ref ModelTracker!ScrollbarModel sbTracker
+  ref ModelTracker!ScrollableTextBoxModel boxTracker
 ) {
   TextPopupRefs refs;
   refs.overlay = makeBackdrop(ui, root, spec.overlayName);
@@ -343,7 +312,7 @@ TextPopupRefs buildTextPopup(
   buildPopupHeader(
     ui, refs.card, spec.headerName, spec.titleText, spec.closeBtnName
   );
-  buildPopupScrollBody(ui, refs, spec, sbTracker);
+  buildPopupScrollBody(ui, refs, spec, boxTracker);
   return refs;
 }
 
@@ -438,61 +407,17 @@ void buildPopupScrollBody(
   UiSystem ui,
   ref TextPopupRefs refs,
   in TextPopupSpec spec,
-  ref ModelTracker!ScrollbarModel sbTracker
+  ref ModelTracker!ScrollableTextBoxModel boxTracker
 ) {
-  auto row = WidgetBuilder.make(ui)
-    .parent(refs.card)
-    .name(spec.bodyRowName)
-    .rect(RectF(0, 0, 608, 390))
-    .fractionWidth(1.0f)
-    .fractionHeight(1.0f)
-    .minHeight(1.0f)
-    .flexRow()
-    .gap(6.0f)
-    .justify(JustifyContent.start)
-    .alignItems(AlignItems.stretch)
-    .build();
-
-  refs.scrollArea = WidgetBuilder.make(ui)
-    .parent(row)
-    .name(spec.scrollAreaName)
-    .rect(RectF(0, 0, 584, 390))
-    .fractionWidth(1.0f)
-    .minWidth(1.0f)
-    .fractionHeight(1.0f)
-    .minHeight(1.0f)
-    .paddingAll(10.0f)
-    .roundBg(ColorF(0.07f, 0.09f, 0.12f, 1.0f))
-    .bgRadius(6.0f)
-    .border(ColorF(0.22f, 0.26f, 0.34f, 1.0f))
-    .borderWidth(1.0f)
-    .scrollableArea()
-    .onScrollChanged(spec.scrollChangedEv)
-    .build();
-
-  refs.textLabel = WidgetBuilder.make(ui)
-    .parent(refs.scrollArea)
-    .name(spec.textLabelName)
-    .rect(RectF(0, 0, 552, 200))
-    .fixedWidth(552.0f)
-    .autoHeight()
-    .text(spec.initialText)
-    .textColor(ColorF(0.88f, 0.91f, 0.96f, 1.0f))
-    .fontSize(13.0f)
-    .textAlign(TextLabel.Alignment.left)
-    .multiline(true)
-    .ellipsis(false)
-    .build();
-
-  ScrollbarBuilder sb;
-  refs.scrollbar = sb
-    .name(spec.scrollbarName)
-    .modelTracker(sbTracker)
-    .event(spec.scrollbarEv)
-    .direction(FlexDirection.column)
-    .thickness(18.0f)
-    .build(ui, row, RectF(0, 0, 18, 390), ui);
-  attachVerticalFlexSize(refs.scrollbar, 18.0f);
+  const float bodyW = spec.cardWidth - 32.0f;
+  const float bodyH = spec.cardHeight - 72.0f;
+  ScrollableTextBoxBuilder stb;
+  refs.textBox = stb
+    .name(spec.textBoxName)
+    .modelTracker(boxTracker)
+    .event("")
+    .build(ui, refs.card, RectF(0, 0, bodyW, bodyH), ui);
+  attachFlexFillSize(refs.textBox);
 }
 
 void buildExportOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
@@ -650,23 +575,14 @@ void buildExportStatusRow(
     .build(ui, row, RectF(0, 0, 84, 28));
 }
 
-void attachVerticalFlexSize(Widget scrollbar, float width) {
-  auto sz = new Size();
-  sz.width = Dimension(width, SizingMode.fixed);
-  sz.height = Dimension(1.0f, SizingMode.fraction);
-  sz.minHeight = 1.0f;
-  scrollbar.components.size = sz;
-  scrollbar.update(WidgetUpdateScope.layout);
-}
-
-void attachFlexFillSize(Widget virtList) {
+void attachFlexFillSize(Widget w) {
   auto sz = new Size();
   sz.width = Dimension(1.0f, SizingMode.fraction);
   sz.height = Dimension(1.0f, SizingMode.fraction);
   sz.minWidth = 1.0f;
   sz.minHeight = 1.0f;
-  virtList.components.size = sz;
-  virtList.update(WidgetUpdateScope.layout);
+  w.components.size = sz;
+  w.update(WidgetUpdateScope.layout);
 }
 
 void drawExportProgressBar(
@@ -714,7 +630,10 @@ ColorF progressFillColor(const ExportProgressState state) {
 
 unittest {
   import std.algorithm.searching : canFind;
+  import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+    ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
   import yguilib.controls.tooltip : TooltipLayerBuilder;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -734,6 +653,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
 
   auto root = WidgetBuilder.make(ui)
     .name("testRoot")
@@ -755,10 +675,19 @@ unittest {
     assert(ov.handleInput);
     assert(ov.components.anchor !is null);
   }
-  assert(ow.helpScrollArea.components.scrollableArea !is null);
-  assert(ow.infoScrollArea.components.scrollableArea !is null);
-  assert(ow.helpTextLabel.components.textLabel.multiline);
-  assert(ow.infoTextLabel.components.textLabel.multiline);
+  assert(ow.helpTextBox.components.size.width.mode == SizingMode.fraction);
+  assert(ow.helpTextBox.components.size.height.mode == SizingMode.fraction);
+  assert(ow.infoTextBox.components.size.width.mode == SizingMode.fraction);
+  assert(ow.infoTextBox.components.size.height.mode == SizingMode.fraction);
+
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  assert(stbv !is null);
+  assert(stbv.scrollArea(ow.helpTextBox).components.scrollableArea !is null);
+  assert(stbv.scrollArea(ow.infoTextBox).components.scrollableArea !is null);
+  assert(stbv.textLabel(ow.helpTextBox).components.textLabel.multiline);
+  assert(stbv.textLabel(ow.infoTextBox).components.textLabel.multiline);
   assert(ow.exportVirtList.components.size.width.mode == SizingMode.fraction);
   assert(ow.exportVirtList.components.size.height.mode == SizingMode.fraction);
   assert(ow.exportProgressBar.components.customDraw !is null);
