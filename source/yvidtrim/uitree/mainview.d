@@ -37,10 +37,6 @@ enum transportFullscreenEvent = "yvidtrimFullscreen";
 enum transportInfoEvent = "yvidtrimInfo";
 enum transportHelpEvent = "yvidtrimHelp";
 
-/// Focus group name of the transport bar buttons (the only focusable
-/// controls of the main window; overlays are modal focus scopes).
-enum string transportFocusGroupName = "transport";
-
 /// Resting colors for the Loop toggle button when loop is disabled.
 enum loopOffColors = WidgetColors(
   ColorF(0.20f, 0.22f, 0.28f, 1.0f),
@@ -290,9 +286,6 @@ void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
     .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
-    .focusRoot(true)
-    .focusSkip(true)
-    .focusGroupName(transportFocusGroupName)
     .build();
   widgets.transportBar = bar;
 
@@ -380,6 +373,9 @@ Widget makeTransportButton(
     .fontSize(12.5f)
     .action(spec.eventName)
     .tooltipText(spec.hint)
+    // Every transport button has a keyboard shortcut, and Space/Enter
+    // belong to the player, so the buttons never take keyboard focus.
+    .focusable(false)
     .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
 }
 
@@ -434,17 +430,27 @@ unittest {
   assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
   assert(widgets.root.children[$ - 2] is widgets.overlays.exportOverlay);
 
-  // The transport bar is the "transport" focus group of its buttons.
-  auto barFocus = widgets.transportBar.components.focus;
-  assert(barFocus !is null && barFocus.focusRoot && barFocus.skip);
-  assert(barFocus.focusGroupName == transportFocusGroupName);
+  // Nothing on the main screen (transport buttons, timeline scrollbar)
+  // takes keyboard focus; only the modal overlays do.
+  void verifyNoFocus(Widget w) {
+    if (w is widgets.overlays.helpOverlay
+      || w is widgets.overlays.infoOverlay
+      || w is widgets.overlays.exportOverlay
+      || w is widgets.tooltipLayer) {
+      return;
+    }
+    assert(w.components.focus is null, "Focusable main widget: " ~ w.name);
+    foreach (child; w.children) {
+      verifyNoFocus(child);
+    }
+  }
+  verifyNoFocus(widgets.root);
   ui.focusWidget(widgets.playButton);
-  assert(ui.focusedWidget() is widgets.playButton);
-  assert(ui.focusGroupWithName(transportFocusGroupName));
-  assert(ui.focusedWidget() is widgets.playButton);
-  // A visible modal overlay hides the transport group from the scope.
+  assert(ui.focusedWidget() is null);
+  // A visible modal overlay is still a focus scope.
   widgets.overlays.helpOverlay.visible = true;
-  assert(!ui.focusGroupWithName(transportFocusGroupName));
+  ui.focusWidget(widgets.overlays.helpTextBox);
+  assert(ui.focusedWidget() is widgets.overlays.helpTextBox);
   assert(ui.focusGroupWithName("helpOverlay"));
   assert(ui.focusedWidget().isChildOf(widgets.overlays.helpOverlay));
   widgets.overlays.helpOverlay.visible = false;
