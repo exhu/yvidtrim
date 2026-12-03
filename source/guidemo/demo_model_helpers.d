@@ -3,7 +3,7 @@
  */
 module guidemo.demo_model_helpers;
 
-import guidemo.model : DebugDrawMode, DemoModel, DemoPage, demoPages;
+import guidemo.model : DemoModel, DemoPage, demoPages;
 
 /// Returns the total number of demo pages.
 size_t pageCount() {
@@ -29,22 +29,22 @@ string formatPageStatus(DemoPage page, string details) {
 }
 
 /// Formats the footer hint line listing global keys, including the current
-/// debug draw `mode` cycled by F1.
-string formatGlobalHints(DebugDrawMode mode) {
+/// debug draw mode `debugDrawLabel` cycled by Alt+F12.
+string formatGlobalHints(string debugDrawLabel) {
   import std.format : format;
 
   if (demoPages.length >= 10) {
     return format(
-      "[Tab/1-0] Page | [F1] Debug draw: %s | [F12] Screenshot | "
+      "[Tab/1-0] Page | [Alt+F12] Debug draw: %s | [F12] Screenshot | "
         ~ "[Q/Esc] Quit",
-      mode
+      debugDrawLabel
     );
   }
   return format(
-    "[Tab/1-%d] Page | [F1] Debug draw: %s | [F12] Screenshot | "
+    "[Tab/1-%d] Page | [Alt+F12] Debug draw: %s | [F12] Screenshot | "
       ~ "[Q/Esc] Quit",
     demoPages.length,
-    mode
+    debugDrawLabel
   );
 }
 
@@ -79,9 +79,14 @@ unittest {
       "Page 1: Layout"
   );
   assert(
-    formatGlobalHints(DebugDrawMode.off) ==
-      "[Tab/1-0] Page | [F1] Debug draw: off | [F12] Screenshot | "
+    formatGlobalHints("off") ==
+      "[Tab/1-0] Page | [Alt+F12] Debug draw: off | [F12] Screenshot | "
         ~ "[Q/Esc] Quit"
+  );
+  assert(
+    formatGlobalHints("page+hidden") ==
+      "[Tab/1-0] Page | [Alt+F12] Debug draw: page+hidden | "
+        ~ "[F12] Screenshot | [Q/Esc] Quit"
   );
 
   auto tabs = headerTabNames();

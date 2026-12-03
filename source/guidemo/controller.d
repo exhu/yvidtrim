@@ -3,8 +3,7 @@
  */
 module guidemo.controller;
 
-import std.datetime.systime : Clock, SysTime;
-import std.logger : tracef, warningf;
+import std.logger : tracef;
 
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
@@ -12,9 +11,9 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
-import guidemo.common : isKey, pngPathFromPrefixTime;
+import guidemo.common : isKey;
 import guidemo.demo_model_helpers : pageCount;
-import guidemo.model : DebugDrawMode, DemoModel;
+import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabsModel;
 import guidemo.view : DemoView, headerTabSwitchEvent;
 
@@ -68,8 +67,8 @@ private:
   Nullable!(ModelTracker!TabsModel) fTabsTracker;
 }
 
-/// Shared controller handling quit, F1 debug draw cycling, F12
-/// screenshots, and page switching across guidemo.
+/// Shared controller handling quit and page switching across guidemo
+/// (debug draw and screenshots live in `yguilib.utils` controllers).
 final class DemoController : DefaultController {
   @disable this();
 
@@ -118,12 +117,6 @@ final class DemoController : DefaultController {
         sendQuit();
         return HandleResult(HandleResult.Result.quit, true);
       }
-      if (isKey(ev, Keycode.f12, Scancode.f12)) {
-        const string path = screenshotPathFromTime(Clock.currTime());
-        tracef("F12: requesting screenshot %s", path);
-        uiSystem.requestScreenshot(path);
-        return HandleResult(HandleResult.Result.nothing, true);
-      }
       if (handleGlobalKeyDown(ev)) {
         return HandleResult(HandleResult.Result.update, true);
       }
@@ -156,19 +149,6 @@ private:
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
 
-    if (isKey(ev, Keycode.f1, Scancode.f1)) {
-      const DebugDrawMode prevMode = model.debugDrawMode;
-      toggleDebugDraw(model);
-      tracef("F1: debug draw mode %s -> %s", prevMode,
-        model.debugDrawMode);
-      debug {
-      } else {
-        warningf("F1: debug draw is not available in release builds "
-          ~ "(rebuild with buildtype debug or debugoptimized)");
-      }
-      tracker.commit(model);
-      return true;
-    }
     if (isKey(ev, Keycode.tab, Scancode.tab)) {
       model.activePage = (model.activePage + 1) % pageCount();
       consumed = true;
@@ -206,12 +186,6 @@ private:
     return consumed;
   }
 
-  static void toggleDebugDraw(DemoModel model) {
-    const size_t next = (cast(size_t) model.debugDrawMode + 1) %
-      (DebugDrawMode.max + 1);
-    model.debugDrawMode = cast(DebugDrawMode) next;
-  }
-
   void syncActiveTab(size_t pageIdx) {
     if (tabsTracker.model.activeTab != pageIdx) {
       auto tabsModel = tabsTracker.edit();
@@ -225,152 +199,12 @@ private:
   ModelTracker!TabsModel tabsTracker;
 }
 
-/// Returns the screenshot file name `screenshot-YYYYMMDD-HHMMSS.png` (in the
-/// current directory) for the time `t`.
-string screenshotPathFromTime(SysTime t) {
-  return pngPathFromPrefixTime("screenshot", t);
-}
-
-unittest {
-  import std.datetime.date : DateTime;
-
-  const SysTime t = SysTime(DateTime(2026, 3, 7, 9, 5, 4));
-  assert(screenshotPathFromTime(t) == "screenshot-20260307-090504.png");
-}
-
 unittest {
   import guidemo.view : createHeaderTabsModel;
-  import yguilib.controller : Controller;
   import yguilib.events.builder : ViewAppEventBuilder;
-  import yguilib.object_registry : ObjectRegistry;
-  import yguilib.timercontrol : TimerId;
-  import yguilib.timers : TimerMode;
-  import yguilib.uisystem : UiSystem, makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
-  import yguilib.widget.system : WidgetSystem;
-  import yguilib.widget.widget_view : WidgetView, WidgetViewController;
-  import yguilib.window : Window;
+  import yguilib.uisystem : makeHeadlessUiSystem;
 
-  // Records screenshot requests instead of forwarding them to a window.
-  static final class RecordingUiSystem : UiSystem {
-    this() {
-      inner = makeHeadlessUiSystem();
-    }
-
-    override @property ObjectRegistry!WidgetViewController
-    widgetViewControllers() {
-      return inner.widgetViewControllers;
-    }
-
-    override @property ObjectRegistry!WidgetView widgetViews() {
-      return inner.widgetViews;
-    }
-
-    override void popController() {
-      inner.popController();
-    }
-
-    override void pushController(Controller c) {
-      inner.pushController(c);
-    }
-
-    override void pushModalController(Controller c) {
-      inner.pushModalController(c);
-    }
-
-    override void popFocusRoot() {
-      inner.popFocusRoot();
-    }
-
-    override void pushFocusRoot(Widget w) {
-      inner.pushFocusRoot(w);
-    }
-
-    override void sendAppEvent(AppEvent ev) {
-      inner.sendAppEvent(ev);
-    }
-
-    override TimerId startControllerTimer(
-      Controller target, uint intervalMs, TimerMode mode
-    ) {
-      return inner.startControllerTimer(target, intervalMs, mode);
-    }
-
-    override TimerId startSystemTimer(
-      WidgetSystem target, uint intervalMs, TimerMode mode
-    ) {
-      return inner.startSystemTimer(target, intervalMs, mode);
-    }
-
-    override void stopTimer(TimerId id) {
-      inner.stopTimer(id);
-    }
-
-    override bool isTimerActive(TimerId id) const {
-      return inner.isTimerActive(id);
-    }
-
-    override void registerWidgetSystem(WidgetSystem system) {
-      inner.registerWidgetSystem(system);
-    }
-
-    override void unregisterWidgetSystem(WidgetSystem system) {
-      inner.unregisterWidgetSystem(system);
-    }
-
-    override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
-      return null;
-    }
-
-    override @property Window mainWindow() {
-      return inner.mainWindow;
-    }
-
-    override void mainEventLoop() {
-      inner.mainEventLoop();
-    }
-
-    override uint nextWidgetId() {
-      return inner.nextWidgetId();
-    }
-
-    override Widget makeWidget() {
-      return inner.makeWidget();
-    }
-
-    override void releaseWidget(Widget w) {
-      inner.releaseWidget(w);
-    }
-
-    override @property void eventStatsEnabled(bool enabled) {
-      inner.eventStatsEnabled = enabled;
-    }
-
-    override @property bool eventStatsEnabled() const {
-      return inner.eventStatsEnabled;
-    }
-
-    override bool isFullscreen() const {
-      return inner.isFullscreen();
-    }
-
-    override void fullscreen(bool enabled) {
-      inner.fullscreen(enabled);
-    }
-
-    override void requestScreenshot(string path) {
-      paths ~= path;
-    }
-
-    override string dumpInfo() {
-      return inner.dumpInfo();
-    }
-
-    UiSystem inner;
-    string[] paths;
-  }
-
-  auto ui = new RecordingUiSystem();
+  auto ui = makeHeadlessUiSystem();
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
@@ -400,6 +234,12 @@ unittest {
   assert(hrD.result == HandleResult.Result.nothing);
   assert(!hrD.consume);
 
+  // F1/F12 are left to the yguilib.utils debug draw/screenshot controllers
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f1, Scancode.f1)).consume);
+  assert(
+    !demoCtrl.handleEvent(makeKeyDown(Keycode.f12, Scancode.f12)).consume
+  );
+
   // Header TabControl switch event verification
   auto evHeader = ViewAppEventBuilder(headerTabSwitchEvent).value(3).build();
   auto hrHeader = demoCtrl.handleEvent(evHeader);
@@ -409,43 +249,6 @@ unittest {
   assert(demoCtrl.tabsTracker.model.activeTab == 3);
   assert(demoCtrl.update());
   assert(!demoCtrl.update());
-
-  // F1 cycles DebugDrawMode through all 5 states
-  assert(demoCtrl.tracker.model.debugDrawMode == DebugDrawMode.off);
-  DebugDrawMode[5] expectedModes = [
-    DebugDrawMode.allVisible,
-    DebugDrawMode.allWithHidden,
-    DebugDrawMode.activePageVisible,
-    DebugDrawMode.activePageWithHidden,
-    DebugDrawMode.off,
-  ];
-  foreach (expected; expectedModes) {
-    const evF1 = makeKeyDown(Keycode.f1, Scancode.f1);
-    const hrF1 = demoCtrl.handleEvent(evF1);
-    assert(hrF1.result == HandleResult.Result.update);
-    assert(hrF1.consume);
-    assert(demoCtrl.tracker.model.debugDrawMode == expected);
-    assert(demoCtrl.update());
-    assert(demoCtrl.updateView());
-  }
-
-  // F12 requests a screenshot-YYYYMMDD-HHMMSS.png in the current directory
-  const hrF12 = demoCtrl.handleEvent(makeKeyDown(Keycode.f12, Scancode.f12));
-  assert(hrF12.consume);
-  assert(demoCtrl.tracker.model.debugDrawMode == DebugDrawMode.off);
-  assert(ui.paths.length == 1);
-  {
-    import std.ascii : isDigit;
-    import std.algorithm.searching : all, endsWith, startsWith;
-
-    const string p = ui.paths[0];
-    assert(p.length == "screenshot-YYYYMMDD-HHMMSS.png".length);
-    assert(p.startsWith("screenshot-"));
-    assert(p.endsWith(".png"));
-    assert(p[11 .. 19].all!isDigit);
-    assert(p[19] == '-');
-    assert(p[20 .. 26].all!isDigit);
-  }
 
   // Page 6 key switch
   auto evKey6 = makeKeyDown(Keycode.key6, Scancode.key6);

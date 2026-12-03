@@ -20,7 +20,7 @@ yvidtrim/
 │   │   ├── uitree/        # mainview.d, timeline.d, overlays.d (modals)
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
-│       ├── guidemoapp.d, controller.d # entry/systems; F1 debug, F12 shot
+│       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
 │       │                  # demo models, shell view, helpers, hover demo
@@ -34,8 +34,7 @@ yvidtrim/
 │   │   ├── app.d          # Application wrapper running event loop
 │   │   ├── window.d       # Window (deterministic destroy()), GL, scaling
 │   │   ├── uisystem.d     # UiSystem, makeHeadlessUiSystem(), TimerControl
-│   │   ├── serhelpers.d, texthelpers.d # JSON reflection; byte formatting
-│   │   ├── model.d        # VersionedModel and ModelTracker state tracking
+│   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── controller/    # Controller interfaces and ControllerStack
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
@@ -63,6 +62,7 @@ yvidtrim/
 │   │   │   └── internal/  # virtlist_system.d (recycling, layout, wheel),
 │   │   │                  # video_system.d (VideoSystem), widget_painter.d
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
+│   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
 │   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/helloworld/ # Standalone Hello World example executable

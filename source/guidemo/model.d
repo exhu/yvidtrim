@@ -9,15 +9,6 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.video_components : VideoFit;
 
-/// Debug draw visualization mode cycled via F1.
-enum DebugDrawMode {
-  off,
-  allVisible,
-  allWithHidden,
-  activePageVisible,
-  activePageWithHidden,
-}
-
 /// Canonical order of demo pages in guidemo.
 enum DemoPage : size_t {
   layoutPainter,
@@ -59,7 +50,8 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
 /// Model holding shared global state for the demo.
 final class DemoModel : VersionedModel {
   size_t activePage = 0;
-  DebugDrawMode debugDrawMode = DebugDrawMode.off;
+  /// Label of the debug draw mode cycled via Alt+F12 (`DebugDrawState`).
+  string debugDrawLabel = "off";
   bool quitRequested = false;
   string statusText = "";
 }

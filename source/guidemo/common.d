@@ -4,8 +4,7 @@
 module guidemo.common;
 
 import guidemo.demo_model_helpers : formatPageStatus, isPageActive;
-import guidemo.model : DebugDrawMode, DemoModel, DemoPage;
-import std.datetime.systime : SysTime;
+import guidemo.model : DemoModel, DemoPage;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
@@ -13,8 +12,6 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Background, Border,
-  DebugDrawComponent, TextLabel;
 
 /**
  * Parameters for constructing a page controller.
@@ -117,35 +114,6 @@ Widget makeSectionCard(
   return card;
 }
 
-/// Updates DebugDrawComponent on `pageRoot` for per-page debug draw modes.
-void syncPageDebugDraw(Widget pageRoot, DebugDrawMode mode, bool isActive) {
-  assert(pageRoot !is null, "pageRoot must not be null");
-  const bool wantDebugDraw = isActive && (
-    mode == DebugDrawMode.activePageVisible ||
-    mode == DebugDrawMode.activePageWithHidden
-  );
-  const bool wantHidden = (mode == DebugDrawMode.activePageWithHidden);
-
-  auto existing = pageRoot.components.debugDraw;
-  if (!wantDebugDraw) {
-    if (existing !is null) {
-      pageRoot.components.debugDraw = null;
-      pageRoot.update(WidgetUpdateScope.visuals);
-    }
-    return;
-  }
-
-  if (existing is null || !existing.enabled || !existing.recursive ||
-      existing.drawHidden != wantHidden) {
-    auto comp = new DebugDrawComponent();
-    comp.enabled = true;
-    comp.recursive = true;
-    comp.drawHidden = wantHidden;
-    pageRoot.components.debugDraw = comp;
-    pageRoot.update(WidgetUpdateScope.visuals);
-  }
-}
-
 /// Synchronizes the shared `DemoModel.statusText` for an active page.
 /// Returns true if `statusText` was updated.
 bool syncPageStatus(
@@ -167,8 +135,7 @@ bool syncPageStatus(
   return true;
 }
 
-/// Synchronizes a page's visibility and debug draw component with `DemoModel`
-/// (view-only update).
+/// Synchronizes a page's visibility with `DemoModel` (view-only update).
 void syncPageShellView(
   const DemoModel m,
   DemoPage page,
@@ -181,7 +148,6 @@ void syncPageShellView(
     pageRoot.visible = isActive;
     pageRoot.update(WidgetUpdateScope.layout);
   }
-  syncPageDebugDraw(pageRoot, m.debugDrawMode, isActive);
 }
 
 unittest {
@@ -197,61 +163,28 @@ unittest {
     "status"
   );
 
-  // Initially active (layoutPainter): visible, no debugDraw, status published
+  // Initially active (layoutPainter): visible, status published
   syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
   assert(syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
   assert(pageRoot.visible);
-  assert(pageRoot.components.debugDraw is null);
   assert(tracker.model.statusText == expectedStatus);
 
   // Second call with same statusDetails does not re-dirty
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
 
-  // Enable activePageVisible debugDraw mode
+  // Switch activePage away from layoutPainter: hidden, status untouched
   auto m = tracker.edit();
-  m.debugDrawMode = DebugDrawMode.activePageVisible;
-  tracker.commit(m);
-  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
-  assert(pageRoot.components.debugDraw !is null);
-  assert(pageRoot.components.debugDraw.enabled);
-  assert(!pageRoot.components.debugDraw.drawHidden);
-
-  // Switch to activePageWithHidden
-  m = tracker.edit();
-  m.debugDrawMode = DebugDrawMode.activePageWithHidden;
-  tracker.commit(m);
-  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
-  assert(pageRoot.components.debugDraw !is null);
-  assert(pageRoot.components.debugDraw.drawHidden);
-
-  // Switch activePage away from layoutPainter: hidden and debugDraw cleared
-  m = tracker.edit();
   m.activePage = DemoPage.textLabel;
   tracker.commit(m);
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
   syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
   assert(!pageRoot.visible);
-  assert(pageRoot.components.debugDraw is null);
-}
+  assert(tracker.model.statusText == expectedStatus);
 
-/**
- * Returns the file name `<prefix>-YYYYMMDD-HHMMSS.png` (in the current
- * directory) for the time `t`.
- */
-string pngPathFromPrefixTime(string prefix, SysTime t) {
-  import std.format : format;
-
-  return format(
-    "%s-%04d%02d%02d-%02d%02d%02d.png",
-    prefix, t.year, cast(int) t.month, t.day, t.hour, t.minute, t.second
-  );
-}
-
-unittest {
-  import std.datetime.date : DateTime;
-
-  const SysTime t = SysTime(DateTime(2026, 3, 7, 9, 5, 4));
-  assert(
-    pngPathFromPrefixTime("offscreen", t) == "offscreen-20260307-090504.png"
-  );
+  // Switching back makes the page visible again
+  m = tracker.edit();
+  m.activePage = DemoPage.layoutPainter;
+  tracker.commit(m);
+  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
+  assert(pageRoot.visible);
 }

@@ -79,6 +79,8 @@ yguilib_src = files(
   'source/yguilib/timercontrol.d',
   'source/yguilib/timers.d',
   'source/yguilib/uisystem.d',
+  'source/yguilib/utils/debugdraw.d',
+  'source/yguilib/utils/screenshot.d',
   'source/yguilib/video/clock.d',
   'source/yguilib/video/frame.d',
   'source/yguilib/video/frame_queue.d',

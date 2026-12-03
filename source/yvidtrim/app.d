@@ -9,6 +9,8 @@ import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
 import yguilib.controls.tooltip : TooltipSystem;
 import yguilib.controls.virtlist : registerVirtList;
 import yguilib.model : ModelTracker;
+import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
+import yguilib.utils.screenshot : ScreenshotControllerBuilder;
 import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
 import yvidtrim.controller : MainController, MainControllerParams;
@@ -96,6 +98,9 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withOverwrite(opts.overwrite);
   auto controller = new MainController(cp);
   app.ui.pushController(controller);
+  // F12 screenshots and Alt+F12 debug draw; pushed last to see keys first.
+  app.ui.pushController(ScreenshotControllerBuilder.make(app.ui).build());
+  app.ui.pushController(DebugDrawControllerBuilder.make(app.ui).build());
   view.update();
 
   app.run();

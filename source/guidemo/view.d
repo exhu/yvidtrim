@@ -3,17 +3,14 @@
  */
 module guidemo.view;
 
-import std.logger : tracef;
-
 import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
-import guidemo.model : DebugDrawMode, DemoModel;
+import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : DebugDrawComponent;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent, Size, SizingMode;
 
@@ -64,9 +61,8 @@ final class DemoView {
   void update() {
     if (tracker.update()) {
       const auto m = tracker.model;
-      updateDebugDraw(m);
       updateStatusBar(m.statusText);
-      updateHints(m.debugDrawMode);
+      updateHints(m.debugDrawLabel);
     }
   }
 
@@ -89,52 +85,13 @@ private:
     }
   }
 
-  void updateHints(DebugDrawMode mode) {
-    const string hints = formatGlobalHints(mode);
+  void updateHints(string debugDrawLabel) {
+    const string hints = formatGlobalHints(debugDrawLabel);
     if (hintLabel.components.textLabel !is null &&
         hintLabel.components.textLabel.caption != hints) {
       hintLabel.components.textLabel.caption = hints;
       hintLabel.update(WidgetUpdateScope.content);
     }
-  }
-
-  void updateDebugDraw(const DemoModel m) {
-    if (m.debugDrawMode == appliedDebugDrawMode) {
-      return;
-    }
-
-    view.components.debugDraw = null;
-
-    Widget target = null;
-    bool drawHidden = false;
-    final switch (m.debugDrawMode) {
-    case DebugDrawMode.off:
-    case DebugDrawMode.activePageVisible:
-    case DebugDrawMode.activePageWithHidden:
-      break;
-    case DebugDrawMode.allVisible:
-      target = view;
-      drawHidden = false;
-      break;
-    case DebugDrawMode.allWithHidden:
-      target = view;
-      drawHidden = true;
-      break;
-    }
-
-    if (target !is null) {
-      auto comp = new DebugDrawComponent();
-      comp.enabled = true;
-      comp.recursive = true;
-      comp.drawHidden = drawHidden;
-      target.components.debugDraw = comp;
-    }
-
-    tracef("DemoView: applying debug draw mode %s -> %s (target=%s, "
-      ~ "drawHidden=%s)", appliedDebugDrawMode, m.debugDrawMode,
-      target !is null, drawHidden);
-    appliedDebugDrawMode = m.debugDrawMode;
-    view.update(WidgetUpdateScope.visuals);
   }
 
   void buildHeader(UiRegistry registry) {
@@ -220,12 +177,12 @@ private:
       .textColor(ColorF(0.95f, 0.95f, 0.40f, 1.0f))
       .build();
 
-    // Global key hints (F1/F12 etc.) on a second, dimmer line.
+    // Global key hints (Alt+F12/F12 etc.) on a second, dimmer line.
     hintLabel = WidgetBuilder.make(ui)
       .parent(footer)
       .name("hintLabel")
       .rect(RectF(14, 27, 1210, 20))
-      .text(formatGlobalHints(tracker.model.debugDrawMode))
+      .text(formatGlobalHints(tracker.model.debugDrawLabel))
       .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
       .build();
   }
@@ -238,8 +195,6 @@ private:
   Widget tabControl;
   Widget statusLabel;
   Widget hintLabel;
-
-  DebugDrawMode appliedDebugDrawMode = DebugDrawMode.off;
 }
 
 // View header layout construction test
@@ -287,36 +242,13 @@ unittest {
   }
   verifyAllNamed(root);
 
-  // Verify root-level debug draw mode synchronization and statusText updates
-  assert(root.components.debugDraw is null);
-
-  void applyMode(DebugDrawMode mode, string status) {
-    auto m = tracker.edit();
-    m.debugDrawMode = mode;
-    m.statusText = status;
-    tracker.commit(m);
-    demoView.update();
-  }
-
-  applyMode(DebugDrawMode.allVisible, "Page 1 status");
-  assert(root.components.debugDraw !is null);
-  assert(root.components.debugDraw.enabled);
-  assert(root.components.debugDraw.recursive);
-  assert(!root.components.debugDraw.drawHidden);
-  assert(demoView.statusLabel.components.textLabel.caption == "Page 1 status");
-  assert(demoView.hintLabel.components.textLabel.caption ==
-    formatGlobalHints(DebugDrawMode.allVisible));
-
-  applyMode(DebugDrawMode.allWithHidden, "Page 2 status");
-  assert(root.components.debugDraw !is null);
-  assert(root.components.debugDraw.enabled);
-  assert(root.components.debugDraw.recursive);
-  assert(root.components.debugDraw.drawHidden);
+  // Status text and debug draw label sync into the footer labels
+  auto m = tracker.edit();
+  m.debugDrawLabel = "page+hidden";
+  m.statusText = "Page 2 status";
+  tracker.commit(m);
+  demoView.update();
   assert(demoView.statusLabel.components.textLabel.caption == "Page 2 status");
-
-  applyMode(DebugDrawMode.activePageVisible, "Page 2 status");
-  assert(root.components.debugDraw is null);
-
-  applyMode(DebugDrawMode.off, "Page 2 status");
-  assert(root.components.debugDraw is null);
+  assert(demoView.hintLabel.components.textLabel.caption ==
+    formatGlobalHints("page+hidden"));
 }

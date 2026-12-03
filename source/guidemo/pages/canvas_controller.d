@@ -13,8 +13,8 @@
  */
 module guidemo.pages.canvas_controller;
 
-import guidemo.common : PageControllerParams, isKey, pngPathFromPrefixTime,
-  syncPageShellView, syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageShellView,
+  syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : CanvasPageModel, CanvasSlot7, DemoModel, DemoPage;
 import guidemo.pages.canvas_page : CanvasPage;
@@ -24,6 +24,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
+import yguilib.utils.screenshot : pngPathFromPrefixTime;
 
 /// Animation timer interval (~30 fps).
 enum uint canvasAnimIntervalMs = 33;
