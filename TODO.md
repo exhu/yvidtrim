@@ -1,7 +1,7 @@
-- extract scrollable text box from yvidtrim to reusable composite widget in
-  yguilib
+- extract scrollable text box (used in info, help popups) from yvidtrim to
+  reusable composite widget in yguilib/source/yguilib/controls
 - extract from guidemo debug drawing toggle and screenshot saving feature into
-  reusable code in yguilib
+  reusable code in yguilib/source/yguilib/utils/
 
 - build widget library
 -- checkbox
