@@ -1,3 +1,11 @@
+- text edit control to enter timecode, modes:
+  accepts digits only, accepts all symbols
+  basically it display entered text, then sends event with the new text,
+  then controller may update the source model and filter unwanted text (e.g. receives "text edited" event with the new text which contains letters, but the field is meant to accept only digitals, so
+  it discards the text, and does not update the model).
+
+  Input text control behaviour: start text editing, accept user input and display cursor, what is entered. Text editing finished (focus lost, or sdl event notification that text is finished/virtual keyboard hidden etc.) -> send app (view) event to controller with new text. Controller receives event, updates model text, or discards, and marks text input as dirty, uisystem redraws edit field control with the model text.
+
 - modal dialog
 
 - build widget library
