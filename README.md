@@ -130,24 +130,27 @@ GALLIUM_HUD="fps,cpu+GPU-load" ./_build/yvidtrim
 SDL_LOGGING=app=trace ./_build/yvidtrim
 
 ## Features for 1.0
-Final project will implement the following:
+Implemented:
 	* efficient keyboard control:
 		- i, o for in and out points
 		- j-k-l seek control (back, stop, forward; multiply speed)
 		- alternative: [,] for per frame seek
-		- key frame only (warns about missing keyframes) cut
-		- smart reencoding output via ffmpeg scripting
-		- edit lists (multiple scenes cut) and simple file project support
-		- raw ffmpeg script output
+		- smart reencoding output
+	 * basic gui with mouse control
+	 * other
 		- script execution not leaving the app
-		- codec profiles
-			- video codec, bitrate
+		- raw ffmpeg script output
+
+Final project will implement the following:
+	 * other
+		- g to enter time to jump to
+		- edit lists (multiple scenes cut) and simple file project support
+		- export profiles
+			- no audio
+			- video codec, bitrate/quality
 			- audio codec, bitrate
 			- container
 		- transform profiles
 			- crop
 			- scale
 			- rotate
-		- g to enter time to jump to
-	 * basic gui with mouse control
-		 - TODO
