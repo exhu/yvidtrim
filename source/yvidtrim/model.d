@@ -32,6 +32,7 @@ final class MainModel : VersionedModel {
   long markOutUs;
   bool loopEnabled;
   bool muted;
+  bool seekBusy;
   bool fullscreen;
   ViewportUiMode viewportUiMode = ViewportUiMode.full;
   string filename;

@@ -38,6 +38,12 @@ import yvidtrim.view : MainView;
 /// Interval in milliseconds for audio-only playback UI updates.
 enum uint audioUiRefreshIntervalMs = 33;
 
+/// Delay in milliseconds before showing the seek busy indicator.
+enum uint busyShowDelayMs = 120;
+
+/// Interval in milliseconds for the busy indicator spinner animation (~60 FPS).
+enum uint busyAnimIntervalMs = 16;
+
 /// View event posted from the background export worker to wake the main loop.
 enum exportUpdateEvent = "yvidtrimExportUpdate";
 
@@ -228,6 +234,12 @@ public:
       syncFromShuttle();
       return true;
     }
+    if (id == fBusyDelayTimerId) {
+      return handleBusyDelayTimer();
+    }
+    if (id == fBusyAnimTimerId) {
+      return handleBusyAnimTimer(dt);
+    }
     return false;
   }
 
@@ -287,6 +299,9 @@ private:
   TimerId fShuttleTimerId = invalidTimerId;
   TimerId fDwellTimerId = invalidTimerId;
   TimerId fAudioUiTimerId = invalidTimerId;
+  TimerId fBusyDelayTimerId = invalidTimerId;
+  TimerId fBusyAnimTimerId = invalidTimerId;
+  bool fBusyVisible;
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
@@ -524,7 +539,7 @@ private:
         cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
       );
     } else if (name == videoEosEvent) {
-      fShuttle.onEnd();
+      fShuttle.onEnd(cast(uint) ev.view.value[0]);
     } else if (name == timelineDragEvent) {
       handleTimelineDrag(ev.view.value[0] != 0);
     } else if (name == timelineSeekEvent) {
@@ -798,8 +813,8 @@ private:
   }
 
   void syncFromShuttle() {
-    syncModelFromShuttle();
     syncTimers();
+    syncModelFromShuttle();
   }
 
   void syncModelFromShuttle() {
@@ -812,7 +827,8 @@ private:
         && cur.speed == st.speed && cur.positionUs == st.positionUs
         && cur.durationUs == durUs && cur.frameDurationUs == fdUs
         && cur.markInUs == st.markInUs && cur.markOutUs == st.markOutUs
-        && cur.loopEnabled == st.loopEnabled && cur.muted == st.muted) {
+        && cur.loopEnabled == st.loopEnabled && cur.muted == st.muted
+        && cur.seekBusy == fBusyVisible) {
       return;
     }
     auto m = fModelTracker.edit();
@@ -826,6 +842,7 @@ private:
     m.markOutUs = st.markOutUs;
     m.loopEnabled = st.loopEnabled;
     m.muted = st.muted;
+    m.seekBusy = fBusyVisible;
     fModelTracker.commit(m);
   }
 
@@ -836,6 +853,39 @@ private:
     syncDwellTimer(st.needsDwellTimer);
     const bool wantAudioUi = st.needsAudioUiTimer && !st.dragging;
     syncRepeatTimer(fAudioUiTimerId, wantAudioUi, audioUiRefreshIntervalMs);
+    syncBusyTimers(st.seekPending);
+  }
+
+  void syncBusyTimers(bool pending) {
+    if (pending) {
+      if (!fBusyVisible && fBusyDelayTimerId == invalidTimerId) {
+        fBusyDelayTimerId = startTimer(busyShowDelayMs, TimerMode.oneShot);
+      }
+      return;
+    }
+    stopTimer(fBusyDelayTimerId);
+    stopTimer(fBusyAnimTimerId);
+    fBusyVisible = false;
+  }
+
+  bool handleBusyDelayTimer() {
+    fBusyDelayTimerId = invalidTimerId;
+    if (!fShuttle.state().seekPending) {
+      return false;
+    }
+    fBusyVisible = true;
+    syncRepeatTimer(fBusyAnimTimerId, true, busyAnimIntervalMs);
+    syncModelFromShuttle();
+    return true;
+  }
+
+  bool handleBusyAnimTimer(float dt) {
+    if (!fBusyVisible || !fShuttle.state().seekPending) {
+      stopTimer(fBusyAnimTimerId);
+      return false;
+    }
+    fView.advanceBusyIndicator(dt);
+    return true;
   }
 
   void syncRepeatTimer(ref TimerId id, bool active, uint intervalMs) {
@@ -862,6 +912,8 @@ private:
     stopTimer(fShuttleTimerId);
     stopTimer(fDwellTimerId);
     stopTimer(fAudioUiTimerId);
+    stopTimer(fBusyDelayTimerId);
+    stopTimer(fBusyAnimTimerId);
   }
 }
 
@@ -1129,6 +1181,8 @@ unittest {
   assert(ctrl.fShuttleTimerId == invalidTimerId);
   assert(ctrl.fDwellTimerId == invalidTimerId);
   assert(ctrl.fAudioUiTimerId == invalidTimerId);
+  assert(ctrl.fBusyDelayTimerId == invalidTimerId);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 }
 
 unittest {
@@ -1720,6 +1774,121 @@ unittest {
   assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
   assert(shuttle.state().speed == 0.0);
   assert(area.components.scrollableArea.offset.y == 40.0f);
+
+  ctrl.onPop();
+}
+
+// Seek busy indicator debounce, animation timer, and presentation/EOS cleanup.
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerVirtList(ui));
+  ui.pushController(registerScrollableTextBox(ui));
+  auto host = new FakeTransportHost();
+
+  MediaInfo info;
+  info.path = "/tmp/busy_sample.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.index = 0;
+  vst.kind = StreamKind.video;
+  vst.codecName = "h264";
+  info.streams = [vst];
+
+  auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L]);
+  ShuttleParams sp;
+  sp.withHost(host)
+    .withKeyframes(kf)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker);
+  auto view = new MainView(vp);
+
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withMediaInfo(info)
+    .withKeyframes(kf);
+  auto ctrl = new MainController(cp);
+
+  AppEvent presentedEv(long ptsUs, uint gen) {
+    ulong[AppEvent.ViewData.valueSize] val;
+    val[0] = cast(ulong) ptsUs;
+    val[1] = gen;
+    return ViewAppEventBuilder(videoPresentedEvent).valueArray(val).build();
+  }
+
+  AppEvent eosEv(uint gen) {
+    ulong[AppEvent.ViewData.valueSize] val;
+    val[0] = gen;
+    return ViewAppEventBuilder(videoEosEvent).valueArray(val).build();
+  }
+
+  // Fast seek presented before debounce delay never shows busy indicator.
+  ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(1).build());
+  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(2_000).build());
+  assert(!modelTracker.model.seekBusy);
+  assert(ctrl.fBusyDelayTimerId != invalidTimerId);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
+  const uint genFast = host.lastGeneration;
+  ctrl.handleEvent(presentedEv(2_000_000, genFast));
+  assert(!modelTracker.model.seekBusy);
+  assert(ctrl.fBusyDelayTimerId == invalidTimerId);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
+
+  // Slow seek: delay timer fires -> busy becomes visible and animates.
+  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(4_000).build());
+  const TimerId delayId = ctrl.fBusyDelayTimerId;
+  assert(delayId != invalidTimerId);
+  // Subsequent scrub while pending keeps the existing delay timer.
+  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(5_000).build());
+  assert(ctrl.fBusyDelayTimerId == delayId);
+  assert(ctrl.onTimer(delayId, 0.12f));
+  assert(ctrl.fBusyDelayTimerId == invalidTimerId);
+  assert(modelTracker.model.seekBusy);
+  assert(ctrl.fBusyAnimTimerId != invalidTimerId);
+  assert(ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f));
+
+  // Matching presentation hides busy indicator and stops animation timer.
+  const uint genSlow = host.lastGeneration;
+  ctrl.handleEvent(presentedEv(5_000_000, genSlow));
+  assert(!modelTracker.model.seekBusy);
+  assert(ctrl.fBusyDelayTimerId == invalidTimerId);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
+
+  // EOS for pending generation also clears busy indicator.
+  ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(0).build());
+  const TimerId endDelayId = ctrl.fBusyDelayTimerId;
+  assert(endDelayId != invalidTimerId);
+  assert(ctrl.onTimer(endDelayId, 0.12f));
+  assert(modelTracker.model.seekBusy);
+  ctrl.handleEvent(eosEv(host.lastGeneration));
+  assert(!modelTracker.model.seekBusy);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   ctrl.onPop();
 }

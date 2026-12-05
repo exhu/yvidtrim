@@ -15,6 +15,8 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.video_components : VideoFit, VideoStream;
+import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
+  BusyIndicatorWidgets;
 import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
@@ -65,6 +67,7 @@ struct MainViewWidgets {
   Widget videoSurface;
   Widget noVideoLabel;
   Widget hudBadge;
+  BusyIndicatorWidgets busyIndicator;
   Widget videoTimecodeOverlay;
   TimelineWidgets timeline;
   Widget infoStrip;
@@ -179,6 +182,8 @@ void buildViewport(
     .fontSize(13.0f)
     .visible(false)
     .build();
+
+  widgets.busyIndicator = buildBusyIndicator(ui, widgets.videoViewport);
 
   widgets.videoTimecodeOverlay = WidgetBuilder.make(ui)
     .parent(widgets.videoViewport)
@@ -419,6 +424,10 @@ unittest {
   assert(widgets.videoTimecodeOverlay !is null);
   assert(widgets.videoTimecodeOverlay.name == "videoTimecodeOverlay");
   assert(!widgets.videoTimecodeOverlay.visible);
+  assert(widgets.busyIndicator.root !is null);
+  assert(widgets.busyIndicator.state !is null);
+  assert(widgets.busyIndicator.root.name == "busyIndicator");
+  assert(!widgets.busyIndicator.root.visible);
   assert(widgets.muteButton !is null);
   assert(widgets.muteButton.name == "btnMute");
   assert(widgets.fullscreenButton !is null);

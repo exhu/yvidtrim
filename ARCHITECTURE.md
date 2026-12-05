@@ -17,7 +17,7 @@ yvidtrim/
 │   │   ├── cli.d, version_info.d # CLI flags (-V, -d, -o, -y), VCS banner
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
-│   │   ├── uitree/        # mainview.d, timeline.d, overlays.d (modals)
+│   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
 │       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys

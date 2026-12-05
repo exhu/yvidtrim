@@ -85,6 +85,7 @@ struct ShuttleState {
   bool loopEnabled;
   bool muted;
   bool dragging;
+  bool seekPending;
   bool endOfStream;
   bool kHeld;
   bool marksDifferFromInitial;
@@ -396,6 +397,9 @@ public:
       return;
     }
     fMaxSeenGeneration = generation;
+    if (generation >= fPendingSeekGen) {
+      fState.seekPending = false;
+    }
     if (fState.dragging || fState.needsShuttleTimer || !fState.playing) {
       return;
     }
@@ -410,8 +414,12 @@ public:
     }
   }
 
-  /// Handles producer end-of-stream notification.
-  void onEnd() {
+  /// Handles producer end-of-stream notification for `generation`.
+  void onEnd(uint generation) {
+    if (generation < fPendingSeekGen) {
+      return;
+    }
+    fState.seekPending = false;
     fState.endOfStream = true;
     if (!fState.playing) {
       return;
@@ -454,7 +462,8 @@ public:
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = kfPreview;
-    fHost.seek(clamped, kfPreview);
+    const uint gen = fHost.seek(clamped, kfPreview);
+    markSeekPending(gen);
   }
 
   /// Finishes scrubbing with a final precise seek and resumes if was playing.
@@ -489,6 +498,7 @@ private:
   bool fResumeAfterDrag;
   double fResumeSpeedAfterDrag = 0.0;
   uint fMaxSeenGeneration;
+  uint fPendingSeekGen;
 
   static bool isKeyframeSpeed(double spd) pure nothrow @nogc @safe {
     return spd >= 8.0 || spd <= -2.0;
@@ -518,12 +528,20 @@ private:
       fState.markInUs != 0 || fState.markOutUs != fState.initialMarkOutUs;
   }
 
+  void markSeekPending(uint gen) {
+    if (fHasVideo) {
+      fPendingSeekGen = gen;
+      fState.seekPending = true;
+    }
+  }
+
   void seekPrecise(long targetUs) {
     const long clamped = clampPos(targetUs);
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = false;
-    fHost.seek(clamped, false);
+    const uint gen = fHost.seek(clamped, false);
+    markSeekPending(gen);
   }
 
   void seekKeyframe(long targetUs) {
@@ -531,7 +549,8 @@ private:
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = true;
-    fHost.seek(clamped, true);
+    const uint gen = fHost.seek(clamped, true);
+    markSeekPending(gen);
   }
 
   void pauseWithoutParkSeek() {
@@ -677,10 +696,13 @@ version (unittest) {
     bool isMuted;
     float currentRate = 1.0f;
     long nowUs;
+    uint lastGeneration;
 
-    void seek(long targetUs, bool keyframeOnly) {
+    uint seek(long targetUs, bool keyframeOnly) {
       seeks ~= RecordedSeek(targetUs, keyframeOnly);
       nowUs = targetUs;
+      lastGeneration++;
+      return lastGeneration;
     }
 
     void play() {
@@ -982,7 +1004,7 @@ unittest {
   sh.togglePlayPause();
   sh.togglePlayPause();
   assert(s.playing && s.speed == 1.0);
-  sh.onEnd();
+  sh.onEnd(host.lastGeneration);
   assert(!s.playing && s.speed == 0.0 && s.positionUs == 0 && s.endOfStream);
 
   // Audio-only mode sets needsAudioUiTimer and wraps via onAudioUiTick.
@@ -1079,4 +1101,44 @@ unittest {
   assert(ls.muted && longHost.isMuted && longHost.muteCalls == 3);
   longSh.muted(false);
   assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 4);
+}
+
+unittest {
+  // seekPending tracks video seek generations across scrub, present, and EOS.
+  auto host = new FakeTransportHost();
+  auto sh = makeTestShuttle(
+    host, KeyframeIndex([0L, 5_000_000L]), 10_000_000, 40_000, true
+  );
+  const auto s = &sh.state();
+  assert(!s.seekPending);
+
+  // Scrubbing sets seekPending; stale presentation does not clear it.
+  sh.beginDrag();
+  sh.scrubTo(2_000_000);
+  const uint gen1 = host.lastGeneration;
+  assert(s.seekPending && gen1 == 1);
+  sh.scrubTo(4_000_000);
+  const uint gen2 = host.lastGeneration;
+  assert(s.seekPending && gen2 == 2);
+  sh.onPresented(2_000_000, gen1);
+  assert(s.seekPending, "stale generation must not clear seekPending");
+  sh.onPresented(4_000_000, gen2);
+  assert(!s.seekPending, "matching generation clears seekPending even paused");
+
+  // endDrag issues a precise seek that re-arms seekPending until presented.
+  sh.endDrag();
+  const uint gen3 = host.lastGeneration;
+  assert(s.seekPending && gen3 == 3);
+  sh.onEnd(gen2);
+  assert(s.seekPending, "stale EOS must not clear seekPending");
+  sh.onEnd(gen3);
+  assert(!s.seekPending, "matching EOS clears seekPending");
+
+  // Audio-only media never sets seekPending.
+  auto aHost = new FakeTransportHost();
+  auto aSh = makeTestShuttle(
+    aHost, KeyframeIndex.init, 10_000_000, 40_000, false
+  );
+  aSh.stepSeconds(2);
+  assert(!aSh.state().seekPending);
 }

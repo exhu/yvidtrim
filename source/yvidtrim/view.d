@@ -17,6 +17,7 @@ import yguilib.widget.virtlist_components : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
+import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainViewWidgets,
   makeMainViewWidgets, muteOnColors;
 
@@ -94,6 +95,8 @@ public:
     assert(fWidgets.videoSurface !is null);
     assert(fWidgets.noVideoLabel !is null);
     assert(fWidgets.hudBadge !is null);
+    assert(fWidgets.busyIndicator.root !is null);
+    assert(fWidgets.busyIndicator.state !is null);
     assert(fWidgets.videoTimecodeOverlay !is null);
     assert(fWidgets.timeline.root !is null);
     assert(fWidgets.timeline.markerOverlay !is null);
@@ -133,6 +136,12 @@ public:
   /// True while the timeline thumb is being dragged.
   bool isScrubDragging() const {
     return fScrubDragging;
+  }
+
+  /// Advances the top-right busy spinner animation by `dtSec` seconds.
+  void advanceBusyIndicator(float dtSec) {
+    advanceBusyAngle(fWidgets.busyIndicator.state, dtSec);
+    fWidgets.busyIndicator.root.update(WidgetUpdateScope.visuals);
   }
 
   /// Root widget of the main window.
@@ -212,6 +221,7 @@ private:
     syncVideoVisibility(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
+    syncBusyIndicator(m);
     syncInfoStrip(m);
     syncButtons(m);
     syncTimeline(m);
@@ -328,6 +338,10 @@ private:
     );
     updateCaption(fWidgets.hudBadge, text);
     updateVisibility(fWidgets.hudBadge, showHud);
+  }
+
+  void syncBusyIndicator(const MainModel m) {
+    updateVisibility(fWidgets.busyIndicator.root, m.hasVideo && m.seekBusy);
   }
 
   void syncInfoStrip(const MainModel m) {
@@ -882,4 +896,32 @@ unittest {
   assert(view.fWidgets.transportBar.visible);
   assert(view.fWidgets.hudBadge.visible);
   assert(!tc.visible);
+
+  // Busy indicator shows only when both hasVideo and seekBusy are true,
+  // stays visible across ViewportUiMode changes, and advances its angle.
+  assert(!view.fWidgets.busyIndicator.root.visible);
+  auto mBusyAudio = modelTracker.edit();
+  mBusyAudio.hasVideo = false;
+  mBusyAudio.seekBusy = true;
+  modelTracker.commit(mBusyAudio);
+  view.update();
+  assert(!view.fWidgets.busyIndicator.root.visible);
+
+  auto mBusyVid = modelTracker.edit();
+  mBusyVid.hasVideo = true;
+  mBusyVid.seekBusy = true;
+  mBusyVid.viewportUiMode = ViewportUiMode.videoOnly;
+  modelTracker.commit(mBusyVid);
+  view.update();
+  assert(view.fWidgets.busyIndicator.root.visible);
+
+  const float angleBefore = view.fWidgets.busyIndicator.state.angleRad;
+  view.advanceBusyIndicator(0.05f);
+  assert(view.fWidgets.busyIndicator.state.angleRad > angleBefore);
+
+  auto mBusyOff = modelTracker.edit();
+  mBusyOff.seekBusy = false;
+  modelTracker.commit(mBusyOff);
+  view.update();
+  assert(!view.fWidgets.busyIndicator.root.visible);
 }

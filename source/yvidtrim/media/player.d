@@ -231,7 +231,8 @@ private:
 /// Host interface driven by `ShuttleController` on the GUI thread.
 interface TransportHost {
   /// Seeks to `targetUs`; `keyframeOnly` requests keyframe-only decode.
-  void seek(long targetUs, bool keyframeOnly);
+  /// Returns the new pending queue generation.
+  uint seek(long targetUs, bool keyframeOnly);
 
   /// Resumes playback clock advancement.
   void play();
@@ -416,9 +417,10 @@ public:
   }
 
   /// Flushes queue, moves clock, updates seek mode, wakes producer, notifies.
-  void seek(long targetUs, bool keyframeOnly) {
+  /// Returns the new pending queue generation.
+  uint seek(long targetUs, bool keyframeOnly) {
     if (fClosed) {
-      return;
+      return fPendingGeneration;
     }
     const long clamped = targetUs < 0 ? 0 : targetUs;
     const uint gen = fQueue.flush();
@@ -427,6 +429,7 @@ public:
     fProducer.seek(clamped, gen);
     fPendingGeneration = gen;
     notifyClockChanged();
+    return gen;
   }
 
   /// Resumes the playback clock and notifies the video widget/stream.
