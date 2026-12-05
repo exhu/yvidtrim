@@ -70,7 +70,8 @@ has manually tested the release build and explicitly approved committing.
    ```bash
    ./_release/yvidtrim --version
    ```
-   (Note: `-dirty` is expected until the release changes are committed.)
+   (Note: `-dirty` is expected until the release changes are committed; the
+   binary is rebuilt after the commit in step 5.)
 
 ## 4. Request Manual Testing and Commit Approval
 
@@ -105,11 +106,22 @@ Once the user confirms everything is OK and approves committing:
    git tag v<X.Y.Z>
    ```
    Do not push the commit or tag to any remote unless the user explicitly asks.
+4. Rebuild the release binary as the final step so its embedded version
+   banner carries the committed hash (`vcs_tag` re-runs `git describe` on
+   every build):
+   ```bash
+   ninja -C _release yvidtrim
+   ./_release/yvidtrim --version
+   ```
+   Confirm the output shows `<X.Y.Z>` with the new commit's short hash and
+   **no** `-dirty` suffix. If it is still `-dirty`, check `git status --short`
+   for leftover tracked changes and report them to the user.
 
 ## 6. Report Completion
 
 Inform the user of everything that was done:
 - Files committed, commit hash, and commit message.
 - Git tag created (`v<X.Y.Z>`).
-- Location of the release build (`_release/yvidtrim`) and a reminder that the
-  commit and tag are local (not pushed) unless pushing was requested.
+- Location of the rebuilt release binary (`_release/yvidtrim`), its
+  `--version` output (clean, matching the commit hash), and a reminder that
+  the commit and tag are local (not pushed) unless pushing was requested.
