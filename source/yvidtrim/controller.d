@@ -302,6 +302,7 @@ private:
   TimerId fBusyDelayTimerId = invalidTimerId;
   TimerId fBusyAnimTimerId = invalidTimerId;
   bool fBusyVisible;
+  uint fLastPresentedSeq;
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
@@ -853,10 +854,16 @@ private:
     syncDwellTimer(st.needsDwellTimer);
     const bool wantAudioUi = st.needsAudioUiTimer && !st.dragging;
     syncRepeatTimer(fAudioUiTimerId, wantAudioUi, audioUiRefreshIntervalMs);
-    syncBusyTimers(st.seekPending);
+    syncBusyTimers(st.seekPending, st.presentedSeq);
   }
 
-  void syncBusyTimers(bool pending) {
+  void syncBusyTimers(bool pending, uint presentedSeq) {
+    if (presentedSeq != fLastPresentedSeq) {
+      fLastPresentedSeq = presentedSeq;
+      stopTimer(fBusyDelayTimerId);
+      stopTimer(fBusyAnimTimerId);
+      fBusyVisible = false;
+    }
     if (pending) {
       if (!fBusyVisible && fBusyDelayTimerId == invalidTimerId) {
         fBusyDelayTimerId = startTimer(busyShowDelayMs, TimerMode.oneShot);
@@ -1889,6 +1896,26 @@ unittest {
   ctrl.handleEvent(eosEv(host.lastGeneration));
   assert(!modelTracker.model.seekBusy);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
+
+  // Rewind -1x: presenting a frame resets busy even when deferred seek fires.
+  shuttle.stepSeconds(4);
+  ctrl.handleEvent(presentedEv(4_000_000, host.lastGeneration));
+  ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
+  assert(ctrl.fShuttleTimerId != invalidTimerId);
+  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f));
+  const uint rewindGen1 = host.lastGeneration;
+  const TimerId rewindDelay1 = ctrl.fBusyDelayTimerId;
+  assert(rewindDelay1 != invalidTimerId);
+  // Second tick while pending defers seek; delay timer shows busy.
+  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f));
+  assert(ctrl.onTimer(rewindDelay1, 0.12f));
+  assert(modelTracker.model.seekBusy);
+  // Presentation hides busy and starts a fresh delay timer for catch-up seek.
+  ctrl.handleEvent(presentedEv(3_940_000, rewindGen1));
+  assert(!modelTracker.model.seekBusy);
+  assert(ctrl.fBusyAnimTimerId == invalidTimerId);
+  assert(ctrl.fBusyDelayTimerId != invalidTimerId);
+  assert(host.lastGeneration > rewindGen1);
 
   ctrl.onPop();
 }

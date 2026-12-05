@@ -86,6 +86,7 @@ struct ShuttleState {
   bool muted;
   bool dragging;
   bool seekPending;
+  uint presentedSeq;
   bool endOfStream;
   bool kHeld;
   bool marksDifferFromInitial;
@@ -359,19 +360,32 @@ public:
     if (deltaUs == 0) {
       return;
     }
-    if (fState.speed == -0.5 || fState.speed == -1.0) {
-      tickReverseLinear(deltaUs);
-      return;
-    }
-    if (fHasVideo && fKeyframes.length() > 0) {
-      if (fState.speed >= 8.0) {
-        tickKeyframeForward(deltaUs);
+    const long rawTarget = fState.positionUs + deltaUs;
+    if (deltaUs < 0) {
+      if (fState.loopEnabled) {
+        fState.positionUs = rawTarget <= fState.markInUs
+          ? fState.markOutUs
+          : clampPos(rawTarget);
+      } else if (rawTarget <= 0) {
+        parkAtZero();
+        return;
       } else {
-        tickKeyframeBackward(deltaUs);
+        fState.positionUs = clampPos(rawTarget);
       }
-      return;
+    } else {
+      if (fState.loopEnabled) {
+        fState.positionUs = rawTarget >= fState.markOutUs
+          ? fState.markInUs
+          : clampPos(rawTarget);
+      } else if (rawTarget >= fLastPositionUs) {
+        parkAtZero();
+        fState.endOfStream = true;
+        return;
+      } else {
+        fState.positionUs = clampPos(rawTarget);
+      }
     }
-    tickLinearNoKeyframes(deltaUs);
+    dispatchShuttleSeek();
   }
 
   /// Polls `host.clockNowUs()` for audio-only continuous playback & loop wrap.
@@ -397,10 +411,17 @@ public:
       return;
     }
     fMaxSeenGeneration = generation;
-    if (generation >= fPendingSeekGen) {
+    if (generation >= fPendingSeekGen && fState.seekPending) {
       fState.seekPending = false;
+      fState.presentedSeq++;
     }
-    if (fState.dragging || fState.needsShuttleTimer || !fState.playing) {
+    if (fState.dragging || !fState.playing) {
+      return;
+    }
+    if (fState.needsShuttleTimer) {
+      if (!fState.seekPending && fShuttleSeekDeferred) {
+        dispatchShuttleSeek();
+      }
       return;
     }
     fState.positionUs = clampPos(ptsUs);
@@ -420,6 +441,7 @@ public:
       return;
     }
     fState.seekPending = false;
+    fShuttleSeekDeferred = false;
     fState.endOfStream = true;
     if (!fState.playing) {
       return;
@@ -462,6 +484,8 @@ public:
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = kfPreview;
+    fHasLastKeyframeSeek = false;
+    fShuttleSeekDeferred = false;
     const uint gen = fHost.seek(clamped, kfPreview);
     markSeekPending(gen);
   }
@@ -495,6 +519,9 @@ private:
   bool fNeighborHeld;
   bool fDwellTriggered;
   bool fLastSeekWasKeyframe;
+  bool fShuttleSeekDeferred;
+  bool fHasLastKeyframeSeek;
+  long fLastKeyframeSeekUs;
   bool fResumeAfterDrag;
   double fResumeSpeedAfterDrag = 0.0;
   uint fMaxSeenGeneration;
@@ -540,6 +567,8 @@ private:
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = false;
+    fHasLastKeyframeSeek = false;
+    fShuttleSeekDeferred = false;
     const uint gen = fHost.seek(clamped, false);
     markSeekPending(gen);
   }
@@ -549,6 +578,20 @@ private:
     fState.positionUs = clamped;
     fState.endOfStream = false;
     fLastSeekWasKeyframe = true;
+    fHasLastKeyframeSeek = true;
+    fLastKeyframeSeekUs = clamped;
+    fShuttleSeekDeferred = false;
+    const uint gen = fHost.seek(clamped, true);
+    markSeekPending(gen);
+  }
+
+  void seekKeyframePreview(long targetUs) {
+    const long clamped = clampPos(targetUs);
+    fState.endOfStream = false;
+    fLastSeekWasKeyframe = true;
+    fHasLastKeyframeSeek = true;
+    fLastKeyframeSeekUs = clamped;
+    fShuttleSeekDeferred = false;
     const uint gen = fHost.seek(clamped, true);
     markSeekPending(gen);
   }
@@ -558,6 +601,8 @@ private:
     fState.playing = false;
     fState.needsShuttleTimer = false;
     fState.needsAudioUiTimer = false;
+    fShuttleSeekDeferred = false;
+    fHasLastKeyframeSeek = false;
     fHost.pause();
   }
 
@@ -572,6 +617,11 @@ private:
       return;
     }
     const bool wasKf = isKeyframeSpeed(oldSpeed) || fLastSeekWasKeyframe;
+    const bool needFinalPrecise = wasKf || fShuttleSeekDeferred;
+    fShuttleSeekDeferred = false;
+    if (!isKeyframeSpeed(newSpeed)) {
+      fHasLastKeyframeSeek = false;
+    }
     fState.speed = newSpeed;
     fState.playing = newSpeed != 0.0;
     fState.endOfStream = false;
@@ -581,13 +631,13 @@ private:
 
     if (newSpeed == 0.0) {
       fHost.pause();
-      if (wasKf) {
+      if (needFinalPrecise) {
         seekPrecise(fState.positionUs);
       }
       return;
     }
     if (newSpeed > 0.0 && newSpeed <= 4.0) {
-      if (wasKf) {
+      if (needFinalPrecise) {
         seekPrecise(fState.positionUs);
       }
       fHost.audioEnabled(newSpeed == 1.0);
@@ -599,80 +649,26 @@ private:
     fHost.pause();
   }
 
-  void tickReverseLinear(long deltaUs) {
-    const long target = fState.positionUs + deltaUs;
-    if (fState.loopEnabled) {
-      seekPrecise(target <= fState.markInUs ? fState.markOutUs : target);
-      return;
-    }
-    if (target <= 0) {
-      parkAtZero();
-      return;
-    }
-    seekPrecise(target);
-  }
-
-  void tickKeyframeForward(long deltaUs) {
-    const long rawTarget = fState.positionUs + deltaUs;
-    const auto after = fKeyframes.nextAfter(fState.positionUs);
-    if (after.isNull) {
-      if (fState.loopEnabled) {
-        seekKeyframe(fState.markInUs);
-      } else {
-        parkAtZero();
-        fState.endOfStream = true;
+  void dispatchShuttleSeek() {
+    if (!isKeyframeSpeed(fState.speed) || !fHasVideo
+        || fKeyframes.length() == 0) {
+      if (fState.seekPending) {
+        fShuttleSeekDeferred = true;
+        return;
       }
+      seekPrecise(fState.positionUs);
       return;
     }
-    const auto atRaw = fKeyframes.atOrBefore(rawTarget, 0);
-    const long target =
-      (!atRaw.isNull && atRaw.get > fState.positionUs) ? atRaw.get : after.get;
-    if (fState.loopEnabled && target >= fState.markOutUs) {
-      seekKeyframe(fState.markInUs);
+    const auto kf = fKeyframes.atOrBefore(fState.positionUs, 0);
+    const long kfTarget = kf.isNull ? fKeyframes.timestampsUs()[0] : kf.get;
+    if (fHasLastKeyframeSeek && kfTarget == fLastKeyframeSeekUs) {
       return;
     }
-    seekKeyframe(target);
-  }
-
-  void tickKeyframeBackward(long deltaUs) {
-    const long rawTarget = fState.positionUs + deltaUs;
-    const auto prev = fKeyframes.prevBefore(fState.positionUs);
-    if (prev.isNull) {
-      if (fState.loopEnabled) {
-        seekKeyframe(fState.markOutUs);
-      } else {
-        parkAtZero();
-      }
+    if (fState.seekPending) {
+      fShuttleSeekDeferred = true;
       return;
     }
-    const auto atRaw = fKeyframes.atOrAfter(rawTarget, 0);
-    const long target =
-      (!atRaw.isNull && atRaw.get < fState.positionUs) ? atRaw.get : prev.get;
-    if (fState.loopEnabled && target <= fState.markInUs) {
-      seekKeyframe(fState.markOutUs);
-      return;
-    }
-    if (!fState.loopEnabled && target <= 0) {
-      parkAtZero();
-      return;
-    }
-    seekKeyframe(target);
-  }
-
-  void tickLinearNoKeyframes(long deltaUs) {
-    const long target = fState.positionUs + deltaUs;
-    if (deltaUs > 0) {
-      if (fState.loopEnabled && target >= fState.markOutUs) {
-        seekPrecise(fState.markInUs);
-      } else if (!fState.loopEnabled && target >= fLastPositionUs) {
-        parkAtZero();
-        fState.endOfStream = true;
-      } else {
-        seekPrecise(target);
-      }
-      return;
-    }
-    tickReverseLinear(deltaUs);
+    seekKeyframePreview(kfTarget);
   }
 }
 
@@ -885,29 +881,44 @@ unittest {
 }
 
 unittest {
-  // Keyframe shuttle stepping, GOP gap advance, and keyframe-to-precise park.
+  // Exact-speed keyframe shuttle, GOP deduplication, and keyframe-to-precise.
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 8_000_000, 40_000, true);
   const auto s = &sh.state();
 
-  // +8x with 60 ms tick -> raw +480 ms < 2s GOP gap, still advances to 2s KF.
+  // +8x with 60 ms tick advances +480 ms (exact 8x), seeks 0s KF once.
   sh.pressL();
   sh.pressL();
   sh.pressL();
   sh.pressL();
   assert(s.speed == 8.0);
   sh.onShuttleTick(0.06);
-  assert(s.positionUs == 2_000_000);
-  assert(host.seeks[$ - 1] == RecordedSeek(2_000_000, true));
+  assert(s.positionUs == 480_000);
+  assert(host.seeks[$ - 1] == RecordedSeek(0, true));
+  sh.onPresented(0, host.lastGeneration);
 
-  // +32x with 150 ms tick -> +4.8s crosses 4s and lands on 6s KF.
+  // Additional ticks within the same [0s, 2s) GOP do not issue redundant seeks.
+  const size_t seeksAtKf0 = host.seeks.length;
+  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 960_000);
+  assert(host.seeks.length == seeksAtKf0);
+
+  // Crossing 2s seeks to 2s KF while keeping exact virtual playhead.
+  sh.onShuttleTick(0.15);
+  assert(s.positionUs == 2_160_000);
+  assert(host.seeks.length == seeksAtKf0 + 1);
+  assert(host.seeks[$ - 1] == RecordedSeek(2_000_000, true));
+  sh.onPresented(2_000_000, host.lastGeneration);
+
+  // +32x with 0.125s tick -> +4.0s lands at 6.16s, seeks to 6s KF.
   sh.pressL();
   sh.pressL();
   assert(s.speed == 32.0);
-  sh.onShuttleTick(0.15);
-  assert(s.positionUs == 6_000_000);
+  sh.onShuttleTick(0.125);
+  assert(s.positionUs == 6_160_000);
   assert(host.seeks[$ - 1] == RecordedSeek(6_000_000, true));
+  sh.onPresented(6_000_000, host.lastGeneration);
 
   // Parking via K from keyframe mode issues one precise seek at current pos.
   const size_t n = host.seeks.length;
@@ -915,20 +926,83 @@ unittest {
   sh.releaseK();
   assert(s.speed == 0.0 && !s.playing);
   assert(host.seeks.length == n + 1);
-  assert(host.seeks[$ - 1] == RecordedSeek(6_000_000, false));
+  assert(host.seeks[$ - 1] == RecordedSeek(6_160_000, false));
+  sh.onPresented(6_160_000, host.lastGeneration);
 
-  // Reverse -2x within GOP gap steps back >= 1 keyframe, then parks at 0.
+  // Reverse -2x advances at exact -2x (-120 ms per 60 ms tick), does not snap.
   sh.pressJ();
   sh.pressJ();
   assert(s.speed == -2.0);
   sh.onShuttleTick(0.06);
-  assert(s.positionUs == 4_000_000);
+  assert(s.positionUs == 6_040_000);
+  assert(host.seeks[$ - 1] == RecordedSeek(6_000_000, true));
+  sh.onPresented(6_000_000, host.lastGeneration);
+
+  // Crossing below 6s seeks 4s KF; staying inside [4s, 6s) deduplicates seeks.
+  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 5_920_000);
   assert(host.seeks[$ - 1] == RecordedSeek(4_000_000, true));
+  sh.onPresented(4_000_000, host.lastGeneration);
+  const size_t seeksAtKf4 = host.seeks.length;
   sh.onShuttleTick(0.06);
-  assert(s.positionUs == 2_000_000);
-  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 5_800_000);
+  assert(host.seeks.length == seeksAtKf4);
+
+  // Reverse -4x moves at -4x; crossing into [0s, 2s) seeks 0s KF without park.
+  sh.pressJ();
+  assert(s.speed == -4.0);
+  sh.onShuttleTick(1.0);
+  assert(s.positionUs == 1_800_000 && s.playing && s.speed == -4.0);
+  assert(host.seeks[$ - 1] == RecordedSeek(0, true));
+  sh.onPresented(0, host.lastGeneration);
+
+  // Reaching <= 0s parks cleanly at 0 with a precise seek.
+  sh.onShuttleTick(0.5);
   assert(s.positionUs == 0 && s.speed == 0.0 && !s.playing);
   assert(host.seeks[$ - 1] == RecordedSeek(0, false));
+}
+
+unittest {
+  // In-flight seek gating prevents starving -1x rewind and catches up cleanly.
+  auto host = new FakeTransportHost();
+  const auto kf = KeyframeIndex([0L, 5_000_000L]);
+  auto sh = makeTestShuttle(host, kf, 10_000_000, 40_000, true);
+  const auto s = &sh.state();
+
+  sh.stepSeconds(4);
+  sh.onPresented(4_000_000, host.lastGeneration);
+  assert(!s.seekPending && s.presentedSeq == 1);
+
+  sh.pressJ();
+  assert(s.speed == -1.0);
+  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 3_940_000 && s.seekPending);
+  const size_t seeksAfterFirst = host.seeks.length;
+  const uint gen1 = host.lastGeneration;
+  assert(host.seeks[$ - 1] == RecordedSeek(3_940_000, false));
+
+  // Subsequent ticks while seekPending advance positionUs without aborting.
+  sh.onShuttleTick(0.06);
+  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 3_820_000);
+  assert(host.seeks.length == seeksAfterFirst);
+
+  // Presenting gen1 increments presentedSeq and dispatches deferred catch-up.
+  sh.onPresented(3_940_000, gen1);
+  assert(s.presentedSeq == 2);
+  assert(host.seeks.length == seeksAfterFirst + 1);
+  assert(host.seeks[$ - 1] == RecordedSeek(3_820_000, false));
+  assert(s.seekPending);
+
+  // Stopping while another tick is deferred issues final precise seek.
+  sh.onShuttleTick(0.06);
+  assert(s.positionUs == 3_760_000);
+  const size_t seeksBeforeStop = host.seeks.length;
+  sh.pressK();
+  sh.releaseK();
+  assert(!s.playing && s.speed == 0.0);
+  assert(host.seeks.length == seeksBeforeStop + 1);
+  assert(host.seeks[$ - 1] == RecordedSeek(3_760_000, false));
 }
 
 unittest {
@@ -940,6 +1014,7 @@ unittest {
   const auto s = &sh.state();
 
   sh.stepSeconds(2);
+  sh.onPresented(2_000_000, host.lastGeneration);
   assert(s.positionUs == 2_000_000);
   sh.pressJ();
   assert(s.speed == -1.0);

@@ -1,6 +1,3 @@
-- yvidtrim: rewind (play backwards with J) does not update current frame displayed (and busy indicator stays) until stopped. Also when multiplying backward speed, e.g. 2x with J-J it rewinds timeline
-faster, in 4x it just rewinds to the beginning, i.e. works incorrectly compared to fast forward with L-L or L-L-L.
-
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
 minutes with format like "m:" , or "m:s.s" or "h::" for hours. Only the leftmost component can be > 60, i.e. "60:60" is illegal, because it already contains minutes, so seconds field must be in [0..60), in that case revert to previous value, and show a red-coloured label under the text field with the note.
 
