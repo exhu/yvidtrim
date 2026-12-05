@@ -42,7 +42,7 @@ yvidtrim/
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
 │   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
-│   │   │   ├── popup_menu.d, text_edit.d # PopupMenu & TextEdit builders
+│   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
 │   │   │   └── virtlist.d            # Composite VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d

@@ -33,6 +33,7 @@ yguilib_src = files(
   'source/yguilib/controls/scrollbars.d',
   'source/yguilib/controls/tabcontrol.d',
   'source/yguilib/controls/text_edit.d',
+  'source/yguilib/controls/text_input.d',
   'source/yguilib/controls/testing.d',
   'source/yguilib/controls/tooltip.d',
   'source/yguilib/controls/virtlist.d',

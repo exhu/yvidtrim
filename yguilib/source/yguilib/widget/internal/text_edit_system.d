@@ -37,6 +37,7 @@ final class TextEditSystem : WidgetSystem {
     stopTextInput();
     endDrag();
     focused = null;
+    needsRefresh = false;
     super.onUnregister();
   }
 
@@ -90,6 +91,13 @@ final class TextEditSystem : WidgetSystem {
   override void preLayout(ref WidgetSystemContext ctx) {
     pollFocus(ctx);
     syncModels(ctx);
+    if (needsRefresh && focused !is null) {
+      needsRefresh = false;
+      auto comp = focusedComponent();
+      if (comp !is null) {
+        refresh(focused, comp, ctx);
+      }
+    }
   }
 
   override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
@@ -119,6 +127,7 @@ final class TextEditSystem : WidgetSystem {
       comp.preedit = null;
     }
     focused = null;
+    needsRefresh = false;
     stopBlink();
     stopTextInput();
   }
@@ -133,6 +142,72 @@ final class TextEditSystem : WidgetSystem {
     return focused;
   }
 
+  /// Returns the selected UTF-8 slice of `w`, or null when none or when
+  /// `w` (allowed to be null) is not a live, enabled text edit.
+  string selectedTextOf(Widget w) const {
+    if (!acceptsTextInput(w)) {
+      return null;
+    }
+    const comp = w.components.textEdit;
+    if (!comp.draft.hasSelection()) {
+      return null;
+    }
+    const sel = comp.draft.selection();
+    return comp.draft.text[sel.start .. sel.end];
+  }
+
+  /// True when `w` (allowed to be null) is a live, enabled text edit with
+  /// a non-empty selection.
+  bool hasSelectionOf(Widget w) const {
+    return acceptsTextInput(w) && w.components.textEdit.draft.hasSelection();
+  }
+
+  /**
+   * Cuts the current selection of `w` and returns the removed text, or
+   * null when nothing was selected or `w` (allowed to be null) is not a
+   * live, enabled text edit.
+   */
+  string cutSelection(Widget w) {
+    if (!acceptsTextInput(w)) {
+      return null;
+    }
+    syncFocusFromHost();
+    auto comp = w.components.textEdit;
+    if (!comp.draft.hasSelection()) {
+      return null;
+    }
+    const CaretSnapshot before = caretSnapshot();
+    if (!comp.editing) {
+      comp.resetDraftFromModel();
+      comp.editing = true;
+    }
+    const sel = comp.draft.selection();
+    const string removed = comp.draft.text[sel.start .. sel.end];
+    comp.draft.deleteBackward();
+    finishExternalEdit(w, comp, before);
+    return removed;
+  }
+
+  /**
+   * Inserts `text` at the caret of `w` (replacing any selection). No-op
+   * when `text` is empty or `w` (allowed to be null) is not a live,
+   * enabled text edit.
+   */
+  void pasteText(Widget w, string text) {
+    if (text.length == 0 || !acceptsTextInput(w)) {
+      return;
+    }
+    syncFocusFromHost();
+    auto comp = w.components.textEdit;
+    const CaretSnapshot before = caretSnapshot();
+    if (!comp.editing) {
+      comp.resetDraftFromModel();
+      comp.editing = true;
+    }
+    comp.draft.insertText(text);
+    finishExternalEdit(w, comp, before);
+  }
+
 private:
   /// Starts or ends sessions when the focused text edit changed.
   void pollFocus(ref WidgetSystemContext ctx) {
@@ -142,6 +217,11 @@ private:
       cur = null;
     }
     if (cur is focused) {
+      if (focused !is null && textInputWindow is null &&
+          ctx.window !is null) {
+        ctx.window.startTextInput();
+        textInputWindow = ctx.window;
+      }
       return;
     }
     if (focused !is null) {
@@ -532,8 +612,35 @@ private:
     passViewEvent(h, focused, ev);
   }
 
+  /// Syncs `focused` with `host.focusedWidget()` outside a pipeline pass.
+  void syncFocusFromHost() {
+    WidgetSystemContext ctx;
+    ctx.host = host;
+    pollFocus(ctx);
+  }
+
+  /// Restarts caret blink, schedules a layout refresh and publishes caret
+  /// changes after a programmatic edit (cut/paste).
+  void finishExternalEdit(
+    Widget w,
+    TextEditComponent comp,
+    in CaretSnapshot before
+  ) {
+    comp.preedit = null;
+    stopBlink();
+    blinkTimerId = startTimer(comp.style.blinkMs, TimerMode.repeat);
+    comp.caretOn = true;
+    needsRefresh = true;
+    w.update(WidgetUpdateScope.visuals);
+    WidgetSystemContext ctx;
+    ctx.host = host;
+    publishCaretChange(before, ctx);
+  }
+
   /// Widget with an active text input session; null when none.
   Widget focused;
+  /// True when a programmatic edit needs `refresh` on the next `preLayout`.
+  bool needsRefresh;
   /// Text edit being drag-selected with the primary button; null when none.
   Widget dragEdit;
   DragMode dragMode = DragMode.chars;
@@ -1353,5 +1460,63 @@ unittest {
   f.press(xAt(2), 40, 2);
   f.key(Keycode.end, Scancode.end, 0);
   assert(f.host.sentEvents.length == 0);
+  f.sys.onUnregister();
+}
+
+// Programmatic selection queries, cutSelection, pasteText, and preLayout sync.
+unittest {
+  auto f = new EditFixture("hello world");
+  assert(!f.sys.hasSelectionOf(null));
+  assert(f.sys.selectedTextOf(null) is null);
+  assert(f.sys.cutSelection(null) is null);
+  f.sys.pasteText(null, "x");
+
+  // Focus and select "world" (bytes 6..11).
+  f.focus();
+  f.comp.draft.resetWithText("hello world", 11, 6);
+  assert(f.sys.hasSelectionOf(f.edit));
+  assert(f.sys.selectedTextOf(f.edit) == "world");
+
+  // Cut removes selection, emits selectionEvent, updates cursor, schedules
+  // preLayout refresh.
+  f.host.sentEvents = null;
+  assert(f.sys.cutSelection(f.edit) == "world");
+  assert(f.comp.displayText() == "hello ");
+  assert(!f.sys.hasSelectionOf(f.edit));
+  assert(f.sys.selectedTextOf(f.edit) is null);
+  assert(f.model.cursor == 6);
+  assert(f.onlySelection() == [6, 6, 6]);
+  assert(f.sys.cutSelection(f.edit) is null);
+
+  // Empty paste is a no-op; non-empty paste normalizes newlines and scrolls
+  // on preLayout.
+  f.host.sentEvents = null;
+  f.sys.pasteText(f.edit, "");
+  assert(f.comp.displayText() == "hello ");
+  f.sys.pasteText(f.edit, "D\r\nlang");
+  assert(f.comp.displayText() == "hello D lang");
+  assert(f.model.cursor == 12);
+  assert(f.host.sentEvents.length == 0);
+
+  // preLayout runs refresh (scrollX adjusts for wider text in 100px view).
+  f.sys.preLayout(f.ctx);
+  assert(f.comp.scrollX > 0.0f);
+
+  // Paste over a selection replaces it and emits selectionEvent.
+  f.comp.draft.selectAll();
+  f.host.sentEvents = null;
+  f.sys.pasteText(f.edit, "ok");
+  assert(f.comp.displayText() == "ok");
+  assert(f.onlySelection() == [2, 2, 2]);
+  assert(f.model.cursor == 2);
+
+  // Disabled edit ignores cut and paste.
+  f.comp.draft.selectAll();
+  f.edit.inputEnabled = false;
+  assert(!f.sys.hasSelectionOf(f.edit));
+  assert(f.sys.selectedTextOf(f.edit) is null);
+  assert(f.sys.cutSelection(f.edit) is null);
+  f.sys.pasteText(f.edit, "nope");
+  assert(f.comp.displayText() == "ok");
   f.sys.onUnregister();
 }

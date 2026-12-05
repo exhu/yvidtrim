@@ -9,6 +9,7 @@ import guidemo.common : PageControllerParams, syncPageShellView,
 import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers,
   textEditAnyEditedEvent, textEditAnySelectionEvent,
+  textEditClipboardEditedEvent, textEditClipboardSelectionEvent,
   textEditFileNameEditedEvent, textEditFileNameSelectionEvent,
   textEditTimecodeEditedEvent, textEditTimecodeSelectionEvent;
 import yguilib.controller : DefaultController, HandleResult;
@@ -53,6 +54,7 @@ final class TextEditPageController : DefaultController {
     pageChanged = trackers.any.update() || pageChanged;
     pageChanged = trackers.timecode.update() || pageChanged;
     pageChanged = trackers.fileName.update() || pageChanged;
+    pageChanged = trackers.clipboard.update() || pageChanged;
     const bool statusChanged = syncPageStatus(
       demoTracker,
       DemoPage.textEdit,
@@ -85,12 +87,16 @@ final class TextEditPageController : DefaultController {
       return handleTimecodeEdited(payloadFromEvent(ev));
     case textEditFileNameEditedEvent:
       return handleFileNameEdited(payloadFromEvent(ev));
+    case textEditClipboardEditedEvent:
+      return handleClipboardEdited(payloadFromEvent(ev));
     case textEditAnySelectionEvent:
       return storeSelection(trackers.any, ev);
     case textEditTimecodeSelectionEvent:
       return storeSelection(trackers.timecode, ev);
     case textEditFileNameSelectionEvent:
       return storeSelection(trackers.fileName, ev);
+    case textEditClipboardSelectionEvent:
+      return storeSelection(trackers.clipboard, ev);
     default:
       return super.handleEvent(ev);
     }
@@ -131,6 +137,12 @@ private:
         : "file name: accepted \"" ~ p.text ~ "\"",
       true
     );
+    return updated();
+  }
+
+  HandleResult handleClipboardEdited(TextEditPayload p) {
+    commitPayload(trackers.clipboard, p);
+    logEvent("textInput: accepted \"" ~ p.text ~ "\"", true);
     return updated();
   }
 
@@ -220,11 +232,13 @@ TextEditPayload sanitizedFileName(const TextEditPayload p) {
 }
 
 unittest {
+  import yguilib.controls.text_input : registerTextInput;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
+  ui.pushController(registerTextInput(ui));
   auto root = new Widget(ui.nextWidgetId());
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto trackers = TextEditPageTrackers.make();
@@ -275,6 +289,15 @@ unittest {
   assert(trackers.page.model.lastEvent == "file name: accepted \"ok.txt\"");
   assert(trackers.page.model.accepted == 4);
 
+  // Composite TextInput: accepted and committed.
+  assert(ctrl.handleEvent(
+    editedEv(textEditClipboardEditedEvent, "pasted", 6)
+  ).consume);
+  assert(trackers.clipboard.model.text == "pasted");
+  assert(trackers.clipboard.model.cursor == 6);
+  assert(trackers.page.model.lastEvent == "textInput: accepted \"pasted\"");
+  assert(trackers.page.model.accepted == 5);
+
   // Selection events store cursor and selection in the matching model.
   const ulong[AppEvent.ViewData.valueSize] sel = [1, 1, 3, 0];
   auto selEv = ViewAppEventBuilder(textEditAnySelectionEvent)
@@ -291,7 +314,7 @@ unittest {
   assert(page.anyValueLabel().components.textLabel.caption ==
     "Model text: \"abc\"\ncursor 1 | sel 1..3");
   assert(page.formatStatus() ==
-    "Accepted: 4 | Rejected: 1 | Last: file name: accepted \"ok.txt\"");
+    "Accepted: 5 | Rejected: 1 | Last: textInput: accepted \"pasted\"");
   assert(demoTracker.model.statusText.length == 0);
 
   // Unrelated events pass through.

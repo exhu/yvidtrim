@@ -8,6 +8,7 @@ module guidemo.pages.textedit_page;
 import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
 import yguilib.controls.text_edit : TextEditBuilder;
+import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.widget.text_edit_comp : TextEditModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -22,6 +23,8 @@ enum textEditTimecodeEditedEvent = "timecodeEdited";
 enum textEditTimecodeSelectionEvent = "timecodeSelection";
 enum textEditFileNameEditedEvent = "fileNameEdited";
 enum textEditFileNameSelectionEvent = "fileNameSelection";
+enum textEditClipboardEditedEvent = "clipboardEdited";
+enum textEditClipboardSelectionEvent = "clipboardSelection";
 
 /// Trackers shared by the Page 13 view and controller.
 struct TextEditPageTrackers {
@@ -29,6 +32,7 @@ struct TextEditPageTrackers {
   ModelTracker!TextEditModel any;
   ModelTracker!TextEditModel timecode;
   ModelTracker!TextEditModel fileName;
+  ModelTracker!TextEditModel clipboard;
 
   /// Creates trackers with the initial models.
   static TextEditPageTrackers make() {
@@ -36,7 +40,10 @@ struct TextEditPageTrackers {
       ModelTracker!TextEditPageModel(new TextEditPageModel()),
       ModelTracker!TextEditModel(editModelWithText("Hello, world")),
       ModelTracker!TextEditModel(editModelWithText("00:01:23.500")),
-      ModelTracker!TextEditModel(editModelWithText("clip-001.mp4"))
+      ModelTracker!TextEditModel(editModelWithText("clip-001.mp4")),
+      ModelTracker!TextEditModel(
+        editModelWithText("Right-click or Ctrl+C/V/X")
+      )
     );
   }
 
@@ -46,7 +53,8 @@ struct TextEditPageTrackers {
       ModelTracker!TextEditPageModel.from(other.page),
       ModelTracker!TextEditModel.from(other.any),
       ModelTracker!TextEditModel.from(other.timecode),
-      ModelTracker!TextEditModel.from(other.fileName)
+      ModelTracker!TextEditModel.from(other.fileName),
+      ModelTracker!TextEditModel.from(other.clipboard)
     );
   }
 }
@@ -99,6 +107,18 @@ final class TextEditPage {
     );
     fileNameEdit = fileNameW.edit;
     fileNameValue = fileNameW.value;
+    auto clipboardW = buildInputSection(
+      EditSection(
+        RectF(655, 68, 605, 170), "4. TextInput (clipboard + menu)",
+        "textInputClipboard",
+        "Composite TextInput: right-click menu + Ctrl+C/V/X/Ins, Shift+Ins/Del."
+      ),
+      this.trackers.clipboard,
+      textEditClipboardEditedEvent,
+      textEditClipboardSelectionEvent
+    );
+    clipboardEdit = clipboardW.edit;
+    clipboardValue = clipboardW.value;
     buildLogSection();
   }
 
@@ -112,12 +132,14 @@ final class TextEditPage {
     changed = trackers.any.update() || changed;
     changed = trackers.timecode.update() || changed;
     changed = trackers.fileName.update() || changed;
+    changed = trackers.clipboard.update() || changed;
     if (!changed) {
       return;
     }
     setCaption(anyValue, formatValue(trackers.any.model));
     setCaption(timecodeValue, formatValue(trackers.timecode.model));
     setCaption(fileNameValue, formatValue(trackers.fileName.model));
+    setCaption(clipboardValue, formatValue(trackers.clipboard.model));
     setCaption(logLabel, formatLog());
   }
 
@@ -165,6 +187,11 @@ final class TextEditPage {
   /// Returns the file name edit.
   Widget fileNameTextEdit() {
     return fileNameEdit;
+  }
+
+  /// Returns the composite clipboard TextInput.
+  Widget clipboardTextInput() {
+    return clipboardEdit;
   }
 
   /// Returns the value label of the "any text" edit.
@@ -222,35 +249,59 @@ private:
     return res;
   }
 
+  /// Builds a card with a caption, a composite `TextInput` and a value label.
+  EditWidgets buildInputSection(
+    in EditSection s,
+    ref ModelTracker!TextEditModel editTracker,
+    string editedEvent,
+    string selectionEvent
+  ) {
+    auto card = makeSectionCard(
+      ui, root, s.rect, s.title, s.baseName ~ "Card"
+    );
+    makeInfoLabel(
+      card, s.baseName ~ "Caption", RectF(16, 38, 570, 20), s.caption
+    );
+    TextInputBuilder b;
+    EditWidgets res;
+    res.edit = b.name(s.baseName ~ "Edit")
+      .tracker(editTracker)
+      .editedEvent(editedEvent)
+      .selectionEvent(selectionEvent)
+      .build(ui, card, RectF(16, 68, 420, 32));
+    res.value = makeInfoLabel(
+      card,
+      s.baseName ~ "Value",
+      RectF(16, 112, 570, 40),
+      formatValue(editTracker.model)
+    );
+    return res;
+  }
+
   void buildLogSection() {
     auto card = makeSectionCard(
       ui,
       root,
-      RectF(655, 68, 605, 538),
+      RectF(655, 252, 605, 354),
       "Events and validation",
       "textEditLogCard"
     );
     logLabel = makeInfoLabel(
       card,
       "textEditLogLabel",
-      RectF(16, 38, 570, 60),
+      RectF(16, 38, 570, 52),
       formatLog()
     );
     makeInfoLabel(
       card,
       "textEditHint",
-      RectF(16, 112, 570, 300),
-      "- Click or Tab into a field to start editing; typing only edits a\n" ~
-        "  draft, the model keeps the last committed text.\n" ~
-        "- Enter or focus loss sends the draft to the controller, which\n" ~
-        "  validates it: accepting commits the model, rejecting leaves it\n" ~
-        "  unchanged so the field reverts. Esc cancels the draft.\n" ~
-        "- Timecode: a draft with other characters than 0-9 : . is\n" ~
-        "  rejected.\n" ~
-        "- File name: forbidden characters are stripped before commit.\n" ~
-        "- Cursor and selection changes are stored in the models live.\n" ~
-        "- While a field has focus, Q/Esc and digit page keys type text;\n" ~
-        "  Ctrl+Tab still switches pages."
+      RectF(16, 98, 570, 240),
+      "- Click or Tab into a field to edit a draft; Enter or focus loss\n" ~
+        "  commits via the controller, Esc cancels.\n" ~
+        "- Timecode: only 0-9 : . allowed; File name: strips /\\:*?\"<>|.\n" ~
+        "- Card 4 (TextInput): right-click opens Cut/Copy/Paste menu;\n" ~
+        "  shortcuts Ctrl+C/V/X, Ctrl+Insert, Shift+Insert, Shift+Delete.\n" ~
+        "- While focused, Q/Esc/digits type text; Ctrl+Tab switches pages."
     );
   }
 
@@ -285,9 +336,11 @@ private:
   Widget anyEdit;
   Widget timecodeEdit;
   Widget fileNameEdit;
+  Widget clipboardEdit;
   Widget anyValue;
   Widget timecodeValue;
   Widget fileNameValue;
+  Widget clipboardValue;
   Widget logLabel;
 }
 

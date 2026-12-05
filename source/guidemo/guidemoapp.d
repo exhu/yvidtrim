@@ -133,6 +133,8 @@ import guidemo.pages.virtlist_controller : VirtListPageController;
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
 import yguilib.controls.scrollbars : registerScrollbars;
 import yguilib.controls.tabcontrol : TabsModel, registerTabControl;
+import yguilib.controls.text_input : TextInputMenuLayerBuilder,
+  registerTextInput;
 import yguilib.controls.tooltip : TooltipLayerBuilder, TooltipSystem;
 import guidemo.view : DemoView, createHeaderTabsModel;
 import yguilib.controls.virtlist : registerVirtList;
@@ -149,6 +151,7 @@ void main() {
   app.ui.pushController(registerTabControl(app.ui));
   app.ui.pushController(registerScrollbars(app.ui));
   app.ui.pushController(registerVirtList(app.ui));
+  app.ui.pushController(registerTextInput(app.ui));
   auto hoverBtnController = new HoverButtonController(app.ui);
   app.ui.pushController(hoverBtnController);
 
@@ -175,6 +178,8 @@ void main() {
   Widget[] pageRoots = registerDemoPages(
     app.ui, demoTracker, rootWidget, hoverBtnController
   );
+  TextInputMenuLayerBuilder textInputMenuBuilder;
+  textInputMenuBuilder.name("demoTextInputMenu").build(app.ui, rootWidget);
   TooltipLayerBuilder tooltipLayerBuilder;
   tooltipLayerBuilder.name("demoTooltipLayer").build(app.ui, rootWidget);
   // Pushed last, so they see keys before the page controllers.
