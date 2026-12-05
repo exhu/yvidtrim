@@ -94,6 +94,8 @@ guidemo_lib_src = files(
   'source/guidemo/pages/simple_button_page.d',
   'source/guidemo/pages/tabcontrol_controller.d',
   'source/guidemo/pages/tabcontrol_page.d',
+  'source/guidemo/pages/textedit_controller.d',
+  'source/guidemo/pages/textedit_page.d',
   'source/guidemo/pages/textlabel_controller.d',
   'source/guidemo/pages/textlabel_page.d',
   'source/guidemo/pages/video_controller.d',

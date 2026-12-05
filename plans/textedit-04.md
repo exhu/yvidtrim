@@ -44,6 +44,22 @@ module first. Use the skill scripts, not raw shell grep or find.
 - `makeSectionCard(ui, parent, rect, title, name)` is in `common.d`.
 
 ## Deliverables
+0. **yguilib fix first** (`controls/text_edit.d`, model sync during a
+   session):
+   - **Bug:** when a controller stores `cursor`/`selStart`/`selEnd` from a
+     `textSelection` event into the model, the new model version makes the
+     system reset the draft from the model in the middle of a session. That
+     throws away the typed text, because the model text is still the old
+     one.
+   - **Fix:** while a session is running, replace the draft only when the
+     model *text* changed since the session started (or since the last
+     sync); keep a copy of the model text seen at the last sync. A change
+     that only touches cursor or selection is ignored during the session.
+     Outside a session, keep showing the model's text and selection.
+   - Add a headless test: type into a running session, have the controller
+     commit only the selection to the model, run the update phase, and check
+     that the draft is intact.
+   - Update any existing test that relied on the old behaviour.
 1. Add `DemoPage.textEdit` at the end, with meta `("Text Edit", "Text
    Edit")`. Add `TextEditPageModel : VersionedModel`: `string lastEvent`,
    `uint accepted`, `uint rejected`.

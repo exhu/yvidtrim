@@ -41,8 +41,10 @@
  * - Selection: after a handled event that changed the cursor or selection
  *   of a running session, one `selectionEvent` (default `"textSelection"`)
  *   is sent with `ViewData.value = [cursor, selStart, selEnd, 0]`.
- * - Model sync: a new model version replaces the shown text and selection,
- *   and also the draft of a running session.
+ * - Model sync: outside a session a new model version replaces the shown
+ *   text and selection. During a session it replaces the draft only when
+ *   the model text differs from the text seen at the last sync, so a
+ *   controller storing the selection from `selectionEvent` keeps the draft.
  * - Drawing: the text is drawn by the `CustomDraw` delegate (no
  *   `TextLabel`), clipped to the content rect and shifted left by
  *   `scrollX`, which keeps the caret visible. Caret x positions come from a
@@ -167,11 +169,14 @@ package(yguilib):
   bool caretOn;
   /// Caret x positions of `draft.text`.
   CaretOffsets offsets;
+  /// Model text seen by the last `resetDraftFromModel`.
+  string syncedText;
 
   /// Resets the draft from the model; a non-empty model selection keeps
   /// the cursor at the edge equal to `cursor` (at `selEnd` otherwise).
   void resetDraftFromModel() {
     const m = tracker.model;
+    syncedText = m.text;
     size_t cursor = m.cursor;
     size_t anchor = m.cursor;
     if (m.selStart != m.selEnd) {
@@ -578,9 +583,14 @@ private:
     }
   }
 
+  /// Shows a new model version; during a session only a changed model
+  /// text replaces the draft (cursor or selection changes are ignored).
   void syncModel(Widget w, ref WidgetSystemContext ctx) {
     auto comp = w.components.get!TextEditComponent();
     if (comp is null || !comp.tracker.update()) {
+      return;
+    }
+    if (comp.editing && comp.tracker.model.text == comp.syncedText) {
       return;
     }
     comp.resetDraftFromModel();
@@ -1467,6 +1477,56 @@ unittest {
   assert(!f.host.isTimerActive(id) && f.sys.focusedEdit() is null);
   assert(!f.comp.isEditing());
   assert(f.countNamed("textEdited") == 0);
+  f.sys.onUnregister();
+}
+
+// A controller storing the selection from textSelection in the model keeps
+// the typed draft; a later model text change still replaces it.
+unittest {
+  auto f = new EditFixture("abc");
+  f.focus();
+  f.send(textInputEv("de"));
+  f.host.sentEvents = null;
+  f.key(Keycode.left, Scancode.left, Keymod.lshift);
+  assert(f.comp.displayText() == "abcde");
+  const size_t[3] sel = f.onlySelection();
+  assert(sel == [4, 4, 5]);
+  f.editModel((TextEditModel m) {
+    m.cursor = sel[0];
+    m.selStart = sel[1];
+    m.selEnd = sel[2];
+  });
+  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
+  assert(f.comp.isEditing() && f.comp.displayText() == "abcde");
+  assert(f.comp.draft.anchor == 5 && f.comp.draft.cursor == 4);
+  assert(f.model.text == "abc");
+
+  // Return still commits the intact draft.
+  f.key(Keycode.return_, Scancode.return_, 0);
+  assert(f.onlyPayload("textEdited").text == "abcde");
+  assert(f.comp.displayText() == "abc");
+
+  // Outside a session a selection-only change is shown.
+  f.editModel((TextEditModel m) {
+    m.cursor = 1;
+    m.selStart = 1;
+    m.selEnd = 1;
+  });
+  f.sys.update(f.ctx);
+  assert(f.comp.draft.cursor == 1);
+
+  // A model text change during a session replaces the draft.
+  f.send(textInputEv("x"));
+  assert(f.comp.displayText() == "axbc");
+  f.editModel((TextEditModel m) {
+    m.text = "zz";
+    m.cursor = 2;
+    m.selStart = 2;
+    m.selEnd = 2;
+  });
+  f.sys.update(f.ctx);
+  assert(f.comp.isEditing() && f.comp.displayText() == "zz");
   f.sys.onUnregister();
 }
 

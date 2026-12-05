@@ -25,20 +25,18 @@ yvidtrim/
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │                          # Canvas/images/patterns/text; gamepad: Path2d;
-│                          # virtlist_*.d; video_*: VideoSurface, transport)
+│                          # virtlist_*; video_*: VideoSurface; textedit_*)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
-│   │   ├── app.d          # Application wrapper running event loop
-│   │   ├── window.d       # Window (deterministic destroy()), GL, scaling
+│   │   ├── app.d, window.d # App event loop; Window (destroy(), GL, scaling)
 │   │   ├── uisystem.d     # UiSystem, makeHeadlessUiSystem(), TimerControl
 │   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── controller/    # Controller interfaces and ControllerStack
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
-│   │   │   ├── common.d              # Shared colors, button face, view helpers
-│   │   │   ├── composite_view.d      # Free helpers for composite views
+│   │   │   ├── common.d, composite_view.d # Colors, button face; view helpers
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
 │   │   │   ├── internal/             # axis, button_support, text_edit_state
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
@@ -132,6 +130,13 @@ priority 50). `FocusControl` (`UiSystem`) focuses widgets/named groups.
 Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
 out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 
+**Text edit**: focus starts an SDL text input session and a draft from the
+`TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
+Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
+the controller validates and commits the model, or not (field reverts); Esc
+reverts. In a session only a model text change resets the draft. Controllers
+skip 1-key shortcuts while `UiSystem.textInputActive()`.
+
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse` tracks
@@ -142,7 +147,6 @@ back on release/removal/disable; `knob_page.d`).
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
 Phase 2: UiSystemImpl.runPhase2Updates()
-  │
   ├─► Phase 2a (if needModelUpdate):
   │     ├─► Controller.update()
   │     └─► SystemPhase.update: WidgetSystem.update(ctx)
@@ -157,21 +161,17 @@ Phase 3: dirty Controller.updateView() (oldest-to-newest) ──► View.update(
 ### 3. Layout & Render Pipeline Pass
 ```
 Phase 3 (if dirty): UiSystemImpl ──► WidgetSystemPipeline.updateAndRender()
-  │
   ├─► 1. PreLayout Phase: preLayoutSystems.preLayout(ctx)
-  │
   ├─► 2. Layout Phase (if rootWidget.isTreeLayoutDirty()):
   │     ├─► VisibleWidgetsCollector collects unclipped visible widgets
   │     ├─► LayoutSystem resolves flexbox, axes, auto text size, anchors
   │     ├─► ScrollSystem offsets & clamps child rect in ScrollableArea
   │     ├─► VisibleWidgetsCollector collects clipped visible widgets
   │     └─► postLayoutSystems.postLayout(ctx) (ScrollSystem feedback)
-  │
   ├─► 3. Render Phase (if rootWidget.isTreeDirty()):
   │     ├─► WidgetPainterSystem draws backgrounds, borders, text, customDraw
   │     ├─► FocusRingSystem (50) strokes the focused rect if focus-visible
   │     └─► DebugDrawSystem (debug only) draws unclipped outlines & labels
-  │
   ├─► 4. Screenshot (UiSystem.requestScreenshot(path) pending, root dirty):
   │     Renderer.captureFrame() (readPixels, flip) ──► Image.savePng(path)
   └─► 5. Buffer Swap: Window.swapBuffers() (at most once per frame tick)

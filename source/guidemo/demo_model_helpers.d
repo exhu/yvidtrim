@@ -58,7 +58,7 @@ string[] headerTabNames() {
 }
 
 unittest {
-  assert(pageCount() == 12);
+  assert(pageCount() == 13);
 
   auto m = new DemoModel();
   assert(isPageActive(m, DemoPage.layoutPainter));
@@ -87,7 +87,7 @@ unittest {
   );
 
   auto tabs = headerTabNames();
-  assert(tabs.length == 12);
+  assert(tabs.length == 13);
   assert(tabs[0] == "[1] Layout & Paint");
   assert(tabs[5] == "[6] Scrollbars");
   assert(tabs[6] == "[7] VirtList");
@@ -96,4 +96,5 @@ unittest {
   assert(tabs[9] == "[10] Canvas");
   assert(tabs[10] == "[11] Gamepad");
   assert(tabs[11] == "[12] Video");
+  assert(tabs[12] == "[13] Text Edit");
 }

@@ -116,15 +116,17 @@ final class DemoController : DefaultController {
     if (ev.kind == AppEvent.Kind.keyDown) {
       tracef("DemoController keyDown: key=0x%x scancode=%d",
         cast(uint) ev.keyData.key, cast(int) ev.keyData.scancode);
-      if (isKey(ev, Keycode.q, Scancode.q) ||
-          isKey(ev, Keycode.escape, Scancode.escape)) {
+      // A focused text edit types Q, Esc and digits instead.
+      const bool typing = uiSystem().textInputActive();
+      if (!typing && (isKey(ev, Keycode.q, Scancode.q) ||
+          isKey(ev, Keycode.escape, Scancode.escape))) {
         auto model = tracker.edit();
         model.quitRequested = true;
         tracker.commit(model);
         sendQuit();
         return HandleResult(HandleResult.Result.quit, true);
       }
-      if (handleGlobalKeyDown(ev)) {
+      if (handleGlobalKeyDown(ev, typing)) {
         return HandleResult(HandleResult.Result.update, true);
       }
     }
@@ -151,7 +153,9 @@ private:
     return true;
   }
 
-  bool handleGlobalKeyDown(in AppEvent ev) {
+  /// Handles page switching keys; digit keys are skipped while `typing`
+  /// (a text edit has focus). Returns true if the key was consumed.
+  bool handleGlobalKeyDown(in AppEvent ev, bool typing) {
     bool consumed = false;
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
@@ -163,7 +167,7 @@ private:
     } else if (prevPageShortcut.matches(ev)) {
       model.activePage = (model.activePage + pageCount() - 1) % pageCount();
       consumed = true;
-    } else {
+    } else if (!typing) {
       // [0] selects page 10
       static immutable Keycode[10] keycodes = [
         Keycode.key1, Keycode.key2, Keycode.key3,
@@ -317,4 +321,57 @@ unittest {
   assert(demoCtrl.tabsTracker.model.activeTab == last);
   assert(demoCtrl.handleEvent(ctrlTab).consume);
   assert(demoCtrl.tracker.model.activePage == 0);
+}
+
+// While a text edit has focus, Q, Esc and digit keys are left to it;
+// Ctrl+Tab still switches pages.
+unittest {
+  import guidemo.view : createHeaderTabsModel;
+  import yguilib.controls.text_edit : TextEditBuilder, TextEditModel;
+  import yguilib.render.render_types : RectF;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
+  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
+  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  DemoControllerParams params;
+  params.withUi(ui)
+    .withTracker(demoTracker)
+    .withView(demoView)
+    .withTabsTracker(tabsTracker);
+  auto demoCtrl = new DemoController(params);
+
+  auto editTracker = ModelTracker!TextEditModel(new TextEditModel());
+  TextEditBuilder b;
+  auto edit = b.tracker(editTracker)
+    .build(ui, demoView.rootWidget(), RectF(10, 10, 100, 28));
+
+  AppEvent keyDown(Keycode k, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, k, sc, mod, false)
+    );
+  }
+
+  ui.focusWidget(edit);
+  assert(ui.textInputActive());
+  assert(!demoCtrl.handleEvent(keyDown(Keycode.q, Scancode.q, 0)).consume);
+  assert(!demoCtrl.handleEvent(keyDown(Keycode.escape, Scancode.escape, 0))
+    .consume);
+  assert(!demoCtrl.handleEvent(keyDown(Keycode.key3, Scancode.key3, 0))
+    .consume);
+  assert(!demoCtrl.tracker.model.quitRequested);
+  assert(demoCtrl.tracker.model.activePage == 0);
+  assert(demoCtrl.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl)
+  ).consume);
+  assert(demoCtrl.tracker.model.activePage == 1);
+
+  // Without a focused text edit the digit keys switch pages again.
+  ui.clearFocus();
+  assert(!ui.textInputActive());
+  assert(demoCtrl.handleEvent(keyDown(Keycode.key3, Scancode.key3, 0))
+    .consume);
+  assert(demoCtrl.tracker.model.activePage == 2);
 }

@@ -40,6 +40,9 @@
  *    - VideoSurface fed by a synthetic I420 producer thread; play/pause,
  *      seek, frame step, scrollbar scrubbing (drag events), timecode;
  *      a tinted mirror view (VideoFit.cover) of the same VideoStream.
+ * 7. controls/text_edit.d:
+ *    - Single-line TextEdit: draft editing, commit on Enter / focus loss,
+ *      controller validation (reject, sanitise), selection events.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -52,8 +55,9 @@
  *                 Page 5: TabControl, Page 6: Scrollbars, Page 7: VirtList,
  *                 Page 8: Knob / cursor lock, Page 9: Button,
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
- *                 Page 12: Video)
+ *                 Page 12: Video, Page 13: Text Edit via Ctrl+Tab)
  *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
+ *   While a text edit has focus, [Q]/[Esc] and [1-9,0] type into it.
  *   [Tab]/[Shift+Tab] Move focus inside the focus group
  *   [F6]/[Shift+F6] Move focus to the next / previous focus group
  *                 ("pages" tab bar, page "content", Page 9 button cards)
@@ -109,6 +113,8 @@ import guidemo.pages.simple_button_page : SimpleButtonPage;
 import guidemo.pages.tabcontrol_controller : TabControlPageController;
 import guidemo.pages.tabcontrol_page : TabControlPage,
   TabControlPageTrackers;
+import guidemo.pages.textedit_controller : TextEditPageController;
+import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers;
 import guidemo.pages.textlabel_controller : TextLabelPageController;
 import guidemo.pages.textlabel_page : TextLabelPage;
 import guidemo.pages.video_controller : VideoPageController,
@@ -264,6 +270,7 @@ Widget[] registerDemoPages(
   roots ~= registerCanvasPage(ui, demoTracker, rootWidget);
   roots ~= registerGamepadPage(ui, demoTracker, rootWidget);
   roots ~= registerVideoPage(ui, demoTracker, rootWidget);
+  roots ~= registerTextEditPage(ui, demoTracker, rootWidget);
   assert(roots.length == pageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -443,4 +450,20 @@ Widget registerGamepadPage(
     GamepadPageController,
     GamepadPageModel
   )(ui, demoTracker, rootWidget).rootWidget();
+}
+
+/// Creates the text edit page and pushes its controller. Returns the page
+/// root.
+Widget registerTextEditPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  auto trackers = TextEditPageTrackers.make();
+  return registerTrackedPage!(TextEditPage, TextEditPageController)(
+    ui,
+    demoTracker,
+    rootWidget,
+    trackers
+  ).rootWidget();
 }

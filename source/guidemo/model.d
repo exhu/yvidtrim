@@ -23,6 +23,7 @@ enum DemoPage : size_t {
   canvas,
   gamepad,
   video,
+  textEdit,
 }
 
 /// Display metadata for a single guidemo page.
@@ -45,6 +46,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.canvas: DemoPageMeta("Canvas", "Canvas"),
   DemoPage.gamepad: DemoPageMeta("Gamepad", "Gamepad"),
   DemoPage.video: DemoPageMeta("Video", "Video playback"),
+  DemoPage.textEdit: DemoPageMeta("Text Edit", "Text Edit"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -190,4 +192,14 @@ final class VideoPageModel : VersionedModel {
   bool endOfStream = false;
   /// Fit of the mirror view, cycled with [C].
   VideoFit mirrorFit = VideoFit.cover;
+}
+
+/// Model holding Page 13 (single-line text edit showcase) state.
+final class TextEditPageModel : VersionedModel {
+  /// Description of the last handled text edit event.
+  string lastEvent = "none";
+  /// Number of accepted commits.
+  uint accepted = 0;
+  /// Number of rejected commits.
+  uint rejected = 0;
 }
