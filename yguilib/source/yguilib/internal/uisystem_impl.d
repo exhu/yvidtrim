@@ -8,6 +8,7 @@ import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.controls.button : ButtonSystem;
+import yguilib.controls.text_edit : TextEditSystem, acceptsTextInput;
 import yguilib.timercontrol : TimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
@@ -62,6 +63,7 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
+    pipeline.registerSystem(new TextEditSystem());
     pipeline.registerSystem(new VideoSystem());
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
@@ -194,6 +196,10 @@ class UiSystemImpl : UiSystem {
 
   override void clearFocus() {
     focusSystem.clearFocus();
+  }
+
+  override bool textInputActive() {
+    return acceptsTextInput(focusSystem.focusedWidget());
   }
 
   override void releaseWidget(Widget w) {

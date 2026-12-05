@@ -693,6 +693,9 @@ unittest {
       return null;
     }
     override void clearFocus() {}
+    override bool textInputActive() {
+      return false;
+    }
     override void registerWidgetSystem(WidgetSystem system) {}
     override void unregisterWidgetSystem(WidgetSystem system) {}
     override protected WidgetSystem findWidgetSystemByType(

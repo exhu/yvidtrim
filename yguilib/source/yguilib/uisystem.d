@@ -77,6 +77,15 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
    */
   void requestScreenshot(string path);
 
+  /**
+   * True while the focused widget is an enabled text edit
+   * (`yguilib.controls.text_edit.TextEditComponent`). Controllers with
+   * global single-key shortcuts skip them while it is true; key and text
+   * events still reach the text edit through the normal pipeline.
+   * Main-thread only.
+   */
+  bool textInputActive();
+
   /// Returns a JSON string with debugging info (controller stack, registered
   /// views and view controllers, main window and root widget name/uId) in the
   /// `{type, fields}` schema. Main-thread only; reads UI state without

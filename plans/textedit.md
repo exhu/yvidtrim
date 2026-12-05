@@ -28,7 +28,7 @@ Clipboard support is out of scope; it belongs to the later composite widget.
 | # | File                | Scope                                   | Status  |
 |---|---------------------|-----------------------------------------|---------|
 | 1 | textedit-01.md      | Pure edit state + caret offsets         | done    |
-| 2 | textedit-02.md      | Model, component, builder, system, keys | pending |
+| 2 | textedit-02.md      | Model, component, builder, system, keys | done    |
 | 3 | textedit-03.md      | Mouse selection + selection events      | pending |
 | 4 | textedit-04.md      | guidemo page, DemoController, docs      | pending |
 

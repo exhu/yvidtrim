@@ -40,11 +40,11 @@ yvidtrim/
 │   │   │   ├── common.d              # Shared colors, button face, view helpers
 │   │   │   ├── composite_view.d      # Free helpers for composite views
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
-│   │   │   ├── internal/             # axis.d (axis helper), button_support.d
+│   │   │   ├── internal/             # axis, button_support, text_edit_state
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
-│   │   │   ├── testing.d             # Shared unittest helpers & mock hosts
-│   │   │   ├── tooltip.d             # Tooltip (whenTruncated), layer & sys
+│   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
+│   │   │   ├── text_edit.d           # Single-line TextEdit component & sys
 │   │   │   └── virtlist.d            # Composite VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
@@ -102,22 +102,22 @@ Phase 1: UiSystemImpl.drainMessageBus()
   │ (top-to-bottom through ControllerStack; UiSystemController at bottom)
   ├─► User Controllers (e.g. DemoController, MainController)
   │     └─► handleEvent() ──► collects dirtyViews & needModelUpdate
-  │         (keys come here first: never consume Tab/Shift+Tab/F6)
+  │         (keys come here first: never consume Tab/Shift+Tab/F6;
+  │         skip 1-key shortcuts while UiSystem.textInputActive())
   └─► UiSystemController
         └─► WidgetSystemPipeline.handleEvent()
               ├─► FocusSystem (-100) ──► Tab/F6 (consumed), click focus
               ├─► InputSystem (priority 0) ──► bubbles MouseEvent through
               │     ViewComponent.renameEvents ──► UiSystem.sendAppEvent()
-              └─► ButtonSystem (built in) ──► press anim + actionEvent via
-                    passViewEvent (release/press trigger; Enter/Space)
+              ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
+              └─► TextEditSystem ──► keys/text/IME edit a draft; Enter or
+                    focus loss sends `textEdited` + payload; model re-shown
 ```
 
-**Buttons**: built-in `ButtonSystem` drives every `ButtonComponent` made by
-`ButtonBuilder` (plain buttons, TabControl tabs/arrows, Scrollbar arrows).
-`ButtonTrigger.release` (default) or `.press` picks when `actionEvent` fires;
-`preLayout` sets normal/disabled colours from `inputEnabled` (assign it +
-`update(visuals)`). `ButtonRepeat` (press trigger) re-sends `actionEvent`
-while held: delay then interval timer, stopped on release/disable/hide.
+**Buttons**: `ButtonSystem` drives every `ButtonComponent` (`ButtonBuilder`:
+buttons, TabControl tabs/arrows, Scrollbar arrows); `ButtonTrigger.release`
+(default)/`.press` picks when `actionEvent` fires; `preLayout` applies
+disabled colours from `inputEnabled`; `ButtonRepeat` re-sends while held.
 
 **Input flags**: `Widget.handleInput` (default false) makes a widget
 hittable: it takes part in pointer hit-tests and blocks click/hover-through
