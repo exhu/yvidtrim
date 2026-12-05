@@ -47,9 +47,28 @@ express "what changed" from any controller hook.
    `enum fooEvent = ViewEventDef!(T)("name")` binding id and type.
    `UserData` reuses `EventId` + `ViewPayload`.
 3. **Dispatch order**: two widget-system passes around controllers:
-   *capture* (before controllers: focus keys, active text edit session,
-   open popup menu, modal dialog) and *bubble* (after: current
-   behaviour). `UiSystemController`/`pushBottom` go away.
+   *capture* (before controllers: focus keys Tab/Shift+Tab/F6, active text
+   edit session, open popup menu keys/text/wheel, focused scroll keys and
+   button Enter/Space) and *bubble* (after controllers: the current
+   `WidgetSystemPipeline.handleEvent`). Modality is not a capture pass; it
+   comes from focus scoping and the modal barrier (decision 4).
+   `UiSystemController`/`pushBottom` go away.
+
+   "Bubble" borrows the DOM term: a pass that runs after the app
+   controllers, so widgets get the events the controllers left unconsumed.
+   Per discrete event:
+
+   ```
+   event
+     |
+     +-- capture (widget systems) --- consumed? --> stop
+     |
+     +-- controllers, top-down ------ consumed? --> stop (no bubble)
+     |
+     +-- bubble (widget systems) --> done
+   ```
+
+   Mouse events go to bubble, because hit-testing already targets widgets.
 4. **Modal barrier**: driven by the dialog layer (visible dialog =
    modal), not by modal controllers. While modal, input events (keys,
    text, mouse) skip controllers unless they opt in
@@ -77,8 +96,9 @@ express "what changed" from any controller hook.
 | 7 | [Effects flags and targeted update()](event-dispatch-07.md) | todo |
 | 8 | [Docs, skills, TODO.md, notes.md](event-dispatch-08.md) | todo |
 
-Phases 1–2 (dispatch) and 3–6 (events) are independent tracks; 7 can run
-after either. Each phase leaves the tree building and tests green.
+Phase 2 requires phase 1. Phases 3–6 (events) are an independent track from
+1–2; 7 is best after phase 2 (it reuses the dispatch code). 8 requires all.
+Each phase leaves the tree building and tests green.
 
 ## Verification
 - Each phase: `rdmd .agents/skills/build-and-test/scripts/run_verify.d
