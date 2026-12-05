@@ -1,3 +1,16 @@
+- all popup menues need to share single top backdrop layer per window, and modal
+dialogs/popups as well (their own layer which is below popup menu layer in the
+tree). And only one modal dialog/popup can be visible at a time, all dialogs are
+added to this single dialog layer, when there's a modal dialog active and it
+needs to show another modal dialog (e.g. an export dialog wants to show file
+selection dialog, then the previous dialog is hidden, and only the active modal
+dialog is displayed, so that hierarchy of dialogs is not important, since only
+one may be visible, when the active modal dialog closes, the one that initiated
+it reappears). UX design note: since only one dialog may be displayed, it should
+show context information necessary from the dialog that initiated it, which usually means
+providing more text, e.g. not just "Select file...", but "Select file name to store the exported
+video as..."
+
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
 minutes with format like "m:" , or "m:s.s" or "h::" for hours. Only the leftmost component can be > 60, i.e. "60:60" is illegal, because it already contains minutes, so seconds field must be in [0..60), in that case revert to previous value, and show a red-coloured label under the text field with the note.
 
