@@ -1,3 +1,11 @@
+- from yguilib/source/yguilib/controls/text_edit.d move TextEditComponent, TextEditModel, TextEditStyle, TextEditState, CaretOffsets, TextEditPayload to yguilib/source/yguilib/widget/text_edit_comp.d and TextEditSystem to yguilib/source/yguilib/widget/internal/text_edit_system.d
+
+Do similar refactoring to popup_menu.d -- component and system should be moved to yguilib/source/yguilib/widget/popup_menu_comp.d and popup_menu_system.d
+
+Add note to AGENTS.md or where appropriate about architecture that widget systems and components should be stored yguilib/widget (system in internal).
+
+Instead of CustomDraw component (see text_edit.d, drawTextEdit), move text edit rendering to WidgetPainterSystem
+
 - composite input text widget (put to yguilib.controls) -- reuses text component, but also adds clipboard popup menu (cut, copy, paste), and clipboard handling using uisystem clipboard api, also handles shortcuts ctrl+c,v,x,insert, shift+insert, shift+delete. Update guidemo page to include that new complex widget.
 
 - add reencoding path, so that there's smartcut, and completely reencoding path with container
