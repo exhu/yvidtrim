@@ -343,6 +343,11 @@ package(yguilib):
     return timerService.nextWaitTimeoutMs(timerService.nowNs());
   }
 
+  /// Returns the top (newest) controller, or null when the stack is empty.
+  Controller activeControllerOrNull() {
+    return controllers.activeOrNull();
+  }
+
 private:
   void notifyReleaseListeners(Widget w) {
     SmallBuffer!(WidgetView, 16) viewsSnapshot;
@@ -616,10 +621,6 @@ private:
     runPhase3Render(dirtyViews, batch.needRender);
     telemetrySampleHeap();
     return true;
-  }
-
-  Controller activeControllerOrNull() {
-    return controllers.activeOrNull();
   }
 
   Nullable!AppEvent nextAppEvent() {

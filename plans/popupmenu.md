@@ -88,7 +88,7 @@ parent (full-window widget, e.g. page root / app root)
 | # | File            | Scope                                           | Status  |
 |---|-----------------|-------------------------------------------------|---------|
 | 1 | popupmenu-01.md | Types, builder, tree, open/close, clamp system  | done    |
-| 2 | popupmenu-02.md | Controller: mouse/keyboard, events, focus rules | pending |
+| 2 | popupmenu-02.md | Controller: mouse/keyboard, events, focus rules | done    |
 | 3 | popupmenu-03.md | guidemo page, ARCHITECTURE.md, TODO.md          | pending |
 
 ## Phase 1 notes (for later phases)
@@ -104,6 +104,20 @@ parent (full-window widget, e.g. page root / app root)
 - Hooks: `// PHASE 2 HOOK (open)` / `(close)` in `PopupMenu`. Helpers:
   `isActivatable`, `highlightIndex(Nullable!size_t)`, `markRowsChanged`.
 - No focus/modal flags set on the layer yet.
+
+## Phase 2 notes (for phase 3)
+- Open from a right-press view event: `menu.open(PointF(windowX,
+  windowY))`; that click's release never activates. Re-open only moves.
+- Action event: `view.viewWidget` = `menu.rootWidget()`, `value[0]` =
+  index (`menu.itemId(i)`); then the closed event after every close
+  (Esc, outside click, activation). Both are sent after the menu
+  controller is popped.
+- While open the menu controller must stay on top (`close()` asserts);
+  keys, text and wheel are consumed (the keyUp of the closing key is not).
+- A hidden page keeps an open menu's controller on the stack: the page
+  controller must call `menu.close()` when the page is deactivated.
+- Internal events are suppressed while closed; the menu never changes
+  focus (a focused TextEdit keeps its session).
 
 ## Verification (every phase)
 - `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`
