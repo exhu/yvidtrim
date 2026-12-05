@@ -25,8 +25,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.internal.dialog_layer_system : changeVisibility,
-  syncDialogLayer;
+import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
 
 /// Default view event emitted by a dialog header Close button.
 enum defaultDialogCloseEvent = "dialogClose";
@@ -71,7 +70,7 @@ void showDialog(UiSystem ui, Widget dialog) {
   assert(dialog.parent is layer, "dialog must be a child of the dialog layer");
   auto comp = layer.components.dialogLayer;
   comp.push(dialog);
-  syncDialogLayer(layer, comp);
+  syncDialogLayer(layer, comp, null);
 }
 
 /**
@@ -87,8 +86,7 @@ void closeDialog(UiSystem ui, Widget dialog) {
   if (!comp.remove(dialog)) {
     return;
   }
-  changeVisibility(dialog, false);
-  syncDialogLayer(layer, comp);
+  syncDialogLayer(layer, comp, null);
 }
 
 /// Closes every open dialog and hides the dialog layer. The dialog layer
@@ -96,11 +94,8 @@ void closeDialog(UiSystem ui, Widget dialog) {
 void closeAllDialogs(UiSystem ui) {
   Widget layer = requireDialogLayer(ui);
   auto comp = layer.components.dialogLayer;
-  foreach (dialog; comp.dialogs()) {
-    changeVisibility(dialog, false);
-  }
   comp.clear();
-  syncDialogLayer(layer, comp);
+  syncDialogLayer(layer, comp, null);
 }
 
 /// Returns the visible (top) dialog, or null when no dialog is open or no
@@ -389,6 +384,8 @@ Widget requireDialogLayer(UiSystem ui) {
   assert(layer !is null, "dialog layer must exist (see createDialogLayer)");
   assert(layer.components.dialogLayer !is null,
     "dialog layer lacks DialogLayerComponent");
+  assert(layer.components.switcher !is null,
+    "dialog layer lacks SwitcherComponent");
   return layer;
 }
 

@@ -3,8 +3,7 @@
  */
 module guidemo.pages.layout_painter_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
@@ -46,11 +45,6 @@ final class LayoutPainterPageController : DefaultController {
     alphaTimer.paused(!onPage);
     wasOnPage1 = onPage;
     syncAlphaTimer();
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.layoutPainter,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.layoutPainter,
@@ -68,11 +62,6 @@ final class LayoutPainterPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.layoutPainter,
-      page.rootWidget()
-    );
     return true;
   }
 

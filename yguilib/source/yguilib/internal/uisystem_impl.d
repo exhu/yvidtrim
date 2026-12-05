@@ -32,6 +32,7 @@ import yguilib.widget.internal.data_system: DataSystem;
 import yguilib.widget.internal.dialog_layer_system : DialogLayerSystem;
 import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.internal.scroll_system : ScrollSystem;
+import yguilib.widget.internal.switcher_system : SwitcherSystem;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
 import yguilib.widget.internal.tooltip_system : TooltipSystem;
@@ -67,6 +68,7 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
+    pipeline.registerSystem(new SwitcherSystem());
     pipeline.registerSystem(new DialogLayerSystem());
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());

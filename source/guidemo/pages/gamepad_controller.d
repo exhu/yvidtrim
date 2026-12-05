@@ -3,8 +3,7 @@
  */
 module guidemo.pages.gamepad_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, GamepadPageModel;
 import guidemo.pages.gamepad_page : GamepadPage;
 import yguilib.controller : DefaultController;
@@ -26,11 +25,6 @@ final class GamepadPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!GamepadPageModel.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.gamepad,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.gamepad,
@@ -58,11 +52,6 @@ final class GamepadPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.gamepad,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -88,7 +77,6 @@ unittest {
     .withPage(page);
   auto ctrl = new GamepadPageController(params);
 
-  assert(!page.visible());
   assert(demoTracker.model.statusText == "");
 
   auto dm = demoTracker.edit();
@@ -98,12 +86,10 @@ unittest {
   assert(demoTracker.model.statusText ==
     "Page 11: Gamepad | Path2d SVG & color helpers (600x400)");
   ctrl.updateView();
-  assert(page.visible());
 
   dm = demoTracker.edit();
   dm.activePage = DemoPage.canvas;
   demoTracker.commit(dm);
   assert(ctrl.update());
   ctrl.updateView();
-  assert(!page.visible());
 }

@@ -3,8 +3,7 @@
  */
 module guidemo.pages.virtlist_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,
@@ -61,11 +60,6 @@ final class VirtListPageController : DefaultController {
     );
     this.page = params.page;
     syncAnimTimer();
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.virtList,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.virtList,
@@ -102,11 +96,6 @@ final class VirtListPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.virtList,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -398,8 +387,7 @@ unittest {
   auto ctrl = makeController(ui, root, demoTracker, trackers);
   auto page = ctrl.page;
 
-  // Initially inactive (Page 1 active): page hidden and timer stopped
-  assert(!page.visible());
+  // Initially inactive (Page 1 active): timer stopped
   assert(!ui.isTimerActive(ctrl.animTimerId));
   assert(trackers.page.model.vItemsCount == 10000);
   assert(trackers.page.model.hItemsCount == 1200);
@@ -476,14 +464,13 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Switching activePage to DemoPage.virtList syncs visibility
+  // Switching activePage to DemoPage.virtList starts timer
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.virtList;
   demoTracker.commit(dm);
   assert(ctrl.update());
   assert(!ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
 
   // Popping controller stops timer cleanly
   ctrl.onPop();

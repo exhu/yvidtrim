@@ -3,8 +3,7 @@
  */
 module guidemo.pages.scrollbars_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
 import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageTrackers,
   page6HorizScrollEvent, page6JumpScrollEvent, page6LiveScrollEvent,
@@ -43,11 +42,6 @@ final class ScrollbarsPageController : DefaultController {
       params.trackers.playground
     );
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.scrollbars,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.scrollbars,
@@ -77,11 +71,6 @@ final class ScrollbarsPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.scrollbars,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -287,16 +276,14 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Phase 2 update() syncs page visibility when activePage changes
+  // Phase 2 update() detects activePage changes
   auto demoTracker2 = ModelTracker!DemoModel(new DemoModel());
   auto trackers2 = ScrollbarsPageTrackers.make();
   auto ctrl2 = makeController(ui, root, demoTracker2, trackers2);
-  assert(!ctrl2.page.visible());
   auto dm = demoTracker2.edit();
   dm.activePage = DemoPage.scrollbars;
   demoTracker2.commit(dm);
   assert(ctrl2.update());
   assert(!ctrl2.update());
   ctrl2.updateView();
-  assert(ctrl2.page.visible());
 }

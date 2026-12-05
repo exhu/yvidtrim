@@ -14,6 +14,7 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent, Size, SizingMode;
+import yguilib.widget.switcher_comp : SwitcherModel;
 
 /// Event name emitted by the header TabControl on tab switch.
 enum headerTabSwitchEvent = "headerTabSwitch";
@@ -41,6 +42,9 @@ final class DemoView {
     this.ui = ui;
     tracker = ModelTracker!DemoModel.from(modelTracker);
     tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
+    auto swModel = new SwitcherModel();
+    swModel.activeIndex = tracker.model.activePage;
+    pagesTracker = ModelTracker!SwitcherModel(swModel);
 
     // Default root -> content | dialogLayer | popupMenuLayer | tooltipLayer.
     UiLayersBuilder layersBuilder;
@@ -57,12 +61,14 @@ final class DemoView {
 
     buildHeader(this.ui);
     buildStatusBar();
+    buildPagesContainer();
   }
 
   invariant {
     assert(ui !is null);
     assert(view !is null);
     assert(content !is null);
+    assert(pages !is null);
     assert(tabControl !is null);
     assert(statusLabel !is null);
     assert(hintLabel !is null);
@@ -74,6 +80,7 @@ final class DemoView {
       const auto m = tracker.model;
       updateStatusBar(m.statusText);
       updateHints(m.debugDrawLabel);
+      updateActivePage(m.activePage);
     }
   }
 
@@ -82,9 +89,14 @@ final class DemoView {
     return view;
   }
 
-  /// Returns the full-window content container where demo pages belong.
+  /// Returns the full-window content container.
   Widget contentWidget() {
     return content;
+  }
+
+  /// Returns the switcher container where demo pages belong.
+  Widget pagesWidget() {
+    return pages;
   }
 
   /// Returns the header tab control widget.
@@ -108,6 +120,29 @@ private:
       hintLabel.components.textLabel.caption = hints;
       hintLabel.update(WidgetUpdateScope.content);
     }
+  }
+
+  void updateActivePage(size_t pageIdx) {
+    if (pagesTracker.model.activeIndex != pageIdx ||
+        pagesTracker.model.selectNone ||
+        pagesTracker.model.activeName.length > 0) {
+      auto sm = pagesTracker.edit();
+      sm.selectIndex(pageIdx);
+      pagesTracker.commit(sm);
+    }
+  }
+
+  void buildPagesContainer() {
+    pages = WidgetBuilder.make(ui)
+      .parent(content)
+      .name("pagesContainer")
+      .rect(RectF(0, 0, 1280, 720))
+      .anchorLeft(0.0f)
+      .anchorTop(0.0f)
+      .anchorRight(0.0f)
+      .anchorBottom(0.0f)
+      .switcher(pagesTracker)
+      .build();
   }
 
   void buildHeader(UiRegistry registry) {
@@ -209,8 +244,10 @@ private:
   UiSystem ui;
   Widget view;
   Widget content;
+  Widget pages;
   ModelTracker!DemoModel tracker;
   ModelTracker!TabsModel tabsTracker;
+  ModelTracker!SwitcherModel pagesTracker;
 
   Widget tabControl;
   Widget statusLabel;
@@ -274,13 +311,23 @@ unittest {
   }
   verifyAllNamed(root);
 
-  // Status text and debug draw label sync into the footer labels
+  // Status text, debug draw label, and activePage switcher sync from DemoModel
+  auto pages = demoView.pagesWidget();
+  assert(pages !is null && pages.components.switcher !is null);
+  auto p0 = WidgetBuilder.make(ui).parent(pages).name("p0")
+    .rect(RectF(0, 0, 100, 100)).build();
+  auto p1 = WidgetBuilder.make(ui).parent(pages).name("p1")
+    .rect(RectF(0, 0, 100, 100)).build();
+  assert(pages.components.switcher.activeChild(pages) is p0);
+
   auto m = tracker.edit();
   m.debugDrawLabel = "page+hidden";
   m.statusText = "Page 2 status";
+  m.activePage = 1;
   tracker.commit(m);
   demoView.update();
   assert(demoView.statusLabel.components.textLabel.caption == "Page 2 status");
   assert(demoView.hintLabel.components.textLabel.caption ==
     formatGlobalHints("page+hidden"));
+  assert(pages.components.switcher.activeChild(pages) is p1);
 }

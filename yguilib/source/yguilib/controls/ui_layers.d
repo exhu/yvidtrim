@@ -21,6 +21,7 @@ module yguilib.controls.ui_layers;
 
 import yguilib.controls.common : orDefault;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
+import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
@@ -28,6 +29,7 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+import yguilib.widget.switcher_comp : SwitcherModel;
 
 /// Default view event the dialog layer emits on a backdrop mouse-down.
 enum defaultDialogLayerBackdropEvent = "dialogLayerBackdropDown";
@@ -75,6 +77,9 @@ struct DialogLayerBuilder {
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
     const string layerName = orDefault(widgetName, "dialogLayer");
+    auto switcherModel = new SwitcherModel();
+    switcherModel.selectNone = true;
+    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
     auto b = layerBuilder(ui, parent, layerName, backdrop, mouseDownEvent)
       .flexColumn()
       .justify(JustifyContent.center)
@@ -83,6 +88,8 @@ struct DialogLayerBuilder {
       .focusModalRoot(true)
       .focusSkip(true)
       .focusGroupName(layerName)
+      .switcher(switcherTracker)
+      .switcherHideWhenEmpty(true)
       .dialogLayerComponent(new DialogLayerComponent());
     return finishLayer!DialogLayerComponent(ui, b);
   }
@@ -123,7 +130,12 @@ struct PopupMenuLayerBuilder {
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
     const string layerName = orDefault(widgetName, "popupMenuLayer");
+    auto switcherModel = new SwitcherModel();
+    switcherModel.selectNone = true;
+    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
     auto b = layerBuilder(ui, parent, layerName, backdrop, mouseDownEvent)
+      .switcher(switcherTracker)
+      .switcherHideWhenEmpty(true)
       .popupMenuLayerComponent(new PopupMenuLayerComponent());
     return finishLayer!PopupMenuLayerComponent(ui, b);
   }
@@ -375,6 +387,9 @@ unittest {
   assert(focus.focusGroupName == "dialogLayer");
   assert(layer.components.dialogLayer !is null);
   assert(layer.components.dialogLayer.top() is null);
+  assert(layer.components.switcher !is null);
+  assert(layer.components.switcher.hideWhenEmpty);
+  assert(layer.components.switcher.activeChild(layer) is null);
   assert(layer.components.background !is null);
   assert(layer.components.background.color == defaultDialogBackdropColor);
   assert(layer.components.mouseEvent.mouseDown ==
@@ -395,7 +410,9 @@ unittest {
   assert(layer.components.flexContainer is null);
   assert(layer.components.popupMenuLayer !is null);
   assert(layer.components.dialogLayer is null);
-  assert(layer.components.popupMenuLayer.activePanel is null);
+  assert(layer.components.switcher !is null);
+  assert(layer.components.switcher.hideWhenEmpty);
+  assert(layer.components.switcher.activeChild(layer) is null);
   assert(createDialogLayer(ui, root).components.popupMenuLayer is null);
   assert(layer.components.mouseEvent.mouseDown ==
     defaultPopupMenuLayerBackdropEvent);

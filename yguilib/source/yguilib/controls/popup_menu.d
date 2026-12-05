@@ -41,6 +41,7 @@ import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widget.drawing_components : Border, TextLabel;
 import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.layout_components : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent,
@@ -142,6 +143,8 @@ struct PopupMenuBuilder {
       "build the popup menu layer (createPopupMenuLayer) before menus");
     assert(layer.components.popupMenuLayer !is null,
       "popup menu layer lacks PopupMenuLayerComponent");
+    assert(layer.components.switcher !is null,
+      "popup menu layer lacks SwitcherComponent");
     const string rootName = orDefault(widgetName, "popupMenu");
     auto state = new MenuState();
     state.items = menuItems.dup;
@@ -228,7 +231,6 @@ final class PopupMenu {
       assert(other !is null, "layer owner must be a PopupMenu");
       other.close();
     }
-    comp.activePanel = panel;
     comp.activeOwner = this;
     comp.style = style;
     comp.openPos = windowPos;
@@ -244,12 +246,7 @@ final class PopupMenu {
     panel.rect.y = y;
     state.highlighted.nullify();
     markRowsChanged();
-    if (!layer.visible) {
-      layer.visible = true;
-    }
-    if (!panel.visible) {
-      panel.visible = true;
-    }
+    selectSwitcherChild(layer, panel, null);
     layer.update(WidgetUpdateScope.layout);
     panel.update(WidgetUpdateScope.layout);
     panel.components.view.renameEvents = openEventMap;
@@ -420,13 +417,13 @@ private:
     if (!panel.visible && !controllerPushed) {
       return;
     }
-    panel.visible = false;
-    panel.update(WidgetUpdateScope.layout);
     auto comp = layerComponent();
     if (comp.activeOwner is this) {
       comp.clearActive();
-      layer.visible = false;
-      layer.update(WidgetUpdateScope.layout);
+      selectSwitcherChild(layer, null, null);
+    } else if (panel.visible) {
+      panel.visible = false;
+      panel.update(WidgetUpdateScope.layout);
     }
     // Hover leave events of the hidden rows arrive after the controller is
     // gone; suppress the internal events at the source while closed.
@@ -471,8 +468,7 @@ private:
     auto comp = layer.components.popupMenuLayer;
     if (!layer.released && comp !is null && comp.activeOwner is this) {
       comp.clearActive();
-      layer.visible = false;
-      layer.update(WidgetUpdateScope.layout);
+      selectSwitcherChild(layer, null, panel);
     }
     popMenuController();
   }
@@ -989,7 +985,8 @@ unittest {
   // Internal events are suppressed while closed.
   assert(panel.components.view.renameEvents[popupMenuItemDownEvent] == "");
   auto comp = layer.components.popupMenuLayer;
-  assert(comp !is null && comp.activePanel is null);
+  auto sw = layer.components.switcher;
+  assert(comp !is null && sw !is null && sw.activeChild(layer) is null);
   assert(panel.components.widgetArray.itemsCount == 4);
   assert(menu.itemCount() == 4);
   assert(menu.itemId(2) == "" && menu.itemId(3) == "paste");
@@ -1000,7 +997,7 @@ unittest {
 
   menu.open(PointF(50, 60));
   assert(menu.isOpen() && layer.visible && panel.visible);
-  assert(comp.activePanel is panel && comp.activeOwner is menu);
+  assert(sw.activeChild(layer) is panel && comp.activeOwner is menu);
   assert(menu.highlighted().isNull);
   assert(panel.components.view.renameEvents[popupMenuItemDownEvent] ==
     popupMenuItemDownEvent);
@@ -1030,7 +1027,7 @@ unittest {
 
   menu.close();
   assert(!menu.isOpen() && !layer.visible && !panel.visible);
-  assert(comp.activePanel is null && comp.activeOwner is null);
+  assert(sw.activeChild(layer) is null && comp.activeOwner is null);
   menu.close();
   assert(!menu.isOpen());
 }
@@ -1761,7 +1758,8 @@ unittest {
   assert(comp.activeOwner is h.menu);
   h.ui.releaseWidget(h.panel);
   assert(!h.menuControllerOnStack() && h.ui.stack.length == 1);
-  assert(comp.activePanel is null && comp.activeOwner is null);
+  assert(h.layer.components.switcher.activeChild(h.layer) is null &&
+    comp.activeOwner is null);
   assert(!h.layer.released && !h.layer.visible);
   assert(h.ui.queue.length == 0, "a released menu sends no events");
 }
@@ -1837,7 +1835,8 @@ unittest {
   h.step();
   assert(!h.menu.isOpen() && !h.panel.visible);
   assert(other.isOpen() && otherPanel.visible && h.layer.visible);
-  assert(comp.activePanel is otherPanel && comp.activeOwner is other);
+  assert(h.layer.components.switcher.activeChild(h.layer) is otherPanel &&
+    comp.activeOwner is other);
   assert(!h.menuControllerOnStack());
   assert(h.ui.stack.length == 2 && h.ui.stack[$ - 1] is other.menuController);
   assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
@@ -1854,7 +1853,8 @@ unittest {
   h.clearSeen();
   h.click(PointF(300, 200), leftMouseButton);
   assert(!other.isOpen() && !h.layer.visible);
-  assert(comp.activePanel is null && comp.activeOwner is null);
+  assert(h.layer.components.switcher.activeChild(h.layer) is null &&
+    comp.activeOwner is null);
   assert(h.ui.stack.length == 1);
   assert(h.below.viewNames() == ["otherClosed"]);
   assert(h.below.viewEventsNamed("otherClosed")[0].view.viewWidget is

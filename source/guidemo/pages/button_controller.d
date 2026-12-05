@@ -3,8 +3,7 @@
  */
 module guidemo.pages.button_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_page : ButtonPage, btnCountActionEvent,
   btnCountResetEvent;
@@ -29,11 +28,6 @@ final class ButtonPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!ButtonPageModel.from(params.trackers);
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.button,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.button,
@@ -61,11 +55,6 @@ final class ButtonPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.button,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -130,7 +119,7 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Phase 2 update() syncs page visibility when activePage changes
+  // Phase 2 update() detects activePage changes and syncs status
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto pageTracker2 = ModelTracker!ButtonPageModel(new ButtonPageModel());
   auto page2 = new ButtonPage(ui, root, pageTracker2);
@@ -140,14 +129,12 @@ unittest {
     .withTrackers(pageTracker2)
     .withPage(page2);
   auto ctrl2 = new ButtonPageController(params2);
-  assert(!page2.visible());
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.button;
   demoTracker.commit(dm);
   assert(ctrl2.update());
   assert(!ctrl2.update());
   ctrl2.updateView();
-  assert(page2.visible());
 }
 
 // End-to-end App test: verifies single-pass update (no update-after-update)

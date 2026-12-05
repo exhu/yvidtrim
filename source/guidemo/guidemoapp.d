@@ -183,7 +183,7 @@ void main() {
   app.ui.pushController(demoController);
 
   Widget[] pageRoots = registerDemoPages(
-    app.ui, demoTracker, demoView.contentWidget(), hoverBtnController
+    app.ui, demoTracker, demoView.pagesWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(app.ui);

@@ -10,7 +10,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
 
 /**
@@ -156,58 +156,28 @@ bool syncPageStatus(
   return true;
 }
 
-/// Synchronizes a page's visibility with `DemoModel` (view-only update).
-void syncPageShellView(
-  const DemoModel m,
-  DemoPage page,
-  Widget pageRoot
-) {
-  assert(m !is null, "m must not be null");
-  assert(pageRoot !is null, "pageRoot must not be null");
-  const bool isActive = isPageActive(m, page);
-  if (pageRoot.visible != isActive) {
-    pageRoot.visible = isActive;
-    pageRoot.update(WidgetUpdateScope.layout);
-  }
-}
-
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
-
-  auto ui = makeHeadlessUiSystem();
   auto demoModel = new DemoModel();
   auto tracker = ModelTracker!DemoModel(demoModel);
-  auto pageRoot = new Widget(ui.nextWidgetId());
 
   const string expectedStatus = formatPageStatus(
     DemoPage.layoutPainter,
     "status"
   );
 
-  // Initially active (layoutPainter): visible, status published
-  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
+  // Initially active (layoutPainter): status published
   assert(syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  assert(pageRoot.visible);
   assert(tracker.model.statusText == expectedStatus);
 
   // Second call with same statusDetails does not re-dirty
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
 
-  // Switch activePage away from layoutPainter: hidden, status untouched
+  // Switch activePage away from layoutPainter: status untouched
   auto m = tracker.edit();
   m.activePage = DemoPage.textLabel;
   tracker.commit(m);
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
-  assert(!pageRoot.visible);
   assert(tracker.model.statusText == expectedStatus);
-
-  // Switching back makes the page visible again
-  m = tracker.edit();
-  m.activePage = DemoPage.layoutPainter;
-  tracker.commit(m);
-  syncPageShellView(tracker.model, DemoPage.layoutPainter, pageRoot);
-  assert(pageRoot.visible);
 }
 
 // markFocusGroup makes a non-focusable named group root

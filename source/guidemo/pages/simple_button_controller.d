@@ -4,8 +4,7 @@
  */
 module guidemo.pages.simple_button_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
   simpleBtnAutoEvent, simpleBtnDangerEvent, simpleBtnFixedEvent,
@@ -31,11 +30,6 @@ final class SimpleButtonPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!SimpleButtonPageModel.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.simpleButton,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.simpleButton,
@@ -63,11 +57,6 @@ final class SimpleButtonPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.simpleButton,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -181,14 +170,12 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Page visibility follows DemoModel.activePage.
-  assert(!page.visible());
+  // Phase 2 update() detects DemoModel.activePage change.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.simpleButton;
   demoTracker.commit(dm);
   assert(ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
 
   // Each section card is a named focus group of its buttons.
   ui.focusWidget(page.primaryButton());

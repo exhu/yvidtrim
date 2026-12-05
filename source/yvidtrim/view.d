@@ -325,10 +325,24 @@ private:
   }
 
   void syncVideoVisibility(const MainModel m) {
+    auto sw = fWidgets.videoContentSwitcher.components.switcher;
+    assert(sw !is null, "videoContentSwitcher lacks SwitcherComponent");
     const bool showVideo =
       m.hasVideo && fWidgets.videoSurface.components.videoSurface !is null;
-    updateVisibility(fWidgets.videoSurface, showVideo);
-    updateVisibility(fWidgets.noVideoLabel, !m.hasVideo);
+    const string targetName = showVideo
+      ? "videoSurface"
+      : (!m.hasVideo ? "noVideoLabel" : null);
+    const bool wantNone = (targetName.length == 0);
+    if (sw.tracker.model.selectNone != wantNone ||
+        sw.tracker.model.activeName != targetName) {
+      auto sm = sw.tracker.edit();
+      if (wantNone) {
+        sm.clearSelection();
+      } else {
+        sm.selectName(targetName);
+      }
+      sw.tracker.commit(sm);
+    }
   }
 
   void syncViewportUiMode(const MainModel m) {
@@ -615,8 +629,10 @@ unittest {
   auto view = new MainView(vp);
 
   assert(view.rootWidget() !is null);
-  assert(view.fWidgets.noVideoLabel.visible);
-  assert(!view.fWidgets.videoSurface.visible);
+  auto videoSw = view.fWidgets.videoContentSwitcher.components.switcher;
+  assert(videoSw !is null);
+  assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
+    view.fWidgets.noVideoLabel);
   assert(!view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.playButton.components.textLabel.caption == "Play");
   assert(view.fWidgets.loopButton.components.textLabel.caption == "Loop");
@@ -640,8 +656,8 @@ unittest {
 
   view.update();
 
-  assert(view.fWidgets.noVideoLabel.visible);
-  assert(!view.fWidgets.videoSurface.visible);
+  assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
+    view.fWidgets.noVideoLabel);
   assert(view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "2x  LOOP");
   assert(view.fWidgets.playButton.components.textLabel.caption == "Pause");
@@ -687,15 +703,17 @@ unittest {
     .withStream(stream);
   auto view = new MainView(vp);
 
-  assert(view.videoWidget().visible);
-  assert(!view.fWidgets.noVideoLabel.visible);
+  auto videoSw = view.fWidgets.videoContentSwitcher.components.switcher;
+  assert(videoSw !is null);
+  assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
+    view.videoWidget());
 
   auto m = modelTracker.edit();
   m.hasVideo = false;
   modelTracker.commit(m);
   view.update();
-  assert(!view.videoWidget().visible);
-  assert(view.fWidgets.noVideoLabel.visible);
+  assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
+    view.fWidgets.noVideoLabel);
 }
 
 unittest {

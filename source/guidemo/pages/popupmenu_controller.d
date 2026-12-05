@@ -4,8 +4,7 @@
  */
 module guidemo.pages.popupmenu_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
 import guidemo.pages.popupmenu_page : PopupMenuPage,
@@ -39,11 +38,6 @@ final class PopupMenuPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!PopupMenuPageModel.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.popupMenu,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.popupMenu, page.formatStatus());
   }
 
@@ -73,11 +67,6 @@ final class PopupMenuPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.popupMenu,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -491,7 +480,6 @@ unittest {
   ctrl.update();
   ctrl.updateView();
   assert(!file.isOpen() && ui.stack.length == 2);
-  assert(!page.visible());
   ui.send(AppEvent(AppEvent.Kind.update));
   assert(pageTracker.model.lastEvent == "file: closed");
 

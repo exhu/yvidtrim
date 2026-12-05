@@ -3,8 +3,7 @@
  */
 module guidemo.pages.textlabel_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
@@ -30,11 +29,6 @@ final class TextLabelPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!TextLabelPageModel.from(params.trackers);
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.textLabel,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.textLabel,
@@ -62,11 +56,6 @@ final class TextLabelPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.textLabel,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -139,7 +128,6 @@ unittest {
   assert(pageTracker.model.labelMultiline);
 
   // Switch to Page 2 (activePage == DemoPage.textLabel)
-  assert(!page.visible());
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.textLabel;
   demoTracker.commit(dm);
@@ -147,7 +135,6 @@ unittest {
   assert(ctrl.update());
   assert(!ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
 
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
   assert(hrM.result == HandleResult.Result.update);

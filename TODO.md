@@ -1,7 +1,3 @@
-- Switcher WidgetComponent that displays one child Widget at a time, can replace code that switches
-visible page in guidemo, also replaces dialogs or menues visiblity switching logic. Place it to yguilib/source/yguilib/widget/switcher_comp.d , then refactor guidemo and dialogs, menues code to use it
-where possible.
-
 - add right-bottom shadows to popup menues and dialogs, update guidemo and yvidtrim, if there's duplicated menu/styling code, then extract it to yguilib.controls
 
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or

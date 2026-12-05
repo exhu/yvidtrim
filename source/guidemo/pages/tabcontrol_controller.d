@@ -3,8 +3,7 @@
  */
 module guidemo.pages.tabcontrol_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
 import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageTrackers,
   defaultDynamicTabNames, dynamicTabSwitchEvent, page5AddTabEvent,
@@ -45,11 +44,6 @@ final class TabControlPageController : DefaultController {
       params.trackers.dynamicTabs
     );
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.tabControl,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.tabControl,
@@ -78,11 +72,6 @@ final class TabControlPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.tabControl,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -298,16 +287,14 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Phase 2 update() syncs page visibility when activePage changes
+  // Phase 2 update() detects activePage changes
   auto demoTracker2 = ModelTracker!DemoModel(new DemoModel());
   auto trackers2 = TabControlPageTrackers.make();
   auto ctrl2 = makeController(ui, root, demoTracker2, trackers2);
-  assert(!ctrl2.page.visible());
   auto dm = demoTracker2.edit();
   dm.activePage = DemoPage.tabControl;
   demoTracker2.commit(dm);
   assert(ctrl2.update());
   assert(!ctrl2.update());
   ctrl2.updateView();
-  assert(ctrl2.page.visible());
 }

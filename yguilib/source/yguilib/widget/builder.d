@@ -1,5 +1,6 @@
 module yguilib.widget.builder;
 
+import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
@@ -15,6 +16,7 @@ import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.switcher_comp : SwitcherComponent, SwitcherModel;
 import yguilib.widget.text_edit_comp : TextEditComponent;
 import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
 import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
@@ -841,6 +843,29 @@ final class WidgetBuilder {
   WidgetBuilder popupMenuLayerComponent(PopupMenuLayerComponent comp) {
     assert(comp !is null, "comp must not be null");
     fWidget.components.popupMenuLayer = comp;
+    return this;
+  }
+
+  /// Attaches a `SwitcherComponent` tracking `tracker`'s `SwitcherModel`.
+  WidgetBuilder switcher(ref ModelTracker!SwitcherModel tracker) {
+    fWidget.components.switcher = new SwitcherComponent(
+      ModelTracker!SwitcherModel.from(tracker)
+    );
+    return this;
+  }
+
+  /// Sets whether `SwitcherComponent` hides the container when no valid
+  /// child is selected; call `switcher` or `switcherComponent` first.
+  WidgetBuilder switcherHideWhenEmpty(bool hide) {
+    assert(fWidget.components.switcher !is null, "call switcher first");
+    fWidget.components.switcher.hideWhenEmpty = hide;
+    return this;
+  }
+
+  /// Attaches a pre-configured `SwitcherComponent` (`comp` must not be null).
+  WidgetBuilder switcherComponent(SwitcherComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.switcher = comp;
     return this;
   }
 

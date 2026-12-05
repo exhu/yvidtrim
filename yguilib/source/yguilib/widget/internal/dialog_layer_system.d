@@ -5,36 +5,27 @@
  */
 module yguilib.widget.internal.dialog_layer_system;
 
-import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget : Widget;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.system : WidgetSystem;
 
 package(yguilib):
 
 /**
  * Makes only the top stacked dialog of `layer` visible and shows `layer`
- * while the stack is non-empty (hides it when empty). Visibility changes
- * call `update(WidgetUpdateScope.layout)`.
+ * while the stack is non-empty (hides it when empty) via `layer`'s
+ * `SwitcherComponent`. `excluded` (allowed to be null) is ignored when
+ * computing a fallback index during `onWidgetReleased`.
  */
-void syncDialogLayer(Widget layer, DialogLayerComponent comp) {
+void syncDialogLayer(
+  Widget layer,
+  DialogLayerComponent comp,
+  const Widget excluded
+) {
   assert(layer !is null, "layer must not be null");
   assert(comp !is null, "comp must not be null");
-  Widget topDialog = comp.top();
-  foreach (dialog; comp.dialogs()) {
-    changeVisibility(dialog, dialog is topDialog);
-  }
-  changeVisibility(layer, topDialog !is null);
-}
-
-/// Sets `w.visible` (`w` non-null) and requests a layout update when it
-/// changes; released widgets are left untouched.
-void changeVisibility(Widget w, bool newVisible) {
-  assert(w !is null, "w must not be null");
-  if (w.released || w.visible == newVisible) {
-    return;
-  }
-  w.visible = newVisible;
-  w.update(WidgetUpdateScope.layout);
+  selectSwitcherChild(layer, comp.top(), excluded);
 }
 
 /// Drops a released dialog from its parent layer's dialog stack and shows
@@ -53,7 +44,7 @@ final class DialogLayerSystem : WidgetSystem {
     if (comp is null || !comp.remove(w)) {
       return;
     }
-    syncDialogLayer(layer, comp);
+    syncDialogLayer(layer, comp, w);
   }
 }
 
@@ -61,7 +52,9 @@ final class DialogLayerSystem : WidgetSystem {
 
 // syncDialogLayer shows only the top dialog and the layer while non-empty.
 unittest {
+  import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
+  import yguilib.widget.switcher_comp : SwitcherComponent, SwitcherModel;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();
@@ -71,10 +64,15 @@ unittest {
   layer.visible = false;
   auto comp = new DialogLayerComponent();
   layer.components.dialogLayer = comp;
+  auto swModel = new SwitcherModel();
+  swModel.selectNone = true;
+  auto sw = new SwitcherComponent(ModelTracker!SwitcherModel(swModel));
+  sw.hideWhenEmpty = true;
+  layer.components.switcher = sw;
 
   comp.push(a);
   comp.push(b);
-  syncDialogLayer(layer, comp);
+  syncDialogLayer(layer, comp, null);
   assert(layer.visible && !a.visible && b.visible);
 
   auto sys = new DialogLayerSystem();

@@ -17,6 +17,7 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
+import yguilib.widget.switcher_comp : SwitcherModel;
 
 /// View event names emitted by Page 5 TabControls and mutation buttons.
 enum pageTabSwitchEvent = "pageTabSwitch";
@@ -89,6 +90,7 @@ final class TabControlPage {
         0
       )
     );
+    subPanelTracker = ModelTracker!SwitcherModel(new SwitcherModel());
 
     buildSwitcherSection();
     buildDynamicSection();
@@ -197,19 +199,13 @@ private:
   }
 
   void updateSubPanels(size_t activeIdx) {
-    const bool p0 = (activeIdx == 0);
-    const bool p1 = (activeIdx == 1);
-    const bool p2 = (activeIdx >= 2);
-    if (subPanel0.visible != p0 ||
-        subPanel1.visible != p1 ||
-        subPanel2.visible != p2) {
-      subPanel0.visible = p0;
-      subPanel1.visible = p1;
-      subPanel2.visible = p2;
-      subPanel0.update(WidgetUpdateScope.layout);
-      subPanel1.update(WidgetUpdateScope.layout);
-      subPanel2.update(WidgetUpdateScope.layout);
-      root.update(WidgetUpdateScope.layout);
+    const size_t targetIdx = activeIdx < 2 ? activeIdx : 2;
+    if (subPanelTracker.model.activeIndex != targetIdx ||
+        subPanelTracker.model.selectNone ||
+        subPanelTracker.model.activeName.length > 0) {
+      auto sm = subPanelTracker.edit();
+      sm.selectIndex(targetIdx);
+      subPanelTracker.commit(sm);
     }
   }
 
@@ -284,8 +280,15 @@ private:
   }
 
   void buildSubPanels(Widget card) {
-    subPanel0 = makeSubPanelBox(
-      card,
+    subPanelSwitcher = WidgetBuilder.make(ui)
+      .parent(card)
+      .name("subPanelSwitcher")
+      .rect(RectF(16, 104, 573, 130))
+      .switcher(subPanelTracker)
+      .build();
+
+    makeSubPanelBox(
+      subPanelSwitcher,
       "subPanelOverview",
       ColorF(0.10f, 0.14f, 0.20f, 1.0f),
       ColorF(0.28f, 0.45f, 0.75f, 1.0f),
@@ -295,8 +298,8 @@ private:
         "and populates AppEvent.view.value[0] with the clicked index."
     );
 
-    subPanel1 = makeSubPanelBox(
-      card,
+    makeSubPanelBox(
+      subPanelSwitcher,
       "subPanelTelemetry",
       ColorF(0.10f, 0.18f, 0.16f, 1.0f),
       ColorF(0.25f, 0.65f, 0.50f, 1.0f),
@@ -305,11 +308,9 @@ private:
         "- Event name mapped via ViewComponent.renameEvents\n" ~
         "- Tab index stored directly in 64-bit ViewData.value[0] slot."
     );
-    subPanel1.visible = false;
-    subPanel1.update(WidgetUpdateScope.layout);
 
-    subPanel2 = makeSubPanelBox(
-      card,
+    makeSubPanelBox(
+      subPanelSwitcher,
       "subPanelSettings",
       ColorF(0.18f, 0.13f, 0.20f, 1.0f),
       ColorF(0.60f, 0.38f, 0.78f, 1.0f),
@@ -318,8 +319,6 @@ private:
         "without consuming the event, allowing DemoController to switch\n" ~
         "these content panels in response to the same event."
     );
-    subPanel2.visible = false;
-    subPanel2.update(WidgetUpdateScope.layout);
   }
 
   Widget makeSubPanelBox(
@@ -333,7 +332,7 @@ private:
     auto box = WidgetBuilder.make(ui)
       .parent(parent)
       .name(panelName)
-      .rect(RectF(16, 104, 573, 130))
+      .rect(RectF(0, 0, 573, 130))
       .roundBg(bgCol)
       .bgRadius(6.0f)
       .border(borderCol)
@@ -677,10 +676,9 @@ private:
   ModelTracker!TabsModel subTabsTracker;
   ModelTracker!TabsModel dynamicTabsTracker;
   ModelTracker!TabsModel verticalTabsTracker;
+  ModelTracker!SwitcherModel subPanelTracker;
 
-  Widget subPanel0;
-  Widget subPanel1;
-  Widget subPanel2;
+  Widget subPanelSwitcher;
   Widget dynamicTabControl;
   Widget eventLogLabel;
   Widget dynamicStatusLabel;

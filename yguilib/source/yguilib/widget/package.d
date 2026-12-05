@@ -95,11 +95,13 @@ struct WidgetComponents {
 
   import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+  import yguilib.widget.switcher_comp : SwitcherComponent;
   import yguilib.widget.text_edit_comp : TextEditComponent;
   import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
   // interactive built-in components
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
+  SwitcherComponent switcher;
   TooltipLayerComponent tooltipLayer;
   Tooltip tooltip;
   TextEditComponent textEdit;

@@ -4,8 +4,7 @@
  */
 module guidemo.pages.textedit_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers,
   textEditAnyEditedEvent, textEditAnySelectionEvent,
@@ -36,11 +35,6 @@ final class TextEditPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.trackers = TextEditPageTrackers.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.textEdit,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.textEdit, page.formatStatus());
   }
 
@@ -68,11 +62,6 @@ final class TextEditPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.textEdit,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -322,14 +311,12 @@ unittest {
   const hrOther = ctrl.handleEvent(other);
   assert(hrOther.result == HandleResult.Result.nothing && !hrOther.consume);
 
-  // Page visibility and status follow DemoModel.activePage.
-  assert(!page.visible());
+  // Status follows DemoModel.activePage.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.textEdit;
   demoTracker.commit(dm);
   assert(ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
   assert(demoTracker.model.statusText ==
     "Page 13: Text Edit | " ~ page.formatStatus());
 }

@@ -5,8 +5,7 @@
  */
 module guidemo.pages.dialogs_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
 import guidemo.pages.dialogs_page : DialogsPage, dialogsBackdropToggleEvent,
@@ -36,11 +35,6 @@ final class DialogsPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!DialogsPageModel.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.dialogs,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.dialogs, page.formatStatus());
   }
 
@@ -69,11 +63,6 @@ final class DialogsPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.dialogs,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -323,5 +312,4 @@ unittest {
   ctrl.update();
   ctrl.updateView();
   assertTop(null);
-  assert(!page.visible());
 }

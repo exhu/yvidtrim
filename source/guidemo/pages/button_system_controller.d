@@ -3,8 +3,7 @@
  */
 module guidemo.pages.button_system_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonSystemPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_system_page : ButtonSystemPage,
   sysBtnCountActionEvent, sysBtnCountResetEvent;
@@ -28,11 +27,6 @@ final class ButtonSystemPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!ButtonSystemPageModel.from(params.trackers);
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.buttonSystem,
-      page.rootWidget()
-    );
     syncPageStatus(
       this.demoTracker,
       DemoPage.buttonSystem,
@@ -60,11 +54,6 @@ final class ButtonSystemPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.buttonSystem,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -143,12 +132,10 @@ unittest {
     .withTrackers(pageTracker2)
     .withPage(page2);
   auto ctrl2 = new ButtonSystemPageController(params2);
-  assert(!page2.visible());
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.buttonSystem;
   demoTracker.commit(dm);
   assert(ctrl2.update());
   assert(!ctrl2.update());
   ctrl2.updateView();
-  assert(page2.visible());
 }

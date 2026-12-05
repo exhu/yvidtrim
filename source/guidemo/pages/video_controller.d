@@ -9,8 +9,7 @@
  */
 module guidemo.pages.video_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VideoPageModel;
 import guidemo.pages.video_page : VideoPage, VideoPageTrackers,
@@ -61,11 +60,6 @@ final class VideoPageController : DefaultController {
       .withFrameDurationUs(1_000_000 / m.fps)
       .withOnClockChanged(() => notifyVideoClockChanged(page.videoWidget()));
     this.transport = new VideoTransport(tp);
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.video,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.video, page.formatStatus());
   }
 
@@ -105,7 +99,6 @@ final class VideoPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(demoTracker.model, DemoPage.video, page.rootWidget());
     return true;
   }
 

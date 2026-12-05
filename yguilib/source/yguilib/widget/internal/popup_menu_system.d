@@ -1,8 +1,8 @@
 /**
  * popup_menu_system.d - Built-in layout-phase `WidgetSystem` placing the
- * open menu panel of every visible popup menu layer
- * (`PopupMenuLayerComponent.activePanel`): flips left/up when overflowing
- * and clamps into the layer.
+ * open menu panel of every visible popup menu layer (the active child of
+ * its `SwitcherComponent`): flips left/up when overflowing and clamps into
+ * the layer.
  */
 module yguilib.widget.internal.popup_menu_system;
 
@@ -61,10 +61,11 @@ final class PopupMenuSystem : WidgetSystem {
         continue;
       }
       auto comp = layer.components.popupMenuLayer;
-      if (comp is null) {
+      auto sw = layer.components.switcher;
+      if (comp is null || sw is null) {
         continue;
       }
-      Widget panel = comp.activePanel;
+      Widget panel = sw.activeChild(layer);
       if (panel is null || panel.released || !panel.visible ||
           panel.parent !is layer) {
         continue;
@@ -141,8 +142,10 @@ unittest {
 
 // PopupMenuSystem flips/clamps a visible panel using the layer's abs origin.
 unittest {
+  import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.switcher_comp : SwitcherComponent, SwitcherModel;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();
@@ -150,8 +153,15 @@ unittest {
   auto layer = fix.makeChildWithRect(root, RectF(0, 0, 400, 300));
   auto panel = fix.makeChildWithRect(layer, RectF(0, 0, 160, 100));
   auto other = fix.makeChildWithRect(layer, RectF(7, 9, 160, 100));
+  panel.name = "panel";
+  other.name = "other";
+  auto swModel = new SwitcherModel();
+  swModel.activeName = "panel";
+  auto swTracker = ModelTracker!SwitcherModel(swModel);
+  layer.components.switcher = new SwitcherComponent(
+    ModelTracker!SwitcherModel.from(swTracker)
+  );
   auto comp = new PopupMenuLayerComponent();
-  comp.activePanel = panel;
   comp.openPos = PointF(405, 315);
   layer.components.popupMenuLayer = comp;
 
@@ -177,6 +187,9 @@ unittest {
   assert(other.rect.x == 7.0f && other.rect.y == 9.0f);
 
   // No open menu: nothing is placed.
+  auto sm = swTracker.edit();
+  sm.clearSelection();
+  swTracker.commit(sm);
   comp.clearActive();
   comp.openPos = PointF(200, 200);
   sys.layout(ctx);

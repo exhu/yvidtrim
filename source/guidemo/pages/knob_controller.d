@@ -4,8 +4,7 @@
  */
 module guidemo.pages.knob_controller;
 
-import guidemo.common : PageControllerParams, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
 import guidemo.pages.knob_page : KnobPage, knobDownEvent, knobDragEvent,
   knobUpEvent;
@@ -35,11 +34,6 @@ final class KnobPageController : DefaultController {
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!KnobPageModel.from(params.trackers);
     this.page = params.page;
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.knob,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.knob, page.formatStatus());
   }
 
@@ -63,11 +57,6 @@ final class KnobPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.knob,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -177,12 +166,10 @@ unittest {
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
 
-  // Page visibility follows DemoModel.activePage.
-  assert(!page.visible());
+  // Phase 2 update() detects DemoModel.activePage change.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.knob;
   demoTracker.commit(dm);
   assert(ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
 }

@@ -38,6 +38,7 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.switcher_comp : SwitcherModel;
 
 /// Page 10 widget container showcasing Canvas paths, paints and clips.
 final class CanvasPage {
@@ -53,6 +54,9 @@ final class CanvasPage {
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     tracker = ModelTracker!CanvasPageModel.from(modelTracker);
+    auto swModel = new SwitcherModel();
+    swModel.activeIndex = cast(size_t) tracker.model.slot7;
+    slot7Tracker = ModelTracker!SwitcherModel(swModel);
     root = new Widget(ui.nextWidgetId());
     root.name = "canvasPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -63,7 +67,6 @@ final class CanvasPage {
     buildPaths();
     buildPaints();
     buildSections();
-    syncSlot7();
   }
 
   invariant {
@@ -155,42 +158,54 @@ private:
     );
     addSection(0, 1, "5. Clip", "canvasClip", &drawClip);
     addSection(1, 1, "6. Gradients", "canvasGradients", &drawGradients);
-    interopWidget = addSection(
-      2, 1, "7. Canvas + Renderer interop", "canvasInterop", &drawInterop
+    slot7Switcher = WidgetBuilder.make(ui)
+      .parent(root)
+      .name("canvasSlot7Switcher")
+      .rect(RectF(
+        20 + 2 * (cardWidth + cardGap),
+        68 + 1 * (cardHeight + cardGap),
+        cardWidth,
+        cardHeight
+      ))
+      .switcher(slot7Tracker)
+      .build();
+    interopWidget = addSectionIn(
+      slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
+      "7. Canvas + Renderer interop", "canvasInterop", &drawInterop
     );
     shadowsWidget = addSection(
       3, 1, "8. Shadows", "canvasShadows", &drawShadows
     );
     // share slot 7 with the interop section, cycled with [I]
-    imagesWidget = addSection(
-      2, 1, "9. Images (drawImage)", "canvasImages", &drawImages
+    imagesWidget = addSectionIn(
+      slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
+      "9. Images (drawImage)", "canvasImages", &drawImages
     );
-    offscreenWidget = addSection(
-      2, 1, "10. Offscreen (RenderTarget)", "canvasOffscreen",
+    offscreenWidget = addSectionIn(
+      slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
+      "10. Offscreen (RenderTarget)", "canvasOffscreen",
       &drawOffscreen
     );
-    patternsWidget = addSection(
-      2, 1, "11. Patterns", "canvasPatterns", &drawPatterns
+    patternsWidget = addSectionIn(
+      slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
+      "11. Patterns", "canvasPatterns", &drawPatterns
     );
-    textWidget = addSection(
-      2, 1, "12. Text (fillText)", "canvasText", &drawText
+    textWidget = addSectionIn(
+      slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
+      "12. Text (fillText)", "canvasText", &drawText
     );
   }
 
-  /// Shows the slot 7 card selected by the model, hides the others.
+  /// Selects the slot 7 card from the model in `slot7Switcher`.
   void syncSlot7() {
-    const CanvasSlot7 s = tracker.model.slot7;
-    void syncCard(Widget card, bool vis) {
-      if (card.visible != vis) {
-        card.visible = vis;
-        card.update(WidgetUpdateScope.layout);
-      }
+    const size_t targetIdx = cast(size_t) tracker.model.slot7;
+    if (slot7Tracker.model.activeIndex != targetIdx ||
+        slot7Tracker.model.selectNone ||
+        slot7Tracker.model.activeName.length > 0) {
+      auto sm = slot7Tracker.edit();
+      sm.selectIndex(targetIdx);
+      slot7Tracker.commit(sm);
     }
-    syncCard(interopWidget.parent, s == CanvasSlot7.interop);
-    syncCard(imagesWidget.parent, s == CanvasSlot7.images);
-    syncCard(offscreenWidget.parent, s == CanvasSlot7.offscreen);
-    syncCard(patternsWidget.parent, s == CanvasSlot7.patterns);
-    syncCard(textWidget.parent, s == CanvasSlot7.text);
   }
 
   Widget addSection(
@@ -206,7 +221,17 @@ private:
       cardWidth,
       cardHeight
     );
-    auto card = makeSectionCard(ui, root, cardRect, title, name ~ "Card");
+    return addSectionIn(root, cardRect, title, name, func);
+  }
+
+  Widget addSectionIn(
+    Widget parent,
+    RectF cardRect,
+    string title,
+    string name,
+    DrawFunc func
+  ) {
+    auto card = makeSectionCard(ui, parent, cardRect, title, name ~ "Card");
     auto w = WidgetBuilder.make(ui)
       .parent(card)
       .name(name)
@@ -1063,7 +1088,9 @@ private:
 
   UiSystem ui;
   ModelTracker!CanvasPageModel tracker;
+  ModelTracker!SwitcherModel slot7Tracker;
   Widget root;
+  Widget slot7Switcher;
   Widget strokesWidget;
   Widget transformsWidget;
   Widget interopWidget;
@@ -1146,7 +1173,7 @@ unittest {
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
   );
 
-  // the sample PNG decodes once; slot 7 shows images, others are hidden
+  // the sample PNG decodes once; slot 7 switcher selects images
   assert(page.image() !is null);
   assert(page.image().width() == 64 && page.image().height() == 64);
   const Widget imagesCard = page.imagesWidget.parent;
@@ -1154,12 +1181,13 @@ unittest {
   const Widget offscreenCard = page.offscreenWidget.parent;
   const Widget patternsCard = page.patternsWidget.parent;
   const Widget textCard = page.textWidget.parent;
-  assert(imagesCard.visible && !interopCard.visible);
-  assert(!offscreenCard.visible && !patternsCard.visible);
+  auto slot7Sw = page.slot7Switcher.components.switcher;
+  assert(slot7Sw !is null);
+  assert(slot7Sw.activeChild(page.slot7Switcher) is imagesCard);
   assert(imagesCard.rect == interopCard.rect);
   assert(offscreenCard.rect == interopCard.rect);
   assert(patternsCard.rect == interopCard.rect);
-  assert(textCard.rect == interopCard.rect && !textCard.visible);
+  assert(textCard.rect == interopCard.rect);
   // the top-left corner is red (orientation marker)
   const ubyte[] px = page.image().pixels;
   assert(px[0] > 200 && px[1] < 80 && px[2] < 80 && px[3] == 255);
@@ -1179,8 +1207,7 @@ unittest {
   m.slot7 = CanvasSlot7.interop;
   tracker.commit(m);
   assert(page.update());
-  assert(!imagesCard.visible && interopCard.visible);
-  assert(!offscreenCard.visible && !patternsCard.visible);
+  assert(slot7Sw.activeChild(page.slot7Switcher) is interopCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show images"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
@@ -1189,8 +1216,7 @@ unittest {
   m.slot7 = CanvasSlot7.offscreen;
   tracker.commit(m);
   assert(page.update());
-  assert(!imagesCard.visible && !interopCard.visible);
-  assert(offscreenCard.visible && !patternsCard.visible);
+  assert(slot7Sw.activeChild(page.slot7Switcher) is offscreenCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show patterns"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
@@ -1199,8 +1225,7 @@ unittest {
   m.slot7 = CanvasSlot7.patterns;
   tracker.commit(m);
   assert(page.update());
-  assert(!imagesCard.visible && !interopCard.visible);
-  assert(!offscreenCard.visible && patternsCard.visible);
+  assert(slot7Sw.activeChild(page.slot7Switcher) is patternsCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show text"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
@@ -1209,7 +1234,7 @@ unittest {
   m.slot7 = CanvasSlot7.text;
   tracker.commit(m);
   assert(page.update());
-  assert(textCard.visible && !patternsCard.visible);
+  assert(slot7Sw.activeChild(page.slot7Switcher) is textCard);
 
   // the hard shadow label follows the model blur
   assert(page.hardBlurLabel() == "blur 0");

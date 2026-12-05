@@ -6,7 +6,6 @@ module yguilib.widget.popup_menu_comp;
 
 import yguilib.render.render_types : ColorF, PointF;
 import yguilib.serhelpers : SerIgnore;
-import yguilib.widget : Widget;
 import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.layout_components : Insets;
 
@@ -41,25 +40,21 @@ struct PopupMenuStyle {
 /**
  * Marker component on the shared full-window popup menu layer
  * (registered under this component type, see `UiSystem.popupMenuLayer()`).
- * Every menu panel is a child of the
- * layer; the marker tracks the one open menu, whose panel
- * `PopupMenuSystem` places.
+ * Every menu panel is a child of the layer; the layer's `SwitcherComponent`
+ * tracks the one open panel, while this component holds its owner and
+ * placement state for `PopupMenuSystem`.
  */
 final class PopupMenuLayerComponent : WidgetComponent {
-  /// Row panel of the open menu (a child of the layer), or null when no
-  /// menu is open.
-  @SerIgnore Widget activePanel;
-  /// Opaque owner of `activePanel` (the `PopupMenu` handle), or null when
-  /// no menu is open.
+  /// Opaque owner of the active menu panel (the `PopupMenu` handle), or null
+  /// when no menu is open.
   @SerIgnore Object activeOwner;
   /// Placement style of the open menu.
   PopupMenuStyle style;
   /// Window position passed to the last `PopupMenu.open`.
   PointF openPos;
 
-  /// Forgets the open menu.
+  /// Forgets the open menu owner.
   void clearActive() {
-    activePanel = null;
     activeOwner = null;
   }
 }

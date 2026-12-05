@@ -13,8 +13,7 @@
  */
 module guidemo.pages.canvas_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageShellView,
-  syncPageStatus;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : CanvasPageModel, CanvasSlot7, DemoModel, DemoPage;
 import guidemo.pages.canvas_page : CanvasPage;
@@ -55,11 +54,6 @@ final class CanvasPageController : DefaultController {
     this.tracker = ModelTracker!CanvasPageModel.from(params.trackers);
     this.page = params.page;
     syncAnimTimer();
-    syncPageShellView(
-      this.demoTracker.model,
-      DemoPage.canvas,
-      page.rootWidget()
-    );
     syncPageStatus(this.demoTracker, DemoPage.canvas, page.formatStatus());
   }
 
@@ -89,11 +83,6 @@ final class CanvasPageController : DefaultController {
 
   override bool updateView() {
     page.update();
-    syncPageShellView(
-      demoTracker.model,
-      DemoPage.canvas,
-      page.rootWidget()
-    );
     return true;
   }
 
@@ -220,20 +209,18 @@ unittest {
     );
   }
 
-  // Page hidden: no timer, [Space] not consumed
-  assert(!page.visible());
+  // Page inactive: no timer, [Space] not consumed
   assert(!ui.isTimerActive(ctrl.animTimerId));
   auto hrHidden = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
   assert(!hrHidden.consume);
   assert(pageTracker.model.animating);
 
-  // Page shown: timer starts and ticks advance the model
+  // Page active: timer starts and ticks advance the model
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.canvas;
   demoTracker.commit(dm);
   assert(ctrl.update());
   ctrl.updateView();
-  assert(page.visible());
   assert(ui.isTimerActive(ctrl.animTimerId));
   assert(ctrl.onTimer(ctrl.animTimerId, 0.5f));
   assert(pageTracker.model.dashOffset > 0);

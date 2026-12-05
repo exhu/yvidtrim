@@ -14,6 +14,7 @@ import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.widget.video_components : VideoFit, VideoStream;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
@@ -67,6 +68,7 @@ struct MainViewWidgets {
   Widget root;
   Widget content;
   Widget videoViewport;
+  Widget videoContentSwitcher;
   Widget videoSurface;
   Widget noVideoLabel;
   Widget hudBadge;
@@ -169,12 +171,31 @@ void buildViewport(
     .bg(ColorF(0.03f, 0.03f, 0.04f, 1.0f))
     .build();
 
+  auto swModel = new SwitcherModel();
+  swModel.selectName(stream !is null ? "videoSurface" : "noVideoLabel");
+  auto swTracker = ModelTracker!SwitcherModel(swModel);
+
+  widgets.videoContentSwitcher = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("videoContentSwitcher")
+    .rect(RectF(0, 0, 1280, 630))
+    .autoSize()
+    .anchorLeft(0.0f)
+    .anchorTop(0.0f)
+    .anchorRight(0.0f)
+    .anchorBottom(0.0f)
+    .flexColumn()
+    .justify(JustifyContent.center)
+    .alignItems(AlignItems.center)
+    .switcher(swTracker)
+    .build();
+
   widgets.videoSurface = makeVideoSurfaceWidget(
-    ui, widgets.videoViewport, stream
+    ui, widgets.videoContentSwitcher, stream
   );
 
   widgets.noVideoLabel = WidgetBuilder.make(ui)
-    .parent(widgets.videoViewport)
+    .parent(widgets.videoContentSwitcher)
     .name("noVideoLabel")
     .rect(RectF(0, 0, 120, 32))
     .autoSize()
@@ -446,6 +467,13 @@ unittest {
   assert(widgets.infoStrip.components.size.height.mode == SizingMode.fixed);
   assert(widgets.transportBar.components.size.height.mode ==
     SizingMode.fixed);
+  assert(widgets.videoContentSwitcher !is null);
+  assert(widgets.videoContentSwitcher.components.switcher !is null);
+  assert(
+    widgets.videoContentSwitcher.components.switcher.activeChild(
+      widgets.videoContentSwitcher
+    ) is widgets.noVideoLabel
+  );
   assert(widgets.noVideoLabel.visible);
   assert(!widgets.videoSurface.visible);
   assert(widgets.videoTimecodeOverlay !is null);
