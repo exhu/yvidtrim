@@ -38,9 +38,11 @@
  *   which scrolls it into view (no auto-scroll while the pointer rests).
  *   `CursorCapture.capture` keeps the drag alive outside the window. The
  *   press, drag motion and release are consumed; `InputSystem` runs first.
- * - Selection: after a handled event that changed the cursor or selection
- *   of a running session, one `selectionEvent` (default `"textSelection"`)
- *   is sent with `ViewData.value = [cursor, selStart, selEnd, 0]`.
+ * - Selection: after a handled event of a running session, a moved cursor
+ *   is written to the model's `cursor` (no event; a later paste inserts
+ *   there). One `selectionEvent` (default `"textSelection"`) with
+ *   `ViewData.value = [cursor, selStart, selEnd, 0]` is sent only when the
+ *   selection appeared, was cleared, or its start or end moved.
  * - Model sync: outside a session a new model version replaces the shown
  *   text and selection. During a session it replaces the draft only when
  *   the model text differs from the text seen at the last sync, so a
@@ -123,14 +125,18 @@ struct TextEditStyle {
 
 /// Component marking a widget as a text edit handled by `TextEditSystem`.
 final class TextEditComponent : WidgetComponent {
-  /// Tracker of the shown model; the widget reads it, never writes it.
+  /**
+   * Tracker of the shown model. The widget writes only `cursor` (on every
+   * caret move of a session); text and selection are the controller's.
+   */
   ModelTracker!TextEditModel tracker;
   /// View event sent on commit; empty disables it.
   string editedEvent = "textEdited";
   /**
-   * View event sent when the session's cursor or selection changed (mouse,
-   * keys or text input), with `ViewData.value = [cursor, selStart, selEnd,
-   * 0]`; empty disables it.
+   * View event sent when the session's selection appeared, was cleared, or
+   * its start or end moved (mouse, keys or text input; caret moves without
+   * a selection send none), with `ViewData.value = [cursor, selStart,
+   * selEnd, 0]`; empty disables it.
    */
   string selectionEvent = "textSelection";
   TextEditStyle style;
@@ -385,7 +391,7 @@ final class TextEditSystem : WidgetSystem {
       break;
     }
     if (consumed) {
-      sendSelectionIfChanged(before, ctx);
+      publishCaretChange(before, ctx);
     }
     return SystemEventResult(consumed, false);
   }
@@ -803,18 +809,28 @@ private:
     return CaretSnapshot(focused, comp.draft.cursor, sel.start, sel.end);
   }
 
-  /// Sends `selectionEvent` when the focused edit is in a session and its
-  /// cursor or selection differs from `before`.
-  void sendSelectionIfChanged(
+  /**
+   * After a handled input event of a running session: stores a moved
+   * cursor in the model (no event, so a later paste knows where to insert)
+   * and sends `selectionEvent` only when the selection appeared, was
+   * cleared, or its start or end moved (see `selectionChanged`).
+   */
+  void publishCaretChange(
     in CaretSnapshot before,
     ref WidgetSystemContext ctx
   ) {
     auto comp = focusedComponent();
-    if (comp is null || !comp.editing || comp.selectionEvent.length == 0) {
+    if (comp is null || !comp.editing) {
       return;
     }
     const CaretSnapshot after = caretSnapshot();
-    if (after == before) {
+    if (comp.tracker.model.cursor != after.cursor) {
+      auto m = comp.tracker.edit();
+      m.cursor = after.cursor;
+      comp.tracker.commit(m);
+    }
+    if (comp.selectionEvent.length == 0 ||
+        !selectionChanged(before, after)) {
       return;
     }
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
@@ -875,6 +891,22 @@ struct CaretSnapshot {
   size_t cursor;
   size_t selStart;
   size_t selEnd;
+}
+
+/**
+ * True when the selection appeared, was cleared, or (while present) its
+ * start or end moved between `before` and `after`. A `before` of another
+ * widget counts as no selection.
+ */
+bool selectionChanged(in CaretSnapshot before, in CaretSnapshot after) {
+  const bool hadSel = before.w is after.w &&
+    before.selStart != before.selEnd;
+  const bool hasSel = after.selStart != after.selEnd;
+  if (hadSel != hasSel) {
+    return true;
+  }
+  return hasSel &&
+    (before.selStart != after.selStart || before.selEnd != after.selEnd);
 }
 
 enum KeyAction {
@@ -1572,7 +1604,10 @@ unittest {
   assert(f.press(xAt(3) + 2, 40, 1).consumed);
   assert(f.host.focusedWidget() is f.edit && f.comp.isEditing());
   assert(f.comp.draft.cursor == 3 && !f.comp.draft.hasSelection());
-  assert(f.onlySelection() == [3, 3, 3]);
+  // A caret move without a selection: model cursor only, no event.
+  assert(f.countNamed("textSelection") == 0);
+  assert(f.model.cursor == 3);
+  f.host.sentEvents = null;
   assert(f.release(xAt(3), 40).consumed);
   assert(!f.release(xAt(3), 40).consumed);
   // Clicking the same spot changes nothing: consumed, no event.
@@ -1671,6 +1706,21 @@ unittest {
   assert(f.onlySelection() == [1, 0, 1]);
   f.send(textInputEv("X"));
   assert(f.onlySelection() == [1, 1, 1]);
+  // Caret moves and typing without a selection: no event, but the model
+  // cursor follows (for a later paste).
+  f.key(Keycode.right, Scancode.right, 0);
+  assert(f.countNamed("textSelection") == 0 && f.model.cursor == 2);
+  f.send(textInputEv("Y"));
+  assert(f.countNamed("textSelection") == 0 && f.model.cursor == 3);
+  assert(f.comp.displayText() == "XoYo bar baz");
+  // Moving an existing selection's end sends one event per change.
+  f.key(Keycode.right, Scancode.right, shift);
+  assert(f.onlySelection() == [4, 3, 4]);
+  f.key(Keycode.right, Scancode.right, shift);
+  assert(f.onlySelection() == [5, 3, 5]);
+  f.key(Keycode.left, Scancode.left, 0);
+  assert(f.onlySelection() == [3, 3, 3]);
+  assert(f.model.cursor == 3);
   // Ending the session (Return, Escape) sends no selection event.
   f.key(Keycode.return_, Scancode.return_, 0);
   assert(f.countNamed("textSelection") == 0);
