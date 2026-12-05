@@ -10,7 +10,8 @@
  *  - Scoped imports for heavy Phobos modules
  *  - Function length <= 50 lines
  *  - D: no default parameter values, no 'out' parameters,
- *    no overloaded functions, no consecutive capital letters in symbol names,
+ *    no overloaded functions (one getter/setter pair allowed), no
+ *    consecutive capital letters in symbol names,
  *    no get/set prefix on function names,
  *    and constructor count / <= 3 parameter constraints
  *  - D: override HandleResult handleEvent calls super.handleEvent
@@ -128,7 +129,90 @@ struct ScopeState {
   bool isTypeScope;
   bool isConditional;
   size_t ctorCount;
-  size_t[string] funcs;
+  FuncDecl[string] funcs;
+}
+
+/// Accessor shape of a declared function (codestyle.md section 2).
+enum AccessorKind {
+  none,
+  getter, /// `type name()` with a non-void return type
+  setter, /// `void name(type newValue)`
+}
+
+/// First declaration of a function name in a scope.
+struct FuncDecl {
+  size_t line;
+  AccessorKind kind;
+  /// True once a matching getter/setter counterpart has been seen.
+  bool paired;
+}
+
+/**
+ * Classifies a declaration as getter, setter, or neither from the text
+ * before the function name (attributes and return type) and its parameter
+ * count.
+ */
+AccessorKind accessorKindFromDecl(string prefix, size_t paramCount) {
+  import std.array : split;
+
+  string[] words = prefix.strip().split();
+  if (words.length == 0) {
+    return AccessorKind.none;
+  }
+  string retType = words[$ - 1];
+  if (retType == "void") {
+    return paramCount == 1 ? AccessorKind.setter : AccessorKind.none;
+  }
+  if (paramCount != 0 || retType.startsWith("@")
+    || isOverloadExempt(retType)) {
+    return AccessorKind.none;
+  }
+  switch (retType) {
+    case "override":
+    case "final":
+    case "static":
+    case "abstract":
+    case "nothrow":
+    case "pure":
+    case "const":
+    case "immutable":
+    case "inout":
+    case "shared":
+      return AccessorKind.none;
+    default:
+      return AccessorKind.getter;
+  }
+}
+
+/**
+ * Returns true if `cur` completes an allowed accessor pair with the first
+ * declaration `first`: exactly one getter plus exactly one setter.
+ */
+bool completesAccessorPair(in FuncDecl first, AccessorKind cur) {
+  if (first.paired) {
+    return false;
+  }
+  return (first.kind == AccessorKind.getter && cur == AccessorKind.setter)
+    || (first.kind == AccessorKind.setter && cur == AccessorKind.getter);
+}
+
+unittest {
+  with (AccessorKind) {
+    assert(accessorKindFromDecl("  string", 0) == getter);
+    assert(accessorKindFromDecl("override @property bool", 0) == getter);
+    assert(accessorKindFromDecl("override void", 1) == setter);
+    assert(accessorKindFromDecl("void", 0) == none);
+    assert(accessorKindFromDecl("void", 2) == none);
+    assert(accessorKindFromDecl("int", 1) == none);
+    assert(accessorKindFromDecl("override", 0) == none);
+    assert(accessorKindFromDecl("", 0) == none);
+    auto g = FuncDecl(1, getter, false);
+    assert(completesAccessorPair(g, setter));
+    assert(!completesAccessorPair(g, getter));
+    g.paired = true;
+    assert(!completesAccessorPair(g, setter));
+    assert(!completesAccessorPair(FuncDecl(1, none, false), setter));
+  }
 }
 
 bool hasConsecutiveCaps(string name) {
@@ -1081,16 +1165,22 @@ void checkFileContent(
                   }
                   if (scopes.length > 0 && !scopes[$ - 1].isConditional
                     && !isOverloadExempt(fnName)) {
-                    if (fnName in scopes[$ - 1].funcs) {
-                      if (checkThisLine) {
+                    auto kind = accessorKindFromDecl(
+                      rawLine[0 .. namePos], info.paramCount);
+                    if (auto first = fnName in scopes[$ - 1].funcs) {
+                      if (completesAccessorPair(*first, kind)) {
+                        first.paired = true;
+                      } else if (checkThisLine) {
                         issues ~= Issue(filePath, lineNo, 1,
                           IssueLevel.warning,
                           "Overloaded function '" ~ fnName
                           ~ "' (previously declared on line "
-                          ~ to!string(scopes[$ - 1].funcs[fnName]) ~ ").");
+                          ~ to!string(first.line) ~ "; only one "
+                          ~ "getter/setter pair may share a name).");
                       }
                     } else {
-                      scopes[$ - 1].funcs[fnName] = lineNo;
+                      scopes[$ - 1].funcs[fnName] =
+                        FuncDecl(lineNo, kind, false);
                     }
                   }
                 }
@@ -1199,7 +1289,7 @@ int main(string[] args) {
       ~ "  5 scoped heavy Phobos imports (D)\n"
       ~ "  6 function length\n"
       ~ "  7 no default parameter values (D)\n"
-      ~ "  8 no overloaded functions (D)\n"
+      ~ "  8 no overloaded functions, one accessor pair allowed (D)\n"
       ~ "  9 no consecutive capital letters (D)\n"
       ~ "  10 constructor constraints (D)\n"
       ~ "  11 no public import re-exports (D)\n"

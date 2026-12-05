@@ -43,7 +43,7 @@ interface FocusControl {
  */
 interface ClipboardControl {
   /// Puts UTF-8 `text` on the system clipboard; empty text clears it.
-  void setClipboardText(string text);
+  void clipboardText(string text);
   /// Returns the clipboard text, or null when it is empty or not text.
   string clipboardText();
 }

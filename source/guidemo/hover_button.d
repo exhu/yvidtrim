@@ -696,7 +696,7 @@ unittest {
     override bool textInputActive() {
       return false;
     }
-    override void setClipboardText(string text) {}
+    override void clipboardText(string text) {}
     override string clipboardText() {
       return null;
     }

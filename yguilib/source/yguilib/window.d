@@ -231,11 +231,14 @@ package(yguilib):
     }
   }
 
-  /// Puts UTF-8 text on the system clipboard. Returns false on failure.
-  bool setClipboardText(string text) {
+  /// Puts UTF-8 text on the system clipboard. Logs a warning on failure.
+  void clipboardText(string text) {
+    import std.logger : warningf;
     import std.string : toStringz;
 
-    return yguilib_sdl3_set_clipboard_text(toStringz(text)) == 0;
+    if (yguilib_sdl3_set_clipboard_text(toStringz(text)) != 0) {
+      warningf("clipboardText: SDL failed (%s bytes)", text.length);
+    }
   }
 
   /// Returns clipboard text, or null when empty or not text.

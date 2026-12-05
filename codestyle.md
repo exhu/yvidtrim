@@ -27,7 +27,10 @@
   - No consecutive capital letters: use `Id`, `makeGuid`, `colorRgb` (not `ID`,
     `makeGUID`, `colorRGB`).
 - **No overloaded functions:** Do not add overloaded functions or methods
-  (except for visitor patterns or serialization/conversion). Name each
+  (except for visitor patterns or serialization/conversion, and accessor
+  pairs). The only allowed accessor overload is exactly one getter
+  `type name()` plus exactly one setter `void name(type newValue)` (see
+  Getters, setters); any other overload of that name is not allowed. Name each
   function to convey the return value and the arguments it accepts using
   `<returnMeaning>From<ArgMeaning>` (e.g., `pixelsFromLogicPoint`) or
   `<action>With<ArgMeaning>` (e.g., `drawLineWithPoints`,

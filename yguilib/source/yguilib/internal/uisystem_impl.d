@@ -142,14 +142,12 @@ class UiSystemImpl : UiSystem {
     return fMainWindow;
   }
 
-  override void setClipboardText(string text) {
+  override void clipboardText(string text) {
     if (fMainWindow is null) {
       fHeadlessClipboard = text.length > 0 ? text : null;
       return;
     }
-    if (!fMainWindow.setClipboardText(text)) {
-      warningf("setClipboardText: SDL failed (%s bytes)", text.length);
-    }
+    fMainWindow.clipboardText(text);
   }
 
   override string clipboardText() {
@@ -1944,8 +1942,8 @@ unittest {
 unittest {
   auto ui = new UiSystemImpl(null);
   assert(ui.clipboardText() is null);
-  ui.setClipboardText("abc");
+  ui.clipboardText("abc");
   assert(ui.clipboardText() == "abc");
-  ui.setClipboardText("");
+  ui.clipboardText("");
   assert(ui.clipboardText() is null);
 }
