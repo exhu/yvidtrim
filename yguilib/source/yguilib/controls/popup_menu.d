@@ -35,7 +35,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUiRole, WidgetUpdateScope;
+import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
@@ -140,8 +140,6 @@ struct PopupMenuBuilder {
     Widget layer = ui.popupMenuLayer();
     assert(layer !is null,
       "build the popup menu layer (createPopupMenuLayer) before menus");
-    assert(layer.role == WidgetUiRole.popupMenuLayer,
-      "popup menu layer must have the popupMenuLayer role");
     assert(layer.components.popupMenuLayer !is null,
       "popup menu layer lacks PopupMenuLayerComponent");
     const string rootName = orDefault(widgetName, "popupMenu");

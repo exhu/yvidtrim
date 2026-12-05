@@ -4,7 +4,7 @@
  */
 module yvidtrim.uitree.timeline;
 
-import yguilib.controls.common : WidgetColors;
+import yguilib.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
   scrollbarWidgetViewName;

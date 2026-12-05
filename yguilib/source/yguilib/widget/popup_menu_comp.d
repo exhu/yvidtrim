@@ -40,7 +40,8 @@ struct PopupMenuStyle {
 
 /**
  * Marker component on the shared full-window popup menu layer
- * (`WidgetUiRole.popupMenuLayer`). Every menu panel is a child of the
+ * (registered under this component type, see `UiSystem.popupMenuLayer()`).
+ * Every menu panel is a child of the
  * layer; the marker tracks the one open menu, whose panel
  * `PopupMenuSystem` places.
  */

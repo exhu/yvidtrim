@@ -10,7 +10,8 @@ import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder, ButtonRepeat, ButtonStyle,
   ButtonTrigger;
-import yguilib.controls.common : WidgetColors, applyBgAndBorderColors,
+import yguilib.common : WidgetColors;
+import yguilib.controls.common : applyBgAndBorderColors,
   applyWidgetInputEnabled, defaultDisabledColors, emitViewValueEvent,
   findArrowComposite, findWidgetView, firstPositive, orDefault,
   registerWidgetViewPair;

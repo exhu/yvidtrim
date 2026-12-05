@@ -4,7 +4,7 @@
 module yvidtrim.view;
 
 import yguilib.controls.button : applyButtonRestColors;
-import yguilib.controls.common : WidgetColors;
+import yguilib.common : WidgetColors;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;

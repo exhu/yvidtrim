@@ -1,7 +1,8 @@
 /**
  * dialog_layer_comp.d - Built-in dialog stack component of the shared modal
- * dialog layer (`WidgetUiRole.dialogLayer`), kept in sync by
- * `yguilib.controls.dialog` and `DialogLayerSystem`.
+ * dialog layer (registered under this component type, see
+ * `UiSystem.dialogLayer()`), kept in sync by `yguilib.controls.dialog` and
+ * `DialogLayerSystem`.
  */
 module yguilib.widget.dialog_layer_comp;
 

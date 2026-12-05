@@ -144,8 +144,7 @@ import yguilib.controls.scrollbars : registerScrollbars;
 import yguilib.controls.tabcontrol : TabsModel, registerTabControl;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder,
   registerTextInput;
-import yguilib.controls.tooltip : TooltipLayerBuilder, TooltipSystem;
-import yguilib.controls.ui_layers : createDialogLayer, createPopupMenuLayer;
+import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import guidemo.view : DemoView, createHeaderTabsModel;
 import yguilib.controls.virtlist : registerVirtList;
 
@@ -157,7 +156,6 @@ void main() {
   );
   // Register systems and reusable composite widget controllers.
   app.ui.registerWidgetSystem(new AnimatedHoverButtonSystem());
-  app.ui.registerWidgetSystem(new TooltipSystem());
   app.ui.pushController(registerTabControl(app.ui));
   app.ui.pushController(registerScrollbars(app.ui));
   app.ui.pushController(registerVirtList(app.ui));
@@ -185,10 +183,11 @@ void main() {
   auto demoController = new DemoController(params);
   app.ui.pushController(demoController);
 
-  // The shared dialog and popup menu layers must exist before the pages
-  // build their menus; they are moved after the pages below.
-  Widget dialogLayer = createDialogLayer(app.ui, rootWidget);
-  Widget menuLayer = createPopupMenuLayer(app.ui, rootWidget);
+  // The shared layers must exist before the pages build their menus; they
+  // are raised above the pages below.
+  UiLayersBuilder layersBuilder;
+  layersBuilder.tooltip.name("demoTooltipLayer");
+  UiLayers layers = layersBuilder.build(app.ui, rootWidget);
   Widget[] pageRoots = registerDemoPages(
     app.ui, demoTracker, rootWidget, hoverBtnController
   );
@@ -196,10 +195,7 @@ void main() {
   textInputMenuBuilder.name("demoTextInputMenu").build(app.ui);
   // Last root children, topmost last:
   // ...pages... | dialogLayer | popupMenuLayer | tooltipLayer.
-  moveToLastChild(rootWidget, dialogLayer);
-  moveToLastChild(rootWidget, menuLayer);
-  TooltipLayerBuilder tooltipLayerBuilder;
-  tooltipLayerBuilder.name("demoTooltipLayer").build(app.ui, rootWidget);
+  layers.raiseToTop(rootWidget);
   // Pushed last, so they see keys before the page controllers.
   pushDebugControllers(app.ui, demoTracker, rootWidget, pageRoots);
   demoView.update();
@@ -214,16 +210,6 @@ void main() {
 }
 
 private:
-
-/// Moves `child` (a child of `parent`) to the end of `parent`'s children,
-/// so it draws and hit-tests above its siblings.
-void moveToLastChild(Widget parent, Widget child) {
-  assert(parent !is null, "parent must not be null");
-  assert(child !is null, "child must not be null");
-  assert(child.parent is parent, "child must be a child of parent");
-  parent.removeChild(child);
-  parent.addChild(child);
-}
 
 /**
  * Pushes the F12 `ScreenshotController` and the Alt+F12

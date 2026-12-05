@@ -691,7 +691,6 @@ private:
 
 unittest {
   import yguilib.controls.tabcontrol : registerTabControl;
-  import yguilib.controls.tooltip : Tooltip;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   Widget findByName(Widget node, string targetName) {
@@ -742,8 +741,8 @@ unittest {
   foreach (btnName; mutNames) {
     auto btn = findByName(page.rootWidget(), btnName);
     assert(btn !is null);
-    assert(btn.components.has!Tooltip());
-    assert(btn.components.get!Tooltip().resolveText(btn).length > 0);
+    assert(btn.components.tooltip !is null);
+    assert(btn.components.tooltip.resolveText(btn).length > 0);
   }
 
   // Materialize TabControl tab buttons via provider and verify Tooltip
@@ -761,11 +760,11 @@ unittest {
   }
   assert(tabsContainer.children.length == 3);
   foreach (tabBtn; tabsContainer.children) {
-    assert(tabBtn.components.has!Tooltip());
-    assert(tabBtn.components.get!Tooltip().resolveText(tabBtn).length > 0);
+    assert(tabBtn.components.tooltip !is null);
+    assert(tabBtn.components.tooltip.resolveText(tabBtn).length > 0);
   }
   assert(
-    tabsContainer.children[0].components.get!Tooltip().resolveText(
+    tabsContainer.children[0].components.tooltip.resolveText(
       tabsContainer.children[0]
     ) == "Overview"
   );

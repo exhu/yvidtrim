@@ -16,6 +16,7 @@ import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.text_edit_comp : TextEditComponent;
+import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
 import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget.video_components : VideoFit, VideoStream,
@@ -840,6 +841,22 @@ final class WidgetBuilder {
   WidgetBuilder popupMenuLayerComponent(PopupMenuLayerComponent comp) {
     assert(comp !is null, "comp must not be null");
     fWidget.components.popupMenuLayer = comp;
+    return this;
+  }
+
+  /// Attaches a `TooltipLayerComponent` to the widget (`comp` must not be
+  /// null).
+  WidgetBuilder tooltipLayerComponent(TooltipLayerComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.tooltipLayer = comp;
+    return this;
+  }
+
+  /// Attaches a `Tooltip` hint component to the widget (`comp` must not be
+  /// null).
+  WidgetBuilder tooltipComponent(Tooltip comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.tooltip = comp;
     return this;
   }
 

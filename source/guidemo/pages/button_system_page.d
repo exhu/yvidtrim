@@ -534,7 +534,6 @@ private:
 
 unittest {
   import yguilib.controls.hover_button_system : AnimatedHoverButtonComponent;
-  import yguilib.controls.tooltip : Tooltip;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   void checkButtons(Widget node, ref size_t count, ref bool foundLong) {
@@ -543,9 +542,9 @@ unittest {
     }
     if (node.components.has!AnimatedHoverButtonComponent()) {
       count++;
-      assert(node.components.has!Tooltip());
+      assert(node.components.tooltip !is null);
       assert(node.components.textLabel !is null);
-      const string resolved = node.components.get!Tooltip().resolveText(node);
+      const string resolved = node.components.tooltip.resolveText(node);
       assert(resolved == node.components.textLabel.caption);
       if (node.name == "sysFadeEmeraldBtn") {
         assert(resolved.length > 30);

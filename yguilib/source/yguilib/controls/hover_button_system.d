@@ -546,7 +546,6 @@ unittest {
   import yguilib.controls.testing : DummyWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
-  import yguilib.controls.tooltip : Tooltip;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto host = new DummyWidgetSystemHost();
@@ -734,9 +733,9 @@ unittest {
     .text("Fallback Caption")
     .captionTooltip()
     .build(testUi, null, RectF(0, 0, 100, 32));
-  assert(tipBtn.components.has!Tooltip());
+  assert(tipBtn.components.tooltip !is null);
   assert(
-    tipBtn.components.get!Tooltip().resolveText(tipBtn) == "Fallback Caption"
+    tipBtn.components.tooltip.resolveText(tipBtn) == "Fallback Caption"
   );
 
   AnimatedHoverButtonBuilder tb2;
@@ -745,9 +744,9 @@ unittest {
     .text("Short")
     .tooltipText("Explicit Tooltip Hint")
     .build(testUi, null, RectF(0, 0, 100, 32));
-  assert(tipBtnCustom.components.has!Tooltip());
+  assert(tipBtnCustom.components.tooltip !is null);
   assert(
-    tipBtnCustom.components.get!Tooltip().resolveText(tipBtnCustom) ==
+    tipBtnCustom.components.tooltip.resolveText(tipBtnCustom) ==
       "Explicit Tooltip Hint"
   );
 }

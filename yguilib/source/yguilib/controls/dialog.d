@@ -22,7 +22,7 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUiRole, WidgetUpdateScope;
+import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.internal.dialog_layer_system : changeVisibility,
@@ -387,8 +387,6 @@ Widget requireDialogLayer(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
   Widget layer = ui.dialogLayer();
   assert(layer !is null, "dialog layer must exist (see createDialogLayer)");
-  assert(layer.role == WidgetUiRole.dialogLayer,
-    "dialog layer must have the dialogLayer role");
   assert(layer.components.dialogLayer !is null,
     "dialog layer lacks DialogLayerComponent");
   return layer;

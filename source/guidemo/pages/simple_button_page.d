@@ -7,7 +7,7 @@ module guidemo.pages.simple_button_page;
 import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder, ButtonStyle;
-import yguilib.controls.common : WidgetColors;
+import yguilib.common : WidgetColors;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;

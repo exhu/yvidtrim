@@ -178,7 +178,7 @@ version (unittest) {
   import yguilib.timercontrol : TimerId;
   import yguilib.timers : TimerMode;
   import yguilib.uisystem : UiSystem;
-  import yguilib.widget : Widget, WidgetUiRole;
+  import yguilib.widget : Widget;
   import yguilib.widget.system : WidgetSystem;
   import yguilib.widget.widget_view : WidgetView, WidgetViewController;
   import std.traits : ReturnType;
@@ -349,12 +349,12 @@ version (unittest) {
       return inner.dumpInfo();
     }
 
-    override Widget layerWidget(WidgetUiRole role) {
-      return inner.layerWidget(role);
+    override Widget layerWidgetFromType(TypeInfo_Class comp) {
+      return inner.layerWidgetFromType(comp);
     }
 
-    override void registerLayerWidget(Widget w) {
-      inner.registerLayerWidget(w);
+    override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
+      inner.registerLayerWidgetWithType(w, comp);
     }
 
   protected:

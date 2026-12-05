@@ -9,9 +9,9 @@ module yguilib.controls.internal.button_support;
 
 import std.typecons : Nullable;
 import yguilib.allochelpers : ReusableArray;
-import yguilib.controls.common : ButtonBaseConfig, ButtonFace, WidgetColors,
+import yguilib.common : WidgetColors;
+import yguilib.controls.common : ButtonBaseConfig, ButtonFace,
   applyButtonFaceStyle, orDefault;
-import yguilib.controls.tooltip : Tooltip;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : ColorF, PointF, RectF;
@@ -39,7 +39,7 @@ mixin template ButtonBuilderCommon() {
   // Scoped imports: mixin bodies resolve names in the instantiating scope.
   import yguilib.controls.common : ButtonBaseConfig, orDefault;
   import yguilib.controls.internal.button_support : applyButtonBaseFace;
-  import yguilib.controls.tooltip : Tooltip;
+  import yguilib.widget.tooltip_comp : Tooltip;
   import yguilib.render.render_types : ColorF, RectF;
   import yguilib.uisystem : UiSystem;
   import yguilib.widget : Widget;
@@ -170,7 +170,7 @@ private:
     b.padding(config.padding);
     applyButtonBaseFace(b, config);
     if (hasTooltip) {
-      b.component(Tooltip.withText(tooltipHint));
+      b.tooltipComponent(Tooltip.withText(tooltipHint));
     }
     // Hittable even without mouse events (e.g. a tooltip-only button).
     b.handleInput(true);
@@ -435,8 +435,8 @@ unittest {
   assert(btn.components.size !is null);
   assert(btn.components.size.padding == Insets.vh(2.0f, 4.0f));
   assert(btn.components.has!MarkerComponent());
-  assert(btn.components.has!Tooltip());
-  assert(btn.components.get!Tooltip().resolveText(btn) == "Hint");
+  assert(btn.components.tooltip !is null);
+  assert(btn.components.tooltip.resolveText(btn) == "Hint");
 
   // Name override and default size fallback with caption tooltip
   TestBuilder tb2;
@@ -444,7 +444,7 @@ unittest {
     .build(testUi, null, RectF.init);
   assert(named.name == "custom");
   assert(named.components.size !is null);
-  assert(named.components.get!Tooltip().resolveText(named) == "Button");
+  assert(named.components.tooltip.resolveText(named) == "Button");
 
   // ActiveWidgets track/remove/removeInvisible
   ActiveWidgets active;

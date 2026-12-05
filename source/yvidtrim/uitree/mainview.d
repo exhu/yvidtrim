@@ -3,11 +3,10 @@
  */
 module yvidtrim.uitree.mainview;
 
+import yguilib.common : WidgetColors;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarModel;
-import yguilib.controls.tooltip : Tooltip, TooltipLayerBuilder;
-import yguilib.controls.ui_layers : createPopupMenuLayer, DialogLayerBuilder;
+import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -15,6 +14,7 @@ import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.widget.video_components : VideoFit, VideoStream;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
@@ -127,17 +127,14 @@ private:
  * `overlayBackdropClickEvent`.
  */
 void buildLayers(UiSystem ui, ref MainViewWidgets widgets) {
-  DialogLayerBuilder dialogLayerBuilder;
-  widgets.dialogLayer = dialogLayerBuilder
-    .backdropMouseDownEvent(overlayBackdropClickEvent)
-    .build(ui, widgets.root);
+  UiLayersBuilder layersBuilder;
+  layersBuilder.dialog.backdropMouseDownEvent(overlayBackdropClickEvent);
+  layersBuilder.tooltip.name("tooltipLayer");
+  UiLayers layers = layersBuilder.build(ui, widgets.root);
+  widgets.dialogLayer = layers.dialogLayer;
+  widgets.popupMenuLayer = layers.popupMenuLayer;
+  widgets.tooltipLayer = layers.tooltipLayer;
   widgets.overlays = buildOverlays(ui);
-  widgets.popupMenuLayer = createPopupMenuLayer(ui, widgets.root);
-
-  TooltipLayerBuilder tooltipBuilder;
-  widgets.tooltipLayer = tooltipBuilder
-    .name("tooltipLayer")
-    .build(ui, widgets.root);
 }
 
 struct TransportBtnSpec {
@@ -292,7 +289,7 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.right)
     .ellipsis(true)
-    .component(Tooltip.captionWhenTruncated())
+    .tooltipComponent(Tooltip.captionWhenTruncated())
     .build();
 }
 
@@ -461,6 +458,7 @@ unittest {
   assert(widgets.root.children[$ - 3] is widgets.dialogLayer);
   assert(ui.dialogLayer() is widgets.dialogLayer);
   assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
+  assert(ui.tooltipLayer() is widgets.tooltipLayer);
   assert(widgets.dialogLayer.components.mouseEvent.mouseDown
     == overlayBackdropClickEvent);
   foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,

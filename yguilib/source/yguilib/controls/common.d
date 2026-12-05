@@ -5,6 +5,7 @@
 module yguilib.controls.common;
 
 import std.typecons : Nullable;
+import yguilib.common : WidgetColors;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.render.render_types : ColorF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -12,13 +13,6 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : Border, TextLabel;
 import yguilib.widget.layout_components : Insets;
-
-/// Triplet of background, border, and text colors for a styled control widget.
-struct WidgetColors {
-  ColorF bg;
-  ColorF border;
-  ColorF text;
-}
 
 /// Shared disabled state palette for composite control buttons.
 enum defaultDisabledColors = WidgetColors(

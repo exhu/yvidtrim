@@ -10,7 +10,8 @@ import std.typecons : Nullable, Rebindable, rebindable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder, ButtonRepeat, ButtonStyle,
   ButtonTrigger, applyButtonRestColors;
-import yguilib.controls.common : WidgetColors, applyWidgetInputEnabled,
+import yguilib.common : WidgetColors;
+import yguilib.controls.common : applyWidgetInputEnabled,
   defaultDisabledColors, findArrowComposite, findWidgetView, firstPositive,
   orDefault, registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
@@ -1536,7 +1537,6 @@ unittest {
 unittest {
   import yguilib.controls.button : ButtonComponent, ButtonSystem;
   import yguilib.controls.testing : DummyWidgetSystemHost;
-  import yguilib.controls.tooltip : Tooltip;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.layout_components : SizingMode;
   import yguilib.widget.system : WidgetSystemContext;
@@ -1573,8 +1573,8 @@ unittest {
     assert(tab.components.size.width.value == defaultTabButtonWidth);
     assert(tab.components.size.height.value == defaultTabButtonHeight);
     assert(tab.components.size.padding == TabButtonStyle.init.padding);
-    assert(tab.components.has!Tooltip());
-    assert(tab.components.get!Tooltip().resolveText(tab) ==
+    assert(tab.components.tooltip !is null);
+    assert(tab.components.tooltip.resolveText(tab) ==
       model.tabNames[i]);
     auto comp = tab.components.get!ButtonComponent();
     assert(comp !is null);

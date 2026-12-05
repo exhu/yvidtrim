@@ -30,13 +30,13 @@ yvidtrim/
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
 │   │   ├── app.d, window.d # App event loop; Window (destroy(), GL, scaling)
-│   │   ├── uisystem.d     # UiSystem, makeHeadlessUiSystem(), TimerControl
+│   │   ├── uisystem.d, common.d # UiSystem, makeHeadlessUiSystem; WidgetColors
 │   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── controller/    # Controller interfaces and ControllerStack
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
-│   │   │   ├── common.d, composite_view.d # Colors, button face; view helpers
+│   │   │   ├── common.d, composite_view.d # Button face/colors; view helpers
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
 │   │   │   ├── internal/             # axis, button_support
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
@@ -54,9 +54,9 @@ yvidtrim/
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
 │   │   ├── widget/        # Widget entity, built-in components, builder, sys
-│   │   │   ├── {dialog_layer,popup_menu,text_edit}_comp.d, *_components.d
+│   │   │   ├── {dialog_layer,popup_menu,tooltip,text_edit}_comp.d, *_components
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system},
-│   │   │                  # {dialog_layer,popup_menu}_system, painter, focus*
+│   │   │                  # {dialog_layer,popup_menu,tooltip}_system, focus*
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
 │   │   └── internal/      # common, UiSystemImpl, TimerService, memstats
@@ -133,12 +133,12 @@ out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
 the controller validates and commits the model, or not (field reverts); Esc
 reverts. In a session only a model text change resets the draft.
-**UI layers** (`ui_layers.d`): hidden full-window `WidgetUiRole` widgets, last
-root children `content | dialogLayer | popupMenuLayer | tooltipLayer`, via
-`UiSystem.dialogLayer()`/`popupMenuLayer()`. **Popup menu**: one open at a
-time; `open()` shows the panel (outside press = close), eats keys/text/wheel;
-`PopupMenuSystem` flips/clamps. **Dialogs** (`dialog.d`): `showDialog` stack
-in the modal layer's `DialogLayerComponent`, only the top visible (nested ones
+**UI layers** (`ui_layers.d`: `createUiLayers`/`UiLayersBuilder`): hidden
+full-window last root children `content | dialog | popupMenu | tooltip`,
+marked by `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered by
+type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (one open):
+`open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
+**Dialogs** (`dialog.d`): `showDialog` stack in layer, top visible (nested
 restate context; backdrop = layer view event); yvidtrim overlays are dialogs.
 
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)

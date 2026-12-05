@@ -17,7 +17,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.widget : Widget, WidgetUiRole, WidgetUpdateScope;
+import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
 import yguilib.widget.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widget.internal.focus_system : FocusSystem;
@@ -34,6 +34,7 @@ import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.internal.scroll_system : ScrollSystem;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
+import yguilib.widget.internal.tooltip_system : TooltipSystem;
 import yguilib.widget.internal.virtlist_system : VirtListSystem;
 import yguilib.widget.internal.video_system : VideoSystem;
 import yguilib.widget.system : WidgetSystem;
@@ -67,6 +68,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
     pipeline.registerSystem(new DialogLayerSystem());
+    pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem());
     pipeline.registerSystem(new VideoSystem());
@@ -333,29 +335,29 @@ class UiSystemImpl : UiSystem {
     return serializeToJson(JSONValue(root), true);
   }
 
-  override Widget layerWidget(WidgetUiRole role) {
-    assert(role != WidgetUiRole.regular, "regular role has no layer");
-    Widget w = layerWidgets[role];
-    if (w !is null && w.released) {
-      layerWidgets[role] = null;
+  override Widget layerWidgetFromType(TypeInfo_Class comp) {
+    assert(comp !is null, "layer component type must not be null");
+    Widget* p = comp in layerWidgets;
+    if (p is null) {
       return null;
     }
-    return w;
+    if (*p !is null && (*p).released) {
+      layerWidgets.remove(comp);
+      return null;
+    }
+    return *p;
   }
 
-  override void registerLayerWidget(Widget w) {
+  override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
     assert(w !is null, "layer widget must not be null");
+    assert(comp !is null, "layer component type must not be null");
     assert(!w.released, "layer widget must not be released");
-    assert(
-      w.role != WidgetUiRole.regular,
-      "layer widget must have a non-regular role"
-    );
-    const Widget existing = layerWidget(w.role);
+    const Widget existing = layerWidgetFromType(comp);
     assert(
       existing is null || existing is w,
-      "another live widget already holds this layer role"
+      "another live widget already holds this layer"
     );
-    layerWidgets[w.role] = w;
+    layerWidgets[comp] = w;
   }
 
 protected:
@@ -669,8 +671,9 @@ private:
   ObjectRegistry!WidgetViewController fWidgetViewControllers;
   ObjectRegistry!WidgetView fWidgetViews;
   SmallBuffer!(Widget, 16) releasingWidgets;
-  /// Shared layer widgets indexed by `WidgetUiRole` (regular stays null).
-  Widget[WidgetUiRole.max + 1] layerWidgets;
+  /// Shared layer widgets keyed by their layer component type; released
+  /// entries are nulled on release and pruned on lookup.
+  Widget[TypeInfo_Class] layerWidgets;
   uint fNextWidgetId = 1;
   bool fEventStatsEnabled = false;
   bool fHeadlessFullscreen = false;

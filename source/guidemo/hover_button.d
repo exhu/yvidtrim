@@ -50,7 +50,6 @@ module guidemo.hover_button;
 import std.math : PI, abs, sin;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.common : applyBgAndBorderColors;
-import yguilib.controls.tooltip : Tooltip;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.render.render_types : ColorF, RectF;
@@ -64,6 +63,7 @@ import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.layout_components : Anchor, Dimension, Insets, Size,
   SizingMode;
+import yguilib.widget.tooltip_comp : Tooltip;
 
 /// Widget construction styling options.
 struct HoverButtonConfig {
@@ -252,7 +252,7 @@ private:
       .onMouseMove("mouseMove");
 
     if (hasTooltip) {
-      cb.component(Tooltip.withText(tooltipHint));
+      cb.tooltipComponent(Tooltip.withText(tooltipHint));
     }
   }
 }
@@ -641,7 +641,6 @@ unittest {
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widget.widget_view : WidgetViewController, WidgetView;
   import yguilib.widget.system : WidgetSystem;
-  import yguilib.widget : WidgetUiRole;
   import yguilib.window : Window;
 
   class TestUiSystem : UiSystem {
@@ -735,16 +734,16 @@ unittest {
     override string dumpInfo() {
       return "{}";
     }
-    override Widget layerWidget(WidgetUiRole role) {
-      Widget* w = role in layers;
+    override Widget layerWidgetFromType(TypeInfo_Class comp) {
+      Widget* w = comp in layers;
       return (w is null || (*w).released) ? null : *w;
     }
-    override void registerLayerWidget(Widget w) {
-      layers[w.role] = w;
+    override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
+      layers[comp] = w;
     }
 
   private:
-    Widget[WidgetUiRole] layers;
+    Widget[TypeInfo_Class] layers;
     uint fNextWidgetId = 1;
     bool fFullscreen = false;
   }
@@ -917,11 +916,11 @@ unittest {
     .text("Hover Caption")
     .captionTooltip()
     .build(testUi, null, RectF(0, 0, 100, 32));
-  assert(!tipRoot.components.has!Tooltip());
+  assert(tipRoot.components.tooltip is null);
   auto tipVisual = tipRoot.children[0];
-  assert(tipVisual.components.has!Tooltip());
+  assert(tipVisual.components.tooltip !is null);
   assert(
-    tipVisual.components.get!Tooltip().resolveText(tipVisual) == "Hover Caption"
+    tipVisual.components.tooltip.resolveText(tipVisual) == "Hover Caption"
   );
 
   HoverButtonBuilder tbCustom;
@@ -931,9 +930,9 @@ unittest {
     .tooltipText("Custom Hover Hint")
     .build(testUi, null, RectF(0, 0, 100, 32));
   auto tipCustomVisual = tipCustomRoot.children[0];
-  assert(tipCustomVisual.components.has!Tooltip());
+  assert(tipCustomVisual.components.tooltip !is null);
   assert(
-    tipCustomVisual.components.get!Tooltip().resolveText(tipCustomVisual) ==
+    tipCustomVisual.components.tooltip.resolveText(tipCustomVisual) ==
       "Custom Hover Hint"
   );
 }

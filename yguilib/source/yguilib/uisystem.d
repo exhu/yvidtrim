@@ -1,7 +1,7 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
-import yguilib.widget : Widget, WidgetUiRole;
+import yguilib.widget : Widget;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
 import yguilib.widget.system : WidgetSystem, WidgetSystemHost;
 import yguilib.window : Window;
@@ -104,28 +104,64 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
   string dumpInfo();
 
   /**
-   * Returns the live shared layer widget registered for `role`, or null
-   * when none is registered (or it was released). `role` must not be
-   * `WidgetUiRole.regular`. Layers are created with the builders in
-   * `yguilib.controls.ui_layers`. Main-thread only.
+   * Returns the live shared layer widget registered for the layer
+   * component type `comp`, or null when none is registered (or it was
+   * released). Layers are created with the builders in
+   * `yguilib.controls.ui_layers` and `yguilib.controls.tooltip`.
+   * Main-thread only.
    */
-  Widget layerWidget(WidgetUiRole role);
+  Widget layerWidgetFromType(TypeInfo_Class comp);
 
   /**
-   * Registers `w` as the shared layer for `w.role`. Asserts that the role is
-   * not `regular` and that no other live widget holds it. The entry is
-   * dropped when `w` is released. Main-thread only.
+   * Registers `w` as the shared per-window layer for the layer component
+   * type `comp` (e.g. `DialogLayerComponent`), which `w` must carry. A
+   * widget registered as a layer is the single live layer for that
+   * component type: asserts that no other live widget holds it. The entry
+   * is dropped when `w` is released. Main-thread only.
    */
-  void registerLayerWidget(Widget w);
+  void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp);
 
-  /// Returns the shared modal dialog layer, or null when none exists.
-  final Widget dialogLayer() {
-    return layerWidget(WidgetUiRole.dialogLayer);
+  /// Returns the live shared layer widget carrying the layer component `C`,
+  /// or null when none exists. Main-thread only.
+  final Widget layerWidget(C)() {
+    return layerWidgetFromType(typeid(C));
   }
 
-  /// Returns the shared popup menu layer, or null when none exists.
+  /// Registers `w`, which must carry the layer component `C`, as the single
+  /// live layer for `C` (see `registerLayerWidgetWithType`).
+  final void registerLayerWidget(C)(Widget w) {
+    assert(w !is null);
+    assert(w.components.find!C() !is null,
+      "a layer widget must carry its layer component");
+    registerLayerWidgetWithType(w, typeid(C));
+  }
+
+  /**
+   * Returns the shared modal dialog layer (`DialogLayerComponent`), or null
+   * when none exists. It doubles as the dialogs' backdrop (recommended
+   * semitransparent dim); a backdrop click may cancel the top dialog. Only
+   * one dialog is interactive at a time.
+   */
+  final Widget dialogLayer() {
+    import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+    return layerWidget!DialogLayerComponent();
+  }
+
+  /**
+   * Returns the shared popup menu layer (`PopupMenuLayerComponent`), or
+   * null when none exists. A click on the layer outside a menu panel closes
+   * the menu; its backdrop is usually transparent.
+   */
   final Widget popupMenuLayer() {
-    return layerWidget(WidgetUiRole.popupMenuLayer);
+    import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+    return layerWidget!PopupMenuLayerComponent();
+  }
+
+  /// Returns the shared tooltip layer (`TooltipLayerComponent`), or null
+  /// when none exists.
+  final Widget tooltipLayer() {
+    import yguilib.widget.tooltip_comp : TooltipLayerComponent;
+    return layerWidget!TooltipLayerComponent();
   }
 }
 

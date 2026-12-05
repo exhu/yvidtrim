@@ -6,7 +6,6 @@ import std.stdio : stderr, stdout, write, writeln;
 import yguilib.app : App;
 import yguilib.controls.scrollbars : registerScrollbars, ScrollbarModel;
 import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-import yguilib.controls.tooltip : TooltipSystem;
 import yguilib.controls.virtlist : registerVirtList;
 import yguilib.model : ModelTracker;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
@@ -114,7 +113,6 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 }
 
 void registerUiSystems(App app) {
-  app.ui.registerWidgetSystem(new TooltipSystem());
   app.ui.pushController(registerScrollbars(app.ui));
   app.ui.pushController(registerVirtList(app.ui));
   app.ui.pushController(registerScrollableTextBox(app.ui));

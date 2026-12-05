@@ -56,8 +56,9 @@
 module yguilib.controls.button;
 
 import std.math : round;
-import yguilib.controls.common : ButtonBaseConfig, WidgetColors,
-  applyBgAndBorderColors, applyColors, defaultDisabledColors;
+import yguilib.common : WidgetColors;
+import yguilib.controls.common : ButtonBaseConfig, applyBgAndBorderColors,
+  applyColors, defaultDisabledColors;
 import yguilib.controls.internal.button_support : ButtonAnimDriver,
   ButtonBuilderCommon, PressTracker, emitButtonAction;
 import yguilib.events : AppEvent;

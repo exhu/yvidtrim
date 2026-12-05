@@ -96,9 +96,12 @@ struct WidgetComponents {
   import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
   import yguilib.widget.text_edit_comp : TextEditComponent;
+  import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
   // interactive built-in components
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
+  TooltipLayerComponent tooltipLayer;
+  Tooltip tooltip;
   TextEditComponent textEdit;
 
   DebugDrawComponent debugDraw;
@@ -162,6 +165,20 @@ struct WidgetComponents {
     return (typeid(C) in custom) !is null;
   }
 
+  /**
+   * Returns the component of type `C`, or `null` if absent: the built-in
+   * field of type `C` when `isBuiltinComponent!C`, otherwise the
+   * user-defined component (`get!C`). Use it in generic code that accepts
+   * both kinds.
+   */
+  inout(C) find(C : WidgetComponent)() inout {
+    static if (isBuiltinComponent!C) {
+      return this.tupleof[builtinFieldIndex!C];
+    } else {
+      return get!C();
+    }
+  }
+
   /// Appends user-defined custom components to serialized fields.
   void onSerializeFields(ref JSONValue[string] fields) const {
     JSONValue[string] customMap;
@@ -214,6 +231,19 @@ struct WidgetComponents {
   }
 
 private:
+  /// Index into `tupleof` of the built-in field of type `C`.
+  template builtinFieldIndex(C) {
+    private static size_t index() {
+      foreach (i, T; typeof(WidgetComponents.init.tupleof)) {
+        if (is(T == C)) {
+          return i;
+        }
+      }
+      assert(false, "not a built-in component");
+    }
+    enum size_t builtinFieldIndex = index();
+  }
+
   struct CustomComponentEntry {
     WidgetComponent component;
     JSONValue function(const WidgetComponent) serializer;
@@ -263,31 +293,6 @@ enum WidgetUpdateScope {
   /// ancestors `layoutDirty`, and marks this widget and all descendants
   /// `dirty` and `layoutDirty`.
   all,
-}
-
-/**
- * Defines widget role as a parent. Every non-regular role marks a shared
- * per-window layer: at most one live widget per role and window, anchored
- * to all four window edges (full-window), hidden by default, and consuming
- * every click (`handleInput`) so controls underneath receive none while it
- * is shown. Layers are created with the builders in
- * `yguilib.controls.ui_layers` and retrieved via `UiSystem.layerWidget`
- * (or `UiSystem.dialogLayer` / `UiSystem.popupMenuLayer`).
- */
-enum WidgetUiRole {
-  /// No specific behaviour or meaning attached.
-  regular,
-  /**
-   * Hosts modal dialogs. Doubles as their backdrop (recommended
-   * semitransparent dim); a backdrop click may cancel the top dialog.
-   * Only one dialog is interactive at a time.
-   */
-  dialogLayer,
-  /**
-   * Hosts popup menus; a click on the layer outside a menu panel closes the
-   * menu. Its backdrop is usually transparent.
-   */
-  popupMenuLayer,
 }
 
 final class Widget {
@@ -526,7 +531,6 @@ final class Widget {
    * Call `update(WidgetUpdateScope.visuals)` after changing on a live widget.
    */
   bool inputEnabled = true;
-  WidgetUiRole role = WidgetUiRole.regular;
 
   /// points to parent widget in hierarchy
   @property inout(Widget) parent() inout nothrow @safe @nogc {
@@ -992,7 +996,7 @@ unittest {
 
 // Verifies custom user-defined WidgetComponent storage in WidgetComponents.
 unittest {
-  final class TooltipComponent : WidgetComponent {
+  final class NoteComponent : WidgetComponent {
     string text;
     this(string text) {
       this.text = text;
@@ -1010,46 +1014,74 @@ unittest {
   w.rect = RectF(0, 0, 100, 100);
 
   // Initial state: empty
-  assert(!w.components.has!TooltipComponent());
-  assert(w.components.get!TooltipComponent() is null);
+  assert(!w.components.has!NoteComponent());
+  assert(w.components.get!NoteComponent() is null);
   assert(!w.components.has!BadgeComponent());
   assert(w.components.get!BadgeComponent() is null);
 
   // Set first component
-  auto tooltip = new TooltipComponent("Info");
-  w.components.set(tooltip);
-  assert(w.components.has!TooltipComponent());
-  assert(w.components.get!TooltipComponent() is tooltip);
-  assert(w.components.get!TooltipComponent().text == "Info");
+  auto note = new NoteComponent("Info");
+  w.components.set(note);
+  assert(w.components.has!NoteComponent());
+  assert(w.components.get!NoteComponent() is note);
+  assert(w.components.get!NoteComponent().text == "Info");
 
   // Read via const reference
   const(Widget) cw = w;
-  assert(cw.components.has!TooltipComponent());
-  assert(cw.components.get!TooltipComponent() is tooltip);
-  assert(cw.components.get!TooltipComponent().text == "Info");
+  assert(cw.components.has!NoteComponent());
+  assert(cw.components.get!NoteComponent() is note);
+  assert(cw.components.get!NoteComponent().text == "Info");
 
   // Set second component without overwriting first
   auto badge = new BadgeComponent(5);
   w.components.set(badge);
-  assert(w.components.has!TooltipComponent());
-  assert(w.components.get!TooltipComponent() is tooltip);
+  assert(w.components.has!NoteComponent());
+  assert(w.components.get!NoteComponent() is note);
   assert(w.components.has!BadgeComponent());
   assert(w.components.get!BadgeComponent() is badge);
   assert(w.components.get!BadgeComponent().count == 5);
 
   // Replace existing component
-  auto newTooltip = new TooltipComponent("Updated");
-  w.components.set(newTooltip);
-  assert(w.components.get!TooltipComponent() is newTooltip);
-  assert(w.components.get!TooltipComponent().text == "Updated");
+  auto newNote = new NoteComponent("Updated");
+  w.components.set(newNote);
+  assert(w.components.get!NoteComponent() is newNote);
+  assert(w.components.get!NoteComponent().text == "Updated");
   assert(w.components.get!BadgeComponent() is badge);
 
   // Remove component with null
-  w.components.set!TooltipComponent(null);
-  assert(!w.components.has!TooltipComponent());
-  assert(w.components.get!TooltipComponent() is null);
+  w.components.set!NoteComponent(null);
+  assert(!w.components.has!NoteComponent());
+  assert(w.components.get!NoteComponent() is null);
   assert(w.components.has!BadgeComponent());
   assert(w.components.get!BadgeComponent() is badge);
+}
+
+// Verifies WidgetComponents.find for built-in and custom components.
+unittest {
+  import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+
+  final class NoteComponent : WidgetComponent {
+  }
+
+  auto w = new Widget(1);
+  assert(w.components.find!DialogLayerComponent() is null);
+  assert(w.components.find!DefaultButton() is null);
+  assert(w.components.find!NoteComponent() is null);
+
+  auto dialogLayer = new DialogLayerComponent();
+  auto defaultButton = new DefaultButton();
+  auto note = new NoteComponent();
+  w.components.dialogLayer = dialogLayer;
+  w.components.defaultButton = defaultButton;
+  w.components.set(note);
+  assert(w.components.find!DialogLayerComponent() is dialogLayer);
+  assert(w.components.find!DefaultButton() is defaultButton);
+  assert(w.components.find!NoteComponent() is note);
+
+  // Read via const reference
+  const(Widget) cw = w;
+  assert(cw.components.find!DialogLayerComponent() is dialogLayer);
+  assert(cw.components.find!NoteComponent() is note);
 }
 
 // Verifies Widget.uId uniqueness and findByUId lookup.

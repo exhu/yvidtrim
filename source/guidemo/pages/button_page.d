@@ -583,7 +583,6 @@ private:
 }
 
 unittest {
-  import yguilib.controls.tooltip : Tooltip;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -596,9 +595,9 @@ unittest {
   foreach (btn; page.managedButtons) {
     assert(btn.children.length > 0);
     auto visual = btn.children[0];
-    assert(visual.components.has!Tooltip());
+    assert(visual.components.tooltip !is null);
     assert(visual.components.textLabel !is null);
-    const string resolved = visual.components.get!Tooltip().resolveText(visual);
+    const string resolved = visual.components.tooltip.resolveText(visual);
     assert(resolved == visual.components.textLabel.caption);
     if (btn.name == "fadeEmeraldBtn") {
       assert(resolved.length > 30);
