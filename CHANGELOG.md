@@ -9,10 +9,31 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Added
 
 - Build date and GitHub URL in the `yvidtrim` help popup and `--version`
   output.
+- Track-click jump mode (`ScrollbarModel.trackClick`) for `yguilib` scrollbars
+  (centering the thumb on click and continuing as a drag), enabled for the
+  `yvidtrim` timeline and demonstrated in `guidemo`.
+- Component-based UI layers (`yguilib.controls.ui_layers`) for shared
+  per-window dialog, popup menu, and tooltip layers, with stacked modal dialogs
+  (`yguilib.controls.dialog`) and a `guidemo` Dialogs page.
+
+### Changed
+
+- `yvidtrim` overlays (Help, Media Information, Export) now use the shared
+  `yguilib` dialog layer and reusable dialog builders.
+- Tooltip components and `TooltipSystem` moved into `yguilib.widget` and wired
+  to the shared tooltip layer.
+
+### Fixed
+
+- AV1 VAAPI hardware decoder crash on keyframe-only seek (`J` rewind) in
+  `yvidtrim` by dropping non-key video packets instead of setting
+  `AVDISCARD_NONKEY`.
 
 ## [0.6.0] - 2026-12-05
 
