@@ -9,6 +9,31 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- Animated top-right busy spinner indicator over the `yvidtrim` video viewport
+  while seek or scrub frame decoding is pending.
+- Single-line `TextEdit` widget component/system and composite `TextInput`
+  control in `yguilib` with caret navigation, mouse/keyboard selection,
+  word/all select, clipboard copy/cut/paste, and a `guidemo` Text Edit page.
+- `PopupMenu` control and placement system in `yguilib` with keyboard and
+  mouse navigation, anchor clamping, action/closed events, and a `guidemo`
+  Popup Menu page.
+- Text clipboard API (`clipboardText`) on `yguilib` `UiSystem` and `Window`
+  via the private SDL3 wrapper.
+- Synthetic media test samples in `test-samples/` covering H.264/AAC,
+  long-GOP, audio-only, video-only, and mismatched stream lengths.
+
+### Fixed
+
+- Paused startup, timeline scrubbing, and rewind deadlocking on the audio
+  back-pressure threshold for video+audio streams in `yvidtrim`.
+- Reverse shuttle/rewind stepping, shuttle UI refresh, and end-of-video
+  handling (parking at the end instead of restarting at zero).
+- Window resize test reliability in `yguilib`.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
