@@ -38,11 +38,11 @@ yvidtrim/
 │   │   │   ├── button.d              # Push button component & press-anim sys
 │   │   │   ├── common.d, composite_view.d # Colors, button face; view helpers
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
-│   │   │   ├── internal/             # axis, button_support, text_edit_state
+│   │   │   ├── internal/             # axis, button_support
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
 │   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
-│   │   │   ├── popup_menu.d, text_edit.d # PopupMenu & clamp sys; TextEdit
+│   │   │   ├── popup_menu.d, text_edit.d # PopupMenu & TextEdit builders
 │   │   │   └── virtlist.d            # Composite VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
@@ -52,14 +52,13 @@ yvidtrim/
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
-│   │   ├── widget/        # Widget entity, components, builder, WidgetSystem
-│   │   │   ├── virtlist_components.d # VirtListProvider & VirtListComponent
-│   │   │   ├── video_components.d    # VideoStream, VideoSurface view
-│   │   │   └── internal/  # virtlist_system, video_system, widget_painter,
-│   │   │                  # focus_system (Tab/F6), focus_ring_system (ring)
+│   │   ├── widget/        # Widget entity, built-in components, builder, sys
+│   │   │   ├── {popup_menu,text_edit}_comp.d, {virtlist,video}_components.d
+│   │   │   └── internal/  # virtlist, video, text_edit_{state,system},
+│   │   │                  # popup_menu_system, widget_painter, focus*
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
-│   │   └── internal/      # UiSystemImpl, TimerService, memstats (telemetry)
+│   │   └── internal/      # common, UiSystemImpl, TimerService, memstats
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   ├── examples/, benchmarks/ # helloworld; textbench (-Dbenchmarks=true)
 │   └── assets/            # Embedded resources (fonts, shaders) via import("")
@@ -171,7 +170,7 @@ Phase 3 (if dirty): UiSystemImpl ──► WidgetSystemPipeline.updateAndRender(
   │     ├─► VisibleWidgetsCollector collects clipped visible widgets
   │     └─► postLayoutSystems.postLayout(ctx) (ScrollSystem feedback)
   ├─► 3. Render Phase (if rootWidget.isTreeDirty()):
-  │     ├─► WidgetPainterSystem draws backgrounds, borders, text, customDraw
+  │     ├─► WidgetPainterSystem draws bg, border, text, textEdit, customDraw
   │     ├─► FocusRingSystem (50) strokes the focused rect if focus-visible
   │     └─► DebugDrawSystem (debug only) draws unclipped outlines & labels
   ├─► 4. Screenshot (UiSystem.requestScreenshot(path) pending, root dirty):
@@ -221,10 +220,11 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
-- Zero-CPU Idle Sleep: Controllers and `WidgetSystem`s run owner-bound timers
-  (`TimerControl.startTimer`/`stopTimer`) only while animating; idle
-  `TimerService` returns `-1`, so `yguilib_sdl3_wait_event()` blocks.
-- ECS Widgets: `Widget` (`RectF`, hierarchy) + `WidgetComponents` bag (`set!C`).
+- Zero-CPU Idle Sleep: owner-bound timers (`startTimer`/`stopTimer`) run only
+  while animating; idle `TimerService` returns `-1`, so wait-event blocks.
+- ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
+  in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
+  user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
 - Widget Lifecycle & Release: dispose a hierarchy via `UiSystem.releaseWidget`
   (bottom-up: unregisters views, calls `onWidgetReleased`, purges input and
   pipeline caches, then `w.release()` detaches and clears components).

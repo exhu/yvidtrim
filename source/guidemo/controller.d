@@ -327,7 +327,8 @@ unittest {
 // Ctrl+Tab still switches pages.
 unittest {
   import guidemo.view : createHeaderTabsModel;
-  import yguilib.controls.text_edit : TextEditBuilder, TextEditModel;
+  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.widget.text_edit_comp : TextEditModel;
   import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
 

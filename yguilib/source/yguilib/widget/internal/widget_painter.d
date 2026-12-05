@@ -2,12 +2,14 @@ module yguilib.widget.internal.widget_painter;
 
 package(yguilib):
 
+import std.math : floor;
 import yguilib.render : Renderer;
 import yguilib.render.font : Font;
-import yguilib.render.render_types : DashPattern, PointF, RectF;
+import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget : Widget;
+import yguilib.widget.text_edit_comp : TextEditComponent;
 import yguilib.widget.video_components : VideoFit, VideoSurface;
 import yguilib.widget.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
@@ -108,7 +110,7 @@ private:
     }
   }
 
-  /// Draws the text label and custom drawing of `w`, clipped to
+  /// Draws the text label, text edit, and custom drawing of `w`, clipped to
   /// `absContentRect` when `w.clipContents` is set.
   static void drawContents(Widget w, in RectF absContentRect, Renderer r) {
     if (w.clipContents) {
@@ -122,6 +124,9 @@ private:
 
     if (w.components.textLabel !is null) {
       drawTextLabel(w, absContentRect, r);
+    }
+    if (w.components.textEdit !is null) {
+      drawTextEdit(w.components.textEdit, absContentRect, r);
     }
     drawCustom(w, absContentRect, r);
   }
@@ -261,6 +266,61 @@ private:
       const float lineX = absContentRect.x + line.xOffset;
       const float lineY = absContentRect.y + cast(float)i * lineStep;
       r.drawTextWithFont(line.text, PointF(lineX, lineY), comp.color, font);
+    }
+  }
+
+  /// Draws selection, text, IME preedit, and caret of `comp` inside
+  /// `absContentRect` (clipped by `drawContents`).
+  static void drawTextEdit(
+    TextEditComponent comp,
+    in RectF absContentRect,
+    Renderer r
+  ) {
+    if (absContentRect.width <= 0.0f || absContentRect.height <= 0.0f) {
+      return;
+    }
+    Font font = r.font(comp.style.fontSize, comp.style.font);
+    if (font is null) {
+      return;
+    }
+    comp.layoutCaret(r, absContentRect.width);
+    const float textH = r.logicFromPixelsFloat(font.height);
+    const float y = floor(
+      absContentRect.y + (absContentRect.height - textH) * 0.5f
+    );
+    const float x0 = absContentRect.x - comp.scrollX;
+    const st = &comp.draft;
+
+    if (comp.hasFocus && st.hasSelection()) {
+      const sel = st.selection();
+      const float sx = comp.offsets.xFromIndex(sel.start);
+      const float ex = comp.offsets.xFromIndex(sel.end);
+      r.drawFillRect(RectF(x0 + sx, y, ex - sx, textH), comp.style.selectionBg);
+    }
+
+    const ColorF tc = comp.style.text;
+    if (comp.preedit.length == 0) {
+      r.drawTextWithFont(st.text, PointF(x0, y), tc, font);
+    } else {
+      const float cx = comp.offsets.xFromIndex(st.cursor);
+      const float pw = comp.textWidth(r, comp.preedit);
+      r.drawTextWithFont(st.text[0 .. st.cursor], PointF(x0, y), tc, font);
+      r.drawTextWithFont(comp.preedit, PointF(x0 + cx, y), tc, font);
+      r.drawTextWithFont(
+        st.text[st.cursor .. $], PointF(x0 + cx + pw, y), tc, font
+      );
+      r.drawFillRect(
+        RectF(x0 + cx, y + textH - 1.0f, pw, 1.0f),
+        comp.style.preeditUnderline
+      );
+    }
+
+    if (comp.editing && comp.caretOn) {
+      const float caretX = floor(absContentRect.x + comp.caretViewX(r));
+      r.drawFillRect(
+        RectF(caretX, y, comp.style.caretWidth, textH),
+        comp.style.caret
+      );
     }
   }
 }
@@ -572,4 +632,58 @@ unittest {
   assert(fit(area, 400, 300, VideoFit.stretch) == area);
   assert(fit(area, 0, 300, VideoFit.contain) == area);
   assert(fit(area, 400, 0, VideoFit.cover) == area);
+}
+
+// WidgetPainterSystem draws TextEditComponent selection, preedit and caret
+// directly without CustomDraw.
+unittest {
+  import yguilib.model : ModelTracker;
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.layout_components : Insets, Size;
+  import yguilib.widget.text_edit_comp : TextEditModel, TextEditStyle;
+
+  auto gw = GlTestWindow("test_widget_painter_text_edit");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  Renderer r = gw.renderer;
+
+  auto model = new TextEditModel();
+  model.text = "Hi";
+  model.cursor = 2;
+  model.selStart = 0;
+  model.selEnd = 2;
+  auto comp = new TextEditComponent(ModelTracker!TextEditModel(model));
+  TextEditStyle st;
+  st.selectionBg = ColorF(0, 0, 1, 1);
+  st.caret = ColorF(0, 1, 0, 1);
+  st.caretWidth = 2.0f;
+  comp.style = st;
+  comp.tracker.update();
+  comp.resetDraftFromModel();
+  comp.hasFocus = true;
+  comp.editing = true;
+  comp.caretOn = true;
+
+  auto w = new Widget(1);
+  w.rect = RectF(10, 10, 200, 30);
+  w.components.size = new Size();
+  w.components.size.padding = Insets(4, 6, 4, 6);
+  w.clipContents = true;
+  w.components.textEdit = comp;
+  assert(w.components.customDraw is null);
+
+  r.clearFrame(ColorF(0, 0, 0, 1));
+  auto collector = new VisibleWidgetsCollector;
+  auto widgets = collector.collectVisibleWithViewport(w, 320, 240, false);
+  auto painter = new WidgetPainterSystem;
+  painter.drawTree(widgets, r);
+  r.flush();
+
+  const RectF ca = w.contentArea();
+  const float hiW = r.measureTextWithFontName("Hi", st.fontSize, null).x;
+  const int cx = cast(int)(10 + ca.x + hiW) + 1;
+  const int cy = cast(int)(10 + ca.y + ca.height * 0.5f);
+  // Caret is drawn in green right after "Hi".
+  assert(near(cx, cy, 0, 255, 0, 8));
 }

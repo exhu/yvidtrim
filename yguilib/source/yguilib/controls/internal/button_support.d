@@ -13,6 +13,7 @@ import yguilib.controls.common : ButtonBaseConfig, ButtonFace, WidgetColors,
   applyButtonFaceStyle, orDefault;
 import yguilib.controls.tooltip : Tooltip;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
@@ -334,18 +335,9 @@ struct PressTracker(C : WidgetComponent) {
     ref WidgetSystemContext ctx,
     PointF p
   ) {
-    foreach_reverse (ref vw; ctx.visibleWidgets) {
-      if (vw.widget is null || vw.widget.released ||
-          !vw.widget.visible || !vw.widget.handleInput) {
-        continue;
-      }
-      if (!vw.containsPoint(p)) {
-        continue;
-      }
-      if (vw.widget.components.has!C()) {
-        return Nullable!VisibleWidget(vw);
-      }
-      return Nullable!VisibleWidget.init;
+    auto hit = hitTestTopmost(ctx, p);
+    if (!hit.isNull && hit.get().widget.components.has!C()) {
+      return hit;
     }
     return Nullable!VisibleWidget.init;
   }

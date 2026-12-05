@@ -23,18 +23,19 @@ import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.common : emitViewValueEvent, orDefault;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
+import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widget.drawing_components : Border, TextLabel;
 import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
-import yguilib.widget.system : SystemPhase, WidgetSystem, WidgetSystemContext;
+import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent,
+  PopupMenuStyle;
 
 /// Default view event emitted when an enabled item is activated.
 enum defaultPopupMenuActionEvent = "popupMenuAction";
@@ -70,56 +71,6 @@ struct PopupMenuItem {
     it.isSeparator = true;
     it.enabled = false;
     return it;
-  }
-}
-
-/// Visual styling and placement options of a popup menu.
-struct PopupMenuStyle {
-  ColorF bg = ColorF(0.12f, 0.14f, 0.18f, 0.98f);
-  ColorF border = ColorF(0.32f, 0.37f, 0.47f, 1.0f);
-  ColorF text = ColorF(0.92f, 0.94f, 0.98f, 1.0f);
-  ColorF disabledText = ColorF(0.45f, 0.48f, 0.55f, 1.0f);
-  ColorF shortcutText = ColorF(0.62f, 0.67f, 0.76f, 1.0f);
-  ColorF highlightBg = ColorF(0.20f, 0.45f, 0.85f, 1.0f);
-  ColorF highlightText = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
-  ColorF separator = ColorF(0.28f, 0.32f, 0.40f, 1.0f);
-  float fontSize = 13.0f;
-  float rowHeight = 26.0f;
-  Insets panelPadding = Insets.vh(4.0f, 4.0f);
-  Insets rowPadding = Insets.vh(0.0f, 10.0f);
-  /// Minimum gap between the label and the shortcut columns.
-  float shortcutGap = 24.0f;
-  float separatorHeight = 9.0f;
-  float separatorThickness = 1.0f;
-  float minWidth = 160.0f;
-  float cornerRadius = 6.0f;
-  float highlightRadius = 4.0f;
-  float borderWidth = 1.0f;
-  /// Minimum distance between the panel and the layer edges.
-  float edgeMargin = 4.0f;
-  /// Offset of the panel's top-left corner from the open point.
-  PointF cursorOffset = PointF(1.0f, 1.0f);
-}
-
-/// Marker component on the full-window menu layer widget.
-final class PopupMenuLayerComponent : WidgetComponent {
-  /// The row panel child of the layer.
-  Widget panel;
-  /// Style used for placement.
-  PopupMenuStyle style;
-  /// Window position passed to the last `PopupMenu.open`.
-  PointF openPos;
-
-  @disable this();
-
-  /// Constructs the marker bound to `panel`.
-  this(Widget panel) {
-    assert(panel !is null, "panel must not be null");
-    this.panel = panel;
-  }
-
-  invariant {
-    assert(panel !is null);
   }
 }
 
@@ -200,7 +151,7 @@ struct PopupMenuBuilder {
 
     auto layerComp = new PopupMenuLayerComponent(panel);
     layerComp.style = config;
-    layer.components.set(layerComp);
+    layer.components.popupMenuLayer = layerComp;
 
     auto menu = new PopupMenu(ui, state, layer);
     menu.actionEventName = actionEventName;
@@ -501,7 +452,7 @@ private:
   }
 
   PopupMenuLayerComponent layerComponent() {
-    auto comp = layer.components.get!PopupMenuLayerComponent();
+    auto comp = layer.components.popupMenuLayer;
     assert(comp !is null, "layer lacks PopupMenuLayerComponent");
     return comp;
   }
@@ -536,73 +487,6 @@ private:
   string[string] closedEventMap;
   string actionEventName = defaultPopupMenuActionEvent;
   string closedEventName = defaultPopupMenuClosedEvent;
-}
-
-/**
- * Returns the panel's top-left in layer coordinates for open point `at`
- * (layer coordinates): offset by `style.cursorOffset`, flipped left/up of
- * `at` when it would overflow and the flipped side fits, then clamped into
- * `layer` by
- * `style.edgeMargin`. Sizes are passed as `PointF(width, height)`.
- */
-PointF placePopup(
-  PointF at,
-  PointF panel,
-  PointF layer,
-  in PopupMenuStyle style
-) nothrow @safe @nogc {
-  return PointF(
-    placeAxis(at.x, panel.x, layer.x, style.cursorOffset.x, style.edgeMargin),
-    placeAxis(at.y, panel.y, layer.y, style.cursorOffset.y, style.edgeMargin)
-  );
-}
-
-/// Layout-phase system placing every visible popup menu panel (flip and
-/// clamp into its layer) after `LayoutSystem` has measured it.
-final class PopupMenuSystem : WidgetSystem {
-  /// Execution priority (after LayoutSystem=0 and ScrollSystem=10).
-  enum int popupMenuSystemPriority = 20;
-
-  this() nothrow @safe {
-  }
-
-  override @property int priority() const nothrow @safe {
-    return popupMenuSystemPriority;
-  }
-
-  override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.layout;
-  }
-
-  override void layout(ref WidgetSystemContext ctx) {
-    // Layers are looked up in the fresh unclipped list on every layout pass,
-    // so no widget references are cached (nothing to drop on release).
-    foreach (ref vw; ctx.unclippedWidgets) {
-      Widget layer = vw.widget;
-      if (layer is null || layer.released) {
-        continue;
-      }
-      auto comp = layer.components.get!PopupMenuLayerComponent();
-      if (comp is null || comp.panel.released || !comp.panel.visible) {
-        continue;
-      }
-      placePanel(layer, comp);
-    }
-  }
-
-private:
-  static void placePanel(Widget layer, PopupMenuLayerComponent comp) {
-    Widget panel = comp.panel;
-    const PointF origin = absOriginOf(layer);
-    const PointF pos = placePopup(
-      PointF(comp.openPos.x - origin.x, comp.openPos.y - origin.y),
-      PointF(panel.rect.width, panel.rect.height),
-      PointF(layer.rect.width, layer.rect.height),
-      comp.style
-    );
-    panel.rect.x = pos.x;
-    panel.rect.y = pos.y;
-  }
 }
 
 private:
@@ -806,36 +690,6 @@ final class MenuState {
   Nullable!size_t highlighted;
 }
 
-/// Sums `rect.x/y` up the parent chain (the collector's absolute origin).
-PointF absOriginOf(Widget w) nothrow @safe @nogc {
-  float x = 0.0f;
-  float y = 0.0f;
-  for (Widget p = w; p !is null; p = p.parent) {
-    x += p.rect.x;
-    y += p.rect.y;
-  }
-  return PointF(x, y);
-}
-
-float placeAxis(
-  float at,
-  float extent,
-  float layerExtent,
-  float offset,
-  float margin
-) nothrow @safe @nogc {
-  import std.algorithm.comparison : clamp, max;
-
-  float pos = at + offset;
-  const float flipped = at - offset - extent;
-  // Flip only when the flipped side fits; otherwise shift (clamp) in place.
-  if (pos + extent > layerExtent - margin && flipped >= margin) {
-    pos = flipped;
-  }
-  const float maxPos = max(margin, layerExtent - margin - extent);
-  return clamp(pos, margin, maxPos);
-}
-
 /// Names of one row and its children, cached per row index.
 struct RowNames {
   string row;
@@ -1003,6 +857,8 @@ version (unittest) {
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widget.internal.data_system : DataSystem;
   import yguilib.widget.internal.layout_system : LayoutSystem;
+  import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
+  import yguilib.widget.system : WidgetSystem, WidgetSystemContext;
 
   /// Headless stand-in for one pipeline frame: collect, DataSystem
   /// preLayout, LayoutSystem and PopupMenuSystem layout.
@@ -1071,7 +927,7 @@ unittest {
   assert(layer.components.view !is null);
   // Internal events are suppressed while closed.
   assert(layer.components.view.renameEvents[popupMenuOutsideEvent] == "");
-  auto comp = layer.components.get!PopupMenuLayerComponent();
+  auto comp = layer.components.popupMenuLayer;
   assert(comp !is null);
   Widget panel = comp.panel;
   assert(panel.parent is layer && panel.name == "menuPanel");
@@ -1126,8 +982,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components
-    .get!PopupMenuLayerComponent().panel;
+  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
@@ -1179,8 +1034,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components
-    .get!PopupMenuLayerComponent().panel;
+  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
@@ -1228,33 +1082,6 @@ unittest {
   verifyAllNamed(menu.rootWidget());
 }
 
-// placePopup: fits, overflow right / bottom (flip), larger than layer.
-unittest {
-  PopupMenuStyle st;
-  st.edgeMargin = 4.0f;
-  st.cursorOffset = PointF(1.0f, 1.0f);
-  const PointF layer = PointF(400, 300);
-
-  // Fits: offset applied.
-  assert(placePopup(PointF(50, 60), PointF(100, 80), layer, st) ==
-    PointF(51, 61));
-  // Overflow right: flipped left of the point.
-  assert(placePopup(PointF(350, 60), PointF(100, 80), layer, st) ==
-    PointF(249, 61));
-  // Overflow bottom: flipped above the point.
-  assert(placePopup(PointF(50, 280), PointF(100, 80), layer, st) ==
-    PointF(51, 199));
-  // Flip would go past the left edge: not flipped, shifted in instead.
-  assert(placePopup(PointF(60, 60), PointF(380, 80), layer, st) ==
-    PointF(16, 61));
-  // Larger than the layer: pinned at the margin.
-  assert(placePopup(PointF(200, 150), PointF(500, 400), layer, st) ==
-    PointF(4, 4));
-  // Negative point (outside the layer): clamped in.
-  assert(placePopup(PointF(-30, -30), PointF(100, 80), layer, st) ==
-    PointF(4, 4));
-}
-
 // PopupMenuSystem flips/clamps the measured panel near the corner and uses
 // the layer's absolute origin.
 unittest {
@@ -1263,8 +1090,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components
-    .get!PopupMenuLayerComponent().panel;
+  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
   auto frame = new TestFrame(root);
   menu.open(PointF(395, 295));
   frame.run();
@@ -1285,11 +1111,12 @@ unittest {
 
 version (unittest) {
   import yguilib.controller : Controller;
-  import yguilib.controls.text_edit : TextEditBuilder, TextEditComponent,
-    TextEditModel, TextEditSystem;
+  import yguilib.controls.text_edit : TextEditBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.internal.focus_system : FocusSystem;
   import yguilib.widget.internal.input_system : InputSystem;
+  import yguilib.widget.internal.text_edit_system : TextEditSystem;
+  import yguilib.widget.text_edit_comp : TextEditComponent, TextEditModel;
   import yguilib.widget.visible : VisibleWidget;
 
   /// Headless UiSystem queueing sent events, mirroring the controller stack
@@ -1429,8 +1256,7 @@ version (unittest) {
         .build();
       buildEdit();
       menu = makeTestMenu(ui, root);
-      panel = menu.rootWidget().components
-        .get!PopupMenuLayerComponent().panel;
+      panel = menu.rootWidget().components.popupMenuLayer.panel;
       below = new BelowController(ui);
       below.menu = menu;
       ui.pushController(below);
@@ -1458,7 +1284,7 @@ version (unittest) {
       edit = b.name("edit")
         .tracker(tracker)
         .build(ui, root, RectF(20, 250, 120, 28));
-      editComp = edit.components.get!TextEditComponent();
+      editComp = edit.components.textEdit;
       editComp.measurer = (string s) => 10.0f * s.length;
     }
 

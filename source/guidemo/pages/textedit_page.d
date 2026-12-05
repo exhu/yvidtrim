@@ -7,7 +7,8 @@ module guidemo.pages.textedit_page;
 
 import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
-import yguilib.controls.text_edit : TextEditBuilder, TextEditModel;
+import yguilib.controls.text_edit : TextEditBuilder;
+import yguilib.widget.text_edit_comp : TextEditModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;

@@ -93,6 +93,12 @@ struct WidgetComponents {
   // media
   VideoSurface videoSurface;
 
+  import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+  import yguilib.widget.text_edit_comp : TextEditComponent;
+  // interactive built-in components
+  PopupMenuLayerComponent popupMenuLayer;
+  TextEditComponent textEdit;
+
   DebugDrawComponent debugDraw;
 
   /// True if `C` is one of the built-in component fields on `WidgetComponents`.

@@ -94,10 +94,19 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 
 ### Tier 3: ECS-Style Widget (`*Component` + `WidgetSystem`)
 Use when behavior or animation applies to single-node widgets automatically
-without manual controller registration (see
-`yguilib/source/yguilib/controls/hover_button_system.d`).
+without manual controller registration.
+- **Built-in `yguilib` components & systems**: put the component in
+  `yguilib/source/yguilib/widget/` as a dedicated field on `WidgetComponents`
+  (with a `WidgetBuilder` setter), put its `WidgetSystem` in
+  `yguilib/source/yguilib/widget/internal/`, and draw it in
+  `WidgetPainterSystem` if it needs custom rendering. Keep `yguilib.widget`
+  free of `yguilib.controls` imports; place code shared across `yguilib`
+  packages in `yguilib.common` (public API) or `yguilib.internal.common`
+  (internal-only) instead of duplicating it.
+- **User / application extensions**: `CustomDraw` and custom components
+  (`WidgetComponents.set`/`get`/`has` via `WidgetBuilder.component(...)`) are
+  for application-defined extensions, not `yguilib`-provided widgets.
 - Define `final class MyComponent : WidgetComponent`.
-- Attach via `WidgetBuilder.make(ui)...component(new MyComponent(...))`.
 - Process visible widgets with the component in a `WidgetSystem` across
   `SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout`
   (plus `SystemPhase.update` for non-timed Phase 2a `update(ctx)` work).

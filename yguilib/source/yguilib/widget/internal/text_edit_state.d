@@ -3,7 +3,7 @@
  * caret and selection state, code-point and word movement, deletion, and a
  * cache of caret x positions for hit-testing and drawing.
  */
-module yguilib.controls.internal.text_edit_state;
+module yguilib.widget.internal.text_edit_state;
 
 import std.utf : stride, strideBack;
 import yguilib.allochelpers : ReusableArray;

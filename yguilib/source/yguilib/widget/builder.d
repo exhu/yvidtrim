@@ -12,7 +12,9 @@ import yguilib.widget.input_components : CursorCapture, DefaultButton, Focus,
   MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
+import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.text_edit_comp : TextEditComponent;
 import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget.video_components : VideoFit, VideoStream,
@@ -821,6 +823,21 @@ final class WidgetBuilder {
     } else {
       fWidget.components.defaultButton = null;
     }
+    return this;
+  }
+
+  /// Attaches a `PopupMenuLayerComponent` to the widget (`comp` must not be
+  /// null).
+  WidgetBuilder popupMenuLayerComponent(PopupMenuLayerComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.popupMenuLayer = comp;
+    return this;
+  }
+
+  /// Attaches a `TextEditComponent` to the widget (`comp` must not be null).
+  WidgetBuilder textEditComponent(TextEditComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.textEdit = comp;
     return this;
   }
 

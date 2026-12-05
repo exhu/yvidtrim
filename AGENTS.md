@@ -28,6 +28,16 @@ ninja -C _build && timeout 300 meson test -C _build # verify every change
 - **GLES**: from D only via `glad2.gles2` (`subprojects/glad2gles31[d]/`).
 - **Independence**: `yguilib/` must not depend on `source/yvidtrim/`,
   `source/guidemo/`, or `yvidtrim-clibs/`.
+- **Widget components & systems**: `yguilib`-provided widget components
+  live in `yguilib/source/yguilib/widget/` as built-in fields on
+  `WidgetComponents`, and their `WidgetSystem`s live in
+  `yguilib/source/yguilib/widget/internal/`. `yguilib/source/yguilib/controls/`
+  holds high-level builders and composite controls (`yguilib.widget` must not
+  import `yguilib.controls`). `CustomDraw` and custom components
+  (`WidgetComponents.set`/`get`/`has`) are for user/application extensions,
+  not `yguilib`-provided widgets. Shared code needed across `yguilib`
+  packages goes in `yguilib.common` (public API) or `yguilib.internal.common`
+  (internal-only) rather than being duplicated.
 - **Threads**: GUI and graphics API on main thread only; cross-thread
   communication only via `sendAppEvent`.
 - **Pointer motion**: never coalesce `mouseMotion` events; hit-test every

@@ -8,8 +8,6 @@ import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.controls.button : ButtonSystem;
-import yguilib.controls.popup_menu : PopupMenuSystem;
-import yguilib.controls.text_edit : TextEditSystem, acceptsTextInput;
 import yguilib.timercontrol : TimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
@@ -31,7 +29,10 @@ debug {
   import yguilib.widget.internal.debug_draw_system : DebugDrawSystem;
 }
 import yguilib.widget.internal.data_system: DataSystem;
+import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.internal.scroll_system : ScrollSystem;
+import yguilib.widget.internal.text_edit_system : TextEditSystem,
+  acceptsTextInput;
 import yguilib.widget.internal.virtlist_system : VirtListSystem;
 import yguilib.widget.internal.video_system : VideoSystem;
 import yguilib.widget.system : WidgetSystem;

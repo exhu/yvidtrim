@@ -12,7 +12,7 @@ import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers,
   textEditFileNameEditedEvent, textEditFileNameSelectionEvent,
   textEditTimecodeEditedEvent, textEditTimecodeSelectionEvent;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.text_edit : TextEditModel, TextEditPayload;
+import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload;
 import yguilib.events : AppEvent;
 import yguilib.model : ModelTracker;
 
