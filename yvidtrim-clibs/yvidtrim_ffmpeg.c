@@ -903,7 +903,9 @@ int yvidtrim_ffmpeg_player_seek(
   }
   if (player->v_ctx) {
     avcodec_flush_buffers(player->v_ctx);
-    player->v_ctx->skip_frame = keyframe_only
+    /* The native av1 decoder (FFmpeg 6.1) aborts on a DR1 assertion with
+     * skip_frame; for alt decoders non-keys are dropped at send instead. */
+    player->v_ctx->skip_frame = keyframe_only && !player->hw_alt_dec
       ? AVDISCARD_NONKEY
       : AVDISCARD_DEFAULT;
   }
@@ -1323,7 +1325,9 @@ static int step_demux_one(
   }
   int send_rc = 0;
   if (p->tmp_pkt->stream_index == p->video_idx && p->v_ctx) {
-    send_rc = avcodec_send_packet(p->v_ctx, p->tmp_pkt);
+    const int skip = p->keyframe_only && p->hw_alt_dec
+      && !(p->tmp_pkt->flags & AV_PKT_FLAG_KEY);
+    send_rc = skip ? 0 : avcodec_send_packet(p->v_ctx, p->tmp_pkt);
   } else if (p->tmp_pkt->stream_index == p->audio_idx && p->a_ctx
       && p->audio_enabled) {
     send_rc = avcodec_send_packet(p->a_ctx, p->tmp_pkt);
