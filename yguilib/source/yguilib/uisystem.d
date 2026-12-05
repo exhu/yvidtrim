@@ -37,6 +37,17 @@ interface FocusControl {
   void clearFocus();
 }
 
+/**
+ * System text clipboard. Headless (no main window) systems use an
+ * in-process clipboard. Main-thread only.
+ */
+interface ClipboardControl {
+  /// Puts UTF-8 `text` on the system clipboard; empty text clears it.
+  void setClipboardText(string text);
+  /// Returns the clipboard text, or null when it is empty or not text.
+  string clipboardText();
+}
+
 interface EventControl {
   void sendAppEvent(AppEvent ev);
 }
@@ -57,7 +68,7 @@ protected:
 
 /// Manages Controllers, Messaging, Windows, and WidgetSystems.
 interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
-  WidgetSystemControl, UiRegistry {
+  ClipboardControl, WidgetSystemControl, UiRegistry {
   /// May return null in headless mode.
   @property Window mainWindow();
   void mainEventLoop();

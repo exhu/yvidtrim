@@ -1,5 +1,3 @@
-- add text clipboard support (using what SDL3 provides) to UiSystem: send text to clipboard, get text from clipboard (or null).
-
 - composite input text widget -- reuses text component, but also adds clipboard popup menu (cut, copy, paste), and clipboard handling using uisystem clipboard api, also handles shortcuts ctrl+c,v,x,insert, shift+insert, shift+delete.
 
 

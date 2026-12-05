@@ -781,6 +781,17 @@ extern(C) nothrow @nogc {
   /// Starts Unicode text input; window must be non-null. Returns 0 or -1.
   int yguilib_sdl3_start_text_input(yguilib_sdl3_Window* window);
 
+  /// Puts UTF-8 text on the clipboard (empty clears it). Returns 0 or -1
+  /// (also -1 when text is null or SDL is not initialized).
+  int yguilib_sdl3_set_clipboard_text(const(char)* text);
+
+  /// Returns clipboard UTF-8 text the caller frees with yguilib_sdl3_free,
+  /// or null if SDL is not initialized or there is no (or empty) text.
+  char* yguilib_sdl3_get_clipboard_text();
+
+  /// Frees memory returned by the wrapper; null is ignored.
+  void yguilib_sdl3_free(void* p);
+
   /// Stops Unicode text input; window must be non-null. Returns 0 or -1.
   int yguilib_sdl3_stop_text_input(yguilib_sdl3_Window* window);
 

@@ -142,6 +142,23 @@ class UiSystemImpl : UiSystem {
     return fMainWindow;
   }
 
+  override void setClipboardText(string text) {
+    if (fMainWindow is null) {
+      fHeadlessClipboard = text.length > 0 ? text : null;
+      return;
+    }
+    if (!fMainWindow.setClipboardText(text)) {
+      warningf("setClipboardText: SDL failed (%s bytes)", text.length);
+    }
+  }
+
+  override string clipboardText() {
+    if (fMainWindow is null) {
+      return fHeadlessClipboard;
+    }
+    return fMainWindow.clipboardText();
+  }
+
   override void requestScreenshot(string path) {
     if (fMainWindow is null) {
       warningf("requestScreenshot(%s): no main window", path);
@@ -621,6 +638,7 @@ private:
   uint fNextWidgetId = 1;
   bool fEventStatsEnabled = false;
   bool fHeadlessFullscreen = false;
+  string fHeadlessClipboard;
 }
 
 ////// TESTS /////
@@ -1920,4 +1938,14 @@ unittest {
   windowed.fullscreen(false);
   assert(!windowed.isFullscreen());
   assert(!win.isFullscreen());
+}
+
+// Verifies the in-process clipboard of a headless UiSystemImpl.
+unittest {
+  auto ui = new UiSystemImpl(null);
+  assert(ui.clipboardText() is null);
+  ui.setClipboardText("abc");
+  assert(ui.clipboardText() == "abc");
+  ui.setClipboardText("");
+  assert(ui.clipboardText() is null);
 }

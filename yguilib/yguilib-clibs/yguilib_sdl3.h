@@ -327,6 +327,31 @@ void yguilib_sdl3_log_priority(
 int yguilib_sdl3_start_text_input(yguilib_sdl3_Window *window);
 
 /**
+ * Puts UTF-8 text on the system clipboard; empty text clears it.
+ *
+ * @param text Null-terminated UTF-8 text (NULL fails).
+ * @return 0 on success, or -1 if SDL is not initialized, text is NULL, or
+ *   SDL fails.
+ */
+int yguilib_sdl3_set_clipboard_text(const char *text);
+
+/**
+ * Gets UTF-8 text from the system clipboard.
+ *
+ * @return Newly allocated null-terminated UTF-8 text the caller frees with
+ *   yguilib_sdl3_free, or NULL if SDL is not initialized or the clipboard
+ *   has no (or empty) text.
+ */
+char *yguilib_sdl3_get_clipboard_text(void);
+
+/**
+ * Frees memory allocated by SDL and returned by this wrapper.
+ *
+ * @param p Pointer to free (NULL is ignored).
+ */
+void yguilib_sdl3_free(void *p);
+
+/**
  * Stops accepting Unicode text input in the given window.
  *
  * @param window Pointer to the window handle (must not be NULL).

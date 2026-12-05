@@ -93,7 +93,25 @@ _Static_assert(
   "Keymod.shift"
 );
 
+static void test_clipboard(void) {
+  assert(yguilib_sdl3_set_clipboard_text(NULL) == -1);
+  const char *sample = "h\xc3\xa9llo";
+  if (yguilib_sdl3_set_clipboard_text(sample) != 0) {
+    // No clipboard backend in this environment; skip the round trip.
+    return;
+  }
+  char *text = yguilib_sdl3_get_clipboard_text();
+  assert(text != NULL);
+  assert(strcmp(text, sample) == 0);
+  yguilib_sdl3_free(text);
+  yguilib_sdl3_free(NULL);
+}
+
 int main(void) {
+  // Not initialized yet: clipboard calls must fail cleanly.
+  assert(yguilib_sdl3_set_clipboard_text("x") == -1);
+  assert(yguilib_sdl3_get_clipboard_text() == NULL);
+
   int init_res = yguilib_sdl3_init();
   assert(init_res == 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_EXPOSED > 0);
@@ -163,6 +181,8 @@ int main(void) {
   (void)yguilib_sdl3_set_window_fullscreen(win, 0);
   fs = yguilib_sdl3_is_window_fullscreen(win);
   assert(fs == 0 || fs == 1);
+
+  test_clipboard();
 
   int start_text_res = yguilib_sdl3_start_text_input(win);
   assert(start_text_res == 0);

@@ -473,6 +473,29 @@ int yguilib_sdl3_start_text_input(yguilib_sdl3_Window *window) {
   return SDL_StartTextInput(window->handle) ? 0 : -1;
 }
 
+int yguilib_sdl3_set_clipboard_text(const char *text) {
+  if (!g_sdl_initialized || !text) {
+    return -1;
+  }
+  return SDL_SetClipboardText(text) ? 0 : -1;
+}
+
+char *yguilib_sdl3_get_clipboard_text(void) {
+  if (!g_sdl_initialized || !SDL_HasClipboardText()) {
+    return NULL;
+  }
+  char *text = SDL_GetClipboardText();
+  if (text && text[0] == '\0') {
+    SDL_free(text);
+    return NULL;
+  }
+  return text;
+}
+
+void yguilib_sdl3_free(void *p) {
+  SDL_free(p);
+}
+
 int yguilib_sdl3_stop_text_input(yguilib_sdl3_Window *window) {
   if (!window || !window->handle) {
     return -1;

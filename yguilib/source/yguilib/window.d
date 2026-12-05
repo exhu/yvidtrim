@@ -231,6 +231,27 @@ package(yguilib):
     }
   }
 
+  /// Puts UTF-8 text on the system clipboard. Returns false on failure.
+  bool setClipboardText(string text) {
+    import std.string : toStringz;
+
+    return yguilib_sdl3_set_clipboard_text(toStringz(text)) == 0;
+  }
+
+  /// Returns clipboard text, or null when empty or not text.
+  string clipboardText() {
+    import std.string : fromStringz;
+
+    char* p = yguilib_sdl3_get_clipboard_text();
+    if (p is null) {
+      return null;
+    }
+    scope (exit) {
+      yguilib_sdl3_free(p);
+    }
+    return fromStringz(p).idup;
+  }
+
   void stopTextInput() {
     if (handle !is null) {
       yguilib_sdl3_stop_text_input(handle);

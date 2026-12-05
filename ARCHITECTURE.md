@@ -117,16 +117,16 @@ buttons, TabControl tabs/arrows, Scrollbar arrows); `ButtonTrigger.release`
 (default)/`.press` picks when `actionEvent` fires; `preLayout` applies
 disabled colours from `inputEnabled`; `ButtonRepeat` re-sends while held.
 
-**Input flags**: `Widget.handleInput` (default false) makes a widget
-hittable: it takes part in pointer hit-tests and blocks click/hover-through
-to widgets behind it (`WidgetBuilder.onMouse*`/`cursorCapture` set it).
-`Widget.inputEnabled` (default true) is the enabled state: disabled visuals,
-no mouse view events, drag, capture or focus; a disabled hittable widget
-swallows clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`):
-scope = last visible enabled `modalRoot`, else root; a `focusRoot` starts a
-group (a member unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump
-groups (memory); clicks focus without the `FocusRingSystem` ring (render,
-priority 50). `FocusControl` (`UiSystem`) focuses widgets/named groups.
+**Input flags**: `Widget.handleInput` (default false) makes a widget hittable:
+it takes part in pointer hit-tests and blocks click/hover-through to widgets
+behind it (`WidgetBuilder.onMouse*`/`cursorCapture` set it).
+`Widget.inputEnabled` (default true) is the enabled state: disabled visuals, no
+mouse view events, drag, capture or focus; a disabled hittable widget swallows
+clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`): scope = last
+visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
+unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
+focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
+`FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
 Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
 out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 

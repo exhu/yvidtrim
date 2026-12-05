@@ -696,6 +696,10 @@ unittest {
     override bool textInputActive() {
       return false;
     }
+    override void setClipboardText(string text) {}
+    override string clipboardText() {
+      return null;
+    }
     override void registerWidgetSystem(WidgetSystem system) {}
     override void unregisterWidgetSystem(WidgetSystem system) {}
     override protected WidgetSystem findWidgetSystemByType(
