@@ -756,6 +756,9 @@ unittest {
     Window window;
     const(AppEvent)[] received;
     int updateCount = 0;
+    bool sentResize = false;
+    bool sawResized = false;
+    bool sentQuit = false;
 
     int viewportWidth = 0;
     int viewportHeight = 0;
@@ -764,8 +767,10 @@ unittest {
       if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 1) {
         return HandleResult(HandleResult.Result.updateView);
       }
-      if (ev.kind == AppEvent.Kind.windowResized &&
+      if (sentResize && !sawResized &&
+          ev.kind == AppEvent.Kind.windowResized &&
           ev.window.width == 640 && ev.window.height == 480) {
+        sawResized = true;
         received ~= ev;
         if (window.renderer !is null) {
           viewportWidth = window.renderer.viewportWidth();
@@ -782,14 +787,16 @@ unittest {
 
     override bool updateView() {
       updateCount++;
-      if (updateCount == 1) {
+      if (!sentResize) {
+        sentResize = true;
         sendAppEvent(
           AppEvent.windowEvent(
             AppEvent.Kind.windowResized,
             AppEvent.WindowData(0, 640, 480)
           )
         );
-      } else if (received.length == 1) {
+      } else if (sawResized && !sentQuit) {
+        sentQuit = true;
         sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
       }
       return true;
