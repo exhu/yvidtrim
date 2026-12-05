@@ -219,6 +219,7 @@ final class AudioMasterClock : PlaybackClock {
       if (fSink !is null && !fClosed) {
         fSink.clear();
       }
+      ++fGeneration;
       fHasAudioAnchor = false;
       fAudioEof = false;
       fHandedOffToFallback = false;
@@ -226,6 +227,13 @@ final class AudioMasterClock : PlaybackClock {
       fLastReportedUs = us;
       fPausedAtUs = us;
       fFallback.seekTo(us);
+    }
+  }
+
+  /// Current seek generation, incremented on every `seekTo()`.
+  uint generation() {
+    synchronized (fMutex) {
+      return fGeneration;
     }
   }
 
@@ -261,16 +269,42 @@ final class AudioMasterClock : PlaybackClock {
   /// Queues decoded F32 PCM bytes starting at `ptsUs` when active at 1x.
   void pushPcm(long ptsUs, const(ubyte)[] pcmBytes) {
     synchronized (fMutex) {
-      if (fSink is null || fClosed || fRate != 1.0f || pcmBytes.length == 0) {
+      pushPcmLocked(ptsUs, pcmBytes);
+    }
+  }
+
+  /**
+   * Queues decoded F32 PCM bytes starting at `ptsUs` when active at 1x and
+   * `expectedGeneration` matches `generation()`. Stale chunks are dropped.
+   */
+  void pushPcmForGeneration(
+    long ptsUs,
+    const(ubyte)[] pcmBytes,
+    uint expectedGeneration
+  ) {
+    synchronized (fMutex) {
+      if (expectedGeneration != fGeneration) {
         return;
       }
-      if (fSink.put(pcmBytes) == 0) {
-        const long chunkUs = bytesToUs(cast(long)pcmBytes.length);
-        fSubmittedEndPtsUs = ptsUs + chunkUs;
-        fHasAudioAnchor = true;
-        fAudioEof = false;
-        fHandedOffToFallback = false;
+      pushPcmLocked(ptsUs, pcmBytes);
+    }
+  }
+
+  /**
+   * Clears queued audio and resets the audio anchor when `expectedGeneration`
+   * matches `generation()`, dropping any stray PCM queued before a worker seek.
+   */
+  void clearBufferedForGeneration(uint expectedGeneration) {
+    synchronized (fMutex) {
+      if (expectedGeneration != fGeneration) {
+        return;
       }
+      if (fSink !is null && !fClosed) {
+        fSink.clear();
+      }
+      fHasAudioAnchor = false;
+      fAudioEof = false;
+      fHandedOffToFallback = false;
     }
   }
 
@@ -278,6 +312,15 @@ final class AudioMasterClock : PlaybackClock {
   void notifyAudioEof() {
     synchronized (fMutex) {
       fAudioEof = true;
+    }
+  }
+
+  /// Marks audio EOF only when `expectedGeneration` matches `generation()`.
+  void notifyAudioEofForGeneration(uint expectedGeneration) {
+    synchronized (fMutex) {
+      if (expectedGeneration == fGeneration) {
+        fAudioEof = true;
+      }
     }
   }
 
@@ -343,6 +386,20 @@ private:
   bool fHandedOffToFallback = false;
   bool fClosed = false;
   bool fMuted = false;
+  uint fGeneration = 0;
+
+  void pushPcmLocked(long ptsUs, const(ubyte)[] pcmBytes) {
+    if (fSink is null || fClosed || fRate != 1.0f || pcmBytes.length == 0) {
+      return;
+    }
+    if (fSink.put(pcmBytes) == 0) {
+      const long chunkUs = bytesToUs(cast(long)pcmBytes.length);
+      fSubmittedEndPtsUs = ptsUs + chunkUs;
+      fHasAudioAnchor = true;
+      fAudioEof = false;
+      fHandedOffToFallback = false;
+    }
+  }
 
   long bytesToUs(long byteCount) const {
     if (fBytesPerSec <= 0 || byteCount <= 0) {
@@ -632,4 +689,51 @@ unittest {
   assert(silentClock.isMuted());
   silentClock.muted(false);
   assert(!silentClock.isMuted());
+}
+
+unittest {
+  // Generation gating drops stale PCM, clear, and EOF after seekTo().
+  long fakeTime = 0;
+  auto fb = new SystemClock();
+  fb.nowUsSource(() => fakeTime);
+  auto sink = new FakeAudioSink();
+  AudioClockParams params;
+  params.withSink(sink).withSampleRate(1_000).withChannels(1)
+    .withFallbackClock(fb);
+  auto clock = new AudioMasterClock(params);
+  scope (exit) clock.close();
+
+  ubyte[400] chunk; // 100 ms.
+  assert(clock.generation() == 0);
+  clock.resume();
+  clock.pushPcmForGeneration(0, chunk[], 0);
+  assert(sink.queued == 400);
+
+  clock.seekTo(500_000);
+  const uint gen1 = clock.generation();
+  assert(gen1 == 1);
+  assert(sink.queued == 0);
+
+  // Stale generation 0 writes and EOF are ignored.
+  clock.pushPcmForGeneration(9_000_000, chunk[], 0);
+  assert(sink.queued == 0);
+  clock.notifyAudioEofForGeneration(0);
+  assert(clock.nowUs() == 500_000);
+
+  // Matching generation writes succeed; stale clear does not wipe them.
+  clock.pushPcmForGeneration(500_000, chunk[], gen1);
+  assert(sink.queued == 400);
+  clock.clearBufferedForGeneration(0);
+  assert(sink.queued == 400);
+
+  // Matching generation clear empties queued audio without bumping generation.
+  clock.clearBufferedForGeneration(gen1);
+  assert(sink.queued == 0);
+  assert(clock.generation() == gen1);
+
+  // Matching generation EOF triggers handoff once drained.
+  clock.pushPcmForGeneration(500_000, chunk[], gen1);
+  clock.notifyAudioEofForGeneration(gen1);
+  sink.queued = 0;
+  assert(clock.nowUs() == 600_000);
 }

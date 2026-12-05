@@ -24,8 +24,14 @@ import yvidtrim.media.probe : KeyframeIndex, MediaInfo, StreamInfo;
 /// View event name posted when the video/audio producer reaches EOS or fails.
 enum videoEosEvent = "yvidtrimVideoEos";
 
-/// Audio lead cap in microseconds before decoder back-pressure sleeps.
+/// Audio lead cap (us) for audio-only back-pressure before sleeping.
 enum long audioLeadBackpressureUs = 250_000;
+
+/// Audio lead safety cap (us) for video+audio media after a video frame.
+enum long audioLeadCapWithVideoUs = 2_000_000;
+
+/// Audio lead safety cap (us) for video+audio media before first seek frame.
+enum long audioLeadInitialVideoCapUs = 4_000_000;
 
 /// Thread-safe `FrameSource` wrapping `yvidtrim_ffmpeg_Player` and audio clock.
 final class FfmpegFrameSource : FrameSource {
@@ -41,6 +47,9 @@ public:
     assert(audioClock !is null, "audioClock must not be null");
     fPlayer = player;
     fAudioClock = audioClock;
+    fHasVideo = yvidtrim_ffmpeg_player_hw_status(fPlayer, null, 0)
+      != yvidtrim_ffmpeg_HwStatus.swNoVideo;
+    fWorkerAudioGen = fAudioClock.generation();
     atomicStore(fAudioEnabled, true);
     atomicStore(fKeyframeOnly, false);
     logHwStatusChange();
@@ -88,24 +97,31 @@ public:
     if (fPlayer is null) {
       return;
     }
-    const int kf = atomicLoad(fKeyframeOnly) ? 1 : 0;
-    yvidtrim_ffmpeg_player_seek(fPlayer, ptsUs, kf);
+    const bool kfOnly = atomicLoad(fKeyframeOnly);
+    const bool wantAudio = effectiveAudioEnabled(kfOnly);
+    syncAudioFlag(wantAudio);
+    fDeliveredVideoSinceSeek = false;
+    fWorkerAudioGen = fAudioClock.generation();
+    fAudioClock.clearBufferedForGeneration(fWorkerAudioGen);
+    yvidtrim_ffmpeg_player_seek(fPlayer, ptsUs, kfOnly ? 1 : 0);
   }
 
   /**
-   * Decodes one video frame or audio chunk with a 15 ms budget, applying
-   * audio-queue back-pressure when queued audio exceeds 250 ms.
+   * Decodes one video frame or audio chunk with a 15 ms budget. Audio-only
+   * streams throttle at 250 ms; video+audio streams are paced by the video
+   * frame queue with higher audio safety caps so decoder pipeline delay never
+   * deadlocks paused startup or seeking.
    */
   DecodeStatus next(ref VideoFrame f) {
     if (fPlayer is null) {
       return DecodeStatus.failed;
     }
-    if (fAudioClock.queuedUs() > audioLeadBackpressureUs) {
+    const bool wantAudio = effectiveAudioEnabled(atomicLoad(fKeyframeOnly));
+    syncAudioFlag(wantAudio);
+    if (wantAudio && shouldThrottleAudio()) {
       Thread.sleep(5.msecs);
       return DecodeStatus.again;
     }
-    const bool wantAudio = atomicLoad(fAudioEnabled);
-    syncAudioFlag(wantAudio);
 
     yvidtrim_ffmpeg_StepResult res;
     const int rc = yvidtrim_ffmpeg_player_step(fPlayer, 15, &res);
@@ -129,11 +145,27 @@ public:
 private:
   yvidtrim_ffmpeg_Player* fPlayer;
   AudioMasterClock fAudioClock;
+  const bool fHasVideo;
   shared bool fKeyframeOnly;
   shared bool fAudioEnabled;
   bool fLastAudioEnabled = true;
+  bool fDeliveredVideoSinceSeek;
+  uint fWorkerAudioGen;
   string fVideoCodecName;
   yvidtrim_ffmpeg_HwStatus fLoggedHwStatus = yvidtrim_ffmpeg_HwStatus.pending;
+
+  bool effectiveAudioEnabled(bool kfOnly) const {
+    return atomicLoad(fAudioEnabled) && !(fHasVideo && kfOnly);
+  }
+
+  bool shouldThrottleAudio() {
+    const long capUs = fHasVideo
+      ? (fDeliveredVideoSinceSeek
+          ? audioLeadCapWithVideoUs
+          : audioLeadInitialVideoCapUs)
+      : audioLeadBackpressureUs;
+    return fAudioClock.queuedUs() > capUs;
+  }
 
   /**
    * Logs the decode backend at `info` level when it has settled (not
@@ -173,17 +205,22 @@ private:
       case yvidtrim_ffmpeg_StepKind.again:
         return DecodeStatus.again;
       case yvidtrim_ffmpeg_StepKind.video:
+        fDeliveredVideoSinceSeek = true;
         logHwStatusChange();
         populateVideoFrame(res, f);
         return DecodeStatus.frame;
       case yvidtrim_ffmpeg_StepKind.audio:
         if (wantAudio && res.samples_ptr !is null && res.byte_count > 0) {
           const auto ptr = cast(const(ubyte)*)res.samples_ptr;
-          fAudioClock.pushPcm(res.pts_us, ptr[0 .. cast(size_t)res.byte_count]);
+          fAudioClock.pushPcmForGeneration(
+            res.pts_us,
+            ptr[0 .. cast(size_t)res.byte_count],
+            fWorkerAudioGen
+          );
         }
         return DecodeStatus.again;
       case yvidtrim_ffmpeg_StepKind.eof:
-        fAudioClock.notifyAudioEof();
+        fAudioClock.notifyAudioEofForGeneration(fWorkerAudioGen);
         return DecodeStatus.endOfStream;
       case yvidtrim_ffmpeg_StepKind.error:
         return DecodeStatus.failed;
@@ -963,4 +1000,165 @@ unittest {
   Thread.sleep(40.msecs);
   defaultSess.close();
   assert(defaultSess.isClosed());
+}
+
+version (unittest) {
+  bool createTestAvMp4(string path) {
+    import std.process : execute;
+
+    try {
+      const auto res = execute([
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=25:duration=6",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6",
+        "-c:v", "libx264", "-preset", "fast", "-g", "50",
+        "-c:a", "aac", "-b:a", "64k",
+        path,
+      ]);
+      return res.status == 0;
+    } catch (Exception) {
+      return false;
+    }
+  }
+
+  VideoFrame decodeNextVideoFrame(FfmpegFrameSource src) {
+    import yguilib.video.frame : releaseFrame;
+
+    VideoFrame f;
+    foreach (_; 0 .. 1_000) {
+      const DecodeStatus st = src.next(f);
+      if (st == DecodeStatus.frame) {
+        return f;
+      }
+      assert(st == DecodeStatus.again, "unexpected decode failure or EOF");
+    }
+    releaseFrame(f);
+    assert(false, "timed out waiting for video frame");
+  }
+}
+
+unittest {
+  // Paused video+audio startup, keyframe scrub, and paused rewind never
+  // deadlock on the 250 ms audio-only back-pressure threshold.
+  import std.format : format;
+  import std.process : thisProcessID;
+  import std.string : toStringz;
+  import yguilib.video.frame : releaseFrame;
+  import yvidtrim.media.probe : ProbeResult, probeMediaFile;
+
+  const string mp4Path = format("/tmp/yvidtrim_av_%d.mp4", thisProcessID());
+  scope (exit) removeQuietly(mp4Path);
+  if (!createTestAvMp4(mp4Path)) {
+    return;
+  }
+  ProbeResult pr = probeMediaFile(mp4Path);
+  assert(pr.ok && pr.info.hasVideo() && pr.info.hasAudio());
+
+  auto sink = new BackpressureAudioSink();
+  AudioClockParams cp;
+  cp.withSink(sink).withSampleRate(48_000).withChannels(1);
+  auto clock = new AudioMasterClock(cp);
+  scope (exit) clock.close();
+
+  auto raw = yvidtrim_ffmpeg_player_open(
+    mp4Path.toStringz(),
+    pr.info.primaryVideoIndex,
+    pr.info.primaryAudioIndex,
+    yvidtrim_ffmpeg_OpenFlags.swDecode,
+    null,
+    0
+  );
+  assert(raw !is null);
+  auto src = new FfmpegFrameSource(raw, clock);
+  scope (exit) src.close();
+
+  // 1. Paused startup at 0 produces frame 0 even when audio exceeds 250 ms.
+  clock.seekTo(0);
+  src.keyframeOnly(false);
+  src.seek(0);
+  // Seed > 500 ms queued audio (48 kHz * 1 ch * 4 B = 192 KB/s) so this
+  // regression check triggers regardless of host CPU thread count.
+  sink.queued = 100_000;
+  assert(clock.queuedUs() > audioLeadBackpressureUs);
+  VideoFrame f0 = decodeNextVideoFrame(src);
+  assert(f0.ptsUs == 0);
+  releaseFrame(f0);
+
+  // 2. Keyframe-only scrollbar drag skips audio and produces keyframe.
+  clock.seekTo(4_000_000);
+  src.keyframeOnly(true);
+  src.seek(4_000_000);
+  VideoFrame fDrag = decodeNextVideoFrame(src);
+  assert(fDrag.ptsUs >= 3_800_000 && fDrag.ptsUs <= 4_200_000);
+  assert(sink.queued == 0);
+  releaseFrame(fDrag);
+
+  // 3. Paused rewind (precise seek backward) produces target frame even when
+  //    audio queue exceeds the 250 ms audio-only threshold.
+  clock.seekTo(1_200_000);
+  src.keyframeOnly(false);
+  src.seek(1_200_000);
+  sink.queued = 100_000;
+  VideoFrame fRewind = decodeNextVideoFrame(src);
+  assert(fRewind.ptsUs >= 1_100_000 && fRewind.ptsUs <= 1_300_000);
+  releaseFrame(fRewind);
+
+  // 4. Safety cap still throttles video+audio when audio runs far ahead.
+  sink.queued = 1_000_000; // > 5 s at 192 KB/s.
+  VideoFrame throttled;
+  assert(src.next(throttled) == DecodeStatus.again);
+}
+
+unittest {
+  // PlayerSession delivers initial, dragged, and rewound frames while paused.
+  import std.format : format;
+  import std.process : thisProcessID;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.video.frame : releaseFrame;
+  import yvidtrim.media.probe : ProbeResult, probeMediaFile;
+
+  const string mp4Path = format("/tmp/yvidtrim_av_s_%d.mp4", thisProcessID());
+  scope (exit) removeQuietly(mp4Path);
+  if (!createTestAvMp4(mp4Path)) {
+    return;
+  }
+  ProbeResult pr = probeMediaFile(mp4Path);
+  assert(pr.ok && pr.info.hasVideo() && pr.info.hasAudio());
+
+  auto ui = makeHeadlessUiSystem();
+  PlayerSessionParams params;
+  params.withUi(ui)
+    .withMediaInfo(pr.info)
+    .withKeyframes(pr.keyframes)
+    .withSwDecode(true);
+  auto session = new PlayerSession(params);
+  scope (exit) session.close();
+
+  // Initial paused frame arrives without needing play().
+  assert(waitUntil(() => session.queue().length() > 0));
+  auto first = session.queue().popFirst();
+  assert(!first.isNull);
+  VideoFrame f0 = first.get;
+  assert(f0.ptsUs == 0);
+  releaseFrame(f0);
+
+  // Scrub forward with keyframe-only drag just after start.
+  session.seek(4_000_000, true);
+  assert(waitUntil(() => session.queue().length() > 0));
+  auto dragged = session.queue().popFirst();
+  assert(!dragged.isNull);
+  VideoFrame fd = dragged.get;
+  assert(fd.generation == session.pendingGeneration());
+  assert(fd.ptsUs >= 3_800_000 && fd.ptsUs <= 4_200_000);
+  releaseFrame(fd);
+
+  // End drag / rewind while still paused (precise seek).
+  session.seek(1_200_000, false);
+  assert(waitUntil(() => session.queue().length() > 0));
+  auto rewound = session.queue().popFirst();
+  assert(!rewound.isNull);
+  VideoFrame fr = rewound.get;
+  assert(fr.generation == session.pendingGeneration());
+  assert(fr.ptsUs >= 1_100_000 && fr.ptsUs <= 1_300_000);
+  releaseFrame(fr);
 }
