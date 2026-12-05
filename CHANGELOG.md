@@ -9,6 +9,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Build date and GitHub URL in the `yvidtrim` help popup and `--version`
+  output.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

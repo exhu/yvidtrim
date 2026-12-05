@@ -1,7 +1,7 @@
 /// Command-line argument parsing for the `yvidtrim` application.
 module yvidtrim.cli;
 
-import yvidtrim.version_info : yvidtrimVersionBanner;
+import yvidtrim.version_info : yvidtrimAboutText;
 
 public:
 
@@ -77,7 +77,7 @@ CliParseResult parseCliArgsWithDirCheck(
       "V|version", "Show version information", &showVersion
     );
     if (showVersion) {
-      return exitOkResult(yvidtrimVersionBanner() ~ "\n");
+      return exitOkResult(yvidtrimAboutText() ~ "\n");
     }
     if (helpInfo.helpWanted) {
       return exitOkResult(formatHelpText(helpInfo.options));
@@ -160,18 +160,22 @@ CliParseResult exitErrorResult(string text) {
 unittest {
   import std.algorithm.searching : canFind;
 
-  const string banner = yvidtrimVersionBanner();
+  import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
+
+  const string about = yvidtrimAboutText();
 
   auto rVerLong = parseCliArgs(["yvidtrim", "--version"]);
   assert(rVerLong.action == CliAction.exitOk);
   assert(rVerLong.exitCode == 0);
-  assert(rVerLong.outputText == banner ~ "\n");
+  assert(rVerLong.outputText == about ~ "\n");
+  assert(rVerLong.outputText.canFind(yvidtrimVersionBanner()));
+  assert(rVerLong.outputText.canFind(yvidtrimRepoUrl));
   assert(rVerLong.errorText.length == 0);
 
   auto rVerShort = parseCliArgs(["yvidtrim", "-V"]);
   assert(rVerShort.action == CliAction.exitOk);
   assert(rVerShort.exitCode == 0);
-  assert(rVerShort.outputText == banner ~ "\n");
+  assert(rVerShort.outputText == about ~ "\n");
 
   auto rHelp = parseCliArgs(["yvidtrim", "--help"]);
   assert(rHelp.action == CliAction.exitOk);
@@ -259,7 +263,7 @@ unittest {
   );
   assert(rVerIgnoresBadDir.action == CliAction.exitOk);
   assert(rVerIgnoresBadDir.exitCode == 0);
-  assert(rVerIgnoresBadDir.outputText == banner ~ "\n");
+  assert(rVerIgnoresBadDir.outputText == about ~ "\n");
 
   auto rMissing = parseCliArgs(["yvidtrim"]);
   assert(rMissing.action == CliAction.exitError);

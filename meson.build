@@ -25,6 +25,13 @@ build_version_d = vcs_tag(
   ],
   fallback : 'unknown',
 )
+build_date_d = vcs_tag(
+  input : 'source/yvidtrim/build_date.d.in',
+  output : 'yvidtrim_build_date.d',
+  command : ['date', '-u', '+%Y-%m-%d'],
+  replace_string : '@BUILD_DATE@',
+  fallback : 'unknown',
+)
 
 yvidtrim_lib_src = files(
   'source/yvidtrim/cli.d',
@@ -54,7 +61,7 @@ yvidtrim_inc = include_directories('source')
 
 executable(
   'yvidtrim',
-  yvidtrim_src + [build_version_d],
+  yvidtrim_src + [build_version_d, build_date_d],
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,
   dependencies : [yguilib_dep, yvidtrim_sdl3_dep, yvidtrim_ffmpeg_dep],
@@ -62,7 +69,8 @@ executable(
 
 yvidtrim_test_exe = executable(
   'yvidtrim_test',
-  yvidtrim_lib_src + [build_version_d] + files('source/yvidtrim/test_main.d'),
+  yvidtrim_lib_src + [build_version_d, build_date_d]
+    + files('source/yvidtrim/test_main.d'),
   d_unittest : true,
   include_directories : yvidtrim_inc,
   d_import_dirs : yvidtrim_inc,

@@ -23,7 +23,7 @@ import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
 import yguilib.widget.virtlist_components : VirtListProvider;
-import yvidtrim.version_info : yvidtrimVersionBanner;
+import yvidtrim.version_info : yvidtrimAboutText;
 
 /// View event emitted when a modal dimmed backdrop is clicked.
 enum overlayBackdropClickEvent = "yvidtrimOverlayBackdropClick";
@@ -80,7 +80,7 @@ string helpShortcutsText() {
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"
     ~ "  Popups           Scroll: j/k, Up/Down, PgUp/PgDn, Ctrl+Home/End,\n"
     ~ "                   wheel, or scrollbar; click backdrop/Close"
-    ~ "\n\n" ~ yvidtrimVersionBanner();
+    ~ "\n\n" ~ yvidtrimAboutText();
 }
 
 /// VirtListProvider backing the Export output log with O(1) line recycling.
@@ -647,6 +647,7 @@ unittest {
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
+  import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
 
   const string help = helpShortcutsText();
   assert(help.canFind("Space"));
@@ -658,6 +659,8 @@ unittest {
   assert(help.canFind("Cycle viewport UI"));
   assert(help.canFind("exit fullscreen"));
   assert(help.canFind(yvidtrimVersionBanner()));
+  assert(help.canFind(yvidtrimAboutText()));
+  assert(help.canFind(yvidtrimRepoUrl));
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
