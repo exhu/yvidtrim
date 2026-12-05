@@ -1,7 +1,7 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
-import yguilib.widget : Widget;
+import yguilib.widget : Widget, WidgetUiRole;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
 import yguilib.widget.system : WidgetSystem, WidgetSystemHost;
 import yguilib.window : Window;
@@ -102,6 +102,31 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
   /// `{type, fields}` schema. Main-thread only; reads UI state without
   /// locking.
   string dumpInfo();
+
+  /**
+   * Returns the live shared layer widget registered for `role`, or null
+   * when none is registered (or it was released). `role` must not be
+   * `WidgetUiRole.regular`. Layers are created with the builders in
+   * `yguilib.controls.ui_layers`. Main-thread only.
+   */
+  Widget layerWidget(WidgetUiRole role);
+
+  /**
+   * Registers `w` as the shared layer for `w.role`. Asserts that the role is
+   * not `regular` and that no other live widget holds it. The entry is
+   * dropped when `w` is released. Main-thread only.
+   */
+  void registerLayerWidget(Widget w);
+
+  /// Returns the shared modal dialog layer, or null when none exists.
+  final Widget dialogLayer() {
+    return layerWidget(WidgetUiRole.dialogLayer);
+  }
+
+  /// Returns the shared popup menu layer, or null when none exists.
+  final Widget popupMenuLayer() {
+    return layerWidget(WidgetUiRole.popupMenuLayer);
+  }
 }
 
 /// Creates a headless `UiSystem` instance (with no main window) for

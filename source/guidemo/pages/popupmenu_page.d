@@ -36,6 +36,7 @@ final class PopupMenuPage {
   @disable this();
 
   /// Constructs PopupMenuPage with an externally created `modelTracker`.
+  /// The menus are built on `ui.popupMenuLayer()`, which must exist.
   this(
     UiSystem ui,
     Widget parent,
@@ -54,7 +55,8 @@ final class PopupMenuPage {
     buildEditSection();
     buildFileSection();
     buildLogSection();
-    // Built last, so the menu layers draw and hit-test over the page.
+    // The menus' panels live on the shared popup menu layer, which must
+    // exist before the page is built.
     buildMenus();
     syncPasteEnabled();
   }
@@ -220,7 +222,7 @@ private:
       .item("selectAll", "Select All", "Ctrl+A")
       .actionEvent(popupMenuEditActionEvent)
       .closedEvent(popupMenuEditClosedEvent)
-      .build(ui, root);
+      .build(ui);
 
     PopupMenuItem save = PopupMenuItem.item("save", "Save", "Ctrl+S");
     save.enabled = false;
@@ -236,7 +238,7 @@ private:
       ])
       .actionEvent(popupMenuFileActionEvent)
       .closedEvent(popupMenuFileClosedEvent)
-      .build(ui, root);
+      .build(ui);
   }
 
   void syncPasteEnabled() {

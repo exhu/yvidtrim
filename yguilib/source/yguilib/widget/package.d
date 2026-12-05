@@ -93,9 +93,11 @@ struct WidgetComponents {
   // media
   VideoSurface videoSurface;
 
+  import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
   import yguilib.widget.text_edit_comp : TextEditComponent;
   // interactive built-in components
+  DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
   TextEditComponent textEdit;
 
@@ -263,15 +265,28 @@ enum WidgetUpdateScope {
   all,
 }
 
-/// Defines widget role as a parent.
+/**
+ * Defines widget role as a parent. Every non-regular role marks a shared
+ * per-window layer: at most one live widget per role and window, anchored
+ * to all four window edges (full-window), hidden by default, and consuming
+ * every click (`handleInput`) so controls underneath receive none while it
+ * is shown. Layers are created with the builders in
+ * `yguilib.controls.ui_layers` and retrieved via `UiSystem.layerWidget`
+ * (or `UiSystem.dialogLayer` / `UiSystem.popupMenuLayer`).
+ */
 enum WidgetUiRole {
   /// No specific behaviour or meaning attached.
   regular,
-  /// Used to host modal dialogs. Must be size of the window (use Anchor comp.).
-  /// Can also serve as backdrop either invisible, or recommended to be semitransparent. May optionally cancel dialog, must consume all clicks to prevent controls underneath to receive events when dialog is shown. Must be hidden by default. Only one dialog must be visible.
+  /**
+   * Hosts modal dialogs. Doubles as their backdrop (recommended
+   * semitransparent dim); a backdrop click may cancel the top dialog.
+   * Only one dialog is interactive at a time.
+   */
   dialogLayer,
-  /// Used to host popup menues. Must be size of the window (use Anchor comp.) so that menues cancelled by clicking that area.
-  /// Can also serve as backdrop either invisible, or recommended to be semitransparent.
+  /**
+   * Hosts popup menus; a click on the layer outside a menu panel closes the
+   * menu. Its backdrop is usually transparent.
+   */
   popupMenuLayer,
 }
 

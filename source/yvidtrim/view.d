@@ -5,6 +5,7 @@ module yvidtrim.view;
 
 import yguilib.controls.button : applyButtonRestColors;
 import yguilib.controls.common : WidgetColors;
+import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
@@ -110,9 +111,10 @@ public:
     assert(fWidgets.loopButton !is null);
     assert(fWidgets.muteButton !is null);
     assert(fWidgets.fullscreenButton !is null);
-    assert(fWidgets.overlays.helpOverlay !is null);
-    assert(fWidgets.overlays.infoOverlay !is null);
-    assert(fWidgets.overlays.exportOverlay !is null);
+    assert(fWidgets.dialogLayer !is null);
+    assert(fWidgets.overlays.helpCard !is null);
+    assert(fWidgets.overlays.infoCard !is null);
+    assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
     assert(fWidgets.overlays.exportVirtList !is null);
@@ -228,15 +230,7 @@ private:
   }
 
   void syncOverlays(const MainModel m) {
-    updateVisibility(
-      fWidgets.overlays.helpOverlay, m.activeOverlay == OverlayKind.help
-    );
-    updateVisibility(
-      fWidgets.overlays.infoOverlay, m.activeOverlay == OverlayKind.info
-    );
-    updateVisibility(
-      fWidgets.overlays.exportOverlay, m.activeOverlay == OverlayKind.exportLog
-    );
+    syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {
       updateTextBoxContent(fWidgets.overlays.helpTextBoxTracker(), m.helpText);
     }
@@ -249,6 +243,36 @@ private:
       m.exportFinished ? "Close" : "Cancel"
     );
     syncExportProgress(m);
+  }
+
+  /// Shows the dialog card of `kind` on the shared dialog layer and closes
+  /// the other overlay cards; `OverlayKind.none` closes them all. The model
+  /// stays the source of truth for which overlay is open.
+  void syncDialogs(OverlayKind kind) {
+    Widget target = cardForOverlay(kind);
+    foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
+        fWidgets.overlays.exportCard]) {
+      if (card !is target) {
+        closeDialog(fUi, card);
+      }
+    }
+    if (target !is null && activeDialog(fUi) !is target) {
+      showDialog(fUi, target);
+    }
+  }
+
+  /// Returns the dialog card for `kind`, or null for `OverlayKind.none`.
+  Widget cardForOverlay(OverlayKind kind) {
+    final switch (kind) {
+      case OverlayKind.none:
+        return null;
+      case OverlayKind.help:
+        return fWidgets.overlays.helpCard;
+      case OverlayKind.info:
+        return fWidgets.overlays.infoCard;
+      case OverlayKind.exportLog:
+        return fWidgets.overlays.exportCard;
+    }
   }
 
   void syncExportProgress(const MainModel m) {
@@ -675,6 +699,7 @@ unittest {
 
 unittest {
   import yguilib.controls.common : findWidgetView;
+  import yguilib.controls.dialog : isDialogOpen;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
@@ -702,9 +727,11 @@ unittest {
   modelTracker.commit(m);
   view.update();
   stbCtrl.updateView();
-  assert(!view.fWidgets.overlays.helpOverlay.visible);
-  assert(view.fWidgets.overlays.infoOverlay.visible);
-  assert(!view.fWidgets.overlays.exportOverlay.visible);
+  assert(view.fWidgets.dialogLayer.visible);
+  assert(!view.fWidgets.overlays.helpCard.visible);
+  assert(view.fWidgets.overlays.infoCard.visible);
+  assert(!view.fWidgets.overlays.exportCard.visible);
+  assert(activeDialog(ui) is view.fWidgets.overlays.infoCard);
   assert(view.fWidgets.overlays.infoTextBoxTracker().model.text
     == "Stream #0: h264");
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
@@ -724,7 +751,11 @@ unittest {
   modelTracker.commit(mExp);
   view.update();
 
-  assert(view.fWidgets.overlays.exportOverlay.visible);
+  // Switching overlays replaces the dialog instead of stacking it.
+  assert(view.fWidgets.overlays.exportCard.visible);
+  assert(!view.fWidgets.overlays.infoCard.visible);
+  assert(!isDialogOpen(ui, view.fWidgets.overlays.infoCard));
+  assert(activeDialog(ui) is view.fWidgets.overlays.exportCard);
   assert(view.fWidgets.overlays.exportActionButton.components.textLabel.caption
     == "Cancel");
   assert(view.fWidgets.overlays.exportProgressState.progress == 0.45);
@@ -740,6 +771,15 @@ unittest {
   assert(view.fWidgets.overlays.exportActionButton.components.textLabel.caption
     == "Close");
   assert(!view.fWidgets.overlays.exportProgressState.active);
+
+  // Closing the overlay in the model closes the dialog and hides the layer.
+  auto mNone = modelTracker.edit();
+  mNone.activeOverlay = OverlayKind.none;
+  modelTracker.commit(mNone);
+  view.update();
+  assert(activeDialog(ui) is null);
+  assert(!view.fWidgets.dialogLayer.visible);
+  assert(!view.fWidgets.overlays.exportCard.visible);
 
   // Small window clamps centered overlay cards safely within bounds.
   view.rootWidget().rect = RectF(0, 0, 420, 300);
@@ -816,7 +856,7 @@ unittest {
   assert(!view.fWidgets.transportBar.visible);
   assert(!view.fWidgets.hudBadge.visible);
   assert(!view.fWidgets.videoTimecodeOverlay.visible);
-  assert(view.fWidgets.overlays.helpOverlay.visible);
+  assert(view.fWidgets.overlays.helpCard.visible);
 
   // ViewportUiMode.videoTimeTopLeft shows stopped timecode at top-left.
   auto mTl = modelTracker.edit();
@@ -848,7 +888,7 @@ unittest {
   assert(tc.components.anchor.right.get == 12.0f);
   assert(!tc.components.anchor.bottom.isNull);
   assert(tc.components.anchor.bottom.get == 12.0f);
-  assert(view.fWidgets.overlays.helpOverlay.visible);
+  assert(view.fWidgets.overlays.helpCard.visible);
 
   // Back to full restores chrome and hudBadge.
   auto mFull = modelTracker.edit();

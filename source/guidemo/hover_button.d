@@ -641,6 +641,7 @@ unittest {
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widget.widget_view : WidgetViewController, WidgetView;
   import yguilib.widget.system : WidgetSystem;
+  import yguilib.widget : WidgetUiRole;
   import yguilib.window : Window;
 
   class TestUiSystem : UiSystem {
@@ -734,8 +735,16 @@ unittest {
     override string dumpInfo() {
       return "{}";
     }
+    override Widget layerWidget(WidgetUiRole role) {
+      Widget* w = role in layers;
+      return (w is null || (*w).released) ? null : *w;
+    }
+    override void registerLayerWidget(Widget w) {
+      layers[w.role] = w;
+    }
 
   private:
+    Widget[WidgetUiRole] layers;
     uint fNextWidgetId = 1;
     bool fFullscreen = false;
   }

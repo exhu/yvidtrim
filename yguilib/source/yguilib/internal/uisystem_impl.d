@@ -17,7 +17,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget : Widget, WidgetUiRole, WidgetUpdateScope;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
 import yguilib.widget.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widget.internal.focus_system : FocusSystem;
@@ -29,6 +29,7 @@ debug {
   import yguilib.widget.internal.debug_draw_system : DebugDrawSystem;
 }
 import yguilib.widget.internal.data_system: DataSystem;
+import yguilib.widget.internal.dialog_layer_system : DialogLayerSystem;
 import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.internal.scroll_system : ScrollSystem;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
@@ -65,6 +66,7 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
+    pipeline.registerSystem(new DialogLayerSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem());
     pipeline.registerSystem(new VideoSystem());
@@ -240,6 +242,11 @@ class UiSystemImpl : UiSystem {
       fMainWindow.rootWidget = null;
     }
     notifyReleaseListeners(w);
+    foreach (ref layer; layerWidgets) {
+      if (layer is w) {
+        layer = null;
+      }
+    }
 
     // 3. Clear w's own fields and mark released
     w.release();
@@ -324,6 +331,31 @@ class UiSystemImpl : UiSystem {
 
     root["fields"] = JSONValue(fields);
     return serializeToJson(JSONValue(root), true);
+  }
+
+  override Widget layerWidget(WidgetUiRole role) {
+    assert(role != WidgetUiRole.regular, "regular role has no layer");
+    Widget w = layerWidgets[role];
+    if (w !is null && w.released) {
+      layerWidgets[role] = null;
+      return null;
+    }
+    return w;
+  }
+
+  override void registerLayerWidget(Widget w) {
+    assert(w !is null, "layer widget must not be null");
+    assert(!w.released, "layer widget must not be released");
+    assert(
+      w.role != WidgetUiRole.regular,
+      "layer widget must have a non-regular role"
+    );
+    const Widget existing = layerWidget(w.role);
+    assert(
+      existing is null || existing is w,
+      "another live widget already holds this layer role"
+    );
+    layerWidgets[w.role] = w;
   }
 
 protected:
@@ -637,6 +669,8 @@ private:
   ObjectRegistry!WidgetViewController fWidgetViewControllers;
   ObjectRegistry!WidgetView fWidgetViews;
   SmallBuffer!(Widget, 16) releasingWidgets;
+  /// Shared layer widgets indexed by `WidgetUiRole` (regular stays null).
+  Widget[WidgetUiRole.max + 1] layerWidgets;
   uint fNextWidgetId = 1;
   bool fEventStatsEnabled = false;
   bool fHeadlessFullscreen = false;

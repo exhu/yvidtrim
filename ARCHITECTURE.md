@@ -25,7 +25,7 @@ yvidtrim/
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
-│           # VideoSurface; textedit_*; popupmenu_*: right-click PopupMenus)
+│           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
@@ -43,6 +43,7 @@ yvidtrim/
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
 │   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
+│   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
@@ -53,15 +54,14 @@ yvidtrim/
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
 │   │   ├── widget/        # Widget entity, built-in components, builder, sys
-│   │   │   ├── {popup_menu,text_edit}_comp.d, {virtlist,video}_components.d
+│   │   │   ├── {dialog_layer,popup_menu,text_edit}_comp.d, *_components.d
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system},
-│   │   │                  # popup_menu_system, widget_painter, focus*
+│   │   │                  # {dialog_layer,popup_menu}_system, painter, focus*
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
 │   │   └── internal/      # common, UiSystemImpl, TimerService, memstats
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
-│   ├── examples/, benchmarks/ # helloworld; textbench (-Dbenchmarks=true)
-│   └── assets/            # Embedded resources (fonts, shaders) via import("")
+│   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
 └── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
 ```
@@ -116,9 +116,8 @@ buttons, TabControl tabs/arrows, Scrollbar arrows); `ButtonTrigger.release`
 (default)/`.press` picks when `actionEvent` fires; `preLayout` applies
 disabled colours from `inputEnabled`; `ButtonRepeat` re-sends while held.
 
-**Input flags**: `Widget.handleInput` (default false) makes a widget hittable:
-it takes part in pointer hit-tests and blocks click/hover-through to widgets
-behind it (`WidgetBuilder.onMouse*`/`cursorCapture` set it).
+**Input flags**: `Widget.handleInput` (default false) makes a widget hittable
+(hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` (default true) is the enabled state: disabled visuals, no
 mouse view events, drag, capture or focus; a disabled hittable widget swallows
 clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`): scope = last
@@ -134,16 +133,19 @@ out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
 the controller validates and commits the model, or not (field reverts); Esc
 reverts. In a session only a model text change resets the draft.
-**Popup menu**: `open()` shows a full-window layer (outside press = close) and
-pushes a controller consuming keys/text/wheel while open; `PopupMenuSystem`
-(built in) flips/clamps the panel; the menu never takes focus.
+**UI layers** (`ui_layers.d`): hidden full-window `WidgetUiRole` widgets, last
+root children `content | dialogLayer | popupMenuLayer | tooltipLayer`, via
+`UiSystem.dialogLayer()`/`popupMenuLayer()`. **Popup menu**: one open at a
+time; `open()` shows the panel (outside press = close), eats keys/text/wheel;
+`PopupMenuSystem` flips/clamps. **Dialogs** (`dialog.d`): `showDialog` stack
+in the modal layer's `DialogLayerComponent`, only the top visible (nested ones
+restate context; backdrop = layer view event); yvidtrim overlays are dialogs.
 
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
-`none` (outside drag/release lost); `capture` (`SDL_CaptureMouse` tracks
-them); `lock` (relative mode, cursor hidden, unbounded `relX/relY` in
-`mouseDrag`, coords pinned to the press point, where the cursor is warped
-back on release/removal/disable; `knob_page.d`).
+`none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`
+(relative mode, hidden cursor, unbounded `relX/relY` in `mouseDrag`, coords
+pinned to the press point, cursor warped back on release; `knob_page.d`).
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
@@ -225,9 +227,8 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
-- Widget Lifecycle & Release: dispose a hierarchy via `UiSystem.releaseWidget`
-  (bottom-up: unregisters views, calls `onWidgetReleased`, purges input and
-  pipeline caches, then `w.release()` detaches and clears components).
+- Widget Release: `UiSystem.releaseWidget` disposes bottom-up (unregisters
+  views, `onWidgetReleased`, purges caches; `w.release()` detaches, clears).
 - guidemo Page Wiring: `registerDemoPages` passes page trackers to the view
   and, via `PageControllerParams`, to the controller (edits shared models;
   view-only models stay in views); trackers: `ModelTracker!M`/`<Page>Trackers`.
@@ -244,6 +245,5 @@ prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 `MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
 phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.
 ### Adding a Subsystem with Package Facade
-`<root_pkg>/<subsystem>/` with public API in `package.d`, helpers in
-`internal/*.d` (`package(<root_pkg>):`, no `public:`); check with
-`rdmd .agents/skills/check/scripts/check_boundaries.d`.
+`<root_pkg>/<subsystem>/`: public API in `package.d`, `internal/*.d` helpers
+(`package(<root_pkg>):`, no `public:`); check with `check_boundaries.d`.

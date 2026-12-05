@@ -25,6 +25,7 @@ enum DemoPage : size_t {
   video,
   textEdit,
   popupMenu,
+  dialogs,
 }
 
 /// Display metadata for a single guidemo page.
@@ -49,6 +50,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.video: DemoPageMeta("Video", "Video playback"),
   DemoPage.textEdit: DemoPageMeta("Text Edit", "Text Edit"),
   DemoPage.popupMenu: DemoPageMeta("Popup Menu", "Popup Menu"),
+  DemoPage.dialogs: DemoPageMeta("Dialogs", "Dialogs"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -216,4 +218,14 @@ final class PopupMenuPageModel : VersionedModel {
   uint activations = 0;
   /// Simulated clipboard state; the Edit menu's Paste item follows it.
   bool clipboardHasText = true;
+}
+
+/// Model holding Page 15 (nested modal dialogs showcase) state.
+final class DialogsPageModel : VersionedModel {
+  /// Description of the last handled dialog event.
+  string lastEvent = "none";
+  /// File name chosen in the nested dialog; empty until one is chosen.
+  string fileName = "";
+  /// Whether a backdrop click closes the top dialog (else it is ignored).
+  bool backdropCloses = true;
 }

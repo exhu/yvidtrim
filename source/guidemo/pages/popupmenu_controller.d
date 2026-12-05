@@ -178,7 +178,7 @@ version (unittest) {
   import yguilib.timercontrol : TimerId;
   import yguilib.timers : TimerMode;
   import yguilib.uisystem : UiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widget : Widget, WidgetUiRole;
   import yguilib.widget.system : WidgetSystem;
   import yguilib.widget.widget_view : WidgetView, WidgetViewController;
   import std.traits : ReturnType;
@@ -349,6 +349,14 @@ version (unittest) {
       return inner.dumpInfo();
     }
 
+    override Widget layerWidget(WidgetUiRole role) {
+      return inner.layerWidget(role);
+    }
+
+    override void registerLayerWidget(Widget w) {
+      inner.registerLayerWidget(w);
+    }
+
   protected:
     override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
       // No systems run in this harness.
@@ -386,6 +394,7 @@ unittest {
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.controls.tabcontrol : TabsModel;
+  import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new StackUi();
@@ -404,6 +413,7 @@ unittest {
   auto demoCtrl = new DemoController(demoParams);
   ui.pushController(demoCtrl);
 
+  auto menuLayer = createPopupMenuLayer(ui, demoView.rootWidget());
   auto pageTracker = ModelTracker!PopupMenuPageModel(new PopupMenuPageModel());
   auto page = new PopupMenuPage(ui, demoView.rootWidget(), pageTracker);
   PopupMenuPageControllerParams params;
@@ -416,7 +426,9 @@ unittest {
   assert(page.visible());
   auto edit = page.editMenu();
   assert(!edit.isOpen() && edit.itemEnabled(2));
-  assert(page.rootWidget().children[$ - 1] is page.fileMenu().rootWidget());
+  // Both menus' panels live on the shared popup menu layer.
+  assert(edit.rootWidget().parent is menuLayer);
+  assert(page.fileMenu().rootWidget().parent is menuLayer);
 
   // A left press does not open; a right press opens at the pointer.
   ui.send(pressEvent(popupMenuEditAreaDownEvent, 1, 100, 150));

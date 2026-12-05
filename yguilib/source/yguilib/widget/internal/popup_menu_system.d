@@ -1,7 +1,8 @@
 /**
- * popup_menu_system.d - Built-in layout-phase `WidgetSystem` placing every
- * visible popup menu panel (`PopupMenuLayerComponent`): flips left/up when
- * overflowing and clamps into its layer.
+ * popup_menu_system.d - Built-in layout-phase `WidgetSystem` placing the
+ * open menu panel of every visible popup menu layer
+ * (`PopupMenuLayerComponent.activePanel`): flips left/up when overflowing
+ * and clamps into the layer.
  */
 module yguilib.widget.internal.popup_menu_system;
 
@@ -33,8 +34,9 @@ PointF placePopup(
   );
 }
 
-/// Layout-phase system placing every visible popup menu panel (flip and
-/// clamp into its layer) after `LayoutSystem` has measured it.
+/// Layout-phase system placing the open panel of every visible popup menu
+/// layer (flip and clamp into the layer) after `LayoutSystem` has measured
+/// it.
 final class PopupMenuSystem : WidgetSystem {
   /// Execution priority (after LayoutSystem=0 and ScrollSystem=10).
   enum int popupMenuSystemPriority = 20;
@@ -59,16 +61,24 @@ final class PopupMenuSystem : WidgetSystem {
         continue;
       }
       auto comp = layer.components.popupMenuLayer;
-      if (comp is null || comp.panel.released || !comp.panel.visible) {
+      if (comp is null) {
         continue;
       }
-      placePanel(layer, comp);
+      Widget panel = comp.activePanel;
+      if (panel is null || panel.released || !panel.visible ||
+          panel.parent !is layer) {
+        continue;
+      }
+      placePanel(layer, panel, comp);
     }
   }
 
 private:
-  static void placePanel(Widget layer, PopupMenuLayerComponent comp) {
-    Widget panel = comp.panel;
+  static void placePanel(
+    Widget layer,
+    Widget panel,
+    PopupMenuLayerComponent comp
+  ) {
     const PointF origin = absOriginOf(layer);
     const PointF pos = placePopup(
       PointF(comp.openPos.x - origin.x, comp.openPos.y - origin.y),
@@ -139,7 +149,9 @@ unittest {
   auto root = fix.makeRootWithRect(RectF(10, 20, 400, 300));
   auto layer = fix.makeChildWithRect(root, RectF(0, 0, 400, 300));
   auto panel = fix.makeChildWithRect(layer, RectF(0, 0, 160, 100));
-  auto comp = new PopupMenuLayerComponent(panel);
+  auto other = fix.makeChildWithRect(layer, RectF(7, 9, 160, 100));
+  auto comp = new PopupMenuLayerComponent();
+  comp.activePanel = panel;
   comp.openPos = PointF(405, 315);
   layer.components.popupMenuLayer = comp;
 
@@ -159,6 +171,14 @@ unittest {
   assert(panel.rect.y == 295.0f - 1.0f - 100.0f);
 
   comp.openPos = PointF(30, 50);
+  sys.layout(ctx);
+  assert(panel.rect.x == 21.0f && panel.rect.y == 31.0f);
+  // Only the active panel is placed.
+  assert(other.rect.x == 7.0f && other.rect.y == 9.0f);
+
+  // No open menu: nothing is placed.
+  comp.clearActive();
+  comp.openPos = PointF(200, 200);
   sys.layout(ctx);
   assert(panel.rect.x == 21.0f && panel.rect.y == 31.0f);
 }

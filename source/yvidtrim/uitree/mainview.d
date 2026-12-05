@@ -7,6 +7,7 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.tooltip : Tooltip, TooltipLayerBuilder;
+import yguilib.controls.ui_layers : createPopupMenuLayer, DialogLayerBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -17,7 +18,8 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.video_components : VideoFit, VideoStream;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
-import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
+import yvidtrim.uitree.overlays : buildOverlays, overlayBackdropClickEvent,
+  OverlayWidgets;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
 /// View event emitted by `VideoSurface` when a video frame is presented.
@@ -79,7 +81,9 @@ struct MainViewWidgets {
   Widget loopButton;
   Widget muteButton;
   Widget fullscreenButton;
+  Widget dialogLayer;
   OverlayWidgets overlays;
+  Widget popupMenuLayer;
   Widget tooltipLayer;
 }
 
@@ -110,17 +114,31 @@ MainViewWidgets makeMainViewWidgets(
   widgets.timeline = buildTimelineBar(ui, widgets.root, sbTracker);
   buildInfoStrip(ui, widgets);
   buildTransportBar(ui, widgets);
+  buildLayers(ui, widgets);
+  return widgets;
+}
+
+private:
+
+/**
+ * Builds the shared layers after the content, topmost last:
+ * `content | dialogLayer | popupMenuLayer | tooltipLayer`. The Help, Info
+ * and Export dialogs go under the dialog layer, whose backdrop click emits
+ * `overlayBackdropClickEvent`.
+ */
+void buildLayers(UiSystem ui, ref MainViewWidgets widgets) {
+  DialogLayerBuilder dialogLayerBuilder;
+  widgets.dialogLayer = dialogLayerBuilder
+    .backdropMouseDownEvent(overlayBackdropClickEvent)
+    .build(ui, widgets.root);
+  widgets.overlays = buildOverlays(ui);
+  widgets.popupMenuLayer = createPopupMenuLayer(ui, widgets.root);
 
   TooltipLayerBuilder tooltipBuilder;
   widgets.tooltipLayer = tooltipBuilder
     .name("tooltipLayer")
     .build(ui, widgets.root);
-  widgets.overlays = buildOverlays(ui, widgets.root, widgets.tooltipLayer);
-
-  return widgets;
 }
-
-private:
 
 struct TransportBtnSpec {
   string name;
@@ -396,6 +414,7 @@ Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
 }
 
 unittest {
+  import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
@@ -432,20 +451,27 @@ unittest {
   assert(widgets.muteButton.name == "btnMute");
   assert(widgets.fullscreenButton !is null);
   assert(widgets.fullscreenButton.name == "btnFullscreen");
-  assert(widgets.overlays.helpOverlay !is null);
-  assert(widgets.overlays.infoOverlay !is null);
-  assert(widgets.overlays.exportOverlay !is null);
+  assert(widgets.overlays.helpCard !is null);
+  assert(widgets.overlays.infoCard !is null);
+  assert(widgets.overlays.exportCard !is null);
   assert(widgets.tooltipLayer !is null);
+  // content | dialogLayer | popupMenuLayer | tooltipLayer (topmost last).
   assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
-  assert(widgets.root.children[$ - 2] is widgets.overlays.exportOverlay);
+  assert(widgets.root.children[$ - 2] is widgets.popupMenuLayer);
+  assert(widgets.root.children[$ - 3] is widgets.dialogLayer);
+  assert(ui.dialogLayer() is widgets.dialogLayer);
+  assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
+  assert(widgets.dialogLayer.components.mouseEvent.mouseDown
+    == overlayBackdropClickEvent);
+  foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,
+      widgets.overlays.exportCard]) {
+    assert(card.parent is widgets.dialogLayer);
+  }
 
   // Nothing on the main screen (transport buttons, timeline scrollbar)
-  // takes keyboard focus; only the modal overlays do.
+  // takes keyboard focus; only the modal dialogs do.
   void verifyNoFocus(Widget w) {
-    if (w is widgets.overlays.helpOverlay
-      || w is widgets.overlays.infoOverlay
-      || w is widgets.overlays.exportOverlay
-      || w is widgets.tooltipLayer) {
+    if (w is widgets.dialogLayer || w is widgets.tooltipLayer) {
       return;
     }
     assert(w.components.focus is null, "Focusable main widget: " ~ w.name);
@@ -456,13 +482,13 @@ unittest {
   verifyNoFocus(widgets.root);
   ui.focusWidget(widgets.playButton);
   assert(ui.focusedWidget() is null);
-  // A visible modal overlay is still a focus scope.
-  widgets.overlays.helpOverlay.visible = true;
+  // The shown dialog layer is the modal focus scope.
+  showDialog(ui, widgets.overlays.helpCard);
   ui.focusWidget(widgets.overlays.helpTextBox);
   assert(ui.focusedWidget() is widgets.overlays.helpTextBox);
-  assert(ui.focusGroupWithName("helpOverlay"));
-  assert(ui.focusedWidget().isChildOf(widgets.overlays.helpOverlay));
-  widgets.overlays.helpOverlay.visible = false;
+  assert(ui.focusGroupWithName("dialogLayer"));
+  assert(ui.focusedWidget().isChildOf(widgets.overlays.helpCard));
+  closeAllDialogs(ui);
   ui.clearFocus();
 
   void verifyAllNamed(Widget w) {

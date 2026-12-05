@@ -6,8 +6,8 @@
  *
  * Setup:
  * 1. Push `registerTextInput(ui)` once at startup.
- * 2. Build one shared overlay menu layer last under the root widget via
- *    `TextInputMenuLayerBuilder`.
+ * 2. Build the shared popup menu layer (`createPopupMenuLayer`), then one
+ *    shared context menu on it via `TextInputMenuLayerBuilder`.
  * 3. Build each field with `TextInputBuilder`.
  */
 module yguilib.controls.text_input;
@@ -68,10 +68,9 @@ final class TextInputWidgetView : WidgetViewBase {
     return fMenu;
   }
 
-  /// Detaches the menu if `layerWidget` (allowed to be null) is its root.
-  void detachMenuIfLayer(Widget layerWidget) {
-    if (fMenu !is null && layerWidget !is null &&
-        fMenu.rootWidget() is layerWidget) {
+  /// Detaches the menu if `w` (allowed to be null) is its root (panel).
+  void detachMenuIfRoot(Widget w) {
+    if (fMenu !is null && w !is null && fMenu.rootWidget() is w) {
       fMenu = null;
     }
   }
@@ -109,7 +108,7 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
     }
     foreach (v; views) {
       if (auto tv = cast(TextInputWidgetView) v) {
-        tv.detachMenuIfLayer(w);
+        tv.detachMenuIfRoot(w);
       }
     }
     super.onWidgetReleased(w);
@@ -352,11 +351,10 @@ private:
   bool fHasTracker;
 }
 
-/// Fluent builder for the shared Cut/Copy/Paste context menu layer used by
-/// `TextInput` widgets. Build it last under the root widget so it draws and
-/// hit-tests on top.
+/// Fluent builder for the shared Cut/Copy/Paste context menu used by
+/// `TextInput` widgets, built on the shared popup menu layer.
 struct TextInputMenuLayerBuilder {
-  /// Sets the menu layer widget name (default `"textInputMenu"`).
+  /// Sets the menu panel widget name (default `"textInputMenu"`).
   ref TextInputMenuLayerBuilder name(string layerName) return {
     fName = layerName;
     return this;
@@ -374,9 +372,10 @@ struct TextInputMenuLayerBuilder {
     return this;
   }
 
-  /// Builds the hidden menu layer under `parent` (allowed to be null in
-  /// headless tests) and attaches it to `TextInputWidgetView`.
-  PopupMenu build(UiSystem ui, Widget parent) {
+  /// Builds the hidden menu on the shared popup menu layer
+  /// `ui.popupMenuLayer()` (which must exist) and attaches it to
+  /// `TextInputWidgetView`.
+  PopupMenu build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
     PopupMenuBuilder b;
     PopupMenu menu = b
@@ -387,7 +386,7 @@ struct TextInputMenuLayerBuilder {
       .item(textInputPasteItemId, "Paste", "Ctrl+V")
       .actionEvent(textInputMenuActionEvent)
       .closedEvent(textInputMenuClosedEvent)
-      .build(ui, parent);
+      .build(ui);
 
     UiRegistry reg = resolveBuilderRegistry(ui, fRegistry);
     if (auto view = findWidgetView!TextInputWidgetView(
@@ -486,6 +485,7 @@ ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
 
 version (unittest) {
   import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.builder : WidgetBuilder;
@@ -550,7 +550,8 @@ unittest {
     .build(ui, root, RectF(10, 20, 200, 30));
 
   TextInputMenuLayerBuilder mb;
-  PopupMenu menu = mb.name("searchMenu").build(ui, root);
+  createPopupMenuLayer(ui, root);
+  PopupMenu menu = mb.name("searchMenu").build(ui);
 
   verifyAllNamed(root);
   assert(input.name == "searchInput");
@@ -706,7 +707,9 @@ unittest {
     .build(ui, root, RectF(10, 10, 200, 30));
 
   TextInputMenuLayerBuilder mb;
-  PopupMenu menu = mb.name("ctxMenu").build(ui, root);
+  Widget layer = createPopupMenuLayer(ui, root);
+  PopupMenu menu = mb.name("ctxMenu").build(ui);
+  assert(menu.rootWidget().parent is layer);
 
   // Left click internal event is consumed without opening the menu.
   assert(ctrl.handleEvent(makeMouseDownViewEv(input, 1, 20, 20)).consume);

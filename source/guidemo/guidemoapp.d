@@ -46,7 +46,12 @@
  * 8. controls/popup_menu.d:
  *    - PopupMenu opened on a right press: shortcut hints, separators,
  *      disabled items (toggled from the model), keyboard navigation,
- *      click-outside close, placement clamped to the window edges.
+ *      click-outside close, placement clamped to the window edges; all
+ *      menus share the popup menu layer (one open menu at a time).
+ * 9. controls/dialog.d & controls/ui_layers.d:
+ *    - Nested modal dialogs on the shared dialog layer: dialog B hides
+ *      dialog A and restates its context; closing B shows A again; Esc or
+ *      Close closes the top dialog; backdrop click closes or is ignored.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -60,10 +65,11 @@
  *                 Page 8: Knob / cursor lock, Page 9: Button,
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
  *                 Page 12: Video, Page 13: Text Edit,
- *                 Page 14: Popup Menu via Ctrl+Tab)
+ *                 Page 14: Popup Menu, Page 15: Dialogs via Ctrl+Tab)
  *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
  *   While a text edit has focus, [Q]/[Esc] and [1-9,0] type into it.
  *   While a popup menu is open it takes every key ([Esc] closes it).
+ *   While a Page 15 dialog is open, [Esc] closes the top dialog.
  *   [Tab]/[Shift+Tab] Move focus inside the focus group
  *   [F6]/[Shift+F6] Move focus to the next / previous focus group
  *                 ("pages" tab bar, page "content", Page 9 button cards)
@@ -96,7 +102,8 @@ import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonSystem;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
-  CanvasPageModel, DemoModel, DemoPage, GamepadPageModel, KnobPageModel,
+  CanvasPageModel, DemoModel, DemoPage, DialogsPageModel, GamepadPageModel,
+  KnobPageModel,
   LayoutPainterPageModel, PopupMenuPageModel, SimpleButtonPageModel,
   TextLabelPageModel;
 import guidemo.pages.button_controller : ButtonPageController;
@@ -105,6 +112,8 @@ import guidemo.pages.button_system_controller : ButtonSystemPageController;
 import guidemo.pages.button_system_page : ButtonSystemPage;
 import guidemo.pages.canvas_controller : CanvasPageController;
 import guidemo.pages.canvas_page : CanvasPage;
+import guidemo.pages.dialogs_controller : DialogsPageController;
+import guidemo.pages.dialogs_page : DialogsPage;
 import guidemo.pages.gamepad_controller : GamepadPageController;
 import guidemo.pages.gamepad_page : GamepadPage;
 import guidemo.pages.knob_controller : KnobPageController;
@@ -136,6 +145,7 @@ import yguilib.controls.tabcontrol : TabsModel, registerTabControl;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder,
   registerTextInput;
 import yguilib.controls.tooltip : TooltipLayerBuilder, TooltipSystem;
+import yguilib.controls.ui_layers : createDialogLayer, createPopupMenuLayer;
 import guidemo.view : DemoView, createHeaderTabsModel;
 import yguilib.controls.virtlist : registerVirtList;
 
@@ -175,11 +185,19 @@ void main() {
   auto demoController = new DemoController(params);
   app.ui.pushController(demoController);
 
+  // The shared dialog and popup menu layers must exist before the pages
+  // build their menus; they are moved after the pages below.
+  Widget dialogLayer = createDialogLayer(app.ui, rootWidget);
+  Widget menuLayer = createPopupMenuLayer(app.ui, rootWidget);
   Widget[] pageRoots = registerDemoPages(
     app.ui, demoTracker, rootWidget, hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
-  textInputMenuBuilder.name("demoTextInputMenu").build(app.ui, rootWidget);
+  textInputMenuBuilder.name("demoTextInputMenu").build(app.ui);
+  // Last root children, topmost last:
+  // ...pages... | dialogLayer | popupMenuLayer | tooltipLayer.
+  moveToLastChild(rootWidget, dialogLayer);
+  moveToLastChild(rootWidget, menuLayer);
   TooltipLayerBuilder tooltipLayerBuilder;
   tooltipLayerBuilder.name("demoTooltipLayer").build(app.ui, rootWidget);
   // Pushed last, so they see keys before the page controllers.
@@ -196,6 +214,16 @@ void main() {
 }
 
 private:
+
+/// Moves `child` (a child of `parent`) to the end of `parent`'s children,
+/// so it draws and hit-tests above its siblings.
+void moveToLastChild(Widget parent, Widget child) {
+  assert(parent !is null, "parent must not be null");
+  assert(child !is null, "child must not be null");
+  assert(child.parent is parent, "child must be a child of parent");
+  parent.removeChild(child);
+  parent.addChild(child);
+}
 
 /**
  * Pushes the F12 `ScreenshotController` and the Alt+F12
@@ -286,6 +314,7 @@ Widget[] registerDemoPages(
   roots ~= registerVideoPage(ui, demoTracker, rootWidget);
   roots ~= registerTextEditPage(ui, demoTracker, rootWidget);
   roots ~= registerPopupMenuPage(ui, demoTracker, rootWidget);
+  roots ~= registerDialogsPage(ui, demoTracker, rootWidget);
   assert(roots.length == pageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -494,5 +523,19 @@ Widget registerPopupMenuPage(
     PopupMenuPage,
     PopupMenuPageController,
     PopupMenuPageModel
+  )(ui, demoTracker, rootWidget).rootWidget();
+}
+
+/// Creates the dialogs page (its dialogs go on the shared dialog layer,
+/// which must exist) and pushes its controller. Returns the page root.
+Widget registerDialogsPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  return registerSimplePage!(
+    DialogsPage,
+    DialogsPageController,
+    DialogsPageModel
   )(ui, demoTracker, rootWidget).rootWidget();
 }

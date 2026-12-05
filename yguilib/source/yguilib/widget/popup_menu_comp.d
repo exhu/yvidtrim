@@ -1,6 +1,6 @@
 /**
- * popup_menu_comp.d - Built-in popup menu style and layer marker component
- * for `PopupMenuSystem`.
+ * popup_menu_comp.d - Built-in popup menu style and the shared popup menu
+ * layer marker component for `PopupMenuSystem`.
  */
 module yguilib.widget.popup_menu_comp;
 
@@ -38,24 +38,27 @@ struct PopupMenuStyle {
   PointF cursorOffset = PointF(1.0f, 1.0f);
 }
 
-/// Marker component on the full-window menu layer widget.
+/**
+ * Marker component on the shared full-window popup menu layer
+ * (`WidgetUiRole.popupMenuLayer`). Every menu panel is a child of the
+ * layer; the marker tracks the one open menu, whose panel
+ * `PopupMenuSystem` places.
+ */
 final class PopupMenuLayerComponent : WidgetComponent {
-  /// The row panel child of the layer.
-  @SerIgnore Widget panel;
-  /// Style used for placement.
+  /// Row panel of the open menu (a child of the layer), or null when no
+  /// menu is open.
+  @SerIgnore Widget activePanel;
+  /// Opaque owner of `activePanel` (the `PopupMenu` handle), or null when
+  /// no menu is open.
+  @SerIgnore Object activeOwner;
+  /// Placement style of the open menu.
   PopupMenuStyle style;
   /// Window position passed to the last `PopupMenu.open`.
   PointF openPos;
 
-  @disable this();
-
-  /// Constructs the marker bound to `panel`.
-  this(Widget panel) {
-    assert(panel !is null, "panel must not be null");
-    this.panel = panel;
-  }
-
-  invariant {
-    assert(panel !is null);
+  /// Forgets the open menu.
+  void clearActive() {
+    activePanel = null;
+    activeOwner = null;
   }
 }

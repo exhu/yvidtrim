@@ -1373,7 +1373,10 @@ unittest {
   ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
-  // Help button toggles Help, backdrop click dismisses it.
+  // Help button toggles Help, backdrop click dismisses it; the backdrop
+  // event comes from the shared dialog layer.
+  assert(ui.dialogLayer().components.mouseEvent.mouseDown
+    == overlayBackdropClickEvent);
   ctrl.handleEvent(ViewAppEventBuilder(transportHelpEvent).build());
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   ctrl.handleEvent(ViewAppEventBuilder(overlayBackdropClickEvent).build());
@@ -1743,11 +1746,12 @@ unittest {
     return res;
   }
 
-  Widget helpOv = findByName(view.rootWidget(), "helpOverlay");
-  Widget helpCard = findByName(helpOv, "helpCard");
+  Widget dialogLayer = findByName(view.rootWidget(), "dialogLayer");
+  Widget helpCard = findByName(dialogLayer, "helpCard");
   Widget helpBox = findByName(helpCard, "helpTextBox");
-  assert(helpOv !is null && helpCard !is null && helpBox !is null);
-  helpOv.rect = RectF(0, 0, 1280, 720);
+  assert(dialogLayer !is null && helpCard !is null && helpBox !is null);
+  assert(ui.dialogLayer() is dialogLayer);
+  dialogLayer.rect = RectF(0, 0, 1280, 720);
   helpCard.rect = RectF(320, 120, 640, 480);
   helpBox.rect = RectF(16, 56, 608, 408);
 
@@ -1771,7 +1775,7 @@ unittest {
     dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)).consume
   );
   view.update();
-  assert(helpOv.visible);
+  assert(dialogLayer.visible && helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(area.components.scrollableArea.offset.y == 24.0f);
   assert(shuttle.state().speed == 0.0);
@@ -1804,7 +1808,7 @@ unittest {
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
   assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   view.update();
-  assert(!helpOv.visible);
+  assert(!dialogLayer.visible && !helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(shuttle.state().speed == -1.0);
   assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);

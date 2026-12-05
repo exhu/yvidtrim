@@ -1,8 +1,15 @@
 /**
  * popup_menu.d - Reusable popup (context) menu: item types, fluent builder,
- * full-window overlay layer with a row panel synchronized by `DataSystem`,
- * the `PopupMenu` handle, its interaction controller, and the
- * `PopupMenuSystem` placement system.
+ * a row panel synchronized by `DataSystem` on the shared popup menu layer,
+ * the `PopupMenu` handle and its interaction controller. `PopupMenuSystem`
+ * places the open panel.
+ *
+ * Every menu's panel is a child of the window's shared popup menu layer
+ * (`UiSystem.popupMenuLayer()`, built with `createPopupMenuLayer` from
+ * `yguilib.controls.ui_layers` before any menu). At most one menu per layer
+ * is open: opening a menu closes the open one first (sending its closed
+ * event). The layer is shown while a menu is open, so it swallows every
+ * press outside the panel.
  *
  * Interaction (while open the menu's controller is on top of the stack):
  * - Keys: Up/Down move the highlight over enabled items (wrapping),
@@ -10,9 +17,11 @@
  *   item, Esc closes. Every key, text and wheel event is consumed.
  * - Pointer: hovering an enabled item highlights it; releasing the left or
  *   right button over it activates it when the press started inside the
- *   open menu. A press outside the panel closes the menu and is swallowed.
+ *   open menu. A press outside the panel (the layer's backdrop mouse-down
+ *   event) closes the menu and is swallowed.
  * - Activation closes the menu, then sends `actionEvent` (`value[0]` = item
- *   index, `viewWidget` = layer), then `closedEvent`.
+ *   index, `viewWidget` = the menu's panel, `PopupMenu.rootWidget()`), then
+ *   `closedEvent` (same `viewWidget`).
  * - The menu never takes keyboard focus: a focused text edit keeps its
  *   session while the menu is used.
  */
@@ -26,7 +35,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget : Widget, WidgetUiRole, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
@@ -74,9 +83,11 @@ struct PopupMenuItem {
   }
 }
 
-/// Fluent builder creating a popup menu layer and its `PopupMenu` handle.
+/// Fluent builder creating a popup menu panel on the shared popup menu
+/// layer and its `PopupMenu` handle.
 struct PopupMenuBuilder {
-  /// Sets the layer name; children derive names from it.
+  /// Sets the panel name (default `"popupMenu"`); rows derive names from
+  /// it.
   ref PopupMenuBuilder name(string rootName) return {
     widgetName = rootName;
     return this;
@@ -122,38 +133,27 @@ struct PopupMenuBuilder {
     return this;
   }
 
-  /// Builds the hidden menu layer under `parent` (a full-window widget,
-  /// allowed to be null in headless tests). Build it as the last child so
-  /// it draws and hit-tests on top.
-  PopupMenu build(UiSystem ui, Widget parent) {
+  /// Builds the hidden menu panel under the shared popup menu layer
+  /// `ui.popupMenuLayer()`, which must exist (see `createPopupMenuLayer`).
+  PopupMenu build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
+    Widget layer = ui.popupMenuLayer();
+    assert(layer !is null,
+      "build the popup menu layer (createPopupMenuLayer) before menus");
+    assert(layer.role == WidgetUiRole.popupMenuLayer,
+      "popup menu layer must have the popupMenuLayer role");
+    assert(layer.components.popupMenuLayer !is null,
+      "popup menu layer lacks PopupMenuLayerComponent");
     const string rootName = orDefault(widgetName, "popupMenu");
     auto state = new MenuState();
     state.items = menuItems.dup;
 
-    auto layer = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(RectF(0, 0, 0, 0))
-      .visible(false)
-      .autoSize()
-      .anchorLeft(0.0f)
-      .anchorTop(0.0f)
-      .anchorRight(0.0f)
-      .anchorBottom(0.0f)
-      .onMouseDown(popupMenuOutsideEvent)
-      .viewEvents(suppressedEventMap())
-      .build();
-
     auto provider = new PopupMenuRowsProvider(ui, state, rootName, config);
-    auto panel = buildPanel(ui, layer, rootName ~ "Panel", provider);
+    auto panel = buildPanel(ui, layer, rootName, provider);
     panel.components.widgetArray.itemsCount = state.items.length;
 
-    auto layerComp = new PopupMenuLayerComponent(panel);
-    layerComp.style = config;
-    layer.components.popupMenuLayer = layerComp;
-
-    auto menu = new PopupMenu(ui, state, layer);
+    auto menu = new PopupMenu(ui, state, panel);
+    menu.style = config;
     menu.actionEventName = actionEventName;
     menu.closedEventName = closedEventName;
     return menu;
@@ -176,6 +176,8 @@ private:
       .parent(layer)
       .name(panelName)
       .rect(RectF(0, 0, config.minWidth, config.rowHeight))
+      // Shown only while the menu is open.
+      .visible(false)
       .autoSize()
       .minWidth(config.minWidth)
       .anchorLeft(0.0f)
@@ -187,6 +189,9 @@ private:
       .alignItems(AlignItems.stretch)
       // Blocks the pointer so clicks on padding never reach the layer.
       .handleInput(true)
+      // Row events are renamed here (`viewWidget` = panel); suppressed
+      // while the menu is closed.
+      .viewEvents(suppressedEventMap())
       .widgetArray(provider);
 
     if (config.cornerRadius > 0.0f) {
@@ -209,25 +214,32 @@ private:
 /// Handle of a built popup menu. Owns the item list, enabled flags and
 /// highlight; row widgets are resynced by `DataSystem` in preLayout.
 final class PopupMenu {
-  /// Shows the menu at window position `windowPos` with no highlight and
-  /// pushes its controller. Opening an open menu only moves it (no second
-  /// push, no closed event).
+  /**
+   * Shows the menu at window position `windowPos` with no highlight and
+   * pushes its controller. Another open menu on the same layer is closed
+   * first (sending its closed event; its controller must be on top of the
+   * stack). Opening an open menu only moves it (no second push, no closed
+   * event).
+   */
   void open(PointF windowPos) {
     import std.algorithm.comparison : max;
 
     auto comp = layerComponent();
+    if (comp.activeOwner !is null && comp.activeOwner !is this) {
+      auto other = cast(PopupMenu) comp.activeOwner;
+      assert(other !is null, "layer owner must be a PopupMenu");
+      other.close();
+    }
+    comp.activePanel = panel;
+    comp.activeOwner = this;
+    comp.style = style;
     comp.openPos = windowPos;
     ensureLayerSize();
     // First guess of the panel position; PopupMenuSystem flips and clamps
     // it after LayoutSystem has measured the panel.
     const PointF origin = absOriginOf(layer);
-    const float x = max(
-      0.0f, windowPos.x - origin.x + comp.style.cursorOffset.x
-    );
-    const float y = max(
-      0.0f, windowPos.y - origin.y + comp.style.cursorOffset.y
-    );
-    Widget panel = comp.panel;
+    const float x = max(0.0f, windowPos.x - origin.x + style.cursorOffset.x);
+    const float y = max(0.0f, windowPos.y - origin.y + style.cursorOffset.y);
     panel.components.anchor.left = x;
     panel.components.anchor.top = y;
     panel.rect.x = x;
@@ -237,9 +249,12 @@ final class PopupMenu {
     if (!layer.visible) {
       layer.visible = true;
     }
+    if (!panel.visible) {
+      panel.visible = true;
+    }
     layer.update(WidgetUpdateScope.layout);
     panel.update(WidgetUpdateScope.layout);
-    layer.components.view.renameEvents = openEventMap;
+    panel.components.view.renameEvents = openEventMap;
     menuController.forgetPress();
     if (!controllerPushed) {
       // Safe during dispatch: the dispatcher iterates a snapshot of the
@@ -249,16 +264,16 @@ final class PopupMenu {
     }
   }
 
-  /// Hides the menu, pops its controller (which must be on top of the
-  /// controller stack) and sends the closed event. No-op when it is
-  /// already closed.
+  /// Hides the menu's panel, then the shared layer, pops its controller
+  /// (which must be on top of the controller stack) and sends the closed
+  /// event. No-op when it is already closed.
   void close() {
     closeWithAction(Nullable!size_t.init);
   }
 
-  /// True while the menu layer is visible.
+  /// True while the menu's panel is shown.
   bool isOpen() const {
-    return layer.visible;
+    return !panel.released && panel.visible;
   }
 
   /// Replaces the items with a copy of `newItems` (allowed to be empty).
@@ -268,7 +283,7 @@ final class PopupMenu {
     state.highlighted.nullify();
     menuController.forgetPress();
     markRowsChanged();
-    layerComponent().panel.update(WidgetUpdateScope.layout);
+    panel.update(WidgetUpdateScope.layout);
   }
 
   /// Returns whether item `index` is enabled (separators are disabled).
@@ -307,21 +322,24 @@ final class PopupMenu {
     return state.highlighted;
   }
 
-  /// The layer widget (root of the menu tree).
+  /// The menu's panel widget (root of the menu tree, a child of the shared
+  /// popup menu layer); the `viewWidget` of its action and closed events.
   Widget rootWidget() {
-    return layer;
+    return panel;
   }
 
 private:
   @disable this();
 
-  this(UiSystem ui, MenuState state, Widget layer) {
+  this(UiSystem ui, MenuState state, Widget panel) {
     assert(ui !is null, "ui must not be null");
     assert(state !is null, "state must not be null");
-    assert(layer !is null, "layer must not be null");
+    assert(panel !is null, "panel must not be null");
+    assert(panel.parent !is null, "panel must be on the popup menu layer");
     this.ui = ui;
     this.state = state;
-    this.layer = layer;
+    this.panel = panel;
+    this.layer = panel.parent;
     openEventMap = internalEventMap();
     closedEventMap = suppressedEventMap();
     menuController = new PopupMenuController(ui, this);
@@ -330,6 +348,7 @@ private:
   invariant {
     assert(ui !is null);
     assert(state !is null);
+    assert(panel !is null);
     assert(layer !is null);
     assert(menuController !is null);
   }
@@ -374,7 +393,7 @@ private:
     if (row is null) {
       return Nullable!size_t.init;
     }
-    foreach (i, child; layerComponent().panel.children) {
+    foreach (i, child; panel.children) {
       if (child is row) {
         if (i < state.items.length && child.visible) {
           return Nullable!size_t(i);
@@ -395,14 +414,25 @@ private:
   /// Closes the menu; sends the action event for `action` (if not null),
   /// then the closed event. No-op when already closed.
   void closeWithAction(Nullable!size_t action) {
-    if (!layer.visible && !controllerPushed) {
+    if (panel.released) {
+      // Released with its layer: nothing to hide, no events.
+      popMenuController();
       return;
     }
-    layer.visible = false;
-    layer.update(WidgetUpdateScope.layout);
+    if (!panel.visible && !controllerPushed) {
+      return;
+    }
+    panel.visible = false;
+    panel.update(WidgetUpdateScope.layout);
+    auto comp = layerComponent();
+    if (comp.activeOwner is this) {
+      comp.clearActive();
+      layer.visible = false;
+      layer.update(WidgetUpdateScope.layout);
+    }
     // Hover leave events of the hidden rows arrive after the controller is
     // gone; suppress the internal events at the source while closed.
-    layer.components.view.renameEvents = closedEventMap;
+    panel.components.view.renameEvents = closedEventMap;
     if (!state.highlighted.isNull) {
       state.highlighted.nullify();
       markRowsChanged();
@@ -410,9 +440,9 @@ private:
     menuController.resetPointer();
     popMenuController();
     if (!action.isNull) {
-      emitViewValueEvent(ui, actionEventName, layer, action.get);
+      emitViewValueEvent(ui, actionEventName, panel, action.get);
     }
-    emitViewValueEvent(ui, closedEventName, layer, 0);
+    emitViewValueEvent(ui, closedEventName, panel, 0);
   }
 
   /// Pops the menu controller when it is on the stack. Safe during
@@ -436,10 +466,29 @@ private:
     return impl is null || impl.activeControllerOrNull() is menuController;
   }
 
-  /// Called when the layer widget is released: pops the controller without
-  /// touching widgets or sending events.
-  void onLayerReleased() {
+  /// Called when the panel widget is released (also first when its layer
+  /// is): pops the controller and, when this menu was open, forgets it and
+  /// hides the layer. Sends no events.
+  void onPanelReleased() {
+    auto comp = layer.components.popupMenuLayer;
+    if (!layer.released && comp !is null && comp.activeOwner is this) {
+      comp.clearActive();
+      layer.visible = false;
+      layer.update(WidgetUpdateScope.layout);
+    }
     popMenuController();
+  }
+
+  /// True when `ev` is the shared layer's backdrop mouse-down event (a
+  /// press outside the panel). A layer without a mouse-down event emits
+  /// none, so outside presses are swallowed without closing.
+  bool isBackdropEvent(in AppEvent ev) {
+    if (ev.view.widget !is layer) {
+      return false;
+    }
+    auto mouse = layer.components.mouseEvent;
+    return mouse !is null && mouse.mouseDown.length > 0 &&
+      ev.view.eventName == mouse.mouseDown;
   }
 
   /// Highlights item `index`, or clears the highlight when null.
@@ -457,6 +506,7 @@ private:
     return comp;
   }
 
+  /// Sizes a never-laid-out (zero-size) shared layer to its parent.
   void ensureLayerSize() {
     if (layer.parent is null ||
         (layer.rect.width > 0.0f && layer.rect.height > 0.0f)) {
@@ -469,7 +519,6 @@ private:
   }
 
   void markRowsChanged() {
-    Widget panel = layerComponent().panel;
     WidgetArrayComponent arr = panel.components.widgetArray;
     arr.itemsCount = state.items.length;
     arr.modelChanged = true;
@@ -478,11 +527,15 @@ private:
 
   UiSystem ui;
   MenuState state;
+  /// The menu's row panel (root of the menu tree).
+  Widget panel;
+  /// The shared popup menu layer, parent of `panel`.
   Widget layer;
+  PopupMenuStyle style;
   PopupMenuController menuController;
   /// True while `menuController` is on the controller stack.
   bool controllerPushed;
-  /// Layer rename maps: identity while open, suppressing while closed.
+  /// Panel rename maps: identity while open, suppressing while closed.
   string[string] openEventMap;
   string[string] closedEventMap;
   string actionEventName = defaultPopupMenuActionEvent;
@@ -491,22 +544,21 @@ private:
 
 private:
 
-/// Internal view events of menu widgets. While the menu is open the layer's
+/// Internal view events of menu rows. While the menu is open the panel's
 /// ViewComponent maps them to themselves (`event.view.viewWidget` is the
-/// layer) and `PopupMenuController` consumes them; while it is closed they
+/// panel) and `PopupMenuController` consumes them; while it is closed they
 /// are suppressed. The row index is the source row's position in the
 /// panel's children.
 enum popupMenuItemEnterEvent = "popupMenuItemEnter";
 enum popupMenuItemLeaveEvent = "popupMenuItemLeave";
 enum popupMenuItemDownEvent = "popupMenuItemDown";
 enum popupMenuItemUpEvent = "popupMenuItemUp";
-enum popupMenuOutsideEvent = "popupMenuOutside";
 
 /// Mouse buttons that activate items: left (1) and right (3).
 enum ubyte leftMouseButton = 1;
 enum ubyte rightMouseButton = 3;
 
-/// Layer rename map of an open menu: internal events pass, renamed to
+/// Panel rename map of an open menu: internal events pass, renamed to
 /// themselves.
 string[string] internalEventMap() {
   return [
@@ -514,11 +566,10 @@ string[string] internalEventMap() {
     popupMenuItemLeaveEvent: popupMenuItemLeaveEvent,
     popupMenuItemDownEvent: popupMenuItemDownEvent,
     popupMenuItemUpEvent: popupMenuItemUpEvent,
-    popupMenuOutsideEvent: popupMenuOutsideEvent,
   ];
 }
 
-/// Layer rename map of a closed menu: internal events are suppressed.
+/// Panel rename map of a closed menu: internal events are suppressed.
 string[string] suppressedEventMap() {
   string[string] map;
   foreach (name; internalEventMap().byKey) {
@@ -568,8 +619,8 @@ final class PopupMenuController : DefaultController {
   }
 
   override void onWidgetReleased(Widget w) {
-    if (w is menu.layer) {
-      menu.onLayerReleased();
+    if (w is menu.panel) {
+      menu.onPanelReleased();
     }
   }
 
@@ -592,14 +643,18 @@ private:
     return HandleResult(HandleResult.Result.nothing, true);
   }
 
+  /// True for the menu's row events and the layer's backdrop event.
   bool isOwnEvent(in AppEvent ev) {
-    if (ev.view.viewWidget !is menu.layer) {
+    if (menu.isBackdropEvent(ev)) {
+      return true;
+    }
+    if (ev.view.viewWidget !is menu.panel) {
       return false;
     }
     const string name = ev.view.eventName;
     return name == popupMenuItemEnterEvent ||
       name == popupMenuItemLeaveEvent || name == popupMenuItemDownEvent ||
-      name == popupMenuItemUpEvent || name == popupMenuOutsideEvent;
+      name == popupMenuItemUpEvent;
   }
 
   void handleKeyDown(in AppEvent.KeyData k) {
@@ -627,11 +682,11 @@ private:
   }
 
   void handleOwnEvent(AppEvent ev) {
-    const string name = ev.view.eventName;
-    if (name == popupMenuOutsideEvent) {
+    if (menu.isBackdropEvent(ev)) {
       menu.close();
       return;
     }
+    const string name = ev.view.eventName;
     const Nullable!size_t row = menu.rowIndexOf(ev.view.widget);
     if (row.isNull) {
       return;
@@ -900,14 +955,21 @@ version (unittest) {
       .build();
   }
 
+  /// Builds the shared popup menu layer under `root` when `ui` has none,
+  /// then the test menu on it.
   PopupMenu makeTestMenu(UiSystem ui, Widget root) {
+    import yguilib.controls.ui_layers : createPopupMenuLayer;
+
+    if (ui.popupMenuLayer() is null) {
+      createPopupMenuLayer(ui, root);
+    }
     PopupMenuBuilder b;
     return b.name("menu")
       .item("cut", "Cut", "Ctrl+X")
       .item("copy", "Copy", "Ctrl+C")
       .separator()
       .item("paste", "Paste", "")
-      .build(ui, root);
+      .build(ui);
   }
 }
 
@@ -919,18 +981,17 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget layer = menu.rootWidget();
-  assert(layer.parent is root);
-  assert(layer.name == "menu");
-  assert(!layer.visible && !menu.isOpen());
-  assert(layer.handleInput);
-  assert(layer.components.view !is null);
+  Widget layer = ui.popupMenuLayer();
+  Widget panel = menu.rootWidget();
+  assert(layer.parent is root && panel.parent is layer);
+  assert(panel.name == "menu");
+  assert(!layer.visible && !panel.visible && !menu.isOpen());
+  assert(layer.handleInput && panel.handleInput);
+  assert(panel.components.view !is null);
   // Internal events are suppressed while closed.
-  assert(layer.components.view.renameEvents[popupMenuOutsideEvent] == "");
+  assert(panel.components.view.renameEvents[popupMenuItemDownEvent] == "");
   auto comp = layer.components.popupMenuLayer;
-  assert(comp !is null);
-  Widget panel = comp.panel;
-  assert(panel.parent is layer && panel.name == "menuPanel");
+  assert(comp !is null && comp.activePanel is null);
   assert(panel.components.widgetArray.itemsCount == 4);
   assert(menu.itemCount() == 4);
   assert(menu.itemId(2) == "" && menu.itemId(3) == "paste");
@@ -940,10 +1001,11 @@ unittest {
   assert(panel.children.length == 0, "closed menu must not build rows");
 
   menu.open(PointF(50, 60));
-  assert(menu.isOpen() && layer.visible);
+  assert(menu.isOpen() && layer.visible && panel.visible);
+  assert(comp.activePanel is panel && comp.activeOwner is menu);
   assert(menu.highlighted().isNull);
-  assert(layer.components.view.renameEvents[popupMenuOutsideEvent] ==
-    popupMenuOutsideEvent);
+  assert(panel.components.view.renameEvents[popupMenuItemDownEvent] ==
+    popupMenuItemDownEvent);
   frame.run();
   assert(panel.children.length == 4);
   assert(layer.rect.width == 400.0f && layer.rect.height == 300.0f);
@@ -969,7 +1031,8 @@ unittest {
   assert(panel.rect.x == 51.0f && panel.rect.y == 61.0f);
 
   menu.close();
-  assert(!menu.isOpen() && !layer.visible);
+  assert(!menu.isOpen() && !layer.visible && !panel.visible);
+  assert(comp.activePanel is null && comp.activeOwner is null);
   menu.close();
   assert(!menu.isOpen());
 }
@@ -982,7 +1045,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
+  Widget panel = menu.rootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
@@ -1034,7 +1097,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
+  Widget panel = menu.rootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
@@ -1090,7 +1153,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget().components.popupMenuLayer.panel;
+  Widget panel = menu.rootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(395, 295));
   frame.run();
@@ -1220,7 +1283,8 @@ version (unittest) {
 
   /**
    * Root (400x300) with a full-size `target` (opens the menu on a right
-   * press, top 240 px), a text edit below it and the test menu on top.
+   * press, top 240 px), a text edit below it and the shared popup menu
+   * layer with the test menu on top.
    * Dispatches like `UiSystemImpl`: controllers newest first, then
    * Focus/Input/TextEdit systems; `frame` runs preLayout, layout and
    * postLayout (hover refresh).
@@ -1232,6 +1296,7 @@ version (unittest) {
     Widget edit;
     TextEditComponent editComp;
     PopupMenu menu;
+    Widget layer;
     Widget panel;
     BelowController below;
     InputSystem input;
@@ -1255,8 +1320,10 @@ version (unittest) {
         .onMouseUp("targetUp")
         .build();
       buildEdit();
+      // The shared layer is the last root child (built by makeTestMenu).
       menu = makeTestMenu(ui, root);
-      panel = menu.rootWidget().components.popupMenuLayer.panel;
+      layer = ui.popupMenuLayer();
+      panel = menu.rootWidget();
       below = new BelowController(ui);
       below.menu = menu;
       ui.pushController(below);
@@ -1671,15 +1738,34 @@ unittest {
   h.root.update(WidgetUpdateScope.layout);
   h.step();
   const PopupMenuStyle st;
-  Widget layer = h.menu.rootWidget();
+  Widget layer = h.layer;
   assert(layer.rect.width == 260.0f && layer.rect.height == 180.0f);
   assert(h.panel.rect.x >= st.edgeMargin && h.panel.rect.y >= st.edgeMargin);
   assert(h.panel.rect.x + h.panel.rect.width <= 260.0f - st.edgeMargin);
   assert(h.panel.rect.y + h.panel.rect.height <= 180.0f - st.edgeMargin);
 
+  // Releasing the shared layer releases the panel and pops the controller.
   h.ui.releaseWidget(layer);
+  assert(h.panel.released);
   assert(!h.menuControllerOnStack());
   assert(h.ui.stack.length == 1);
+  assert(!h.menu.isOpen());
+  h.menu.close();
+  assert(h.ui.queue.length == 0, "a released menu sends no events");
+}
+
+// Releasing only the open menu's panel pops its controller and frees the
+// shared layer for another menu.
+unittest {
+  auto h = new MenuHarness();
+  h.open(PointF(50, 60));
+  auto comp = h.layer.components.popupMenuLayer;
+  assert(comp.activeOwner is h.menu);
+  h.ui.releaseWidget(h.panel);
+  assert(!h.menuControllerOnStack() && h.ui.stack.length == 1);
+  assert(comp.activePanel is null && comp.activeOwner is null);
+  assert(!h.layer.released && !h.layer.visible);
+  assert(h.ui.queue.length == 0, "a released menu sends no events");
 }
 
 // The menu never takes focus: a focused text edit keeps focus and its
@@ -1729,4 +1815,99 @@ unittest {
   assert(!h.menu.isOpen() && h.editComp.isEditing());
   h.text("Y");
   assert(h.editComp.displayText() == "helloXY");
+}
+
+// One open menu per layer: opening menu B closes menu A first (A's closed
+// event, A's controller popped), keys go to B, and an outside press on the
+// shared layer closes B and hides the layer.
+unittest {
+  auto h = new MenuHarness();
+  PopupMenuBuilder b;
+  PopupMenu other = b.name("other")
+    .item("one", "One", "")
+    .item("two", "Two", "")
+    .actionEvent("otherAction")
+    .closedEvent("otherClosed")
+    .build(h.ui);
+  Widget otherPanel = other.rootWidget();
+  assert(otherPanel.parent is h.layer && !otherPanel.visible);
+  auto comp = h.layer.components.popupMenuLayer;
+
+  h.open(PointF(50, 60));
+  h.clearSeen();
+  other.open(PointF(200, 100));
+  h.step();
+  assert(!h.menu.isOpen() && !h.panel.visible);
+  assert(other.isOpen() && otherPanel.visible && h.layer.visible);
+  assert(comp.activePanel is otherPanel && comp.activeOwner is other);
+  assert(!h.menuControllerOnStack());
+  assert(h.ui.stack.length == 2 && h.ui.stack[$ - 1] is other.menuController);
+  assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
+  assert(h.below.viewEventsNamed(defaultPopupMenuClosedEvent)[0]
+    .view.viewWidget is h.panel);
+  // PopupMenuSystem places the open panel only.
+  assert(otherPanel.rect.x == 201.0f && otherPanel.rect.y == 101.0f);
+
+  // Keys go to B.
+  h.key(Keycode.down, Scancode.down);
+  assert(litIndex(other) == 0 && litIndex(h.menu) == -1);
+
+  // Outside press: B closes, the layer hides, the target gets nothing.
+  h.clearSeen();
+  h.click(PointF(300, 200), leftMouseButton);
+  assert(!other.isOpen() && !h.layer.visible);
+  assert(comp.activePanel is null && comp.activeOwner is null);
+  assert(h.ui.stack.length == 1);
+  assert(h.below.viewNames() == ["otherClosed"]);
+  assert(h.below.viewEventsNamed("otherClosed")[0].view.viewWidget is
+    otherPanel);
+
+  // Reopening A (via the target) after B works as before.
+  h.motion(PointF(60, 70));
+  h.button(PointF(60, 70), rightMouseButton, true);
+  h.button(PointF(60, 70), rightMouseButton, false);
+  assert(h.menu.isOpen() && !other.isOpen());
+  assert(comp.activeOwner is h.menu);
+}
+
+// The outside press is the layer's backdrop mouse-down event: a custom
+// event name closes the open menu, other layer events do not, and a layer
+// without a backdrop event swallows presses without closing.
+unittest {
+  import yguilib.controls.ui_layers : PopupMenuLayerBuilder;
+  import yguilib.events.builder : ViewAppEventBuilder;
+
+  AppEvent layerEvent(Widget layer, string name) {
+    return ViewAppEventBuilder(name).widget(layer).build();
+  }
+
+  auto ui = new HarnessUi();
+  auto root = makeTestRoot(ui);
+  PopupMenuLayerBuilder lb;
+  Widget layer = lb.backdropMouseDownEvent("menuBackdrop").build(ui, root);
+  auto menu = makeTestMenu(ui, root);
+  assert(ui.popupMenuLayer() is layer);
+
+  menu.open(PointF(20, 20));
+  auto ctrl = menu.menuController;
+  assert(!ctrl.handleEvent(layerEvent(layer, "somethingElse")).consume);
+  assert(!ctrl.handleEvent(layerEvent(menu.rootWidget(), "menuBackdrop"))
+    .consume);
+  assert(menu.isOpen());
+  assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
+  assert(!menu.isOpen() && !layer.visible);
+  assert(ui.queue.length == 1 &&
+    ui.queue[0].view.eventName == defaultPopupMenuClosedEvent);
+
+  // No backdrop event: the layer emits nothing, the menu stays open.
+  ui.releaseWidget(layer);
+  PopupMenuLayerBuilder silent;
+  Widget quiet = silent.backdropMouseDownEvent("").build(ui, root);
+  auto menu2 = makeTestMenu(ui, root);
+  assert(menu2.rootWidget().parent is quiet);
+  menu2.open(PointF(20, 20));
+  assert(quiet.components.mouseEvent is null);
+  assert(!menu2.menuController.handleEvent(layerEvent(quiet, "")).consume);
+  assert(menu2.isOpen());
+  menu2.close();
 }

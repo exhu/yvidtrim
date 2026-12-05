@@ -1,13 +1,15 @@
 /**
- * Declarative modal overlay widget trees for Help (`?`), Media Info
- * (`Ctrl+Alt+I`), and Smart Cut Export Output & Progress (`Ctrl+Enter`).
+ * Declarative modal dialog widget trees for Help (`?`), Media Info
+ * (`Ctrl+Alt+I`), and Smart Cut Export Output & Progress (`Ctrl+Enter`),
+ * built as dialog cards on the shared dialog layer (`UiSystem.dialogLayer()`).
  */
 module yvidtrim.uitree.overlays;
 
 import std.typecons : Nullable;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
-  ScrollableTextBoxModel;
+import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
+  TextDialogBuilder, TextDialogWidgets;
+import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
 import yguilib.model : ModelTracker;
@@ -20,12 +22,12 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, Dimension,
-  FlexDirection, JustifyContent, Size, SizingMode;
+import yguilib.widget.layout_components : AlignItems, FlexDirection,
+  JustifyContent;
 import yguilib.widget.virtlist_components : VirtListProvider;
 import yvidtrim.version_info : yvidtrimAboutText;
 
-/// View event emitted when a modal dimmed backdrop is clicked.
+/// View event emitted when the dimmed dialog layer backdrop is clicked.
 enum overlayBackdropClickEvent = "yvidtrimOverlayBackdropClick";
 /// View event emitted when a Help or Info Close button is clicked.
 enum overlayCloseEvent = "yvidtrimOverlayClose";
@@ -173,17 +175,14 @@ final class ExportProgressState {
   bool cancelled;
 }
 
-/// References to all three modal overlay trees and interactive sub-widgets.
+/// References to the three modal dialog cards and interactive sub-widgets.
 struct OverlayWidgets {
-  Widget helpOverlay;
   Widget helpCard;
   Widget helpTextBox;
 
-  Widget infoOverlay;
   Widget infoCard;
   Widget infoTextBox;
 
-  Widget exportOverlay;
   Widget exportCard;
   Widget exportTitleLabel;
   Widget exportStepLabel;
@@ -216,224 +215,61 @@ private:
 }
 
 /**
- * Builds the three full-window modal overlays (`helpOverlay`, `infoOverlay`,
- * `exportOverlay`), inserting them into `root` before `before` when both are
- * non-null (`root` and `before` are `@nullable` for isolated unit tests).
+ * Builds the three hidden modal dialog cards (`helpCard`, `infoCard`,
+ * `exportCard`) under the shared dialog layer `ui.dialogLayer()`, which must
+ * exist (see `yguilib.controls.ui_layers`). Show them with `showDialog`.
  */
-OverlayWidgets buildOverlays(UiSystem ui, Widget root, Widget before) {
+OverlayWidgets buildOverlays(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
-  const bool reinsertBefore =
-    root !is null && before !is null && before.parent is root;
-  if (reinsertBefore) {
-    root.removeChild(before);
-  }
+  Widget layer = ui.dialogLayer();
+  assert(layer !is null, "dialog layer must exist before the overlays");
 
   OverlayWidgets ow;
-  buildHelpOverlay(ui, root, ow);
-  buildInfoOverlay(ui, root, ow);
-  buildExportOverlay(ui, root, ow);
-
-  if (reinsertBefore) {
-    root.addChild(before);
-  }
+  buildHelpOverlay(ui, layer, ow);
+  buildInfoOverlay(ui, layer, ow);
+  buildExportOverlay(ui, layer, ow);
   return ow;
 }
 
 private:
 
-struct TextPopupSpec {
-  string overlayName;
-  string cardName;
-  string headerName;
-  string titleText;
-  string closeBtnName;
-  string textBoxName;
-  string initialText;
-  float cardWidth;
-  float cardHeight;
-}
-
-struct TextPopupRefs {
-  Widget overlay;
-  Widget card;
-  Widget textBox;
-}
-
-void buildHelpOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
+void buildHelpOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText(helpShortcutsText())
   );
   ow.fHelpTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
-  TextPopupSpec spec;
-  spec.overlayName = "helpOverlay";
-  spec.cardName = "helpCard";
-  spec.headerName = "helpHeader";
-  spec.titleText = "Keyboard Shortcuts";
-  spec.closeBtnName = "helpCloseBtn";
-  spec.textBoxName = "helpTextBox";
-  spec.initialText = helpShortcutsText();
-  spec.cardWidth = 640.0f;
-  spec.cardHeight = 480.0f;
-
-  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.helpTextBoxTracker());
-  ow.helpOverlay = refs.overlay;
-  ow.helpCard = refs.card;
-  ow.helpTextBox = refs.textBox;
+  TextDialogBuilder tdb;
+  TextDialogWidgets dw = tdb.namePrefix("help")
+    .title("Keyboard Shortcuts")
+    .size(640.0f, 480.0f)
+    .closeEvent(overlayCloseEvent)
+    .modelTracker(ow.helpTextBoxTracker())
+    .build(ui, layer);
+  ow.helpCard = dw.card;
+  ow.helpTextBox = dw.textBox;
 }
 
-void buildInfoOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
+void buildInfoOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText("")
   );
   ow.fInfoTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
-  TextPopupSpec spec;
-  spec.overlayName = "infoOverlay";
-  spec.cardName = "infoCard";
-  spec.headerName = "infoHeader";
-  spec.titleText = "Media Information";
-  spec.closeBtnName = "infoCloseBtn";
-  spec.textBoxName = "infoTextBox";
-  spec.initialText = "";
-  spec.cardWidth = 640.0f;
-  spec.cardHeight = 460.0f;
-
-  TextPopupRefs refs = buildTextPopup(ui, root, spec, ow.infoTextBoxTracker());
-  ow.infoOverlay = refs.overlay;
-  ow.infoCard = refs.card;
-  ow.infoTextBox = refs.textBox;
+  TextDialogBuilder tdb;
+  TextDialogWidgets dw = tdb.namePrefix("info")
+    .title("Media Information")
+    .size(640.0f, 460.0f)
+    .closeEvent(overlayCloseEvent)
+    .modelTracker(ow.infoTextBoxTracker())
+    .build(ui, layer);
+  ow.infoCard = dw.card;
+  ow.infoTextBox = dw.textBox;
 }
 
-TextPopupRefs buildTextPopup(
-  UiSystem ui,
-  Widget root,
-  in TextPopupSpec spec,
-  ref ModelTracker!ScrollableTextBoxModel boxTracker
-) {
-  TextPopupRefs refs;
-  refs.overlay = makeBackdrop(ui, root, spec.overlayName);
-  refs.card = makePopupCard(
-    ui, refs.overlay, spec.cardName, spec.cardWidth, spec.cardHeight
-  );
-  buildPopupHeader(
-    ui, refs.card, spec.headerName, spec.titleText, spec.closeBtnName
-  );
-  buildPopupScrollBody(ui, refs, spec, boxTracker);
-  return refs;
-}
-
-Widget makeBackdrop(UiSystem ui, Widget parent, string name) {
-  return WidgetBuilder.make(ui)
-    .parent(parent)
-    .name(name)
-    .rect(RectF(0, 0, 1280, 720))
-    .autoSize()
-    .visible(false)
-    .anchorLeft(0.0f)
-    .anchorTop(0.0f)
-    .anchorRight(0.0f)
-    .anchorBottom(0.0f)
-    .flexColumn()
-    .justify(JustifyContent.center)
-    .alignItems(AlignItems.center)
-    .bg(ColorF(0.02f, 0.03f, 0.05f, 0.72f))
-    .onMouseDown(overlayBackdropClickEvent)
-    // While visible, the overlay is the focus scope and its only group.
-    .focusModalRoot(true)
-    .focusSkip(true)
-    .focusGroupName(name)
-    .build();
-}
-
-Widget makePopupCard(
-  UiSystem ui,
-  Widget backdrop,
-  string name,
-  float w,
-  float h
-) {
-  return WidgetBuilder.make(ui)
-    .parent(backdrop)
-    .name(name)
-    .rect(RectF(0, 0, w, h))
-    .fixedSize(w, h)
-    .paddingAll(16.0f)
-    .flexColumn()
-    .gap(10.0f)
-    .justify(JustifyContent.start)
-    .alignItems(AlignItems.stretch)
-    .roundBg(ColorF(0.11f, 0.13f, 0.17f, 0.98f))
-    .bgRadius(8.0f)
-    .border(ColorF(0.32f, 0.38f, 0.48f, 1.0f))
-    .borderWidth(1.0f)
-    .handleInput(true)
-    .build();
-}
-
-void buildPopupHeader(
-  UiSystem ui,
-  Widget card,
-  string headerName,
-  string titleText,
-  string closeBtnName
-) {
-  auto header = WidgetBuilder.make(ui)
-    .parent(card)
-    .name(headerName)
-    .rect(RectF(0, 0, 608, 30))
-    .fractionWidth(1.0f)
-    .fixedHeight(30.0f)
-    .flexRow()
-    .gap(12.0f)
-    .justify(JustifyContent.spaceBetween)
-    .alignItems(AlignItems.center)
-    .build();
-
-  WidgetBuilder.make(ui)
-    .parent(header)
-    .name(headerName ~ "Title")
-    .rect(RectF(0, 0, 420, 24))
-    .fractionWidth(1.0f)
-    .minWidth(1.0f)
-    .autoHeight()
-    .text(titleText)
-    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
-    .fontSize(16.0f)
-    .textAlign(TextLabel.Alignment.left)
-    .build();
-
-  ButtonBuilder btn;
-  btn.name(closeBtnName)
-    .text("Close")
-    .fixedSize(76.0f, 28.0f)
-    .radius(4.0f)
-    .padding(4.0f, 10.0f)
-    .fontSize(12.5f)
-    .action(overlayCloseEvent)
-    .build(ui, header, RectF(0, 0, 76, 28));
-}
-
-void buildPopupScrollBody(
-  UiSystem ui,
-  ref TextPopupRefs refs,
-  in TextPopupSpec spec,
-  ref ModelTracker!ScrollableTextBoxModel boxTracker
-) {
-  const float bodyW = spec.cardWidth - 32.0f;
-  const float bodyH = spec.cardHeight - 72.0f;
-  ScrollableTextBoxBuilder stb;
-  refs.textBox = stb
-    .name(spec.textBoxName)
-    .modelTracker(boxTracker)
-    .event("")
-    .build(ui, refs.card, RectF(0, 0, bodyW, bodyH), ui);
-  attachFlexFillSize(refs.textBox);
-}
-
-void buildExportOverlay(UiSystem ui, Widget root, ref OverlayWidgets ow) {
-  ow.exportOverlay = makeBackdrop(ui, root, "exportOverlay");
-  ow.exportCard = makePopupCard(
-    ui, ow.exportOverlay, "exportCard", 1088.0f, 576.0f
-  );
+void buildExportOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
+  DialogCardBuilder cb;
+  ow.exportCard = cb.name("exportCard")
+    .size(1088.0f, 576.0f)
+    .build(ui, layer);
   buildExportHeader(ui, ow);
   buildExportLogList(ui, ow);
   buildExportFooter(ui, ow);
@@ -584,16 +420,6 @@ void buildExportStatusRow(
     .build(ui, row, RectF(0, 0, 84, 28));
 }
 
-void attachFlexFillSize(Widget w) {
-  auto sz = new Size();
-  sz.width = Dimension(1.0f, SizingMode.fraction);
-  sz.height = Dimension(1.0f, SizingMode.fraction);
-  sz.minWidth = 1.0f;
-  sz.minHeight = 1.0f;
-  w.components.size = sz;
-  w.update(WidgetUpdateScope.layout);
-}
-
 void drawExportProgressBar(
   Renderer r,
   in Widget w,
@@ -639,11 +465,13 @@ ColorF progressFillColor(const ExportProgressState state) {
 
 unittest {
   import std.algorithm.searching : canFind;
+  import yguilib.controls.button : ButtonComponent;
   import yguilib.controls.common : findWidgetView;
+  import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
-  import yguilib.controls.tooltip : TooltipLayerBuilder;
+  import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
@@ -672,37 +500,39 @@ unittest {
     .rect(RectF(0, 0, 1280, 720))
     .flexColumn()
     .build();
-  TooltipLayerBuilder tb;
-  auto tipLayer = tb.name("tooltipLayer").build(ui, root);
+  auto layer = createDialogLayer(ui, root);
 
-  auto ow = buildOverlays(ui, root, tipLayer);
-  assert(root.children.length == 4);
-  assert(root.children[0] is ow.helpOverlay);
-  assert(root.children[1] is ow.infoOverlay);
-  assert(root.children[2] is ow.exportOverlay);
-  assert(root.children[3] is tipLayer);
-
-  foreach (ov; [ow.helpOverlay, ow.infoOverlay, ow.exportOverlay]) {
-    assert(!ov.visible);
-    assert(ov.handleInput);
-    assert(ov.components.anchor !is null);
-    // Each overlay is a non-focusable modal focus scope named like it.
-    assert(ov.components.focus !is null);
-    assert(ov.components.focus.modalRoot);
-    assert(ov.components.focus.skip);
-    assert(ov.components.focus.focusGroupName == ov.name);
+  auto ow = buildOverlays(ui);
+  assert(layer.children.length == 3);
+  assert(layer.children[0] is ow.helpCard);
+  assert(layer.children[1] is ow.infoCard);
+  assert(layer.children[2] is ow.exportCard);
+  assert(ow.helpCard.name == "helpCard");
+  assert(ow.infoCard.name == "infoCard");
+  assert(ow.helpTextBox.name == "helpTextBox");
+  assert(ow.infoTextBox.name == "infoTextBox");
+  foreach (card; [ow.helpCard, ow.infoCard, ow.exportCard]) {
+    assert(!card.visible);
+    assert(card.handleInput);
   }
+  Widget helpCloseBtn = ow.helpCard.children[0].children[$ - 1];
+  assert(helpCloseBtn.name == "helpCloseBtn");
+  assert(helpCloseBtn.components.get!ButtonComponent().actionEvent
+    == overlayCloseEvent);
 
-  // A visible overlay scopes focus to its Close button and text box.
-  ow.helpOverlay.visible = true;
+  // The shown dialog scopes focus to its Close button and text box.
+  showDialog(ui, ow.helpCard);
+  assert(layer.visible && ow.helpCard.visible);
   ui.focusWidget(ow.helpTextBox);
   assert(ui.focusedWidget() is ow.helpTextBox);
-  assert(ui.focusGroupWithName("helpOverlay"));
+  assert(ui.focusGroupWithName("dialogLayer"));
   assert(ui.focusedWidget() is ow.helpTextBox); // remembered member
-  // The info overlay is hidden, so it is not in the focus scope.
-  assert(!ui.focusGroupWithName("infoOverlay"));
+  // The info card is hidden, so it is not in the focus scope.
+  ui.focusWidget(ow.infoTextBox);
+  assert(ui.focusedWidget() is ow.helpTextBox);
   ui.clearFocus();
-  ow.helpOverlay.visible = false;
+  closeAllDialogs(ui);
+  assert(!layer.visible && !ow.helpCard.visible);
   assert(ow.helpTextBox.components.size.width.mode == SizingMode.fraction);
   assert(ow.helpTextBox.components.size.height.mode == SizingMode.fraction);
   assert(ow.infoTextBox.components.size.width.mode == SizingMode.fraction);

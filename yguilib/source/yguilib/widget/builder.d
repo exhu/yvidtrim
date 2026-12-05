@@ -12,6 +12,7 @@ import yguilib.widget.input_components : CursorCapture, DefaultButton, Focus,
   MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
+import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.text_edit_comp : TextEditComponent;
@@ -823,6 +824,14 @@ final class WidgetBuilder {
     } else {
       fWidget.components.defaultButton = null;
     }
+    return this;
+  }
+
+  /// Attaches a `DialogLayerComponent` to the widget (`comp` must not be
+  /// null).
+  WidgetBuilder dialogLayerComponent(DialogLayerComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.dialogLayer = comp;
     return this;
   }
 
