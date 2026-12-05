@@ -9,6 +9,20 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Keyboard focus system in `yguilib` with focus groups, modal focus scopes,
+  `Tab`/`Shift+Tab` (within a group) and `F6`/`Shift+F6` (between groups)
+  navigation, per-group remembered focus, `FocusRingSystem` focus ring
+  rendering, and `Enter`/`Space` keyboard activation for `Button` (plus focus
+  integration in `ScrollableTextBox`, `ScrollBar`, and `TabControl`).
+- Modal focus scoping for `yvidtrim` overlays (Help, Media Information, and
+  Export) with `Tab`/`Shift+Tab`, `F6`/`Shift+F6`, and `Enter`/`Space`
+  button activation; main player and transport controls remain non-focusable
+  so playback shortcuts stay dedicated to the player.
+- Focus groups, `Tab`/`F6` navigation, focus rings, and keyboard button
+  activation in `guidemo`.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
