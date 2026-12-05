@@ -1,3 +1,6 @@
+- reusable uitree: layers: window root widget, dialog layer, menu layer, hint layer. Is WidgetUiRole a good decision instead of introducing WidgetComponents for dialog, menu layers? Should make a helper
+in yguilib.controls that constructs default tree with root, dialog, menu, hint layers.
+
 - add right-bottom shadows to popup menues and dialogs, update guidemo and yvidtrim, if there's duplicated menu/styling code, then extract it to yguilib.controls
 
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
