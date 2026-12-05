@@ -81,10 +81,10 @@ public:
     assert(params.ui !is null, "UiSystem must not be null");
     fUi = params.ui;
     fTracker = ModelTracker!MainModel.from(params.modelTracker);
-    fScrollbarTracker = ModelTracker!ScrollbarModel.from(
+    auto sbTracker = ModelTracker!ScrollbarModel.from(
       params.scrollbarTracker
     );
-    fWidgets = makeMainViewWidgets(fUi, params.stream, fScrollbarTracker);
+    fWidgets = makeMainViewWidgets(fUi, params.stream, sbTracker);
     syncWidgets();
     fTracker.update();
   }
@@ -206,7 +206,6 @@ public:
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
-  ModelTracker!ScrollbarModel fScrollbarTracker;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
   bool fLoopColorsSynced;
@@ -225,7 +224,6 @@ private:
     syncInfoStrip(m);
     syncButtons(m);
     syncTimeline(m);
-    syncScrollbar(m);
     syncOverlays(m);
   }
 
@@ -396,28 +394,6 @@ private:
     st.markOutUs = m.markOutUs;
     st.posUs = m.positionUs;
     fWidgets.timeline.markerOverlay.update(WidgetUpdateScope.visuals);
-  }
-
-  void syncScrollbar(const MainModel m) {
-    if (fScrubDragging) {
-      return;
-    }
-    const long maxMs = m.durationUs > 0 ? m.durationUs / 1000 : 0;
-    const long rawPosMs = m.positionUs > 0 ? m.positionUs / 1000 : 0;
-    const long posMs = rawPosMs > maxMs ? maxMs : rawPosMs;
-    const long visMs = maxMs > 40 ? maxMs / 40 : 1;
-    const long stepMs = m.frameDurationUs >= 1000
-      ? m.frameDurationUs / 1000
-      : 1;
-
-    const auto sb = fScrollbarTracker.model;
-    if (sb.min == 0 && sb.max == maxMs && sb.visibleSize == visMs
-        && sb.stepSize == stepMs && sb.value == posMs) {
-      return;
-    }
-    auto edit = fScrollbarTracker.edit();
-    edit.updateMetrics(0, maxMs, visMs, stepMs, posMs);
-    fScrollbarTracker.commit(edit);
   }
 }
 
@@ -654,22 +630,11 @@ unittest {
     "In 00:00:01:00  Out 00:00:06:00  (Dur 00:00:05:00)");
   assert(view.fWidgets.timeline.state.markInUs == 1_000_000);
   assert(view.fWidgets.timeline.state.markOutUs == 6_000_000);
-  assert(sbTracker.model.max == 10_000);
-  assert(sbTracker.model.value == 1_040);
-
-  // While dragging, ScrollbarModel is not overwritten by update().
+  assert(!view.isScrubDragging());
   view.scrubDragging(true);
-  auto m2 = modelTracker.edit();
-  m2.positionUs = 3_000_000;
-  modelTracker.commit(m2);
-  view.update();
-  assert(sbTracker.model.value == 1_040);
+  assert(view.isScrubDragging());
   view.scrubDragging(false);
-  auto m3 = modelTracker.edit();
-  m3.positionUs = 3_500_000;
-  modelTracker.commit(m3);
-  view.update();
-  assert(sbTracker.model.value == 3_500);
+  assert(!view.isScrubDragging());
 }
 
 unittest {

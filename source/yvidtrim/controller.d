@@ -204,9 +204,7 @@ public:
   }
 
   override bool update() {
-    const bool modelChanged = fModelTracker.update();
-    const bool sbChanged = fScrollbarTracker.update();
-    return modelChanged || sbChanged;
+    return fModelTracker.update();
   }
 
   override bool updateView() {
@@ -220,18 +218,24 @@ public:
     }
     if (id == fShuttleTimerId) {
       fShuttle.onShuttleTick(cast(double) dt);
-      syncFromShuttle();
+      if (syncFromShuttle()) {
+        sendUpdate();
+      }
       return true;
     }
     if (id == fDwellTimerId) {
       fDwellTimerId = invalidTimerId;
       fShuttle.onDwellTimer();
-      syncFromShuttle();
+      if (syncFromShuttle()) {
+        sendUpdate();
+      }
       return true;
     }
     if (id == fAudioUiTimerId) {
       fShuttle.onAudioUiTick();
-      syncFromShuttle();
+      if (syncFromShuttle()) {
+        sendUpdate();
+      }
       return true;
     }
     if (id == fBusyDelayTimerId) {
@@ -813,9 +817,34 @@ private:
     fModelTracker.commit(m);
   }
 
-  void syncFromShuttle() {
+  bool syncFromShuttle() {
     syncTimers();
     syncModelFromShuttle();
+    return syncScrollbarFromShuttle();
+  }
+
+  bool syncScrollbarFromShuttle() {
+    const ShuttleState st = fShuttle.state();
+    if (st.dragging) {
+      return false;
+    }
+    const long durUs = fShuttle.durationUs();
+    const long fdUs = fShuttle.frameDurationUs();
+    const long maxMs = durUs > 0 ? durUs / 1000 : 0;
+    const long rawPosMs = st.positionUs > 0 ? st.positionUs / 1000 : 0;
+    const long posMs = rawPosMs > maxMs ? maxMs : rawPosMs;
+    const long visMs = maxMs > 40 ? maxMs / 40 : 1;
+    const long stepMs = fdUs >= 1000 ? fdUs / 1000 : 1;
+
+    const auto sb = fScrollbarTracker.model;
+    if (sb.min == 0 && sb.max == maxMs && sb.visibleSize == visMs
+        && sb.stepSize == stepMs && sb.value == posMs) {
+      return false;
+    }
+    auto edit = fScrollbarTracker.edit();
+    edit.updateMetrics(0, maxMs, visMs, stepMs, posMs);
+    fScrollbarTracker.commit(edit);
+    return true;
   }
 
   void syncModelFromShuttle() {
@@ -1918,4 +1947,174 @@ unittest {
   assert(host.lastGeneration > rewindGen1);
 
   ctrl.onPop();
+}
+
+// Regression: audio-only playback and long-GOP video rewind must update
+// ScrollbarModel from MainController so ScrollbarWidgetViewController moves
+// the thumb on every timer tick, not only on videoPresented/keyframe events.
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
+  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  // 1. Audio-only playback advances ScrollbarModel on every audio UI tick.
+  {
+    auto ui = makeHeadlessUiSystem();
+    auto sbCtrl = registerScrollbars(ui);
+    ui.pushController(sbCtrl);
+    ui.pushController(registerVirtList(ui));
+    ui.pushController(registerScrollableTextBox(ui));
+    auto host = new FakeTransportHost();
+
+    MediaInfo info;
+    info.path = "/tmp/audio_only.m4a";
+    info.durationUs = 10_000_000;
+    info.frameDurationUs = 40_000;
+    info.lastPositionUs = 10_000_000;
+    info.primaryAudioIndex = 0;
+    StreamInfo ast;
+    ast.index = 0;
+    ast.kind = StreamKind.audio;
+    ast.codecName = "aac";
+    info.streams = [ast];
+
+    ShuttleParams sp;
+    sp.withHost(host)
+      .withKeyframes(KeyframeIndex.init)
+      .withDurationUs(info.durationUs)
+      .withFrameDurationUs(info.frameDurationUs)
+      .withLastPositionUs(info.lastPositionUs)
+      .withHasVideo(false);
+    auto shuttle = new ShuttleController(sp);
+
+    auto modelTracker = ModelTracker!MainModel(new MainModel());
+    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    MainViewParams vp;
+    vp.withUi(ui)
+      .withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker);
+    auto view = new MainView(vp);
+
+    MainControllerParams cp;
+    cp.withUi(ui)
+      .withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker)
+      .withView(view)
+      .withShuttle(shuttle)
+      .withMediaInfo(info)
+      .withKeyframes(KeyframeIndex.init);
+    auto ctrl = new MainController(cp);
+
+    assert(sbTracker.model.max == 10_000);
+    assert(sbTracker.model.value == 0);
+    sbCtrl.update();
+
+    ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+    assert(ctrl.fAudioUiTimerId != invalidTimerId);
+
+    host.nowUs = 1_500_000;
+    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+    assert(sbTracker.model.value == 1_500);
+    assert(sbCtrl.update());
+    assert(sbCtrl.updateView());
+
+    host.nowUs = 4_250_000;
+    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+    assert(sbTracker.model.value == 4_250);
+    assert(sbCtrl.update());
+
+    // While dragging, controller does not overwrite ScrollbarModel.
+    ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(1).build());
+    ctrl.handleEvent(
+      ViewAppEventBuilder(timelineSeekEvent).value(6_000).build()
+    );
+    assert(sbTracker.model.value == 4_250);
+    ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(0).build());
+    assert(sbTracker.model.value == 6_000);
+
+    ctrl.onPop();
+  }
+
+  // 2. Long-GOP video rewind updates ScrollbarModel between keyframes even
+  //    when no new keyframe seek or videoPresented event occurs.
+  {
+    auto ui = makeHeadlessUiSystem();
+    auto sbCtrl = registerScrollbars(ui);
+    ui.pushController(sbCtrl);
+    ui.pushController(registerVirtList(ui));
+    ui.pushController(registerScrollableTextBox(ui));
+    auto host = new FakeTransportHost();
+
+    MediaInfo info;
+    info.path = "/tmp/long_gop.mp4";
+    info.durationUs = 30_000_000;
+    info.frameDurationUs = 40_000;
+    info.lastPositionUs = 29_960_000;
+    info.primaryVideoIndex = 0;
+    StreamInfo vst;
+    vst.index = 0;
+    vst.kind = StreamKind.video;
+    vst.codecName = "h264";
+    info.streams = [vst];
+
+    auto kf = KeyframeIndex([0L, 10_000_000L, 20_000_000L]);
+    ShuttleParams sp;
+    sp.withHost(host)
+      .withKeyframes(kf)
+      .withDurationUs(info.durationUs)
+      .withFrameDurationUs(info.frameDurationUs)
+      .withLastPositionUs(info.lastPositionUs)
+      .withHasVideo(true);
+    auto shuttle = new ShuttleController(sp);
+
+    auto modelTracker = ModelTracker!MainModel(new MainModel());
+    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    MainViewParams vp;
+    vp.withUi(ui)
+      .withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker);
+    auto view = new MainView(vp);
+
+    MainControllerParams cp;
+    cp.withUi(ui)
+      .withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker)
+      .withView(view)
+      .withShuttle(shuttle)
+      .withMediaInfo(info)
+      .withKeyframes(kf);
+    auto ctrl = new MainController(cp);
+
+    shuttle.stepSeconds(18);
+    ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
+    ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
+    assert(shuttle.state().speed == -2.0);
+    assert(ctrl.fShuttleTimerId != invalidTimerId);
+    sbCtrl.update();
+
+    // First tick dispatches keyframe seek to 10s and moves thumb to 17.0s.
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    const size_t seeksAfterFirst = host.seeks.length;
+    assert(sbTracker.model.value == 17_000);
+    assert(sbCtrl.update());
+
+    // Subsequent ticks stay within the same 10s..20s GOP (no new seek),
+    // yet ScrollbarModel still advances smoothly on every tick.
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    assert(host.seeks.length == seeksAfterFirst);
+    assert(sbTracker.model.value == 16_000);
+    assert(sbCtrl.update());
+
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    assert(host.seeks.length == seeksAfterFirst);
+    assert(sbTracker.model.value == 15_000);
+    assert(sbCtrl.update());
+
+    ctrl.onPop();
+  }
 }
