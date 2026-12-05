@@ -8,6 +8,7 @@ import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.controls.button : ButtonSystem;
+import yguilib.controls.popup_menu : PopupMenuSystem;
 import yguilib.controls.text_edit : TextEditSystem, acceptsTextInput;
 import yguilib.timercontrol : TimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
@@ -63,6 +64,7 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
+    pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem());
     pipeline.registerSystem(new VideoSystem());
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();

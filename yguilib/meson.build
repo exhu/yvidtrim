@@ -29,6 +29,7 @@ yguilib_src = files(
   'source/yguilib/controls/internal/axis.d',
   'source/yguilib/controls/internal/button_support.d',
   'source/yguilib/controls/internal/text_edit_state.d',
+  'source/yguilib/controls/popup_menu.d',
   'source/yguilib/controls/scrollable_textbox.d',
   'source/yguilib/controls/scrollbars.d',
   'source/yguilib/controls/tabcontrol.d',
