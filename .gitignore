@@ -29,6 +29,7 @@ docs/
 
 # meson/cmake
 _build
+_release
 *.wraplock
 subprojects/.wraplock
 
