@@ -110,8 +110,8 @@ Phase 1: UiSystemImpl.drainMessageBus()
               ├─► InputSystem (priority 0) ──► bubbles MouseEvent through
               │     ViewComponent.renameEvents ──► UiSystem.sendAppEvent()
               ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
-              └─► TextEditSystem ──► keys/text/IME edit a draft; Enter or
-                    focus loss sends `textEdited` + payload; model re-shown
+              └─► TextEditSystem ──► keys/text/IME/mouse edit a draft
+                    (`textSelection`); Enter/focus loss sends `textEdited`
 ```
 
 **Buttons**: `ButtonSystem` drives every `ButtonComponent` (`ButtonBuilder`:

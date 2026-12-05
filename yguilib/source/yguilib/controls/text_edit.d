@@ -28,6 +28,19 @@
  *   Backspace/Delete (Ctrl deletes a word), Ctrl+A selects all. Handled
  *   keys are consumed; Tab, F6, other Ctrl combinations and every Alt/Gui
  *   combination are not.
+ * - Mouse: a primary press on an enabled edit focuses it (normally already
+ *   done by `FocusSystem`), starts a session if needed and places the
+ *   caret; Shift+press extends (Shift state comes from the last key event,
+ *   mouse events carry no modifiers), a double click selects a word, a
+ *   triple click selects all. Dragging with the button held extends the
+ *   selection (by words after a double click) on every motion event; a
+ *   pointer past a content edge moves the caret into the hidden text,
+ *   which scrolls it into view (no auto-scroll while the pointer rests).
+ *   `CursorCapture.capture` keeps the drag alive outside the window. The
+ *   press, drag motion and release are consumed; `InputSystem` runs first.
+ * - Selection: after a handled event that changed the cursor or selection
+ *   of a running session, one `selectionEvent` (default `"textSelection"`)
+ *   is sent with `ViewData.value = [cursor, selStart, selEnd, 0]`.
  * - Model sync: a new model version replaces the shown text and selection,
  *   and also the draft of a running session.
  * - Drawing: the text is drawn by the `CustomDraw` delegate (no
@@ -44,6 +57,7 @@
 module yguilib.controls.text_edit;
 
 import std.math : floor;
+import yguilib.controls.internal.button_support : PressTracker;
 import yguilib.controls.internal.text_edit_state : CaretOffsets,
   TextEditState;
 import yguilib.events : AppEvent;
@@ -59,6 +73,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.component : WidgetComponent;
+import yguilib.widget.input_components : CursorCapture;
 import yguilib.widget.layout_components : Insets;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -110,7 +125,11 @@ final class TextEditComponent : WidgetComponent {
   ModelTracker!TextEditModel tracker;
   /// View event sent on commit; empty disables it.
   string editedEvent = "textEdited";
-  /// View event sent on selection changes (mouse, phase 3).
+  /**
+   * View event sent when the session's cursor or selection changed (mouse,
+   * keys or text input), with `ViewData.value = [cursor, selStart, selEnd,
+   * 0]`; empty disables it.
+   */
   string selectionEvent = "textSelection";
   TextEditStyle style;
   /**
@@ -289,6 +308,7 @@ struct TextEditBuilder {
       .padding(fStyle.padding)
       .clipContents(true)
       .handleInput(true)
+      .cursorCapture(CursorCapture.capture)
       .focus(false)
       .component(comp)
       .onDraw((Renderer r, in Widget w) {
@@ -317,6 +337,7 @@ final class TextEditSystem : WidgetSystem {
   override void onUnregister() {
     stopBlink();
     stopTextInput();
+    endDrag();
     focused = null;
     super.onUnregister();
   }
@@ -326,6 +347,15 @@ final class TextEditSystem : WidgetSystem {
     ref WidgetSystemContext ctx
   ) {
     pollFocus(ctx);
+    if (event.kind == AppEvent.Kind.keyDown ||
+        event.kind == AppEvent.Kind.keyUp) {
+      keyMods = event.keyData.mod;
+    }
+    Widget pressed = null;
+    if (event.kind == AppEvent.Kind.mouseButtonDown) {
+      pressed = focusPressedEdit(event, ctx);
+    }
+    const CaretSnapshot before = caretSnapshot();
     bool consumed = false;
     switch (event.kind) {
     case AppEvent.Kind.keyDown:
@@ -337,8 +367,20 @@ final class TextEditSystem : WidgetSystem {
     case AppEvent.Kind.textEditing:
       consumed = handleTextEditing(event.textData.text, ctx);
       break;
+    case AppEvent.Kind.mouseButtonDown:
+      consumed = pressed !is null && handleMouseDown(event.mouse, ctx);
+      break;
+    case AppEvent.Kind.mouseMotion:
+      consumed = handleMouseMotion(event.mouse, ctx);
+      break;
+    case AppEvent.Kind.mouseButtonUp:
+      consumed = handleMouseUp(event.mouse);
+      break;
     default:
       break;
+    }
+    if (consumed) {
+      sendSelectionIfChanged(before, ctx);
     }
     return SystemEventResult(consumed, false);
   }
@@ -366,6 +408,9 @@ final class TextEditSystem : WidgetSystem {
   }
 
   override void onWidgetReleased(Widget w) {
+    if (w !is null && w is dragEdit) {
+      endDrag();
+    }
     if (w is null || w !is focused) {
       return;
     }
@@ -423,6 +468,7 @@ private:
   void loseFocus(ref WidgetSystemContext ctx) {
     Widget w = focused;
     focused = null;
+    endDrag();
     auto comp = w.components.get!TextEditComponent();
     if (comp !is null && !w.released) {
       comp.hasFocus = false;
@@ -610,8 +656,181 @@ private:
     return true;
   }
 
+  /**
+   * Returns the enabled text edit under a primary press, focused (through
+   * the host when `FocusSystem` did not already focus it) so that its
+   * session runs; null for other presses or when it cannot be focused.
+   */
+  Widget focusPressedEdit(in AppEvent event, ref WidgetSystemContext ctx) {
+    if (event.mouse.button != primaryButton) {
+      return null;
+    }
+    const p = PointF(event.mouse.x, event.mouse.y);
+    auto hit = PressTracker!TextEditComponent.hitTest(ctx, p);
+    if (hit.isNull || !acceptsTextInput(hit.get().widget)) {
+      return null;
+    }
+    Widget w = hit.get().widget;
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (w !is focused && h !is null) {
+      h.focusWidget(w);
+      pollFocus(ctx);
+    }
+    return w is focused ? w : null;
+  }
+
+  /**
+   * Places the caret of the focused edit at a primary press: Shift extends,
+   * a double click selects a word, a triple click selects all. Starts a
+   * drag. Returns true (consumed).
+   */
+  bool handleMouseDown(in AppEvent.MouseData m, ref WidgetSystemContext ctx) {
+    auto comp = focusedComponent();
+    if (!comp.editing) {
+      beginSession(focused, comp, ctx);
+    }
+    const size_t index = indexFromPointer(focused, comp, m.x, ctx);
+    const bool shift = (keyMods & Keymod.shift) != 0;
+    dragEdit = focused;
+    if (m.clicks >= 3) {
+      comp.draft.selectAll();
+      dragMode = DragMode.all;
+    } else if (m.clicks == 2) {
+      comp.draft.selectWordAt(index);
+      wordStart = comp.draft.anchor;
+      wordEnd = comp.draft.cursor;
+      dragMode = DragMode.words;
+    } else {
+      comp.draft.moveTo(index, shift);
+      dragMode = DragMode.chars;
+    }
+    afterEdit(focused, comp, ctx);
+    return true;
+  }
+
+  /// Extends the selection of a running drag to the pointer. Returns true
+  /// (consumed) while dragging.
+  bool handleMouseMotion(
+    in AppEvent.MouseData m,
+    ref WidgetSystemContext ctx
+  ) {
+    if (dragEdit is null) {
+      return false;
+    }
+    if (dragEdit !is focused || !acceptsTextInput(dragEdit) ||
+        (m.state & primaryButtonMask) == 0) {
+      // Focus moved, the edit got disabled or the release was missed.
+      endDrag();
+      return false;
+    }
+    auto comp = focusedComponent();
+    if (!comp.editing || dragMode == DragMode.all) {
+      return true;
+    }
+    const size_t index = indexFromPointer(focused, comp, m.x, ctx);
+    if (dragMode == DragMode.words) {
+      extendWordDrag(comp, index);
+    } else {
+      comp.draft.moveTo(index, true);
+    }
+    afterEdit(focused, comp, ctx);
+    return true;
+  }
+
+  /// Ends a running drag on a primary release. Returns true (consumed)
+  /// when a drag ended.
+  bool handleMouseUp(in AppEvent.MouseData m) {
+    if (m.button != primaryButton || dragEdit is null) {
+      return false;
+    }
+    endDrag();
+    return true;
+  }
+
+  void endDrag() {
+    dragEdit = null;
+    dragMode = DragMode.chars;
+  }
+
+  /// Selects whole words from the double-clicked word to the word at
+  /// `index`.
+  void extendWordDrag(TextEditComponent comp, size_t index) {
+    TextEditState probe;
+    probe.resetWithText(comp.draft.text, 0, 0);
+    probe.selectWordAt(index);
+    const string text = comp.draft.text;
+    if (probe.anchor < wordStart) {
+      comp.draft.resetWithText(text, probe.anchor, wordEnd);
+    } else if (probe.cursor > wordEnd) {
+      comp.draft.resetWithText(text, probe.cursor, wordStart);
+    } else {
+      comp.draft.resetWithText(text, wordEnd, wordStart);
+    }
+  }
+
+  /**
+   * Text index nearest to window x `windowX` in `w`. Outside the content
+   * the index lies in the hidden text, so the caret scrolls into view.
+   */
+  size_t indexFromPointer(
+    Widget w,
+    TextEditComponent comp,
+    float windowX,
+    ref WidgetSystemContext ctx
+  ) {
+    const RectF content = absContentRectFromContext(w, ctx);
+    comp.layoutCaret(ctx.renderer, content.width);
+    return comp.offsets.indexFromX(windowX - content.x + comp.scrollX);
+  }
+
+  /// Cursor and selection of the focused edit (`w` null when none).
+  CaretSnapshot caretSnapshot() {
+    auto comp = focusedComponent();
+    if (comp is null) {
+      return CaretSnapshot.init;
+    }
+    const sel = comp.draft.selection();
+    return CaretSnapshot(focused, comp.draft.cursor, sel.start, sel.end);
+  }
+
+  /// Sends `selectionEvent` when the focused edit is in a session and its
+  /// cursor or selection differs from `before`.
+  void sendSelectionIfChanged(
+    in CaretSnapshot before,
+    ref WidgetSystemContext ctx
+  ) {
+    auto comp = focusedComponent();
+    if (comp is null || !comp.editing || comp.selectionEvent.length == 0) {
+      return;
+    }
+    const CaretSnapshot after = caretSnapshot();
+    if (after == before) {
+      return;
+    }
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (h is null) {
+      return;
+    }
+    const ulong[AppEvent.ViewData.valueSize] value = [
+      after.cursor, after.selStart, after.selEnd, 0
+    ];
+    auto ev = ViewAppEventBuilder(comp.selectionEvent)
+      .widget(focused)
+      .valueArray(value)
+      .build();
+    passViewEvent(h, focused, ev);
+  }
+
   /// Widget with an active text input session; null when none.
   Widget focused;
+  /// Text edit being drag-selected with the primary button; null when none.
+  Widget dragEdit;
+  DragMode dragMode = DragMode.chars;
+  /// Double-clicked word range a word drag extends from.
+  size_t wordStart;
+  size_t wordEnd;
+  /// Modifier state of the last key event (mouse events carry none).
+  ushort keyMods;
   /// Window SDL text input was started on; null when stopped.
   Window textInputWindow;
   TimerId blinkTimerId = invalidTimerId;
@@ -626,6 +845,27 @@ bool acceptsTextInput(Widget w) {
 }
 
 private:
+
+/// Primary (left) mouse button index and its `MouseData.state` bit.
+enum ubyte primaryButton = 1;
+enum uint primaryButtonMask = 1;
+
+/// What a mouse drag extends by.
+enum DragMode {
+  chars,
+  words,
+  /// Started by a triple click: everything stays selected.
+  all,
+}
+
+/// Cursor and selection of a text edit before an input event.
+struct CaretSnapshot {
+  /// The focused text edit; null when none.
+  Widget w;
+  size_t cursor;
+  size_t selStart;
+  size_t selEnd;
+}
 
 enum KeyAction {
   none,
@@ -730,6 +970,20 @@ RectF absContentRect(Widget w) {
   return RectF(x + ca.x, y + ca.y, ca.width, ca.height);
 }
 
+/// Absolute content rect of `w` from its `VisibleWidget.absRect` in `ctx`,
+/// else from `absContentRect`.
+RectF absContentRectFromContext(Widget w, ref WidgetSystemContext ctx) {
+  foreach (ref vw; ctx.visibleWidgets) {
+    if (vw.widget is w) {
+      const RectF ca = w.contentArea();
+      return RectF(
+        vw.absRect.x + ca.x, vw.absRect.y + ca.y, ca.width, ca.height
+      );
+    }
+  }
+  return absContentRect(w);
+}
+
 /**
  * `CustomDraw` delegate body: selection, text, preedit and caret of `comp`.
  * The canvas is translated to the absolute content origin; Renderer calls
@@ -782,6 +1036,7 @@ void drawTextEdit(TextEditComponent comp, Renderer r, in Widget w) {
 
 version (unittest) {
   import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.visible : VisibleWidget;
 
   AppEvent keyDownEv(Keycode kc, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
@@ -837,6 +1092,10 @@ version (unittest) {
       sys = new TextEditSystem();
       sys.onRegister(host);
       ctx.host = host;
+      // Shown at (20, 30): the content origin is (27, 35).
+      ctx.visibleWidgets = [
+        VisibleWidget(edit, RectF(20, 30, 112, 28), false, RectF.init)
+      ];
     }
 
     SystemEventResult send(AppEvent ev) {
@@ -852,15 +1111,73 @@ version (unittest) {
       sys.preLayout(ctx);
     }
 
+    /// Primary button press at window (`x`, `y`) with `clicks` clicks.
+    SystemEventResult press(float x, float y, ubyte clicks) {
+      AppEvent.MouseData m;
+      m.x = x;
+      m.y = y;
+      m.button = 1;
+      m.down = true;
+      m.clicks = clicks;
+      return send(AppEvent.mouseEvent(AppEvent.Kind.mouseButtonDown, m));
+    }
+
+    /// Pointer motion to window (`x`, `y`) with button mask `state`.
+    SystemEventResult motion(float x, float y, uint state) {
+      AppEvent.MouseData m;
+      m.x = x;
+      m.y = y;
+      m.state = state;
+      return send(AppEvent.mouseEvent(AppEvent.Kind.mouseMotion, m));
+    }
+
+    /// Primary button release at window (`x`, `y`).
+    SystemEventResult release(float x, float y) {
+      AppEvent.MouseData m;
+      m.x = x;
+      m.y = y;
+      m.button = 1;
+      m.clicks = 1;
+      return send(AppEvent.mouseEvent(AppEvent.Kind.mouseButtonUp, m));
+    }
+
+    /// Sent view events named `name`.
+    AppEvent[] eventsNamed(string name) {
+      AppEvent[] res;
+      foreach (ref ev; host.sentEvents) {
+        assert(ev.kind == AppEvent.Kind.view);
+        if (ev.view.eventName == name) {
+          res ~= ev;
+        }
+      }
+      return res;
+    }
+
+    /// Number of sent view events named `name`.
+    size_t countNamed(string name) {
+      return eventsNamed(name).length;
+    }
+
     /// Payload of the only sent event named `name`.
     TextEditPayload onlyPayload(string name) {
-      assert(host.sentEvents.length == 1);
-      assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-      assert(host.sentEvents[0].view.eventName == name);
-      assert(host.sentEvents[0].view.widget is edit);
-      auto p = cast(TextEditPayload) host.sentEvents[0].view.data;
+      auto evs = eventsNamed(name);
+      assert(evs.length == 1);
+      assert(evs[0].view.widget is edit);
+      auto p = cast(TextEditPayload) evs[0].view.data;
       assert(p !is null);
       return p;
+    }
+
+    /// `[cursor, selStart, selEnd]` of the only `textSelection` event; clears
+    /// the sent events.
+    size_t[3] onlySelection() {
+      auto evs = eventsNamed("textSelection");
+      assert(evs.length == 1);
+      assert(evs[0].view.widget is edit);
+      const v = evs[0].view.value;
+      assert(v[3] == 0);
+      host.sentEvents = null;
+      return [cast(size_t) v[0], cast(size_t) v[1], cast(size_t) v[2]];
     }
 
     /// Commits `m`'s changes made by `dg` (as a controller would).
@@ -868,6 +1185,16 @@ version (unittest) {
       model.edit();
       dg(model);
       model.commit();
+    }
+
+    /// Moves the model caret to 0 (no scroll when text overflows).
+    void caretToStart() {
+      editModel((TextEditModel m) {
+        m.cursor = 0;
+        m.selStart = 0;
+        m.selEnd = 0;
+      });
+      sys.update(ctx);
     }
   }
 }
@@ -944,7 +1271,7 @@ unittest {
   assert(f.send(textInputEv(" world")).consumed);
   assert(f.comp.displayText() == "hello world");
   assert(f.comp.draft.cursor == 11);
-  assert(f.host.sentEvents.length == 0);
+  assert(f.countNamed("textEdited") == 0);
   assert(f.model.text == "hello");
 
   // Blink toggles the caret.
@@ -968,7 +1295,7 @@ unittest {
   assert(!f.key(Keycode.return_, Scancode.return_, 0).consumed);
   assert(!f.key(Keycode.kpEnter, Scancode.kpEnter, 0).consumed);
   assert(!f.key(Keycode.escape, Scancode.escape, 0).consumed);
-  assert(f.host.sentEvents.length == 1);
+  assert(f.countNamed("textEdited") == 1);
 
   // Typing restarts a session from the model; keypad Enter commits.
   f.host.sentEvents = null;
@@ -1000,7 +1327,7 @@ unittest {
   f.send(textInputEv("X"));
   assert(f.comp.displayText() == "foo barX");
   assert(f.key(Keycode.escape, Scancode.escape, 0).consumed);
-  assert(f.host.sentEvents.length == 0);
+  assert(f.countNamed("textEdited") == 0);
   assert(!f.comp.isEditing() && f.comp.displayText() == "foo bar");
 
   // Ctrl+Left starts a session and moves by word; Shift+Right selects.
@@ -1072,7 +1399,7 @@ unittest {
   assert(!f.key(Keycode.a, Scancode.a, Keymod.lgui).consumed);
   assert(!f.key(Keycode.return_, Scancode.return_, Keymod.lctrl).consumed);
   assert(!f.key(Keycode.escape, Scancode.escape, Keymod.lctrl).consumed);
-  assert(f.comp.isEditing() && f.host.sentEvents.length == 0);
+  assert(f.comp.isEditing() && f.countNamed("textEdited") == 0);
   f.sys.onUnregister();
 }
 
@@ -1099,7 +1426,7 @@ unittest {
   f.host.sentEvents = null;
   f.host.clearFocus();
   f.sys.preLayout(f.ctx);
-  assert(f.host.sentEvents.length == 0);
+  assert(f.countNamed("textEdited") == 0);
 
   // Disabled while focused: commits and ignores further text.
   f.focus();
@@ -1139,7 +1466,7 @@ unittest {
   f.sys.onWidgetReleased(f.edit);
   assert(!f.host.isTimerActive(id) && f.sys.focusedEdit() is null);
   assert(!f.comp.isEditing());
-  assert(f.host.sentEvents.length == 0);
+  assert(f.countNamed("textEdited") == 0);
   f.sys.onUnregister();
 }
 
@@ -1161,6 +1488,139 @@ unittest {
   // Deleting near the end pulls the text back (no empty tail).
   f.key(Keycode.backspace, Scancode.backspace, Keymod.lctrl);
   assert(f.comp.displayText().length == 0 && f.comp.scrollX == 0.0f);
+  f.sys.onUnregister();
+}
+
+// Mouse: presses outside are ignored; a click focuses and places the caret;
+// Shift+click extends; a drag selects and scrolls past the content edges;
+// one selection event per change.
+unittest {
+  // Content origin x is 27; 10 px per character; mid-cell rounds right.
+  float xAt(size_t index) {
+    return 27.0f + 10.0f * index;
+  }
+
+  auto f = new EditFixture("hello world");
+  f.caretToStart();
+  assert(!f.press(10, 40, 1).consumed);
+  assert(!f.press(xAt(3), 10, 1).consumed);
+  assert(!f.motion(xAt(3), 40, 1).consumed);
+  assert(f.sys.focusedEdit() is null && !f.comp.isEditing());
+  assert(f.host.sentEvents.length == 0);
+
+  // Without FocusSystem the system focuses through the host.
+  assert(f.press(xAt(3) + 2, 40, 1).consumed);
+  assert(f.host.focusedWidget() is f.edit && f.comp.isEditing());
+  assert(f.comp.draft.cursor == 3 && !f.comp.draft.hasSelection());
+  assert(f.onlySelection() == [3, 3, 3]);
+  assert(f.release(xAt(3), 40).consumed);
+  assert(!f.release(xAt(3), 40).consumed);
+  // Clicking the same spot changes nothing: consumed, no event.
+  assert(f.press(xAt(3) - 4, 40, 1).consumed);
+  assert(f.release(xAt(3), 40).consumed);
+  assert(f.host.sentEvents.length == 0);
+
+  // Shift+click extends from the anchor (Shift from the last key event).
+  f.key(Keycode.lshift, Scancode.lshift, Keymod.lshift);
+  assert(f.press(xAt(8), 40, 1).consumed);
+  assert(f.comp.draft.anchor == 3 && f.comp.draft.cursor == 8);
+  assert(f.onlySelection() == [8, 3, 8]);
+  f.release(xAt(8), 40);
+  f.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyUp,
+    AppEvent.KeyData(1, Keycode.lshift, Scancode.lshift, 0, false)
+  ));
+  f.press(xAt(1), 40, 1);
+  assert(f.onlySelection() == [1, 1, 1]);
+
+  // Drag: each motion event extends; unchanged motion sends nothing.
+  assert(f.motion(xAt(4), 40, 1).consumed);
+  assert(f.onlySelection() == [4, 1, 4]);
+  assert(f.motion(xAt(4) + 1, 50, 1).consumed);
+  assert(f.host.sentEvents.length == 0);
+  assert(f.motion(xAt(2), 40, 1).consumed);
+  assert(f.onlySelection() == [2, 1, 2]);
+  // Past the right edge: caret at the end, scrolled into view.
+  assert(f.motion(200, 40, 1).consumed);
+  assert(f.onlySelection() == [11, 1, 11]);
+  assert(f.comp.scrollX == 13.0f);
+  // Past the left edge: into the hidden text, scrolled back.
+  assert(f.motion(xAt(0) - 15, 40, 1).consumed);
+  assert(f.onlySelection() == [0, 0, 1]);
+  assert(f.comp.scrollX == 0.0f);
+  assert(f.release(0, 40).consumed);
+  assert(!f.motion(xAt(5), 40, 0).consumed);
+  assert(f.comp.draft.anchor == 1 && f.comp.draft.cursor == 0);
+
+  // A missed release: motion without the button ends the drag.
+  f.press(xAt(2), 40, 1);
+  f.host.sentEvents = null;
+  assert(!f.motion(xAt(6), 40, 0).consumed);
+  assert(!f.motion(xAt(6), 40, 1).consumed);
+  assert(f.comp.draft.cursor == 2 && f.host.sentEvents.length == 0);
+
+  // Other buttons and disabled edits are ignored.
+  AppEvent.MouseData rm;
+  rm.x = xAt(5);
+  rm.y = 40;
+  rm.button = 3;
+  rm.clicks = 1;
+  assert(!f.send(AppEvent.mouseEvent(AppEvent.Kind.mouseButtonDown, rm))
+    .consumed);
+  f.edit.inputEnabled = false;
+  assert(!f.press(xAt(5), 40, 1).consumed);
+  f.sys.onUnregister();
+}
+
+// Double click selects a word and drags by words; triple click selects
+// all; selection events from keys and text; empty name disables them.
+unittest {
+  float xAt(size_t index) {
+    return 27.0f + 10.0f * index;
+  }
+
+  auto f = new EditFixture("foo bar baz");
+  f.caretToStart();
+  f.focus();
+  f.press(xAt(5), 40, 1);
+  f.host.sentEvents = null;
+  assert(f.press(xAt(5), 40, 2).consumed);
+  assert(f.comp.draft.anchor == 4 && f.comp.draft.cursor == 7);
+  assert(f.onlySelection() == [7, 4, 7]);
+  f.motion(xAt(9), 40, 1);
+  assert(f.onlySelection() == [11, 4, 11]);
+  f.motion(xAt(1), 40, 1);
+  assert(f.onlySelection() == [0, 0, 7]);
+  f.motion(xAt(5) + 1, 40, 1);
+  assert(f.onlySelection() == [7, 4, 7]);
+  f.release(xAt(5), 40);
+
+  assert(f.press(xAt(5), 40, 3).consumed);
+  assert(f.onlySelection() == [11, 0, 11]);
+  assert(f.motion(xAt(1), 40, 1).consumed);
+  assert(f.host.sentEvents.length == 0);
+  f.release(xAt(1), 40);
+
+  // Keys: one event per change; a key that changes nothing sends none.
+  enum ushort shift = Keymod.lshift;
+  f.key(Keycode.home, Scancode.home, 0);
+  assert(f.onlySelection() == [0, 0, 0]);
+  assert(f.key(Keycode.home, Scancode.home, 0).consumed);
+  assert(f.host.sentEvents.length == 0);
+  f.key(Keycode.right, Scancode.right, shift);
+  assert(f.onlySelection() == [1, 0, 1]);
+  f.send(textInputEv("X"));
+  assert(f.onlySelection() == [1, 1, 1]);
+  // Ending the session (Return, Escape) sends no selection event.
+  f.key(Keycode.return_, Scancode.return_, 0);
+  assert(f.countNamed("textSelection") == 0);
+  assert(f.countNamed("textEdited") == 1);
+  f.host.sentEvents = null;
+
+  f.comp.selectionEvent = null;
+  f.press(xAt(2), 40, 2);
+  f.key(Keycode.end, Scancode.end, 0);
+  assert(f.host.sentEvents.length == 0);
   f.sys.onUnregister();
 }
 
