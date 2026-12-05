@@ -1,5 +1,12 @@
-- reusable uitree: layers: window root widget, dialog layer, menu layer, hint layer. Is WidgetUiRole a good decision instead of introducing WidgetComponents for dialog, menu layers? Should make a helper
-in yguilib.controls that constructs default tree with root, dialog, menu, hint layers.
+- reusable uitree: layers: window root widget, dialog layer, menu layer, hint
+layer. Is WidgetUiRole a good decision instead of introducing WidgetComponents
+for dialog, menu layers? Do dialogs and menues share some workarounds to store
+state that would benefit being held in a widget Component instead? Should make a
+helper in yguilib.controls that constructs default tree with root, dialog, menu,
+hint layers.
+
+- Switcher WidgetComponent that displays one child Widget at a time, can replace code that switches
+visible page in guidemo, also replaces dialogs or menues visiblity switching logic.
 
 - add right-bottom shadows to popup menues and dialogs, update guidemo and yvidtrim, if there's duplicated menu/styling code, then extract it to yguilib.controls
 
