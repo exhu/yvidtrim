@@ -1,6 +1,7 @@
 module helloworld.view;
 
 import helloworld.model : HelloModel;
+import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -27,6 +28,7 @@ public:
   invariant {
     assert(ui !is null);
     assert(root !is null);
+    assert(content !is null);
     assert(helloLabel !is null);
     assert(cycleBtn !is null);
   }
@@ -47,20 +49,31 @@ public:
     return root;
   }
 
+  Widget contentWidget() {
+    return content;
+  }
+
 private:
   void buildTree() {
-    root = WidgetBuilder.make(ui)
-      .name("helloRoot")
-      .rect(RectF(0, 0, 640, 480))
-      .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
-      .flexColumn()
-      .justify(JustifyContent.center)
-      .alignItems(AlignItems.center)
-      .gap(16.0f)
-      .build();
+    UiLayersBuilder layersBuilder;
+    layersBuilder
+      .rootName("helloRoot")
+      .rootRect(RectF(0, 0, 640, 480));
+    layersBuilder.content
+      .name("helloContent")
+      .bgColor(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
+      .configure((WidgetBuilder b) {
+        b.flexColumn()
+          .justify(JustifyContent.center)
+          .alignItems(AlignItems.center)
+          .gap(16.0f);
+      });
+    UiLayers layers = layersBuilder.build(ui);
+    root = layers.root;
+    content = layers.content;
 
     helloLabel = WidgetBuilder.make(ui)
-      .parent(root)
+      .parent(content)
       .name("helloLabel")
       .rect(RectF(0, 0, 0, 0))
       .autoSize()
@@ -71,7 +84,7 @@ private:
       .build();
 
     cycleBtn = WidgetBuilder.make(ui)
-      .parent(root)
+      .parent(content)
       .name("cycleColorBtn")
       .rect(RectF(0, 0, 180, 40))
       .fixedSize(180.0f, 40.0f)
@@ -90,6 +103,7 @@ private:
   UiSystem ui;
   ModelTracker!HelloModel tracker;
   Widget root;
+  Widget content;
   Widget helloLabel;
   Widget cycleBtn;
 }
@@ -104,8 +118,15 @@ unittest {
   auto view = new HelloView(ui, tracker);
 
   Widget root = view.rootWidget();
+  Widget content = view.contentWidget();
   assert(root !is null);
-  assert(root.children.length == 2);
+  assert(content !is null);
+  assert(root.children.length == 4);
+  assert(root.children[0] is content);
+  assert(root.children[1] is ui.dialogLayer());
+  assert(root.children[2] is ui.popupMenuLayer());
+  assert(root.children[3] is ui.tooltipLayer());
+  assert(content.children.length == 2);
 
   void verifyAllNamed(Widget w) {
     assert(w !is null);
@@ -116,14 +137,14 @@ unittest {
   }
   verifyAllNamed(root);
 
-  auto fc = root.components.flexContainer;
+  auto fc = content.components.flexContainer;
   assert(fc !is null);
   assert(fc.direction == FlexDirection.column);
   assert(fc.justify == JustifyContent.center);
   assert(fc.alignItems == AlignItems.center);
   assert(fc.gap == 16.0f);
 
-  Widget label = root.children[0];
+  Widget label = content.children[0];
   assert(label.name == "helloLabel");
   assert(label.components.textLabel !is null);
   assert(label.components.textLabel.caption == "Hello, World!");
@@ -132,7 +153,7 @@ unittest {
   assert(label.components.size.width.mode == SizingMode.auto_);
   assert(label.components.size.height.mode == SizingMode.auto_);
 
-  Widget btn = root.children[1];
+  Widget btn = content.children[1];
   assert(btn.name == "cycleColorBtn");
   assert(btn.components.size !is null);
   assert(btn.components.size.width.mode == SizingMode.fixed);

@@ -144,7 +144,6 @@ import yguilib.controls.scrollbars : registerScrollbars;
 import yguilib.controls.tabcontrol : TabsModel, registerTabControl;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder,
   registerTextInput;
-import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import guidemo.view : DemoView, createHeaderTabsModel;
 import yguilib.controls.virtlist : registerVirtList;
 
@@ -183,19 +182,11 @@ void main() {
   auto demoController = new DemoController(params);
   app.ui.pushController(demoController);
 
-  // The shared layers must exist before the pages build their menus; they
-  // are raised above the pages below.
-  UiLayersBuilder layersBuilder;
-  layersBuilder.tooltip.name("demoTooltipLayer");
-  UiLayers layers = layersBuilder.build(app.ui, rootWidget);
   Widget[] pageRoots = registerDemoPages(
-    app.ui, demoTracker, rootWidget, hoverBtnController
+    app.ui, demoTracker, demoView.contentWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(app.ui);
-  // Last root children, topmost last:
-  // ...pages... | dialogLayer | popupMenuLayer | tooltipLayer.
-  layers.raiseToTop(rootWidget);
   // Pushed last, so they see keys before the page controllers.
   pushDebugControllers(app.ui, demoTracker, rootWidget, pageRoots);
   demoView.update();

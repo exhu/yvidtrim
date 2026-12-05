@@ -65,6 +65,7 @@ enum muteOnColors = WidgetColors(
 /// Widget handles belonging to the `yvidtrim` main window tree.
 struct MainViewWidgets {
   Widget root;
+  Widget content;
   Widget videoViewport;
   Widget videoSurface;
   Widget noVideoLabel;
@@ -100,41 +101,45 @@ MainViewWidgets makeMainViewWidgets(
   assert(ui !is null, "UiSystem must not be null");
 
   MainViewWidgets widgets;
-  widgets.root = WidgetBuilder.make(ui)
-    .name("mainRoot")
-    .rect(RectF(0, 0, 1280, 720))
-    .flexColumn()
-    .gap(0.0f)
-    .justify(JustifyContent.start)
-    .alignItems(AlignItems.stretch)
-    .bg(ColorF(0.06f, 0.07f, 0.09f, 1.0f))
-    .build();
+  buildRootLayers(ui, widgets);
 
   buildViewport(ui, widgets, stream);
-  widgets.timeline = buildTimelineBar(ui, widgets.root, sbTracker);
+  widgets.timeline = buildTimelineBar(ui, widgets.content, sbTracker);
   buildInfoStrip(ui, widgets);
   buildTransportBar(ui, widgets);
-  buildLayers(ui, widgets);
+  widgets.overlays = buildOverlays(ui);
   return widgets;
 }
 
 private:
 
 /**
- * Builds the shared layers after the content, topmost last:
- * `content | dialogLayer | popupMenuLayer | tooltipLayer`. The Help, Info
- * and Export dialogs go under the dialog layer, whose backdrop click emits
- * `overlayBackdropClickEvent`.
+ * Builds the default window UI tree:
+ * `root -> content | dialogLayer | popupMenuLayer | tooltipLayer`.
+ * The Help, Info and Export dialogs go under `dialogLayer`, whose backdrop
+ * click emits `overlayBackdropClickEvent`.
  */
-void buildLayers(UiSystem ui, ref MainViewWidgets widgets) {
+void buildRootLayers(UiSystem ui, ref MainViewWidgets widgets) {
   UiLayersBuilder layersBuilder;
+  layersBuilder
+    .rootName("mainRoot")
+    .rootRect(RectF(0, 0, 1280, 720));
+  layersBuilder.content
+    .name("mainContent")
+    .bgColor(ColorF(0.06f, 0.07f, 0.09f, 1.0f))
+    .configure((WidgetBuilder b) {
+      b.flexColumn()
+        .gap(0.0f)
+        .justify(JustifyContent.start)
+        .alignItems(AlignItems.stretch);
+    });
   layersBuilder.dialog.backdropMouseDownEvent(overlayBackdropClickEvent);
-  layersBuilder.tooltip.name("tooltipLayer");
-  UiLayers layers = layersBuilder.build(ui, widgets.root);
+  UiLayers layers = layersBuilder.build(ui);
+  widgets.root = layers.root;
+  widgets.content = layers.content;
   widgets.dialogLayer = layers.dialogLayer;
   widgets.popupMenuLayer = layers.popupMenuLayer;
   widgets.tooltipLayer = layers.tooltipLayer;
-  widgets.overlays = buildOverlays(ui);
 }
 
 struct TransportBtnSpec {
@@ -151,7 +156,7 @@ void buildViewport(
   VideoStream stream
 ) {
   widgets.videoViewport = WidgetBuilder.make(ui)
-    .parent(widgets.root)
+    .parent(widgets.content)
     .name("videoViewport")
     .rect(RectF(0, 0, 1280, 630))
     .fractionWidth(1.0f)
@@ -242,7 +247,7 @@ Widget makeVideoSurfaceWidget(
 
 void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
   widgets.infoStrip = WidgetBuilder.make(ui)
-    .parent(widgets.root)
+    .parent(widgets.content)
     .name("infoStrip")
     .rect(RectF(0, 0, 1280, 24))
     .fractionWidth(1.0f)
@@ -295,7 +300,7 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
 
 void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
   auto bar = WidgetBuilder.make(ui)
-    .parent(widgets.root)
+    .parent(widgets.content)
     .name("transportBar")
     .rect(RectF(0, 0, 1280, 38))
     .fractionWidth(1.0f)
@@ -427,6 +432,12 @@ unittest {
 
   assert(widgets.root !is null);
   assert(widgets.root.name == "mainRoot");
+  assert(widgets.content !is null);
+  assert(widgets.content.name == "mainContent");
+  assert(widgets.videoViewport.parent is widgets.content);
+  assert(widgets.timeline.root.parent is widgets.content);
+  assert(widgets.infoStrip.parent is widgets.content);
+  assert(widgets.transportBar.parent is widgets.content);
   assert(widgets.videoViewport.components.size !is null);
   assert(widgets.videoViewport.components.size.height.mode ==
     SizingMode.fraction);
@@ -453,9 +464,11 @@ unittest {
   assert(widgets.overlays.exportCard !is null);
   assert(widgets.tooltipLayer !is null);
   // content | dialogLayer | popupMenuLayer | tooltipLayer (topmost last).
-  assert(widgets.root.children[$ - 1] is widgets.tooltipLayer);
-  assert(widgets.root.children[$ - 2] is widgets.popupMenuLayer);
-  assert(widgets.root.children[$ - 3] is widgets.dialogLayer);
+  assert(widgets.root.children.length == 4);
+  assert(widgets.root.children[0] is widgets.content);
+  assert(widgets.root.children[1] is widgets.dialogLayer);
+  assert(widgets.root.children[2] is widgets.popupMenuLayer);
+  assert(widgets.root.children[3] is widgets.tooltipLayer);
   assert(ui.dialogLayer() is widgets.dialogLayer);
   assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
   assert(ui.tooltipLayer() is widgets.tooltipLayer);

@@ -1,18 +1,3 @@
-- Propose default uitree architecture see yguilib.controls.ui_layers:
-	RootWidget
-	 - Content -- this is where all user code adds widgets, so that is does not need to raiseToTop after default layers construction,
-	 currently guidemo and yvidtrim add to RootWidget, but it needs to use new Content "layer" instead to keep the top tree clean.
-
-	 - DialogLayer
-	 - PopupMenuLayer
-	 - TooltipLayer
-	 Update ui_layers.UiLayers, UiLayersBuilder and guidemo, yvidtrim, hello app to use the new Content widget instead of custom root. So the root parameter is removed from the method
-  UiLayers build(UiSystem ui, Widget root) and the UiLayersBuilder returns new Root, Content instead.
-
-  MainViewWidgets widgets;
-  widgets.root = WidgetBuilder.make(ui)
-    .name("mainRoot") -- this is replaced with what UiLayersBuilder makes.
-
 - Switcher WidgetComponent that displays one child Widget at a time, can replace code that switches
 visible page in guidemo, also replaces dialogs or menues visiblity switching logic.
 

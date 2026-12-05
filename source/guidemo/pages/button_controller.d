@@ -199,7 +199,7 @@ unittest {
   auto demoCtrl = new DemoController(params);
 
   auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page = new ButtonPage(ui, root, pageTracker);
+  auto page = new ButtonPage(ui, demoView.contentWidget(), pageTracker);
   ButtonPageControllerParams pageParams;
   pageParams.withUi(ui)
     .withDemoTracker(demoTracker)

@@ -346,7 +346,7 @@ unittest {
   auto editTracker = ModelTracker!TextEditModel(new TextEditModel());
   TextEditBuilder b;
   auto edit = b.tracker(editTracker)
-    .build(ui, demoView.rootWidget(), RectF(10, 10, 100, 28));
+    .build(ui, demoView.contentWidget(), RectF(10, 10, 100, 28));
 
   AppEvent keyDown(Keycode k, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(

@@ -93,6 +93,7 @@ public:
   invariant {
     assert(fUi !is null);
     assert(fWidgets.root !is null);
+    assert(fWidgets.content !is null);
     assert(fWidgets.videoSurface !is null);
     assert(fWidgets.noVideoLabel !is null);
     assert(fWidgets.hudBadge !is null);

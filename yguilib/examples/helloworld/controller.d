@@ -63,7 +63,7 @@ unittest {
   auto ctrl = new HelloController(ui, tracker, view);
 
   view.update();
-  auto label = view.rootWidget().children[0];
+  auto label = view.contentWidget().children[0];
   assert(label.components.textLabel.color == helloTextPalette[0]);
 
   foreach (i; 1 .. helloTextPalette.length + 1) {

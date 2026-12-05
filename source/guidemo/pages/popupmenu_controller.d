@@ -394,7 +394,6 @@ unittest {
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new StackUi();
@@ -413,9 +412,9 @@ unittest {
   auto demoCtrl = new DemoController(demoParams);
   ui.pushController(demoCtrl);
 
-  auto menuLayer = createPopupMenuLayer(ui, demoView.rootWidget());
+  auto menuLayer = ui.popupMenuLayer();
   auto pageTracker = ModelTracker!PopupMenuPageModel(new PopupMenuPageModel());
-  auto page = new PopupMenuPage(ui, demoView.rootWidget(), pageTracker);
+  auto page = new PopupMenuPage(ui, demoView.contentWidget(), pageTracker);
   PopupMenuPageControllerParams params;
   params.withUi(ui)
     .withDemoTracker(demoTracker)

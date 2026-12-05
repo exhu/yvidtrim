@@ -133,10 +133,10 @@ out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
 the controller validates and commits the model, or not (field reverts); Esc
 reverts. In a session only a model text change resets the draft.
-**UI layers** (`ui_layers.d`: `createUiLayers`/`UiLayersBuilder`): hidden
-full-window last root children `content | dialog | popupMenu | tooltip`,
-marked by `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered by
-type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (one open):
+**UI layers** (`ui_layers.d`: `createUiLayers`/`UiLayersBuilder`): builds
+`root` with anchored `content | dialog | popupMenu | tooltip` children;
+overlays carry `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered
+by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack in layer, top visible (nested
 restate context; backdrop = layer view event); yvidtrim overlays are dialogs.

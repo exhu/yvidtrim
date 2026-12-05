@@ -1,19 +1,21 @@
 /**
- * ui_layers.d - Builders for the shared per-window layers identified by
- * their layer components: the modal dialog layer (`DialogLayerComponent`)
- * and the popup menu layer (`PopupMenuLayerComponent`).
+ * ui_layers.d - Builders for the default window UI tree and its shared
+ * per-window layers: `root -> content | dialogLayer | popupMenuLayer |
+ * tooltipLayer`.
  *
- * Each layer is a full-window widget (anchored to all four edges), hidden by
- * default and hittable (`handleInput`), so it consumes every click while
- * shown. Building a layer registers it with the `UiSystem`; retrieve it via
- * `UiSystem.dialogLayer()` / `UiSystem.popupMenuLayer()`. Build the layers
- * as the last children of the root widget so they draw and hit-test on top:
- * `...app content... | dialogLayer | popupMenuLayer | tooltipLayer`.
+ * `UiLayersBuilder` / `createUiLayers` construct `root`, a full-window
+ * `content` widget (anchored to all four edges) where application widgets
+ * belong, and the three overlay layers above it so overlays always draw and
+ * hit-test on top without reordering.
  *
- * `UiLayersBuilder` / `createUiLayers` build all three layers (including the
- * tooltip layer from `yguilib.controls.tooltip`) in that order. Apps that
- * build the layers before their content call `UiLayers.raiseToTop` once the
- * content exists.
+ * Each overlay layer is a full-window widget (anchored to all four edges).
+ * The dialog (`DialogLayerComponent`) and popup menu
+ * (`PopupMenuLayerComponent`) layers are hidden by default and hittable
+ * (`handleInput`), so they consume every click while shown; the tooltip
+ * layer (`TooltipLayerComponent`, from `yguilib.controls.tooltip`) is a
+ * pass-through overlay. Building a layer registers it with `UiSystem`;
+ * retrieve it via `UiSystem.dialogLayer()`, `UiSystem.popupMenuLayer()`,
+ * or `UiSystem.tooltipLayer()`.
  */
 module yguilib.controls.ui_layers;
 
@@ -132,32 +134,90 @@ private:
   string mouseDownEvent = defaultPopupMenuLayerBackdropEvent;
 }
 
-/// The three shared per-window layers built by `UiLayersBuilder`.
+/// Default content layer background colour: transparent (no background).
+enum ColorF defaultContentBgColor = ColorF(0.0f, 0.0f, 0.0f, 0.0f);
+
+/**
+ * Fluent builder for the full-window application content layer (child 0 of
+ * the root widget built by `UiLayersBuilder`). Anchored to all four edges of
+ * the root so it always matches the root's size.
+ */
+struct ContentLayerBuilder {
+  /// Sets the content widget name (default `"contentLayer"`).
+  ref ContentLayerBuilder name(string layerName) return {
+    widgetName = layerName;
+    return this;
+  }
+
+  /// Sets the background colour; a zero alpha (the default) adds no
+  /// background.
+  ref ContentLayerBuilder bgColor(ColorF color) return {
+    bg = color;
+    return this;
+  }
+
+  /// Sets an optional callback invoked with the content widget's
+  /// `WidgetBuilder` before `.build()`, e.g. to configure flex layout.
+  /// `fn` may be null to clear.
+  ref ContentLayerBuilder configure(void delegate(WidgetBuilder) fn) return {
+    configureFn = fn;
+    return this;
+  }
+
+  /// Builds the visible, pass-through, 4-edge-anchored content widget under
+  /// `parent` (allowed to be null in headless tests).
+  Widget build(UiSystem ui, Widget parent, RectF initialRect) {
+    assert(ui !is null, "ui must not be null");
+    const string layerName = orDefault(widgetName, "contentLayer");
+    auto b = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name(layerName)
+      .rect(initialRect)
+      .visible(true)
+      .autoSize()
+      .anchorLeft(0.0f)
+      .anchorTop(0.0f)
+      .anchorRight(0.0f)
+      .anchorBottom(0.0f);
+    if (bg.a > 0.0f) {
+      b.bg(bg);
+    }
+    if (configureFn !is null) {
+      configureFn(b);
+    }
+    return b.build();
+  }
+
+private:
+  string widgetName = null;
+  ColorF bg = defaultContentBgColor;
+  void delegate(WidgetBuilder) configureFn = null;
+}
+
+/// Default UI tree built by `UiLayersBuilder`: `root` containing `content`
+/// followed by the three shared per-window overlay layers.
 struct UiLayers {
+  /// Window root widget (pass to `App.withRootWidget`).
+  Widget root;
+  /// Full-window application content container (first child of `root`).
+  Widget content;
   /// Modal dialog layer (`DialogLayerComponent`).
   Widget dialogLayer;
   /// Popup menu layer (`PopupMenuLayerComponent`).
   Widget popupMenuLayer;
   /// Tooltip layer (`TooltipLayerComponent`).
   Widget tooltipLayer;
-
-  /// Moves the layers (children of `root`) to the end of `root`'s children
-  /// in the order `dialogLayer | popupMenuLayer | tooltipLayer`, so they
-  /// draw and hit-test above content added after them.
-  void raiseToTop(Widget root) {
-    assert(root !is null, "root must not be null");
-    moveToLastChild(root, dialogLayer);
-    moveToLastChild(root, popupMenuLayer);
-    moveToLastChild(root, tooltipLayer);
-  }
 }
 
 /**
- * Builds and registers the dialog, popup menu and tooltip layers, in that
- * order, as children of a root widget. Configure each layer through its
- * builder field before calling `build`.
+ * Builds the default window root widget with its `content` container and
+ * registers the dialog, popup menu and tooltip layers in order:
+ * `content | dialogLayer | popupMenuLayer | tooltipLayer`.
+ * Configure each layer through its builder field before calling `build`.
  */
 struct UiLayersBuilder {
+  /// Application content layer configuration.
+  ContentLayerBuilder content;
   /// Dialog layer configuration.
   DialogLayerBuilder dialog;
   /// Popup menu layer configuration.
@@ -165,24 +225,45 @@ struct UiLayersBuilder {
   /// Tooltip layer configuration.
   TooltipLayerBuilder tooltip;
 
-  /// Builds the three layers under `root` (appended as its last children)
-  /// and registers them with `ui`.
-  UiLayers build(UiSystem ui, Widget root) {
+  /// Sets the root widget name (default `"root"`).
+  ref UiLayersBuilder rootName(string name) return {
+    fRootName = name;
+    return this;
+  }
+
+  /// Sets the initial root widget rectangle (default `RectF(0, 0, 0, 0)`).
+  ref UiLayersBuilder rootRect(RectF r) return {
+    fRootRect = r;
+    return this;
+  }
+
+  /// Builds `root`, `content`, and the three overlay layers under `root`,
+  /// registering the overlay layers with `ui`.
+  UiLayers build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
-    assert(root !is null, "root must not be null");
     UiLayers layers;
-    layers.dialogLayer = dialog.build(ui, root);
-    layers.popupMenuLayer = popupMenu.build(ui, root);
-    layers.tooltipLayer = tooltip.build(ui, root);
+    layers.root = WidgetBuilder.make(ui)
+      .name(orDefault(fRootName, "root"))
+      .rect(fRootRect)
+      .build();
+    const RectF contentRect = RectF(0, 0, fRootRect.width, fRootRect.height);
+    layers.content = content.build(ui, layers.root, contentRect);
+    layers.dialogLayer = dialog.build(ui, layers.root);
+    layers.popupMenuLayer = popupMenu.build(ui, layers.root);
+    layers.tooltipLayer = tooltip.build(ui, layers.root);
     return layers;
   }
+
+private:
+  string fRootName = null;
+  RectF fRootRect = RectF(0, 0, 0, 0);
 }
 
-/// Builds the default dialog, popup menu and tooltip layers under `root` and
-/// registers them with `ui`.
-UiLayers createUiLayers(UiSystem ui, Widget root) {
+/// Builds the default root, content, dialog, popup menu and tooltip layers
+/// and registers the overlay layers with `ui`.
+UiLayers createUiLayers(UiSystem ui) {
   UiLayersBuilder b;
-  return b.build(ui, root);
+  return b.build(ui);
 }
 
 /// Builds the default dialog layer under `root` and registers it with `ui`.
@@ -237,15 +318,6 @@ Widget finishLayer(C)(UiSystem ui, WidgetBuilder b) {
   Widget layer = b.build();
   ui.registerLayerWidget!C(layer);
   return layer;
-}
-
-/// Moves `child` (a child of `parent`) to the end of `parent`'s children,
-/// so it draws and hit-tests above its siblings.
-void moveToLastChild(Widget parent, Widget child) {
-  assert(child !is null, "child must not be null");
-  assert(child.parent is parent, "child must be a child of parent");
-  parent.removeChild(child);
-  parent.addChild(child);
 }
 
 ////// TESTS /////
@@ -378,20 +450,30 @@ unittest {
   assert(ui.popupMenuLayer() is menus);
 }
 
-// Verifies createUiLayers builds, orders and registers all three layers.
+// Verifies createUiLayers builds root, content and the three overlay layers.
 unittest {
+  import yguilib.controls.testing : verifyAllNamed;
   import yguilib.widget.tooltip_comp : TooltipLayerComponent;
 
   UiSystem ui = makeHeadlessUiSystem();
-  auto root = makeTestRoot(ui);
-  auto content = WidgetBuilder.make(ui).parent(root).name("content").build();
-
-  UiLayers layers = createUiLayers(ui, root);
-  assert(root.children.length == 4);
-  assert(root.children[0] is content);
-  assert(root.children[1] is layers.dialogLayer);
-  assert(root.children[2] is layers.popupMenuLayer);
-  assert(root.children[3] is layers.tooltipLayer);
+  UiLayers layers = createUiLayers(ui);
+  assert(layers.root !is null);
+  assert(layers.root.name == "root");
+  assert(layers.root.children.length == 4);
+  assert(layers.root.children[0] is layers.content);
+  assert(layers.root.children[1] is layers.dialogLayer);
+  assert(layers.root.children[2] is layers.popupMenuLayer);
+  assert(layers.root.children[3] is layers.tooltipLayer);
+  assert(layers.content.name == "contentLayer");
+  assert(layers.content.visible);
+  assert(!layers.content.handleInput);
+  assert(layers.content.components.background is null);
+  auto contentAnchor = layers.content.components.anchor;
+  assert(contentAnchor !is null);
+  assert(contentAnchor.left.get() == 0.0f);
+  assert(contentAnchor.top.get() == 0.0f);
+  assert(contentAnchor.right.get() == 0.0f);
+  assert(contentAnchor.bottom.get() == 0.0f);
   assert(layers.dialogLayer.name == "dialogLayer");
   assert(layers.popupMenuLayer.name == "popupMenuLayer");
   assert(layers.tooltipLayer.name == "tooltipLayer");
@@ -402,18 +484,38 @@ unittest {
   assertFullWindowLayer!PopupMenuLayerComponent(ui, layers.popupMenuLayer);
   assert(layers.tooltipLayer.components.find!TooltipLayerComponent()
     !is null);
+  verifyAllNamed(layers.root);
 }
 
-// Verifies UiLayersBuilder applies each layer's configuration.
+// Verifies UiLayersBuilder applies root, content and layer configuration.
 unittest {
+  import yguilib.widget.layout_components : FlexDirection;
+
   UiSystem ui = makeHeadlessUiSystem();
-  auto root = makeTestRoot(ui);
+  const ColorF bg = ColorF(0.1f, 0.2f, 0.3f, 1.0f);
 
   UiLayersBuilder b;
+  b.rootName("appRoot").rootRect(RectF(0, 0, 800, 600));
+  b.content
+    .name("appContent")
+    .bgColor(bg)
+    .configure((WidgetBuilder wb) {
+      wb.flexColumn().gap(8.0f);
+    });
   b.dialog.name("modalHost").backdropMouseDownEvent("backdropDown");
   b.popupMenu.name("menuHost");
   b.tooltip.name("tipHost");
-  UiLayers layers = b.build(ui, root);
+  UiLayers layers = b.build(ui);
+  assert(layers.root.name == "appRoot");
+  assert(layers.root.rect == RectF(0, 0, 800, 600));
+  assert(layers.content.name == "appContent");
+  assert(layers.content.rect == RectF(0, 0, 800, 600));
+  assert(layers.content.components.background !is null);
+  assert(layers.content.components.background.color == bg);
+  assert(layers.content.components.flexContainer !is null);
+  assert(layers.content.components.flexContainer.direction ==
+    FlexDirection.column);
+  assert(layers.content.components.flexContainer.gap == 8.0f);
   assert(layers.dialogLayer.name == "modalHost");
   assert(layers.dialogLayer.components.mouseEvent.mouseDown ==
     "backdropDown");
@@ -424,29 +526,36 @@ unittest {
   assert(ui.tooltipLayer() is layers.tooltipLayer);
 }
 
-// Verifies raiseToTop moves layers above content added after them.
+// Verifies content stays anchored to root size on resize and below overlays.
 unittest {
+  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.internal.layout_system : LayoutSystem;
+  import yguilib.widget.system : WidgetSystemContext;
+
   UiSystem ui = makeHeadlessUiSystem();
-  auto root = makeTestRoot(ui);
-  UiLayers layers = createUiLayers(ui, root);
-  auto pageA = WidgetBuilder.make(ui).parent(root).name("pageA").build();
-  auto pageB = WidgetBuilder.make(ui).parent(root).name("pageB").build();
-  assert(root.children[$ - 1] is pageB);
+  UiLayersBuilder b;
+  b.rootRect(RectF(0, 0, 640, 480));
+  b.content.configure((WidgetBuilder wb) {
+    wb.flexColumn();
+  });
+  UiLayers layers = b.build(ui);
+  auto page = WidgetBuilder.make(ui)
+    .parent(layers.content)
+    .name("page")
+    .rect(RectF(0, 0, 100, 50))
+    .build();
+  assert(layers.root.children.length == 4);
+  assert(layers.content.children.length == 1);
+  assert(layers.content.children[0] is page);
 
-  layers.raiseToTop(root);
-  assert(root.children.length == 5);
-  assert(root.children[0] is pageA);
-  assert(root.children[1] is pageB);
-  assert(root.children[2] is layers.dialogLayer);
-  assert(root.children[3] is layers.popupMenuLayer);
-  assert(root.children[4] is layers.tooltipLayer);
-  // Reordering keeps the registrations.
-  assert(ui.dialogLayer() is layers.dialogLayer);
-  assert(ui.popupMenuLayer() is layers.popupMenuLayer);
-  assert(ui.tooltipLayer() is layers.tooltipLayer);
-
-  // Raising again is idempotent.
-  layers.raiseToTop(root);
-  assert(root.children[2] is layers.dialogLayer);
-  assert(root.children[4] is layers.tooltipLayer);
+  layers.root.rect = RectF(0, 0, 1024, 768);
+  auto collector = new VisibleWidgetsCollector();
+  auto layout = new LayoutSystem();
+  WidgetSystemContext ctx;
+  ctx.root = layers.root;
+  ctx.unclippedWidgets = collector.collectVisibleWithViewport(
+    layers.root, 1024, 768, true
+  );
+  layout.layout(ctx);
+  assert(layers.content.rect == RectF(0, 0, 1024, 768));
 }

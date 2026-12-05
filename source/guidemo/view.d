@@ -6,6 +6,7 @@ module guidemo.view;
 import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
+import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -41,12 +42,18 @@ final class DemoView {
     tracker = ModelTracker!DemoModel.from(modelTracker);
     tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
 
-    // Root background
-    view = WidgetBuilder.make(this.ui)
-      .name("demoRoot")
-      .rect(RectF(0, 0, 1280, 720))
-      .bg(ColorF(0.08f, 0.09f, 0.11f, 1.0f))
-      .build();
+    // Default root -> content | dialogLayer | popupMenuLayer | tooltipLayer.
+    UiLayersBuilder layersBuilder;
+    layersBuilder
+      .rootName("demoRoot")
+      .rootRect(RectF(0, 0, 1280, 720));
+    layersBuilder.content
+      .name("demoContent")
+      .bgColor(ColorF(0.08f, 0.09f, 0.11f, 1.0f));
+    layersBuilder.tooltip.name("demoTooltipLayer");
+    UiLayers layers = layersBuilder.build(this.ui);
+    view = layers.root;
+    content = layers.content;
 
     buildHeader(this.ui);
     buildStatusBar();
@@ -55,6 +62,7 @@ final class DemoView {
   invariant {
     assert(ui !is null);
     assert(view !is null);
+    assert(content !is null);
     assert(tabControl !is null);
     assert(statusLabel !is null);
     assert(hintLabel !is null);
@@ -72,6 +80,11 @@ final class DemoView {
   /// Returns the demo shell root widget.
   Widget rootWidget() {
     return view;
+  }
+
+  /// Returns the full-window content container where demo pages belong.
+  Widget contentWidget() {
+    return content;
   }
 
   /// Returns the header tab control widget.
@@ -99,7 +112,7 @@ private:
 
   void buildHeader(UiRegistry registry) {
     auto header = WidgetBuilder.make(ui)
-      .parent(view)
+      .parent(content)
       .name("header")
       .rect(RectF(20, 12, 1240, 48))
       .fixedSize(1240, 48)
@@ -166,7 +179,7 @@ private:
 
   void buildStatusBar() {
     auto footer = WidgetBuilder.make(ui)
-      .parent(view)
+      .parent(content)
       .name("footer")
       .rect(RectF(20, 656, 1240, 52))
       .roundBg(ColorF(0.12f, 0.14f, 0.18f, 1.0f))
@@ -195,6 +208,7 @@ private:
 
   UiSystem ui;
   Widget view;
+  Widget content;
   ModelTracker!DemoModel tracker;
   ModelTracker!TabsModel tabsTracker;
 
@@ -215,10 +229,17 @@ unittest {
   auto demoView = new DemoView(ui, tracker, tabsTracker);
 
   auto root = demoView.rootWidget();
+  auto content = demoView.contentWidget();
   assert(root !is null);
-  assert(root.children.length > 0);
+  assert(content !is null);
+  assert(root.children.length == 4);
+  assert(root.children[0] is content);
+  assert(root.children[1] is ui.dialogLayer());
+  assert(root.children[2] is ui.popupMenuLayer());
+  assert(root.children[3] is ui.tooltipLayer());
+  assert(content.children.length > 0);
 
-  auto header = root.children[0];
+  auto header = content.children[0];
   assert(header.components.size !is null);
   assert(header.components.size.width.mode == SizingMode.fixed);
   assert(header.components.size.width.value == 1240);

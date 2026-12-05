@@ -201,7 +201,6 @@ unittest {
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
@@ -220,9 +219,9 @@ unittest {
     .withTabsTracker(tabsTracker);
   auto demoCtrl = new DemoController(demoParams);
 
-  auto layer = createDialogLayer(ui, demoView.rootWidget());
+  auto layer = ui.dialogLayer();
   auto pageTracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
-  auto page = new DialogsPage(ui, demoView.rootWidget(), pageTracker);
+  auto page = new DialogsPage(ui, demoView.contentWidget(), pageTracker);
   DialogsPageControllerParams params;
   params.withUi(ui)
     .withDemoTracker(demoTracker)
