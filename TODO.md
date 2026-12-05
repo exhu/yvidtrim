@@ -1,3 +1,11 @@
+- Propose default uitree architecture:
+	RootWidget
+	 - Content -- this is where all user code adds widgets, so that is does not need to raiseToTop
+	 after default layers construction
+	 - DialogLayer
+	 - PopupMenuLayer
+	 - TooltipLayer
+
 - Switcher WidgetComponent that displays one child Widget at a time, can replace code that switches
 visible page in guidemo, also replaces dialogs or menues visiblity switching logic.
 
