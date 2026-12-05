@@ -263,6 +263,18 @@ enum WidgetUpdateScope {
   all,
 }
 
+/// Defines widget role as a parent.
+enum WidgetUiRole {
+  /// No specific behaviour or meaning attached.
+  regular,
+  /// Used to host modal dialogs. Must be size of the window (use Anchor comp.).
+  /// Can also serve as backdrop either invisible, or recommended to be semitransparent. May optionally cancel dialog, must consume all clicks to prevent controls underneath to receive events when dialog is shown. Must be hidden by default. Only one dialog must be visible.
+  dialogLayer,
+  /// Used to host popup menues. Must be size of the window (use Anchor comp.) so that menues cancelled by clicking that area.
+  /// Can also serve as backdrop either invisible, or recommended to be semitransparent.
+  popupMenuLayer,
+}
+
 final class Widget {
   @disable this();
 
@@ -499,6 +511,7 @@ final class Widget {
    * Call `update(WidgetUpdateScope.visuals)` after changing on a live widget.
    */
   bool inputEnabled = true;
+  WidgetUiRole role = WidgetUiRole.regular;
 
   /// points to parent widget in hierarchy
   @property inout(Widget) parent() inout nothrow @safe @nogc {
