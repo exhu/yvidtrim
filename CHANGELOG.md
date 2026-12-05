@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
 ### Added
 
 - Keyboard focus system in `yguilib` with focus groups, modal focus scopes,
