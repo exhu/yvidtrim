@@ -1,10 +1,26 @@
-- text edit control to enter timecode, modes:
-  accepts digits only, accepts all symbols
-  basically it display entered text, then sends event with the new text,
-  then controller may update the source model and filter unwanted text (e.g. receives "text edited" event with the new text which contains letters, but the field is meant to accept only digitals, so
-  it discards the text, and does not update the model).
+- text single line edit control to enter timecode or file names, any text: a new
+  widget input component which hold a VersionedModel instance as text source,
+  which allows to filter accepted text after input is complete: digits only,
+  accepts all symbols etc. The input field text is sourced from attached
+  VersionedModel, basically it displays entered text, then sends event with the
+  new text for controller to review and optionally update the model and filter
+  unwanted text (e.g. receives "text edited" event with the new text which
+  contains letters, but the field is meant to accept only digitals, so it
+  discards the text, and does not update the model). If it's too complex to
+  introduce into InputSystem, could be a new TextInputSystem be implemented to
+  handle that component.
 
   Input text control behaviour: start text editing, accept user input and display cursor, what is entered. Text editing finished (focus lost, or sdl event notification that text is finished/virtual keyboard hidden etc.) -> send app (view) event to controller with new text. Controller receives event, updates model text, or discards, and marks text input as dirty, uisystem redraws edit field control with the model text.
+
+  Component must support text selection display via model fields (selection start, end, cursor position). Handles text selection via mouse (drag, double click) and sends text selection events; replace selected text (sends the same text input event that is sent when user finished edit). Clipboard handling is postponed for composite input text widget implementation, however cursor moving by keys, text input, selection overwrite must be supported.
+
+- add text clipboard support (using what SDL3 provides) to UiSystem: send text to clipboard, get text from clipboard (or null).
+
+- composite input text widget -- reuses text component, but also adds clipboard popup menu (cut, copy, paste), and clipboard handling using uisystem clipboard api, also handles shortcuts ctrl+c,v,x,insert, shift+insert, shift+delete.
+
+
+- add reencoding path, so that there's smartcut, and completely reencoding path with container
+and codec selection, crop, scale etc.
 
 - modal dialog
 
