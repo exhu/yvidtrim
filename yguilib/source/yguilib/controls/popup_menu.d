@@ -200,6 +200,7 @@ private:
     } else {
       b.bg(config.bg);
     }
+    b.boxShadow(config.shadow.offset, config.shadow.blur, config.shadow.color);
     if (config.borderWidth > 0.0f) {
       b.border(config.border)
         .borderWidth(config.borderWidth)
@@ -979,6 +980,9 @@ unittest {
   Widget panel = menu.rootWidget();
   assert(layer.parent is root && panel.parent is layer);
   assert(panel.name == "menu");
+  // Default right-bottom drop shadow from the style.
+  assert(panel.components.background.shadow == PopupMenuStyle.init.shadow);
+  assert(panel.components.background.shadow.isVisible());
   assert(!layer.visible && !panel.visible && !menu.isOpen());
   assert(layer.handleInput && panel.handleInput);
   assert(panel.components.view !is null);

@@ -2,13 +2,40 @@ module yguilib.widget.drawing_components;
 
 import yguilib.render : Renderer;
 import yguilib.render.font : defaultFontPtSize;
-import yguilib.render.render_types : ColorF;
+import yguilib.render.render_types : ColorF, PointF;
 import yguilib.widget : Widget;
 import yguilib.widget.component;
 import colors = yguilib.render.colors;
 
 package(yguilib) import yguilib.widget.internal.layout_text :
   TextAlignment, sanitizeSingleLine;
+
+/// Drop shadow of a widget background (see `Background.shadow`).
+struct BoxShadow {
+  /// Shadow offset from the widget rect, logic units.
+  PointF offset;
+  /// Blur amount, logic units (see `render.canvas.types.Shadow.blur`).
+  float blur = 0;
+  /// Shadow colour; alpha 0 disables the shadow.
+  ColorF color = ColorF(0, 0, 0, 0);
+
+  /// True when the shadow would produce visible output.
+  bool isVisible() const nothrow @safe @nogc {
+    return color.a > 0
+      && (blur > 0 || offset.x != 0 || offset.y != 0);
+  }
+}
+
+unittest {
+  assert(!BoxShadow.init.isVisible());
+  BoxShadow s;
+  s.color = ColorF(0, 0, 0, 0.5f);
+  assert(!s.isVisible());
+  s.offset = PointF(2, 3);
+  assert(s.isVisible());
+  s.color.a = 0;
+  assert(!s.isVisible());
+}
 
 class Background : WidgetComponent {
   enum Style {
@@ -39,6 +66,8 @@ class Background : WidgetComponent {
   ColorF color;
   Style style;
   float cornerRadius = 15.0f;
+  /// Optional drop shadow drawn under the background shape.
+  BoxShadow shadow;
 }
 
 class TextLabel : WidgetComponent {

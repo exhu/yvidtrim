@@ -1,5 +1,3 @@
-- add right-bottom shadows to popup menues and dialogs, update guidemo and yvidtrim, if there's duplicated menu/styling code, then extract it to yguilib.controls
-
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
 minutes with format like "m:" , or "m:s.s" or "h::" for hours. Only the leftmost component can be > 60, i.e. "60:60" is illegal, because it already contains minutes, so seconds field must be in [0..60), in that case revert to previous value, and show a red-coloured label under the text field with the note.
 

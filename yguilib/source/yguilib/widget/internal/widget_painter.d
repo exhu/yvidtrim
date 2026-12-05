@@ -4,6 +4,8 @@ package(yguilib):
 
 import std.math : floor;
 import yguilib.render : Renderer;
+import yguilib.render.canvas.path2d : Path2d;
+import yguilib.render.canvas.types : Shadow;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
@@ -196,8 +198,41 @@ private:
     r.drawVideo(tex, fitted, RectF(0, 0, vw, vh), vs.tint);
   }
 
+  /// Reused path of background shadows (thread-local: main thread only).
+  static Path2d shadowPath;
+
+  /// Draws only the drop shadow of the background shape of `absRect`.
+  static void drawBackgroundShadow(
+    in Background comp, in RectF absRect, Renderer r
+  ) {
+    auto c = r.canvas();
+    if (c is null || comp.style == Background.Style.none) {
+      return;
+    }
+    if (shadowPath is null) {
+      shadowPath = new Path2d();
+    }
+    shadowPath.clear();
+    if (comp.style == Background.Style.round) {
+      shadowPath.roundRect(absRect, comp.cornerRadius);
+    } else {
+      shadowPath.rect(absRect);
+    }
+    c.save();
+    scope(exit) c.restore();
+    Shadow s;
+    s.offset = comp.shadow.offset;
+    s.blur = comp.shadow.blur;
+    s.color = comp.shadow.color;
+    c.shadow(s);
+    c.fillShadowOnly(shadowPath);
+  }
+
   static void drawBackground(Widget w, in RectF absRect, Renderer r) {
     auto comp = w.components.background;
+    if (comp.shadow.isVisible()) {
+      drawBackgroundShadow(comp, absRect, r);
+    }
     final switch(comp.style) {
       case Background.Style.rect:
         r.drawFillRect(absRect, comp.color);

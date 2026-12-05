@@ -205,6 +205,29 @@ final class Canvas {
     fillWithRule(path, st.fillRule, st.fill, true);
   }
 
+  /**
+   * Draws only the shadow (`shadow()`) of `path` filled with `fillRule`,
+   * as if `path` were opaque; the shape itself is not drawn. No-op when
+   * the shadow is not visible.
+   */
+  void fillShadowOnly(Path2d path) {
+    import yguilib.render.internal.path_flatten : flattenPath;
+
+    assert(path !is null);
+    if (!st.shadow.isVisible() || !canDraw(path)) {
+      return;
+    }
+    flattenPath(path, tolerance(st.xf), fContours);
+    buildFan(st.xf);
+    if (fVerts[].length == 0) {
+      return;
+    }
+    drawShadow(
+      ShadowShape.fill, st.fillRule, FillStyle.solid(ColorF(0, 0, 0, 1))
+    );
+    fRenderer.flush();
+  }
+
   /// Strokes `path` with `strokeStyle`; overlaps are painted once.
   void stroke(Path2d path) {
     import yguilib.render.internal.path_flatten : flattenPath;

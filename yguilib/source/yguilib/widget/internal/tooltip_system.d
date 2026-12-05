@@ -11,6 +11,7 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
+import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.tooltip_comp : TooltipLayerComponent, TooltipStyle,
@@ -643,6 +644,16 @@ private:
         scaleAlpha(style.colors.text, a)
       )
     );
+    // The shadow fades with the popup.
+    if (popup !is null && !popup.released
+        && popup.components.background !is null) {
+      auto bg = popup.components.background;
+      const ColorF sc = scaleAlpha(style.shadow.color, a);
+      if (bg.shadow.color != sc) {
+        bg.shadow = BoxShadow(style.shadow.offset, style.shadow.blur, sc);
+        popup.update(WidgetUpdateScope.visuals);
+      }
+    }
   }
 
   /// Applies background, border, and text colors to `popup` and requests a
@@ -788,6 +799,25 @@ private:
     layer.components.tooltipLayer = layerComp;
     return layer;
   }
+}
+
+// Popup alpha scales the shadow colour with the fade.
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  auto layer = makeTestTooltipLayer(
+    ui, null, TooltipStyle.init, "shadowLayer"
+  );
+  auto popup = layer.components.tooltipLayer.popupWidget;
+  TooltipStyle style;
+  TooltipSystem.applyPopupAlpha(popup, style, 1.0f);
+  assert(popup.components.background.shadow == style.shadow);
+  TooltipSystem.applyPopupAlpha(popup, style, 0.5f);
+  assert(popup.components.background.shadow.color.a ==
+    style.shadow.color.a * 0.5f);
+  TooltipSystem.applyPopupAlpha(popup, style, 0.0f);
+  assert(!popup.components.background.shadow.isVisible());
 }
 
 // Unobstructed hit-testing rules.

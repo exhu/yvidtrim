@@ -9,6 +9,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Right-bottom drop shadows on popup menus and dialog cards
+  (`Background.shadow`, `WidgetBuilder.boxShadow`, `PopupMenuStyle.shadow`,
+  `DialogCardBuilder.shadow`).
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

@@ -189,8 +189,8 @@ MSAA 4x + 8-bit stencil. Stencil test is on only inside Canvas calls: Renderer
 `draw*` ignore Canvas clip/transform, `pushClipRect` limits both, `clearFrame`
 resets Canvas state. Clips: append-only `fClips` + stored fan triangles,
 `State` keeps `clipCount`; `restore()` truncates and replays (no re-flatten).
-Shadows: mask of paint alpha into non-MSAA `OffscreenTarget`s (sigma clamped,
-1/2 or 1/4 res if large), `BlurPipeline` H+V, tinted composite under clip bit.
+Shadows: paint-alpha mask in non-MSAA `OffscreenTarget`s (sigma clamped, 1/2-1/4
+res), `BlurPipeline` H+V, tinted composite; widgets: `Background.shadow`.
 **CustomDraw** (`onDraw(dg(Renderer, in Widget))`) runs after the text label
 in `clipContents`, in canvas `save`/`translate(content origin)`/`restore`:
 Canvas draws content-local, Renderer stays absolute (`transform()` e/f).

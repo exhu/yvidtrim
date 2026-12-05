@@ -84,6 +84,10 @@ private:
     } else {
       b.bg(config.colors.bg);
     }
+    // Full-opacity shadow; `TooltipSystem` scales it with the popup fade.
+    b.boxShadow(
+      config.shadow.offset, config.shadow.blur, config.shadow.color
+    );
 
     if (config.borderWidth > 0.0f) {
       b.border(config.colors.border)

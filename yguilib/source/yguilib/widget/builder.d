@@ -7,8 +7,8 @@ import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widget.drawing_components : Background, Border, CustomDraw,
-  DebugDrawComponent, TextLabel;
+import yguilib.widget.drawing_components : Background, BoxShadow, Border,
+  CustomDraw, DebugDrawComponent, TextLabel;
 import yguilib.widget.input_components : CursorCapture, DefaultButton, Focus,
   MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
@@ -419,6 +419,15 @@ final class WidgetBuilder {
   /// Only takes effect when `bgStyle` is `Background.Style.round`.
   WidgetBuilder bgRadius(float cornerRadius) {
     ensureBg(Background.Style.rect, 0.0f).cornerRadius = cornerRadius;
+    return this;
+  }
+
+  /// Sets the background drop shadow (creating a rect Background if
+  /// absent); a colour with alpha 0 disables it.
+  WidgetBuilder boxShadow(PointF offset, float blur, ColorF color) {
+    ensureBg(Background.Style.rect, 0.0f).shadow = BoxShadow(
+      offset, blur, color
+    );
     return this;
   }
 

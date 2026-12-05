@@ -7,6 +7,7 @@ module yguilib.widget.popup_menu_comp;
 import yguilib.render.render_types : ColorF, PointF;
 import yguilib.serhelpers : SerIgnore;
 import yguilib.widget.component : WidgetComponent;
+import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.layout_components : Insets;
 
 /// Visual styling and placement options of a popup menu.
@@ -35,6 +36,10 @@ struct PopupMenuStyle {
   float edgeMargin = 4.0f;
   /// Offset of the panel's top-left corner from the open point.
   PointF cursorOffset = PointF(1.0f, 1.0f);
+  /// Drop shadow of the panel (alpha 0 disables it).
+  BoxShadow shadow = BoxShadow(
+    PointF(3.0f, 4.0f), 8.0f, ColorF(0, 0, 0, 0.45f)
+  );
 }
 
 /**

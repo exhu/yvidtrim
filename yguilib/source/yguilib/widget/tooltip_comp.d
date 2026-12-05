@@ -10,6 +10,7 @@ import yguilib.render.render_types : ColorF, PointF;
 import yguilib.serhelpers : SerIgnore;
 import yguilib.widget : Widget;
 import yguilib.widget.component : WidgetComponent;
+import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.layout_components : Insets;
 
 /// Component attached to a Widget to declare tooltip hint text.
@@ -88,6 +89,10 @@ struct TooltipStyle {
   float edgeMargin = 8.0f;
   float flipGap = 8.0f;
   PointF cursorOffset = PointF(12.0f, 18.0f);
+  /// Drop shadow at full opacity (fades with the popup; alpha 0 disables).
+  BoxShadow shadow = BoxShadow(
+    PointF(2.0f, 3.0f), 6.0f, ColorF(0, 0, 0, 0.4f)
+  );
 }
 
 /// Timing and pointer-dwell parameters for `TooltipSystem`.

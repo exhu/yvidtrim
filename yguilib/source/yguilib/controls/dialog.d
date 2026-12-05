@@ -20,11 +20,12 @@ import yguilib.controls.common : orDefault;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
 
 /// Default view event emitted by a dialog header Close button.
@@ -47,6 +48,11 @@ enum ColorF defaultDialogCardBg = ColorF(0.11f, 0.13f, 0.17f, 0.98f);
 
 /// Default dialog card border colour.
 enum ColorF defaultDialogCardBorder = ColorF(0.32f, 0.38f, 0.48f, 1.0f);
+
+/// Default dialog card drop shadow (right-bottom).
+enum BoxShadow defaultDialogCardShadow = BoxShadow(
+  PointF(4.0f, 6.0f), 16.0f, ColorF(0, 0, 0, 0.5f)
+);
 
 /// Default dialog header title colour.
 enum ColorF defaultDialogTitleColor = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
@@ -146,6 +152,12 @@ struct DialogCardBuilder {
     return this;
   }
 
+  /// Sets the drop shadow (colour alpha 0 disables it).
+  ref DialogCardBuilder shadow(in BoxShadow boxShadow) return {
+    cardShadow = boxShadow;
+    return this;
+  }
+
   /// Builds the hidden card under `parent` (normally `ui.dialogLayer()`;
   /// allowed to be null in tests).
   Widget build(UiSystem ui, Widget parent) {
@@ -165,6 +177,7 @@ struct DialogCardBuilder {
       .bgRadius(dialogCardRadius)
       .border(border)
       .borderWidth(1.0f)
+      .boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
       .handleInput(true)
       .build();
   }
@@ -177,6 +190,7 @@ private:
   float cardHeight = 320.0f;
   ColorF bg = defaultDialogCardBg;
   ColorF border = defaultDialogCardBorder;
+  BoxShadow cardShadow = defaultDialogCardShadow;
 }
 
 /**
@@ -567,6 +581,11 @@ unittest {
   auto plain = defaults.build(h.ui, h.layer);
   assert(plain.name == "dialogCard");
   assert(plain.components.background.color == defaultDialogCardBg);
+  assert(plain.components.background.shadow == defaultDialogCardShadow);
+
+  DialogCardBuilder flat;
+  auto noShadow = flat.shadow(BoxShadow.init).build(h.ui, h.layer);
+  assert(!noShadow.components.background.shadow.isVisible());
 }
 
 // DialogHeaderBuilder: title and Close button emitting the given event.
