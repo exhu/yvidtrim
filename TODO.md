@@ -1,4 +1,4 @@
-- check notes, controller stack is weird, it's just an array of listeners that need to
+- review composed plan: plans/event-dispatch.md  based on notes, controller stack is weird, it's just an array of listeners that need to
 be fixed, events payload is complicated, strings as event ids are inefficient
 
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or

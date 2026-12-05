@@ -1,0 +1,100 @@
+# Event dispatch redesign (controller list, typed events, update flow)
+
+## Context
+Review of TODO.md item 1 and notes.md against the code (2026-12-05):
+
+- `ControllerStackStorage` is an ordered handler list. Apps push every
+  controller once at startup and never pop; dispatch walks top-down and
+  stops on `consume`. The modal API is dead: no real `pushModalController`
+  call, `DefaultController.fModal` is never set, dispatch/update/updateView
+  never check `isModal`. yvidtrim modality is model state
+  (`activeOverlay`) checked by hand in `MainController.handleKeyDown`.
+- `UiSystemController` (focus, input, text edit, popup menu systems) sits
+  at the bottom (`pushBottom`), so app controllers see keys before the
+  focused widget. Hence conventions in ARCHITECTURE.md: never consume
+  Tab/Shift+Tab/F6, skip 1-key shortcuts while `textInputActive()`.
+- `Kind.widgetSystem` events bypass controllers (second dispatch path);
+  video uses it for wakes, then re-emits `videoPresented` as a view event.
+- `ViewData` payload is untyped: `ulong[4] value` (meaning by convention,
+  casts everywhere; TabControl mutates `value[0]` in transit) and
+  `Object data` (downcast + class allocation per text commit). `UserData`
+  has a separate `uint eventId` scheme.
+- String event ids: no GC allocation in dispatch (slices), but one AA hash
+  per view ancestor in `passViewEvent`, string-compare chains in handlers,
+  string compares in `noRepeat`, and typos compile silently. ~100
+  `enum ...Event = "..."` constants across 24 files; `string[string]` maps
+  in `ViewComponent.renameEvents`, `Focus.keyToViewEvent`, popup menu maps,
+  `WidgetBuilder.viewEvents`.
+- Update triggers overlap: `HandleResult.Result {nothing, update,
+  updateView, quit}` (cannot request update *and* view), `onTimer` bool
+  with special meaning, `sendUpdate()`, and `Result.update` broadcasts
+  `update()` to every controller.
+
+Outcome: input priority and modal blocking enforced by dispatch, not by
+convention; compile-time event ids; typed, checked payloads; one way to
+express "what changed" from any controller hook.
+
+## Decisions (recommended; revisit in review)
+1. **Event ids**: `struct EventId { ulong hash; }` built at compile time
+   with `eventId!"name"` (CTFE FNV-1a 64). Zero runtime cost, usable from
+   any thread, `switch`-able. Names kept in a debug-only registry for
+   logging and collision asserts. Rejected: runtime interning (needs
+   locking from background threads, not usable in `enum`); plain `enum`
+   per module (collisions across libraries).
+2. **Payloads**: `ViewPayload` = inline `void*[4]` storage (GC-scanned, so
+   strings/class refs are safe) + compile-time type tag; `set!T`/`get!T`
+   (asserts tag) / `peek!T`; `T.sizeof <= 32`. Events declared as
+   `enum fooEvent = ViewEventDef!(T)("name")` binding id and type.
+   `UserData` reuses `EventId` + `ViewPayload`.
+3. **Dispatch order**: two widget-system passes around controllers:
+   *capture* (before controllers: focus keys, active text edit session,
+   open popup menu, modal dialog) and *bubble* (after: current
+   behaviour). `UiSystemController`/`pushBottom` go away.
+4. **Modal barrier**: driven by the dialog layer (visible dialog =
+   modal), not by modal controllers. While modal, input events (keys,
+   text, mouse) skip controllers unless they opt in
+   (`Controller.inputUnderModal`, e.g. screenshot/debug-draw); view
+   events still reach all controllers. Remove `pushModalController`,
+   `onSuspendByModal`, `onResumeByModal`, `modal()`.
+5. **Naming**: keep `pushController`/`popController` (low churn); rename
+   interface `ControllerStack` → `ControllerList` and document it as an
+   ordered handler list. (Alternative: `add/removeController`.)
+6. **Update flow**: `HandleResult` becomes flags `{consume, update, view,
+   quit}`; `onTimer` and `update` return the same `Effects` flags;
+   `update()` runs only for controllers that requested it, plus an
+   explicit `requestUpdateAll()` for shared-model cases (guidemo pages).
+   `sendUpdate()` → `requestUpdate()` (thread-safe, targets the caller).
+
+## Phases
+| # | File | Status |
+|---|------|--------|
+| 1 | [Capture/bubble dispatch, drop UiSystemController](event-dispatch-01.md) | todo |
+| 2 | [Dialog-layer modal barrier, remove modal-controller API](event-dispatch-02.md) | todo |
+| 3 | [EventId type alongside string names](event-dispatch-03.md) | todo |
+| 4 | [Migrate yguilib to EventId](event-dispatch-04.md) | todo |
+| 5 | [Migrate guidemo and yvidtrim, remove string names](event-dispatch-05.md) | todo |
+| 6 | [Typed ViewPayload and event definitions](event-dispatch-06.md) | todo |
+| 7 | [Effects flags and targeted update()](event-dispatch-07.md) | todo |
+| 8 | [Docs, skills, TODO.md, notes.md](event-dispatch-08.md) | todo |
+
+Phases 1–2 (dispatch) and 3–6 (events) are independent tracks; 7 can run
+after either. Each phase leaves the tree building and tests green.
+
+## Verification
+- Each phase: `rdmd .agents/skills/build-and-test/scripts/run_verify.d
+  --checks`.
+- End: no matches for `pushModalController`, `onSuspendByModal`,
+  `UiSystemController`, `pushBottom`, `eventName`, `string[string]
+  renameEvents`, `view.value[`, `HandleResult.Result.`; smoke run guidemo
+  (all pages, dialogs page nested dialogs, text edit page shortcuts while
+  typing, popup menus) and yvidtrim (shortcuts, help/info/export overlays,
+  timeline scrub, playback, export).
+- Optional: `_bench` microbench of `passViewEvent` + controller dispatch
+  before phase 3 and after phase 5.
+
+## TODO.md / notes.md update (phase 8)
+- Remove TODO.md item 1 ("check notes, controller stack is weird ...").
+- Remove TODO.md "define modal controller rules" (covered by decision 4).
+- notes.md: drop "events payload are hacky", "event names as strings",
+  "controller stack is not really a stack"; reword "update architecture"
+  to whatever remains open after phase 7.
