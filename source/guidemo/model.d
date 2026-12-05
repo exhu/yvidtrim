@@ -24,6 +24,7 @@ enum DemoPage : size_t {
   gamepad,
   video,
   textEdit,
+  popupMenu,
 }
 
 /// Display metadata for a single guidemo page.
@@ -47,6 +48,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.gamepad: DemoPageMeta("Gamepad", "Gamepad"),
   DemoPage.video: DemoPageMeta("Video", "Video playback"),
   DemoPage.textEdit: DemoPageMeta("Text Edit", "Text Edit"),
+  DemoPage.popupMenu: DemoPageMeta("Popup Menu", "Popup Menu"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -202,4 +204,14 @@ final class TextEditPageModel : VersionedModel {
   uint accepted = 0;
   /// Number of rejected commits.
   uint rejected = 0;
+}
+
+/// Model holding Page 14 (popup menu showcase) state.
+final class PopupMenuPageModel : VersionedModel {
+  /// Description of the last handled menu event.
+  string lastEvent = "none";
+  /// Number of activated menu items.
+  uint activations = 0;
+  /// Simulated clipboard state; the Edit menu's Paste item follows it.
+  bool clipboardHasText = true;
 }

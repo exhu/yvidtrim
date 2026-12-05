@@ -1,6 +1,3 @@
-- develop a composite reusable popup menu widget with builder to be reused later in the composite
-text input widget (put to yguilib.controls)
-
 - composite input text widget (put to yguilib.controls) -- reuses text component, but also adds clipboard popup menu (cut, copy, paste), and clipboard handling using uisystem clipboard api, also handles shortcuts ctrl+c,v,x,insert, shift+insert, shift+delete. Update guidemo page to include that new complex widget.
 
 - add reencoding path, so that there's smartcut, and completely reencoding path with container

@@ -24,8 +24,8 @@ yvidtrim/
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
-│                          # Canvas/images/patterns/text; gamepad: Path2d;
-│                          # virtlist_*; video_*: VideoSurface; textedit_*)
+│           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
+│           # VideoSurface; textedit_*; popupmenu_*: right-click PopupMenus)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
@@ -42,7 +42,7 @@ yvidtrim/
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
 │   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
-│   │   │   ├── text_edit.d           # Single-line TextEdit component & sys
+│   │   │   ├── popup_menu.d, text_edit.d # PopupMenu & clamp sys; TextEdit
 │   │   │   └── virtlist.d            # Composite VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
@@ -134,8 +134,10 @@ out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
 the controller validates and commits the model, or not (field reverts); Esc
-reverts. In a session only a model text change resets the draft. Controllers
-skip 1-key shortcuts while `UiSystem.textInputActive()`.
+reverts. In a session only a model text change resets the draft.
+**Popup menu**: `open()` shows a full-window layer (outside press = close) and
+pushes a controller consuming keys/text/wheel while open; `PopupMenuSystem`
+(built in) flips/clamps the panel; the menu never takes focus.
 
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
@@ -222,8 +224,7 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 - Zero-CPU Idle Sleep: Controllers and `WidgetSystem`s run owner-bound timers
   (`TimerControl.startTimer`/`stopTimer`) only while animating; idle
   `TimerService` returns `-1`, so `yguilib_sdl3_wait_event()` blocks.
-- ECS-Style Widgets: `Widget` entity (`RectF`, hierarchy) with a
-  `WidgetComponents` bag (`Background`, `Size`, ..., `components.set!C`).
+- ECS Widgets: `Widget` (`RectF`, hierarchy) + `WidgetComponents` bag (`set!C`).
 - Widget Lifecycle & Release: dispose a hierarchy via `UiSystem.releaseWidget`
   (bottom-up: unregisters views, calls `onWidgetReleased`, purges input and
   pipeline caches, then `w.release()` detaches and clears components).
@@ -240,9 +241,8 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 `extern(C)` in `<pkg>/clibs/<libname>.d`, linked in `meson.build`.
 ### Adding a Custom GUI Widget System & Component
-Create `MyComponent : WidgetComponent` and `MySystem : WidgetSystem` (`phases`,
-priority, phase overrides); call `app.ui.registerWidgetSystem()` and
-`widget.components.set(new MyComponent())`.
+`MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
+phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.
 ### Adding a Subsystem with Package Facade
 `<root_pkg>/<subsystem>/` with public API in `package.d`, helpers in
 `internal/*.d` (`package(<root_pkg>):`, no `public:`); check with

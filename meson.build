@@ -88,6 +88,8 @@ guidemo_lib_src = files(
   'source/guidemo/pages/knob_page.d',
   'source/guidemo/pages/layout_painter_controller.d',
   'source/guidemo/pages/layout_painter_page.d',
+  'source/guidemo/pages/popupmenu_controller.d',
+  'source/guidemo/pages/popupmenu_page.d',
   'source/guidemo/pages/scrollbars_controller.d',
   'source/guidemo/pages/scrollbars_page.d',
   'source/guidemo/pages/simple_button_controller.d',

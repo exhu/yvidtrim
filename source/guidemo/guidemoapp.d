@@ -43,6 +43,10 @@
  * 7. controls/text_edit.d:
  *    - Single-line TextEdit: draft editing, commit on Enter / focus loss,
  *      controller validation (reject, sanitise), selection events.
+ * 8. controls/popup_menu.d:
+ *    - PopupMenu opened on a right press: shortcut hints, separators,
+ *      disabled items (toggled from the model), keyboard navigation,
+ *      click-outside close, placement clamped to the window edges.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -55,9 +59,11 @@
  *                 Page 5: TabControl, Page 6: Scrollbars, Page 7: VirtList,
  *                 Page 8: Knob / cursor lock, Page 9: Button,
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
- *                 Page 12: Video, Page 13: Text Edit via Ctrl+Tab)
+ *                 Page 12: Video, Page 13: Text Edit,
+ *                 Page 14: Popup Menu via Ctrl+Tab)
  *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
  *   While a text edit has focus, [Q]/[Esc] and [1-9,0] type into it.
+ *   While a popup menu is open it takes every key ([Esc] closes it).
  *   [Tab]/[Shift+Tab] Move focus inside the focus group
  *   [F6]/[Shift+F6] Move focus to the next / previous focus group
  *                 ("pages" tab bar, page "content", Page 9 button cards)
@@ -91,7 +97,8 @@ import guidemo.hover_button : HoverButtonController;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonSystem;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
   CanvasPageModel, DemoModel, DemoPage, GamepadPageModel, KnobPageModel,
-  LayoutPainterPageModel, SimpleButtonPageModel, TextLabelPageModel;
+  LayoutPainterPageModel, PopupMenuPageModel, SimpleButtonPageModel,
+  TextLabelPageModel;
 import guidemo.pages.button_controller : ButtonPageController;
 import guidemo.pages.button_page : ButtonPage;
 import guidemo.pages.button_system_controller : ButtonSystemPageController;
@@ -104,6 +111,8 @@ import guidemo.pages.knob_controller : KnobPageController;
 import guidemo.pages.knob_page : KnobPage;
 import guidemo.pages.layout_painter_controller : LayoutPainterPageController;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
+import guidemo.pages.popupmenu_controller : PopupMenuPageController;
+import guidemo.pages.popupmenu_page : PopupMenuPage;
 import guidemo.pages.scrollbars_controller : ScrollbarsPageController;
 import guidemo.pages.scrollbars_page : ScrollbarsPage,
   ScrollbarsPageTrackers;
@@ -271,6 +280,7 @@ Widget[] registerDemoPages(
   roots ~= registerGamepadPage(ui, demoTracker, rootWidget);
   roots ~= registerVideoPage(ui, demoTracker, rootWidget);
   roots ~= registerTextEditPage(ui, demoTracker, rootWidget);
+  roots ~= registerPopupMenuPage(ui, demoTracker, rootWidget);
   assert(roots.length == pageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -466,4 +476,18 @@ Widget registerTextEditPage(
     rootWidget,
     trackers
   ).rootWidget();
+}
+
+/// Creates the popup menu page and pushes its controller. Returns the page
+/// root.
+Widget registerPopupMenuPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  return registerSimplePage!(
+    PopupMenuPage,
+    PopupMenuPageController,
+    PopupMenuPageModel
+  )(ui, demoTracker, rootWidget).rootWidget();
 }

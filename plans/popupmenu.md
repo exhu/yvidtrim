@@ -89,7 +89,7 @@ parent (full-window widget, e.g. page root / app root)
 |---|-----------------|-------------------------------------------------|---------|
 | 1 | popupmenu-01.md | Types, builder, tree, open/close, clamp system  | done    |
 | 2 | popupmenu-02.md | Controller: mouse/keyboard, events, focus rules | done    |
-| 3 | popupmenu-03.md | guidemo page, ARCHITECTURE.md, TODO.md          | pending |
+| 3 | popupmenu-03.md | guidemo page, ARCHITECTURE.md, TODO.md          | done    |
 
 ## Phase 1 notes (for later phases)
 - `placePopup(PointF at, PointF panel, PointF layer, in PopupMenuStyle)`

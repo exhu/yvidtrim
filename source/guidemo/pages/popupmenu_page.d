@@ -1,0 +1,305 @@
+/**
+ * popupmenu_page.d - Page 14 showcase for the popup (context) menu control
+ * (`yguilib.controls.popup_menu`): an Edit menu whose Paste item follows a
+ * simulated clipboard state and a longer File menu that shows clamping near
+ * the window edges.
+ */
+module guidemo.pages.popupmenu_page;
+
+import guidemo.common : makeSectionCard;
+import guidemo.model : PopupMenuPageModel;
+import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
+  PopupMenuItem;
+import yguilib.model : ModelTracker;
+import yguilib.render.render_types : ColorF, RectF;
+import yguilib.uisystem : UiSystem;
+import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.drawing_components : Border;
+import yguilib.widget.layout_components : AlignItems, JustifyContent;
+
+/// View event names emitted by the Page 14 widgets and menus.
+enum popupMenuEditAreaDownEvent = "popupMenuEditAreaDown";
+enum popupMenuFileAreaDownEvent = "popupMenuFileAreaDown";
+enum popupMenuClipboardToggleEvent = "popupMenuClipboardToggle";
+enum popupMenuEditActionEvent = "popupMenuEditAction";
+enum popupMenuEditClosedEvent = "popupMenuEditClosed";
+enum popupMenuFileActionEvent = "popupMenuFileAction";
+enum popupMenuFileClosedEvent = "popupMenuFileClosed";
+
+/// Index of the Paste item in the Edit menu.
+enum size_t editMenuPasteIndex = 2;
+
+/// Page 14 widget container showcasing popup menus.
+final class PopupMenuPage {
+  @disable this();
+
+  /// Constructs PopupMenuPage with an externally created `modelTracker`.
+  this(
+    UiSystem ui,
+    Widget parent,
+    ref ModelTracker!PopupMenuPageModel modelTracker
+  ) {
+    assert(ui !is null, "UiSystem must not be null");
+    assert(parent !is null, "parent must not be null");
+    this.ui = ui;
+    tracker = ModelTracker!PopupMenuPageModel.from(modelTracker);
+    root = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name("popupMenuPage")
+      .rect(RectF(0, 0, 1280, 720))
+      .build();
+
+    buildEditSection();
+    buildFileSection();
+    buildLogSection();
+    // Built last, so the menu layers draw and hit-test over the page.
+    buildMenus();
+    syncPasteEnabled();
+  }
+
+  invariant {
+    assert(root !is null);
+    assert(editPopup !is null);
+    assert(filePopup !is null);
+  }
+
+  /// Syncs the log label and the Paste item enabled state from the model.
+  void update() {
+    if (!tracker.update()) {
+      return;
+    }
+    const string log = formatLog();
+    if (logLabel.components.textLabel !is null &&
+        logLabel.components.textLabel.caption != log) {
+      logLabel.components.textLabel.caption = log;
+      logLabel.update(WidgetUpdateScope.content);
+    }
+    syncPasteEnabled();
+  }
+
+  /// Returns the log text: last event, activation count, clipboard state.
+  string formatLog() {
+    return logText();
+  }
+
+  /// Returns the status bar text for this page.
+  string formatStatus() {
+    import std.format : format;
+
+    const auto m = tracker.model;
+    return format(
+      "Activations: %d | Last: %s",
+      m.activations,
+      m.lastEvent
+    );
+  }
+
+  /// Returns the page root widget.
+  Widget rootWidget() {
+    return root;
+  }
+
+  /// Returns the Edit context menu.
+  PopupMenu editMenu() {
+    return editPopup;
+  }
+
+  /// Returns the File context menu.
+  PopupMenu fileMenu() {
+    return filePopup;
+  }
+
+  /// Returns the right-clickable area opening the Edit menu.
+  Widget editArea() {
+    return editAreaW;
+  }
+
+  /// Returns the right-clickable area opening the File menu.
+  Widget fileArea() {
+    return fileAreaW;
+  }
+
+  /// Returns the log label.
+  Widget logLabelWidget() {
+    return logLabel;
+  }
+
+  /// Returns whether the page is visible.
+  bool visible() const {
+    return root.visible;
+  }
+
+private:
+  /// `formatLog` without the invariant check (usable while building).
+  string logText() {
+    import std.format : format;
+
+    const auto m = tracker.model;
+    return format(
+      "Last event: %s\nActivations: %d\nClipboard: %s",
+      m.lastEvent,
+      m.activations,
+      m.clipboardHasText ? "has text (Paste enabled)" : "empty (Paste disabled)"
+    );
+  }
+
+  void buildEditSection() {
+    auto card = makeSectionCard(
+      ui,
+      root,
+      RectF(20, 68, 605, 260),
+      "1. Edit menu (Paste follows the clipboard)",
+      "popupMenuEditCard"
+    );
+    editAreaW = makeArea(
+      card,
+      "popupMenuEditArea",
+      RectF(16, 40, 570, 150),
+      "Right-click here for the Edit menu",
+      popupMenuEditAreaDownEvent
+    );
+    ButtonBuilder toggle;
+    toggle.name("popupMenuClipboardBtn")
+      .text("Toggle clipboard").fixedSize(170.0f, 34.0f)
+      .action(popupMenuClipboardToggleEvent)
+      .build(ui, card, RectF(16, 206, 170, 34));
+  }
+
+  void buildFileSection() {
+    auto card = makeSectionCard(
+      ui,
+      root,
+      RectF(655, 68, 605, 538),
+      "2. File menu (clamped near the window edges)",
+      "popupMenuFileCard"
+    );
+    fileAreaW = makeArea(
+      card,
+      "popupMenuFileArea",
+      RectF(16, 40, 570, 480),
+      "Right-click here for the File menu (try the corners)",
+      popupMenuFileAreaDownEvent
+    );
+  }
+
+  void buildLogSection() {
+    auto card = makeSectionCard(
+      ui,
+      root,
+      RectF(20, 342, 605, 264),
+      "Events",
+      "popupMenuLogCard"
+    );
+    logLabel = makeInfoLabel(
+      card,
+      "popupMenuLogLabel",
+      RectF(16, 38, 570, 60),
+      logText()
+    );
+    makeInfoLabel(
+      card,
+      "popupMenuHint",
+      RectF(16, 110, 570, 140),
+      "- Right-click an area to open its menu at the cursor.\n" ~
+        "- Up/Down move over enabled items (wrapping), Home/End jump to\n" ~
+        "  the first/last one, Enter activates, Esc closes.\n" ~
+        "- Click an item to activate it; click outside to close.\n" ~
+        "- While a menu is open it takes every key (Esc does not quit)."
+    );
+  }
+
+  void buildMenus() {
+    PopupMenuBuilder edit;
+    editPopup = edit.name("popupMenuEditMenu")
+      .item("cut", "Cut", "Ctrl+X")
+      .item("copy", "Copy", "Ctrl+C")
+      .item("paste", "Paste", "Ctrl+V")
+      .separator()
+      .item("selectAll", "Select All", "Ctrl+A")
+      .actionEvent(popupMenuEditActionEvent)
+      .closedEvent(popupMenuEditClosedEvent)
+      .build(ui, root);
+
+    PopupMenuItem save = PopupMenuItem.item("save", "Save", "Ctrl+S");
+    save.enabled = false;
+    PopupMenuBuilder file;
+    filePopup = file.name("popupMenuFileMenu")
+      .items([
+        PopupMenuItem.item("new", "New", "Ctrl+N"),
+        PopupMenuItem.item("open", "Open...", "Ctrl+O"),
+        save,
+        PopupMenuItem.item("saveAs", "Save As...", "Ctrl+Shift+S"),
+        PopupMenuItem.separator(),
+        PopupMenuItem.item("close", "Close", "Ctrl+W"),
+      ])
+      .actionEvent(popupMenuFileActionEvent)
+      .closedEvent(popupMenuFileClosedEvent)
+      .build(ui, root);
+  }
+
+  void syncPasteEnabled() {
+    editPopup.itemEnabled(editMenuPasteIndex, tracker.model.clipboardHasText);
+  }
+
+  /// Builds a right-clickable area sending `downEvent` on mouse presses.
+  Widget makeArea(
+    Widget card,
+    string areaName,
+    RectF rect,
+    string caption,
+    string downEvent
+  ) {
+    auto area = WidgetBuilder.make(ui)
+      .parent(card)
+      .name(areaName)
+      .rect(rect)
+      .flexColumn()
+      .justify(JustifyContent.center)
+      .alignItems(AlignItems.center)
+      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .bgRadius(6.0f)
+      .border(ColorF(0.35f, 0.40f, 0.50f, 1.0f))
+      .borderWidth(1.0f)
+      .borderStyle(Border.Style.roundDashed)
+      .borderRadius(6.0f)
+      .onMouseDown(downEvent)
+      .build();
+    WidgetBuilder.make(ui)
+      .parent(area)
+      .name(areaName ~ "Caption")
+      .autoSize()
+      .text(caption)
+      .textColor(ColorF(0.62f, 0.67f, 0.76f, 1.0f))
+      .fontSize(14.0f)
+      .build();
+    return area;
+  }
+
+  Widget makeInfoLabel(
+    Widget card,
+    string labelName,
+    RectF rect,
+    string caption
+  ) {
+    return WidgetBuilder.make(ui)
+      .parent(card)
+      .name(labelName)
+      .rect(rect)
+      .text(caption)
+      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .fontSize(13.0f)
+      .multiline(true)
+      .build();
+  }
+
+  UiSystem ui;
+  ModelTracker!PopupMenuPageModel tracker;
+  Widget root;
+  Widget editAreaW;
+  Widget fileAreaW;
+  Widget logLabel;
+  PopupMenu editPopup;
+  PopupMenu filePopup;
+}
