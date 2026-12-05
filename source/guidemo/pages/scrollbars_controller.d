@@ -7,7 +7,8 @@ import guidemo.common : PageControllerParams, syncPageShellView,
   syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
 import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageTrackers,
-  page6HorizScrollEvent, page6LiveScrollEvent, page6NarrowBarEvent,
+  page6HorizScrollEvent, page6JumpScrollEvent, page6LiveScrollEvent,
+  page6NarrowBarEvent,
   page6PlaygroundScrollEvent, page6RangeToggleEvent, page6ReleaseScrollEvent,
   page6ResetBarEvent, page6VertScrollEvent, page6VisDecEvent,
   page6VisIncEvent, page6WidenBarEvent, playgroundDefaultWidth;
@@ -111,6 +112,9 @@ private:
     } else if (eventName == page6ReleaseScrollEvent) {
       model.releaseValue = val;
       model.releaseEventCount += 1;
+    } else if (eventName == page6JumpScrollEvent) {
+      model.jumpValue = val;
+      model.jumpEventCount += 1;
     } else if (eventName == page6PlaygroundScrollEvent) {
       model.playgroundValue = val;
     } else {
@@ -255,6 +259,10 @@ unittest {
   assert(ctrl.handleEvent(evLive).consume);
   assert(trackers.page.model.liveValue == 480);
   assert(trackers.page.model.liveEventCount == 1);
+  auto evJump = ViewAppEventBuilder(page6JumpScrollEvent).value(610).build();
+  assert(ctrl.handleEvent(evJump).consume);
+  assert(trackers.page.model.jumpValue == 610);
+  assert(trackers.page.model.jumpEventCount == 1);
 
   // Playground mutations edit the shared trackers
   auto evVisDec = ViewAppEventBuilder(page6VisDecEvent).build();

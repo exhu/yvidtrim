@@ -1,8 +1,3 @@
-- add scrollbar component mode that changes behaviour on scrollbar track click between:
-current page up/down and new mode that moves the thumb to the click location, e.g. if
-I want to jump to the middle of the scrolled content I click on the middle of the thumb track.
-Set this new mode for yvidtrim video scrollbar.
-
 - all popup menues need to share single top backdrop layer per window, and modal
 dialogs/popups as well (their own layer which is below popup menu layer in the
 tree). And only one modal dialog/popup can be visible at a time, all dialogs are

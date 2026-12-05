@@ -44,6 +44,12 @@ enum scrollbarTrackDownEvent = "scrollbarTrackDown";
 /// Internal view event emitted by track ScrollableArea on resize.
 enum scrollbarTrackChangedEvent = "scrollbarTrackChanged";
 
+/// Internal view event emitted on track mouseDrag (jump-mode scrub).
+enum scrollbarTrackDragEvent = "scrollbarTrackDrag";
+
+/// Internal view event emitted on track mouseUp (ends a jump-mode scrub).
+enum scrollbarTrackUpEvent = "scrollbarTrackUp";
+
 /// Internal view event emitted on thumb mouseDown.
 enum scrollbarThumbDownEvent = "scrollbarThumbDown";
 
@@ -62,9 +68,18 @@ enum scrollbarWidgetViewName = "ScrollbarWidgetView";
 /// Registered name of ScrollbarWidgetViewController in UiRegistry.
 enum scrollbarWidgetViewControllerName = "ScrollbarWidgetViewController";
 
+/// Behavior of a mouse-down on the free track area (outside the thumb).
+enum ScrollbarTrackClick {
+  /// Pages the value by `visibleSize` towards the click point.
+  page,
+  /// Centres the thumb on the click point, then drags the thumb while the
+  /// button is held (scrub).
+  jump,
+}
+
 /**
  * Versioned model tracking scrollbar bounds, position, visible window size,
- * step increment, and reporting mode.
+ * step increment, reporting mode, and track click behavior.
  */
 final class ScrollbarModel : VersionedModel {
   /// Minimum value (inclusive).
@@ -80,6 +95,8 @@ final class ScrollbarModel : VersionedModel {
   /// When true, dragging updates visuals smoothly and emits the position
   /// change event only after the mouse button is released.
   bool reportOnReleaseOnly = false;
+  /// What a mouse-down on the free track area does (page or jump).
+  ScrollbarTrackClick trackClick = ScrollbarTrackClick.page;
 
   /// Constructs a ScrollbarModel with default state.
   this() {
@@ -170,6 +187,12 @@ final class ScrollbarModel : VersionedModel {
   /// Sets whether drag events are emitted only on release.
   ScrollbarModel withReportOnReleaseOnly(bool releaseOnly) {
     this.reportOnReleaseOnly = releaseOnly;
+    return this;
+  }
+
+  /// Sets the free track area click behavior.
+  ScrollbarModel withTrackClick(ScrollbarTrackClick mode) {
+    this.trackClick = mode;
     return this;
   }
 }
@@ -460,8 +483,15 @@ final class ScrollbarWidgetView : WidgetViewBase {
     return stepBy(viewWidget, 1);
   }
 
-  /// Handles a click on the track free area, paging by `visibleSize`.
-  /// Returns the new value when changed, or null `Nullable` when unchanged.
+  /**
+   * Handles a mouse-down on the track free area. In `page` mode pages by
+   * `visibleSize` towards the click. In `jump` mode centres the thumb on the
+   * click (clamped to the track) and starts a thumb drag that continues
+   * with track drag events until track up; clicks on the thumb or during a
+   * drag are ignored.
+   * Returns the new value when an event should be emitted now, or null
+   * `Nullable` otherwise.
+   */
   Nullable!long handleTrackClick(
     Widget viewWidget,
     in MouseEvent.AppEventViewValue mouseVal
@@ -486,6 +516,13 @@ final class ScrollbarWidgetView : WidgetViewBase {
     const float thumbEnd = thumbStart + entry.currentThumbLen;
     const long page = max(1L, m.visibleSize);
 
+    if (m.trackClick == ScrollbarTrackClick.jump) {
+      if (entry.isDragging ||
+          (clickInContent >= thumbStart && clickInContent <= thumbEnd)) {
+        return Nullable!long.init;
+      }
+      return jumpToTrackClick(viewWidget, entry, mouseVal, clickInContent);
+    }
     if (clickInContent < thumbStart) {
       return applyModelValue(entry, m.value - page);
     } else if (clickInContent > thumbEnd) {
@@ -509,16 +546,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       return false;
     }
 
-    const Axis ax = Axis.of(entry.direction);
-    entry.isDragging = true;
-    entry.dragStartWindowPos = ax.mainCoord(
-      PointF(mouseVal.windowX, mouseVal.windowY)
-    );
-    entry.dragStartThumbOffset = entry.currentThumbOffset;
-    entry.dragStartValue = m.clampValue(m.value);
-    entry.pendingValue = entry.dragStartValue;
-    updateThumbColors(entry, false);
-    entry.viewDirty = true;
+    startDrag(entry, mouseVal, entry.currentThumbOffset);
     return true;
   }
 
@@ -634,6 +662,42 @@ private:
     return ThumbMetrics(
       effMin, effMax, range, trackLen, thumbLen, maxTravel
     );
+  }
+
+  /// Starts a thumb drag from `startOffset` at the cursor of `mouseVal`.
+  static void startDrag(
+    ScrollbarEntry entry,
+    in MouseEvent.AppEventViewValue mouseVal,
+    float startOffset
+  ) {
+    const auto m = entry.tracker.model;
+    const Axis ax = Axis.of(entry.direction);
+    entry.isDragging = true;
+    entry.dragStartWindowPos = ax.mainCoord(
+      PointF(mouseVal.windowX, mouseVal.windowY)
+    );
+    entry.dragStartThumbOffset = startOffset;
+    entry.dragStartValue = m.clampValue(m.value);
+    entry.pendingValue = entry.dragStartValue;
+    updateThumbColors(entry, false);
+    entry.viewDirty = true;
+  }
+
+  /// Jump mode: centres the thumb on `clickInContent` and starts a drag
+  /// there. Returns the value to emit now, or null `Nullable`.
+  Nullable!long jumpToTrackClick(
+    Widget viewWidget,
+    ScrollbarEntry entry,
+    in MouseEvent.AppEventViewValue mouseVal,
+    float clickInContent
+  ) {
+    const ThumbMetrics tm = computeThumbMetrics(entry);
+    const float target = clamp(
+      clickInContent - tm.thumbLen / 2.0f, 0.0f, tm.maxTravel
+    );
+    startDrag(entry, mouseVal, target);
+    // Zero delta from the drag start: the dragged offset equals `target`.
+    return updateThumbDrag(viewWidget, mouseVal);
   }
 
   static float computeDraggedOffset(
@@ -902,13 +966,19 @@ private:
     } else if (eventName == scrollbarTrackDownEvent) {
       auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
       newValue = sbv.handleTrackClick(viewWidget, mouseVal);
+      // A jump-mode scrub reports its drag start before the jump value, as
+      // a thumb drag does, so listeners treat the jump as part of the drag.
+      emitDragChanges();
     } else if (eventName == scrollbarThumbDownEvent) {
       auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
       sbv.beginThumbDrag(viewWidget, mouseVal);
-    } else if (eventName == scrollbarThumbDragEvent) {
+    } else if (eventName == scrollbarThumbDragEvent ||
+        eventName == scrollbarTrackDragEvent) {
+      // Track drags only act during a jump-mode scrub (no-op otherwise).
       auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
       newValue = sbv.updateThumbDrag(viewWidget, mouseVal);
-    } else if (eventName == scrollbarThumbUpEvent) {
+    } else if (eventName == scrollbarThumbUpEvent ||
+        eventName == scrollbarTrackUpEvent) {
       newValue = sbv.endThumbDrag(viewWidget);
     } else if (eventName == scrollbarTrackChangedEvent) {
       auto scrollVal = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
@@ -1006,6 +1076,8 @@ struct ScrollbarBuilder {
       scrollbarDecEvent: scrollbarDecEvent,
       scrollbarIncEvent: scrollbarIncEvent,
       scrollbarTrackDownEvent: scrollbarTrackDownEvent,
+      scrollbarTrackDragEvent: scrollbarTrackDragEvent,
+      scrollbarTrackUpEvent: scrollbarTrackUpEvent,
       scrollbarTrackChangedEvent: scrollbarTrackChangedEvent,
       scrollbarThumbDownEvent: scrollbarThumbDownEvent,
       scrollbarThumbDragEvent: scrollbarThumbDragEvent,
@@ -1158,6 +1230,8 @@ private:
       .scrollClamp(false)
       .onScrollChanged(scrollbarTrackChangedEvent)
       .onMouseDown(scrollbarTrackDownEvent)
+      .onMouseDrag(scrollbarTrackDragEvent, CursorCapture.capture)
+      .onMouseUp(scrollbarTrackUpEvent)
       .build();
     return TrackBuildResult(track, estTrackW, estTrackH);
   }
@@ -1730,4 +1804,161 @@ unittest {
   ));
   assert(vThumb.inputEnabled);
   assert(vThumb.rect.y > 0.0f);
+}
+
+// Jump track click: centring, clamping, thumb clicks, scrub drag, page mode.
+unittest {
+  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.events.builder : ViewAppEventBuilder;
+
+  auto ui = new RecordingUiSystem();
+  auto ctrl = registerScrollbars(ui);
+  auto sbView = cast(ScrollbarWidgetView)
+    ui.widgetViews.findByName(scrollbarWidgetViewName);
+
+  AppEvent translateChildEv(Widget root, AppEvent ev) {
+    sbView.translateEventForViewWidget(ev, root);
+    return ev;
+  }
+
+  // Track viewport 200 px, thumb 40 px, travel 160 px over range 0..100.
+  Widget makeBar(string name, ScrollbarModel m, FlexDirection dir) {
+    const bool isRow = dir == FlexDirection.row;
+    ScrollbarBuilder b;
+    Widget sb = b.name(name)
+      .model(m)
+      .event(name ~ "Pos")
+      .dragEvent(name ~ "Drag")
+      .direction(dir)
+      .build(
+        ui, null,
+        isRow ? RectF(0, 0, 248, 22) : RectF(0, 0, 22, 248),
+        null
+      );
+    ctrl.handleEvent(translateChildEv(
+      sb,
+      ViewAppEventBuilder(scrollbarTrackChangedEvent)
+        .widget(sbView.track(sb))
+        .valueArray(ScrollableArea.AppEventViewValue.pack(
+          PointF(0, 0), isRow ? PointF(200, 16) : PointF(16, 200),
+          PointF(0, 0)
+        ))
+        .build()
+    ));
+    return sb;
+  }
+
+  // Track mouse event at `pos` px into the track content along the main
+  // axis; the window main coordinate is `pos + 1000`.
+  void trackEv(Widget sb, string name, float pos) {
+    Widget track = sbView.track(sb);
+    const RectF ca = track.contentArea();
+    const bool isRow =
+      sb.components.flexContainer.direction == FlexDirection.row;
+    const float lx = isRow ? ca.x + pos : 5.0f;
+    const float ly = isRow ? 5.0f : ca.y + pos;
+    const float wx = isRow ? 1000.0f + pos : 5.0f;
+    const float wy = isRow ? 5.0f : 1000.0f + pos;
+    ctrl.handleEvent(translateChildEv(
+      sb,
+      ViewAppEventBuilder(name)
+        .widget(track)
+        .valueArray(MouseEvent.AppEventViewValue.pack(
+          MouseEvent.PackParams(lx, ly, 1, true, 0, 0, wx, wy)
+        ))
+        .build()
+    ));
+  }
+
+  void click(Widget sb, float pos) {
+    trackEv(sb, scrollbarTrackDownEvent, pos);
+    trackEv(sb, scrollbarTrackUpEvent, pos);
+  }
+
+  foreach (dir; [FlexDirection.row, FlexDirection.column]) {
+    auto m = new ScrollbarModel()
+      .withRange(0, 100)
+      .withVisibleSize(25)
+      .withTrackClick(ScrollbarTrackClick.jump);
+    Widget sb = makeBar(dir == FlexDirection.row ? "jumpH" : "jumpV", m, dir);
+
+    // Click at the track centre: thumb offset 100 - 20 = 80 -> value 50.
+    click(sb, 100.0f);
+    assert(m.value == 50);
+    // Clicks near either end clamp to max and min.
+    click(sb, 198.0f);
+    assert(m.value == 100);
+    click(sb, 2.0f);
+    assert(m.value == 0);
+    // A click on the thumb (0..40 px) changes nothing and starts no drag.
+    ui.sentEvents = null;
+    click(sb, 20.0f);
+    assert(m.value == 0);
+    assert(ui.sentEvents.length == 0);
+  }
+
+  // Jump + track drag/up: value follows the mouse; drag start/end events.
+  auto liveModel = new ScrollbarModel()
+    .withRange(0, 100)
+    .withVisibleSize(25)
+    .withTrackClick(ScrollbarTrackClick.jump);
+  Widget live = makeBar("jumpLive", liveModel, FlexDirection.row);
+  ui.sentEvents = null;
+  trackEv(live, scrollbarTrackDownEvent, 100.0f);
+  assert(liveModel.value == 50);
+  // Drag start precedes the jump value.
+  assert(ui.sentEvents.length == 2);
+  assert(ui.sentEvents[0].view.eventName == "jumpLiveDrag");
+  assert(ui.sentEvents[0].view.value[0] == 1);
+  assert(ui.sentEvents[1].view.eventName == "jumpLivePos");
+  assert(ui.sentEvents[1].view.value[0] == 50);
+  // +32 px -> offset 112 -> value 70.
+  ui.sentEvents = null;
+  trackEv(live, scrollbarTrackDragEvent, 132.0f);
+  assert(liveModel.value == 70);
+  assert(ui.sentEvents.length == 1);
+  assert(ui.sentEvents[0].view.value[0] == 70);
+  ui.sentEvents = null;
+  trackEv(live, scrollbarTrackUpEvent, 132.0f);
+  assert(liveModel.value == 70);
+  assert(ui.sentEvents.length == 1);
+  assert(ui.sentEvents[0].view.eventName == "jumpLiveDrag");
+  assert(ui.sentEvents[0].view.value[0] == 0);
+
+  // Jump + reportOnReleaseOnly: no value event until track up.
+  auto relModel = new ScrollbarModel()
+    .withRange(0, 100)
+    .withVisibleSize(25)
+    .withReportOnReleaseOnly(true)
+    .withTrackClick(ScrollbarTrackClick.jump);
+  Widget rel = makeBar("jumpRel", relModel, FlexDirection.row);
+  ui.sentEvents = null;
+  trackEv(rel, scrollbarTrackDownEvent, 100.0f);
+  trackEv(rel, scrollbarTrackDragEvent, 132.0f);
+  assert(relModel.value == 0);
+  foreach (ev; ui.sentEvents) {
+    assert(ev.view.eventName != "jumpRelPos");
+  }
+  ui.sentEvents = null;
+  trackEv(rel, scrollbarTrackUpEvent, 132.0f);
+  assert(relModel.value == 70);
+  assert(ui.sentEvents.length == 2);
+  assert(ui.sentEvents[0].view.eventName == "jumpRelPos");
+  assert(ui.sentEvents[0].view.value[0] == 70);
+  assert(ui.sentEvents[1].view.eventName == "jumpRelDrag");
+  assert(ui.sentEvents[1].view.value[0] == 0);
+
+  // Page mode: track drag/up events are no-ops.
+  auto pageModel = new ScrollbarModel().withRange(0, 100).withVisibleSize(25);
+  assert(pageModel.trackClick == ScrollbarTrackClick.page);
+  Widget page = makeBar("jumpPage", pageModel, FlexDirection.row);
+  ui.sentEvents = null;
+  trackEv(page, scrollbarTrackDownEvent, 100.0f);
+  assert(pageModel.value == 25);
+  assert(ui.sentEvents.length == 1);
+  ui.sentEvents = null;
+  trackEv(page, scrollbarTrackDragEvent, 180.0f);
+  trackEv(page, scrollbarTrackUpEvent, 180.0f);
+  assert(pageModel.value == 25);
+  assert(ui.sentEvents.length == 0);
 }

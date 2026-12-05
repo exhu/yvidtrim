@@ -9,7 +9,7 @@ import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : ScrollbarsPageModel;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle;
+  ScrollbarStyle, ScrollbarTrackClick;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -24,6 +24,7 @@ enum page6HorizScrollEvent = "page6HScroll";
 enum page6VertScrollEvent = "page6VScroll";
 enum page6LiveScrollEvent = "page6LiveScroll";
 enum page6ReleaseScrollEvent = "page6ReleaseScroll";
+enum page6JumpScrollEvent = "page6JumpScroll";
 enum page6PlaygroundScrollEvent = "page6PlaygroundScroll";
 enum page6VisDecEvent = "page6VisDec";
 enum page6VisIncEvent = "page6VisInc";
@@ -91,6 +92,11 @@ final class ScrollbarsPage {
     releaseTracker = ModelTracker!ScrollbarModel(
       new ScrollbarModel().withRange(0, 1000).withValue(250)
         .withVisibleSize(150).withStepSize(25).withReportOnReleaseOnly(true)
+    );
+    jumpTracker = ModelTracker!ScrollbarModel(
+      new ScrollbarModel().withRange(0, 1000).withValue(250)
+        .withVisibleSize(150).withStepSize(25)
+        .withTrackClick(ScrollbarTrackClick.jump)
     );
 
     buildViewportSection();
@@ -229,6 +235,14 @@ private:
         m.releaseEventCount
       )
     );
+    updateCaption(
+      jumpStatusLabel,
+      format(
+        "Jump (trackClick=jump) | Value: %d | Events: %d",
+        m.jumpValue,
+        m.jumpEventCount
+      )
+    );
   }
 
   void applyPlaygroundWidth(float width) {
@@ -343,14 +357,14 @@ private:
       ui,
       root,
       RectF(645, 68, 615, 280),
-      "2. Live vs. On-Release Event Reporting (Drag Outside Bounds)",
+      "2. Live, On-Release, Jump Reporting (Drag Outside Bounds)",
       "sbReportingCard"
     );
 
     liveStatusLabel = WidgetBuilder.make(ui)
       .parent(card)
       .name("sbLiveStatusLabel")
-      .rect(RectF(16, 44, 580, 20))
+      .rect(RectF(16, 36, 580, 20))
       .text("Live (reportOnReleaseOnly=false) | Value: 250 | Events: 0")
       .textColor(ColorF(0.45f, 0.90f, 0.65f, 1.0f))
       .fontSize(13.0f)
@@ -361,12 +375,12 @@ private:
       .modelTracker(liveTracker)
       .event(page6LiveScrollEvent)
       .direction(FlexDirection.row)
-      .build(ui, card, RectF(16, 70, 580, 24), ui);
+      .build(ui, card, RectF(16, 58, 580, 24), ui);
 
     releaseStatusLabel = WidgetBuilder.make(ui)
       .parent(card)
       .name("sbReleaseStatusLabel")
-      .rect(RectF(16, 116, 580, 20))
+      .rect(RectF(16, 88, 580, 20))
       .text("On-Release (reportOnReleaseOnly=true) | Value: 250 | Events: 0")
       .textColor(ColorF(0.95f, 0.78f, 0.40f, 1.0f))
       .fontSize(13.0f)
@@ -384,16 +398,35 @@ private:
       .event(page6ReleaseScrollEvent)
       .direction(FlexDirection.row)
       .style(amberStyle)
-      .build(ui, card, RectF(16, 142, 580, 24), ui);
+      .build(ui, card, RectF(16, 110, 580, 24), ui);
 
+    buildJumpBar(card);
     buildReportingInfoBox(card);
+  }
+
+  void buildJumpBar(Widget card) {
+    jumpStatusLabel = WidgetBuilder.make(ui)
+      .parent(card)
+      .name("sbJumpStatusLabel")
+      .rect(RectF(16, 140, 580, 20))
+      .text("Jump (trackClick=jump) | Value: 250 | Events: 0")
+      .textColor(ColorF(0.55f, 0.80f, 0.98f, 1.0f))
+      .fontSize(13.0f)
+      .build();
+
+    ScrollbarBuilder jb;
+    jb.name("sbJumpBar")
+      .modelTracker(jumpTracker)
+      .event(page6JumpScrollEvent)
+      .direction(FlexDirection.row)
+      .build(ui, card, RectF(16, 162, 580, 24), ui);
   }
 
   void buildReportingInfoBox(Widget card) {
     auto infoBox = WidgetBuilder.make(ui)
       .parent(card)
       .name("sbReportingInfoBox")
-      .rect(RectF(16, 184, 583, 80))
+      .rect(RectF(16, 196, 583, 76))
       .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
       .bgRadius(6.0f)
       .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
@@ -403,12 +436,13 @@ private:
     WidgetBuilder.make(ui)
       .parent(infoBox)
       .name("sbReportingInfoBody")
-      .rect(RectF(12, 10, 559, 60))
+      .rect(RectF(12, 6, 559, 66))
       .text(
         "- Dragging the thumb captures the mouse cursor via " ~
           "SDL_CaptureMouse\n" ~
           "- Live bar emits position events continuously while dragging\n" ~
-          "- On-Release bar moves thumb visually, emitting once on mouseUp"
+          "- On-Release bar moves thumb visually, emitting once on mouseUp\n" ~
+          "- Jump bar centres the thumb on a track click, then scrubs"
       )
       .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
       .fontSize(12.0f)
@@ -669,12 +703,14 @@ private:
   ModelTracker!ScrollbarModel vScrollTracker;
   ModelTracker!ScrollbarModel liveTracker;
   ModelTracker!ScrollbarModel releaseTracker;
+  ModelTracker!ScrollbarModel jumpTracker;
   ModelTracker!ScrollbarModel playgroundTracker;
 
   Widget viewportArea;
   Widget viewportStatusLabel;
   Widget liveStatusLabel;
   Widget releaseStatusLabel;
+  Widget jumpStatusLabel;
   Widget playgroundScrollbar;
   Widget playgroundStatusLabel;
 }

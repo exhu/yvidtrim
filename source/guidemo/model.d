@@ -108,6 +108,8 @@ final class ScrollbarsPageModel : VersionedModel {
   size_t liveEventCount = 0;
   long releaseValue = 250;
   size_t releaseEventCount = 0;
+  long jumpValue = 250;
+  size_t jumpEventCount = 0;
   long playgroundValue = 200;
   float playgroundBarWidth = 570.0f;
 }

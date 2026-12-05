@@ -6,7 +6,8 @@ module yvidtrim.uitree.timeline;
 
 import yguilib.controls.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarWidgetView, scrollbarWidgetViewName;
+  ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
+  scrollbarWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.canvas : Canvas;
@@ -94,6 +95,26 @@ TimelineWidgets buildTimelineBar(
     .build();
 
   return TimelineWidgets(root, scrollbar, markerOverlay, state);
+}
+
+/**
+ * Creates the timeline `ScrollbarModel` in milliseconds for a clip of
+ * `durationUs` with frames of `frameDurationUs` (step; `< 1000` steps 1 ms).
+ * Track clicks jump the thumb to the click and scrub while held.
+ */
+ScrollbarModel makeTimelineScrollbarModel(
+  long durationUs,
+  long frameDurationUs
+) {
+  const long maxMs = durationUs > 0 ? durationUs / 1000 : 0;
+  const long visMs = maxMs > 40 ? maxMs / 40 : 1;
+  const long stepMs = frameDurationUs >= 1000 ? frameDurationUs / 1000 : 1;
+  return new ScrollbarModel()
+    .withRange(0, maxMs)
+    .withValue(0)
+    .withVisibleSize(visMs)
+    .withStepSize(stepMs)
+    .withTrackClick(ScrollbarTrackClick.jump);
 }
 
 private:
@@ -253,4 +274,21 @@ unittest {
     }
   }
   verifyAllNamed(tw.root);
+}
+
+// Timeline model: ms range, step and jump-mode track clicks.
+unittest {
+  auto m = makeTimelineScrollbarModel(60_000_000, 40_000);
+  assert(m.min == 0);
+  assert(m.max == 60_000);
+  assert(m.value == 0);
+  assert(m.visibleSize == 1_500);
+  assert(m.stepSize == 40);
+  assert(m.trackClick == ScrollbarTrackClick.jump);
+
+  auto empty = makeTimelineScrollbarModel(0, 0);
+  assert(empty.max == 0);
+  assert(empty.visibleSize == 1);
+  assert(empty.stepSize == 1);
+  assert(empty.trackClick == ScrollbarTrackClick.jump);
 }

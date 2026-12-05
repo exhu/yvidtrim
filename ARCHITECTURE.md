@@ -40,10 +40,10 @@ yvidtrim/
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
 │   │   │   ├── internal/             # axis, button_support
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
-│   │   │   ├── scrollbars.d, tabcontrol.d # Composite Scrollbar & TabControl
+│   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
 │   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
-│   │   │   └── virtlist.d            # Composite VirtList widget & view
+│   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
 │   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
 │   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)

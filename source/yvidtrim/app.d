@@ -19,6 +19,7 @@ import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel;
+import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -149,16 +150,7 @@ MainModel makeInitialModel(in MediaInfo info, in KeyframeIndex kf) {
 }
 
 ScrollbarModel makeInitialScrollbarModel(in MediaInfo info) {
-  const long maxMs = info.durationUs > 0 ? info.durationUs / 1000 : 0;
-  const long visMs = maxMs > 40 ? maxMs / 40 : 1;
-  const long stepMs = info.frameDurationUs >= 1000
-    ? info.frameDurationUs / 1000
-    : 1;
-  return new ScrollbarModel()
-    .withRange(0, maxMs)
-    .withValue(0)
-    .withVisibleSize(visMs)
-    .withStepSize(stepMs);
+  return makeTimelineScrollbarModel(info.durationUs, info.frameDurationUs);
 }
 
 MediaInfo copyMediaInfo(in MediaInfo src) {
