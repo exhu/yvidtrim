@@ -9,11 +9,16 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
 
 - Right-bottom drop shadows on popup menus and dialog cards
   (`Background.shadow`, `WidgetBuilder.boxShadow`, `PopupMenuStyle.shadow`,
   `DialogCardBuilder.shadow`).
+- Built-in `SwitcherComponent` and `SwitcherModel` in `yguilib.widget`, showing
+  at most one direct child widget at a time by name or index, with optional
+  hiding when no child is selected.
 
 ## [0.7.0] - 2026-12-05
 
