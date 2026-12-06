@@ -15,7 +15,7 @@ import guidemo.common : isKey;
 import guidemo.demo_model_helpers : pageCount;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabsModel;
-import guidemo.view : DemoView, headerTabSwitchEvent;
+import guidemo.view : DemoEvents, DemoView;
 
 /// Ctrl+Tab: next demo page (wraps).
 enum nextPageShortcut = KeyShortcut(Keycode.tab, Scancode.tab, Keymod.ctrl);
@@ -27,6 +27,7 @@ enum prevPageShortcut = KeyShortcut(
 /// Parameters for constructing DemoController.
 struct DemoControllerParams {
   UiSystem ui;
+  const DemoEvents fEvents;
   DemoView view;
 
   /// Returns the shared demo model tracker (must be set via `withTracker`).
@@ -84,6 +85,7 @@ final class DemoController : DefaultController {
     assert(params.ui !is null, "UiSystem must not be null");
     assert(params.view !is null, "DemoView must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!DemoEvents();
     this.view = params.view;
     this.tracker = ModelTracker!DemoModel.from(params.tracker);
     this.tabsTracker = ModelTracker!TabsModel.from(params.tabsTracker);
@@ -136,7 +138,7 @@ final class DemoController : DefaultController {
 
 private:
   bool handleHeaderTabEvent(in AppEvent ev) {
-    if (ev.view.eventName != headerTabSwitchEvent) {
+    if (ev.view.id != fEvents.headerTabSwitch) {
       return false;
     }
     auto model = tracker.edit();
@@ -208,6 +210,7 @@ private:
     }
   }
 
+  const DemoEvents fEvents;
   DemoView view;
   ModelTracker!DemoModel tracker;
   ModelTracker!TabsModel tabsTracker;
@@ -238,7 +241,8 @@ unittest {
   }
 
   // Page-specific view events must not be consumed by DemoController
-  auto evSub = ViewAppEventBuilder("pageTabSwitch").value(2).build();
+  const otherEv = ui.events().register("test.demo.other");
+  auto evSub = ViewAppEventBuilder(otherEv).value(2).build();
   auto hrSub = demoCtrl.handleEvent(evSub);
   assert(hrSub.result == HandleResult.Result.nothing);
   assert(!hrSub.consume);
@@ -255,7 +259,8 @@ unittest {
   );
 
   // Header TabControl switch event verification
-  auto evHeader = ViewAppEventBuilder(headerTabSwitchEvent).value(3).build();
+  const headerEv = ui.events().set!DemoEvents().headerTabSwitch;
+  auto evHeader = ViewAppEventBuilder(headerEv).value(3).build();
   auto hrHeader = demoCtrl.handleEvent(evHeader);
   assert(hrHeader.result == HandleResult.Result.update);
   assert(!hrHeader.consume);

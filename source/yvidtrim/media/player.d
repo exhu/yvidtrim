@@ -8,6 +8,7 @@ import core.thread : Thread;
 import core.time : msecs;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
 import yguilib.video.frame : VideoFrame, VideoFrameStorage,
   VideoPixelFormat, VideoPlane, YuvMatrix, YuvRange;
@@ -20,9 +21,6 @@ import yvidtrim.clibs.sdl3;
 import yvidtrim.media.audio_clock : AudioClockParams, AudioMasterClock,
   AudioSink, SdlAudioSink;
 import yvidtrim.media.probe : KeyframeIndex, MediaInfo, StreamInfo;
-
-/// View event name posted when the video/audio producer reaches EOS or fails.
-enum videoEosEvent = "yvidtrimVideoEos";
 
 /// Audio lead cap (us) for audio-only back-pressure before sleeping.
 enum long audioLeadBackpressureUs = 250_000;
@@ -267,10 +265,12 @@ struct PlayerSessionParams {
   /// Video surface widget notified on clock changes (@nullable).
   Widget videoWidget;
   /**
-   * Optional worker-thread EOS callback (@nullable). When null, `PlayerSession`
-   * posts `videoEosEvent` via `ui.sendAppEvent`.
+   * Optional worker-thread EOS callback (@nullable). When null and `eosEvent`
+   * is not null, `PlayerSession` posts `eosEvent` via `ui.sendAppEvent`.
    */
   void delegate(uint generation, bool failed) nothrow onEos;
+  /// Event id posted via `ui.sendAppEvent` on EOS when `onEos` is null.
+  EventId eosEvent;
   /// Forces software video decoding (VAAPI is tried otherwise).
   bool swDecode;
 
@@ -306,6 +306,12 @@ struct PlayerSessionParams {
     return this;
   }
 
+  /// Sets the event id posted via `ui.sendAppEvent` when `onEos` is null.
+  ref PlayerSessionParams withEosEvent(EventId v) return {
+    eosEvent = v;
+    return this;
+  }
+
   /// Sets whether software video decoding is forced.
   ref PlayerSessionParams withSwDecode(bool v) return {
     swDecode = v;
@@ -332,6 +338,7 @@ public:
     fKeyframes = params.keyframes;
     fVideoWidget = params.videoWidget;
     fOnEos = params.onEos;
+    fEosEvent = params.eosEvent;
 
     yvidtrim_ffmpeg_Player* rawPlayer = openFfmpegPlayer(
       fMediaInfo, params.swDecode
@@ -514,6 +521,7 @@ private:
   KeyframeIndex fKeyframes;
   Widget fVideoWidget;
   void delegate(uint generation, bool failed) nothrow fOnEos;
+  EventId fEosEvent;
   VideoFrameQueue fQueue;
   AudioMasterClock fClock;
   FfmpegFrameSource fSource;
@@ -528,11 +536,14 @@ private:
       fOnEos(generation, failed);
       return;
     }
+    if (fEosEvent.isNull) {
+      return;
+    }
     try {
       ulong[AppEvent.ViewData.valueSize] val;
       val[0] = generation;
       val[1] = failed ? 1 : 0;
-      auto ev = ViewAppEventBuilder(videoEosEvent)
+      auto ev = ViewAppEventBuilder(fEosEvent)
         .widget(fVideoWidget)
         .valueArray(val)
         .build();
@@ -995,9 +1006,11 @@ unittest {
   assert(!session.producer().running());
   assert(session.queue().isClosed());
 
-  // Default onEos (null) posts videoEosEvent via UiSystem.sendAppEvent.
+  // Default onEos (null) posts eosEvent via UiSystem.sendAppEvent.
+  const eosEv = ui.events().register("test.player.eos");
   PlayerSessionParams defaultParams;
-  defaultParams.withUi(ui).withMediaInfo(pr.info).withKeyframes(pr.keyframes);
+  defaultParams.withUi(ui).withMediaInfo(pr.info).withKeyframes(pr.keyframes)
+    .withEosEvent(eosEv);
   auto defaultSess = new PlayerSession(defaultParams);
   scope (exit) defaultSess.close();
   Thread.sleep(40.msecs);

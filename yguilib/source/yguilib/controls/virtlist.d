@@ -30,19 +30,6 @@ import yguilib.widget.virtlist_components : VirtListChange, VirtListComponent,
   VirtListProvider;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
-/// Internal view event emitted by `VirtListSystem` when metrics change.
-enum virtListMetricsChangedEvent = "virtListMetricsChanged";
-
-/// Internal view event emitted by the main-axis `Scrollbar`.
-enum virtListMainScrollEvent = "virtListMainScroll";
-
-/// Internal view event emitted by the cross-axis `Scrollbar`.
-enum virtListCrossScrollEvent = "virtListCrossScroll";
-
-/// Temporary old name of `VirtListEvents.changed` (alias; removed with the
-/// string names).
-enum defaultVirtListEventName = "virtListChanged";
-
 /// Event set of the virtual list control (prefix `"yguilib.virtlist"`),
 /// registered by `registerControlEvents`.
 struct VirtListEvents {
@@ -56,14 +43,9 @@ struct VirtListEvents {
   EventId changed;
 }
 
-/// Registers `VirtListEvents` in `registry` and the temporary aliases of
-/// the old string constants (removed with the string names).
+/// Registers `VirtListEvents` in `registry`.
 void registerVirtListEvents(EventRegistry registry) {
-  const ev = registry.registerSet!VirtListEvents("yguilib.virtlist");
-  registry.registerAlias(virtListMetricsChangedEvent, ev.metricsChanged);
-  registry.registerAlias(virtListMainScrollEvent, ev.mainScroll);
-  registry.registerAlias(virtListCrossScrollEvent, ev.crossScroll);
-  registry.registerAlias(defaultVirtListEventName, ev.changed);
+  registry.registerSet!VirtListEvents("yguilib.virtlist");
 }
 
 /// Registered name of `VirtListWidgetView` in `UiRegistry`.
@@ -784,14 +766,7 @@ struct VirtListBuilder {
   /// Sets the external view event emitted when the visible range changes
   /// (default `VirtListEvents.changed`).
   ref VirtListBuilder event(EventId id) return {
-    eventId = id;
-    return this;
-  }
-
-  /// Temporary string form of `event` (removed with the string names): the
-  /// name must be registered when built; empty selects the default.
-  ref VirtListBuilder event(string customEventName) return {
-    eventName = customEventName;
+    fEventId = id;
     return this;
   }
 
@@ -847,7 +822,11 @@ struct VirtListBuilder {
 
     const string rootName = orDefault(widgetName, "virtList");
     const ev = ui.events().set!VirtListEvents();
-    const targetEvent = ui.events().resolveId(eventId, eventName, ev.changed);
+    const targetEvent = fEventId.isNull ? ev.changed : fEventId;
+    assert(
+      ui.events().isRegistered(targetEvent),
+      "virtlist event id is not registered in this registry"
+    );
     EventIdMap renameMap;
     renameMap.set(ev.metricsChanged, ev.metricsChanged);
     renameMap.set(ev.mainScroll, ev.mainScroll);
@@ -1084,8 +1063,7 @@ private:
 
   Nullable!(ModelTracker!VirtListModel) listTracker;
   VirtListProvider listProvider = null;
-  EventId eventId;
-  string eventName = null;
+  EventId fEventId;
   FlexDirection listDirection = FlexDirection.column;
   float customItemGap = -1.0f;
   float customDefaultItemSize = 0.0f;
@@ -1219,6 +1197,7 @@ private:
     assert(vp !is null && mainSb !is null && crossSb !is null);
 
     auto testCtrl = new PipelineTestController(ui, tracker);
+    testCtrl.quitEventId = ui.events().register("test.virtlist.quit");
     testCtrl.vlView = vlView;
     testCtrl.sbView = sbView;
     testCtrl.vlRoot = vlRoot;
@@ -1261,11 +1240,13 @@ private:
         advanceStage();
         return HandleResult(HandleResult.Result.nothing, false);
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 700) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitEventId) {
         return HandleResult(HandleResult.Result.quit, true);
       }
       return super.handleEvent(ev);
     }
+
+    EventId quitEventId;
 
     override bool onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != timerId) {
@@ -1300,7 +1281,9 @@ private:
         assert(vc.anchorIndex >= 50);
         completed = true;
         stopTimer(timerId);
-        uiSystem.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(700)));
+        uiSystem.sendAppEvent(
+          AppEvent.userEvent(AppEvent.UserData(quitEventId))
+        );
       }
       return false;
     }
@@ -1476,7 +1459,8 @@ unittest {
     .name("boundList")
     .model(VirtListModel.withCount(10))
     .build(ui, null, RectF(0, 0, 320, 240), null);
-  auto unknownEv = ViewAppEventBuilder("unrelatedListEvent")
+  const unrelatedEv = ui.events().register("test.virtList.unrelated");
+  auto unknownEv = ViewAppEventBuilder(unrelatedEv)
     .widget(listRoot)
     .viewWidget(listRoot)
     .build();

@@ -50,21 +50,6 @@ import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
   PopupMenuLayerComponent, PopupMenuStyle;
 
-/// Temporary old name of `PopupMenuEvents.action` (alias; removed with the
-/// string names).
-enum defaultPopupMenuActionEvent = "popupMenuAction";
-
-/// Temporary old name of `PopupMenuEvents.closed` (alias; removed with the
-/// string names).
-enum defaultPopupMenuClosedEvent = "popupMenuClosed";
-
-/// Temporary old names of the internal row events (aliases; removed with
-/// the string names).
-enum popupMenuItemEnterEvent = "popupMenuItemEnter";
-enum popupMenuItemLeaveEvent = "popupMenuItemLeave";
-enum popupMenuItemDownEvent = "popupMenuItemDown";
-enum popupMenuItemUpEvent = "popupMenuItemUp";
-
 /// Event set of the popup menu (prefix `"yguilib.popupmenu"`), registered by
 /// `registerControlEvents`.
 struct PopupMenuEvents {
@@ -83,16 +68,9 @@ struct PopupMenuEvents {
   EventId itemUp;
 }
 
-/// Registers `PopupMenuEvents` in `registry` and the temporary aliases of
-/// the old string constants (removed with the string names).
+/// Registers `PopupMenuEvents` in `registry`.
 void registerPopupMenuEvents(EventRegistry registry) {
-  const ev = registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
-  registry.registerAlias(defaultPopupMenuActionEvent, ev.action);
-  registry.registerAlias(defaultPopupMenuClosedEvent, ev.closed);
-  registry.registerAlias(popupMenuItemEnterEvent, ev.itemEnter);
-  registry.registerAlias(popupMenuItemLeaveEvent, ev.itemLeave);
-  registry.registerAlias(popupMenuItemDownEvent, ev.itemDown);
-  registry.registerAlias(popupMenuItemUpEvent, ev.itemUp);
+  registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
 }
 
 /// One menu entry: an activatable item or a separator line.
@@ -171,23 +149,10 @@ struct PopupMenuBuilder {
     return this;
   }
 
-  /// Temporary string form of `actionEvent` (removed with the string
-  /// names): the name must be registered when built.
-  ref PopupMenuBuilder actionEvent(string eventName) return {
-    actionChoice.setName(eventName);
-    return this;
-  }
-
   /// Sets the closed event (default `PopupMenuEvents.closed`; null sends
   /// none).
   ref PopupMenuBuilder closedEvent(EventId id) return {
     closedChoice.setId(id);
-    return this;
-  }
-
-  /// Temporary string form of `closedEvent` (see `actionEvent`).
-  ref PopupMenuBuilder closedEvent(string eventName) return {
-    closedChoice.setName(eventName);
     return this;
   }
 
@@ -1642,7 +1607,7 @@ unittest {
   // Esc closes without an action; keys reach the controller below again.
   h.key(Keycode.escape, Scancode.escape);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
-  assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
+  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
   assert(h.below.countKind(AppEvent.Kind.keyDown) == 0);
   // The Esc release arrives after the close and passes through.
   assert(h.below.countKind(AppEvent.Kind.keyUp) == 1);
@@ -1669,7 +1634,7 @@ unittest {
   assert(h.below.viewNames().length == 0);
   h.menu.close();
   h.step();
-  assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
+  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
 }
 
 // Enter activates the highlighted item: close, then action, then closed.
@@ -1685,8 +1650,8 @@ unittest {
   h.key(Keycode.kpEnter, Scancode.kpEnter);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
   assert(h.below.viewNames() ==
-    [defaultPopupMenuActionEvent, defaultPopupMenuClosedEvent]);
-  AppEvent act = h.below.viewEventsNamed(defaultPopupMenuActionEvent)[0];
+    ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
+  AppEvent act = h.below.viewEventsNamed("yguilib.popupmenu.action")[0];
   assert(act.view.value[0] == 1);
   assert(act.view.viewWidget is h.menu.rootWidget());
   assert(h.menu.itemId(cast(size_t) act.view.value[0]) == "copy");
@@ -1715,14 +1680,14 @@ unittest {
   h.click(h.rowCenter(3), leftMouseButton);
   assert(!h.menu.isOpen());
   assert(h.below.viewNames() ==
-    [defaultPopupMenuActionEvent, defaultPopupMenuClosedEvent]);
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent)[0]
+    ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
     .view.value[0] == 3);
   // The hover leave after hiding is suppressed at the source.
   h.motion(PointF(300, 280));
   foreach (name; h.below.viewNames()) {
-    assert(name == defaultPopupMenuActionEvent ||
-      name == defaultPopupMenuClosedEvent, name);
+    assert(name == "yguilib.popupmenu.action" ||
+      name == "yguilib.popupmenu.closed", name);
   }
 
   // Right button activates as well.
@@ -1730,8 +1695,8 @@ unittest {
   h.clearSeen();
   h.click(h.rowCenter(0), rightMouseButton);
   assert(h.below.viewNames() ==
-    [defaultPopupMenuActionEvent, defaultPopupMenuClosedEvent]);
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent)[0]
+    ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
     .view.value[0] == 0);
 
   // Press on one row, release over another: the hovered one activates.
@@ -1741,7 +1706,7 @@ unittest {
   h.button(h.rowCenter(0), leftMouseButton, true);
   h.motion(h.rowCenter(1));
   h.button(h.rowCenter(1), leftMouseButton, false);
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent)[0]
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
     .view.value[0] == 1);
 }
 
@@ -1757,12 +1722,12 @@ unittest {
   assert(litIndex(h.menu) == 0);
   h.button(h.rowCenter(0), rightMouseButton, false);
   assert(h.menu.isOpen());
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent).length == 0);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action").length == 0);
   assert(h.below.viewEventsNamed("targetUp").length == 1);
 
   h.click(h.rowCenter(0), 2);
   assert(h.menu.isOpen());
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent).length == 0);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action").length == 0);
 
   // Press on an item, menu closed and reopened in the same frame while
   // the button is held: that release belongs to the old menu session.
@@ -1778,7 +1743,7 @@ unittest {
   assert(litIndex(h.menu) == 1);
   h.button(h.rowCenter(1), leftMouseButton, false);
   assert(h.menu.isOpen());
-  assert(h.below.viewEventsNamed(defaultPopupMenuActionEvent).length == 0);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action").length == 0);
 }
 
 // A press outside the panel closes without activation and is swallowed;
@@ -1807,7 +1772,7 @@ unittest {
   // Outside: closes, no action, the target under it gets nothing.
   h.click(PointF(300, 200), leftMouseButton);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
-  assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
+  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
   // Raw mouse events still reached the controller below.
   assert(h.below.countKind(AppEvent.Kind.mouseButtonDown) > 0);
 
@@ -1941,8 +1906,8 @@ unittest {
     comp.activeOwner is other);
   assert(!h.menuControllerOnStack());
   assert(h.ui.stack.length == 2 && h.ui.stack[$ - 1] is other.menuController);
-  assert(h.below.viewNames() == [defaultPopupMenuClosedEvent]);
-  assert(h.below.viewEventsNamed(defaultPopupMenuClosedEvent)[0]
+  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.closed")[0]
     .view.viewWidget is h.panel);
   // PopupMenuSystem places the open panel only.
   assert(otherPanel.rect.x == 201.0f && otherPanel.rect.y == 101.0f);
@@ -2008,7 +1973,7 @@ unittest {
   // No backdrop event: the layer emits nothing, the menu stays open.
   ui.releaseWidget(layer);
   PopupMenuLayerBuilder silent;
-  Widget quiet = silent.backdropMouseDownEvent("").build(ui, root);
+  Widget quiet = silent.backdropMouseDownEvent(nullEventId).build(ui, root);
   auto menu2 = makeTestMenu(ui, root);
   assert(menu2.rootWidget().parent is quiet);
   menu2.open(PointF(20, 20));

@@ -8,16 +8,13 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,
   VerticalItemsModel;
-import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers,
-  hListDefaultCount, hViewportDefaultWidth, page7ExpandRowEvent,
-  page7HorizChangedEvent, page7HorizInsertEvent, page7HorizNarrowEvent,
-  page7HorizRemoveEvent, page7HorizResetEvent, page7HorizResizeEvent,
-  page7HorizWidenEvent, page7InsertAboveEvent, page7InsertHereEvent,
-  page7Jump5000Event, page7RemoveHereEvent, page7ToggleCountEvent,
-  page7VertChangedEvent, vListDefaultCount;
+import guidemo.pages.virtlist_page : VirtListPage, VirtListPageEvents,
+  VirtListPageTrackers, hListDefaultCount, hViewportDefaultWidth,
+  vListDefaultCount;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.virtlist : VirtListModel;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
@@ -44,6 +41,7 @@ final class VirtListPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!VirtListPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!VirtListPageModel.from(params.trackers.page);
     this.vListTracker = ModelTracker!VirtListModel.from(
@@ -116,31 +114,30 @@ final class VirtListPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
-    if (eventName == page7VertChangedEvent ||
-        eventName == page7HorizChangedEvent) {
+    const EventId id = ev.view.id;
+    if (id == fEvents.vertChanged || id == fEvents.horizChanged) {
       return HandleResult(HandleResult.Result.update, false);
     }
 
-    if (handleVerticalAction(eventName) || handleHorizontalAction(eventName)) {
+    if (handleVerticalAction(id) || handleHorizontalAction(id)) {
       return HandleResult(HandleResult.Result.update, true);
     }
     return super.handleEvent(ev);
   }
 
 private:
-  bool handleVerticalAction(string eventName) {
-    if (eventName == page7ExpandRowEvent) {
+  bool handleVerticalAction(EventId id) {
+    if (id == fEvents.expandRow) {
       expandVisibleRow();
-    } else if (eventName == page7InsertAboveEvent) {
+    } else if (id == fEvents.insertAbove) {
       insertAboveViewport();
-    } else if (eventName == page7InsertHereEvent) {
+    } else if (id == fEvents.insertHere) {
       insertAtCurrent();
-    } else if (eventName == page7RemoveHereEvent) {
+    } else if (id == fEvents.removeHere) {
       removeAtCurrent();
-    } else if (eventName == page7ToggleCountEvent) {
+    } else if (id == fEvents.toggleCount) {
       toggleVerticalCount();
-    } else if (eventName == page7Jump5000Event) {
+    } else if (id == fEvents.jump5000) {
       jumpToMiddle();
     } else {
       return false;
@@ -148,22 +145,22 @@ private:
     return true;
   }
 
-  bool handleHorizontalAction(string eventName) {
-    if (eventName == page7HorizResizeEvent) {
+  bool handleHorizontalAction(EventId id) {
+    if (id == fEvents.horizResize) {
       resizeHorizontalItem();
-    } else if (eventName == page7HorizInsertEvent) {
+    } else if (id == fEvents.horizInsert) {
       insertHorizontalClip();
-    } else if (eventName == page7HorizRemoveEvent) {
+    } else if (id == fEvents.horizRemove) {
       removeHorizontalClip();
-    } else if (eventName == page7HorizNarrowEvent) {
+    } else if (id == fEvents.horizNarrow) {
       commitHorizontalViewportWidth(
         narrowedWidth(tracker.model.hViewportWidth)
       );
-    } else if (eventName == page7HorizWidenEvent) {
+    } else if (id == fEvents.horizWiden) {
       commitHorizontalViewportWidth(
         widenedWidth(tracker.model.hViewportWidth)
       );
-    } else if (eventName == page7HorizResetEvent) {
+    } else if (id == fEvents.horizReset) {
       resetHorizontalList();
     } else {
       return false;
@@ -344,6 +341,7 @@ private:
     }
   }
 
+  const VirtListPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!VirtListPageModel tracker;
   ModelTracker!VirtListModel vListTracker;
@@ -393,32 +391,33 @@ unittest {
   assert(trackers.page.model.hItemsCount == 1200);
 
   // Insert, remove, expand, and horizontal mutations update counts
+  const events = ui.events().set!VirtListPageEvents();
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7InsertAboveEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.insertAbove).build()).consume
   );
   assert(ctrl.update());
   assert(trackers.page.model.vItemsCount == 10001);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7InsertHereEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.insertHere).build()).consume
   );
   assert(ctrl.update());
   assert(trackers.page.model.vItemsCount == 10002);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7RemoveHereEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.removeHere).build()).consume
   );
   assert(ctrl.update());
   assert(trackers.page.model.vItemsCount == 10001);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7ExpandRowEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build()).consume
   );
   assert(vlCtrl.updateView());
 
   assert(
     ctrl.handleEvent(
-      ViewAppEventBuilder(page7HorizInsertEvent).build()
+      ViewAppEventBuilder(events.horizInsert).build()
     ).consume
   );
   assert(ctrl.update());
@@ -426,14 +425,14 @@ unittest {
 
   assert(
     ctrl.handleEvent(
-      ViewAppEventBuilder(page7HorizRemoveEvent).build()
+      ViewAppEventBuilder(events.horizRemove).build()
     ).consume
   );
   assert(ctrl.update());
   assert(trackers.page.model.hItemsCount == 1200);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7HorizNarrowEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.horizNarrow).build()).consume
   );
   assert(trackers.page.model.hViewportWidth == 513.0f);
   ctrl.update();
@@ -441,7 +440,7 @@ unittest {
   assert(page.horizontalListRoot().rect.width == 513.0f);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7HorizResetEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.horizReset).build()).consume
   );
   assert(trackers.hItems.model.itemsLength == hListDefaultCount);
   ctrl.update();
@@ -450,7 +449,7 @@ unittest {
 
   // Toggle count resets the vertical items model
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(page7ToggleCountEvent).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.toggleCount).build()).consume
   );
   assert(trackers.vItems.model.itemsLength == vListSmallCount);
   assert(trackers.vList.model.itemsCount == vListSmallCount);
@@ -458,8 +457,9 @@ unittest {
   assert(trackers.page.model.vItemsCount == vListSmallCount);
 
   // Unrelated event is not consumed
+  const otherEvId = ui.events().register("test.virtList.other");
   auto hrOther = ctrl.handleEvent(
-    ViewAppEventBuilder("btnCountAction").build()
+    ViewAppEventBuilder(otherEvId).build()
   );
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
@@ -548,8 +548,9 @@ unittest {
         if (m.activeVideosCount > 0 &&
             uiSystem.isTimerActive(target.animTimerId)) {
           assert(target.onTimer(target.animTimerId, 0.05f));
+          const jumpEv = uiSystem.events().set!VirtListPageEvents().jump5000;
           uiSystem.sendAppEvent(
-            ViewAppEventBuilder(page7Jump5000Event).build()
+            ViewAppEventBuilder(jumpEv).build()
           );
           step = 2;
         }

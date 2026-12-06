@@ -4,11 +4,11 @@
  */
 module guidemo.pages.simple_button_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder, ButtonStyle;
 import yguilib.common : WidgetColors;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -16,14 +16,16 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 
-/// View event names emitted by the Page 9 buttons.
-enum simpleBtnPrimaryEvent = "simpleBtnPrimary";
-enum simpleBtnSecondaryEvent = "simpleBtnSecondary";
-enum simpleBtnDangerEvent = "simpleBtnDanger";
-enum simpleBtnTargetEvent = "simpleBtnTarget";
-enum simpleBtnToggleEvent = "simpleBtnToggle";
-enum simpleBtnFixedEvent = "simpleBtnFixed";
-enum simpleBtnAutoEvent = "simpleBtnAuto";
+/// Event ids emitted by the Page 9 buttons.
+struct SimpleButtonPageEvents {
+  EventId primary;
+  EventId secondary;
+  EventId danger;
+  EventId target;
+  EventId toggle;
+  EventId fixed;
+  EventId autoSize;
+}
 
 /// Focus group names of the Page 9 section cards (F6 jumps between them,
 /// Tab cycles the buttons of one card).
@@ -41,10 +43,12 @@ final class SimpleButtonPage {
     Widget parent,
     ref ModelTracker!SimpleButtonPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!SimpleButtonPageEvents(
+      "guidemo.simpleButton"
+    );
     tracker = ModelTracker!SimpleButtonPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "simpleButtonPage";
@@ -151,19 +155,19 @@ private:
     ButtonBuilder primary;
     primaryBtn = primary.style(primaryStyle()).name("simpleBtnPrimary")
       .text("Primary").fixedSize(130.0f, 38.0f)
-      .action(simpleBtnPrimaryEvent)
+      .action(fEvents.primary)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder secondary;
     secondary.style(secondaryStyle()).name("simpleBtnSecondary")
       .text("Secondary").fixedSize(130.0f, 38.0f)
-      .action(simpleBtnSecondaryEvent)
+      .action(fEvents.secondary)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder danger;
     danger.style(dangerStyle()).name("simpleBtnDanger")
       .text("Danger").fixedSize(130.0f, 38.0f)
-      .action(simpleBtnDangerEvent)
+      .action(fEvents.danger)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     statsLabel = makeInfoLabel(
@@ -188,14 +192,14 @@ private:
     ButtonBuilder target;
     targetBtn = target.style(primaryStyle()).name("simpleBtnTarget")
       .text("Target").fixedSize(130.0f, 38.0f)
-      .action(simpleBtnTargetEvent)
+      .action(fEvents.target)
       .enabled(tracker.model.targetEnabled)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder toggle;
     toggleBtn = toggle.style(secondaryStyle()).name("simpleBtnToggle")
       .text("Toggle enabled").fixedSize(150.0f, 38.0f)
-      .action(simpleBtnToggleEvent)
+      .action(fEvents.toggle)
       .build(ui, row, RectF(0, 0, 150, 38));
 
     stateLabel = makeInfoLabel(
@@ -227,13 +231,13 @@ private:
     ButtonBuilder fixed;
     fixed.style(secondaryStyle()).name("simpleBtnFixed")
       .text("Fixed 160 x 44").fixedSize(160.0f, 44.0f)
-      .action(simpleBtnFixedEvent)
+      .action(fEvents.fixed)
       .build(ui, row, RectF(0, 0, 160, 44));
 
     ButtonBuilder auto_;
     auto_.style(primaryStyle()).name("simpleBtnAuto")
       .text("Auto-sized caption follows its text").autoSize()
-      .captionTooltip().action(simpleBtnAutoEvent)
+      .captionTooltip().action(fEvents.autoSize)
       .build(ui, row, RectF(0, 0, 0, 0));
 
     makeInfoLabel(
@@ -324,6 +328,7 @@ private:
   }
 
   UiSystem ui;
+  const SimpleButtonPageEvents fEvents;
   ModelTracker!SimpleButtonPageModel tracker;
   Widget root;
   Widget primaryBtn;

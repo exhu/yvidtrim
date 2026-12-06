@@ -5,13 +5,12 @@ module guidemo.pages.tabcontrol_controller;
 
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
-import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageTrackers,
-  defaultDynamicTabNames, dynamicTabSwitchEvent, page5AddTabEvent,
-  page5NarrowViewportEvent, page5RemoveTabEvent, page5ResetTabsEvent,
-  page5WidenViewportEvent, pageTabSwitchEvent, verticalTabSwitchEvent;
+import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
+  TabControlPageTrackers, defaultDynamicTabNames;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
 /// Parameters for constructing TabControlPageController.
@@ -36,6 +35,7 @@ final class TabControlPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!TabControlPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!TabControlPageModel.from(
       params.trackers.page
@@ -80,34 +80,34 @@ final class TabControlPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
+    const EventId id = ev.view.id;
     const size_t idx = cast(size_t) ev.view.value[0];
-    if (eventName == pageTabSwitchEvent ||
-        eventName == dynamicTabSwitchEvent ||
-        eventName == verticalTabSwitchEvent) {
-      if (handleTabSwitch(eventName, idx)) {
+    if (id == fEvents.pageTabSwitch ||
+        id == fEvents.dynamicTabSwitch ||
+        id == fEvents.verticalTabSwitch) {
+      if (handleTabSwitch(id, idx)) {
         return HandleResult(HandleResult.Result.update, false);
       }
       return super.handleEvent(ev);
     }
 
-    if (handleMutation(eventName)) {
+    if (handleMutation(id)) {
       return HandleResult(HandleResult.Result.update, true);
     }
     return super.handleEvent(ev);
   }
 
 private:
-  bool handleTabSwitch(string eventName, size_t idx) {
+  bool handleTabSwitch(EventId id, size_t idx) {
     auto model = tracker.edit();
-    model.lastEventName = eventName;
+    model.lastEventName = uiSystem.events().name(id);
     model.lastEventIndex = idx;
     bool handled = true;
-    if (eventName == pageTabSwitchEvent) {
+    if (id == fEvents.pageTabSwitch) {
       model.subTab = idx;
-    } else if (eventName == dynamicTabSwitchEvent) {
+    } else if (id == fEvents.dynamicTabSwitch) {
       model.dynamicTab = idx;
-    } else if (eventName == verticalTabSwitchEvent) {
+    } else if (id == fEvents.verticalTabSwitch) {
       model.verticalTab = idx;
     } else {
       handled = false;
@@ -116,16 +116,16 @@ private:
     return handled;
   }
 
-  bool handleMutation(string eventName) {
-    if (eventName == page5AddTabEvent) {
+  bool handleMutation(EventId id) {
+    if (id == fEvents.addTab) {
       addDynamicTab();
-    } else if (eventName == page5RemoveTabEvent) {
+    } else if (id == fEvents.removeTab) {
       removeDynamicTab();
-    } else if (eventName == page5ResetTabsEvent) {
+    } else if (id == fEvents.resetTabs) {
       resetDynamicTabs();
-    } else if (eventName == page5NarrowViewportEvent) {
+    } else if (id == fEvents.narrowViewport) {
       commitViewportWidth(narrowedWidth(tracker.model.viewportWidth));
-    } else if (eventName == page5WidenViewportEvent) {
+    } else if (id == fEvents.widenViewport) {
       commitViewportWidth(widenedWidth(tracker.model.viewportWidth));
     } else {
       return false;
@@ -203,6 +203,7 @@ private:
     return (w > maxViewportWidth) ? maxViewportWidth : w;
   }
 
+  const TabControlPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!TabControlPageModel tracker;
   ModelTracker!TabsModel dynamicTabsTracker;
@@ -237,26 +238,27 @@ unittest {
 
   // Tab switch events must not be consumed so TabControlWidgetViewController
   // on the stack also receives them.
-  auto evSub = ViewAppEventBuilder(pageTabSwitchEvent).value(2).build();
+  const events = ui.events().set!TabControlPageEvents();
+  auto evSub = ViewAppEventBuilder(events.pageTabSwitch).value(2).build();
   auto hrSub = ctrl.handleEvent(evSub);
   assert(hrSub.result == HandleResult.Result.update);
   assert(!hrSub.consume);
   assert(trackers.page.model.subTab == 2);
 
-  auto evDyn = ViewAppEventBuilder(dynamicTabSwitchEvent).value(1).build();
+  auto evDyn = ViewAppEventBuilder(events.dynamicTabSwitch).value(1).build();
   auto hrDyn = ctrl.handleEvent(evDyn);
   assert(hrDyn.result == HandleResult.Result.update);
   assert(!hrDyn.consume);
   assert(trackers.page.model.dynamicTab == 1);
 
-  auto evVert = ViewAppEventBuilder(verticalTabSwitchEvent).value(3).build();
+  auto evVert = ViewAppEventBuilder(events.verticalTabSwitch).value(3).build();
   auto hrVert = ctrl.handleEvent(evVert);
   assert(hrVert.result == HandleResult.Result.update);
   assert(!hrVert.consume);
   assert(trackers.page.model.verticalTab == 3);
 
   // Mutation events are consumed
-  auto evAdd = ViewAppEventBuilder(page5AddTabEvent).build();
+  auto evAdd = ViewAppEventBuilder(events.addTab).build();
   auto hrAdd = ctrl.handleEvent(evAdd);
   assert(hrAdd.result == HandleResult.Result.update);
   assert(hrAdd.consume);
@@ -264,25 +266,26 @@ unittest {
   assert(trackers.dynamicTabs.model.tabNames.length == 7);
   assert(trackers.page.model.dynamicTab == 6);
 
-  auto evRem = ViewAppEventBuilder(page5RemoveTabEvent).build();
+  auto evRem = ViewAppEventBuilder(events.removeTab).build();
   assert(ctrl.handleEvent(evRem).consume);
   assert(trackers.page.model.dynamicTabCount == 6);
   assert(trackers.page.model.dynamicTab == 5);
 
-  auto evNarrow = ViewAppEventBuilder(page5NarrowViewportEvent).build();
+  auto evNarrow = ViewAppEventBuilder(events.narrowViewport).build();
   assert(ctrl.handleEvent(evNarrow).consume);
   assert(trackers.page.model.viewportWidth == 510.0f);
-  auto evWiden = ViewAppEventBuilder(page5WidenViewportEvent).build();
+  auto evWiden = ViewAppEventBuilder(events.widenViewport).build();
   assert(ctrl.handleEvent(evWiden).consume);
   assert(trackers.page.model.viewportWidth == maxViewportWidth);
 
-  auto evReset = ViewAppEventBuilder(page5ResetTabsEvent).build();
+  auto evReset = ViewAppEventBuilder(events.resetTabs).build();
   assert(ctrl.handleEvent(evReset).consume);
   assert(trackers.page.model.dynamicTabCount == 6);
   assert(trackers.page.model.dynamicTab == 0);
 
   // Unrelated event is not consumed
-  auto evOther = ViewAppEventBuilder("headerTabSwitch").value(0).build();
+  const otherEvId = ui.events().register("test.tabControl.other");
+  auto evOther = ViewAppEventBuilder(otherEvId).value(0).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);

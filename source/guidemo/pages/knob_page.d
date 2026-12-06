@@ -4,9 +4,9 @@
  */
 module guidemo.pages.knob_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : KnobPageModel;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -15,10 +15,12 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.input_components : CursorCapture;
 
-/// View event names emitted by the Page 8 drag value box.
-enum knobDownEvent = "knobDown";
-enum knobDragEvent = "knobDrag";
-enum knobUpEvent = "knobUp";
+/// Event ids emitted by the Page 8 drag value box.
+struct KnobPageEvents {
+  EventId down;
+  EventId drag;
+  EventId up;
+}
 
 /// Page 8 widget container showcasing a cursor-locked drag value box.
 final class KnobPage {
@@ -30,10 +32,10 @@ final class KnobPage {
     Widget parent,
     ref ModelTracker!KnobPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!KnobPageEvents("guidemo.knob");
     tracker = ModelTracker!KnobPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "knobPage";
@@ -108,9 +110,9 @@ private:
       .bgRadius(6.0f)
       .border(ColorF(0.35f, 0.60f, 0.95f, 1.0f))
       .borderWidth(1.0f)
-      .onMouseDown(knobDownEvent)
-      .onMouseDrag(knobDragEvent, CursorCapture.lock)
-      .onMouseUp(knobUpEvent)
+      .onMouseDown(fEvents.down)
+      .onMouseDrag(fEvents.drag, CursorCapture.lock)
+      .onMouseUp(fEvents.up)
       .build();
 
     valueLabel = WidgetBuilder.make(ui)
@@ -142,6 +144,7 @@ private:
   }
 
   UiSystem ui;
+  const KnobPageEvents fEvents;
   ModelTracker!KnobPageModel tracker;
   Widget root;
   Widget valueBoxWidget;

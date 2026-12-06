@@ -44,13 +44,6 @@ struct TextEditBuilder {
     return this;
   }
 
-  /// Temporary string form of `editedEvent` (removed with the string
-  /// names): the name must be registered when built.
-  ref TextEditBuilder editedEvent(string eventName) return {
-    fEditedEventName = eventName;
-    return this;
-  }
-
   /// Sets the view event sent on selection changes (null =
   /// `TextEditEvents.selection`).
   ref TextEditBuilder selectionEvent(EventId id) return {
@@ -58,24 +51,22 @@ struct TextEditBuilder {
     return this;
   }
 
-  /// Temporary string form of `selectionEvent` (see `editedEvent`).
-  ref TextEditBuilder selectionEvent(string eventName) return {
-    fSelectionEventName = eventName;
-    return this;
-  }
-
   /// Builds the text edit widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
     assert(fComp !is null, "tracker() is required");
+    assert(
+      fEditedEvent.isNull || ui.events().isRegistered(fEditedEvent),
+      "text edit editedEvent is not registered in this registry"
+    );
+    assert(
+      fSelectionEvent.isNull || ui.events().isRegistered(fSelectionEvent),
+      "text edit selectionEvent is not registered in this registry"
+    );
     TextEditComponent comp = fComp;
     comp.style = fStyle;
-    comp.editedEvent = ui.events().resolveId(
-      fEditedEvent, fEditedEventName, nullEventId
-    );
-    comp.selectionEvent = ui.events().resolveId(
-      fSelectionEvent, fSelectionEventName, nullEventId
-    );
+    comp.editedEvent = fEditedEvent;
+    comp.selectionEvent = fSelectionEvent;
     comp.tracker.update();
     comp.resetDraftFromModel();
     return WidgetBuilder.make(ui)
@@ -103,8 +94,6 @@ private:
   string fName = "textEdit";
   EventId fEditedEvent;
   EventId fSelectionEvent;
-  string fEditedEventName;
-  string fSelectionEventName;
 }
 
 version (unittest) {
@@ -126,7 +115,7 @@ unittest {
   import yguilib.widget.layout_components : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
-  ui.events().register("test.nameSelected");
+  const selEv = ui.events().register("test.nameSelected");
   auto m = modelWithText("hello");
   auto tracker = ModelTracker!TextEditModel(m);
   TextEditStyle st;
@@ -136,7 +125,7 @@ unittest {
     .style(st)
     .tracker(tracker)
     .editedEvent(ui.events().register("test.nameEdited"))
-    .selectionEvent("test.nameSelected")
+    .selectionEvent(selEv)
     .build(ui, null, RectF(5, 6, 120, 28));
   verifyAllNamed(w);
   assert(w.name == "nameEdit");

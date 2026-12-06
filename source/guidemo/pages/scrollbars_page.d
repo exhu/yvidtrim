@@ -4,13 +4,13 @@
  */
 module guidemo.pages.scrollbars_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : ScrollbarsPageModel;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarTrackClick;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -20,19 +20,21 @@ import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 
-/// View event names emitted by Page 6 scrollbars and playground controls.
-enum page6HorizScrollEvent = "page6HScroll";
-enum page6VertScrollEvent = "page6VScroll";
-enum page6LiveScrollEvent = "page6LiveScroll";
-enum page6ReleaseScrollEvent = "page6ReleaseScroll";
-enum page6JumpScrollEvent = "page6JumpScroll";
-enum page6PlaygroundScrollEvent = "page6PlaygroundScroll";
-enum page6VisDecEvent = "page6VisDec";
-enum page6VisIncEvent = "page6VisInc";
-enum page6RangeToggleEvent = "page6RangeToggle";
-enum page6NarrowBarEvent = "page6NarrowBar";
-enum page6WidenBarEvent = "page6WidenBar";
-enum page6ResetBarEvent = "page6ResetBar";
+/// Event ids emitted by Page 6 scrollbars and playground controls.
+struct ScrollbarsPageEvents {
+  EventId horizScroll;
+  EventId vertScroll;
+  EventId liveScroll;
+  EventId releaseScroll;
+  EventId jumpScroll;
+  EventId playgroundScroll;
+  EventId visDec;
+  EventId visInc;
+  EventId rangeToggle;
+  EventId narrowBar;
+  EventId widenBar;
+  EventId resetBar;
+}
 
 /// Default playground scrollbar width in pixels.
 enum float playgroundDefaultWidth = 570.0f;
@@ -68,10 +70,12 @@ final class ScrollbarsPage {
 
   /// Constructs ScrollbarsPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref ScrollbarsPageTrackers trackers) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!ScrollbarsPageEvents(
+      "guidemo.scrollbars"
+    );
     tracker = ModelTracker!ScrollbarsPageModel.from(trackers.page);
     playgroundTracker = ModelTracker!ScrollbarModel.from(trackers.playground);
     root = new Widget(ui.nextWidgetId());
@@ -282,14 +286,14 @@ private:
     ScrollbarBuilder vb;
     vb.name("sbViewportVBar")
       .modelTracker(vScrollTracker)
-      .event(page6VertScrollEvent)
+      .event(fEvents.vertScroll)
       .direction(FlexDirection.column)
       .build(ui, card, RectF(564, 40, 22, 178), ui);
 
     ScrollbarBuilder hb;
     hb.name("sbViewportHBar")
       .modelTracker(hScrollTracker)
-      .event(page6HorizScrollEvent)
+      .event(fEvents.horizScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 224, 540, 22), ui);
 
@@ -375,7 +379,7 @@ private:
     ScrollbarBuilder lb;
     lb.name("sbLiveBar")
       .modelTracker(liveTracker)
-      .event(page6LiveScrollEvent)
+      .event(fEvents.liveScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 58, 580, 24), ui);
 
@@ -397,7 +401,7 @@ private:
     ScrollbarBuilder rb;
     rb.name("sbReleaseBar")
       .modelTracker(releaseTracker)
-      .event(page6ReleaseScrollEvent)
+      .event(fEvents.releaseScroll)
       .direction(FlexDirection.row)
       .style(amberStyle)
       .build(ui, card, RectF(16, 110, 580, 24), ui);
@@ -419,7 +423,7 @@ private:
     ScrollbarBuilder jb;
     jb.name("sbJumpBar")
       .modelTracker(jumpTracker)
-      .event(page6JumpScrollEvent)
+      .event(fEvents.jumpScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 162, 580, 24), ui);
   }
@@ -481,7 +485,7 @@ private:
     playgroundScrollbar = pb
       .name("sbPlaygroundBar")
       .modelTracker(playgroundTracker)
-      .event(page6PlaygroundScrollEvent)
+      .event(fEvents.playgroundScroll)
       .direction(FlexDirection.row)
       .style(emeraldStyle)
       .build(ui, card, RectF(16, 66, playgroundDefaultWidth, 24), ui);
@@ -551,7 +555,7 @@ private:
       ColorF(0.24f, 0.14f, 0.16f, 1.0f),
       ColorF(0.65f, 0.24f, 0.28f, 1.0f),
       ColorF(0.95f, 0.45f, 0.50f, 1.0f),
-      "page6VisDec"
+      fEvents.visDec
     );
     makePlaygroundBtn(
       btnRow,
@@ -561,7 +565,7 @@ private:
       ColorF(0.14f, 0.24f, 0.18f, 1.0f),
       ColorF(0.22f, 0.56f, 0.36f, 1.0f),
       ColorF(0.40f, 0.88f, 0.60f, 1.0f),
-      "page6VisInc"
+      fEvents.visInc
     );
     makePlaygroundBtn(
       btnRow,
@@ -571,7 +575,7 @@ private:
       ColorF(0.16f, 0.20f, 0.28f, 1.0f),
       ColorF(0.28f, 0.44f, 0.75f, 1.0f),
       ColorF(0.50f, 0.72f, 1.0f, 1.0f),
-      "page6RangeToggle"
+      fEvents.rangeToggle
     );
   }
 
@@ -584,7 +588,7 @@ private:
       ColorF(0.24f, 0.18f, 0.10f, 1.0f),
       ColorF(0.55f, 0.40f, 0.18f, 1.0f),
       ColorF(0.85f, 0.65f, 0.35f, 1.0f),
-      "page6NarrowBar"
+      fEvents.narrowBar
     );
     makePlaygroundBtn(
       btnRow,
@@ -594,7 +598,7 @@ private:
       ColorF(0.18f, 0.14f, 0.26f, 1.0f),
       ColorF(0.35f, 0.30f, 0.55f, 1.0f),
       ColorF(0.65f, 0.55f, 0.90f, 1.0f),
-      "page6WidenBar"
+      fEvents.widenBar
     );
     makePlaygroundBtn(
       btnRow,
@@ -604,7 +608,7 @@ private:
       ColorF(0.18f, 0.20f, 0.25f, 1.0f),
       ColorF(0.32f, 0.38f, 0.48f, 1.0f),
       ColorF(0.55f, 0.65f, 0.80f, 1.0f),
-      "page6ResetBar"
+      fEvents.resetBar
     );
   }
 
@@ -616,7 +620,7 @@ private:
     ColorF bgCol,
     ColorF hoverBg,
     ColorF hoverBorder,
-    string actionEvent
+    EventId actionEvent
   ) {
     HoverAnimConfig cfg;
     cfg.hoverBg = hoverBg;
@@ -627,7 +631,7 @@ private:
       1.0f
     );
     cfg.hoverBorder = hoverBorder;
-    cfg.actionEvent = actionEvent;
+    cfg.actionEventId = actionEvent;
 
     AnimatedHoverButtonBuilder b;
     b.name(btnName)
@@ -698,6 +702,7 @@ private:
   }
 
   UiSystem ui;
+  const ScrollbarsPageEvents fEvents;
   ModelTracker!ScrollbarsPageModel tracker;
   Widget root;
 

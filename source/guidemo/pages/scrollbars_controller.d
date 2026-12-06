@@ -5,15 +5,12 @@ module guidemo.pages.scrollbars_controller;
 
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
-import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageTrackers,
-  page6HorizScrollEvent, page6JumpScrollEvent, page6LiveScrollEvent,
-  page6NarrowBarEvent,
-  page6PlaygroundScrollEvent, page6RangeToggleEvent, page6ReleaseScrollEvent,
-  page6ResetBarEvent, page6VertScrollEvent, page6VisDecEvent,
-  page6VisIncEvent, page6WidenBarEvent, playgroundDefaultWidth;
+import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageEvents,
+  ScrollbarsPageTrackers, playgroundDefaultWidth;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
 /// Parameters for constructing ScrollbarsPageController.
@@ -34,6 +31,7 @@ final class ScrollbarsPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!ScrollbarsPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!ScrollbarsPageModel.from(
       params.trackers.page
@@ -79,32 +77,32 @@ final class ScrollbarsPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
+    const EventId id = ev.view.id;
     const long val = cast(long) ev.view.value[0];
-    if (handleScrollEvent(eventName, val) || handleMutation(eventName)) {
+    if (handleScrollEvent(id, val) || handleMutation(id)) {
       return HandleResult(HandleResult.Result.update, true);
     }
     return super.handleEvent(ev);
   }
 
 private:
-  bool handleScrollEvent(string eventName, long val) {
+  bool handleScrollEvent(EventId id, long val) {
     auto model = tracker.edit();
     bool handled = true;
-    if (eventName == page6HorizScrollEvent) {
+    if (id == fEvents.horizScroll) {
       model.hScroll = val;
-    } else if (eventName == page6VertScrollEvent) {
+    } else if (id == fEvents.vertScroll) {
       model.vScroll = val;
-    } else if (eventName == page6LiveScrollEvent) {
+    } else if (id == fEvents.liveScroll) {
       model.liveValue = val;
       model.liveEventCount += 1;
-    } else if (eventName == page6ReleaseScrollEvent) {
+    } else if (id == fEvents.releaseScroll) {
       model.releaseValue = val;
       model.releaseEventCount += 1;
-    } else if (eventName == page6JumpScrollEvent) {
+    } else if (id == fEvents.jumpScroll) {
       model.jumpValue = val;
       model.jumpEventCount += 1;
-    } else if (eventName == page6PlaygroundScrollEvent) {
+    } else if (id == fEvents.playgroundScroll) {
       model.playgroundValue = val;
     } else {
       handled = false;
@@ -113,18 +111,18 @@ private:
     return handled;
   }
 
-  bool handleMutation(string eventName) {
-    if (eventName == page6VisDecEvent) {
+  bool handleMutation(EventId id) {
+    if (id == fEvents.visDec) {
       shrinkVisibleSize();
-    } else if (eventName == page6VisIncEvent) {
+    } else if (id == fEvents.visInc) {
       growVisibleSize();
-    } else if (eventName == page6RangeToggleEvent) {
+    } else if (id == fEvents.rangeToggle) {
       togglePlaygroundRange();
-    } else if (eventName == page6NarrowBarEvent) {
+    } else if (id == fEvents.narrowBar) {
       commitBarWidth(narrowedWidth(tracker.model.playgroundBarWidth));
-    } else if (eventName == page6WidenBarEvent) {
+    } else if (id == fEvents.widenBar) {
       commitBarWidth(widenedWidth(tracker.model.playgroundBarWidth));
-    } else if (eventName == page6ResetBarEvent) {
+    } else if (id == fEvents.resetBar) {
       resetPlayground();
     } else {
       return false;
@@ -206,6 +204,7 @@ private:
     return (w > playgroundDefaultWidth) ? playgroundDefaultWidth : w;
   }
 
+  const ScrollbarsPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!ScrollbarsPageModel tracker;
   ModelTracker!ScrollbarModel playgroundTracker;
@@ -238,32 +237,33 @@ unittest {
   auto trackers = ScrollbarsPageTrackers.make();
   auto ctrl = makeController(ui, root, demoTracker, trackers);
 
-  auto evHScroll = ViewAppEventBuilder(page6HorizScrollEvent)
+  const events = ui.events().set!ScrollbarsPageEvents();
+  auto evHScroll = ViewAppEventBuilder(events.horizScroll)
     .value(120)
     .build();
   assert(ctrl.handleEvent(evHScroll).consume);
   assert(trackers.page.model.hScroll == 120);
 
-  auto evLive = ViewAppEventBuilder(page6LiveScrollEvent).value(480).build();
+  auto evLive = ViewAppEventBuilder(events.liveScroll).value(480).build();
   assert(ctrl.handleEvent(evLive).consume);
   assert(trackers.page.model.liveValue == 480);
   assert(trackers.page.model.liveEventCount == 1);
-  auto evJump = ViewAppEventBuilder(page6JumpScrollEvent).value(610).build();
+  auto evJump = ViewAppEventBuilder(events.jumpScroll).value(610).build();
   assert(ctrl.handleEvent(evJump).consume);
   assert(trackers.page.model.jumpValue == 610);
   assert(trackers.page.model.jumpEventCount == 1);
 
   // Playground mutations edit the shared trackers
-  auto evVisDec = ViewAppEventBuilder(page6VisDecEvent).build();
+  auto evVisDec = ViewAppEventBuilder(events.visDec).build();
   assert(ctrl.handleEvent(evVisDec).consume);
   assert(trackers.playground.model.visibleSize == 100);
-  auto evRange = ViewAppEventBuilder(page6RangeToggleEvent).build();
+  auto evRange = ViewAppEventBuilder(events.rangeToggle).build();
   assert(ctrl.handleEvent(evRange).consume);
   assert(trackers.playground.model.max == 10000);
-  auto evNarrow = ViewAppEventBuilder(page6NarrowBarEvent).build();
+  auto evNarrow = ViewAppEventBuilder(events.narrowBar).build();
   assert(ctrl.handleEvent(evNarrow).consume);
   assert(trackers.page.model.playgroundBarWidth == 495.0f);
-  auto evReset = ViewAppEventBuilder(page6ResetBarEvent).build();
+  auto evReset = ViewAppEventBuilder(events.resetBar).build();
   assert(ctrl.handleEvent(evReset).consume);
   assert(trackers.playground.model.max == 1000);
   assert(trackers.playground.model.visibleSize == 200);
@@ -271,7 +271,8 @@ unittest {
   assert(trackers.page.model.playgroundValue == 200);
 
   // Unrelated event is not consumed
-  auto evOther = ViewAppEventBuilder("btnCountAction").build();
+  const otherEvId = ui.events().register("test.scrollbars.other");
+  auto evOther = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);

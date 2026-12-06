@@ -95,7 +95,7 @@ interface WidgetView {
   string widgetViewName();
   void registerViewWidget(Widget viewWidget);
   void unregisterViewWidget(Widget viewWidget);
-  /// called by the system if the event name is in renameEvents
+  /// called by the system if the event id is in renameIds
   /// viewWidget = Widget with ViewComponent
   void translateEventForViewWidget(ref AppEvent sourceEvent, Widget viewWidget);
   /// Populate widgets with data; must be called by any controller in its
@@ -108,14 +108,12 @@ interface WidgetView {
   bool update();
 }
 
-/// Renames `event` to `newId` (the name is refilled by the transition
-/// bridge) and sets its view widget.
+/// Renames `event` to `newId` and sets its view widget.
 void renameViewWidgetEvent(
   ref AppEvent event,
   EventId newId,
   Widget viewWidget
 ) {
-  event.view.eventName = null;
   event.view.id = newId;
   event.view.viewWidget = viewWidget;
 }
@@ -335,38 +333,4 @@ unittest {
   ctrl.unregisterWidgetView(view);
   assert(!ctrl.updateView());
   assert(view.updateCalls == 1);
-}
-
-// Temporary string form: `renameEventNames` resolves registered names and
-// an empty target suppresses.
-unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
-
-  auto ui = new UiSystemImpl(null);
-  const raw = ui.events().register("test.raw");
-  const renamed = ui.events().register("test.renamed");
-  const hidden = ui.events().register("test.hidden");
-
-  auto parent = ui.makeWidget();
-  parent.components.view = new ViewComponent();
-  parent.components.view.renameEventNames([
-    "test.raw": "test.renamed",
-    "test.hidden": "",
-  ], ui.events());
-  assert(parent.components.view.renameIds.length == 2);
-  auto child = ui.makeWidget();
-  parent.addChild(child);
-
-  auto host = new MockWidgetSystemHost();
-  auto ev = ViewAppEventBuilder(raw).widget(child).build();
-  passViewEvent(host, child, ev);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == renamed);
-  assert(host.sentEvents[0].view.viewWidget is parent);
-
-  auto evHidden = ViewAppEventBuilder(hidden).widget(child).build();
-  passViewEvent(host, child, evHidden);
-  assert(host.sentEvents.length == 1);
 }

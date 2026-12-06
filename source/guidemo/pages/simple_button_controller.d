@@ -7,11 +7,10 @@ module guidemo.pages.simple_button_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
-  simpleBtnAutoEvent, simpleBtnDangerEvent, simpleBtnFixedEvent,
-  simpleBtnPrimaryEvent, simpleBtnSecondaryEvent, simpleBtnTargetEvent,
-  simpleBtnToggleEvent;
+  SimpleButtonPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
 /// Parameters for constructing SimpleButtonPageController.
@@ -27,6 +26,7 @@ final class SimpleButtonPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!SimpleButtonPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!SimpleButtonPageModel.from(params.trackers);
     this.page = params.page;
@@ -65,15 +65,15 @@ final class SimpleButtonPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
-    if (eventName == simpleBtnToggleEvent) {
+    const EventId id = ev.view.id;
+    if (id == fEvents.toggle) {
       auto m = tracker.edit();
       m.targetEnabled = !m.targetEnabled;
       m.lastAction = m.targetEnabled ? "enable" : "disable";
       tracker.commit(m);
       return HandleResult(HandleResult.Result.update, true);
     }
-    const string action = actionFromEventName(eventName);
+    const string action = actionFromEventId(id);
     if (action.length == 0) {
       return super.handleEvent(ev);
     }
@@ -86,25 +86,29 @@ final class SimpleButtonPageController : DefaultController {
 
 private:
   /// Returns the action label of a counting button event, or empty.
-  static string actionFromEventName(string eventName) {
-    switch (eventName) {
-    case simpleBtnPrimaryEvent:
+  string actionFromEventId(EventId id) const {
+    if (id == fEvents.primary) {
       return "primary";
-    case simpleBtnSecondaryEvent:
-      return "secondary";
-    case simpleBtnDangerEvent:
-      return "danger";
-    case simpleBtnTargetEvent:
-      return "target";
-    case simpleBtnFixedEvent:
-      return "fixed";
-    case simpleBtnAutoEvent:
-      return "auto";
-    default:
-      return null;
     }
+    if (id == fEvents.secondary) {
+      return "secondary";
+    }
+    if (id == fEvents.danger) {
+      return "danger";
+    }
+    if (id == fEvents.target) {
+      return "target";
+    }
+    if (id == fEvents.fixed) {
+      return "fixed";
+    }
+    if (id == fEvents.autoSize) {
+      return "auto";
+    }
+    return null;
   }
 
+  const SimpleButtonPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!SimpleButtonPageModel tracker;
   SimpleButtonPage page;
@@ -134,9 +138,10 @@ unittest {
   assert(page.toggleButton().inputEnabled);
 
   // Style buttons count clicks and record the last action.
-  auto primaryEv = ViewAppEventBuilder(simpleBtnPrimaryEvent).build();
+  const events = ui.events().set!SimpleButtonPageEvents();
+  auto primaryEv = ViewAppEventBuilder(events.primary).build();
   assert(ctrl.handleEvent(primaryEv).consume);
-  auto dangerEv = ViewAppEventBuilder(simpleBtnDangerEvent).build();
+  auto dangerEv = ViewAppEventBuilder(events.danger).build();
   const hrDanger = ctrl.handleEvent(dangerEv);
   assert(hrDanger.result == HandleResult.Result.update);
   assert(hrDanger.consume);
@@ -144,7 +149,7 @@ unittest {
   assert(pageTracker.model.lastAction == "danger");
 
   // Toggle disables the target button after updateView.
-  auto toggleEv = ViewAppEventBuilder(simpleBtnToggleEvent).build();
+  auto toggleEv = ViewAppEventBuilder(events.toggle).build();
   assert(ctrl.handleEvent(toggleEv).consume);
   assert(!pageTracker.model.targetEnabled);
   assert(ctrl.update());
@@ -159,13 +164,14 @@ unittest {
   ctrl.update();
   ctrl.updateView();
   assert(page.targetButton().inputEnabled);
-  auto targetEv = ViewAppEventBuilder(simpleBtnTargetEvent).build();
+  auto targetEv = ViewAppEventBuilder(events.target).build();
   assert(ctrl.handleEvent(targetEv).consume);
   assert(pageTracker.model.clickCount == 3);
   assert(page.formatStats() == "Clicks: 3 | Last action: target");
 
   // Unrelated event is not consumed.
-  auto otherEv = ViewAppEventBuilder("btnCountAction").build();
+  const otherEvId = ui.events().register("test.simpleButton.other");
+  auto otherEv = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(otherEv);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);

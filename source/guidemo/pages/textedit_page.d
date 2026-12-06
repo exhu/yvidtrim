@@ -5,11 +5,11 @@
  */
 module guidemo.pages.textedit_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
 import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.controls.text_input : TextInputBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.widget.text_edit_comp : TextEditModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -17,15 +17,17 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 
-/// View event names emitted by the Page 13 text edits.
-enum textEditAnyEditedEvent = "anyEdited";
-enum textEditAnySelectionEvent = "anySelection";
-enum textEditTimecodeEditedEvent = "timecodeEdited";
-enum textEditTimecodeSelectionEvent = "timecodeSelection";
-enum textEditFileNameEditedEvent = "fileNameEdited";
-enum textEditFileNameSelectionEvent = "fileNameSelection";
-enum textEditClipboardEditedEvent = "clipboardEdited";
-enum textEditClipboardSelectionEvent = "clipboardSelection";
+/// Event ids emitted by the Page 13 text edits.
+struct TextEditPageEvents {
+  EventId anyEdited;
+  EventId anySelection;
+  EventId timecodeEdited;
+  EventId timecodeSelection;
+  EventId fileNameEdited;
+  EventId fileNameSelection;
+  EventId clipboardEdited;
+  EventId clipboardSelection;
+}
 
 /// Trackers shared by the Page 13 view and controller.
 struct TextEditPageTrackers {
@@ -66,10 +68,10 @@ final class TextEditPage {
 
   /// Constructs TextEditPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref TextEditPageTrackers trackers) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!TextEditPageEvents("guidemo.textEdit");
     this.trackers = TextEditPageTrackers.from(trackers);
     root = new Widget(ui.nextWidgetId());
     root.name = "textEditPage";
@@ -82,8 +84,8 @@ final class TextEditPage {
         "Accepts any text; Enter or focus loss commits it to the model."
       ),
       this.trackers.any,
-      textEditAnyEditedEvent,
-      textEditAnySelectionEvent
+      fEvents.anyEdited,
+      fEvents.anySelection
     );
     anyEdit = anyW.edit;
     anyValue = anyW.value;
@@ -93,8 +95,8 @@ final class TextEditPage {
         "Only digits, ':' and '.' (e.g. 00:01:23.500); else rejected."
       ),
       this.trackers.timecode,
-      textEditTimecodeEditedEvent,
-      textEditTimecodeSelectionEvent
+      fEvents.timecodeEdited,
+      fEvents.timecodeSelection
     );
     timecodeEdit = timecodeW.edit;
     timecodeValue = timecodeW.value;
@@ -104,8 +106,8 @@ final class TextEditPage {
         "The characters / \\ : * ? \" < > | are stripped on commit."
       ),
       this.trackers.fileName,
-      textEditFileNameEditedEvent,
-      textEditFileNameSelectionEvent
+      fEvents.fileNameEdited,
+      fEvents.fileNameSelection
     );
     fileNameEdit = fileNameW.edit;
     fileNameValue = fileNameW.value;
@@ -116,8 +118,8 @@ final class TextEditPage {
         "Composite TextInput: right-click menu + Ctrl+C/V/X/Ins, Shift+Ins/Del."
       ),
       this.trackers.clipboard,
-      textEditClipboardEditedEvent,
-      textEditClipboardSelectionEvent
+      fEvents.clipboardEdited,
+      fEvents.clipboardSelection
     );
     clipboardEdit = clipboardW.edit;
     clipboardValue = clipboardW.value;
@@ -226,8 +228,8 @@ private:
   EditWidgets buildEditSection(
     in EditSection s,
     ref ModelTracker!TextEditModel editTracker,
-    string editedEvent,
-    string selectionEvent
+    EventId editedEvent,
+    EventId selectionEvent
   ) {
     auto card = makeSectionCard(
       ui, root, s.rect, s.title, s.baseName ~ "Card"
@@ -255,8 +257,8 @@ private:
   EditWidgets buildInputSection(
     in EditSection s,
     ref ModelTracker!TextEditModel editTracker,
-    string editedEvent,
-    string selectionEvent
+    EventId editedEvent,
+    EventId selectionEvent
   ) {
     auto card = makeSectionCard(
       ui, root, s.rect, s.title, s.baseName ~ "Card"
@@ -333,6 +335,7 @@ private:
   }
 
   UiSystem ui;
+  const TextEditPageEvents fEvents;
   TextEditPageTrackers trackers;
   Widget root;
   Widget anyEdit;

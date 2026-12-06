@@ -4,7 +4,6 @@
  */
 module guidemo.pages.virtlist_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
@@ -15,6 +14,7 @@ import guidemo.pages.virtlist_providers : HorizontalStripProvider,
   VerticalMediaProvider;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListWidgetView, virtListWidgetViewName;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -24,21 +24,23 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.virtlist_components : VirtListComponent;
 
-/// View event names emitted by Page 7 VirtLists and action buttons.
-enum page7VertChangedEvent = "page7VertChanged";
-enum page7HorizChangedEvent = "page7HorizChanged";
-enum page7ExpandRowEvent = "page7ExpandRow";
-enum page7InsertAboveEvent = "page7InsertAbove";
-enum page7InsertHereEvent = "page7InsertHere";
-enum page7RemoveHereEvent = "page7RemoveHere";
-enum page7ToggleCountEvent = "page7ToggleCount";
-enum page7Jump5000Event = "page7Jump5000";
-enum page7HorizResizeEvent = "page7HorizResize";
-enum page7HorizInsertEvent = "page7HorizInsert";
-enum page7HorizRemoveEvent = "page7HorizRemove";
-enum page7HorizNarrowEvent = "page7HorizNarrow";
-enum page7HorizWidenEvent = "page7HorizWiden";
-enum page7HorizResetEvent = "page7HorizReset";
+/// Event ids emitted by Page 7 VirtLists and action buttons.
+struct VirtListPageEvents {
+  EventId vertChanged;
+  EventId horizChanged;
+  EventId expandRow;
+  EventId insertAbove;
+  EventId insertHere;
+  EventId removeHere;
+  EventId toggleCount;
+  EventId jump5000;
+  EventId horizResize;
+  EventId horizInsert;
+  EventId horizRemove;
+  EventId horizNarrow;
+  EventId horizWiden;
+  EventId horizReset;
+}
 
 /// Initial vertical VirtList item count.
 enum size_t vListDefaultCount = 10000;
@@ -88,10 +90,10 @@ final class VirtListPage {
 
   /// Constructs VirtListPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref VirtListPageTrackers trackers) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!VirtListPageEvents("guidemo.virtList");
     tracker = ModelTracker!VirtListPageModel.from(trackers.page);
     vListTracker = ModelTracker!VirtListModel.from(trackers.vList);
     hListTracker = ModelTracker!VirtListModel.from(trackers.hList);
@@ -323,7 +325,7 @@ private:
       .name("verticalMediaVirtList")
       .modelTracker(vListTracker)
       .provider(vProvider)
-      .event(page7VertChangedEvent)
+      .event(fEvents.vertChanged)
       .direction(FlexDirection.column)
       .gap(6.0f)
       .defaultItemSize(56.0f)
@@ -347,32 +349,32 @@ private:
     makeActionBtn(
       row, "vExpandRowBtn", "Expand Row", 92.0f,
       ColorF(0.16f, 0.22f, 0.30f, 1.0f),
-      ColorF(0.28f, 0.48f, 0.78f, 1.0f), page7ExpandRowEvent
+      ColorF(0.28f, 0.48f, 0.78f, 1.0f), fEvents.expandRow
     );
     makeActionBtn(
       row, "vInsertAboveBtn", "+ Ins Above", 94.0f,
       ColorF(0.12f, 0.24f, 0.18f, 1.0f),
-      ColorF(0.20f, 0.56f, 0.36f, 1.0f), page7InsertAboveEvent
+      ColorF(0.20f, 0.56f, 0.36f, 1.0f), fEvents.insertAbove
     );
     makeActionBtn(
       row, "vInsertHereBtn", "+ Ins Here", 88.0f,
       ColorF(0.14f, 0.24f, 0.22f, 1.0f),
-      ColorF(0.22f, 0.58f, 0.50f, 1.0f), page7InsertHereEvent
+      ColorF(0.22f, 0.58f, 0.50f, 1.0f), fEvents.insertHere
     );
     makeActionBtn(
       row, "vRemoveHereBtn", "- Rem Here", 90.0f,
       ColorF(0.26f, 0.13f, 0.15f, 1.0f),
-      ColorF(0.66f, 0.22f, 0.26f, 1.0f), page7RemoveHereEvent
+      ColorF(0.66f, 0.22f, 0.26f, 1.0f), fEvents.removeHere
     );
     makeActionBtn(
       row, "vToggleCountBtn", "10K / 50", 78.0f,
       ColorF(0.22f, 0.18f, 0.12f, 1.0f),
-      ColorF(0.58f, 0.42f, 0.18f, 1.0f), page7ToggleCountEvent
+      ColorF(0.58f, 0.42f, 0.18f, 1.0f), fEvents.toggleCount
     );
     makeActionBtn(
       row, "vJump5000Btn", "Jump 5000", 96.0f,
       ColorF(0.20f, 0.16f, 0.28f, 1.0f),
-      ColorF(0.40f, 0.32f, 0.68f, 1.0f), page7Jump5000Event
+      ColorF(0.40f, 0.32f, 0.68f, 1.0f), fEvents.jump5000
     );
   }
 
@@ -425,7 +427,7 @@ private:
       .name("horizontalStripVirtList")
       .modelTracker(hListTracker)
       .provider(hProvider)
-      .event(page7HorizChangedEvent)
+      .event(fEvents.horizChanged)
       .direction(FlexDirection.row)
       .gap(8.0f)
       .defaultItemSize(140.0f)
@@ -452,32 +454,32 @@ private:
     makeActionBtn(
       row, "hResizeItemBtn", "Resize Item", 98.0f,
       ColorF(0.16f, 0.22f, 0.30f, 1.0f),
-      ColorF(0.28f, 0.48f, 0.78f, 1.0f), page7HorizResizeEvent
+      ColorF(0.28f, 0.48f, 0.78f, 1.0f), fEvents.horizResize
     );
     makeActionBtn(
       row, "hInsertClipBtn", "+ Ins Clip", 86.0f,
       ColorF(0.12f, 0.24f, 0.18f, 1.0f),
-      ColorF(0.20f, 0.56f, 0.36f, 1.0f), page7HorizInsertEvent
+      ColorF(0.20f, 0.56f, 0.36f, 1.0f), fEvents.horizInsert
     );
     makeActionBtn(
       row, "hRemoveClipBtn", "- Rem Clip", 88.0f,
       ColorF(0.26f, 0.13f, 0.15f, 1.0f),
-      ColorF(0.66f, 0.22f, 0.26f, 1.0f), page7HorizRemoveEvent
+      ColorF(0.66f, 0.22f, 0.26f, 1.0f), fEvents.horizRemove
     );
     makeActionBtn(
       row, "hNarrowBtn", "- Narrow", 84.0f,
       ColorF(0.24f, 0.18f, 0.10f, 1.0f),
-      ColorF(0.55f, 0.40f, 0.18f, 1.0f), page7HorizNarrowEvent
+      ColorF(0.55f, 0.40f, 0.18f, 1.0f), fEvents.horizNarrow
     );
     makeActionBtn(
       row, "hWidenBtn", "+ Widen", 84.0f,
       ColorF(0.18f, 0.14f, 0.26f, 1.0f),
-      ColorF(0.35f, 0.30f, 0.55f, 1.0f), page7HorizWidenEvent
+      ColorF(0.35f, 0.30f, 0.55f, 1.0f), fEvents.horizWiden
     );
     makeActionBtn(
       row, "hResetBtn", "Reset", 72.0f,
       ColorF(0.18f, 0.20f, 0.25f, 1.0f),
-      ColorF(0.34f, 0.40f, 0.52f, 1.0f), page7HorizResetEvent
+      ColorF(0.34f, 0.40f, 0.52f, 1.0f), fEvents.horizReset
     );
   }
 
@@ -552,7 +554,7 @@ private:
     float width,
     ColorF bgCol,
     ColorF hoverBg,
-    string actionEvent
+    EventId actionEvent
   ) {
     HoverAnimConfig cfg;
     cfg.hoverBg = hoverBg;
@@ -562,7 +564,7 @@ private:
     cfg.hoverBorder = ColorF(
       hoverBg.r + 0.18f, hoverBg.g + 0.18f, hoverBg.b + 0.18f, 1.0f
     );
-    cfg.actionEvent = actionEvent;
+    cfg.actionEventId = actionEvent;
 
     AnimatedHoverButtonBuilder b;
     b.name(btnName)
@@ -575,6 +577,7 @@ private:
   }
 
   UiSystem ui;
+  const VirtListPageEvents fEvents;
   Widget root;
   ModelTracker!VirtListPageModel tracker;
   ModelTracker!VirtListModel vListTracker;

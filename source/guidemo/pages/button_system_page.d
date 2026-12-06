@@ -4,11 +4,11 @@
  */
 module guidemo.pages.button_system_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig, HoverButtonConfig;
 import guidemo.model : ButtonSystemPageModel;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -17,9 +17,11 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent, Size;
 
-/// View event names emitted by Page 4 buttons.
-enum sysBtnCountActionEvent = "sysBtnCountAction";
-enum sysBtnCountResetEvent = "sysBtnCountReset";
+/// Event ids emitted by Page 4 buttons.
+struct ButtonSystemPageEvents {
+  EventId countAction;
+  EventId countReset;
+}
 
 /// Page 4 widget container showcasing AnimatedHoverButtonSystem and
 /// AnimatedHoverButtonComponent.
@@ -32,10 +34,12 @@ final class ButtonSystemPage {
     Widget parent,
     ref ModelTracker!ButtonSystemPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!ButtonSystemPageEvents(
+      "guidemo.buttonSystem"
+    );
     tracker = ModelTracker!ButtonSystemPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "buttonSystemPage";
@@ -140,7 +144,7 @@ private:
     cfg1.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
     cfg1.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
     cfg1.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
-    cfg1.actionEvent = sysBtnCountActionEvent;
+    cfg1.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b1;
     b1.name("sysFadeSlateBtn").text("Slate Button")
       .bg(ColorF(0.18f, 0.20f, 0.25f, 1.0f))
@@ -153,7 +157,7 @@ private:
     cfg2.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
     cfg2.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
     cfg2.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
-    cfg2.actionEvent = sysBtnCountActionEvent;
+    cfg2.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b2;
     b2.name("sysFadeEmeraldBtn")
       .text(
@@ -169,7 +173,7 @@ private:
     cfg3.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
     cfg3.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
     cfg3.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
-    cfg3.actionEvent = sysBtnCountActionEvent;
+    cfg3.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b3;
     b3.name("sysFadeCrimsonBtn").text("Crimson Delete")
       .bg(ColorF(0.26f, 0.12f, 0.14f, 1.0f))
@@ -255,7 +259,7 @@ private:
     cfg1.gradientAccentBg = ColorF(0.15f, 0.85f, 0.90f, 1.0f);
     cfg1.pressBg = ColorF(0.06f, 0.22f, 0.42f, 1.0f);
     cfg1.hoverBorder = ColorF(0.40f, 0.90f, 1.0f, 1.0f);
-    cfg1.actionEvent = sysBtnCountActionEvent;
+    cfg1.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b1;
     b1.name("sysGradCyanBtn").text("Cyan Wave")
       .bg(ColorF(0.10f, 0.20f, 0.28f, 1.0f))
@@ -269,7 +273,7 @@ private:
     cfg2.gradientAccentBg = ColorF(1.0f, 0.82f, 0.20f, 1.0f);
     cfg2.pressBg = ColorF(0.45f, 0.18f, 0.06f, 1.0f);
     cfg2.hoverBorder = ColorF(1.0f, 0.88f, 0.35f, 1.0f);
-    cfg2.actionEvent = sysBtnCountActionEvent;
+    cfg2.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b2;
     b2.name("sysGradSunsetBtn").text("Sunset Glow")
       .bg(ColorF(0.26f, 0.20f, 0.10f, 1.0f))
@@ -283,7 +287,7 @@ private:
     cfg3.gradientAccentBg = ColorF(0.92f, 0.30f, 0.75f, 1.0f);
     cfg3.pressBg = ColorF(0.28f, 0.10f, 0.42f, 1.0f);
     cfg3.hoverBorder = ColorF(0.90f, 0.55f, 1.0f, 1.0f);
-    cfg3.actionEvent = sysBtnCountActionEvent;
+    cfg3.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b3;
     b3.name("sysGradAuroraBtn").text("Purple Aurora")
       .bg(ColorF(0.22f, 0.12f, 0.28f, 1.0f))
@@ -368,7 +372,7 @@ private:
     cfg1.hoverBg = ColorF(0.25f, 0.45f, 0.80f, 1.0f);
     cfg1.pressBg = ColorF(0.10f, 0.22f, 0.45f, 1.0f);
     cfg1.hoverBorder = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
-    cfg1.actionEvent = sysBtnCountActionEvent;
+    cfg1.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder b1;
     b1.name("sysIncrementBtn").text("+ Click Increment")
       .bg(ColorF(0.15f, 0.30f, 0.55f, 1.0f))
@@ -381,7 +385,7 @@ private:
     cfg2.hoverBg = ColorF(0.30f, 0.34f, 0.40f, 1.0f);
     cfg2.pressBg = ColorF(0.14f, 0.16f, 0.18f, 1.0f);
     cfg2.hoverBorder = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
-    cfg2.actionEvent = sysBtnCountResetEvent;
+    cfg2.actionEventId = fEvents.countReset;
     AnimatedHoverButtonBuilder b2;
     b2.name("sysResetCounterBtn").text("Reset Counter")
       .bg(ColorF(0.20f, 0.22f, 0.26f, 1.0f))
@@ -468,7 +472,7 @@ private:
     pillCfg1.hoverBg = ColorF(0.40f, 0.28f, 0.60f, 1.0f);
     pillCfg1.pressBg = ColorF(0.18f, 0.12f, 0.26f, 1.0f);
     pillCfg1.hoverBorder = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
-    pillCfg1.actionEvent = sysBtnCountActionEvent;
+    pillCfg1.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder p1;
     p1.name("sysPillFadeBtn").text("Pill Button (r=18)")
       .bg(ColorF(0.22f, 0.16f, 0.32f, 1.0f))
@@ -482,7 +486,7 @@ private:
     pillCfg2.gradientAccentBg = ColorF(0.25f, 0.92f, 0.65f, 1.0f);
     pillCfg2.pressBg = ColorF(0.08f, 0.30f, 0.20f, 1.0f);
     pillCfg2.hoverBorder = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
-    pillCfg2.actionEvent = sysBtnCountActionEvent;
+    pillCfg2.actionEventId = fEvents.countAction;
     AnimatedHoverButtonBuilder p2;
     p2.name("sysPillWaveBtn").text("Pill Wave (r=18)")
       .bg(ColorF(0.14f, 0.26f, 0.24f, 1.0f))
@@ -529,6 +533,7 @@ private:
   }
 
   UiSystem ui;
+  const ButtonSystemPageEvents fEvents;
   ModelTracker!ButtonSystemPageModel tracker;
   Widget root;
   Widget counterLabel;

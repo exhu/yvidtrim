@@ -11,7 +11,7 @@
  * |                                                                   |
  * |   +-----------------------------------------------------------+   |
  * |   | Button Root Widget (empty container, Size, Anchor)        |   |
- * |   | components.view = View (renameEvents: mouseEnter -> ...)  |   |
+ * |   | components.view = View (renameIds: rawEnter -> enter)   |   |
  * |   |                                                           |   |
  * |   |   +---------------------------------------------------+   |   |
  * |   |   | Button Visual Child Widget                        |   |   |
@@ -30,8 +30,8 @@
  * 3. InputSystem generates MouseEvent view events (e.g. "mouseEnter",
  *    "mouseLeave", "mouseDown", "mouseUp", "mouseMove") on the visual child.
  * 4. InputSystem.passEvent bubbles events upward through ancestor Views.
- * 5. Button Root Widget's View component matches renameEvents:
- *    - Renames eventName (e.g. "mouseEnter" -> "hoverBtn.enter").
+ * 5. Button Root Widget's View component matches renameIds:
+ *    - Maps event id (e.g. rawEnter -> enter).
  *    - Updates event.view.viewWidget to point to the Button Root Widget.
  * 6. UiSystem.sendAppEvent dispatches the renamed event to controllers.
  * 7. HoverButtonController matches event.view.viewWidget against its managed
@@ -49,12 +49,12 @@
 module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
-import yguilib.events.event_id : EventRegistry;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.common : applyBgAndBorderColors;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
-import yguilib.events.event_id : EventRegistry;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
+  nullEventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerIntervalMs,
@@ -78,21 +78,29 @@ struct HoverButtonConfig {
   float borderWidth = 1.0f;
   float fontSize = 13.0f;
   Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
-  string actionEvent = null;
+  EventId actionEvent = nullEventId;
 }
 
-/// Temporary (removed in phase 5): registers the old string event names the
-/// hover button builds with (own test target, so independent of
-/// `guidemo.legacy_events`). Idempotent; main thread only.
-void registerHoverEventNames(EventRegistry registry) {
-  static immutable string[] names = [
-    "mouseEnter", "mouseLeave", "mouseDown", "mouseUp", "mouseMove",
-    "hoverBtn.enter", "hoverBtn.leave", "hoverBtn.down", "hoverBtn.up",
-    "hoverBtn.move", "customAction",
-  ];
-  foreach (name; names) {
-    registry.register(name);
-  }
+/// Event ids used internally by `HoverButtonBuilder` and
+/// `HoverButtonController`.
+struct HoverButtonEvents {
+  EventId rawEnter;
+  EventId rawLeave;
+  EventId rawDown;
+  EventId rawUp;
+  EventId rawMove;
+  EventId enter;
+  EventId leave;
+  EventId down;
+  EventId up;
+  EventId move;
+}
+
+private HoverButtonEvents ensureHoverButtonEvents(EventRegistry registry) {
+  assert(registry !is null);
+  return registry.hasSet!HoverButtonEvents()
+    ? registry.set!HoverButtonEvents()
+    : registry.registerSet!HoverButtonEvents("guidemo.hoverBtn");
 }
 
 /// Fluent builder for constructing hover button widget trees.
@@ -147,9 +155,9 @@ struct HoverButtonBuilder {
     return this;
   }
 
-  /// Sets the action event name emitted on click.
-  ref HoverButtonBuilder action(string eventName) return {
-    config.actionEvent = eventName;
+  /// Sets the action event id emitted on click.
+  ref HoverButtonBuilder action(EventId eventId) return {
+    config.actionEvent = eventId;
     return this;
   }
 
@@ -197,24 +205,25 @@ struct HoverButtonBuilder {
    * Returns: The root Widget with attached View component.
    */
   Widget build(UiSystem ui, Widget parent, RectF rect) {
-    registerHoverEventNames(ui.events());
+    const ev = ensureHoverButtonEvents(ui.events());
     const float initW = rect.width > 0.0f ? rect.width : 100.0f;
     const float initH = rect.height > 0.0f ? rect.height : 36.0f;
     const string rootName = (widgetName.length > 0)
       ? widgetName
       : "hoverButton";
 
+    EventIdMap renameMap;
+    renameMap.set(ev.rawEnter, ev.enter);
+    renameMap.set(ev.rawLeave, ev.leave);
+    renameMap.set(ev.rawDown, ev.down);
+    renameMap.set(ev.rawUp, ev.up);
+    renameMap.set(ev.rawMove, ev.move);
+
     auto rootBuilder = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
       .rect(rect)
-      .viewEvents([
-        "mouseEnter": "hoverBtn.enter",
-        "mouseLeave": "hoverBtn.leave",
-        "mouseDown": "hoverBtn.down",
-        "mouseUp": "hoverBtn.up",
-        "mouseMove": "hoverBtn.move",
-      ]);
+      .viewEvents(renameMap);
 
     if (customSize !is null) {
       rootBuilder.sizeComponent(customSize);
@@ -224,7 +233,7 @@ struct HoverButtonBuilder {
     }
 
     rootBuilder.child((WidgetBuilder cb) {
-      buildVisualChild(cb, initW, initH, rootName);
+      buildVisualChild(cb, initW, initH, rootName, ev);
     });
 
     return rootBuilder.build();
@@ -235,7 +244,8 @@ private:
     WidgetBuilder cb,
     float initW,
     float initH,
-    string rootName
+    string rootName,
+    in HoverButtonEvents ev
   ) {
     cb.name(rootName ~ "Label")
       .rect(RectF(0, 0, initW, initH))
@@ -263,11 +273,11 @@ private:
       .textColor(config.textColor)
       .fontSize(config.fontSize)
       .textAlign(TextLabel.Alignment.center)
-      .onMouseEnter("mouseEnter")
-      .onMouseLeave("mouseLeave")
-      .onMouseDown("mouseDown")
-      .onMouseUp("mouseUp")
-      .onMouseMove("mouseMove");
+      .onMouseEnter(ev.rawEnter)
+      .onMouseLeave(ev.rawLeave)
+      .onMouseDown(ev.rawDown)
+      .onMouseUp(ev.rawUp)
+      .onMouseMove(ev.rawMove);
 
     if (hasTooltip) {
       cb.tooltipComponent(Tooltip.withText(tooltipHint));
@@ -300,7 +310,7 @@ struct HoverAnimConfig {
   ColorF pressBg = ColorF(0.16f, 0.32f, 0.65f, 1.0f);
   ColorF hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
   float fadeSpeed = 3.5f;
-  string actionEvent = null;
+  EventId actionEvent = nullEventId;
 }
 
 /// Controller servicing hover and press visual animations for button views.
@@ -333,6 +343,7 @@ final class HoverButtonController : DefaultController {
   this(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
     super(ui);
+    fEvents = ensureHoverButtonEvents(ui.events());
   }
 
   /// Registers `buttonView` for hover/press animation.
@@ -495,40 +506,33 @@ private:
 
   HandleResult handleButtonEvent(ref ButtonEntry entry, in AppEvent ev) {
     bool consumed = false;
+    const EventId id = ev.view.id;
 
-    switch (ev.view.eventName) {
-    case "hoverBtn.enter":
+    if (id == fEvents.enter) {
       entry.isHovered = true;
       entry.hoverPulsePending = true;
       updateCursorNorm(entry, ev);
       consumed = true;
-      break;
-    case "hoverBtn.leave":
+    } else if (id == fEvents.leave) {
       entry.isHovered = false;
       entry.isPressed = false;
       consumed = true;
-      break;
-    case "hoverBtn.down":
+    } else if (id == fEvents.down) {
       entry.isPressed = true;
       consumed = true;
-      break;
-    case "hoverBtn.up":
+    } else if (id == fEvents.up) {
       if (entry.isPressed) {
         entry.isPressed = false;
         triggerAction(entry);
       }
       consumed = true;
-      break;
-    case "hoverBtn.move":
+    } else if (id == fEvents.move) {
       updateCursorNorm(entry, ev);
       if (entry.animConfig.style == HoverAnimConfig.AnimStyle.gradientPlay &&
           entry.hoverProgress > 0.01f) {
         entry.visualDirty = true;
       }
       consumed = true;
-      break;
-    default:
-      break;
     }
 
     if (consumed) {
@@ -545,7 +549,7 @@ private:
   }
 
   void triggerAction(ref ButtonEntry entry) {
-    if (entry.animConfig.actionEvent.length > 0) {
+    if (!entry.animConfig.actionEvent.isNull) {
       auto actionEv = ViewAppEventBuilder(entry.animConfig.actionEvent)
         .widget(entry.viewWidget)
         .build();
@@ -649,6 +653,7 @@ private:
     );
   }
 
+  const HoverButtonEvents fEvents;
   ButtonEntry[] entries;
   TimerId animTimerId = invalidTimerId;
 }
@@ -776,6 +781,7 @@ unittest {
   }
 
   auto testUi = new TestUiSystem();
+  const customActionEv = testUi.events().register("test.hoverBtn.customAction");
 
   // Test 1: HoverButtonBuilder tree structure
   HoverButtonBuilder builder;
@@ -785,7 +791,7 @@ unittest {
     .border(ColorF(0.4f, 0.4f, 0.4f, 1.0f), 1.0f)
     .radius(4.0f)
     .fixedSize(120.0f, 32.0f)
-    .action("customAction")
+    .action(customActionEv)
     .build(testUi, null, RectF(10, 10, 120, 32));
 
   assert(btnRoot !is null);
@@ -802,26 +808,26 @@ unittest {
   assert(child.components.textLabel.caption == "Click Me");
   assert(child.components.mouseEvent !is null);
 
-  // Test 2: View component renameEvents configuration
-  auto reg = testUi.events();
+  // Test 2: View component renameIds configuration
+  const hoverEv = testUi.events().set!HoverButtonEvents();
   const renames = &btnRoot.components.view.renameIds;
-  foreach (pair; [["mouseEnter", "hoverBtn.enter"],
-      ["mouseLeave", "hoverBtn.leave"], ["mouseDown", "hoverBtn.down"],
-      ["mouseUp", "hoverBtn.up"], ["mouseMove", "hoverBtn.move"]]) {
-    assert(*renames.lookup(reg.find(pair[0])) == reg.find(pair[1]));
-  }
+  assert(*renames.lookup(hoverEv.rawEnter) == hoverEv.enter);
+  assert(*renames.lookup(hoverEv.rawLeave) == hoverEv.leave);
+  assert(*renames.lookup(hoverEv.rawDown) == hoverEv.down);
+  assert(*renames.lookup(hoverEv.rawUp) == hoverEv.up);
+  assert(*renames.lookup(hoverEv.rawMove) == hoverEv.move);
 
   // Test 3: HoverButtonController event handling and animation step
   HoverAnimConfig animCfg;
   animCfg.hoverBg = ColorF(0.4f, 0.6f, 0.9f, 1.0f);
-  animCfg.actionEvent = "customAction";
+  animCfg.actionEvent = customActionEv;
 
   auto controller = new HoverButtonController(testUi);
   controller.addButtons([btnRoot], [animCfg]);
   assert(controller.entries.length == 1);
 
   // Dispatch enter event to controller
-  auto enterEv = ViewAppEventBuilder("hoverBtn.enter")
+  auto enterEv = ViewAppEventBuilder(hoverEv.enter)
     .widget(child)
     .viewWidget(btnRoot)
     .build();
@@ -837,7 +843,7 @@ unittest {
   assert(controller.updateView());
 
   // Dispatch leave event
-  auto leaveEv = ViewAppEventBuilder("hoverBtn.leave")
+  auto leaveEv = ViewAppEventBuilder(hoverEv.leave)
     .widget(child)
     .viewWidget(btnRoot)
     .build();
@@ -846,14 +852,14 @@ unittest {
 
   // Test click sequence (down then up)
   testUi.sentEvents = null;
-  auto downEv = ViewAppEventBuilder("hoverBtn.down")
+  auto downEv = ViewAppEventBuilder(hoverEv.down)
     .widget(child)
     .viewWidget(btnRoot)
     .build();
   controller.handleEvent(downEv);
   assert(controller.entries[0].isPressed);
 
-  auto upEv = ViewAppEventBuilder("hoverBtn.up")
+  auto upEv = ViewAppEventBuilder(hoverEv.up)
     .widget(child)
     .viewWidget(btnRoot)
     .build();
@@ -862,7 +868,7 @@ unittest {
 
   // Verify actionEvent was dispatched via uiSystem
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "customAction");
+  assert(testUi.sentEvents[0].view.id == customActionEv);
   assert(testUi.sentEvents[0].view.widget is btnRoot);
 
   // Test 4: Gradient play animation and cursor tracking
@@ -883,7 +889,7 @@ unittest {
 
   // Test mouseMove with cursor coordinate calculation
   auto moveVal = MouseEvent.AppEventViewValue.packLocal(50.0f, 15.0f, 0, true);
-  auto moveEv = ViewAppEventBuilder("hoverBtn.move")
+  auto moveEv = ViewAppEventBuilder(hoverEv.move)
     .widget(child)
     .viewWidget(btnRoot)
     .valueArray(moveVal.raw)
@@ -906,11 +912,11 @@ unittest {
   auto sweepCtrl = new HoverButtonController(testUi);
   sweepCtrl.addButtons(sweepBtns[], null);
   foreach (btn; sweepBtns) {
-    sweepCtrl.handleEvent(ViewAppEventBuilder("hoverBtn.enter")
+    sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.enter)
       .widget(btn.children[0])
       .viewWidget(btn)
       .build());
-    sweepCtrl.handleEvent(ViewAppEventBuilder("hoverBtn.leave")
+    sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.leave)
       .widget(btn.children[0])
       .viewWidget(btn)
       .build());

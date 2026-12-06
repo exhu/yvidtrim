@@ -9,13 +9,14 @@ import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
-import yvidtrim.media.player : PlayerSession, videoEosEvent;
+import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
+import yvidtrim.media.player : PlayerSession;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
@@ -24,15 +25,7 @@ import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
-import yvidtrim.uitree.mainview : transportBeginEvent, transportEndEvent,
-  transportForwardEvent, transportFullscreenEvent, transportHelpEvent,
-  transportInfoEvent, transportLoopEvent, transportMarkInEvent,
-  transportMarkOutEvent, transportMuteEvent, transportNextFrameEvent,
-  transportPlayEvent, transportPrevFrameEvent, transportRewindEvent,
-  videoPresentedEvent;
-import yvidtrim.uitree.overlays : exportActionEvent, exportLogChangedEvent,
-  overlayBackdropClickEvent, overlayCloseEvent;
-import yvidtrim.uitree.timeline : timelineDragEvent, timelineSeekEvent;
+import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
 
@@ -45,13 +38,12 @@ enum uint busyShowDelayMs = 120;
 /// Interval in milliseconds for the busy indicator spinner animation (~60 FPS).
 enum uint busyAnimIntervalMs = 16;
 
-/// View event posted from the background export worker to wake the main loop.
-enum exportUpdateEvent = "yvidtrimExportUpdate";
-
 /// Fluent parameters for constructing `MainController`.
 struct MainControllerParams {
   /// Active UI system (non-null).
   UiSystem ui;
+  /// Registered main-window event ids.
+  MainEvents events;
   /// Main window view (non-null).
   MainView view;
   /// Shuttle and mark state machine (non-null).
@@ -98,6 +90,12 @@ struct MainControllerParams {
     ref ModelTracker!ScrollbarModel v
   ) return {
     fScrollbarTracker = ModelTracker!ScrollbarModel.from(v);
+    return this;
+  }
+
+  /// Sets the registered main-window event ids.
+  ref MainControllerParams withEvents(in MainEvents v) return {
+    events = v;
     return this;
   }
 
@@ -171,6 +169,8 @@ public:
     fScrollbarTracker = ModelTracker!ScrollbarModel.from(
       params.scrollbarTracker
     );
+    fEvents = params.events;
+    fDialogEvents = params.ui.events().set!DialogLayerEvents();
     fView = params.view;
     fShuttle = params.shuttle;
     fMediaInfo = params.mediaInfo;
@@ -289,6 +289,8 @@ public:
 private:
   ModelTracker!MainModel fModelTracker;
   ModelTracker!ScrollbarModel fScrollbarTracker;
+  const MainEvents fEvents;
+  const DialogLayerEvents fDialogEvents;
   MainView fView;
   ShuttleController fShuttle;
   MediaInfo fMediaInfo;
@@ -538,47 +540,47 @@ private:
   }
 
   bool handleViewEvent(AppEvent ev) {
-    const string name = ev.view.eventName;
-    if (name == videoPresentedEvent) {
+    const EventId id = ev.view.id;
+    if (id == fEvents.videoPresented) {
       fShuttle.onPresented(
         cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
       );
-    } else if (name == videoEosEvent) {
+    } else if (id == fEvents.videoEos) {
       fShuttle.onEnd(cast(uint) ev.view.value[0]);
-    } else if (name == timelineDragEvent) {
+    } else if (id == fEvents.timelineDrag) {
       handleTimelineDrag(ev.view.value[0] != 0);
-    } else if (name == timelineSeekEvent) {
+    } else if (id == fEvents.timelineSeek) {
       handleTimelineSeek(cast(long) ev.view.value[0] * 1000L);
-    } else if (handleOverlayViewEvent(ev, name)) {
+    } else if (handleOverlayViewEvent(ev, id)) {
       return true;
-    } else if (!handleTransportAction(name)) {
+    } else if (!handleTransportAction(id)) {
       return false;
     }
     syncFromShuttle();
     return true;
   }
 
-  bool handleOverlayViewEvent(AppEvent ev, string name) {
-    if (name == exportUpdateEvent) {
+  bool handleOverlayViewEvent(AppEvent ev, EventId id) {
+    if (id == fEvents.exportUpdate) {
       handleExportUpdate();
       return true;
     }
-    if (name == overlayCloseEvent || name == overlayBackdropClickEvent) {
+    if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
       const auto ov = fModelTracker.model.activeOverlay;
       if (ov == OverlayKind.help || ov == OverlayKind.info) {
         closeOverlay();
       }
       return true;
     }
-    if (name == dialogCancelEvent) {
+    if (id == fDialogEvents.cancel) {
       handleOverlayCancel();
       return true;
     }
-    if (name == exportActionEvent) {
+    if (id == fEvents.exportAction) {
       handleExportActionButton();
       return true;
     }
-    if (name == exportLogChangedEvent) {
+    if (id == fEvents.exportLogChanged) {
       return true;
     }
     return false;
@@ -603,34 +605,34 @@ private:
     fShuttle.endDrag();
   }
 
-  bool handleTransportAction(string name) {
-    if (name == transportBeginEvent) {
+  bool handleTransportAction(EventId id) {
+    if (id == fEvents.transportBegin) {
       fShuttle.jumpToStart();
-    } else if (name == transportRewindEvent) {
+    } else if (id == fEvents.transportRewind) {
       fShuttle.pressJ();
-    } else if (name == transportPrevFrameEvent) {
+    } else if (id == fEvents.transportPrevFrame) {
       fShuttle.stepFrames(-1);
-    } else if (name == transportPlayEvent) {
+    } else if (id == fEvents.transportPlay) {
       fShuttle.togglePlayPause();
-    } else if (name == transportNextFrameEvent) {
+    } else if (id == fEvents.transportNextFrame) {
       fShuttle.stepFrames(1);
-    } else if (name == transportForwardEvent) {
+    } else if (id == fEvents.transportForward) {
       fShuttle.pressL();
-    } else if (name == transportEndEvent) {
+    } else if (id == fEvents.transportEnd) {
       fShuttle.jumpToEnd();
-    } else if (name == transportMarkInEvent) {
+    } else if (id == fEvents.transportMarkIn) {
       fShuttle.markInAtCurrent();
-    } else if (name == transportMarkOutEvent) {
+    } else if (id == fEvents.transportMarkOut) {
       fShuttle.markOutAtCurrent();
-    } else if (name == transportLoopEvent) {
+    } else if (id == fEvents.transportLoop) {
       fShuttle.toggleLoop();
-    } else if (name == transportMuteEvent) {
+    } else if (id == fEvents.transportMute) {
       fShuttle.toggleMute();
-    } else if (name == transportFullscreenEvent) {
+    } else if (id == fEvents.transportFullscreen) {
       toggleFullscreen();
-    } else if (name == transportInfoEvent) {
+    } else if (id == fEvents.transportInfo) {
       openOverlay(OverlayKind.info);
-    } else if (name == transportHelpEvent) {
+    } else if (id == fEvents.transportHelp) {
       openOverlay(OverlayKind.help);
     } else {
       return false;
@@ -790,7 +792,7 @@ private:
 
   void postExportWakeEvent() nothrow {
     try {
-      uiSystem.sendAppEvent(ViewAppEventBuilder(exportUpdateEvent).build());
+      uiSystem.sendAppEvent(ViewAppEventBuilder(fEvents.exportUpdate).build());
     } catch (Throwable) {
     }
   }
@@ -1038,18 +1040,21 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1197,15 +1202,15 @@ unittest {
 
   // Timeline drag + seek + quit.
   ctrl.handleEvent(
-    ViewAppEventBuilder(timelineDragEvent).value(1).build()
+    ViewAppEventBuilder(events.timelineDrag).value(1).build()
   );
   assert(view.isScrubDragging());
   ctrl.handleEvent(
-    ViewAppEventBuilder(timelineSeekEvent).value(3_000).build()
+    ViewAppEventBuilder(events.timelineSeek).value(3_000).build()
   );
   assert(shuttle.state().positionUs == 3_000_000);
   ctrl.handleEvent(
-    ViewAppEventBuilder(timelineDragEvent).value(0).build()
+    ViewAppEventBuilder(events.timelineDrag).value(0).build()
   );
   assert(!view.isScrubDragging());
 
@@ -1260,18 +1265,21 @@ unittest {
     .withHasVideo(false);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1279,14 +1287,14 @@ unittest {
   auto ctrl = new MainController(cp);
 
   // Audio-only playback activates 33 ms UI refresh timer and stops on pause.
-  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
   assert(shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId != invalidTimerId);
   host.nowUs = 2_500_000;
   assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
   assert(shuttle.state().positionUs == 2_500_000);
 
-  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
   assert(!shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId == invalidTimerId);
 
@@ -1335,18 +1343,22 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1373,8 +1385,8 @@ unittest {
     return res;
   }
 
-  HandleResult dispatchView(string name) {
-    return dispatch(ViewAppEventBuilder(name).build());
+  HandleResult dispatchView(EventId id) {
+    return dispatch(ViewAppEventBuilder(id).build());
   }
 
   AppEvent question = keyEv(Keycode.question, Scancode.slash,
@@ -1397,24 +1409,24 @@ unittest {
   ctrl.handleEvent(question);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   // Esc arrives as the dialog layer's cancel event and closes Help.
-  dispatchView(dialogCancelEvent);
+  dispatchView(dialogCancelEv);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
   assert(!ui.modalActive());
 
   // Help button opens Help (a second press keeps it open), backdrop click
   // dismisses it; the backdrop event comes from the shared dialog layer.
   assert(ui.dialogLayer().components.mouseEvent.mouseDown
-    == ui.events().find(overlayBackdropClickEvent));
-  dispatchView(transportHelpEvent);
+    == events.overlayBackdropClick);
+  dispatchView(events.transportHelp);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  ctrl.handleEvent(ViewAppEventBuilder(transportHelpEvent).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.transportHelp).build());
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  dispatchView(overlayBackdropClickEvent);
+  dispatchView(events.overlayBackdropClick);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
   // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
   // the Close button dismisses it.
-  dispatchView(transportPlayEvent);
+  dispatchView(events.transportPlay);
   assert(shuttle.state().playing);
   AppEvent ctrlAltI = keyEv(Keycode.i, Scancode.i,
     Keymod.ctrl | Keymod.alt);
@@ -1423,12 +1435,12 @@ unittest {
   assert(modelTracker.model.activeOverlay == OverlayKind.info);
   assert(!dispatch(ctrlAltI).consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.info);
-  dispatchView(overlayCloseEvent);
+  dispatchView(events.overlayClose);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
   // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
   // cancel closes.
-  dispatchView(transportPlayEvent);
+  dispatchView(events.transportPlay);
   assert(shuttle.state().playing);
   ctrl.fExportQueue.reset("/tmp/out.mp4", 1);
   ctrl.fExportQueue.pushStepUpdate(
@@ -1442,7 +1454,7 @@ unittest {
     m.exportFinished = false;
     modelTracker.commit(m);
   }
-  dispatchView(exportUpdateEvent);
+  dispatchView(events.exportUpdate);
   assert(!shuttle.state().playing);
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
   assert(modelTracker.model.exportProgress == 0.5);
@@ -1450,17 +1462,17 @@ unittest {
   assert(ui.modalActive());
 
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  dispatchView(dialogCancelEvent);
-  dispatchView(overlayBackdropClickEvent);
+  dispatchView(dialogCancelEv);
+  dispatchView(events.overlayBackdropClick);
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
 
   // Clicking Cancel transitions to cancelled & finished ("Close" button).
-  dispatchView(exportActionEvent);
+  dispatchView(events.exportAction);
   assert(modelTracker.model.exportStatus == ExportStatus.cancelled);
   assert(modelTracker.model.exportFinished);
 
   // Cancel (Esc) now dismisses the Export overlay (as does Close).
-  dispatchView(dialogCancelEvent);
+  dispatchView(dialogCancelEv);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
   assert(!ui.modalActive());
 
@@ -1513,18 +1525,21 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1583,18 +1598,22 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1611,7 +1630,7 @@ unittest {
   assert(!modelTracker.model.muted && !host.isMuted);
   assert(ctrl.handleEvent(keyEv(Keycode.m, Scancode.m, 0)).consume);
   assert(modelTracker.model.muted && host.isMuted);
-  assert(ctrl.handleEvent(ViewAppEventBuilder(transportMuteEvent).build())
+  assert(ctrl.handleEvent(ViewAppEventBuilder(events.transportMute).build())
     .consume);
   assert(!modelTracker.model.muted && !host.isMuted);
 
@@ -1637,7 +1656,7 @@ unittest {
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
   assert(ui.isFullscreen() && modelTracker.model.fullscreen);
 
@@ -1649,7 +1668,7 @@ unittest {
 
   // Full button and WM fullscreen events sync model state.
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(transportFullscreenEvent).build())
+    ctrl.handleEvent(ViewAppEventBuilder(events.transportFullscreen).build())
       .consume
   );
   assert(ui.isFullscreen() && modelTracker.model.fullscreen);
@@ -1691,7 +1710,7 @@ unittest {
   assert(
     modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
   );
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
   assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
 
@@ -1745,18 +1764,22 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1861,7 +1884,7 @@ unittest {
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
   view.update();
   assert(!dialogLayer.visible && !helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
@@ -1912,18 +1935,21 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)
@@ -1934,18 +1960,20 @@ unittest {
     ulong[AppEvent.ViewData.valueSize] val;
     val[0] = cast(ulong) ptsUs;
     val[1] = gen;
-    return ViewAppEventBuilder(videoPresentedEvent).valueArray(val).build();
+    return ViewAppEventBuilder(events.videoPresented).valueArray(val).build();
   }
 
   AppEvent eosEv(uint gen) {
     ulong[AppEvent.ViewData.valueSize] val;
     val[0] = gen;
-    return ViewAppEventBuilder(videoEosEvent).valueArray(val).build();
+    return ViewAppEventBuilder(events.videoEos).valueArray(val).build();
   }
 
   // Fast seek presented before debounce delay never shows busy indicator.
-  ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(1).build());
-  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(2_000).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(1).build());
+  ctrl.handleEvent(
+    ViewAppEventBuilder(events.timelineSeek).value(2_000).build()
+  );
   assert(!modelTracker.model.seekBusy);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
@@ -1956,11 +1984,15 @@ unittest {
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // Slow seek: delay timer fires -> busy becomes visible and animates.
-  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(4_000).build());
+  ctrl.handleEvent(
+    ViewAppEventBuilder(events.timelineSeek).value(4_000).build()
+  );
   const TimerId delayId = ctrl.fBusyDelayTimerId;
   assert(delayId != invalidTimerId);
   // Subsequent scrub while pending keeps the existing delay timer.
-  ctrl.handleEvent(ViewAppEventBuilder(timelineSeekEvent).value(5_000).build());
+  ctrl.handleEvent(
+    ViewAppEventBuilder(events.timelineSeek).value(5_000).build()
+  );
   assert(ctrl.fBusyDelayTimerId == delayId);
   assert(ctrl.onTimer(delayId, 0.12f));
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
@@ -1976,7 +2008,7 @@ unittest {
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // EOS for pending generation also clears busy indicator.
-  ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(0).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(0).build());
   const TimerId endDelayId = ctrl.fBusyDelayTimerId;
   assert(endDelayId != invalidTimerId);
   assert(ctrl.onTimer(endDelayId, 0.12f));
@@ -1988,7 +2020,7 @@ unittest {
   // Rewind -1x: presenting a frame resets busy even when deferred seek fires.
   shuttle.stepSeconds(4);
   ctrl.handleEvent(presentedEv(4_000_000, host.lastGeneration));
-  ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
   assert(ctrl.fShuttleTimerId != invalidTimerId);
   assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f));
   const uint rewindGen1 = host.lastGeneration;
@@ -2051,18 +2083,21 @@ unittest {
       .withHasVideo(false);
     auto shuttle = new ShuttleController(sp);
 
+    const events = ui.events().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
     MainViewParams vp;
     vp.withUi(ui)
       .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker);
+      .withScrollbarTracker(sbTracker)
+      .withEvents(events);
     auto view = new MainView(vp);
 
     MainControllerParams cp;
     cp.withUi(ui)
       .withModelTracker(modelTracker)
       .withScrollbarTracker(sbTracker)
+      .withEvents(events)
       .withView(view)
       .withShuttle(shuttle)
       .withMediaInfo(info)
@@ -2073,7 +2108,7 @@ unittest {
     assert(sbTracker.model.value == 0);
     sbCtrl.update();
 
-    ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+    ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
     assert(ctrl.fAudioUiTimerId != invalidTimerId);
 
     host.nowUs = 1_500_000;
@@ -2088,12 +2123,12 @@ unittest {
     assert(sbCtrl.update());
 
     // While dragging, controller does not overwrite ScrollbarModel.
-    ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(1).build());
+    ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(1).build());
     ctrl.handleEvent(
-      ViewAppEventBuilder(timelineSeekEvent).value(6_000).build()
+      ViewAppEventBuilder(events.timelineSeek).value(6_000).build()
     );
     assert(sbTracker.model.value == 4_250);
-    ctrl.handleEvent(ViewAppEventBuilder(timelineDragEvent).value(0).build());
+    ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(0).build());
     assert(sbTracker.model.value == 6_000);
 
     ctrl.onPop();
@@ -2131,18 +2166,21 @@ unittest {
       .withHasVideo(true);
     auto shuttle = new ShuttleController(sp);
 
+    const events = ui.events().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
     MainViewParams vp;
     vp.withUi(ui)
       .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker);
+      .withScrollbarTracker(sbTracker)
+      .withEvents(events);
     auto view = new MainView(vp);
 
     MainControllerParams cp;
     cp.withUi(ui)
       .withModelTracker(modelTracker)
       .withScrollbarTracker(sbTracker)
+      .withEvents(events)
       .withView(view)
       .withShuttle(shuttle)
       .withMediaInfo(info)
@@ -2150,8 +2188,8 @@ unittest {
     auto ctrl = new MainController(cp);
 
     shuttle.stepSeconds(18);
-    ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
-    ctrl.handleEvent(ViewAppEventBuilder(transportRewindEvent).build());
+    ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
+    ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
     assert(shuttle.state().speed == -2.0);
     assert(ctrl.fShuttleTimerId != invalidTimerId);
     sbCtrl.update();

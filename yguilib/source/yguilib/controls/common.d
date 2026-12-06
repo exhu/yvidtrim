@@ -100,46 +100,36 @@ struct ButtonBaseConfig {
   float borderWidth = 1.0f;
   float fontSize = 13.0f;
   Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
-  /// View event id sent on click (null = none); see `actionEventName`.
+  /// View event id sent on click (null = none).
   EventId actionEvent;
-  /// Temporary string form of `actionEvent` (removed with the string
-  /// names): used when `actionEvent` is null; must be registered at build.
-  string actionEventName = null;
 }
 
 /**
  * Event choice of a builder whose event has a default: not set (use the
- * default), a custom id (null = no event), or a temporary custom name
- * (removed with the string names; empty = no event).
+ * default), or a custom id (null = no event).
  */
 struct EventChoice {
   /// Chooses `newId` (null = no event).
   void setId(EventId newId) {
     custom = true;
     id = newId;
-    name = null;
-  }
-
-  /// Temporary: chooses the registered event `newName` (empty = no event).
-  void setName(string newName) {
-    custom = true;
-    id = nullEventId;
-    name = newName;
   }
 
   /// Returns `fallback` when nothing was chosen, else the chosen id (null =
-  /// none) resolved in `registry`.
+  /// none); asserts any non-null result is registered in `registry`.
   EventId resolve(EventRegistry registry, EventId fallback) const {
-    if (!custom) {
-      return fallback;
-    }
-    return registry.resolveId(id, name, nullEventId);
+    assert(registry !is null);
+    const EventId res = custom ? id : fallback;
+    assert(
+      res.isNull || registry.isRegistered(res),
+      "event id is not registered in this registry"
+    );
+    return res;
   }
 
 private:
   bool custom;
   EventId id;
-  string name;
 }
 
 /// Applies background, optional border, and centered text styling from `face`

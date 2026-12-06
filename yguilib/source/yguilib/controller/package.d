@@ -228,7 +228,11 @@ unittest {
       )
     ).isUpdateView()
   );
-  auto userRes = ctrl.handleEvent(AppEvent.userEvent(AppEvent.UserData(1)));
+  import yguilib.events.event_id : EventId;
+
+  auto userRes = ctrl.handleEvent(
+    AppEvent.userEvent(AppEvent.UserData(EventId(1)))
+  );
   assert(userRes.result == HandleResult.Result.nothing);
 
   TimerId tid = ctrl.beginTimer(50, TimerMode.oneShot);

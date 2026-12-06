@@ -4,7 +4,6 @@
  */
 module guidemo.pages.gamepad_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : GamepadPageModel;
 import yguilib.model : ModelTracker;
@@ -28,7 +27,6 @@ final class GamepadPage {
     Widget parent,
     ref ModelTracker!GamepadPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

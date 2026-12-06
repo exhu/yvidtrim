@@ -3,11 +3,11 @@
  */
 module guidemo.pages.button_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.hover_button : HoverAnimConfig, HoverButtonBuilder,
   HoverButtonConfig, HoverButtonController, createHoverButton;
 import guidemo.model : ButtonPageModel;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -17,9 +17,11 @@ import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent, Size;
 
-/// View event names emitted by Page 3 buttons.
-enum btnCountActionEvent = "btnCountAction";
-enum btnCountResetEvent = "btnCountReset";
+/// Event ids emitted by Page 3 buttons.
+struct ButtonPageEvents {
+  EventId countAction;
+  EventId countReset;
+}
 
 /// Page 3 widget container showcasing HoverButton and HoverButtonController.
 final class ButtonPage {
@@ -31,10 +33,10 @@ final class ButtonPage {
     Widget parent,
     ref ModelTracker!ButtonPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!ButtonPageEvents("guidemo.button");
     tracker = ModelTracker!ButtonPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "buttonPage";
@@ -162,13 +164,13 @@ private:
       .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f), 1.0f)
       .radius(6.0f)
       .fixedSize(140.0f, 38.0f)
-      .action("fadeBtn1Click").captionTooltip();
+      .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg1;
     cfg1.style = HoverAnimConfig.AnimStyle.fade;
     cfg1.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
     cfg1.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
     cfg1.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
-    cfg1.actionEvent = "btnCountAction";
+    cfg1.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b1, 140.0f, 38.0f, cfg1);
 
     HoverButtonBuilder b2;
@@ -178,13 +180,13 @@ private:
       .border(ColorF(0.20f, 0.45f, 0.30f, 1.0f), 1.0f)
       .radius(6.0f)
       .fixedSize(150.0f, 38.0f)
-      .action("btnCountAction").captionTooltip();
+      .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg2;
     cfg2.style = HoverAnimConfig.AnimStyle.fade;
     cfg2.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
     cfg2.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
     cfg2.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
-    cfg2.actionEvent = "btnCountAction";
+    cfg2.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b2, 150.0f, 38.0f, cfg2);
 
     HoverButtonBuilder b3;
@@ -194,13 +196,13 @@ private:
       .border(ColorF(0.48f, 0.20f, 0.24f, 1.0f), 1.0f)
       .radius(6.0f)
       .fixedSize(140.0f, 38.0f)
-      .action("btnCountAction").captionTooltip();
+      .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg3;
     cfg3.style = HoverAnimConfig.AnimStyle.fade;
     cfg3.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
     cfg3.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
     cfg3.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
-    cfg3.actionEvent = "btnCountAction";
+    cfg3.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b3, 140.0f, 38.0f, cfg3);
   }
 
@@ -293,7 +295,7 @@ private:
       .border(borderCol, 1.0f)
       .radius(6.0f)
       .fixedSize(width, 38.0f)
-      .action("btnCountAction")
+      .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig cfg;
     cfg.style = HoverAnimConfig.AnimStyle.gradientPlay;
@@ -301,7 +303,7 @@ private:
     cfg.gradientAccentBg = accentBg;
     cfg.pressBg = pressBg;
     cfg.hoverBorder = hoverBorder;
-    cfg.actionEvent = "btnCountAction";
+    cfg.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b, width, 38.0f, cfg);
   }
 
@@ -404,14 +406,14 @@ private:
       .border(ColorF(0.30f, 0.55f, 0.95f, 1.0f), 1.5f)
       .radius(8.0f)
       .fixedSize(180.0f, 42.0f)
-      .action("btnCountAction")
+      .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig cfg1;
     cfg1.style = HoverAnimConfig.AnimStyle.fade;
     cfg1.hoverBg = ColorF(0.25f, 0.45f, 0.80f, 1.0f);
     cfg1.pressBg = ColorF(0.10f, 0.22f, 0.45f, 1.0f);
     cfg1.hoverBorder = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
-    cfg1.actionEvent = "btnCountAction";
+    cfg1.actionEvent = fEvents.countAction;
     registerManagedButton(actionRow, b1, 180.0f, 42.0f, cfg1);
 
     HoverButtonBuilder b2;
@@ -421,14 +423,14 @@ private:
       .border(ColorF(0.35f, 0.38f, 0.45f, 1.0f), 1.0f)
       .radius(8.0f)
       .fixedSize(140.0f, 42.0f)
-      .action("btnCountReset")
+      .action(fEvents.countReset)
       .captionTooltip();
     HoverAnimConfig cfg2;
     cfg2.style = HoverAnimConfig.AnimStyle.fade;
     cfg2.hoverBg = ColorF(0.30f, 0.34f, 0.40f, 1.0f);
     cfg2.pressBg = ColorF(0.14f, 0.16f, 0.18f, 1.0f);
     cfg2.hoverBorder = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
-    cfg2.actionEvent = "btnCountReset";
+    cfg2.actionEvent = fEvents.countReset;
     registerManagedButton(actionRow, b2, 140.0f, 42.0f, cfg2);
   }
 
@@ -511,14 +513,14 @@ private:
       .border(ColorF(0.45f, 0.32f, 0.65f, 1.0f), 1.5f)
       .radius(18.0f)
       .fixedSize(170.0f, 36.0f)
-      .action("btnCountAction")
+      .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig pillCfg1;
     pillCfg1.style = HoverAnimConfig.AnimStyle.fade;
     pillCfg1.hoverBg = ColorF(0.40f, 0.28f, 0.60f, 1.0f);
     pillCfg1.pressBg = ColorF(0.18f, 0.12f, 0.26f, 1.0f);
     pillCfg1.hoverBorder = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
-    pillCfg1.actionEvent = "btnCountAction";
+    pillCfg1.actionEvent = fEvents.countAction;
     registerManagedButton(pillRow, p1, 170.0f, 36.0f, pillCfg1);
 
     HoverButtonBuilder p2;
@@ -528,7 +530,7 @@ private:
       .border(ColorF(0.28f, 0.55f, 0.50f, 1.0f), 1.5f)
       .radius(18.0f)
       .fixedSize(170.0f, 36.0f)
-      .action("btnCountAction")
+      .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig pillCfg2;
     pillCfg2.style = HoverAnimConfig.AnimStyle.gradientPlay;
@@ -536,7 +538,7 @@ private:
     pillCfg2.gradientAccentBg = ColorF(0.25f, 0.92f, 0.65f, 1.0f);
     pillCfg2.pressBg = ColorF(0.08f, 0.30f, 0.20f, 1.0f);
     pillCfg2.hoverBorder = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
-    pillCfg2.actionEvent = "btnCountAction";
+    pillCfg2.actionEvent = fEvents.countAction;
     registerManagedButton(pillRow, p2, 170.0f, 36.0f, pillCfg2);
   }
 
@@ -568,7 +570,7 @@ private:
       .text(
         "1. Child widget MouseEvent captures: mouseEnter/leave/down/up\n" ~
         "2. InputSystem.passEvent bubbles event up to nearest parent View\n" ~
-        "3. View.renameEvents sets eventName and event.view.viewWidget\n" ~
+        "3. View.renameIds maps event id and sets event.view.viewWidget\n" ~
         "4. Non-modal HoverButtonController animates matching viewWidget"
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
@@ -577,6 +579,7 @@ private:
   }
 
   UiSystem ui;
+  const ButtonPageEvents fEvents;
   ModelTracker!ButtonPageModel tracker;
   Widget root;
   Widget counterLabel;

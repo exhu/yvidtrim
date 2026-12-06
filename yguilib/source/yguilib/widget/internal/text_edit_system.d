@@ -30,8 +30,6 @@ final class TextEditSystem : WidgetSystem {
   this(EventRegistry registry) {
     assert(registry !is null);
     fEvents = registry.registerSet!TextEditEvents("yguilib.textedit");
-    registry.registerAlias("textEdited", fEvents.edited);
-    registry.registerAlias("textSelection", fEvents.selection);
   }
 
   override @property SystemPhase phases() const nothrow @safe {
@@ -1062,7 +1060,7 @@ version (unittest) {
     /// `[cursor, selStart, selEnd]` of the only `textSelection` event; clears
     /// the sent events.
     size_t[3] onlySelection() {
-      auto evs = eventsNamed("textSelection");
+      auto evs = eventsNamed("yguilib.textedit.selection");
       assert(evs.length == 1);
       assert(evs[0].view.widget is edit);
       const v = evs[0].view.value;
@@ -1114,7 +1112,7 @@ unittest {
   assert(f.send(textInputEv(" world")).consumed);
   assert(f.comp.displayText() == "hello world");
   assert(f.comp.draft.cursor == 11);
-  assert(f.countNamed("textEdited") == 0);
+  assert(f.countNamed("yguilib.textedit.edited") == 0);
   assert(f.model.text == "hello");
 
   // Blink toggles the caret.
@@ -1126,7 +1124,7 @@ unittest {
   // Return commits, ends the session, keeps focus; rejected -> model text.
   const TimerId blinkId = f.sys.blinkTimer();
   assert(f.key(Keycode.return_, Scancode.return_, 0).consumed);
-  auto p = f.onlyPayload("textEdited");
+  auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "hello world");
   assert(p.cursor == 11 && p.selStart == 11 && p.selEnd == 11);
   assert(!f.comp.isEditing() && !f.comp.caretOn);
@@ -1138,7 +1136,7 @@ unittest {
   assert(!f.key(Keycode.return_, Scancode.return_, 0).consumed);
   assert(!f.key(Keycode.kpEnter, Scancode.kpEnter, 0).consumed);
   assert(!f.key(Keycode.escape, Scancode.escape, 0).consumed);
-  assert(f.countNamed("textEdited") == 1);
+  assert(f.countNamed("yguilib.textedit.edited") == 1);
 
   // Focused (no session): printable keys are captured (their text comes
   // as textInput) without editing; F-keys and Ctrl/Alt shortcuts pass.
@@ -1149,14 +1147,14 @@ unittest {
   assert(!f.key(Keycode.f13, Scancode.f13, 0).consumed);
   assert(!f.key(Keycode.q, Scancode.q, Keymod.lctrl).consumed);
   assert(!f.key(Keycode.q, Scancode.q, Keymod.lalt).consumed);
-  assert(f.countNamed("textEdited") == 1);
+  assert(f.countNamed("yguilib.textedit.edited") == 1);
 
   // Typing restarts a session from the model; keypad Enter commits.
   f.host.sentEvents = null;
   assert(f.send(textInputEv("!")).consumed);
   assert(f.comp.isEditing() && f.comp.displayText() == "hello!");
   assert(f.key(Keycode.kpEnter, Scancode.kpEnter, 0).consumed);
-  p = f.onlyPayload("textEdited");
+  p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "hello!");
 
   // The controller accepts: the update phase shows the new model text.
@@ -1181,7 +1179,7 @@ unittest {
   f.send(textInputEv("X"));
   assert(f.comp.displayText() == "foo barX");
   assert(f.key(Keycode.escape, Scancode.escape, 0).consumed);
-  assert(f.countNamed("textEdited") == 0);
+  assert(f.countNamed("yguilib.textedit.edited") == 0);
   assert(!f.comp.isEditing() && f.comp.displayText() == "foo bar");
 
   // Ctrl+Left starts a session and moves by word; Shift+Right selects.
@@ -1228,7 +1226,7 @@ unittest {
   f.key(Keycode.left, Scancode.left, 0);
   f.key(Keycode.right, Scancode.right, shift);
   f.key(Keycode.return_, Scancode.return_, 0);
-  auto p = f.onlyPayload("textEdited");
+  auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == ". caz");
   assert(p.selStart == 0 && p.selEnd == 1 && p.cursor == 1);
 
@@ -1257,7 +1255,7 @@ unittest {
   assert(!f.key(Keycode.a, Scancode.a, Keymod.lgui).consumed);
   assert(!f.key(Keycode.return_, Scancode.return_, Keymod.lctrl).consumed);
   assert(!f.key(Keycode.escape, Scancode.escape, Keymod.lctrl).consumed);
-  assert(f.comp.isEditing() && f.countNamed("textEdited") == 0);
+  assert(f.comp.isEditing() && f.countNamed("yguilib.textedit.edited") == 0);
   f.sys.onUnregister();
 }
 
@@ -1270,7 +1268,7 @@ unittest {
   const TimerId blinkId = f.sys.blinkTimer();
   f.host.clearFocus();
   assert(!f.send(AppEvent(AppEvent.Kind.update)).consumed);
-  auto p = f.onlyPayload("textEdited");
+  auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "abcd");
   assert(!f.comp.isEditing() && !f.comp.hasFocus);
   assert(f.comp.displayText() == "abc");
@@ -1284,14 +1282,14 @@ unittest {
   f.host.sentEvents = null;
   f.host.clearFocus();
   f.sys.preLayout(f.ctx);
-  assert(f.countNamed("textEdited") == 0);
+  assert(f.countNamed("yguilib.textedit.edited") == 0);
 
   // Disabled while focused: commits and ignores further text.
   f.focus();
   f.send(textInputEv("e"));
   f.edit.inputEnabled = false;
   assert(!f.send(textInputEv("f")).consumed);
-  assert(f.onlyPayload("textEdited").text == "abce");
+  assert(f.onlyPayload("yguilib.textedit.edited").text == "abce");
   f.edit.inputEnabled = true;
   f.host.sentEvents = null;
 
@@ -1324,7 +1322,7 @@ unittest {
   f.sys.onWidgetReleased(f.edit);
   assert(!f.host.isTimerActive(id) && f.sys.focusedEdit() is null);
   assert(!f.comp.isEditing());
-  assert(f.countNamed("textEdited") == 0);
+  assert(f.countNamed("yguilib.textedit.edited") == 0);
   f.sys.onUnregister();
 }
 
@@ -1352,7 +1350,7 @@ unittest {
 
   // Return still commits the intact draft.
   f.key(Keycode.return_, Scancode.return_, 0);
-  assert(f.onlyPayload("textEdited").text == "abcde");
+  assert(f.onlyPayload("yguilib.textedit.edited").text == "abcde");
   assert(f.comp.displayText() == "abc");
 
   // Outside a session a selection-only change is shown.
@@ -1421,7 +1419,7 @@ unittest {
   assert(f.host.focusedWidget() is f.edit && f.comp.isEditing());
   assert(f.comp.draft.cursor == 3 && !f.comp.draft.hasSelection());
   // A caret move without a selection: model cursor only, no event.
-  assert(f.countNamed("textSelection") == 0);
+  assert(f.countNamed("yguilib.textedit.selection") == 0);
   assert(f.model.cursor == 3);
   f.host.sentEvents = null;
   assert(f.release(xAt(3), 40).consumed);
@@ -1525,9 +1523,13 @@ unittest {
   // Caret moves and typing without a selection: no event, but the model
   // cursor follows (for a later paste).
   f.key(Keycode.right, Scancode.right, 0);
-  assert(f.countNamed("textSelection") == 0 && f.model.cursor == 2);
+  assert(
+    f.countNamed("yguilib.textedit.selection") == 0 && f.model.cursor == 2
+  );
   f.send(textInputEv("Y"));
-  assert(f.countNamed("textSelection") == 0 && f.model.cursor == 3);
+  assert(
+    f.countNamed("yguilib.textedit.selection") == 0 && f.model.cursor == 3
+  );
   assert(f.comp.displayText() == "XoYo bar baz");
   // Moving an existing selection's end sends one event per change.
   f.key(Keycode.right, Scancode.right, shift);
@@ -1539,8 +1541,8 @@ unittest {
   assert(f.model.cursor == 3);
   // Ending the session (Return, Escape) sends no selection event.
   f.key(Keycode.return_, Scancode.return_, 0);
-  assert(f.countNamed("textSelection") == 0);
-  assert(f.countNamed("textEdited") == 1);
+  assert(f.countNamed("yguilib.textedit.selection") == 0);
+  assert(f.countNamed("yguilib.textedit.edited") == 1);
   f.host.sentEvents = null;
 
   f.sys.onUnregister();

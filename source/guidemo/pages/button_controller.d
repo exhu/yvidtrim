@@ -5,10 +5,10 @@ module guidemo.pages.button_controller;
 
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
-import guidemo.pages.button_page : ButtonPage, btnCountActionEvent,
-  btnCountResetEvent;
+import guidemo.pages.button_page : ButtonPage, ButtonPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
@@ -25,6 +25,7 @@ final class ButtonPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!ButtonPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!ButtonPageModel.from(params.trackers);
@@ -63,14 +64,14 @@ final class ButtonPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
-    if (eventName == btnCountActionEvent) {
+    const EventId id = ev.view.id;
+    if (id == fEvents.countAction) {
       auto model = tracker.edit();
       model.buttonClickCount += 1;
       tracker.commit(model);
       return HandleResult(HandleResult.Result.update, true);
     }
-    if (eventName == btnCountResetEvent) {
+    if (id == fEvents.countReset) {
       auto model = tracker.edit();
       model.buttonClickCount = 0;
       tracker.commit(model);
@@ -80,6 +81,7 @@ final class ButtonPageController : DefaultController {
   }
 
 private:
+  const ButtonPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!ButtonPageModel tracker;
   ButtonPage page;
@@ -102,19 +104,21 @@ unittest {
     .withPage(page);
   auto ctrl = new ButtonPageController(params);
 
-  auto evInc = ViewAppEventBuilder(btnCountActionEvent).build();
+  const events = ui.events().set!ButtonPageEvents();
+  auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
   assert(hrInc.result == HandleResult.Result.update);
   assert(hrInc.consume);
   assert(pageTracker.model.buttonClickCount == 1);
 
-  auto evReset = ViewAppEventBuilder(btnCountResetEvent).build();
+  auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
   assert(hrReset.consume);
   assert(pageTracker.model.buttonClickCount == 0);
 
   // Unrelated event is not consumed
-  auto evOther = ViewAppEventBuilder("sysBtnCountAction").build();
+  const otherEv = ui.events().register("test.button.other");
+  auto evOther = ViewAppEventBuilder(otherEv).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);
@@ -207,7 +211,8 @@ unittest {
     }
 
     override void onPush() {
-      sendAppEvent(ViewAppEventBuilder(btnCountActionEvent).build());
+      const actionEv = uiSystem.events().set!ButtonPageEvents().countAction;
+      sendAppEvent(ViewAppEventBuilder(actionEv).build());
       checkTimer = startTimer(20, TimerMode.repeat);
     }
 

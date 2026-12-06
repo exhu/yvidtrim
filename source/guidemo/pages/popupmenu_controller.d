@@ -7,15 +7,11 @@ module guidemo.pages.popupmenu_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
-import guidemo.pages.popupmenu_page : PopupMenuPage,
-  popupMenuClipboardToggleEvent, popupMenuEditActionEvent,
-  popupMenuEditAreaDownEvent, popupMenuEditClosedEvent,
-  popupMenuFileActionEvent, popupMenuFileAreaDownEvent,
-  popupMenuFileClosedEvent;
+import guidemo.pages.popupmenu_page : PopupMenuPage, PopupMenuPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.events : AppEvent;
-import yguilib.events.event_id : EventRegistry;
+import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF;
 import yguilib.widget.input_components : MouseEvent;
@@ -36,6 +32,7 @@ final class PopupMenuPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!PopupMenuPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!PopupMenuPageModel.from(params.trackers);
     this.page = params.page;
@@ -75,24 +72,29 @@ final class PopupMenuPageController : DefaultController {
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    switch (ev.view.eventName) {
-    case popupMenuEditAreaDownEvent:
+    const EventId id = ev.view.id;
+    if (id == fEvents.editAreaDown) {
       return openOnRightPress(page.editMenu(), "edit", ev);
-    case popupMenuFileAreaDownEvent:
-      return openOnRightPress(page.fileMenu(), "file", ev);
-    case popupMenuEditActionEvent:
-      return logAction(page.editMenu(), "edit", ev);
-    case popupMenuFileActionEvent:
-      return logAction(page.fileMenu(), "file", ev);
-    case popupMenuEditClosedEvent:
-      return logClosed("edit");
-    case popupMenuFileClosedEvent:
-      return logClosed("file");
-    case popupMenuClipboardToggleEvent:
-      return toggleClipboard();
-    default:
-      return super.handleEvent(ev);
     }
+    if (id == fEvents.fileAreaDown) {
+      return openOnRightPress(page.fileMenu(), "file", ev);
+    }
+    if (id == fEvents.editAction) {
+      return logAction(page.editMenu(), "edit", ev);
+    }
+    if (id == fEvents.fileAction) {
+      return logAction(page.fileMenu(), "file", ev);
+    }
+    if (id == fEvents.editClosed) {
+      return logClosed("edit");
+    }
+    if (id == fEvents.fileClosed) {
+      return logClosed("file");
+    }
+    if (id == fEvents.clipboardToggle) {
+      return toggleClipboard();
+    }
+    return super.handleEvent(ev);
   }
 
 private:
@@ -154,6 +156,7 @@ private:
     return HandleResult(HandleResult.Result.update, true);
   }
 
+  const PopupMenuPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!PopupMenuPageModel tracker;
   PopupMenuPage page;
@@ -201,11 +204,6 @@ version (unittest) {
         assert(++guard < 1000, "event storm");
         AppEvent next = queue[0];
         queue = queue[1 .. $];
-        if (next.kind == AppEvent.Kind.view && next.view.eventName.length == 0
-            && !next.view.id.isNull) {
-          // Transition bridge, as `UiSystemImpl.idFromName` does.
-          next.view.eventName = events().name(next.view.id);
-        }
         foreach_reverse (c; stack.dup) {
           const HandleResult r = c.handleEvent(next);
           quitSeen = quitSeen || r.isQuit();
@@ -366,13 +364,13 @@ version (unittest) {
     UiSystem inner;
   }
 
-  /// Right (or other) mouse press view event `name` at window `(x, y)`.
-  AppEvent pressEvent(string name, ubyte button, float x, float y) {
+  /// Right (or other) mouse press view event `id` at window `(x, y)`.
+  AppEvent pressEvent(EventId id, ubyte button, float x, float y) {
     import yguilib.events.builder : ViewAppEventBuilder;
 
     MouseEvent.PackParams p;
     p.withButtons(button).withInside(true).withWindowPos(x, y);
-    return ViewAppEventBuilder(name)
+    return ViewAppEventBuilder(id)
       .valueArray(MouseEvent.AppEventViewValue.pack(p).raw)
       .build();
   }
@@ -429,9 +427,10 @@ unittest {
   assert(page.fileMenu().rootWidget().parent is menuLayer);
 
   // A left press does not open; a right press opens at the pointer.
-  ui.send(pressEvent(popupMenuEditAreaDownEvent, 1, 100, 150));
+  const events = ui.events().set!PopupMenuPageEvents();
+  ui.send(pressEvent(events.editAreaDown, 1, 100, 150));
   assert(!edit.isOpen() && ui.stack.length == 2);
-  ui.send(pressEvent(popupMenuEditAreaDownEvent, menuMouseButton, 100, 150));
+  ui.send(pressEvent(events.editAreaDown, menuMouseButton, 100, 150));
   assert(edit.isOpen() && ui.stack.length == 3);
   assert(!page.fileMenu().isOpen());
   assert(pageTracker.model.lastEvent == "edit: opened");
@@ -444,12 +443,12 @@ unittest {
   assert(pageTracker.model.activations == 1);
 
   // The clipboard toggle disables Paste: Up from End skips it.
-  ui.send(ViewAppEventBuilder(popupMenuClipboardToggleEvent).build());
+  ui.send(ViewAppEventBuilder(events.clipboardToggle).build());
   assert(!pageTracker.model.clipboardHasText);
   assert(ctrl.update());
   ctrl.updateView();
   assert(!edit.itemEnabled(2));
-  ui.send(pressEvent(popupMenuEditAreaDownEvent, menuMouseButton, 90, 90));
+  ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
   ui.send(keyDownEvent(Keycode.end, Scancode.end));
   assert(edit.highlighted().get == 4);
   ui.send(keyDownEvent(Keycode.up, Scancode.up));
@@ -465,7 +464,7 @@ unittest {
   // The File menu logs its item ids; Save is permanently disabled.
   auto file = page.fileMenu();
   assert(!file.itemEnabled(2));
-  ui.send(pressEvent(popupMenuFileAreaDownEvent, menuMouseButton, 1200, 600));
+  ui.send(pressEvent(events.fileAreaDown, menuMouseButton, 1200, 600));
   assert(file.isOpen());
   ui.send(keyDownEvent(Keycode.home, Scancode.home));
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
@@ -482,7 +481,7 @@ unittest {
     "Page 14: Popup Menu | Activations: 2 | Last: file: saveAs");
 
   // Switching pages while a menu is open closes it with the page.
-  ui.send(pressEvent(popupMenuFileAreaDownEvent, menuMouseButton, 50, 50));
+  ui.send(pressEvent(events.fileAreaDown, menuMouseButton, 50, 50));
   assert(file.isOpen() && ui.stack.length == 3);
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.textEdit;

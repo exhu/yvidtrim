@@ -3,11 +3,11 @@
  */
 module guidemo.view;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -17,8 +17,11 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent, Size, SizingMode;
 import yguilib.widget.switcher_comp : SwitcherModel;
 
-/// Event name emitted by the header TabControl on tab switch.
-enum headerTabSwitchEvent = "headerTabSwitch";
+/// Event ids of the guidemo shell (`DemoView`).
+struct DemoEvents {
+  /// Emitted by the header TabControl on tab switch.
+  EventId headerTabSwitch;
+}
 
 /// Focus group name of the header page tab bar.
 enum string pagesFocusGroupName = "pages";
@@ -39,9 +42,9 @@ final class DemoView {
     ref ModelTracker!DemoModel modelTracker,
     ref ModelTracker!TabsModel tabsModelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!DemoEvents("guidemo.shell");
     tracker = ModelTracker!DemoModel.from(modelTracker);
     tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
     auto swModel = new SwitcherModel();
@@ -173,7 +176,7 @@ private:
     tabControl = b
       .name("headerTabControl")
       .modelTracker(tabsTracker)
-      .event(headerTabSwitchEvent)
+      .event(fEvents.headerTabSwitch)
       .gap(10.0f)
       .build(ui, header, RectF(), registry);
     tabControl.components.size = Size.fraction(1.0f, 0.0f);
@@ -244,6 +247,7 @@ private:
   }
 
   UiSystem ui;
+  const DemoEvents fEvents;
   Widget view;
   Widget content;
   Widget pages;

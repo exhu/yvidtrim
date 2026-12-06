@@ -3,7 +3,6 @@
  */
 module guidemo.pages.layout_painter_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import std.typecons : Nullable, nullable;
 
 import guidemo.common : makeSectionCard;
@@ -27,7 +26,6 @@ final class LayoutPainterPage {
     Widget parent,
     ref ModelTracker!LayoutPainterPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

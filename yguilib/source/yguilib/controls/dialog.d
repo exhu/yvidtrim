@@ -34,10 +34,6 @@ import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
 
-/// Temporary old name of `DialogEvents.close` (alias; removed with the
-/// string names).
-enum defaultDialogCloseEvent = "dialogClose";
-
 /// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
 /// by `registerControlEvents`. The Esc cancel event is
 /// `DialogLayerEvents.cancel` (registered by `DialogLayerSystem`).
@@ -46,11 +42,9 @@ struct DialogEvents {
   EventId close;
 }
 
-/// Registers `DialogEvents` in `registry` and the temporary alias of the
-/// old string constant (removed with the string names).
+/// Registers `DialogEvents` in `registry`.
 void registerDialogEvents(EventRegistry registry) {
-  const ev = registry.registerSet!DialogEvents("yguilib.dialog");
-  registry.registerAlias(defaultDialogCloseEvent, ev.close);
+  registry.registerSet!DialogEvents("yguilib.dialog");
 }
 
 /// Inner padding of a dialog card on every side.
@@ -244,16 +238,6 @@ struct DialogHeaderBuilder {
   ref DialogHeaderBuilder closeEvent(EventId id) return {
     fCloseCustom = true;
     fCloseEvent = id;
-    fCloseName = null;
-    return this;
-  }
-
-  /// Temporary string form of `closeEvent` (removed with the string names):
-  /// the name must be registered when built; empty builds no Close button.
-  ref DialogHeaderBuilder closeEvent(string eventName) return {
-    fCloseCustom = true;
-    fCloseEvent = nullEventId;
-    fCloseName = eventName;
     return this;
   }
 
@@ -291,8 +275,12 @@ struct DialogHeaderBuilder {
       .build();
 
     const EventId closeId = fCloseCustom
-      ? ui.events().resolveId(fCloseEvent, fCloseName, nullEventId)
+      ? fCloseEvent
       : ui.events().set!DialogEvents().close;
+    assert(
+      closeId.isNull || ui.events().isRegistered(closeId),
+      "dialog closeEvent is not registered in this registry"
+    );
     if (!closeId.isNull) {
       ButtonBuilder btn;
       btn.name(orDefault(closeName, headerName ~ "CloseBtn"))
@@ -313,7 +301,6 @@ private:
   string closeName = null;
   bool fCloseCustom;
   EventId fCloseEvent;
-  string fCloseName;
 }
 
 /// Widgets of a dialog built by `TextDialogBuilder`.
@@ -357,16 +344,6 @@ struct TextDialogBuilder {
   ref TextDialogBuilder closeEvent(EventId id) return {
     fCloseCustom = true;
     fCloseEvent = id;
-    fCloseName = null;
-    return this;
-  }
-
-  /// Temporary string form of `closeEvent` (removed with the string names):
-  /// the name must be registered when built; empty builds no Close button.
-  ref TextDialogBuilder closeEvent(string eventName) return {
-    fCloseCustom = true;
-    fCloseEvent = nullEventId;
-    fCloseName = eventName;
     return this;
   }
 
@@ -398,9 +375,7 @@ struct TextDialogBuilder {
     hb.name(prefix ~ "Header")
       .title(fTitle)
       .closeButtonName(prefix ~ "CloseBtn");
-    if (fCloseCustom && fCloseName !is null) {
-      hb.closeEvent(fCloseName);
-    } else if (fCloseCustom) {
+    if (fCloseCustom) {
       hb.closeEvent(fCloseEvent);
     }
     dw.header = hb.build(ui, dw.card);
@@ -409,7 +384,7 @@ struct TextDialogBuilder {
       dialogCardGap;
     dw.textBox = textBoxBuilder
       .name(prefix ~ "TextBox")
-      .event("")
+      .event(nullEventId)
       .build(ui, dw.card, RectF(0, 0, cardWidth - pad, bodyHeight), ui);
     attachFlexFillSize(dw.textBox);
     return dw;
@@ -420,7 +395,6 @@ private:
   string fTitle = "";
   bool fCloseCustom;
   EventId fCloseEvent;
-  string fCloseName;
   float cardWidth = 640.0f;
   float cardHeight = 480.0f;
   ScrollableTextBoxBuilder textBoxBuilder;
@@ -664,11 +638,8 @@ unittest {
   assert(btn.name == "hdrCloseBtn");
   assert(btn.components.get!ButtonComponent().actionEvent == settingsClose);
 
-  DialogHeaderBuilder noClose;
-  auto bare = noClose.name("bare").closeEvent("").build(h.ui, h.b);
-  assert(bare.children.length == 1);
   DialogHeaderBuilder noCloseId;
-  bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
+  auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
   assert(bare.children.length == 1);
 
   // Default: `DialogEvents.close`.

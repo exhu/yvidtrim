@@ -44,18 +44,6 @@ enum textInputCutItemId = "cut";
 enum textInputCopyItemId = "copy";
 enum textInputPasteItemId = "paste";
 
-/// Internal mouse-down event emitted by a `TextInput` widget before renaming.
-enum textInputMouseDownInternalEvent = "textInputMouseDownInternal";
-
-/// Translated mouse-down event handled by `TextInputWidgetViewController`.
-enum textInputMouseDownEvent = "textInputMouseDown";
-
-/// Context menu action event handled by `TextInputWidgetViewController`.
-enum textInputMenuActionEvent = "textInputMenuAction";
-
-/// Context menu closed event handled by `TextInputWidgetViewController`.
-enum textInputMenuClosedEvent = "textInputMenuClosed";
-
 /// Event set of the text input control (prefix `"yguilib.textinput"`),
 /// registered by `registerControlEvents`.
 struct TextInputEvents {
@@ -69,16 +57,9 @@ struct TextInputEvents {
   EventId menuClosed;
 }
 
-/// Registers `TextInputEvents` in `registry` and the temporary aliases of
-/// the old string constants (removed with the string names).
+/// Registers `TextInputEvents` in `registry`.
 void registerTextInputEvents(EventRegistry registry) {
-  const ev = registry.registerSet!TextInputEvents("yguilib.textinput");
-  registry.registerAlias(
-    textInputMouseDownInternalEvent, ev.mouseDownInternal
-  );
-  registry.registerAlias(textInputMouseDownEvent, ev.mouseDown);
-  registry.registerAlias(textInputMenuActionEvent, ev.menuAction);
-  registry.registerAlias(textInputMenuClosedEvent, ev.menuClosed);
+  registry.registerSet!TextInputEvents("yguilib.textinput");
 }
 
 /// WidgetView tracking registered `TextInput` widgets and their context menu.
@@ -329,23 +310,10 @@ struct TextInputBuilder {
     return this;
   }
 
-  /// Temporary string form of `editedEvent` (removed with the string
-  /// names): the name must be registered when built.
-  ref TextInputBuilder editedEvent(string eventName) return {
-    fEditBuilder.editedEvent(eventName);
-    return this;
-  }
-
   /// Sets the view event sent on selection changes (null =
   /// `TextEditEvents.selection`).
   ref TextInputBuilder selectionEvent(EventId id) return {
     fEditBuilder.selectionEvent(id);
-    return this;
-  }
-
-  /// Temporary string form of `selectionEvent` (see `editedEvent`).
-  ref TextInputBuilder selectionEvent(string eventName) return {
-    fEditBuilder.selectionEvent(eventName);
     return this;
   }
 

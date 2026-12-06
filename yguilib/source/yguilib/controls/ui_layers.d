@@ -32,14 +32,6 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 
-/// Temporary old name of `UiLayerEvents.dialogBackdropDown` (alias; removed
-/// with the string names).
-enum defaultDialogLayerBackdropEvent = "dialogLayerBackdropDown";
-
-/// Temporary old name of `UiLayerEvents.popupMenuBackdropDown` (alias;
-/// removed with the string names).
-enum defaultPopupMenuLayerBackdropEvent = "popupMenuLayerBackdropDown";
-
 /// Event set of the UI layers (prefix `"yguilib.uilayer"`), registered by
 /// `registerControlEvents`.
 struct UiLayerEvents {
@@ -49,16 +41,9 @@ struct UiLayerEvents {
   EventId popupMenuBackdropDown;
 }
 
-/// Registers `UiLayerEvents` in `registry` and the temporary aliases of the
-/// old string constants (removed with the string names).
+/// Registers `UiLayerEvents` in `registry`.
 void registerUiLayerEvents(EventRegistry registry) {
-  const ev = registry.registerSet!UiLayerEvents("yguilib.uilayer");
-  registry.registerAlias(
-    defaultDialogLayerBackdropEvent, ev.dialogBackdropDown
-  );
-  registry.registerAlias(
-    defaultPopupMenuLayerBackdropEvent, ev.popupMenuBackdropDown
-  );
+  registry.registerSet!UiLayerEvents("yguilib.uilayer");
 }
 
 /// Default dialog backdrop colour: a semitransparent dim.
@@ -92,14 +77,6 @@ struct DialogLayerBuilder {
   /// still consumes the click.
   ref DialogLayerBuilder backdropMouseDownEvent(EventId id) return {
     mouseDownEvent.setId(id);
-    return this;
-  }
-
-  /// Temporary string form of `backdropMouseDownEvent` (removed with the
-  /// string names): the name must be registered when built; empty emits
-  /// none.
-  ref DialogLayerBuilder backdropMouseDownEvent(string eventName) return {
-    mouseDownEvent.setName(eventName);
     return this;
   }
 
@@ -156,13 +133,6 @@ struct PopupMenuLayerBuilder {
   /// still consumes the click.
   ref PopupMenuLayerBuilder backdropMouseDownEvent(EventId id) return {
     mouseDownEvent.setId(id);
-    return this;
-  }
-
-  /// Temporary string form of `backdropMouseDownEvent` (see
-  /// `DialogLayerBuilder`).
-  ref PopupMenuLayerBuilder backdropMouseDownEvent(string eventName) return {
-    mouseDownEvent.setName(eventName);
     return this;
   }
 
@@ -490,10 +460,12 @@ unittest {
   const ColorF dim = ColorF(0.0f, 0.0f, 0.0f, 0.5f);
   const menuBackdropDown = ui.events().register("test.menuBackdropDown");
 
+  import yguilib.events.event_id : nullEventId;
+
   DialogLayerBuilder db;
   auto dialogs = db.name("modalHost")
     .backdropColor(ColorF(0.0f, 0.0f, 0.0f, 0.0f))
-    .backdropMouseDownEvent("")
+    .backdropMouseDownEvent(nullEventId)
     .build(ui, root);
   assert(dialogs.name == "modalHost");
   assert(dialogs.components.focus.focusGroupName == "modalHost");

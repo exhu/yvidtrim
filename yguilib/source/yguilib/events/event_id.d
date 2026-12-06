@@ -75,54 +75,7 @@ final class EventRegistry {
     if (const p = name in fIds) {
       return *p;
     }
-    if (const p = name in fAliases) {
-      return *p;
-    }
     return nullEventId;
-  }
-
-  /// Temporary (removed with the string names): makes `find(oldName)`
-  /// return `id` and `name(id)` return `oldName`, so apps comparing the
-  /// old string constants keep working. `id` must be registered.
-  void registerAlias(string oldName, EventId id) {
-    assertMainThread();
-    assert(oldName.length != 0, "alias name must not be empty");
-    assert(isRegistered(id), "alias target must be registered");
-    fAliases[oldName] = id;
-    fAliasNames[id.index] = oldName;
-  }
-
-  /// Temporary (removed with the string names): resolves an old-style event
-  /// name. An empty name gives the null id; any other name must be
-  /// registered (or aliased), else this asserts. Never registers.
-  EventId idFromLegacyName(string name) const {
-    assertMainThread();
-    if (name.length == 0) {
-      return nullEventId;
-    }
-    const id = find(name);
-    assert(!id.isNull, "event name is not registered: " ~ name);
-    return id;
-  }
-
-  /// Returns `id` when it is not null; else the id of the legacy `name`
-  /// (see `idFromLegacyName`) when that is not empty; else `fallback`.
-  /// Builders use it to resolve an explicit id, a temporary string name and
-  /// the control's default. Asserts a non-null result is registered.
-  EventId resolveId(EventId id, string name, EventId fallback) const {
-    assertMainThread();
-    EventId result = id;
-    if (result.isNull) {
-      result = idFromLegacyName(name);
-    }
-    if (result.isNull) {
-      result = fallback;
-    }
-    assert(
-      result.isNull || isRegistered(result),
-      "event id is not registered in this registry"
-    );
-    return result;
   }
 
   /// True if `id` was returned by this registry.
@@ -135,9 +88,6 @@ final class EventRegistry {
   /// (including the null id).
   string name(EventId id) const {
     assertMainThread();
-    if (const p = id.index in fAliasNames) {
-      return *p;
-    }
     if (isRegistered(id)) {
       return fNames[id.index];
     }
@@ -202,8 +152,6 @@ private:
   const ThreadID fMainThreadId;
   string[] fNames;
   EventId[string] fIds;
-  EventId[string] fAliases;
-  string[uint] fAliasNames;
   ubyte[][string] fSets;
 }
 
@@ -406,31 +354,4 @@ unittest {
 
   map.clear();
   assert(map.empty && map.lookup(x) is null);
-}
-
-// Temporary aliases: find(old) and name(id) use the old name; an empty
-// legacy name is the null id; resolveId prefers id, then name, then fallback.
-unittest {
-  import core.exception : AssertError;
-
-  auto reg = new EventRegistry();
-  const id = reg.register("new.name");
-  const other = reg.register("other.name");
-  reg.registerAlias("oldName", id);
-  assert(reg.find("oldName") == id && reg.find("new.name") == id);
-  assert(reg.name(id) == "oldName");
-  assert(reg.name(other) == "other.name");
-  assert(reg.idFromLegacyName("").isNull);
-  assert(reg.idFromLegacyName("oldName") == id);
-  assert(reg.resolveId(other, "oldName", nullEventId) == other);
-  assert(reg.resolveId(nullEventId, "oldName", other) == id);
-  assert(reg.resolveId(nullEventId, "", other) == other);
-
-  bool threw = false;
-  try {
-    cast(void) reg.idFromLegacyName("missing");
-  } catch (AssertError) {
-    threw = true;
-  }
-  assert(threw, "unregistered legacy name must assert");
 }

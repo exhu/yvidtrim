@@ -6,7 +6,7 @@ import yguilib.widget.layout_components;
 import yguilib.widget.input_components;
 import yguilib.widget.data_components;
 import yguilib.serhelpers : SerIgnore, shortTypeName, toJsonValue;
-import yguilib.events.event_id : EventIdMap, EventRegistry;
+import yguilib.events.event_id : EventIdMap;
 import std.array : Appender;
 import std.json : JSONValue;
 
@@ -51,19 +51,6 @@ class ViewComponent : WidgetComponent {
     renameIds.append(map);
   }
 
-  /// Temporary string form (removed with the string names): sets
-  /// `renameIds` from `names` (allowed to be null), resolving every name
-  /// with `registry.idFromLegacyName` (asserts it is registered; never
-  /// registers). An empty target suppresses the event.
-  void renameEventNames(string[string] names, EventRegistry registry) {
-    assert(registry !is null);
-    renameIds.clear();
-    foreach (from, to; names) {
-      const fromId = registry.idFromLegacyName(from);
-      assert(!fromId.isNull, "renamed event name must not be empty");
-      renameIds.set(fromId, registry.idFromLegacyName(to));
-    }
-  }
   // The following is for when graphical WYSIWYG editor (first building
   // widget tree via json) phase of yguilib will be in development:
   /// Add this widget to registered named WidgetViewController. Useful for

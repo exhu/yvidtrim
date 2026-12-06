@@ -18,6 +18,7 @@ import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel;
+import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
@@ -61,9 +62,11 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     "yvidtrim - " ~ baseName(info.path), 1280, 720
   );
   registerUiSystems(app);
+  const events = app.ui.events().registerSet!MainEvents("yvidtrim.main");
 
   PlayerSessionParams sessionParams;
   sessionParams.withUi(app.ui).withMediaInfo(info).withKeyframes(kf)
+    .withEosEvent(events.videoEos)
     .withSwDecode(opts.swDecode);
   auto session = new PlayerSession(sessionParams);
   scope (exit) session.close();
@@ -75,6 +78,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   vp.withUi(app.ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withStream(info.hasVideo() ? session.stream() : null);
   auto view = new MainView(vp);
   if (info.hasVideo()) {
@@ -88,6 +92,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   cp.withUi(app.ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
     .withMediaInfo(info)

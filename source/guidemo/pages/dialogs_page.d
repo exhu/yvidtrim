@@ -12,11 +12,11 @@
  */
 module guidemo.pages.dialogs_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : DialogsPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -24,12 +24,14 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 
-/// View event names emitted by the Page 15 widgets and dialogs.
-enum dialogsOpenExportEvent = "dialogsOpenExport";
-enum dialogsBackdropToggleEvent = "dialogsBackdropToggle";
-enum dialogsOpenFileEvent = "dialogsOpenFile";
-enum dialogsChooseFileEvent = "dialogsChooseFile";
-enum dialogsCloseEvent = "dialogsClose";
+/// Event ids emitted by the Page 15 widgets and dialogs.
+struct DialogsPageEvents {
+  EventId openExport;
+  EventId backdropToggle;
+  EventId openFile;
+  EventId chooseFile;
+  EventId close;
+}
 
 /// File name picked by the nested dialog's "Use" button.
 enum string dialogsSampleFileName = "clip-001.mp4";
@@ -45,11 +47,11 @@ final class DialogsPage {
     Widget parent,
     ref ModelTracker!DialogsPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     assert(ui.dialogLayer() !is null, "the dialog layer must exist");
     this.ui = ui;
+    fEvents = ui.events().registerSet!DialogsPageEvents("guidemo.dialogs");
     tracker = ModelTracker!DialogsPageModel.from(modelTracker);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -162,12 +164,12 @@ private:
     ButtonBuilder open;
     open.name("dialogsOpenExportBtn")
       .text("Export settings...").fixedSize(190.0f, 34.0f)
-      .action(dialogsOpenExportEvent)
+      .action(fEvents.openExport)
       .build(ui, card, RectF(16, 40, 190, 34));
     ButtonBuilder toggle;
     toggle.name("dialogsBackdropToggleBtn")
       .text("Toggle backdrop click").fixedSize(190.0f, 34.0f)
-      .action(dialogsBackdropToggleEvent)
+      .action(fEvents.backdropToggle)
       .build(ui, card, RectF(222, 40, 190, 34));
     makeInfoLabel(
       card,
@@ -208,7 +210,7 @@ private:
     DialogHeaderBuilder hb;
     hb.name("dialogsExportHeader")
       .title("Export settings")
-      .closeEvent(dialogsCloseEvent)
+      .closeEvent(fEvents.close)
       .build(ui, exportCard);
     makeBodyLabel(
       exportCard,
@@ -224,7 +226,7 @@ private:
     ButtonBuilder choose;
     choose.name("dialogsChooseFileBtn")
       .text("Choose file name...").fixedSize(190.0f, 34.0f)
-      .action(dialogsOpenFileEvent)
+      .action(fEvents.openFile)
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 
@@ -237,7 +239,7 @@ private:
     DialogHeaderBuilder hb;
     hb.name("dialogsFileHeader")
       .title("Export: file name")
-      .closeEvent(dialogsCloseEvent)
+      .closeEvent(fEvents.close)
       .build(ui, fileCard);
     makeBodyLabel(
       fileCard,
@@ -248,7 +250,7 @@ private:
     ButtonBuilder use;
     use.name("dialogsUseFileBtn")
       .text("Use " ~ dialogsSampleFileName).fixedSize(190.0f, 34.0f)
-      .action(dialogsChooseFileEvent)
+      .action(fEvents.chooseFile)
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 
@@ -310,6 +312,7 @@ private:
   }
 
   UiSystem ui;
+  const DialogsPageEvents fEvents;
   ModelTracker!DialogsPageModel tracker;
   Widget root;
   Widget logLabel;

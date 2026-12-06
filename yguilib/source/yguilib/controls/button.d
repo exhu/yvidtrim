@@ -207,13 +207,6 @@ struct ButtonBuilder {
     return this;
   }
 
-  /// Temporary string form of `action` (removed with the string names): the
-  /// name must be registered when the button is built.
-  ref ButtonBuilder action(string eventName) return {
-    config.actionEventName = eventName;
-    return this;
-  }
-
   /// Sets the press style. Its `normal` colours become the builder's
   /// bg/border/text; later `bg()`/`border()` calls override them.
   ref ButtonBuilder style(in ButtonStyle s) return {
@@ -300,9 +293,11 @@ struct ButtonBuilder {
       config.borderColor,
       config.textColor
     );
-    comp.actionEvent = ui.events().resolveId(
-      config.actionEvent, config.actionEventName, nullEventId
+    assert(
+      config.actionEvent.isNull || ui.events().isRegistered(config.actionEvent),
+      "button actionEvent is not registered in this registry"
     );
+    comp.actionEvent = config.actionEvent;
     comp.trigger = buttonTrigger;
     comp.repeat = buttonRepeat;
     comp.basePadding = config.padding;

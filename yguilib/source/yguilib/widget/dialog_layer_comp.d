@@ -22,10 +22,6 @@ struct DialogLayerEvents {
   @EventName("yguilib.dialog.cancel") EventId cancel;
 }
 
-/// Temporary old name of `DialogLayerEvents.cancel` (alias registered by
-/// `DialogLayerSystem`); removed with the string names.
-enum dialogCancelEvent = "dialogCancel";
-
 /**
  * Dialog stack of the shared dialog layer. Every dialog is a child of the
  * layer; only the top (last) stacked dialog is visible, and the layer is

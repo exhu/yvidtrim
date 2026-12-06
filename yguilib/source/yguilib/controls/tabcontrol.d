@@ -32,23 +32,6 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
-/// Internal press event name emitted by individual tab button children
-/// before translation by TabControlWidgetView.
-enum tabButtonPressEvent = "tabBtnPress";
-
-/// Internal view event emitted when clicking the left scroll button.
-enum tabScrollLeftEvent = "tabScrollLeft";
-
-/// Internal view event emitted when clicking the right scroll button.
-enum tabScrollRightEvent = "tabScrollRight";
-
-/// Internal view event emitted by ScrollableArea on scroll/layout changes.
-enum tabScrollChangedEvent = "tabScrollChanged";
-
-/// Temporary old name of `TabControlEvents.switched` (alias; removed with
-/// the string names).
-enum defaultTabControlEventName = "pageTabSwitch";
-
 /// Event set of the tab control (prefix `"yguilib.tabcontrol"`), registered
 /// by `registerControlEvents`.
 struct TabControlEvents {
@@ -65,15 +48,9 @@ struct TabControlEvents {
   EventId switched;
 }
 
-/// Registers `TabControlEvents` in `registry` and the temporary aliases of
-/// the old string constants (removed with the string names).
+/// Registers `TabControlEvents` in `registry`.
 void registerTabControlEvents(EventRegistry registry) {
-  const ev = registry.registerSet!TabControlEvents("yguilib.tabcontrol");
-  registry.registerAlias(tabButtonPressEvent, ev.buttonPress);
-  registry.registerAlias(tabScrollLeftEvent, ev.scrollLeft);
-  registry.registerAlias(tabScrollRightEvent, ev.scrollRight);
-  registry.registerAlias(tabScrollChangedEvent, ev.scrollChanged);
-  registry.registerAlias(defaultTabControlEventName, ev.switched);
+  registry.registerSet!TabControlEvents("yguilib.tabcontrol");
 }
 
 /// Registered name of TabControlWidgetView in UiRegistry.
@@ -1032,14 +1009,7 @@ struct TabControlBuilder {
 
   /// Sets the tab switch event (default `TabControlEvents.switched`).
   ref TabControlBuilder event(EventId id) return {
-    eventId = id;
-    return this;
-  }
-
-  /// Temporary string form of `event` (removed with the string names): the
-  /// name must be registered when built; empty selects the default.
-  ref TabControlBuilder event(string customEventName) return {
-    eventName = customEventName;
+    fEventId = id;
     return this;
   }
 
@@ -1095,8 +1065,10 @@ struct TabControlBuilder {
     ensureDefaultModelTracker(tabsTracker, () => new TabsModel(null, 0));
 
     const ev = ui.events().set!TabControlEvents();
-    const targetEvent = ui.events().resolveId(
-      eventId, eventName, ev.switched
+    const targetEvent = fEventId.isNull ? ev.switched : fEventId;
+    assert(
+      ui.events().isRegistered(targetEvent),
+      "tab control event id is not registered in this registry"
     );
     EventIdMap renameMap;
     renameMap.set(ev.buttonPress, targetEvent);
@@ -1261,8 +1233,7 @@ private:
   }
 
   Nullable!(ModelTracker!TabsModel) tabsTracker;
-  EventId eventId;
-  string eventName = null;
+  EventId fEventId;
   FlexDirection flexDir = FlexDirection.row;
   float flexGap = 10.0f;
   JustifyContent flexJustify = JustifyContent.start;
@@ -1753,7 +1724,8 @@ unittest {
   assert(tc1.children[2].components.background.color == tabActiveBg);
 
   // 2. Unrecognized view event falls through to super.handleEvent
-  AppEvent otherEv = ViewAppEventBuilder("unrelatedEvent")
+  const unrelatedEv = ui.events().register("test.tabControl.unrelated");
+  AppEvent otherEv = ViewAppEventBuilder(unrelatedEv)
     .widget(root1)
     .viewWidget(root1)
     .value(0)

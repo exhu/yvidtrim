@@ -19,8 +19,8 @@ import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
-import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainViewWidgets,
-  makeMainViewWidgets, muteOnColors;
+import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainEvents,
+  MainViewWidgets, makeMainViewWidgets, muteOnColors;
 
 /// Fluent parameters for constructing `MainView`.
 struct MainViewParams {
@@ -28,6 +28,8 @@ struct MainViewParams {
   UiSystem ui;
   /// Optional video stream (`@nullable` for audio-only and headless tests).
   VideoStream stream;
+  /// Registered main-window event ids.
+  MainEvents events;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel modelTracker() return {
@@ -59,6 +61,12 @@ struct MainViewParams {
     return this;
   }
 
+  /// Sets the registered main-window event ids.
+  ref MainViewParams withEvents(in MainEvents v) return {
+    events = v;
+    return this;
+  }
+
   /// Sets the optional video stream (`@nullable`).
   ref MainViewParams withStream(VideoStream v) return {
     stream = v;
@@ -85,7 +93,9 @@ public:
     auto sbTracker = ModelTracker!ScrollbarModel.from(
       params.scrollbarTracker
     );
-    fWidgets = makeMainViewWidgets(fUi, params.stream, sbTracker);
+    fWidgets = makeMainViewWidgets(
+      fUi, params.stream, sbTracker, params.events
+    );
     syncWidgets();
     fTracker.update();
   }
@@ -619,13 +629,15 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   assert(view.rootWidget() !is null);
@@ -690,6 +702,7 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
   initModel.hasVideo = true;
@@ -700,6 +713,7 @@ unittest {
   vp.withUi(ui)
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withEvents(events)
     .withStream(stream);
   auto view = new MainView(vp);
 
@@ -731,13 +745,15 @@ unittest {
   ui.pushController(registerVirtList(ui));
   auto stbCtrl = registerScrollableTextBox(ui);
   ui.pushController(stbCtrl);
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   auto m = modelTracker.edit();
@@ -820,13 +836,15 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
     .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker);
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
   auto view = new MainView(vp);
 
   auto muteComp = view.fWidgets.muteButton.components.get!ButtonComponent();

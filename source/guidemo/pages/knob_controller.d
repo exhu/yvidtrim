@@ -6,10 +6,10 @@ module guidemo.pages.knob_controller;
 
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
-import guidemo.pages.knob_page : KnobPage, knobDownEvent, knobDragEvent,
-  knobUpEvent;
+import guidemo.pages.knob_page : KnobPage, KnobPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.widget.input_components : MouseEvent;
 
@@ -31,6 +31,7 @@ final class KnobPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!KnobPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!KnobPageModel.from(params.trackers);
     this.page = params.page;
@@ -65,12 +66,12 @@ final class KnobPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
-    if (eventName == knobDownEvent) {
+    const EventId id = ev.view.id;
+    if (id == fEvents.down) {
       commitDragging(true);
-    } else if (eventName == knobUpEvent) {
+    } else if (id == fEvents.up) {
       commitDragging(false);
-    } else if (eventName == knobDragEvent) {
+    } else if (id == fEvents.drag) {
       const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
       if (val.relX == 0.0f) {
         return HandleResult(HandleResult.Result.nothing, true);
@@ -91,6 +92,7 @@ private:
     tracker.commit(m);
   }
 
+  const KnobPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!KnobPageModel tracker;
   KnobPage page;
@@ -114,7 +116,8 @@ unittest {
     .withPage(page);
   auto ctrl = new KnobPageController(params);
 
-  auto downEv = ViewAppEventBuilder(knobDownEvent).build();
+  const events = ui.events().set!KnobPageEvents();
+  auto downEv = ViewAppEventBuilder(events.down).build();
   assert(ctrl.handleEvent(downEv).consume);
   assert(knobTracker.model.dragging);
 
@@ -122,7 +125,7 @@ unittest {
   auto dragVal = MouseEvent.AppEventViewValue.pack(
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, 25.0f, 7.0f, 30.0f, 30.0f)
   );
-  auto dragEv = ViewAppEventBuilder(knobDragEvent)
+  auto dragEv = ViewAppEventBuilder(events.drag)
     .valueArray(dragVal.raw)
     .build();
   assert(ctrl.handleEvent(dragEv).consume);
@@ -132,7 +135,7 @@ unittest {
   auto backVal = MouseEvent.AppEventViewValue.pack(
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, -5000.0f, 0.0f, 30.0f, 30.0f)
   );
-  auto backEv = ViewAppEventBuilder(knobDragEvent)
+  auto backEv = ViewAppEventBuilder(events.drag)
     .valueArray(backVal.raw)
     .build();
   ctrl.handleEvent(backEv);
@@ -146,13 +149,13 @@ unittest {
   auto vertVal = MouseEvent.AppEventViewValue.pack(
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, 0.0f, 40.0f, 30.0f, 30.0f)
   );
-  auto vertEv = ViewAppEventBuilder(knobDragEvent)
+  auto vertEv = ViewAppEventBuilder(events.drag)
     .valueArray(vertVal.raw)
     .build();
   ctrl.handleEvent(vertEv);
   assert(knobTracker.model.value == before);
 
-  auto upEv = ViewAppEventBuilder(knobUpEvent).build();
+  auto upEv = ViewAppEventBuilder(events.up).build();
   assert(ctrl.handleEvent(upEv).consume);
   assert(!knobTracker.model.dragging);
 
@@ -161,7 +164,8 @@ unittest {
   assert(page.formatValue() == "-49.75");
 
   // Unrelated event is not consumed.
-  auto otherEv = ViewAppEventBuilder("btnCountAction").build();
+  const otherEvId = ui.events().register("test.knob.other");
+  auto otherEv = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(otherEv);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);

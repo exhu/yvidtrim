@@ -35,40 +35,8 @@ import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
 
-/// Internal view event emitted when clicking the decrement arrow button.
-enum scrollbarDecEvent = "scrollbarDec";
-
-/// Internal view event emitted when clicking the increment arrow button.
-enum scrollbarIncEvent = "scrollbarInc";
-
-/// Internal view event emitted when clicking on the free track area.
-enum scrollbarTrackDownEvent = "scrollbarTrackDown";
-
-/// Internal view event emitted by track ScrollableArea on resize.
-enum scrollbarTrackChangedEvent = "scrollbarTrackChanged";
-
-/// Internal view event emitted on track mouseDrag (jump-mode scrub).
-enum scrollbarTrackDragEvent = "scrollbarTrackDrag";
-
-/// Internal view event emitted on track mouseUp (ends a jump-mode scrub).
-enum scrollbarTrackUpEvent = "scrollbarTrackUp";
-
-/// Internal view event emitted on thumb mouseDown.
-enum scrollbarThumbDownEvent = "scrollbarThumbDown";
-
-/// Internal view event emitted on thumb mouseDrag.
-enum scrollbarThumbDragEvent = "scrollbarThumbDrag";
-
-/// Internal view event emitted on thumb mouseUp.
-enum scrollbarThumbUpEvent = "scrollbarThumbUp";
-
-/// Default view event name emitted when scrollbar position changes.
-enum defaultScrollbarEventName = "scrollbarChanged";
-
 /// Event set of the scrollbar control (prefix `"yguilib.scrollbar"`),
-/// registered by `registerControlEvents`. The ids of the internal child
-/// events are the old `scrollbar*Event` names; `changed` is the default
-/// position-change event.
+/// registered by `registerControlEvents`.
 struct ScrollbarEvents {
   /// Clicking the decrement arrow button.
   EventId dec;
@@ -92,20 +60,9 @@ struct ScrollbarEvents {
   EventId changed;
 }
 
-/// Registers `ScrollbarEvents` in `registry` and the temporary aliases of
-/// the old string constants (removed with the string names).
+/// Registers `ScrollbarEvents` in `registry`.
 void registerScrollbarEvents(EventRegistry registry) {
-  const ev = registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
-  registry.registerAlias(scrollbarDecEvent, ev.dec);
-  registry.registerAlias(scrollbarIncEvent, ev.inc);
-  registry.registerAlias(scrollbarTrackDownEvent, ev.trackDown);
-  registry.registerAlias(scrollbarTrackChangedEvent, ev.trackChanged);
-  registry.registerAlias(scrollbarTrackDragEvent, ev.trackDrag);
-  registry.registerAlias(scrollbarTrackUpEvent, ev.trackUp);
-  registry.registerAlias(scrollbarThumbDownEvent, ev.thumbDown);
-  registry.registerAlias(scrollbarThumbDragEvent, ev.thumbDrag);
-  registry.registerAlias(scrollbarThumbUpEvent, ev.thumbUp);
-  registry.registerAlias(defaultScrollbarEventName, ev.changed);
+  registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
 }
 
 /// Registered name of ScrollbarWidgetView in UiRegistry.
@@ -1072,27 +1029,14 @@ struct ScrollbarBuilder {
 
   /// Sets the position-change event (default `ScrollbarEvents.changed`).
   ref ScrollbarBuilder event(EventId id) return {
-    eventId = id;
-    return this;
-  }
-
-  /// Temporary string form of `event` (removed with the string names): the
-  /// name must be registered when built; empty selects the default.
-  ref ScrollbarBuilder event(string customEventName) return {
-    eventName = customEventName;
+    fEventId = id;
     return this;
   }
 
   /// Sets the thumb drag start/end event (see
   /// `ScrollbarRegistration.withDragEvent`).
   ref ScrollbarBuilder dragEvent(EventId id) return {
-    dragEventId = id;
-    return this;
-  }
-
-  /// Temporary string form of `dragEvent` (see `event`); empty emits none.
-  ref ScrollbarBuilder dragEvent(string dragEventName) return {
-    this.dragEventName = dragEventName;
+    fDragEventId = id;
     return this;
   }
 
@@ -1226,6 +1170,14 @@ private:
       p.ax.incArrow(), p.ev.inc
     ));
 
+    assert(
+      fEventId.isNull || p.ui.events().isRegistered(fEventId),
+      "scrollbar event id is not registered in this registry"
+    );
+    assert(
+      fDragEventId.isNull || p.ui.events().isRegistered(fDragEventId),
+      "scrollbar dragEvent id is not registered in this registry"
+    );
     p.root.update(WidgetUpdateScope.parentView);
     auto reg = ScrollbarRegistration()
       .withDecButton(decBtn)
@@ -1234,10 +1186,8 @@ private:
       .withIncButton(incBtn)
       .withStyle(cfg)
       .withDirection(flexDir)
-      .withEvent(p.ui.events().resolveId(eventId, eventName, nullEventId))
-      .withDragEvent(
-        p.ui.events().resolveId(dragEventId, dragEventName, nullEventId)
-      );
+      .withEvent(fEventId)
+      .withDragEvent(fDragEventId);
     registerBuiltScrollbar(p.registry, p.root, reg);
   }
 
@@ -1358,10 +1308,8 @@ private:
   }
 
   Nullable!(ModelTracker!ScrollbarModel) sbTracker;
-  EventId eventId;
-  string eventName = null;
-  EventId dragEventId;
-  string dragEventName = null;
+  EventId fEventId;
+  EventId fDragEventId;
   FlexDirection flexDir = FlexDirection.row;
   ScrollbarStyle cfg;
   float customThickness = 0.0f;

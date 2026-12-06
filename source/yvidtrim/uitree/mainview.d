@@ -17,35 +17,48 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.widget.video_components : VideoFit, VideoStream;
-import yguilib.events.event_id : EventRegistry;
-import yvidtrim.controller : exportUpdateEvent;
-import yvidtrim.media.player : videoEosEvent;
+import yguilib.events.event_id : EventId;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
-import yvidtrim.uitree.overlays : buildOverlays, exportActionEvent,
-  exportLogChangedEvent, overlayBackdropClickEvent, overlayCloseEvent,
-  OverlayWidgets;
-import yvidtrim.uitree.timeline : buildTimelineBar, timelineDragEvent,
-  timelineSeekEvent, TimelineWidgets;
+import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
+import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
-/// View event emitted by `VideoSurface` when a video frame is presented.
-enum videoPresentedEvent = "yvidtrimVideoPresented";
-
-/// Transport and mark button view event names.
-enum transportBeginEvent = "yvidtrimBegin";
-enum transportRewindEvent = "yvidtrimRewind";
-enum transportPrevFrameEvent = "yvidtrimPrevFrame";
-enum transportPlayEvent = "yvidtrimPlay";
-enum transportNextFrameEvent = "yvidtrimNextFrame";
-enum transportForwardEvent = "yvidtrimForward";
-enum transportEndEvent = "yvidtrimEnd";
-enum transportMarkInEvent = "yvidtrimMarkIn";
-enum transportMarkOutEvent = "yvidtrimMarkOut";
-enum transportLoopEvent = "yvidtrimLoop";
-enum transportMuteEvent = "yvidtrimMute";
-enum transportFullscreenEvent = "yvidtrimFullscreen";
-enum transportInfoEvent = "yvidtrimInfo";
-enum transportHelpEvent = "yvidtrimHelp";
+/// Registered event ids of the `yvidtrim` main window.
+struct MainEvents {
+  /// View event emitted by `VideoSurface` when a video frame is presented.
+  EventId videoPresented;
+  /// View event emitted by `PlayerSession` on end-of-stream.
+  EventId videoEos;
+  /// View event emitted when the timeline scrubber changes position (ms).
+  EventId timelineSeek;
+  /// View event emitted when thumb dragging starts (`1`) or ends (`0`).
+  EventId timelineDrag;
+  /// View event emitted when the dimmed dialog layer backdrop is clicked.
+  EventId overlayBackdropClick;
+  /// View event emitted when a Help or Info Close button is clicked.
+  EventId overlayClose;
+  /// View event emitted when the Export VirtList visible window changes.
+  EventId exportLogChanged;
+  /// View event emitted when the Export Cancel/Close button is clicked.
+  EventId exportAction;
+  /// View event posted from the background export worker to wake the main loop.
+  EventId exportUpdate;
+  /// Transport and mark button view events.
+  EventId transportBegin;
+  EventId transportRewind;
+  EventId transportPrevFrame;
+  EventId transportPlay;
+  EventId transportNextFrame;
+  EventId transportForward;
+  EventId transportEnd;
+  EventId transportMarkIn;
+  EventId transportMarkOut;
+  EventId transportLoop;
+  EventId transportMute;
+  EventId transportFullscreen;
+  EventId transportInfo;
+  EventId transportHelp;
+}
 
 /// Resting colors for the Loop toggle button when loop is disabled.
 enum loopOffColors = WidgetColors(
@@ -103,67 +116,39 @@ struct MainViewWidgets {
 MainViewWidgets makeMainViewWidgets(
   UiSystem ui,
   VideoStream stream,
-  ref ModelTracker!ScrollbarModel sbTracker
+  ref ModelTracker!ScrollbarModel sbTracker,
+  in MainEvents events
 ) {
   assert(ui !is null, "UiSystem must not be null");
-  registerLegacyEventNames(ui.events());
 
   MainViewWidgets widgets;
-  buildRootLayers(ui, widgets);
+  buildRootLayers(ui, widgets, events.overlayBackdropClick);
 
-  buildViewport(ui, widgets, stream);
-  widgets.timeline = buildTimelineBar(ui, widgets.content, sbTracker);
+  buildViewport(ui, widgets, stream, events.videoPresented);
+  widgets.timeline = buildTimelineBar(
+    ui, widgets.content, sbTracker, events.timelineSeek, events.timelineDrag
+  );
   buildInfoStrip(ui, widgets);
-  buildTransportBar(ui, widgets);
-  widgets.overlays = buildOverlays(ui);
+  buildTransportBar(ui, widgets, events);
+  widgets.overlays = buildOverlays(
+    ui, events.overlayClose, events.exportLogChanged, events.exportAction
+  );
   return widgets;
 }
 
-/// Temporary (removed in phase 5): registers every old string event-name
-/// constant of yvidtrim, including `exportUpdateEvent` and `videoEosEvent`
-/// which only reach the bridge from other threads, so the string-taking
-/// builder overloads and the `ViewAppEventBuilder` bridge resolve them.
-/// Idempotent; main thread only.
-void registerLegacyEventNames(EventRegistry registry) {
-  assert(registry !is null);
-  static immutable string[] names = [
-    videoPresentedEvent,
-    transportBeginEvent,
-    transportRewindEvent,
-    transportPrevFrameEvent,
-    transportPlayEvent,
-    transportNextFrameEvent,
-    transportForwardEvent,
-    transportEndEvent,
-    transportMarkInEvent,
-    transportMarkOutEvent,
-    transportLoopEvent,
-    transportMuteEvent,
-    transportFullscreenEvent,
-    transportInfoEvent,
-    transportHelpEvent,
-    timelineSeekEvent,
-    timelineDragEvent,
-    overlayBackdropClickEvent,
-    overlayCloseEvent,
-    exportLogChangedEvent,
-    exportActionEvent,
-    exportUpdateEvent,
-    videoEosEvent,
-  ];
-  foreach (name; names) {
-    registry.register(name);
-  }
-}
 private:
 
 /**
  * Builds the default window UI tree:
  * `root -> content | dialogLayer | popupMenuLayer | tooltipLayer`.
  * The Help, Info and Export dialogs go under `dialogLayer`, whose backdrop
- * click emits `overlayBackdropClickEvent`.
+ * click emits `backdropClickEvent`.
  */
-void buildRootLayers(UiSystem ui, ref MainViewWidgets widgets) {
+void buildRootLayers(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  EventId backdropClickEvent
+) {
   UiLayersBuilder layersBuilder;
   layersBuilder
     .rootName("mainRoot")
@@ -177,7 +162,7 @@ void buildRootLayers(UiSystem ui, ref MainViewWidgets widgets) {
         .justify(JustifyContent.start)
         .alignItems(AlignItems.stretch);
     });
-  layersBuilder.dialog.backdropMouseDownEvent(overlayBackdropClickEvent);
+  layersBuilder.dialog.backdropMouseDownEvent(backdropClickEvent);
   UiLayers layers = layersBuilder.build(ui);
   widgets.root = layers.root;
   widgets.content = layers.content;
@@ -190,14 +175,15 @@ struct TransportBtnSpec {
   string name;
   string caption;
   float width;
-  string eventName;
+  EventId eventId;
   string hint;
 }
 
 void buildViewport(
   UiSystem ui,
   ref MainViewWidgets widgets,
-  VideoStream stream
+  VideoStream stream,
+  EventId videoPresentedEvent
 ) {
   widgets.videoViewport = WidgetBuilder.make(ui)
     .parent(widgets.content)
@@ -233,7 +219,7 @@ void buildViewport(
     .build();
 
   widgets.videoSurface = makeVideoSurfaceWidget(
-    ui, widgets.videoContentSwitcher, stream
+    ui, widgets.videoContentSwitcher, stream, videoPresentedEvent
   );
 
   widgets.noVideoLabel = WidgetBuilder.make(ui)
@@ -288,7 +274,8 @@ void buildViewport(
 Widget makeVideoSurfaceWidget(
   UiSystem ui,
   Widget parent,
-  VideoStream stream
+  VideoStream stream,
+  EventId videoPresentedEvent
 ) {
   auto b = WidgetBuilder.make(ui)
     .parent(parent)
@@ -361,7 +348,11 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
     .build();
 }
 
-void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
+void buildTransportBar(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
   auto bar = WidgetBuilder.make(ui)
     .parent(widgets.content)
     .name("transportBar")
@@ -377,31 +368,36 @@ void buildTransportBar(UiSystem ui, ref MainViewWidgets widgets) {
     .build();
   widgets.transportBar = bar;
 
-  addNavButtons(ui, bar, widgets);
+  addNavButtons(ui, bar, widgets, events);
   makeSeparator(ui, bar, "transportSep1");
-  addMarkButtons(ui, bar, widgets);
+  addMarkButtons(ui, bar, widgets, events);
   makeSeparator(ui, bar, "transportSep2");
-  addUtilityButtons(ui, bar, widgets);
+  addUtilityButtons(ui, bar, widgets, events);
 }
 
-void addNavButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
-  static immutable TransportBtnSpec[7] specs = [
-    TransportBtnSpec("btnBegin", "|<", 36.0f, transportBeginEvent,
+void addNavButtons(
+  UiSystem ui,
+  Widget bar,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
+  const TransportBtnSpec[7] specs = [
+    TransportBtnSpec("btnBegin", "|<", 36.0f, events.transportBegin,
       "Jump to start (Home)"),
-    TransportBtnSpec("btnRewind", "<<", 36.0f, transportRewindEvent,
+    TransportBtnSpec("btnRewind", "<<", 36.0f, events.transportRewind,
       "Shuttle backward (J)"),
-    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, transportPrevFrameEvent,
+    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, events.transportPrevFrame,
       "Previous frame ([ / Left)"),
-    TransportBtnSpec("btnPlay", "Play", 64.0f, transportPlayEvent,
+    TransportBtnSpec("btnPlay", "Play", 64.0f, events.transportPlay,
       "Play / Pause (Space / K)"),
-    TransportBtnSpec("btnNextFrame", "|>", 36.0f, transportNextFrameEvent,
+    TransportBtnSpec("btnNextFrame", "|>", 36.0f, events.transportNextFrame,
       "Next frame (] / Right)"),
-    TransportBtnSpec("btnForward", ">>", 36.0f, transportForwardEvent,
+    TransportBtnSpec("btnForward", ">>", 36.0f, events.transportForward,
       "Shuttle forward (L)"),
-    TransportBtnSpec("btnEnd", ">|", 36.0f, transportEndEvent,
+    TransportBtnSpec("btnEnd", ">|", 36.0f, events.transportEnd,
       "Jump to end (End)"),
   ];
-  foreach (ref spec; specs) {
+  foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
     if (spec.name == "btnPlay") {
       widgets.playButton = btn;
@@ -409,16 +405,21 @@ void addNavButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
   }
 }
 
-void addMarkButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
-  static immutable TransportBtnSpec[3] specs = [
-    TransportBtnSpec("btnMarkIn", "In", 42.0f, transportMarkInEvent,
+void addMarkButtons(
+  UiSystem ui,
+  Widget bar,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
+  const TransportBtnSpec[3] specs = [
+    TransportBtnSpec("btnMarkIn", "In", 42.0f, events.transportMarkIn,
       "Set Mark In (i)"),
-    TransportBtnSpec("btnMarkOut", "Out", 46.0f, transportMarkOutEvent,
+    TransportBtnSpec("btnMarkOut", "Out", 46.0f, events.transportMarkOut,
       "Set Mark Out (o)"),
-    TransportBtnSpec("btnLoop", "Loop", 76.0f, transportLoopEvent,
+    TransportBtnSpec("btnLoop", "Loop", 76.0f, events.transportLoop,
       "Toggle loop between In and Out (Shift+L)"),
   ];
-  foreach (ref spec; specs) {
+  foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
     if (spec.name == "btnLoop") {
       widgets.loopButton = btn;
@@ -426,18 +427,23 @@ void addMarkButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
   }
 }
 
-void addUtilityButtons(UiSystem ui, Widget bar, ref MainViewWidgets widgets) {
-  static immutable TransportBtnSpec[4] specs = [
-    TransportBtnSpec("btnMute", "Mute", 58.0f, transportMuteEvent,
+void addUtilityButtons(
+  UiSystem ui,
+  Widget bar,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
+  const TransportBtnSpec[4] specs = [
+    TransportBtnSpec("btnMute", "Mute", 58.0f, events.transportMute,
       "Toggle sound mute (M)"),
-    TransportBtnSpec("btnFullscreen", "Full", 48.0f, transportFullscreenEvent,
+    TransportBtnSpec("btnFullscreen", "Full", 48.0f, events.transportFullscreen,
       "Toggle fullscreen (F)"),
-    TransportBtnSpec("btnInfo", "Info", 50.0f, transportInfoEvent,
+    TransportBtnSpec("btnInfo", "Info", 50.0f, events.transportInfo,
       "Media Information (Ctrl+Alt+I)"),
-    TransportBtnSpec("btnHelp", "?", 34.0f, transportHelpEvent,
+    TransportBtnSpec("btnHelp", "?", 34.0f, events.transportHelp,
       "Keyboard Shortcuts (?)"),
   ];
-  foreach (ref spec; specs) {
+  foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
     if (spec.name == "btnMute") {
       widgets.muteButton = btn;
@@ -459,7 +465,7 @@ Widget makeTransportButton(
     .radius(4.0f)
     .padding(4.0f, 8.0f)
     .fontSize(12.5f)
-    .action(spec.eventName)
+    .action(spec.eventId)
     .tooltipText(spec.hint)
     // Every transport button has a keyboard shortcut, and Space/Enter
     // belong to the player, so the buttons never take keyboard focus.
@@ -490,8 +496,9 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto widgets = makeMainViewWidgets(ui, null, sbTracker);
+  auto widgets = makeMainViewWidgets(ui, null, sbTracker, events);
 
   assert(widgets.root !is null);
   assert(widgets.root.name == "mainRoot");
@@ -543,7 +550,7 @@ unittest {
   assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
   assert(ui.tooltipLayer() is widgets.tooltipLayer);
   assert(widgets.dialogLayer.components.mouseEvent.mouseDown
-    == ui.events().find(overlayBackdropClickEvent));
+    == events.overlayBackdropClick);
   foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,
       widgets.overlays.exportCard]) {
     assert(card.parent is widgets.dialogLayer);

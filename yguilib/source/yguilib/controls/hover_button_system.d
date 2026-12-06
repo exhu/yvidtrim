@@ -50,10 +50,6 @@ struct HoverAnimConfig {
   float fadeSpeed = 3.5f;
   /// View event id sent on action (null = none).
   EventId actionEventId;
-  /// Temporary string form of `actionEventId` (removed with the string
-  /// names): used when `actionEventId` is null; must be registered when the
-  /// button is built.
-  string actionEvent = null;
 }
 
 /// Component attached to a Widget to declare hover and press animation.
@@ -118,12 +114,6 @@ struct AnimatedHoverButtonBuilder {
     return this;
   }
 
-  /// Temporary string form of `action` (removed with the string names).
-  ref AnimatedHoverButtonBuilder action(string eventName) return {
-    config.actionEventName = eventName;
-    return this;
-  }
-
   ref AnimatedHoverButtonBuilder anim(in HoverAnimConfig anim) return {
     animConfig = anim;
     return this;
@@ -143,18 +133,20 @@ struct AnimatedHoverButtonBuilder {
 }
 
 /// Resolves the action event id: the button config first, then the
-/// animation config (ids before temporary string names).
+/// animation config.
 EventId resolveActionEvent(
   UiSystem ui,
   in ButtonBaseConfig config,
   in HoverAnimConfig animConfig
 ) {
-  const EventId fromAnim = ui.events().resolveId(
-    animConfig.actionEventId, animConfig.actionEvent, nullEventId
+  const EventId res = !config.actionEvent.isNull
+    ? config.actionEvent
+    : animConfig.actionEventId;
+  assert(
+    res.isNull || ui.events().isRegistered(res),
+    "hover button actionEvent is not registered in this registry"
   );
-  return ui.events().resolveId(
-    config.actionEvent, config.actionEventName, fromAnim
-  );
+  return res;
 }
 
 /// Convenience helper creating an animated hover button widget.

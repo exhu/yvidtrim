@@ -4,11 +4,11 @@
  */
 module yvidtrim.uitree.timeline;
 
-import yvidtrim.uitree.mainview : registerLegacyEventNames;
 import yguilib.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
   scrollbarWidgetViewName;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.canvas : Canvas;
@@ -19,12 +19,6 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : Anchor, FlexDirection, Size;
-
-/// View event emitted when the timeline scrubber changes position (ms).
-enum timelineSeekEvent = "yvidtrimTimelineSeek";
-
-/// View event emitted when thumb dragging starts (`1`) or ends (`0`).
-enum timelineDragEvent = "yvidtrimTimelineDrag";
 
 /// Mutable marker and position state drawn by the timeline `CustomDraw` layer.
 final class TimelineState {
@@ -52,10 +46,11 @@ struct TimelineWidgets {
 TimelineWidgets buildTimelineBar(
   UiSystem ui,
   Widget parent,
-  ref ModelTracker!ScrollbarModel sbTracker
+  ref ModelTracker!ScrollbarModel sbTracker,
+  EventId seekEvent,
+  EventId dragEvent
 ) {
   assert(ui !is null, "UiSystem must not be null");
-  registerLegacyEventNames(ui.events());
 
   auto root = WidgetBuilder.make(ui)
     .parent(parent)
@@ -70,8 +65,8 @@ TimelineWidgets buildTimelineBar(
   Widget scrollbar = sb
     .name("timelineScrollbar")
     .modelTracker(sbTracker)
-    .event(timelineSeekEvent)
-    .dragEvent(timelineDragEvent)
+    .event(seekEvent)
+    .dragEvent(dragEvent)
     .direction(FlexDirection.row)
     .thickness(28.0f)
     .style(makeTimelineScrollbarStyle())
@@ -253,7 +248,9 @@ unittest {
     new ScrollbarModel().withRange(0, 60_000).withValue(0)
   );
 
-  auto tw = buildTimelineBar(ui, null, sbTracker);
+  const seekEv = ui.events().register("test.timeline.seek");
+  const dragEv = ui.events().register("test.timeline.drag");
+  auto tw = buildTimelineBar(ui, null, sbTracker, seekEv, dragEv);
   assert(tw.root !is null);
   assert(tw.scrollbar !is null);
   assert(tw.markerOverlay !is null);

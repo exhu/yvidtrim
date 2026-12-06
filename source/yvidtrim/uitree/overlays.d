@@ -6,13 +6,13 @@
 module yvidtrim.uitree.overlays;
 
 import std.typecons : Nullable;
-import yvidtrim.uitree.mainview : registerLegacyEventNames;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.canvas : Canvas;
@@ -27,15 +27,6 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.virtlist_components : VirtListProvider;
 import yvidtrim.version_info : yvidtrimAboutText;
-
-/// View event emitted when the dimmed dialog layer backdrop is clicked.
-enum overlayBackdropClickEvent = "yvidtrimOverlayBackdropClick";
-/// View event emitted when a Help or Info Close button is clicked.
-enum overlayCloseEvent = "yvidtrimOverlayClose";
-/// View event emitted when the Export VirtList visible window changes.
-enum exportLogChangedEvent = "yvidtrimExportLogChanged";
-/// View event emitted when the Export Cancel/Close button is clicked.
-enum exportActionEvent = "yvidtrimExportAction";
 
 /// Complete keyboard shortcuts and mouse controls text for the Help popup.
 string helpShortcutsText() {
@@ -220,22 +211,31 @@ private:
  * `exportCard`) under the shared dialog layer `ui.dialogLayer()`, which must
  * exist (see `yguilib.controls.ui_layers`). Show them with `showDialog`.
  */
-OverlayWidgets buildOverlays(UiSystem ui) {
+OverlayWidgets buildOverlays(
+  UiSystem ui,
+  EventId closeEvent,
+  EventId exportLogChangedEvent,
+  EventId exportActionEvent
+) {
   assert(ui !is null, "UiSystem must not be null");
-  registerLegacyEventNames(ui.events());
   Widget layer = ui.dialogLayer();
   assert(layer !is null, "dialog layer must exist before the overlays");
 
   OverlayWidgets ow;
-  buildHelpOverlay(ui, layer, ow);
-  buildInfoOverlay(ui, layer, ow);
-  buildExportOverlay(ui, layer, ow);
+  buildHelpOverlay(ui, layer, closeEvent, ow);
+  buildInfoOverlay(ui, layer, closeEvent, ow);
+  buildExportOverlay(ui, layer, exportLogChangedEvent, exportActionEvent, ow);
   return ow;
 }
 
 private:
 
-void buildHelpOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
+void buildHelpOverlay(
+  UiSystem ui,
+  Widget layer,
+  EventId closeEvent,
+  ref OverlayWidgets ow
+) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText(helpShortcutsText())
   );
@@ -244,14 +244,19 @@ void buildHelpOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
   TextDialogWidgets dw = tdb.namePrefix("help")
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
-    .closeEvent(overlayCloseEvent)
+    .closeEvent(closeEvent)
     .modelTracker(ow.helpTextBoxTracker())
     .build(ui, layer);
   ow.helpCard = dw.card;
   ow.helpTextBox = dw.textBox;
 }
 
-void buildInfoOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
+void buildInfoOverlay(
+  UiSystem ui,
+  Widget layer,
+  EventId closeEvent,
+  ref OverlayWidgets ow
+) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText("")
   );
@@ -260,21 +265,27 @@ void buildInfoOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
   TextDialogWidgets dw = tdb.namePrefix("info")
     .title("Media Information")
     .size(640.0f, 460.0f)
-    .closeEvent(overlayCloseEvent)
+    .closeEvent(closeEvent)
     .modelTracker(ow.infoTextBoxTracker())
     .build(ui, layer);
   ow.infoCard = dw.card;
   ow.infoTextBox = dw.textBox;
 }
 
-void buildExportOverlay(UiSystem ui, Widget layer, ref OverlayWidgets ow) {
+void buildExportOverlay(
+  UiSystem ui,
+  Widget layer,
+  EventId exportLogChangedEvent,
+  EventId exportActionEvent,
+  ref OverlayWidgets ow
+) {
   DialogCardBuilder cb;
   ow.exportCard = cb.name("exportCard")
     .size(1088.0f, 576.0f)
     .build(ui, layer);
   buildExportHeader(ui, ow);
-  buildExportLogList(ui, ow);
-  buildExportFooter(ui, ow);
+  buildExportLogList(ui, exportLogChangedEvent, ow);
+  buildExportFooter(ui, exportActionEvent, ow);
 }
 
 void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
@@ -317,7 +328,11 @@ void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
     .build();
 }
 
-void buildExportLogList(UiSystem ui, ref OverlayWidgets ow) {
+void buildExportLogList(
+  UiSystem ui,
+  EventId exportLogChangedEvent,
+  ref OverlayWidgets ow
+) {
   auto listTracker = ModelTracker!VirtListModel(new VirtListModel());
   ow.fExportListTracker = ModelTracker!VirtListModel.from(listTracker);
   ow.exportLogProvider = new ExportLogProvider(ui);
@@ -344,7 +359,11 @@ void buildExportLogList(UiSystem ui, ref OverlayWidgets ow) {
   attachFlexFillSize(ow.exportVirtList);
 }
 
-void buildExportFooter(UiSystem ui, ref OverlayWidgets ow) {
+void buildExportFooter(
+  UiSystem ui,
+  EventId exportActionEvent,
+  ref OverlayWidgets ow
+) {
   auto footer = WidgetBuilder.make(ui)
     .parent(ow.exportCard)
     .name("exportFooter")
@@ -376,12 +395,13 @@ void buildExportFooter(UiSystem ui, ref OverlayWidgets ow) {
     })
     .build();
 
-  buildExportStatusRow(ui, footer, ow);
+  buildExportStatusRow(ui, footer, exportActionEvent, ow);
 }
 
 void buildExportStatusRow(
   UiSystem ui,
   Widget footer,
+  EventId exportActionEvent,
   ref OverlayWidgets ow
 ) {
   auto row = WidgetBuilder.make(ui)
@@ -504,7 +524,10 @@ unittest {
     .build();
   auto layer = createDialogLayer(ui, root);
 
-  auto ow = buildOverlays(ui);
+  const closeEv = ui.events().register("test.overlays.close");
+  const logEv = ui.events().register("test.overlays.exportLogChanged");
+  const actionEv = ui.events().register("test.overlays.exportAction");
+  auto ow = buildOverlays(ui, closeEv, logEv, actionEv);
   assert(layer.children.length == 3);
   assert(layer.children[0] is ow.helpCard);
   assert(layer.children[1] is ow.infoCard);
@@ -519,8 +542,7 @@ unittest {
   }
   Widget helpCloseBtn = ow.helpCard.children[0].children[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
-  assert(helpCloseBtn.components.get!ButtonComponent().actionEvent
-    == ui.events().find(overlayCloseEvent));
+  assert(helpCloseBtn.components.get!ButtonComponent().actionEvent == closeEv);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);

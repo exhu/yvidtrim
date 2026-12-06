@@ -6,11 +6,6 @@ import yguilib.widget : Widget;
 
 /// Builder for constructing view `AppEvent` instances with `ViewData` payloads.
 struct ViewAppEventBuilder {
-  /// Constructs a builder with a pre-configured event name.
-  this(string eventName) {
-    viewData.eventName = eventName;
-  }
-
   /// Constructs a builder with a registered event id (not null).
   this(EventId id) {
     assert(!id.isNull, "event id must not be null");
@@ -21,12 +16,6 @@ struct ViewAppEventBuilder {
   ref ViewAppEventBuilder id(EventId id) return {
     assert(!id.isNull, "event id must not be null");
     viewData.id = id;
-    return this;
-  }
-
-  /// Sets the event name.
-  ref ViewAppEventBuilder eventName(string name) return {
-    viewData.eventName = name;
     return this;
   }
 
@@ -92,35 +81,35 @@ unittest {
 
   // Test 1: Full fluent configuration starting from empty builder
   auto ev1 = ViewAppEventBuilder()
-    .eventName("buttonClick")
+    .id(EventId(1))
     .widget(child)
     .viewWidget(parent)
     .value(42)
     .build();
 
   assert(ev1.kind == AppEvent.Kind.view);
-  assert(ev1.view.eventName == "buttonClick");
+  assert(ev1.view.id == EventId(1));
   assert(ev1.view.widget is child);
   assert(ev1.view.viewWidget is parent);
   assert(ev1.view.value[0] == 42);
   assert(ev1.view.data is null);
 
-  // Test 2: Parameterized constructor (eventName only)
-  auto ev2 = ViewAppEventBuilder("menuAction")
+  // Test 2: Parameterized constructor (id only)
+  auto ev2 = ViewAppEventBuilder(EventId(2))
     .widget(child)
     .value(1)
     .build();
 
   assert(ev2.kind == AppEvent.Kind.view);
-  assert(ev2.view.eventName == "menuAction");
+  assert(ev2.view.id == EventId(2));
   assert(ev2.view.widget is child);
   assert(ev2.view.viewWidget is null);
   assert(ev2.view.value[0] == 1);
 
   // Test 3: Parameterized constructor with chained widget
-  auto ev3 = ViewAppEventBuilder("itemSelected").widget(child).build();
+  auto ev3 = ViewAppEventBuilder(EventId(3)).widget(child).build();
   assert(ev3.kind == AppEvent.Kind.view);
-  assert(ev3.view.eventName == "itemSelected");
+  assert(ev3.view.id == EventId(3));
   assert(ev3.view.widget is child);
   assert(ev3.view.viewWidget is null);
   assert(ev3.view.value[0] == 0);
@@ -133,7 +122,7 @@ unittest {
     }
   }
 
-  auto ev4 = ViewAppEventBuilder("withPayload")
+  auto ev4 = ViewAppEventBuilder(EventId(4))
     .data(new TestPayload(777))
     .value(99)
     .build();
@@ -144,16 +133,8 @@ unittest {
 
   // Test 5: Setting full value array
   ulong[AppEvent.ViewData.valueSize] fullVal = [10, 20, 30, 40];
-  auto ev6 = ViewAppEventBuilder("fullVal")
+  auto ev6 = ViewAppEventBuilder(EventId(5))
     .valueArray(fullVal)
     .build();
   assert(ev6.view.value == fullVal);
-
-  // Test 6: Event id
-  auto ev7 = ViewAppEventBuilder(EventId(5)).widget(child).build();
-  assert(ev7.view.id == EventId(5));
-  assert(ev7.view.eventName.length == 0);
-  auto ev8 = ViewAppEventBuilder("named").id(EventId(6)).build();
-  assert(ev8.view.id == EventId(6));
-  assert(ev8.view.eventName == "named");
 }

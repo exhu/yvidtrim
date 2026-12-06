@@ -6,12 +6,12 @@
  */
 module guidemo.pages.popupmenu_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : PopupMenuPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -20,14 +20,16 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : Border;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 
-/// View event names emitted by the Page 14 widgets and menus.
-enum popupMenuEditAreaDownEvent = "popupMenuEditAreaDown";
-enum popupMenuFileAreaDownEvent = "popupMenuFileAreaDown";
-enum popupMenuClipboardToggleEvent = "popupMenuClipboardToggle";
-enum popupMenuEditActionEvent = "popupMenuEditAction";
-enum popupMenuEditClosedEvent = "popupMenuEditClosed";
-enum popupMenuFileActionEvent = "popupMenuFileAction";
-enum popupMenuFileClosedEvent = "popupMenuFileClosed";
+/// Event ids emitted by the Page 14 widgets and menus.
+struct PopupMenuPageEvents {
+  EventId editAreaDown;
+  EventId fileAreaDown;
+  EventId clipboardToggle;
+  EventId editAction;
+  EventId editClosed;
+  EventId fileAction;
+  EventId fileClosed;
+}
 
 /// Index of the Paste item in the Edit menu.
 enum size_t editMenuPasteIndex = 2;
@@ -43,10 +45,10 @@ final class PopupMenuPage {
     Widget parent,
     ref ModelTracker!PopupMenuPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!PopupMenuPageEvents("guidemo.popupMenu");
     tracker = ModelTracker!PopupMenuPageModel.from(modelTracker);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -162,12 +164,12 @@ private:
       "popupMenuEditArea",
       RectF(16, 40, 570, 150),
       "Right-click here for the Edit menu",
-      popupMenuEditAreaDownEvent
+      fEvents.editAreaDown
     );
     ButtonBuilder toggle;
     toggle.name("popupMenuClipboardBtn")
       .text("Toggle clipboard").fixedSize(170.0f, 34.0f)
-      .action(popupMenuClipboardToggleEvent)
+      .action(fEvents.clipboardToggle)
       .build(ui, card, RectF(16, 206, 170, 34));
   }
 
@@ -184,7 +186,7 @@ private:
       "popupMenuFileArea",
       RectF(16, 40, 570, 480),
       "Right-click here for the File menu (try the corners)",
-      popupMenuFileAreaDownEvent
+      fEvents.fileAreaDown
     );
   }
 
@@ -222,8 +224,8 @@ private:
       .item("paste", "Paste", "Ctrl+V")
       .separator()
       .item("selectAll", "Select All", "Ctrl+A")
-      .actionEvent(popupMenuEditActionEvent)
-      .closedEvent(popupMenuEditClosedEvent)
+      .actionEvent(fEvents.editAction)
+      .closedEvent(fEvents.editClosed)
       .build(ui);
 
     PopupMenuItem save = PopupMenuItem.item("save", "Save", "Ctrl+S");
@@ -238,8 +240,8 @@ private:
         PopupMenuItem.separator(),
         PopupMenuItem.item("close", "Close", "Ctrl+W"),
       ])
-      .actionEvent(popupMenuFileActionEvent)
-      .closedEvent(popupMenuFileClosedEvent)
+      .actionEvent(fEvents.fileAction)
+      .closedEvent(fEvents.fileClosed)
       .build(ui);
   }
 
@@ -253,7 +255,7 @@ private:
     string areaName,
     RectF rect,
     string caption,
-    string downEvent
+    EventId downEvent
   ) {
     auto area = WidgetBuilder.make(ui)
       .parent(card)
@@ -299,6 +301,7 @@ private:
   }
 
   UiSystem ui;
+  const PopupMenuPageEvents fEvents;
   ModelTracker!PopupMenuPageModel tracker;
   Widget root;
   Widget editAreaW;

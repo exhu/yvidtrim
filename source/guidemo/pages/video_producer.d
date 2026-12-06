@@ -18,10 +18,6 @@ import yguilib.video.frame : VideoFrame, VideoFrameStorage, VideoPixelFormat,
   YuvMatrix, YuvRange, releaseFrame;
 import yguilib.video.producer : DecodeStatus, FrameSource;
 
-/// View event sent (via the producer's `onEnd`) once per generation when
-/// the stream ends; `value[0]` is the generation.
-enum videoEosEvent = "videoEos";
-
 /// Number of frame buffers in the producer pool.
 enum size_t videoPoolSize = 8;
 

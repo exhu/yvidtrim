@@ -4,13 +4,13 @@
  */
 module guidemo.pages.tabcontrol_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : TabControlPageModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlStyle,
   TabsModel;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -20,15 +20,17 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 
-/// View event names emitted by Page 5 TabControls and mutation buttons.
-enum pageTabSwitchEvent = "pageTabSwitch";
-enum dynamicTabSwitchEvent = "dynamicTabSwitch";
-enum verticalTabSwitchEvent = "verticalTabSwitch";
-enum page5AddTabEvent = "page5AddTab";
-enum page5RemoveTabEvent = "page5RemoveTab";
-enum page5ResetTabsEvent = "page5ResetTabs";
-enum page5NarrowViewportEvent = "page5NarrowViewport";
-enum page5WidenViewportEvent = "page5WidenViewport";
+/// Event ids emitted by Page 5 TabControls and mutation buttons.
+struct TabControlPageEvents {
+  EventId pageTabSwitch;
+  EventId dynamicTabSwitch;
+  EventId verticalTabSwitch;
+  EventId addTab;
+  EventId removeTab;
+  EventId resetTabs;
+  EventId narrowViewport;
+  EventId widenViewport;
+}
 
 /// Returns the default dynamic tab names (6 clips).
 string[] defaultDynamicTabNames() {
@@ -72,10 +74,12 @@ final class TabControlPage {
 
   /// Constructs TabControlPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref TabControlPageTrackers trackers) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!TabControlPageEvents(
+      "guidemo.tabControl"
+    );
     tracker = ModelTracker!TabControlPageModel.from(trackers.page);
     dynamicTabsTracker = ModelTracker!TabsModel.from(trackers.dynamicTabs);
     root = new Widget(ui.nextWidgetId());
@@ -264,7 +268,7 @@ private:
     TabControlBuilder b;
     b.name("subTabControl")
       .modelTracker(subTabsTracker)
-      .event("pageTabSwitch")
+      .event(fEvents.pageTabSwitch)
       .buttonSize(160.0f, 30.0f)
       .gap(10.0f)
       .build(ui, card, RectF(16, 62, 570, 32), ui);
@@ -307,7 +311,7 @@ private:
       ColorF(0.25f, 0.65f, 0.50f, 1.0f),
       "Telemetry Panel (Tab Index 1)",
       "Zero heap allocations during event translation:\n" ~
-        "- Event name mapped via ViewComponent.renameEvents\n" ~
+        "- Event id mapped via ViewComponent.renameIds\n" ~
         "- Tab index stored directly in 64-bit ViewData.value[0] slot."
     );
 
@@ -387,7 +391,7 @@ private:
     dynamicTabControl = b
       .name("dynamicTabControl")
       .modelTracker(dynamicTabsTracker)
-      .event("dynamicTabSwitch")
+      .event(fEvents.dynamicTabSwitch)
       .buttonSize(108.0f, 30.0f)
       .gap(8.0f)
       .build(ui, card, RectF(16, 62, 580, 32), ui);
@@ -416,7 +420,7 @@ private:
     addCfg.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
     addCfg.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
     addCfg.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
-    addCfg.actionEvent = "page5AddTab";
+    addCfg.actionEventId = fEvents.addTab;
     makeMutationButton(
       btnRow,
       "addTabBtn",
@@ -430,7 +434,7 @@ private:
     remCfg.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
     remCfg.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
     remCfg.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
-    remCfg.actionEvent = "page5RemoveTab";
+    remCfg.actionEventId = fEvents.removeTab;
     makeMutationButton(
       btnRow,
       "removeTabBtn",
@@ -444,7 +448,7 @@ private:
     rstCfg.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
     rstCfg.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
     rstCfg.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
-    rstCfg.actionEvent = "page5ResetTabs";
+    rstCfg.actionEventId = fEvents.resetTabs;
     makeMutationButton(
       btnRow,
       "resetTabsBtn",
@@ -460,7 +464,7 @@ private:
     narCfg.hoverBg = ColorF(0.55f, 0.40f, 0.18f, 1.0f);
     narCfg.pressBg = ColorF(0.35f, 0.25f, 0.08f, 1.0f);
     narCfg.hoverBorder = ColorF(0.85f, 0.65f, 0.35f, 1.0f);
-    narCfg.actionEvent = "page5NarrowViewport";
+    narCfg.actionEventId = fEvents.narrowViewport;
     makeMutationButton(
       btnRow,
       "narrowViewportBtn",
@@ -474,7 +478,7 @@ private:
     widCfg.hoverBg = ColorF(0.35f, 0.30f, 0.55f, 1.0f);
     widCfg.pressBg = ColorF(0.20f, 0.15f, 0.35f, 1.0f);
     widCfg.hoverBorder = ColorF(0.65f, 0.55f, 0.90f, 1.0f);
-    widCfg.actionEvent = "page5WidenViewport";
+    widCfg.actionEventId = fEvents.widenViewport;
     makeMutationButton(
       btnRow,
       "widenViewportBtn",
@@ -568,7 +572,7 @@ private:
     TabControlBuilder b;
     b.name("verticalTabControl")
       .modelTracker(verticalTabsTracker)
-      .event("verticalTabSwitch")
+      .event(fEvents.verticalTabSwitch)
       .direction(FlexDirection.column)
       .alignItems(AlignItems.start)
       .gap(8.0f)
@@ -672,6 +676,7 @@ private:
   }
 
   UiSystem ui;
+  const TabControlPageEvents fEvents;
   ModelTracker!TabControlPageModel tracker;
   Widget root;
 

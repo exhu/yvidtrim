@@ -6,11 +6,11 @@
  */
 module guidemo.pages.video_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : VideoPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -23,15 +23,18 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.video_components : VideoFit, VideoStream;
 
-/// View event names of the Page 12 controls and video surface.
-enum videoPresentedEvent = "videoPresented";
-enum videoSeekEvent = "videoSeek";
-enum videoDragEvent = "videoDrag";
-enum videoPlayEvent = "videoPlay";
-enum videoBack5Event = "videoBack5";
-enum videoFrameBackEvent = "videoFrameBack";
-enum videoFrameFwdEvent = "videoFrameFwd";
-enum videoFwd5Event = "videoFwd5";
+/// Event ids of the Page 12 controls, video surface, and producer.
+struct VideoPageEvents {
+  EventId presented;
+  EventId eos;
+  EventId seek;
+  EventId drag;
+  EventId play;
+  EventId back5;
+  EventId frameBack;
+  EventId frameFwd;
+  EventId fwd5;
+}
 
 /// Capacity of the shared frame queue.
 enum size_t videoQueueCapacity = 4;
@@ -147,12 +150,12 @@ final class VideoPage {
   /// Constructs VideoPage sharing models and playback objects with
   /// `trackers`.
   this(UiSystem ui, Widget parent, ref VideoPageTrackers trackers) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     assert(trackers.queue !is null, "queue must not be null");
     assert(trackers.clock !is null, "clock must not be null");
     this.ui = ui;
+    fEvents = ui.events().registerSet!VideoPageEvents("guidemo.video");
     tracker = ModelTracker!VideoPageModel.from(trackers.page);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -254,14 +257,14 @@ private:
       .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
       .videoSurface(new VideoStream(trackers.queue, trackers.clock))
       .videoFit(VideoFit.contain)
-      .videoPresentedEvent(videoPresentedEvent)
+      .videoPresentedEvent(fEvents.presented)
       .build();
 
     ScrollbarBuilder sb;
     sb.name("videoProgressBar")
       .modelTracker(trackers.progress)
-      .event(videoSeekEvent)
-      .dragEvent(videoDragEvent)
+      .event(fEvents.seek)
+      .dragEvent(fEvents.drag)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 474, 768, 22), ui);
 
@@ -288,18 +291,18 @@ private:
       .alignItems(AlignItems.center)
       .build();
 
-    makeButton(row, "videoBack5Btn", "-5 s", videoBack5Event);
-    makeButton(row, "videoFrameBackBtn", "-1 frame", videoFrameBackEvent);
-    playButton = makeButton(row, "videoPlayBtn", "Play", videoPlayEvent);
-    makeButton(row, "videoFrameFwdBtn", "+1 frame", videoFrameFwdEvent);
-    makeButton(row, "videoFwd5Btn", "+5 s", videoFwd5Event);
+    makeButton(row, "videoBack5Btn", "-5 s", fEvents.back5);
+    makeButton(row, "videoFrameBackBtn", "-1 frame", fEvents.frameBack);
+    playButton = makeButton(row, "videoPlayBtn", "Play", fEvents.play);
+    makeButton(row, "videoFrameFwdBtn", "+1 frame", fEvents.frameFwd);
+    makeButton(row, "videoFwd5Btn", "+5 s", fEvents.fwd5);
   }
 
   Widget makeButton(
     Widget parent,
     string btnName,
     string caption,
-    string actionEvent
+    EventId actionEvent
   ) {
     ButtonBuilder b;
     return b.name(btnName)
@@ -375,6 +378,7 @@ private:
   }
 
   UiSystem ui;
+  const VideoPageEvents fEvents;
   ModelTracker!VideoPageModel tracker;
   Widget root;
   Widget video;
@@ -396,7 +400,7 @@ unittest {
   assert(!page.tracker.update(), "initial model version consumed");
   assert(page.videoWidget().components.videoSurface !is null);
   assert(page.videoWidget().components.videoSurface.presentedEvent ==
-    ui.events().find(videoPresentedEvent));
+    ui.events().set!VideoPageEvents().presented);
   // The mirror is a second view of the same stream, without an event.
   auto mirrorView = page.mirrorWidget().components.videoSurface;
   assert(mirrorView !is null);

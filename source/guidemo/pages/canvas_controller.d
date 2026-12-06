@@ -295,7 +295,8 @@ unittest {
   assert(!ui.isTimerActive(ctrl.animTimerId));
 
   // Unrelated event is not consumed
-  auto otherEv = ViewAppEventBuilder("btnCountAction").build();
+  const otherEvId = ui.events().register("test.canvas.other");
+  auto otherEv = ViewAppEventBuilder(otherEvId).build();
   assert(!ctrl.handleEvent(otherEv).consume);
 
   dm = demoTracker.edit();

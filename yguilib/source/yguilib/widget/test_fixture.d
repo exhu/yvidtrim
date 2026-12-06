@@ -5,7 +5,8 @@ package(yguilib):
 
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
-import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
+  nullEventId;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : ColorF, RectF;
@@ -324,16 +325,11 @@ class WidgetFixture {
     return w;
   }
 
-  /// Attaches a ViewComponent with an optional event rename map; the names
-  /// are registered in the fixture's `ui` (an empty target suppresses).
-  Widget withView(Widget w, string[string] renameEvents) {
+  /// Attaches a ViewComponent with the given event rename map.
+  Widget withView(Widget w, ref const EventIdMap renameIds) {
     assert(w !is null);
     auto v = new ViewComponent();
-    foreach (from, to; renameEvents) {
-      const fromId = ui.events().register(from);
-      const toId = to.length == 0 ? nullEventId : ui.events().register(to);
-      v.renameIds.set(fromId, toId);
-    }
+    v.setRenames(renameIds);
     w.components.view = v;
     return w;
   }
@@ -489,11 +485,13 @@ unittest {
     fix.ui.events().find("customClick"));
   assert(child2.handleInput);
 
-  fix.withView(root, ["btn": "action"]);
+  const btnEv = fix.ui.events().register("btn");
+  const actionEv = fix.ui.events().register("action");
+  EventIdMap viewRenames;
+  viewRenames.set(btnEv, actionEv);
+  fix.withView(root, viewRenames);
   assert(root.components.view !is null);
-  assert(*root.components.view.renameIds.lookup(
-    fix.ui.events().find("btn")
-  ) == fix.ui.events().find("action"));
+  assert(*root.components.view.renameIds.lookup(btnEv) == actionEv);
 
   fix.withScrollable(child2);
   assert(child2.components.scrollableArea !is null);

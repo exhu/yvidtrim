@@ -361,28 +361,30 @@ private:
 
 // Verifies MessageBus event queueing, retrieval, and ring buffer reuse.
 unittest {
+  import yguilib.events.event_id : EventId;
+
   MessageBus bus = MessageBus(new Object);
   assert(!bus.hasPending());
   assert(bus.get().isNull);
 
-  bus.send(AppEvent.userEvent(AppEvent.UserData(1)));
-  bus.send(AppEvent.userEvent(AppEvent.UserData(2)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
   assert(bus.hasPending());
 
   auto ev1 = bus.get();
-  assert(!ev1.isNull && ev1.get().user.eventId == 1);
+  assert(!ev1.isNull && ev1.get().user.id == EventId(1));
   assert(bus.hasPending());
 
   auto ev2 = bus.get();
-  assert(!ev2.isNull && ev2.get().user.eventId == 2);
+  assert(!ev2.isNull && ev2.get().user.id == EventId(2));
   assert(!bus.hasPending());
   assert(bus.get().isNull);
 
   // Re-enqueue to verify queue reuse without reallocation
-  bus.send(AppEvent.userEvent(AppEvent.UserData(3)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
   assert(bus.hasPending());
   auto ev3 = bus.get();
-  assert(!ev3.isNull && ev3.get().user.eventId == 3);
+  assert(!ev3.isNull && ev3.get().user.id == EventId(3));
   assert(!bus.hasPending());
 }
 
@@ -450,11 +452,13 @@ unittest {
 
 // Verifies grow() preserves FIFO order across wrap-around and prepareToWait().
 unittest {
+  import yguilib.events.event_id : EventId;
+
   MessageBus bus = MessageBus(new Object);
   bus.bindMainThread();
 
   // Main-thread send must not arm wakeSent
-  bus.send(AppEvent.userEvent(AppEvent.UserData(1)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
   assert(!bus.wakeSent);
   assert(!bus.prepareToWait());
   assert(!bus.get().isNull);
@@ -463,7 +467,7 @@ unittest {
   // Unbound / background send arms wakeSent when wake succeeds
   bus.wakeSender(() => 0);
   bus.unbindMainThread();
-  bus.send(AppEvent.userEvent(AppEvent.UserData(2)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
   assert(bus.wakeSent);
   assert(!bus.prepareToWait());
   assert(!bus.get().isNull);
@@ -476,10 +480,10 @@ unittest {
     wakeCalls++;
     return -1;
   });
-  bus.send(AppEvent.userEvent(AppEvent.UserData(3)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
   assert(wakeCalls == 1);
   assert(!bus.wakeSent);
-  bus.send(AppEvent.userEvent(AppEvent.UserData(4)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(4))));
   assert(wakeCalls == 2);
   assert(!bus.wakeSent);
   while (!bus.get().isNull) {}
@@ -487,31 +491,33 @@ unittest {
   bus.wakeSender(null);
 
   // Force wrap-around and grow past initialCapacity
-  foreach (i; 0 .. 40) {
-    bus.send(AppEvent.userEvent(AppEvent.UserData(cast(uint) i)));
+  foreach (i; 1 .. 41) {
+    bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(cast(uint) i))));
     auto ev = bus.get();
-    assert(!ev.isNull && ev.get().user.eventId == i);
+    assert(!ev.isNull && ev.get().user.id == EventId(cast(uint) i));
   }
-  foreach (i; 0 .. 100) {
-    bus.send(AppEvent.userEvent(AppEvent.UserData(cast(uint) i)));
+  foreach (i; 1 .. 101) {
+    bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(cast(uint) i))));
   }
   assert(bus.capacity() >= 128);
-  foreach (i; 0 .. 100) {
+  foreach (i; 1 .. 101) {
     auto ev = bus.get();
-    assert(!ev.isNull && ev.get().user.eventId == i);
+    assert(!ev.isNull && ev.get().user.id == EventId(cast(uint) i));
   }
   assert(!bus.hasPending());
 }
 
 // Verifies event queue stats counting, noRepeat suppression, and toggling.
 unittest {
+  import yguilib.events.event_id : EventId;
+
   MessageBus bus = MessageBus(new Object);
   bus.statsEnabled(true);
   assert(bus.statsEnabled);
 
   bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
   bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  bus.send(AppEvent.userEvent(AppEvent.UserData(1)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
 
   auto stats = bus.queueStats();
   assert(stats.postedCount == 2);
@@ -520,12 +526,12 @@ unittest {
 
   bus.statsEnabled(false);
   assert(!bus.statsEnabled);
-  bus.send(AppEvent.userEvent(AppEvent.UserData(2)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
   stats = bus.queueStats();
   assert(stats.postedCount == 2);
 
   bus.statsEnabled(true);
-  bus.send(AppEvent.userEvent(AppEvent.UserData(3)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
   stats = bus.queueStats();
   assert(stats.postedCount == 3);
   bus.logStats();
@@ -534,17 +540,19 @@ unittest {
 // Verifies 1-second window rollover for max and avg events per second
 // using an injectable clock delegate.
 unittest {
+  import yguilib.events.event_id : EventId;
+
   long fakeNow = 1_000_000_000L;
   MessageBus bus = MessageBus(new Object);
   bus.clock(() => fakeNow);
   bus.statsEnabled(true);
 
-  bus.send(AppEvent.userEvent(AppEvent.UserData(1)));
-  bus.send(AppEvent.userEvent(AppEvent.UserData(2)));
-  bus.send(AppEvent.userEvent(AppEvent.UserData(3)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
 
   fakeNow += 1_050_000_000L;
-  bus.send(AppEvent.userEvent(AppEvent.UserData(4)));
+  bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(4))));
 
   const stats = bus.queueStats();
   assert(stats.postedCount == 4);
@@ -556,16 +564,18 @@ unittest {
 // Verifies non-idempotent noRepeat deduplication, windowId distinction on
 // windowRedraw, and shrink-when-empty after burst capacity.
 unittest {
+  import yguilib.events.event_id : EventId;
+
   MessageBus bus = MessageBus(new Object);
 
   // Non-idempotent Kind.user with noRepeat deduplicates matching payloads
   // while preserving distinct payloads.
   auto u1 = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u1.user.eventId = 10;
+  u1.user.id = EventId(10);
   auto u1Dup = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u1Dup.user.eventId = 10;
+  u1Dup.user.id = EventId(10);
   auto u2 = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u2.user.eventId = 20;
+  u2.user.id = EventId(20);
 
   bus.send(u1);
   bus.send(u1Dup);
@@ -587,8 +597,8 @@ unittest {
   while (!bus.get().isNull) {}
 
   // Burst > 4 * initialCapacity (256), then drain -> shrinks back to 64
-  foreach (i; 0 .. 300) {
-    bus.send(AppEvent.userEvent(AppEvent.UserData(cast(uint) i)));
+  foreach (i; 1 .. 301) {
+    bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(cast(uint) i))));
   }
   assert(bus.capacity > 256);
   while (!bus.get().isNull) {}
@@ -598,6 +608,7 @@ unittest {
 // Verifies multi-producer / single-consumer thread safety across D threads.
 unittest {
   import core.thread : Thread;
+  import yguilib.events.event_id : EventId;
 
   MessageBus bus = MessageBus(new Object);
   bus.bindMainThread();
@@ -609,7 +620,9 @@ unittest {
   Thread makeProducer(uint baseId) {
     return new Thread(() {
       foreach (i; 0 .. perProducer) {
-        bus.send(AppEvent.userEvent(AppEvent.UserData(baseId + cast(uint) i)));
+        bus.send(AppEvent.userEvent(
+          AppEvent.UserData(EventId(baseId + cast(uint) i + 1))
+        ));
       }
     });
   }
@@ -624,9 +637,9 @@ unittest {
   while (consumed < producerCount * perProducer) {
     auto ev = bus.get();
     if (!ev.isNull) {
-      const uint id = ev.get().user.eventId;
-      assert(!seen[id]);
-      seen[id] = true;
+      const uint idx = ev.get().user.id.index - 1;
+      assert(!seen[idx]);
+      seen[idx] = true;
       consumed++;
     } else {
       Thread.yield();

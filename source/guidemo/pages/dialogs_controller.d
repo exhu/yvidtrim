@@ -8,16 +8,16 @@ module guidemo.pages.dialogs_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
-import guidemo.pages.dialogs_page : DialogsPage, dialogsBackdropToggleEvent,
-  dialogsChooseFileEvent, dialogsCloseEvent, dialogsOpenExportEvent,
-  dialogsOpenFileEvent, dialogsSampleFileName;
+import guidemo.pages.dialogs_page : DialogsPage, DialogsPageEvents,
+  dialogsSampleFileName;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
-import yguilib.controls.ui_layers : defaultDialogLayerBackdropEvent;
+import yguilib.controls.ui_layers : UiLayerEvents;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.widget : Widget;
-import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
+import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
 
 /// Parameters for constructing DialogsPageController.
 alias DialogsPageControllerParams =
@@ -32,6 +32,10 @@ final class DialogsPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!DialogsPageEvents();
+    fDialogCancelEvent = params.ui.events().set!DialogLayerEvents().cancel;
+    fBackdropDownEvent =
+      params.ui.events().set!UiLayerEvents().dialogBackdropDown;
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!DialogsPageModel.from(params.trackers);
     this.page = params.page;
@@ -70,24 +74,29 @@ final class DialogsPageController : DefaultController {
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    switch (ev.view.eventName) {
-    case dialogsOpenExportEvent:
+    const EventId id = ev.view.id;
+    if (id == fEvents.openExport) {
       return openDialog(page.exportDialog(), "A: opened");
-    case dialogsOpenFileEvent:
-      return openDialog(page.fileDialog(), "B: opened (A hidden)");
-    case dialogsChooseFileEvent:
-      return chooseFile();
-    case dialogsCloseEvent:
-      return closeTop("Close");
-    case dialogCancelEvent:
-      return cancelDialog(ev);
-    case defaultDialogLayerBackdropEvent:
-      return backdropDown(ev);
-    case dialogsBackdropToggleEvent:
-      return toggleBackdrop();
-    default:
-      return super.handleEvent(ev);
     }
+    if (id == fEvents.openFile) {
+      return openDialog(page.fileDialog(), "B: opened (A hidden)");
+    }
+    if (id == fEvents.chooseFile) {
+      return chooseFile();
+    }
+    if (id == fEvents.close) {
+      return closeTop("Close");
+    }
+    if (id == fDialogCancelEvent) {
+      return cancelDialog(ev);
+    }
+    if (id == fBackdropDownEvent) {
+      return backdropDown(ev);
+    }
+    if (id == fEvents.backdropToggle) {
+      return toggleBackdrop();
+    }
+    return super.handleEvent(ev);
   }
 
 private:
@@ -179,6 +188,9 @@ private:
     return HandleResult(HandleResult.Result.update, true);
   }
 
+  const DialogsPageEvents fEvents;
+  const EventId fDialogCancelEvent;
+  const EventId fBackdropDownEvent;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!DialogsPageModel tracker;
   DialogsPage page;
@@ -233,8 +245,12 @@ unittest {
     return r.consume ? r : demoCtrl.handleEvent(ev);
   }
 
-  HandleResult view(string name) {
-    return dispatch(ViewAppEventBuilder(name).build());
+  const events = ui.events().set!DialogsPageEvents();
+  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
+  const backdropDownEv = ui.events().set!UiLayerEvents().dialogBackdropDown;
+
+  HandleResult view(EventId id) {
+    return dispatch(ViewAppEventBuilder(id).build());
   }
 
   AppEvent esc = AppEvent.keyEvent(
@@ -252,7 +268,7 @@ unittest {
     }
     assert(!r.consume);
     return dispatch(
-      ViewAppEventBuilder(dialogCancelEvent).widget(activeDialog(ui)).build()
+      ViewAppEventBuilder(dialogCancelEv).widget(activeDialog(ui)).build()
     );
   }
 
@@ -267,33 +283,33 @@ unittest {
   assertTop(null);
 
   // A -> B (A hidden) -> Close shows A again -> Close hides the layer.
-  view(dialogsOpenExportEvent);
+  view(events.openExport);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "A: opened");
-  view(dialogsOpenFileEvent);
+  view(events.openFile);
   assertTop(b);
   assert(pageTracker.model.lastEvent == "B: opened (A hidden)");
-  view(dialogsCloseEvent);
+  view(events.close);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "B: closed by Close, A shown");
-  view(dialogsCloseEvent);
+  view(events.close);
   assertTop(null);
   assert(pageTracker.model.lastEvent == "A: closed by Close");
 
   // Esc closes the top dialog only, without quitting.
-  view(dialogsOpenExportEvent);
-  view(dialogsOpenFileEvent);
+  view(events.openExport);
+  view(events.openFile);
   assert(pressEsc().consume);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "B: closed by Esc, A shown");
   // A cancel that is not from this page's dialogs is left alone.
-  assert(!view(dialogCancelEvent).consume);
+  assert(!view(dialogCancelEv).consume);
   assertTop(a);
   assert(!demoTracker.model.quitRequested);
 
   // "Use" stores the file name and returns to A, which shows it.
-  view(dialogsOpenFileEvent);
-  view(dialogsChooseFileEvent);
+  view(events.openFile);
+  view(events.chooseFile);
   assertTop(a);
   assert(pageTracker.model.fileName == dialogsSampleFileName);
   assert(pageTracker.model.lastEvent == "B: chose clip-001.mp4, A shown");
@@ -303,13 +319,13 @@ unittest {
     "Output file: clip-001.mp4");
 
   // A backdrop click closes the top dialog; when toggled off it is ignored.
-  view(dialogsOpenFileEvent);
-  view(defaultDialogLayerBackdropEvent);
+  view(events.openFile);
+  view(backdropDownEv);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "B: closed by backdrop, A shown");
-  view(dialogsBackdropToggleEvent);
+  view(events.backdropToggle);
   assert(!pageTracker.model.backdropCloses);
-  view(defaultDialogLayerBackdropEvent);
+  view(backdropDownEv);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "A: backdrop ignored");
   assert(pressEsc().consume);
@@ -328,8 +344,8 @@ unittest {
   assert(demoTracker.model.quitRequested);
 
   // Switching pages closes the page's open dialogs.
-  view(dialogsOpenExportEvent);
-  view(dialogsOpenFileEvent);
+  view(events.openExport);
+  view(events.openFile);
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.popupMenu;
   demoTracker.commit(dm);

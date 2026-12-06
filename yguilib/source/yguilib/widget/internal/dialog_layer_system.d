@@ -13,7 +13,7 @@ import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.internal.common : isShownModalRoot;
 import yguilib.widget : Widget;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent,
-  DialogLayerEvents, dialogCancelEvent;
+  DialogLayerEvents;
 import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
@@ -59,7 +59,6 @@ final class DialogLayerSystem : WidgetSystem {
     assert(layerSource !is null, "layerSource must not be null");
     fLayerSource = layerSource;
     fEvents = registry.registerSet!DialogLayerEvents("yguilib.dialog");
-    registry.registerAlias(dialogCancelEvent, fEvents.cancel);
   }
 
   invariant {

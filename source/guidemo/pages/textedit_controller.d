@@ -6,14 +6,12 @@ module guidemo.pages.textedit_controller;
 
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
-import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers,
-  textEditAnyEditedEvent, textEditAnySelectionEvent,
-  textEditClipboardEditedEvent, textEditClipboardSelectionEvent,
-  textEditFileNameEditedEvent, textEditFileNameSelectionEvent,
-  textEditTimecodeEditedEvent, textEditTimecodeSelectionEvent;
+import guidemo.pages.textedit_page : TextEditPage, TextEditPageEvents,
+  TextEditPageTrackers;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
 /// Parameters for constructing TextEditPageController.
@@ -32,6 +30,7 @@ final class TextEditPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
+    fEvents = params.ui.events().set!TextEditPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.trackers = TextEditPageTrackers.from(params.trackers);
     this.page = params.page;
@@ -69,26 +68,32 @@ final class TextEditPageController : DefaultController {
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    switch (ev.view.eventName) {
-    case textEditAnyEditedEvent:
+    const EventId id = ev.view.id;
+    if (id == fEvents.anyEdited) {
       return handleAnyEdited(payloadFromEvent(ev));
-    case textEditTimecodeEditedEvent:
-      return handleTimecodeEdited(payloadFromEvent(ev));
-    case textEditFileNameEditedEvent:
-      return handleFileNameEdited(payloadFromEvent(ev));
-    case textEditClipboardEditedEvent:
-      return handleClipboardEdited(payloadFromEvent(ev));
-    case textEditAnySelectionEvent:
-      return storeSelection(trackers.any, ev);
-    case textEditTimecodeSelectionEvent:
-      return storeSelection(trackers.timecode, ev);
-    case textEditFileNameSelectionEvent:
-      return storeSelection(trackers.fileName, ev);
-    case textEditClipboardSelectionEvent:
-      return storeSelection(trackers.clipboard, ev);
-    default:
-      return super.handleEvent(ev);
     }
+    if (id == fEvents.timecodeEdited) {
+      return handleTimecodeEdited(payloadFromEvent(ev));
+    }
+    if (id == fEvents.fileNameEdited) {
+      return handleFileNameEdited(payloadFromEvent(ev));
+    }
+    if (id == fEvents.clipboardEdited) {
+      return handleClipboardEdited(payloadFromEvent(ev));
+    }
+    if (id == fEvents.anySelection) {
+      return storeSelection(trackers.any, ev);
+    }
+    if (id == fEvents.timecodeSelection) {
+      return storeSelection(trackers.timecode, ev);
+    }
+    if (id == fEvents.fileNameSelection) {
+      return storeSelection(trackers.fileName, ev);
+    }
+    if (id == fEvents.clipboardSelection) {
+      return storeSelection(trackers.clipboard, ev);
+    }
+    return super.handleEvent(ev);
   }
 
 private:
@@ -177,6 +182,7 @@ private:
     return HandleResult(HandleResult.Result.update, true);
   }
 
+  const TextEditPageEvents fEvents;
   ModelTracker!DemoModel demoTracker;
   TextEditPageTrackers trackers;
   TextEditPage page;
@@ -239,28 +245,29 @@ unittest {
     .withPage(page);
   auto ctrl = new TextEditPageController(params);
 
-  AppEvent editedEv(string name, string text, size_t cursor) {
+  const events = ui.events().set!TextEditPageEvents();
+  AppEvent editedEv(EventId id, string text, size_t cursor) {
     auto p = new TextEditPayload();
     p.text = text;
     p.cursor = cursor;
     p.selStart = cursor;
     p.selEnd = cursor;
-    return ViewAppEventBuilder(name).data(p).build();
+    return ViewAppEventBuilder(id).data(p).build();
   }
 
   // Any text: accepted and committed with its selection.
-  const hr = ctrl.handleEvent(editedEv(textEditAnyEditedEvent, "abc", 2));
+  const hr = ctrl.handleEvent(editedEv(events.anyEdited, "abc", 2));
   assert(hr.result == HandleResult.Result.update && hr.consume);
   assert(trackers.any.model.text == "abc");
   assert(trackers.any.model.cursor == 2);
   assert(trackers.page.model.accepted == 1);
 
   // Timecode: valid text accepted, invalid rejected (model unchanged).
-  ctrl.handleEvent(editedEv(textEditTimecodeEditedEvent, "01:02.5", 7));
+  ctrl.handleEvent(editedEv(events.timecodeEdited, "01:02.5", 7));
   assert(trackers.timecode.model.text == "01:02.5");
   const tcVersion = trackers.timecode.model.modelVersion;
   assert(ctrl.handleEvent(
-    editedEv(textEditTimecodeEditedEvent, "01:x2", 3)
+    editedEv(events.timecodeEdited, "01:x2", 3)
   ).consume);
   assert(trackers.timecode.model.text == "01:02.5");
   assert(trackers.timecode.model.modelVersion == tcVersion);
@@ -269,18 +276,18 @@ unittest {
   assert(trackers.page.model.lastEvent == "timecode: rejected \"01:x2\"");
 
   // File name: forbidden characters stripped, cursor shifted.
-  ctrl.handleEvent(editedEv(textEditFileNameEditedEvent, "a/b:c*.mp4", 6));
+  ctrl.handleEvent(editedEv(events.fileNameEdited, "a/b:c*.mp4", 6));
   assert(trackers.fileName.model.text == "abc.mp4");
   assert(trackers.fileName.model.cursor == 3);
   assert(trackers.page.model.lastEvent == "file name: stripped to " ~
     "\"abc.mp4\"");
-  ctrl.handleEvent(editedEv(textEditFileNameEditedEvent, "ok.txt", 2));
+  ctrl.handleEvent(editedEv(events.fileNameEdited, "ok.txt", 2));
   assert(trackers.page.model.lastEvent == "file name: accepted \"ok.txt\"");
   assert(trackers.page.model.accepted == 4);
 
   // Composite TextInput: accepted and committed.
   assert(ctrl.handleEvent(
-    editedEv(textEditClipboardEditedEvent, "pasted", 6)
+    editedEv(events.clipboardEdited, "pasted", 6)
   ).consume);
   assert(trackers.clipboard.model.text == "pasted");
   assert(trackers.clipboard.model.cursor == 6);
@@ -289,7 +296,7 @@ unittest {
 
   // Selection events store cursor and selection in the matching model.
   const ulong[AppEvent.ViewData.valueSize] sel = [1, 1, 3, 0];
-  auto selEv = ViewAppEventBuilder(textEditAnySelectionEvent)
+  auto selEv = ViewAppEventBuilder(events.anySelection)
     .valueArray(sel)
     .build();
   assert(ctrl.handleEvent(selEv).consume);
@@ -307,7 +314,8 @@ unittest {
   assert(demoTracker.model.statusText.length == 0);
 
   // Unrelated events pass through.
-  auto other = ViewAppEventBuilder("somethingElse").build();
+  const otherEvId = ui.events().register("test.textEdit.other");
+  auto other = ViewAppEventBuilder(otherEvId).build();
   const hrOther = ctrl.handleEvent(other);
   assert(hrOther.result == HandleResult.Result.nothing && !hrOther.consume);
 

@@ -21,7 +21,6 @@
  */
 module guidemo.pages.canvas_page;
 
-import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.assets : sampleImagePng;
 import guidemo.common : makeSectionCard;
 import guidemo.model : CanvasPageModel, CanvasSlot7;
@@ -51,7 +50,6 @@ final class CanvasPage {
     Widget parent,
     ref ModelTracker!CanvasPageModel modelTracker
   ) {
-    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

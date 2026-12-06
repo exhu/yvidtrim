@@ -233,9 +233,9 @@ struct AppEvent {
 
   /// User custom event payload.
   struct UserData {
-    /// Custom event identifier.
+    /// Registered custom event identifier.
     /// Valid when: Kind.user.
-    uint eventId = 0;
+    EventId id;
 
     /// Custom user payload object. Allowed to be null.
     /// Valid when: Kind.user.
@@ -246,10 +246,7 @@ struct AppEvent {
   struct ViewData {
     enum valueSize = 4;
 
-    /// Event name identifying the view action. Allowed to be null.
-    string eventName;
-    /// Registered id of the event; the null id when only a name is known
-    /// (see `UiSystemImpl.idFromName`). Allowed to be null.
+    /// Registered id of the view action.
     EventId id;
     /// Originating widget. Allowed to be null.
     Widget widget;
@@ -443,14 +440,10 @@ package(yguilib):
     case Kind.update, Kind.appQuit:
       return true;
     case Kind.user:
-      return payload.user.eventId == other.payload.user.eventId &&
+      return payload.user.id == other.payload.user.id &&
         payload.user.data is other.payload.user.data;
     case Kind.view:
-      // Transitional (gone with the string names): `noRepeat` dedup runs
-      // in `MessageBus.send` on the sender's thread, before the bridge
-      // fills ids/names, so a name-only and an id-only copy of the same
-      // event are not deduplicated.
-      return sameViewEvent(payload.view, other.payload.view) &&
+      return payload.view.id == other.payload.view.id &&
         payload.view.widget is other.payload.view.widget &&
         payload.view.viewWidget is other.payload.view.viewWidget &&
         payload.view.value == other.payload.view.value &&
@@ -476,14 +469,6 @@ package(yguilib):
   }
 
 private:
-  /// Compares ids when both are set, else names.
-  static bool sameViewEvent(in ViewData a, in ViewData b) {
-    if (!a.id.isNull && !b.id.isNull) {
-      return a.id == b.id;
-    }
-    return a.eventName == b.eventName;
-  }
-
   static bool isWindowKind(Kind k) nothrow @safe {
     switch (k) {
       case Kind.windowClose, Kind.windowMouseEnter, Kind.windowMouseLeave:
@@ -594,9 +579,9 @@ unittest {
   assert(editEv.textData.editStart == 2);
   assert(editEv.textData.editLength == 1);
 
-  AppEvent userEv = AppEvent.userEvent(AppEvent.UserData(42));
+  AppEvent userEv = AppEvent.userEvent(AppEvent.UserData(EventId(42)));
   assert(userEv.kind == AppEvent.Kind.user);
-  assert(userEv.user.eventId == 42);
+  assert(userEv.user.id == EventId(42));
   assert(userEv.user.data is null);
 
   AppEvent quitEv = AppEvent(AppEvent.Kind.appQuit);
@@ -669,30 +654,21 @@ unittest {
 
   Object objA = new Object;
   Object objB = new Object;
-  AppEvent uA1 = AppEvent.userEvent(AppEvent.UserData(10, objA));
-  AppEvent uA2 = AppEvent.userEvent(AppEvent.UserData(10, objA));
-  AppEvent uB = AppEvent.userEvent(AppEvent.UserData(10, objB));
+  AppEvent uA1 = AppEvent.userEvent(AppEvent.UserData(EventId(10), objA));
+  AppEvent uA2 = AppEvent.userEvent(AppEvent.UserData(EventId(10), objA));
+  AppEvent uB = AppEvent.userEvent(AppEvent.UserData(EventId(10), objB));
   assert(uA1.equalsContent(uA2));
   assert(!uA1.equalsContent(uB));
 
-  // View events: ids compare when both are set, else names.
+  // View events compare by id, widgets, value, and data.
   AppEvent.ViewData vd;
-  vd.eventName = "x";
   vd.id = EventId(1);
   AppEvent.ViewData vdSame = vd;
   AppEvent.ViewData vdOtherId = vd;
   vdOtherId.id = EventId(2);
-  AppEvent.ViewData vdNoId = vd;
-  vdNoId.id = EventId(0);
-  AppEvent.ViewData vdNoIdOtherName = vdNoId;
-  vdNoIdOtherName.eventName = "y";
   assert(AppEvent.viewEvent(vd).equalsContent(AppEvent.viewEvent(vdSame)));
   assert(!AppEvent.viewEvent(vd).equalsContent(
     AppEvent.viewEvent(vdOtherId)
-  ));
-  assert(AppEvent.viewEvent(vd).equalsContent(AppEvent.viewEvent(vdNoId)));
-  assert(!AppEvent.viewEvent(vd).equalsContent(
-    AppEvent.viewEvent(vdNoIdOtherName)
   ));
 }
 

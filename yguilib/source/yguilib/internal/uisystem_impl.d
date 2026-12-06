@@ -15,7 +15,7 @@ import yguilib.controller : Controller, DefaultController, HandleResult;
 import yguilib.controller.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.control_events : registerControlEvents;
 import yguilib.events : AppEvent;
-import yguilib.events.event_id : EventRegistry;
+import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
@@ -625,18 +625,6 @@ private:
     return ControllerPassResult(false, false);
   }
 
-  /// Transition bridge (removed with the string names): fills the id of a
-  /// view event from its registered name (stays null when the name is not
-  /// registered; never registers), and the name from its id. Main thread.
-  void idFromName(ref AppEvent event) {
-    auto view = &event.view();
-    if (view.id.isNull && view.eventName.length != 0) {
-      view.id = fEvents.find(view.eventName);
-    } else if (view.eventName.length == 0 && !view.id.isNull) {
-      view.eventName = fEvents.name(view.id);
-    }
-  }
-
   EventBatchResult drainMessageBus(ref ControllerDirtyList dirtyViews) {
     enum size_t maxEventsPerStep = 256;
     EventBatchResult batch;
@@ -651,9 +639,6 @@ private:
       }
       processed++;
       AppEvent event = nullableEvent.get();
-      if (event.kind == AppEvent.Kind.view) {
-        idFromName(event);
-      }
       if (event.kind == AppEvent.Kind.update) {
         batch.needModelUpdate = true;
         continue;
@@ -776,17 +761,19 @@ unittest {
   import core.time;
 
   class ThreadTestController : DefaultController {
-    this(UiSystem ui) {
+    this(UiSystem ui, EventId quitId) {
       assert(ui !is null);
       super(ui);
+      this.quitId = quitId;
     }
+    const EventId quitId;
     const(AppEvent)[] received;
 
     override HandleResult handleEvent(in AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user) {
         received ~= ev;
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         return HandleResult(HandleResult.Result.quit);
       }
       return HandleResult(HandleResult.Result.nothing);
@@ -795,14 +782,17 @@ unittest {
 
   auto window = new Window(100, 100, "aaa");
   auto ui = new UiSystemImpl(window);
-  auto ctrl = new ThreadTestController(ui);
+  const ev101 = ui.events().register("test.thread.101");
+  const ev102 = ui.events().register("test.thread.102");
+  const evQuit = ui.events().register("test.thread.quit");
+  auto ctrl = new ThreadTestController(ui, evQuit);
   ui.pushController(ctrl);
 
   auto worker = new Thread({
     Thread.sleep(msecs(20));
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(101)));
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(102)));
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev101)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev102)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(evQuit)));
   });
   worker.start();
 
@@ -811,9 +801,9 @@ unittest {
 
   assert(ctrl.received.length == 3);
   assert(ctrl.received[0].kind == AppEvent.Kind.user);
-  assert(ctrl.received[0].user.eventId == 101);
-  assert(ctrl.received[1].user.eventId == 102);
-  assert(ctrl.received[2].user.eventId == 999);
+  assert(ctrl.received[0].user.id == ev101);
+  assert(ctrl.received[1].user.id == ev102);
+  assert(ctrl.received[2].user.id == evQuit);
 }
 
 // Verifies timer-driven periodic tick and view updates in the main event loop.
@@ -877,8 +867,12 @@ unittest {
       assert(window !is null);
       super(ui);
       this.window = window;
+      this.startId = ui.events().register("test.resize.start");
+      this.quitId = ui.events().register("test.resize.quit");
     }
     Window window;
+    const EventId startId;
+    const EventId quitId;
     const(AppEvent)[] received;
     int updateCount = 0;
     bool sentResize = false;
@@ -889,7 +883,7 @@ unittest {
     int viewportHeight = 0;
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 1) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == startId) {
         return HandleResult(HandleResult.Result.updateView);
       }
       if (sentResize && !sawResized &&
@@ -903,7 +897,7 @@ unittest {
         }
         return HandleResult(HandleResult.Result.updateView);
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         received ~= ev;
         return HandleResult(HandleResult.Result.quit);
       }
@@ -922,7 +916,7 @@ unittest {
         );
       } else if (sawResized && !sentQuit) {
         sentQuit = true;
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
       return true;
     }
@@ -933,7 +927,7 @@ unittest {
   auto ctrl = new ResizeTestController(ui, window);
   ui.pushController(ctrl);
 
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(1)));
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ctrl.startId)));
 
   ui.mainEventLoop();
 
@@ -955,7 +949,9 @@ unittest {
     this(UiSystemImpl ui) {
       assert(ui !is null);
       super(ui);
+      quitId = ui.events().register("test.expose.quit");
     }
+    const EventId quitId;
     const(AppEvent)[] received;
     int updateCount = 0;
 
@@ -966,7 +962,7 @@ unittest {
           sawExposed = true;
         }
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         received ~= ev;
         return HandleResult(HandleResult.Result.quit);
       }
@@ -978,7 +974,7 @@ unittest {
     override bool updateView() {
       updateCount++;
       if (updateCount == 1) {
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
       return true;
     }
@@ -1007,24 +1003,28 @@ unittest {
   class EventPropTestController : DefaultController {
     string name;
     string[]* log;
+    EventId pingId;
+    EventId quitId;
     bool shouldConsume = false;
-    this(UiSystem ui, string name, string[]* log) {
+    this(UiSystem ui, string name, string[]* log, EventId ping, EventId quit) {
       assert(ui !is null);
       assert(log !is null);
       super(ui);
       this.name = name;
       this.log = log;
+      this.pingId = ping;
+      this.quitId = quit;
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 42) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
         *log ~= name ~ ":handleEvent";
         HandleResult res;
         res.result = HandleResult.Result.nothing;
         res.consume = shouldConsume;
         return res;
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         return HandleResult(HandleResult.Result.quit);
       }
       return super.handleEvent(ev);
@@ -1035,15 +1035,21 @@ unittest {
     string[] log;
     auto window = new Window(100, 100, "test_prop");
     auto ui = new UiSystemImpl(window);
+    const pingEv = ui.events().register("test.prop.ping");
+    const quitEv = ui.events().register("test.prop.quit");
 
-    auto cOldest = new EventPropTestController(ui, "oldest", &log);
-    auto cNewest = new EventPropTestController(ui, "newest", &log);
+    auto cOldest = new EventPropTestController(
+      ui, "oldest", &log, pingEv, quitEv
+    );
+    auto cNewest = new EventPropTestController(
+      ui, "newest", &log, pingEv, quitEv
+    );
 
     ui.pushController(cOldest);
     ui.pushController(cNewest);
 
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(42)));
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitEv)));
 
     ui.mainEventLoop();
 
@@ -1054,16 +1060,22 @@ unittest {
     string[] log;
     auto window = new Window(100, 100, "test_consume");
     auto ui = new UiSystemImpl(window);
+    const pingEv = ui.events().register("test.consume.ping");
+    const quitEv = ui.events().register("test.consume.quit");
 
-    auto cOldest = new EventPropTestController(ui, "oldest", &log);
-    auto cNewest = new EventPropTestController(ui, "newest", &log);
+    auto cOldest = new EventPropTestController(
+      ui, "oldest", &log, pingEv, quitEv
+    );
+    auto cNewest = new EventPropTestController(
+      ui, "newest", &log, pingEv, quitEv
+    );
     cNewest.shouldConsume = true;
 
     ui.pushController(cOldest);
     ui.pushController(cNewest);
 
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(42)));
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitEv)));
 
     ui.mainEventLoop();
 
@@ -1076,23 +1088,27 @@ unittest {
   class ViewOrderTestController : DefaultController {
     string name;
     string[]* log;
+    EventId pingId;
+    EventId quitId;
     bool quitAfterUpdate;
-    this(UiSystem ui, string name, string[]* log) {
+    this(UiSystem ui, string name, string[]* log, EventId ping, EventId quit) {
       assert(ui !is null);
       assert(log !is null);
       super(ui);
       this.name = name;
       this.log = log;
+      this.pingId = ping;
+      this.quitId = quit;
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 42) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
         HandleResult res;
         res.result = HandleResult.Result.updateView;
         res.consume = false;
         return res;
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         return HandleResult(HandleResult.Result.quit);
       }
       return super.handleEvent(ev);
@@ -1101,7 +1117,7 @@ unittest {
     override bool updateView() {
       *log ~= name ~ ":updateView";
       if (quitAfterUpdate) {
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
       return true;
     }
@@ -1110,19 +1126,25 @@ unittest {
   string[] log;
   auto window = new Window(100, 100, "test_view_order");
   auto ui = new UiSystemImpl(window);
+  const pingEv = ui.events().register("test.viewOrder.ping");
+  const quitEv = ui.events().register("test.viewOrder.quit");
 
-  auto cOldest = new ViewOrderTestController(ui, "oldest", &log);
-  auto cNewest = new ViewOrderTestController(ui, "newest", &log);
+  auto cOldest = new ViewOrderTestController(
+    ui, "oldest", &log, pingEv, quitEv
+  );
+  auto cNewest = new ViewOrderTestController(
+    ui, "newest", &log, pingEv, quitEv
+  );
   cNewest.quitAfterUpdate = true;
 
   ui.pushController(cOldest);
   ui.pushController(cNewest);
 
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(42)));
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
 
   ui.mainEventLoop();
 
-  // "oldest:updateView" followed by "newest:updateView" for event 42.
+  // "oldest:updateView" followed by "newest:updateView" for pingEv.
   assert(log == [
     "oldest:updateView",
     "newest:updateView"
@@ -1134,12 +1156,14 @@ unittest {
   class MultiUpdateTestController : DefaultController {
     UiSystemImpl ui;
     int* updateCount;
-    this(UiSystemImpl ui, int* count) {
+    EventId pingId;
+    this(UiSystemImpl ui, int* count, EventId ping) {
       assert(ui !is null);
       assert(count !is null);
       super(ui);
       this.ui = ui;
       this.updateCount = count;
+      this.pingId = ping;
     }
 
     override bool update() {
@@ -1151,7 +1175,7 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 42) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
         HandleResult res;
         res.result = HandleResult.Result.update;
         res.consume = false;
@@ -1167,14 +1191,15 @@ unittest {
   int updateCount = 0;
   auto window = new Window(100, 100, "test_multi_update");
   auto ui = new UiSystemImpl(window);
+  const pingEv = ui.events().register("test.multiUpdate.ping");
 
-  auto cOldest = new MultiUpdateTestController(ui, &updateCount);
-  auto cNewest = new MultiUpdateTestController(ui, &updateCount);
+  auto cOldest = new MultiUpdateTestController(ui, &updateCount, pingEv);
+  auto cNewest = new MultiUpdateTestController(ui, &updateCount, pingEv);
 
   ui.pushController(cOldest);
   ui.pushController(cNewest);
 
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(42)));
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
 
   ui.mainEventLoop();
 
@@ -1217,7 +1242,8 @@ unittest {
   ui.pushController(cOldest);
   ui.pushController(cNewest);
 
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(1)));
+  const ev1 = ui.events().register("test.quit.one");
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev1)));
   ui.mainEventLoop();
 
   assert(log == ["newest:handleEvent"]);
@@ -1905,17 +1931,21 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.eventId == 999) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         return HandleResult(HandleResult.Result.quit);
       }
       return super.handleEvent(ev);
     }
+    EventId quitId;
   }
 
   string[] popLog;
   auto ui = new UiSystemImpl(null);
+  const quitEv = ui.events().register("test.lifo.quit");
   auto c1 = new LifoPopTestController(ui, "c1", &popLog);
   auto c2 = new LifoPopTestController(ui, "c2", &popLog);
+  c1.quitId = quitEv;
+  c2.quitId = quitEv;
 
   ui.pushController(c1);
   ui.pushController(c2);
@@ -1925,7 +1955,7 @@ unittest {
   assert(ui.isTimerActive(c1.timerId));
   assert(ui.isTimerActive(c2.timerId));
 
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(999)));
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitEv)));
   ui.mainEventLoop();
 
   assert(ui.activeControllerOrNull() is null);
@@ -2029,9 +2059,10 @@ unittest {
   auto ctrl = new ConsumeAllController(ui);
   ui.pushController(ctrl);
 
+  const userEv = ui.events().register("test.sysEvent.user");
   auto w = new Widget(ui.nextWidgetId());
   sys.post(w, 5);
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(1)));
+  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(userEv)));
   sys.post(null, 6);
   assert(ui.runEventLoopStep());
 
@@ -2092,9 +2123,9 @@ private:
   final class OrderLogSystem : WidgetSystem {
     string[]* log;
     /// User event id consumed in the capture pass.
-    uint captureId;
+    EventId captureId;
 
-    this(string[]* log, uint captureId) {
+    this(string[]* log, EventId captureId) {
       assert(log !is null);
       this.log = log;
       this.captureId = captureId;
@@ -2112,7 +2143,7 @@ private:
         return SystemEventResult(false, false);
       }
       *log ~= "capture";
-      const bool mine = event.user.eventId == captureId;
+      const bool mine = event.user.id == captureId;
       return SystemEventResult(mine, mine);
     }
 
@@ -2133,11 +2164,11 @@ private:
     string[]* log;
     AppEvent.Kind[] seen;
     /// User event id consumed by this controller.
-    uint consumeId;
+    EventId consumeId;
     /// Consume `appQuit`/`windowClose` (intercepts the default quit).
     bool consumeQuit;
 
-    this(UiSystem ui, string[]* log, uint consumeId) {
+    this(UiSystem ui, string[]* log, EventId consumeId) {
       assert(ui !is null);
       assert(log !is null);
       super(ui);
@@ -2156,7 +2187,7 @@ private:
         *log ~= "controller";
         return HandleResult(
           HandleResult.Result.nothing,
-          ev.user.eventId == consumeId
+          ev.user.id == consumeId
         );
       }
       if (consumeQuit && (ev.kind == AppEvent.Kind.appQuit ||
@@ -2174,27 +2205,30 @@ private:
 unittest {
   string[] log;
   auto ui = new UiSystemImpl(null);
-  ui.registerWidgetSystem(new OrderLogSystem(&log, 1));
-  auto ctrl = new OrderLogController(ui, &log, 2);
+  const capEv = ui.events().register("test.order.capture");
+  const ctrlEv = ui.events().register("test.order.controller");
+  const bubEv = ui.events().register("test.order.bubble");
+  ui.registerWidgetSystem(new OrderLogSystem(&log, capEv));
+  auto ctrl = new OrderLogController(ui, &log, ctrlEv);
   ui.pushController(ctrl);
   UiSystemImpl.ControllerDirtyList dirty;
 
   auto res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(1)), dirty
+    AppEvent.userEvent(AppEvent.UserData(capEv)), dirty
   );
   assert(log == ["capture"]);
   assert(res.keepRunning && res.needRender);
 
   log = null;
   res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(2)), dirty
+    AppEvent.userEvent(AppEvent.UserData(ctrlEv)), dirty
   );
   assert(log == ["capture", "controller"]);
   assert(res.keepRunning && !res.needRender);
 
   log = null;
   res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(3)), dirty
+    AppEvent.userEvent(AppEvent.UserData(bubEv)), dirty
   );
   assert(log == ["capture", "controller", "bubble"]);
   assert(res.keepRunning && res.needRender);
@@ -2213,7 +2247,7 @@ unittest {
 
   string[] log;
   auto ui = new UiSystemImpl(null);
-  auto ctrl = new OrderLogController(ui, &log, 0);
+  auto ctrl = new OrderLogController(ui, &log, nullEventId);
   ui.pushController(ctrl);
   auto root = WidgetBuilder.make(ui)
     .name("root")
@@ -2266,7 +2300,7 @@ unittest {
 unittest {
   string[] log;
   auto ui = new UiSystemImpl(null);
-  auto ctrl = new OrderLogController(ui, &log, 0);
+  auto ctrl = new OrderLogController(ui, &log, nullEventId);
   ui.pushController(ctrl);
   UiSystemImpl.ControllerDirtyList dirty;
 
@@ -2364,8 +2398,8 @@ unittest {
 
   auto h = makeModalHarness();
   string[] log;
-  auto plain = new OrderLogController(h.ui, &log, 0);
-  auto tool = new OrderLogController(h.ui, &log, 0);
+  auto plain = new OrderLogController(h.ui, &log, nullEventId);
+  auto tool = new OrderLogController(h.ui, &log, nullEventId);
   tool.optInModalInput();
   h.ui.pushController(plain);
   h.ui.pushController(tool);
@@ -2382,9 +2416,11 @@ unittest {
       AppEvent.WheelData(1, 0.0f, -1.0f, 10.0f, 10.0f, 1, 0, -1)
     ),
   ];
+  const someViewEv = h.ui.events().register("test.modal.someView");
+  const someUserEv = h.ui.events().register("test.modal.someUser");
   AppEvent[] others = [
-    ViewAppEventBuilder("someView").build(),
-    AppEvent.userEvent(AppEvent.UserData(7)),
+    ViewAppEventBuilder(someViewEv).build(),
+    AppEvent.userEvent(AppEvent.UserData(someUserEv)),
     AppEvent.windowEvent(
       AppEvent.Kind.windowResized, AppEvent.WindowData(0, 640, 480)
     ),
@@ -2437,7 +2473,7 @@ unittest {
 
   auto h = makeModalHarness();
   string[] log;
-  auto ctrl = new OrderLogController(h.ui, &log, 0);
+  auto ctrl = new OrderLogController(h.ui, &log, nullEventId);
   h.ui.pushController(ctrl);
   UiSystemImpl.ControllerDirtyList dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
@@ -2511,30 +2547,167 @@ unittest {
   assert(drainCancelSenders(h.ui) == [h.a]);
 }
 
-// idFromName bridge: fills id from a registered name and name from an id;
-// an unregistered name keeps a null id and is never registered.
+// Dynamic extension: after a widget tree is built and dispatching, a new
+// event set can be registered, a subtree built with it dispatches to a
+// controller holding the new ids, and re-registering the same set yields
+// identical ids while trace-logging every re-registered name.
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
-  import yguilib.events.event_id : EventId;
+  import std.logger : Logger, LogLevel, sharedLog;
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.events.event_id : EventIdMap;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widget.builder : WidgetBuilder;
 
-  auto ui = new UiSystemImpl(null);
-  const known = ui.events().register("test.bridge.known");
-  const size_t before = ui.events().length;
+  static struct BaseEvents {
+    EventId baseClick;
+  }
 
-  auto byName = ViewAppEventBuilder("test.bridge.known").build();
-  ui.idFromName(byName);
-  assert(byName.view.id == known);
-  assert(byName.view.eventName == "test.bridge.known");
+  static struct PluginEvents {
+    EventId rawClick;
+    EventId action;
+  }
 
-  auto byId = ViewAppEventBuilder(known).build();
-  ui.idFromName(byId);
-  assert(byId.view.id == known);
-  assert(byId.view.eventName == "test.bridge.known");
+  final class CaptureLogger : Logger {
+    string[] messages;
 
-  auto unknown = ViewAppEventBuilder("test.bridge.unknown").build();
-  ui.idFromName(unknown);
-  assert(unknown.view.id.isNull);
-  assert(unknown.view.eventName == "test.bridge.unknown");
-  assert(ui.events().length == before);
-  assert(ui.events().find("test.bridge.unknown").isNull);
+    this() {
+      super(LogLevel.all);
+    }
+
+    override void writeLogMsg(ref LogEntry payload) {
+      messages ~= payload.msg;
+    }
+  }
+
+  final class IdRecorderController : DefaultController {
+    EventId expected;
+    size_t hits;
+
+    this(UiSystem ui, EventId expected) {
+      assert(ui !is null);
+      super(ui);
+      this.expected = expected;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (ev.kind == AppEvent.Kind.view && ev.view.id == expected) {
+        hits++;
+        return HandleResult(HandleResult.Result.nothing, true);
+      }
+      return super.handleEvent(ev);
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto window = new Window(400, 200, "dyn_ext_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  const baseEv = ui.events().registerSet!BaseEvents("test.base");
+
+  auto root = WidgetBuilder.make(ui)
+    .name("dynRoot")
+    .rect(RectF(0, 0, 400, 200))
+    .build();
+  window.rootWidget = root;
+
+  ButtonBuilder baseBtnB;
+  baseBtnB.name("baseBtn")
+    .text("Base")
+    .fixedSize(80, 30)
+    .action(baseEv.baseClick)
+    .build(ui, root, RectF(10, 10, 80, 30));
+
+  auto baseCtrl = new IdRecorderController(ui, baseEv.baseClick);
+  ui.pushController(baseCtrl);
+
+  void clickAt(float x, float y) {
+    ui.pipeline.updateAndRender(window);
+    UiSystemImpl.ControllerDirtyList dirty;
+    ui.dispatchDiscreteEvent(
+      AppEvent.mouseEvent(
+        AppEvent.Kind.mouseButtonDown,
+        AppEvent.MouseData(0, x, y, 1, 0, 0, 1, true, 1)
+      ),
+      dirty
+    );
+    ui.dispatchDiscreteEvent(
+      AppEvent.mouseEvent(
+        AppEvent.Kind.mouseButtonUp,
+        AppEvent.MouseData(0, x, y, 0, 0, 0, 1, false, 1)
+      ),
+      dirty
+    );
+    ui.drainMessageBus(dirty);
+  }
+
+  // Initial tree dispatches normally.
+  clickAt(30.0f, 25.0f);
+  assert(baseCtrl.hits == 1);
+
+  // Dynamically register a plugin event set and attach a subtree using it.
+  const pluginEv = ui.events().registerSet!PluginEvents("plugin.extra");
+  EventIdMap renameMap;
+  renameMap.set(pluginEv.rawClick, pluginEv.action);
+  auto pluginView = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("pluginView")
+    .rect(RectF(120, 10, 120, 40))
+    .viewEvents(renameMap)
+    .build();
+  ButtonBuilder pluginBtnB;
+  pluginBtnB.name("pluginBtn")
+    .text("Plugin")
+    .fixedSize(100, 30)
+    .action(pluginEv.rawClick)
+    .build(ui, pluginView, RectF(0, 0, 100, 30));
+
+  auto pluginCtrl = new IdRecorderController(
+    ui, ui.events().set!PluginEvents().action
+  );
+  ui.pushController(pluginCtrl);
+
+  clickAt(150.0f, 25.0f);
+  assert(pluginCtrl.hits == 1);
+  assert(baseCtrl.hits == 1);
+
+  // Re-registering the same set (e.g. view re-created) returns the same ids
+  // and trace-logs each re-registered name.
+  auto prevLog = sharedLog;
+  scope (exit) sharedLog = prevLog;
+  auto logger = new CaptureLogger();
+  sharedLog = cast(shared) logger;
+
+  const size_t countBefore = ui.events().length;
+  const pluginEvAgain = ui.events().registerSet!PluginEvents("plugin.extra");
+  assert(pluginEvAgain.rawClick == pluginEv.rawClick);
+  assert(pluginEvAgain.action == pluginEv.action);
+  assert(ui.events().length == countBefore);
+  assert(logger.messages.length == 2);
+  import std.format : format;
+
+  assert(
+    logger.messages[0] == format(
+      "event name re-registered: plugin.extra.rawClick -> #%d",
+      pluginEv.rawClick.index
+    )
+  );
+  assert(
+    logger.messages[1] == format(
+      "event name re-registered: plugin.extra.action -> #%d",
+      pluginEv.action.index
+    )
+  );
+
+  ui.popController();
+  ui.popController();
 }

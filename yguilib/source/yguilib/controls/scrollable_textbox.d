@@ -34,16 +34,6 @@ import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
-/// Internal view event emitted by `ScrollableArea` when layout/offset changes.
-enum scrollableTextBoxAreaChangedEvent = "scrollableTextBoxAreaChanged";
-
-/// Internal view event emitted by the vertical `Scrollbar`.
-enum scrollableTextBoxScrollEvent = "scrollableTextBoxScroll";
-
-/// Temporary old name of `ScrollableTextBoxEvents.scrolled` (alias;
-/// removed with the string names).
-enum defaultScrollableTextBoxEventName = "scrollableTextBoxScrolled";
-
 /// Event set of the scrollable text box (prefix
 /// `"yguilib.scrollabletextbox"`), registered by `registerControlEvents`.
 struct ScrollableTextBoxEvents {
@@ -55,15 +45,9 @@ struct ScrollableTextBoxEvents {
   EventId scrolled;
 }
 
-/// Registers `ScrollableTextBoxEvents` in `registry` and the temporary
-/// aliases of the old string constants (removed with the string names).
+/// Registers `ScrollableTextBoxEvents` in `registry`.
 void registerScrollableTextBoxEvents(EventRegistry registry) {
-  const ev = registry.registerSet!ScrollableTextBoxEvents(
-    "yguilib.scrollabletextbox"
-  );
-  registry.registerAlias(scrollableTextBoxAreaChangedEvent, ev.areaChanged);
-  registry.registerAlias(scrollableTextBoxScrollEvent, ev.scroll);
-  registry.registerAlias(defaultScrollableTextBoxEventName, ev.scrolled);
+  registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");
 }
 
 /// Registered name of `ScrollableTextBoxWidgetView` in `UiRegistry`.
@@ -1076,13 +1060,6 @@ public:
   /// notifications.
   ref ScrollableTextBoxBuilder event(EventId id) return {
     fEvent.setId(id);
-    return this;
-  }
-
-  /// Temporary string form of `event` (removed with the string names): the
-  /// name must be registered when built; empty disables notifications.
-  ref ScrollableTextBoxBuilder event(string customEventName) return {
-    fEvent.setName(customEventName);
     return this;
   }
 

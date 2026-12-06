@@ -13,10 +13,9 @@ import yguilib.events.event_id : EventId, EventRegistry;
 /**
  * Registers the event sets of yguilib control modules that have no widget
  * system of their own (`EventRegistry.registerSet`, prefix
- * `"yguilib.<group>"`), plus the temporary aliases of their old string
- * constants. Called once by `UiSystemImpl`'s constructor right after the
- * widget systems are registered (those register their own sets in their
- * constructors). Main-thread only.
+ * `"yguilib.<group>"`). Called once by `UiSystemImpl`'s constructor right
+ * after the widget systems are registered (those register their own sets in
+ * their constructors). Main-thread only.
  */
 void registerControlEvents(EventRegistry registry) {
   assert(registry !is null);
@@ -30,12 +29,12 @@ void registerControlEvents(EventRegistry registry) {
   registerVirtListEvents(registry);
 }
 
-// A fresh registry has every control set and the old names as aliases.
+// A fresh registry has every control set registered under its prefix.
 unittest {
   import yguilib.controls.dialog : DialogEvents;
   import yguilib.controls.popup_menu : PopupMenuEvents;
   import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
-  import yguilib.controls.scrollbars : ScrollbarEvents, scrollbarIncEvent;
+  import yguilib.controls.scrollbars : ScrollbarEvents;
   import yguilib.controls.tabcontrol : TabControlEvents;
   import yguilib.controls.text_input : TextInputEvents;
   import yguilib.controls.ui_layers : UiLayerEvents;
@@ -53,8 +52,7 @@ unittest {
   assert(registry.hasSet!VirtListEvents());
 
   const sb = registry.set!ScrollbarEvents();
-  assert(registry.name(sb.inc) == scrollbarIncEvent);
-  assert(registry.find(scrollbarIncEvent) == sb.inc);
+  assert(registry.name(sb.inc) == "yguilib.scrollbar.inc");
   assert(registry.find("yguilib.scrollbar.inc") == sb.inc);
 }
 
