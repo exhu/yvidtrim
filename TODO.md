@@ -1,3 +1,7 @@
+- why VideoTransport is not reused by yvidtrim? Bad VideoTransport design?
+
+- review and implement plans/yguilib-simplify.md
+
 - input modes on top of the command registry: UiSystem must know the input
   state (normal, widget focus, modal dialog, captured viewport) and route
   bindings accordingly.
