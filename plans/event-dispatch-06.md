@@ -18,17 +18,28 @@ the `MessageBus` ring buffer and cross threads.
 
 ## Tasks
 1. New `yguilib.events.payload`: `struct ViewPayload` with storage
-   `void*[4]` (so the GC scans it conservatively; never `ubyte[]`) and a
-   type tag (`TypeInfo` pointer or CTFE hash of `T.mangleof`).
+   `void*[5]` (40 bytes; the GC scans it conservatively; never
+   `ubyte[]`) and a type tag (`TypeInfo` pointer or CTFE hash of
+   `T.mangleof`).
    API: `set!T(T)`, `ref get!T()` (asserts tag), `T* peek!T()`, `bool
-   empty()`, `clear()`. Constraints: `T.sizeof <= 32`,
-   `T.alignof <= (void*).alignof`, `T` is a struct or scalar without
-   destructor/postblit. Equality for `noRepeat`: tag + bitwise compare.
+   empty()`, `clear()`. Constraints (`static assert` in `set!T`):
+   `T.sizeof <= 40`, `T.alignof <= (void*).alignof`, `T` is a struct or
+   scalar without destructor/postblit. Equality for `noRepeat`: tag +
+   bitwise compare.
+   Size rationale (document on `ViewPayload`): 40 bytes equals today's
+   `value` (32) + `data` (8) and fits every current payload; a payload
+   that does not fit stores a class or array reference (8 or 16 bytes,
+   kept alive by the GC scan) — an explicit allocation instead of a
+   bigger `AppEvent` for all events, including high-rate mouse motion.
 2. `struct ViewEventDef(T) { EventId id; }` with `AppEvent make(Widget w,
    T payload)`, `ref T payload(ref AppEvent)` (asserts id and tag), and
    `bool matches(in AppEvent)`; `ViewEventDef!void` for no payload.
-   Declared as `enum fooEvent = ViewEventDef!Foo(eventId!"foo");` —
-   `fooEvent.id` stays usable in `switch`.
+   Declared as a field of an event set (`ViewEventDef!VideoPresented
+   presented;`); `registerSet` fills its `id` like plain `EventId`
+   fields, in yguilib sets (`ScrollbarEvents`, `TabControlEvents`,
+   `TextEditEvents` ...) and app sets alike. Debug builds record the
+   payload type per id in `EventRegistry` and assert that two sets
+   registering the same name agree on `T`.
 3. Replace `ViewData.value`/`data` and `UserData.data` with
    `ViewPayload payload`; `ViewAppEventBuilder.value/valueArray/data` →
    `payload!T(T)`.
@@ -37,19 +48,27 @@ the `MessageBus` ring buffer and cross threads.
    `ScrollPos { long offset; }`, `TabIndex { size_t index; }`,
    `MenuItem { size_t index; }`, `DragState { bool active; }`,
    `TimelineSeek { long ms; }` (or µs — pick and document one unit),
-   `TextEditPayload` as a struct (string slices + selection) if it fits,
-   otherwise a struct holding the class ref. Migrate senders and
-   receivers in yguilib, guidemo and yvidtrim (`search-code` for
+   `TextEditPayload` becomes a struct (`string text; size_t cursor,
+   selStart, selEnd;`, 40 bytes; no per-commit allocation), and the
+   text edit selection event gets a `TextSelection` struct instead of
+   `value[0..2]`. The packed unions using `AppEventViewValueMixin`
+   (`MouseEvent.AppEventViewValue`, 28 bytes;
+   `ScrollableArea.AppEventViewValue`, ≤ 32 bytes) become plain payload
+   structs; drop the mixin and its `ulong[4]` `raw`/`fromRaw`. Migrate
+   senders and receivers in yguilib, guidemo and yvidtrim (`search-code` for
    `view.value[`, `.view.data`, `valueArray(`, `.data(`).
 5. TabControl's in-transit edit becomes `ev.view.payload.set(TabIndex(i))`
    in the translator; document in `WidgetView.translateEventForViewWidget`
    that translators may replace the payload.
 6. Tests: payload type mismatch asserts; GC safety (store a class ref
-   and string, run `GC.collect()`, read back); `noRepeat` equality;
+   and string, run `GC.collect()`, read back); a 40-byte
+   `TextEditPayload` round trip; a 41-byte type fails to compile
+   (`__traits(compiles, ...)`); `noRepeat` equality;
    cross-thread send through `MessageBus`.
 
 ## Done when
 `run_verify.d --checks` passes; no matches for `view.value[`,
-`ViewData.value`, `valueArray`, `cast(TextEditPayload)`; smoke: video
+`ViewData.value`, `valueArray`, `cast(TextEditPayload)`,
+`AppEventViewValueMixin`, `class TextEditPayload`; smoke: video
 playback/EOS, scrollbars, tabs, popup menus, text edit commit in guidemo
 and yvidtrim timeline seek/scrub. Do not commit.

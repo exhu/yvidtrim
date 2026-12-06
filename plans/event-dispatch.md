@@ -31,21 +31,105 @@ Review of TODO.md item 1 and notes.md against the code (2026-12-05):
   `update()` to every controller.
 
 Outcome: input priority and modal blocking enforced by dispatch, not by
-convention; compile-time event ids; typed, checked payloads; one way to
+convention; typed event ids from a runtime registry that apps and
+plugins can extend at any time; typed, checked payloads; one way to
 express "what changed" from any controller hook.
 
 ## Decisions (recommended; revisit in review)
-1. **Event ids**: `struct EventId { ulong hash; }` built at compile time
-   with `eventId!"name"` (CTFE FNV-1a 64). Zero runtime cost, usable from
-   any thread, `switch`-able. Names kept in a debug-only registry for
-   logging and collision asserts. Rejected: runtime interning (needs
-   locking from background threads, not usable in `enum`); plain `enum`
-   per module (collisions across libraries).
-2. **Payloads**: `ViewPayload` = inline `void*[4]` storage (GC-scanned, so
-   strings/class refs are safe) + compile-time type tag; `set!T`/`get!T`
-   (asserts tag) / `peek!T`; `T.sizeof <= 32`. Events declared as
-   `enum fooEvent = ViewEventDef!(T)("name")` binding id and type.
-   `UserData` reuses `EventId` + `ViewPayload`.
+1. **Event ids**: runtime registry, extensible at any time (e.g. plugins
+   that build their UI after startup).
+   - `struct EventId { uint index; }`: dense index into the registry,
+     `0` = null. Plain value: copyable to any thread, cheap to compare,
+     usable as an array index (dispatch tables, bitsets). Not stable
+     across runs: never persist ids, persist names.
+   - `final class EventRegistry`, owned by `UiSystem` (`ui.events`), a
+     plain name → id map:
+     - `EventId register(string name)`: the only way to create an id.
+       Registering an existing name is not an error: it returns the
+       existing id (a re-created view or reloaded plugin gets its old
+       ids) and logs it at trace level (`"event name re-registered:
+       <name> -> #<index>"`), so accidental sharing between owners is
+       visible in `SDL_LOGGING=app=trace` output.
+     - `EventId find(string)`: lookup only, never adds (null if absent).
+     - `bool isRegistered(EventId)`, `string name(EventId)` for logs.
+     - Append-only, never unregisters. All calls on the main thread
+       (asserted); other threads only carry ids.
+   - **Register before use**: names are never added implicitly. Nothing
+     in dispatch, builders, renaming or the transition bridge calls
+     `register`; they take `EventId`s, or resolve a name with `find`.
+     Builders, `EventIdMap` inserts and `ViewAppEventBuilder(EventId)`
+     assert `!id.isNull && events.isRegistered(id)` where a registry is
+     reachable (debug-time check for ids from another `UiSystem` or
+     uninitialised fields).
+   - Names are namespaced by convention: `"<owner>.<group>.<name>"`
+     (`"yguilib.scrollbar.inc"`, `"yvidtrim.main.exportUpdate"`,
+     `"<plugin>.<...>"`).
+   - Event sets: yguilib, apps and plugins declare a struct of `EventId`
+     fields and register it in one call; the registry keeps the filled
+     struct, retrievable by type:
+     ```d
+     struct MainEvents { EventId play, seek, exportUpdate; }
+     auto ev = ui.events.registerSet!MainEvents("yvidtrim.main");
+     // name = prefix ~ "." ~ field; @EventName("x") overrides
+     auto same = ui.events.set!MainEvents(); // asserts it was registered
+     ```
+     `set!S` is a by-type lookup meant for construction time (builders,
+     controller and system constructors), not per event.
+   - No compile-time or reserved ids: yguilib's own events (scrollbar,
+     tab, popup menu, dialog, text input, virtlist, text edit ...) are
+     ordinary runtime ids. Each control module and widget system
+     declares its event set (`ScrollbarEvents`, `TabControlEvents`,
+     `TextEditEvents` ...) under prefix `"yguilib.<group>"`:
+     - a widget system registers its set in its constructor (it gets the
+       `UiSystem` host) and keeps it in a field;
+     - control modules without a system are registered by one
+       `registerControlEvents(EventRegistry)` that `UiSystemImpl`'s
+       constructor calls next to `pipeline.registerSystem(...)`;
+     - control builders and handlers fetch ids with
+       `ui.events.set!ScrollbarEvents()` when building, and keep them.
+     A plugin that adds widget systems or controls does the same when it
+     registers them.
+   - Lifecycle (the user-facing contract):
+     ```
+     UiSystem created ---- yguilib systems and controls register
+       |                   their event sets
+       |
+     register app/plugin event sets (registerSet / register)
+       |   either by the caller before `new View(...)`, or by the view
+       |   in its constructor; the controller gets the set from the
+       |   params, the view, or `ui.events.set!S()`
+       |
+     build widget tree ---- builders receive EventIds, never names
+       |
+     controllers keep the set; handlers compare ids
+       |
+     background threads get ids captured before they start
+     ```
+     A plugin follows the same steps when loaded; it may call
+     `registerSet` at any time on the main thread.
+   - Handlers: `if (id == ev.play)` chains everywhere (yguilib
+     included), one `uint` compare each. No `switch`: D accepts runtime
+     case labels only as const/immutable integral variables, not
+     struct fields, so it would need per-handler local copies, lose
+     duplicate checks, and compile to the same compare chain. A
+     dense-array `EventHandlerTable` is possible later; not in scope.
+   - Rejected: compile-time FNV hashes (no dynamic extension story,
+     names only in debug, 64-bit collision asserts); compile-time
+     reserved ids for yguilib events (two kinds of ids, a central enum
+     every control must edit); global `__gshared` registry (hidden
+     state, breaks test isolation; per-`UiSystem` keeps headless tests
+     independent).
+2. **Payloads**: `ViewPayload` = inline `void*[5]` storage (40 bytes,
+   GC-scanned, so strings/class refs are safe) + compile-time type tag;
+   `set!T`/`get!T` (asserts tag) / `peek!T`; `T.sizeof <= 40`
+   (`static assert`). 40 bytes = today's `value` + `data` together and
+   fits every current payload, including `TextEditPayload` as a struct
+   (string + 3 × `size_t`); larger payloads store a class or array
+   reference (an explicit allocation) instead of growing every
+   `AppEvent`. Typed events are fields of
+   type `ViewEventDef!T` in an event set (filled by `registerSet` like
+   plain `EventId` fields), binding id and payload type. `UserData`
+   reuses `EventId` + `ViewPayload`.
 3. **Dispatch order**: two widget-system passes around controllers:
    *capture* (before controllers: focus keys Tab/Shift+Tab/F6, active text
    edit session, open popup menu keys/text/wheel, focused scroll keys and
@@ -89,8 +173,8 @@ express "what changed" from any controller hook.
 |---|------|--------|
 | 1 | [Capture/bubble dispatch, drop UiSystemController](event-dispatch-01.md) | todo |
 | 2 | [Dialog-layer modal barrier, remove modal-controller API](event-dispatch-02.md) | todo |
-| 3 | [EventId type alongside string names](event-dispatch-03.md) | todo |
-| 4 | [Migrate yguilib to EventId](event-dispatch-04.md) | todo |
+| 3 | [EventId + runtime registry beside names](event-dispatch-03.md) | todo |
+| 4 | [Migrate yguilib to registered event sets](event-dispatch-04.md) | todo |
 | 5 | [Migrate guidemo and yvidtrim, remove string names](event-dispatch-05.md) | todo |
 | 6 | [Typed ViewPayload and event definitions](event-dispatch-06.md) | todo |
 | 7 | [Effects flags and targeted update()](event-dispatch-07.md) | todo |
@@ -104,7 +188,8 @@ Each phase leaves the tree building and tests green.
 - Each phase: `rdmd .agents/skills/build-and-test/scripts/run_verify.d
   --checks`.
 - End: no matches for `pushModalController`, `onSuspendByModal`,
-  `UiSystemController`, `pushBottom`, `eventName`, `string[string]
+  `UiSystemController`, `pushBottom`, `eventName`, `idFromName`,
+  `string[string]
   renameEvents`, `view.value[`, `HandleResult.Result.`; smoke run guidemo
   (all pages, dialogs page nested dialogs, text edit page shortcuts while
   typing, popup menus) and yvidtrim (shortcuts, help/info/export overlays,
