@@ -25,7 +25,8 @@
  *
  * Event Flow:
  * 1. SDL emits raw mouse motion or button clicks.
- * 2. UiSystemController passes input events to InputSystem.
+ * 2. Unconsumed input events reach InputSystem in the bubble pass (after
+ *    the controllers).
  * 3. InputSystem generates MouseEvent view events (e.g. "mouseEnter",
  *    "mouseLeave", "mouseDown", "mouseUp", "mouseMove") on the visual child.
  * 4. InputSystem.passEvent bubbles events upward through ancestor Views.

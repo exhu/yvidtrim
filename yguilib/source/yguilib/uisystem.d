@@ -90,9 +90,9 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
 
   /**
    * True while the focused widget is an enabled text edit
-   * (`yguilib.widget.text_edit_comp.TextEditComponent`). Controllers with
-   * global single-key shortcuts skip them while it is true; key and text
-   * events still reach the text edit through the normal pipeline.
+   * (`yguilib.widget.text_edit_comp.TextEditComponent`). While it is true
+   * the text edit captures text, IME and plain keys before controllers
+   * (capture pass), so 1-key shortcuts need no check of their own.
    * Main-thread only.
    */
   bool textInputActive();

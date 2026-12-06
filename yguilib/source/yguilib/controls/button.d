@@ -360,7 +360,8 @@ final class ButtonSystem : WidgetSystem {
   }
 
   override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.event |
+    return SystemPhase.capture |
+      SystemPhase.event |
       SystemPhase.preLayout |
       SystemPhase.postLayout;
   }
@@ -382,6 +383,24 @@ final class ButtonSystem : WidgetSystem {
     super.onUnregister();
   }
 
+  /// Capture pass: Enter/Space of the focused button (before app
+  /// shortcuts).
+  override SystemEventResult handleCaptureEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    switch (event.kind) {
+    case AppEvent.Kind.keyDown:
+      return SystemEventResult(handleKeyDown(event, ctx), false);
+    case AppEvent.Kind.keyUp:
+      return SystemEventResult(handleKeyUp(event, ctx), false);
+    default:
+      break;
+    }
+    return SystemEventResult(false, false);
+  }
+
+  /// Bubble pass: mouse press, drag and release.
   override SystemEventResult handleEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
@@ -399,10 +418,6 @@ final class ButtonSystem : WidgetSystem {
     case AppEvent.Kind.windowMouseLeave:
       handleWindowMouseLeave(ctx);
       break;
-    case AppEvent.Kind.keyDown:
-      return SystemEventResult(handleKeyDown(event, ctx), false);
-    case AppEvent.Kind.keyUp:
-      return SystemEventResult(handleKeyUp(event, ctx), false);
     default:
       break;
     }
@@ -1394,33 +1409,38 @@ unittest {
     VisibleWidget(ok, RectF(0, 0, 80, 30), false, RectF.init),
     VisibleWidget(other, RectF(100, 0, 80, 30), false, RectF.init),
   ];
+  // Keys are handled in the capture pass; the bubble pass ignores them.
+  SystemEventResult capture(AppEvent ev, ref WidgetSystemContext c) {
+    assert(!sys.handleEvent(ev, c).consumed);
+    return sys.handleCaptureEvent(ev, c);
+  }
 
   // Nothing focused: keys pass through.
-  auto res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+  auto res = capture(keyEv(down, Keycode.return_, Scancode.return_,
     false), ctx);
   assert(!res.consumed && !okComp.isPressed);
-  assert(!sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_,
+  assert(!capture(keyEv(up, Keycode.return_, Scancode.return_,
     false), ctx).consumed);
 
   // Enter on the focused button: down presses, up fires once (release).
   host.focusWidget(ok);
-  res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+  res = capture(keyEv(down, Keycode.return_, Scancode.return_,
     false), ctx);
   assert(res.consumed && okComp.isPressed);
   assert(host.isTimerActive(sys.animTimerId));
   assert(host.sentEvents.length == 0);
   // Auto-repeat and pointer motion/release keep the key press.
-  assert(sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+  assert(capture(keyEv(down, Keycode.return_, Scancode.return_,
     true), ctx).consumed);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
   sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
   assert(okComp.isPressed && host.sentEvents.length == 0);
   // Another activation key's release does not end the press.
-  assert(sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false),
+  assert(capture(keyEv(up, Keycode.space, Scancode.space, false),
     ctx).consumed);
   assert(okComp.isPressed);
-  assert(sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_,
+  assert(capture(keyEv(up, Keycode.return_, Scancode.return_,
     false), ctx).consumed);
   assert(!okComp.isPressed);
   assert(host.sentEvents.length == 1);
@@ -1430,44 +1450,44 @@ unittest {
   // Space and keypad Enter work too; only the focused button fires.
   host.sentEvents = null;
   host.focusWidget(other);
-  sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false), ctx);
-  sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false), ctx);
-  sys.handleEvent(keyEv(down, Keycode.kpEnter, Scancode.kpEnter, false),
+  capture(keyEv(down, Keycode.space, Scancode.space, false), ctx);
+  capture(keyEv(up, Keycode.space, Scancode.space, false), ctx);
+  capture(keyEv(down, Keycode.kpEnter, Scancode.kpEnter, false),
     ctx);
-  sys.handleEvent(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
+  capture(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
   assert(host.sentEvents.length == 2);
   assert(host.sentEvents[0].view.eventName == "other");
   assert(host.sentEvents[1].view.widget is other);
 
   // Other keys and Ctrl+Enter are not consumed.
-  assert(!sys.handleEvent(keyEv(down, Keycode.a, Scancode.a, false),
+  assert(!capture(keyEv(down, Keycode.a, Scancode.a, false),
     ctx).consumed);
-  assert(!sys.handleEvent(AppEvent.keyEvent(down, AppEvent.KeyData(1,
+  assert(!capture(AppEvent.keyEvent(down, AppEvent.KeyData(1,
     Keycode.return_, Scancode.return_, Keymod.lctrl, false)), ctx).consumed);
 
   // Focus moved away while held: release un-presses without firing.
   host.sentEvents = null;
   host.focusWidget(ok);
-  sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false), ctx);
+  capture(keyEv(down, Keycode.space, Scancode.space, false), ctx);
   host.focusWidget(other);
-  sys.handleEvent(keyEv(up, Keycode.space, Scancode.space, false), ctx);
+  capture(keyEv(up, Keycode.space, Scancode.space, false), ctx);
   assert(!okComp.isPressed && sys.press.pressed is null);
   assert(host.sentEvents.length == 0);
 
   // A disabled focused button does nothing.
   ok.inputEnabled = false;
   host.focusWidget(ok);
-  res = sys.handleEvent(keyEv(down, Keycode.return_, Scancode.return_,
+  res = capture(keyEv(down, Keycode.return_, Scancode.return_,
     false), ctx);
   assert(!res.consumed && !okComp.isPressed);
-  sys.handleEvent(keyEv(up, Keycode.return_, Scancode.return_, false), ctx);
+  capture(keyEv(up, Keycode.return_, Scancode.return_, false), ctx);
   assert(host.sentEvents.length == 0);
   ok.inputEnabled = true;
 
   // A focused widget without ButtonComponent is ignored.
   auto notButton = testUi.makeWidget();
   host.focusWidget(notButton);
-  assert(!sys.handleEvent(keyEv(down, Keycode.space, Scancode.space, false),
+  assert(!capture(keyEv(down, Keycode.space, Scancode.space, false),
     ctx).consumed);
   sys.onUnregister();
 }
@@ -1493,9 +1513,12 @@ unittest {
   ctx.visibleWidgets = [
     VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
   ];
+  SystemEventResult capture(AppEvent ev, ref WidgetSystemContext c) {
+    return sys.handleCaptureEvent(ev, c);
+  }
 
   host.focusWidget(btn);
-  sys.handleEvent(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
+  capture(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
     false), ctx);
   assert(host.sentEvents.length == 1);
   assert(host.isTimerActive(sys.repeatTimerId));
@@ -1503,11 +1526,11 @@ unittest {
   sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
   assert(host.sentEvents.length == 3);
   // OS key repeat does not add events; the timer drives repeat.
-  sys.handleEvent(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
+  capture(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
     true), ctx);
   assert(host.sentEvents.length == 3);
   const TimerId intervalId = sys.repeatTimerId;
-  sys.handleEvent(keyEv(AppEvent.Kind.keyUp, Keycode.space, Scancode.space,
+  capture(keyEv(AppEvent.Kind.keyUp, Keycode.space, Scancode.space,
     false), ctx);
   assert(sys.repeatTimerId == invalidTimerId);
   assert(!host.isTimerActive(intervalId));

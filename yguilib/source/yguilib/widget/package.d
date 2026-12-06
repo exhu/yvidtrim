@@ -22,9 +22,10 @@ import std.json : JSONValue;
 /// The default controllers are the whole screen.
 ///
 /// Event handling flow:
-/// 1. Controllers on ControllerStack receive raw input events first.
-/// 2. If upper controllers do not consume the raw input event,
-///    UiSystemController receives it and passes it to InputSystem.
+/// 1. Capture-pass widget systems (focus keys, focused text edit, open
+///    popup menu) see raw input first; then controllers on ControllerStack.
+/// 2. If no controller consumes the raw input event, the bubble pass
+///    passes it to InputSystem.
 /// 3. InputSystem generates a view event (e.g. defined name for a mouseDown)
 ///    and bubbles it up the hierarchy through parent views.
 /// 4. At each View boundary, renameEvents is checked:

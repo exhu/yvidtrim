@@ -25,6 +25,8 @@ enum SystemPhase : uint {
   layout     = 1 << 3,
   postLayout = 1 << 4,
   render     = 1 << 5,
+  /// Capture pass: `handleCaptureEvent` runs before the controllers.
+  capture    = 1 << 6,
 }
 
 /// Result of handling an AppEvent in a WidgetSystem.
@@ -92,6 +94,13 @@ abstract class WidgetSystem {
     return SystemPhase.none;
   }
 
+  /// Read-only priority within the capture pass (lower runs earlier).
+  /// Defaults to `priority`; override when the capture order must differ
+  /// from the other phases (e.g. an open popup menu before focus keys).
+  @property int capturePriority() const nothrow @safe {
+    return priority;
+  }
+
   /// Called once when the system is registered with the pipeline.
   /// `newHost` is allowed to be null in isolated tests.
   void onRegister(WidgetSystemHost newHost) {
@@ -110,7 +119,22 @@ abstract class WidgetSystem {
   /// Called when a widget is released so systems can purge cached references.
   void onWidgetReleased(Widget w) {}
 
-  /// Phase 1: Handle incoming AppEvent.
+  /**
+   * Phase 1, capture pass (`SystemPhase.capture`): runs before the
+   * controllers. Consume only events this system acts on and that must
+   * win over application shortcuts (focus keys, keys of a focused text
+   * edit, an open popup menu). A consumed event reaches neither the
+   * controllers nor the bubble pass. Default: not consumed.
+   */
+  SystemEventResult handleCaptureEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    return SystemEventResult(false, false);
+  }
+
+  /// Phase 1, bubble pass (`SystemPhase.event`): handles the AppEvents no
+  /// controller consumed.
   SystemEventResult handleEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
@@ -263,6 +287,9 @@ unittest {
   customSys.onWindowClosed(null);
   auto res = customSys.handleEvent(ev, ctx);
   assert(!res.consumed && !res.requestUpdateView);
+  res = customSys.handleCaptureEvent(ev, ctx);
+  assert(!res.consumed && !res.requestUpdateView);
+  assert(customSys.capturePriority == 42);
   res = customSys.handleSystemEvent(
     AppEvent.SystemData(customSys, null, 1),
     ctx

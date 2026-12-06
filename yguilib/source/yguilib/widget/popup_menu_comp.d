@@ -4,6 +4,7 @@
  */
 module yguilib.widget.popup_menu_comp;
 
+import yguilib.events : AppEvent;
 import yguilib.render.render_types : ColorF, PointF;
 import yguilib.serhelpers : SerIgnore;
 import yguilib.widget.component : WidgetComponent;
@@ -40,6 +41,17 @@ struct PopupMenuStyle {
   BoxShadow shadow = BoxShadow(
     PointF(3.0f, 4.0f), 8.0f, ColorF(0, 0, 0, 0.45f)
   );
+}
+
+/**
+ * Receiver of the keyboard, text and wheel events that `PopupMenuSystem`
+ * captures (before focus keys, text edits and controllers) while a popup
+ * menu is open; implemented by the open menu.
+ */
+interface PopupMenuInputSink {
+  /// Handles a captured keyDown, keyUp, textInput, textEditing or
+  /// mouseWheel event; the capture pass consumes it either way.
+  void handleCapturedInput(in AppEvent ev);
 }
 
 /**

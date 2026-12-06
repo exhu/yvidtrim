@@ -44,8 +44,9 @@ import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.layout_components : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
-import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent,
-  PopupMenuStyle;
+import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
+import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
+  PopupMenuLayerComponent, PopupMenuStyle;
 
 /// Default view event emitted when an enabled item is activated.
 enum defaultPopupMenuActionEvent = "popupMenuAction";
@@ -215,7 +216,9 @@ private:
 
 /// Handle of a built popup menu. Owns the item list, enabled flags and
 /// highlight; row widgets are resynced by `DataSystem` in preLayout.
-final class PopupMenu {
+/// While open it receives the keys, text and wheel events that
+/// `PopupMenuSystem` captures (`PopupMenuInputSink`).
+final class PopupMenu : PopupMenuInputSink {
   /**
    * Shows the menu at window position `windowPos` with no highlight and
    * pushes its controller. Another open menu on the same layer is closed
@@ -257,7 +260,16 @@ final class PopupMenu {
       // stack, so the menu sees events from the next one on.
       ui.pushController(menuController);
       controllerPushed = true;
+      if (auto sys = ui.findWidgetSystem!PopupMenuSystem()) {
+        sys.menuOpened(this);
+      }
     }
+  }
+
+  /// Captured keyboard, text and wheel input of the open menu: handled by
+  /// its controller (keys navigate/activate/close, the rest is eaten).
+  override void handleCapturedInput(in AppEvent ev) {
+    menuController.handleInputEvent(ev);
   }
 
   /// Hides the menu's panel, then the shared layer, pops its controller
@@ -450,6 +462,9 @@ private:
     assert(isMenuControllerOnTop(),
       "popup menu controller must be on top of the controller stack");
     controllerPushed = false;
+    if (auto sys = ui.findWidgetSystem!PopupMenuSystem()) {
+      sys.menuClosed(this);
+    }
     ui.popController();
   }
 
@@ -576,8 +591,10 @@ string[string] suppressedEventMap() {
 /**
  * Interaction controller of one `PopupMenu`. It is on the controller stack
  * only while the menu is open, so it sees every event before the other
- * controllers: it consumes keyboard, text and wheel events (modal) and the
- * menu's internal view events; raw mouse events pass on to `InputSystem`.
+ * controllers: it consumes keyboard, text and wheel events (modal; with a
+ * `PopupMenuSystem` registered they arrive earlier, through its capture
+ * pass and `handleInputEvent`) and the menu's internal view events; raw
+ * mouse events pass on to `InputSystem`.
  */
 final class PopupMenuController : DefaultController {
   this(UiSystem ui, PopupMenu menu) {
@@ -592,25 +609,34 @@ final class PopupMenuController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
+    if (handleInputEvent(ev)) {
+      return consumedResult();
+    }
+    if (ev.kind == AppEvent.Kind.view && isOwnEvent(ev)) {
+      handleOwnEvent(ev);
+      return consumedResult();
+    }
+    return super.handleEvent(ev);
+  }
+
+  /**
+   * Handles keyboard, text and wheel input of the open menu (normally from
+   * `PopupMenuSystem`'s capture pass): keys navigate, activate or close,
+   * the rest is eaten. Returns true for those event kinds (consumed).
+   */
+  bool handleInputEvent(in AppEvent ev) {
     switch (ev.kind) {
     case AppEvent.Kind.keyDown:
       handleKeyDown(ev.keyData);
-      return consumedResult();
+      return true;
     case AppEvent.Kind.keyUp:
     case AppEvent.Kind.textInput:
     case AppEvent.Kind.textEditing:
     case AppEvent.Kind.mouseWheel:
-      return consumedResult();
-    case AppEvent.Kind.view:
-      if (isOwnEvent(ev)) {
-        handleOwnEvent(ev);
-        return consumedResult();
-      }
-      break;
+      return true;
     default:
-      break;
+      return false;
     }
-    return super.handleEvent(ev);
   }
 
   override void onWidgetReleased(Widget w) {
@@ -1284,8 +1310,9 @@ version (unittest) {
    * Root (400x300) with a full-size `target` (opens the menu on a right
    * press, top 240 px), a text edit below it and the shared popup menu
    * layer with the test menu on top.
-   * Dispatches like `UiSystemImpl`: controllers newest first, then
-   * Focus/Input/TextEdit systems; `frame` runs preLayout, layout and
+   * Dispatches like `UiSystemImpl`: capture (open menu, focus keys, text
+   * edit), controllers newest first, then the Focus/Input/TextEdit bubble
+   * pass; `frame` runs preLayout, layout and
    * postLayout (hover refresh).
    */
   final class MenuHarness {
@@ -1363,12 +1390,20 @@ version (unittest) {
     }
 
     void dispatch(AppEvent ev) {
+      WidgetSystemContext ctx = context();
+      WidgetSystem[3] capture = [
+        ui.findWidgetSystem!PopupMenuSystem(), ui.focusSys, textSys
+      ];
+      foreach (s; capture) {
+        if (s.handleCaptureEvent(ev, ctx).consumed) {
+          return;
+        }
+      }
       foreach_reverse (c; ui.stack.dup) {
         if (c.handleEvent(ev).consume) {
           return;
         }
       }
-      WidgetSystemContext ctx = context();
       WidgetSystem[3] systems = [ui.focusSys, input, textSys];
       foreach (s; systems) {
         if (s.handleEvent(ev, ctx).consumed) {

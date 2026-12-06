@@ -152,7 +152,9 @@ version (unittest) {
       ctx.host = host;
       ctx.root = root;
       ctx.visibleWidgets = visible;
-      focus.handleEvent(ev, ctx);
+      if (!focus.handleCaptureEvent(ev, ctx).consumed) {
+        focus.handleEvent(ev, ctx);
+      }
     }
 
     void tab() {

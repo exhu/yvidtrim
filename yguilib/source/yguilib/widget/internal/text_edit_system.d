@@ -29,7 +29,8 @@ final class TextEditSystem : WidgetSystem {
   }
 
   override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.update | SystemPhase.preLayout;
+    return SystemPhase.capture | SystemPhase.event | SystemPhase.update |
+      SystemPhase.preLayout;
   }
 
   override void onUnregister() {
@@ -41,7 +42,14 @@ final class TextEditSystem : WidgetSystem {
     super.onUnregister();
   }
 
-  override SystemEventResult handleEvent(
+  /**
+   * Capture pass: while an enabled text edit is focused, consumes text and
+   * IME events and every key down without Ctrl/Alt/Gui (printable keys
+   * too: their text arrives as `textInput`), so 1-key app shortcuts never
+   * fire while typing. F-keys, and Enter/Esc outside an editing session,
+   * pass through; Ctrl shortcuts pass unless they edit.
+   */
+  override SystemEventResult handleCaptureEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
@@ -50,15 +58,16 @@ final class TextEditSystem : WidgetSystem {
         event.kind == AppEvent.Kind.keyUp) {
       keyMods = event.keyData.mod;
     }
-    Widget pressed = null;
-    if (event.kind == AppEvent.Kind.mouseButtonDown) {
-      pressed = focusPressedEdit(event, ctx);
+    auto comp = focusedComponent();
+    if (comp is null) {
+      return SystemEventResult(false, false);
     }
     const CaretSnapshot before = caretSnapshot();
     bool consumed = false;
     switch (event.kind) {
     case AppEvent.Kind.keyDown:
-      consumed = handleKeyDown(event.keyData, ctx);
+      consumed = handleKeyDown(event.keyData, ctx) ||
+        capturesKey(event.keyData, comp.editing);
       break;
     case AppEvent.Kind.textInput:
       consumed = handleTextInput(event.textData.text, ctx);
@@ -66,6 +75,28 @@ final class TextEditSystem : WidgetSystem {
     case AppEvent.Kind.textEditing:
       consumed = handleTextEditing(event.textData.text, ctx);
       break;
+    default:
+      break;
+    }
+    if (consumed) {
+      publishCaretChange(before, ctx);
+    }
+    return SystemEventResult(consumed, false);
+  }
+
+  /// Bubble pass: mouse press/drag/release editing.
+  override SystemEventResult handleEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    pollFocus(ctx);
+    Widget pressed = null;
+    if (event.kind == AppEvent.Kind.mouseButtonDown) {
+      pressed = focusPressedEdit(event, ctx);
+    }
+    const CaretSnapshot before = caretSnapshot();
+    bool consumed = false;
+    switch (event.kind) {
     case AppEvent.Kind.mouseButtonDown:
       consumed = pressed !is null && handleMouseDown(event.mouse, ctx);
       break;
@@ -723,6 +754,31 @@ bool isEnterKey(in AppEvent.KeyData k) {
     isKey(k, Keycode.kpEnter, Scancode.kpEnter);
 }
 
+/// True for F1..F24 (by keycode or scancode).
+bool isFunctionKey(in AppEvent.KeyData k) {
+  return (k.key >= Keycode.f1 && k.key <= Keycode.f12) ||
+    (k.key >= Keycode.f13 && k.key <= Keycode.f24) ||
+    (k.scancode >= Scancode.f1 && k.scancode <= Scancode.f12) ||
+    (k.scancode >= Scancode.f13 && k.scancode <= Scancode.f24);
+}
+
+/**
+ * True if a focused text edit swallows key `k` that it did not act on:
+ * any key without Ctrl/Alt/Gui except F-keys, Tab (focus navigation), and
+ * Enter/Esc outside an editing session (`editing` false).
+ */
+bool capturesKey(in AppEvent.KeyData k, bool editing) {
+  if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0 ||
+      isFunctionKey(k) || isKey(k, Keycode.tab, Scancode.tab)) {
+    return false;
+  }
+  if (!editing && (isEnterKey(k) ||
+      isKey(k, Keycode.escape, Scancode.escape))) {
+    return false;
+  }
+  return true;
+}
+
 /// Maps an editing key (Ctrl state `ctrl`) to its action.
 KeyAction keyActionFromKey(in AppEvent.KeyData k, bool ctrl) {
   if (isKey(k, Keycode.left, Scancode.left)) {
@@ -918,7 +974,12 @@ version (unittest) {
       ];
     }
 
+    /// Runs the capture pass, then the bubble pass unless captured.
     SystemEventResult send(AppEvent ev) {
+      const SystemEventResult cap = sys.handleCaptureEvent(ev, ctx);
+      if (cap.consumed) {
+        return cap;
+      }
       return sys.handleEvent(ev, ctx);
     }
 
@@ -1023,6 +1084,7 @@ version (unittest) {
 // a rejected commit shows the model text again; an accepted one shows it.
 unittest {
   auto f = new EditFixture("hello");
+  assert((f.sys.phases & SystemPhase.capture) != 0);
   assert((f.sys.phases & SystemPhase.event) != 0);
   assert((f.sys.phases & SystemPhase.update) != 0);
   assert((f.sys.phases & SystemPhase.preLayout) != 0);
@@ -1066,6 +1128,17 @@ unittest {
   assert(!f.key(Keycode.return_, Scancode.return_, 0).consumed);
   assert(!f.key(Keycode.kpEnter, Scancode.kpEnter, 0).consumed);
   assert(!f.key(Keycode.escape, Scancode.escape, 0).consumed);
+  assert(f.countNamed("textEdited") == 1);
+
+  // Focused (no session): printable keys are captured (their text comes
+  // as textInput) without editing; F-keys and Ctrl/Alt shortcuts pass.
+  assert(f.key(Keycode.q, Scancode.q, 0).consumed);
+  assert(f.key(Keycode.m, Scancode.m, Keymod.lshift).consumed);
+  assert(!f.comp.isEditing());
+  assert(!f.key(Keycode.f5, Scancode.f5, 0).consumed);
+  assert(!f.key(Keycode.f13, Scancode.f13, 0).consumed);
+  assert(!f.key(Keycode.q, Scancode.q, Keymod.lctrl).consumed);
+  assert(!f.key(Keycode.q, Scancode.q, Keymod.lalt).consumed);
   assert(f.countNamed("textEdited") == 1);
 
   // Typing restarts a session from the model; keypad Enter commits.
@@ -1135,7 +1208,11 @@ unittest {
   assert(f.comp.displayText() == ". caz");
   assert(f.key(Keycode.a, Scancode.a, ctrl).consumed);
   assert(f.comp.draft.anchor == 0 && f.comp.draft.cursor == 5);
-  assert(!f.key(Keycode.a, Scancode.a, 0).consumed);
+  // A plain printable key is captured but edits nothing (its text comes
+  // as textInput).
+  assert(f.key(Keycode.a, Scancode.a, 0).consumed);
+  assert(f.comp.draft.anchor == 0 && f.comp.draft.cursor == 5);
+  assert(f.comp.displayText() == ". caz");
 
   // Return reports the selection.
   f.key(Keycode.left, Scancode.left, 0);

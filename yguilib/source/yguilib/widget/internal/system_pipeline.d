@@ -97,8 +97,30 @@ final class WidgetSystemPipeline {
     return fLastVisibleWidgets;
   }
 
-  /// Dispatches an AppEvent through all SystemPhase.event systems in priority
-  /// order. Stops early if a system sets `result.consumed = true`.
+  /// Capture pass (before the controllers): dispatches an AppEvent through
+  /// all SystemPhase.capture systems in `capturePriority` order. Stops early
+  /// if a system sets `result.consumed = true`.
+  /// Note: `window` is allowed to be null in headless unit tests.
+  SystemEventResult handleCaptureEvent(in AppEvent event, Window window) {
+    WidgetSystemContext ctx = makeContext(window);
+    SystemEventResult aggregate;
+
+    foreach (s; captureSystems) {
+      const SystemEventResult res = s.handleCaptureEvent(event, ctx);
+      if (res.requestUpdateView) {
+        aggregate.requestUpdateView = true;
+      }
+      if (res.consumed) {
+        aggregate.consumed = true;
+        break;
+      }
+    }
+    return aggregate;
+  }
+
+  /// Bubble pass (after the controllers): dispatches an AppEvent through all
+  /// SystemPhase.event systems in priority order. Stops early if a system
+  /// sets `result.consumed = true`.
   /// Note: `window` is allowed to be null in headless unit tests.
   SystemEventResult handleEvent(in AppEvent event, Window window) {
     WidgetSystemContext ctx = makeContext(window);
@@ -342,6 +364,12 @@ private:
   }
 
   void rebuildPhaseLists() {
+    import std.algorithm.mutation : SwapStrategy;
+    import std.algorithm.sorting : sort;
+
+    captureSystems = filterByPhase(SystemPhase.capture);
+    sort!((a, b) => a.capturePriority < b.capturePriority,
+      SwapStrategy.stable)(captureSystems);
     eventSystems = filterByPhase(SystemPhase.event);
     updateSystems = filterByPhase(SystemPhase.update);
     preLayoutSystems = filterByPhase(SystemPhase.preLayout);
@@ -367,6 +395,7 @@ private:
 
   ReusableArray!WidgetSystem systems;
   // references to systems
+  WidgetSystem[] captureSystems;
   WidgetSystem[] eventSystems;
   WidgetSystem[] updateSystems;
   WidgetSystem[] preLayoutSystems;
@@ -489,6 +518,75 @@ unittest {
   assert(e1.wasCalled);
   assert(e2.wasCalled);
   assert(!e3.wasCalled); // stopped early because e2 consumed it
+}
+
+// Capture pass: only capture systems, ordered by capturePriority, stops on
+// consume; handleEvent (bubble) never calls handleCaptureEvent.
+unittest {
+  static string[] log;
+
+  final class CapSys : WidgetSystem {
+    string name;
+    int fPrio;
+    int fCapPrio;
+    bool consume;
+
+    this(string name, int prio, int capPrio) nothrow @safe {
+      this.name = name;
+      fPrio = prio;
+      fCapPrio = capPrio;
+    }
+
+    override @property int priority() const nothrow @safe {
+      return fPrio;
+    }
+
+    override @property int capturePriority() const nothrow @safe {
+      return fCapPrio;
+    }
+
+    override @property SystemPhase phases() const nothrow @safe {
+      return SystemPhase.capture | SystemPhase.event;
+    }
+
+    override SystemEventResult handleCaptureEvent(
+      in AppEvent event,
+      ref WidgetSystemContext ctx
+    ) {
+      log ~= "cap:" ~ name;
+      return SystemEventResult(consume, true);
+    }
+
+    override SystemEventResult handleEvent(
+      in AppEvent event,
+      ref WidgetSystemContext ctx
+    ) {
+      log ~= "ev:" ~ name;
+      return SystemEventResult(false, false);
+    }
+  }
+
+  auto pipeline = new WidgetSystemPipeline(new DummyHost);
+  pipeline.registerSystem(new CapSys("a", -100, -100));
+  pipeline.registerSystem(new CapSys("b", 20, -200));
+  auto c = new CapSys("c", 0, 0);
+  c.consume = true;
+  pipeline.registerSystem(c);
+  pipeline.registerSystem(new CapSys("d", 30, 30));
+
+  AppEvent ev;
+  const SystemEventResult res = pipeline.handleCaptureEvent(ev, null);
+  assert(res.consumed && res.requestUpdateView);
+  assert(log == ["cap:b", "cap:a", "cap:c"]);
+
+  log = null;
+  assert(!pipeline.handleEvent(ev, null).consumed);
+  assert(log == ["ev:a", "ev:c", "ev:b", "ev:d"]);
+
+  log = null;
+  pipeline.unregisterSystem(c);
+  assert(!pipeline.handleCaptureEvent(ev, null).consumed);
+  assert(log == ["cap:b", "cap:a", "cap:d"]);
 }
 
 // runSystemEvent reaches only the target; unregistered targets drop it.

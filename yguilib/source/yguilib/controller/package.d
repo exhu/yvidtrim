@@ -65,7 +65,9 @@ interface Controller {
   void onWidgetReleased(Widget w);
 }
 
-/// Base controller implementing default quit and redraw handling.
+/// Base controller implementing default redraw handling. Quit on
+/// `windowClose`/`appQuit` is the dispatcher's default when no controller
+/// consumes the event (consume it to intercept quit, e.g. to confirm).
 class DefaultController : Controller {
 
   @disable this();
@@ -84,10 +86,6 @@ class DefaultController : Controller {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.windowClose ||
-        ev.kind == AppEvent.Kind.appQuit) {
-      return HandleResult(HandleResult.Result.quit);
-    }
     if (ev.isWindowRedrawEvent()) {
       return HandleResult(HandleResult.Result.updateView);
     }
@@ -204,8 +202,12 @@ unittest {
   assert(ctrl.updateView());
   assert(!ctrl.modal());
 
-  assert(ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose)).isQuit());
-  assert(ctrl.handleEvent(AppEvent(AppEvent.Kind.appQuit)).isQuit());
+  // Quit is the dispatcher's default, not the controller's.
+  const HandleResult closeRes = ctrl.handleEvent(
+    AppEvent(AppEvent.Kind.windowClose)
+  );
+  assert(!closeRes.isQuit() && !closeRes.consume);
+  assert(!ctrl.handleEvent(AppEvent(AppEvent.Kind.appQuit)).isQuit());
   assert(
     ctrl.handleEvent(
       AppEvent.windowEvent(

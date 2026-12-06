@@ -190,7 +190,7 @@ express "what changed" from any controller hook.
 ## Phases
 | # | File | Status |
 |---|------|--------|
-| 1 | [Capture/bubble dispatch, drop UiSystemController](event-dispatch-01.md) | todo |
+| 1 | [Capture/bubble dispatch, drop UiSystemController](event-dispatch-01.md) | done |
 | 2 | [Dialog-layer modal barrier, remove modal-controller API](event-dispatch-02.md) | todo |
 | 3 | [EventId + runtime registry beside names](event-dispatch-03.md) | todo |
 | 4 | [Migrate yguilib to registered event sets](event-dispatch-04.md) | todo |

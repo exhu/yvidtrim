@@ -22,6 +22,7 @@ import yguilib.widget.widget_view : passViewEvent;
  * - Tab / Shift+Tab (repeats allowed) cycle inside the focused group.
  * - F6 / Shift+F6 move to the next/previous non-empty group and restore
  *   its last focused member.
+ * - These keys are handled in the capture pass (before controllers).
  * - A mouse button press focuses the nearest focusable ancestor-or-self
  *   of the topmost hit widget (not consumed).
  *
@@ -44,21 +45,21 @@ final class FocusSystem : WidgetSystem {
   }
 
   override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.preLayout;
+    return SystemPhase.capture | SystemPhase.event | SystemPhase.preLayout;
   }
 
-  override SystemEventResult handleEvent(
+  /// Capture pass: Tab/Shift+Tab/F6/Shift+F6 (consumed, before app
+  /// shortcuts); other keyboard events only drop a stale focus first.
+  override SystemEventResult handleCaptureEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind == AppEvent.Kind.mouseMotion ||
-        (!event.isKeyboardEvent() && !event.isMouseEvent())) {
+    if (!event.isKeyboardEvent()) {
       return SystemEventResult(false, false);
     }
     rememberRoot(ctx.root);
     const FocusKeyAction action = focusKeyActionFromEvent(event);
-    const bool pointerDown = event.kind == AppEvent.Kind.mouseButtonDown;
-    if (fFocused is null && action == FocusKeyAction.none && !pointerDown) {
+    if (fFocused is null && action == FocusKeyAction.none) {
       return SystemEventResult(false, false);
     }
     tree.rebuildFromRoot(treeRootForWidget(fFocused));
@@ -67,9 +68,22 @@ final class FocusSystem : WidgetSystem {
       changed = runKeyAction(action) || changed;
       return SystemEventResult(true, changed);
     }
-    if (pointerDown) {
-      changed = focusFromPointer(event, ctx.visibleWidgets) || changed;
+    return SystemEventResult(false, changed);
+  }
+
+  /// Bubble pass: a mouse button press focuses the hit widget (not
+  /// consumed).
+  override SystemEventResult handleEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    if (event.kind != AppEvent.Kind.mouseButtonDown) {
+      return SystemEventResult(false, false);
     }
+    rememberRoot(ctx.root);
+    tree.rebuildFromRoot(treeRootForWidget(fFocused));
+    bool changed = dropInvalidFocus();
+    changed = focusFromPointer(event, ctx.visibleWidgets) || changed;
     return SystemEventResult(false, changed);
   }
 
@@ -588,7 +602,14 @@ version (unittest) {
 
     SystemEventResult send(AppEvent ev) {
       WidgetSystemContext ctx = context();
-      return fs.handleEvent(ev, ctx);
+      const SystemEventResult cap = fs.handleCaptureEvent(ev, ctx);
+      if (cap.consumed) {
+        return cap;
+      }
+      const SystemEventResult res = fs.handleEvent(ev, ctx);
+      return SystemEventResult(
+        res.consumed, res.requestUpdateView || cap.requestUpdateView
+      );
     }
 
     /// Sends a key down and returns the focused widget afterwards.
@@ -651,7 +672,8 @@ version (unittest) {
 unittest {
   auto fs = new FocusSystem();
   assert(fs.priority == WidgetSystem.focusSystemPriority);
-  assert(fs.phases == (SystemPhase.event | SystemPhase.preLayout));
+  assert(fs.phases == (SystemPhase.capture | SystemPhase.event |
+    SystemPhase.preLayout));
 
   WidgetSystemContext ctx;
   AppEvent ev;

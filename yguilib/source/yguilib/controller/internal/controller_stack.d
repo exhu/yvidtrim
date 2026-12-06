@@ -16,22 +16,6 @@ struct ControllerStackStorage {
     c.onPush();
   }
 
-  /// Inserts `c` at the bottom of the stack (index 0) so existing
-  /// controllers remain above it in dispatch order.
-  void pushBottom(Controller c) {
-    assert(c !is null, "Controller must not be null");
-    assert(!inTransition, "Re-entrant ControllerStackStorage mutation");
-    assert(!contains(c), "Controller already on stack");
-    inTransition = true;
-    scope (exit) inTransition = false;
-    stack.push(StackEntry(c, false, null));
-    for (size_t i = stack.length - 1; i > 0; i--) {
-      stack[i] = stack[i - 1];
-    }
-    stack[0] = StackEntry(c, false, null);
-    c.onPush();
-  }
-
   /// Pushes `c` as a modal controller, suspending the current top controller.
   /// Note: modal event-blocking relies on `HandleResult.consume` (full modal
   /// barrier is deferred to TODO.md).
@@ -304,14 +288,4 @@ unittest {
   };
   assertThrown!AssertError(stack.pop());
   assert(stack.empty());
-
-  // pushBottom inserts below existing controllers.
-  stack.push(c1);
-  stack.push(c2);
-  stack.pushBottom(c3);
-  assert(stack.length == 3);
-  assert(stack[0] is c3);
-  assert(stack[1] is c1);
-  assert(stack[2] is c2);
-  assert(stack.activeOrNull() is c2);
 }

@@ -27,6 +27,8 @@ import yguilib.widget.drawing_components : Border, TextLabel;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, Insets, JustifyContent, Size, SizingMode;
 import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+  WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
@@ -803,6 +805,23 @@ public:
     return super.handleEvent(ev);
   }
 
+  /**
+   * Scroll key `ev` (a keyDown) for the focused `ScrollableTextBox` (the
+   * focused widget or its nearest box ancestor); used by the capture pass
+   * of `ScrollableTextBoxKeySystem`. Not consumed when no box is focused
+   * or `ev` is no scroll key.
+   */
+  HandleResult handleFocusedScrollKey(in AppEvent ev) {
+    foreach_reverse (v; views) {
+      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
+        if (Widget target = stbv.focusedTextBox()) {
+          return dispatchScrollKey(stbv, target, ev);
+        }
+      }
+    }
+    return HandleResult(HandleResult.Result.nothing, false);
+  }
+
 private:
   VisibleWidgets currentVisibleWidgets() {
     if (auto impl = cast(UiSystemImpl) uiSystem) {
@@ -915,7 +934,7 @@ private:
   HandleResult dispatchScrollKey(
     ScrollableTextBoxWidgetView stbv,
     Widget target,
-    AppEvent ev
+    in AppEvent ev
   ) {
     const ushort mods = ev.keyData.mod &
       (Keymod.ctrl | Keymod.alt | Keymod.gui | Keymod.shift);
@@ -1247,7 +1266,57 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
     stbv.registry = ui;
     stbv.focus = ui;
   }
+  if (auto old = ui.findWidgetSystem!ScrollableTextBoxKeySystem()) {
+    ui.unregisterWidgetSystem(old);
+  }
+  ui.registerWidgetSystem(new ScrollableTextBoxKeySystem(ctrl));
   return ctrl;
+}
+
+/**
+ * Capture-pass system giving the focused `ScrollableTextBox` its scroll
+ * keys before the controllers (app shortcuts such as `j`/`k`). Registered
+ * by `registerScrollableTextBox`; unfocused boxes still get keys from the
+ * controller in the normal controller order.
+ */
+final class ScrollableTextBoxKeySystem : WidgetSystem {
+  /// Constructs the system for `controller`.
+  this(ScrollableTextBoxWidgetViewController controller) {
+    assert(controller !is null, "controller must not be null");
+    this.controller = controller;
+  }
+
+  invariant {
+    assert(controller !is null);
+  }
+
+  override @property SystemPhase phases() const nothrow @safe {
+    return SystemPhase.capture;
+  }
+
+  override SystemEventResult handleCaptureEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    if (event.kind != AppEvent.Kind.keyDown) {
+      return SystemEventResult(false, false);
+    }
+    const HandleResult res = controller.handleFocusedScrollKey(event);
+    if (!res.consume) {
+      return SystemEventResult(false, false);
+    }
+    if (res.result == HandleResult.Result.update) {
+      // Same model sync as a controller returning `Result.update`.
+      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+      if (h !is null) {
+        h.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+      }
+    }
+    return SystemEventResult(true, true);
+  }
+
+private:
+  ScrollableTextBoxWidgetViewController controller;
 }
 
 private:
@@ -1662,11 +1731,32 @@ unittest {
   assert(ui.focusedWidget() is label2);
   assert(stbv.findKeyboardTarget(null) is box2);
 
-  // Without focus the clicked box is used again.
+  // Capture pass: the focused box scrolls before any controller; a model
+  // sync (update event) is requested.
+  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
+  assert(keySys !is null);
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  const AppEvent jDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
+  );
+  ui.sentEvents = null;
+  assert(keySys.handleCaptureEvent(jDown, ctx).consumed);
+  assert(offsetOf(box2) == 48.0f);
+  assert(ui.sentEvents.length > 0);
+  assert(ui.sentEvents[$ - 1].kind == AppEvent.Kind.update);
+  assert(!keySys.handleCaptureEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
+  ), ctx).consumed);
+
+  // Without focus the clicked box is used again; capture passes.
   ui.clearFocus();
+  assert(!keySys.handleCaptureEvent(jDown, ctx).consumed);
   assert(stbv.findKeyboardTarget(null) is box1);
   pressJ();
-  assert(offsetOf(box1) == 24.0f && offsetOf(box2) == 24.0f);
+  assert(offsetOf(box1) == 24.0f && offsetOf(box2) == 48.0f);
 
   // A disabled focused box falls back as well.
   ui.focusWidget(box2);

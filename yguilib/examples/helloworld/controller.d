@@ -81,5 +81,6 @@ unittest {
 
   const auto closeEv = AppEvent.makeNoRepeat(AppEvent.Kind.windowClose);
   const auto closeHr = ctrl.handleEvent(closeEv);
-  assert(closeHr.result == HandleResult.Result.quit);
+  // Not consumed: the dispatcher's default quits.
+  assert(!closeHr.consume);
 }

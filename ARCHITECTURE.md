@@ -96,19 +96,19 @@ yvidtrim/
   ▼ (wait_event if idle, then drain SDL via poll_event -> MessageBus)
 Phase 1: UiSystemImpl.drainMessageBus()
   ├─► Kind.widgetSystem (any thread) ──► target.handleSystemEvent, no ctrls
-  │ (top-to-bottom through ControllerStack; UiSystemController at bottom)
-  ├─► User Controllers (e.g. DemoController, MainController)
-  │     └─► handleEvent() ──► collects dirtyViews & needModelUpdate
-  │         (keys come here first: never consume Tab/Shift+Tab/F6;
-  │         skip 1-key shortcuts while UiSystem.textInputActive())
-  └─► UiSystemController
-        └─► WidgetSystemPipeline.handleEvent()
-              ├─► FocusSystem (-100) ──► Tab/F6 (consumed), click focus
-              ├─► InputSystem (priority 0) ──► bubbles MouseEvent through
-              │     ViewComponent.renameEvents ──► UiSystem.sendAppEvent()
-              ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
-              └─► TextEditSystem ──► keys/text/IME/mouse edit a draft
-                    (`textSelection`); Enter/focus loss sends `textEdited`
+  └─► dispatchDiscreteEvent: each pass stops on consume, ends the event
+        1. capture: pipeline.handleCaptureEvent() (by capturePriority)
+           ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
+           ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6
+           ├─► ButtonSystem ──► Enter/Space on the focused button
+           ├─► TextEditSystem ──► focused edit: text/IME, keys w/o Ctrl/Alt
+           └─► ScrollableTextBoxKeySystem ──► focused box scroll keys
+        2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
+        3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
+           ├─► InputSystem (0) ──► MouseEvent up via View renameEvents
+           ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
+           └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
+        unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
 **Buttons**: `ButtonSystem` drives every `ButtonComponent` (`ButtonBuilder`:
@@ -126,7 +126,7 @@ unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
 `FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
 Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
-out, as arrows do); a focused ScrollableTextBox gets scroll keys first.
+out, as arrows do); a focused ScrollableTextBox gets scroll keys (capture).
 
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).

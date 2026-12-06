@@ -38,10 +38,9 @@ import yguilib.widget.internal.text_edit_system : TextEditSystem,
 import yguilib.widget.internal.tooltip_system : TooltipSystem;
 import yguilib.widget.internal.virtlist_system : VirtListSystem;
 import yguilib.widget.internal.video_system : VideoSystem;
-import yguilib.widget.system : WidgetSystem;
+import yguilib.widget.system : SystemEventResult, WidgetSystem;
 import yguilib.window : Window;
 import yguilib.internal.timer_service : TimerEntry, TimerService;
-import yguilib.internal.uisystem_controller;
 
 class UiSystemImpl : UiSystem {
   /// Constructs UiSystemImpl. Window w is allowed to be null in headless tests.
@@ -272,8 +271,6 @@ class UiSystemImpl : UiSystem {
       }
     }
 
-    auto sysCtrl = new UiSystemController(this, pipeline);
-    controllers.pushBottom(sysCtrl);
     scope (exit) {
       while (activeControllerOrNull() !is null) {
         popController();
@@ -285,10 +282,9 @@ class UiSystemImpl : UiSystem {
     messageBus.bindMainThread();
     scope (exit) messageBus.unbindMainThread();
 
-    while (activeControllerOrNull() !is null) {
-      if (!runEventLoopStep()) {
-        break;
-      }
+    // Runs until quit (a controller's Result.quit, or an unconsumed
+    // windowClose/appQuit).
+    while (runEventLoopStep()) {
     }
     messageBus.logStats();
     logMemStats();
@@ -509,8 +505,12 @@ private:
   }
 
   /**
-   * Dispatches a discrete event through the controller stack from newest
-   * (active) to oldest, stopping early when consumed.
+   * Dispatches a discrete event in three passes:
+   * 1. capture: `SystemPhase.capture` widget systems; consumed -> done.
+   * 2. controllers from newest (active) to oldest, stopping on `consume`.
+   * 3. bubble: `SystemPhase.event` widget systems, unless a controller
+   *    consumed the event.
+   * Without a consuming controller, `windowClose`/`appQuit` then quit.
    * Returns EventBatchResult with keepRunning = false if quit was requested.
    */
   EventBatchResult dispatchDiscreteEvent(
@@ -524,6 +524,57 @@ private:
     EventBatchResult batch;
     batch.needRender = handleMainWindowEvent(event);
 
+    const SystemEventResult captured = pipeline.handleCaptureEvent(
+      event,
+      fMainWindow
+    );
+    batch.needRender |= captured.requestUpdateView;
+    if (captured.consumed) {
+      return batch;
+    }
+
+    const ControllerPassResult ctrlRes = dispatchToControllers(
+      event,
+      dirtyViews,
+      batch
+    );
+    if (ctrlRes.quit) {
+      batch.keepRunning = false;
+      return batch;
+    }
+    if (ctrlRes.consumed) {
+      return batch;
+    }
+
+    batch.needRender |= pipeline.handleEvent(
+      event,
+      fMainWindow
+    ).requestUpdateView;
+    if (event.kind == AppEvent.Kind.windowClose ||
+        event.kind == AppEvent.Kind.appQuit) {
+      batch.keepRunning = false;
+    }
+    return batch;
+  }
+
+  /// Outcome of the controller pass of `dispatchDiscreteEvent`.
+  struct ControllerPassResult {
+    /// A controller returned `Result.quit` (the pass stopped there).
+    bool quit;
+    /// A controller consumed the event (the pass stopped there).
+    bool consumed;
+  }
+
+  /**
+   * Runs `handleEvent` on the controllers from newest to oldest, stopping
+   * on `consume` or quit; records view and model update requests in
+   * `dirtyViews` and `batch`.
+   */
+  ControllerPassResult dispatchToControllers(
+    AppEvent event,
+    ref ControllerDirtyList dirtyViews,
+    ref EventBatchResult batch
+  ) {
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
 
@@ -535,8 +586,7 @@ private:
       Controller.HandleResult result = c.handleEvent(event);
       final switch (result.result) {
       case Controller.HandleResult.Result.quit:
-        batch.keepRunning = false;
-        return batch;
+        return ControllerPassResult(true, result.consume);
       case Controller.HandleResult.Result.nothing:
         break;
       case Controller.HandleResult.Result.update:
@@ -548,11 +598,10 @@ private:
       }
 
       if (result.consume) {
-        break;
+        return ControllerPassResult(false, true);
       }
     }
-
-    return batch;
+    return ControllerPassResult(false, false);
   }
 
   EventBatchResult drainMessageBus(ref ControllerDirtyList dirtyViews) {
@@ -1996,4 +2045,212 @@ unittest {
   assert(ui.clipboardText() == "abc");
   ui.clipboardText("");
   assert(ui.clipboardText() is null);
+}
+
+version (unittest) {
+private:
+  import yguilib.widget.system : SystemPhase, WidgetSystemContext;
+
+  /// Records the dispatch passes of user events into a shared log.
+  final class OrderLogSystem : WidgetSystem {
+    string[]* log;
+    /// User event id consumed in the capture pass.
+    uint captureId;
+
+    this(string[]* log, uint captureId) {
+      assert(log !is null);
+      this.log = log;
+      this.captureId = captureId;
+    }
+
+    override @property SystemPhase phases() const nothrow @safe {
+      return SystemPhase.capture | SystemPhase.event;
+    }
+
+    override SystemEventResult handleCaptureEvent(
+      in AppEvent event,
+      ref WidgetSystemContext ctx
+    ) {
+      if (event.kind != AppEvent.Kind.user) {
+        return SystemEventResult(false, false);
+      }
+      *log ~= "capture";
+      const bool mine = event.user.eventId == captureId;
+      return SystemEventResult(mine, mine);
+    }
+
+    override SystemEventResult handleEvent(
+      in AppEvent event,
+      ref WidgetSystemContext ctx
+    ) {
+      if (event.kind == AppEvent.Kind.user) {
+        *log ~= "bubble";
+        return SystemEventResult(false, true);
+      }
+      return SystemEventResult(false, false);
+    }
+  }
+
+  /// Logs every event kind it sees and consumes the configured ones.
+  final class OrderLogController : DefaultController {
+    string[]* log;
+    AppEvent.Kind[] seen;
+    /// User event id consumed by this controller.
+    uint consumeId;
+    /// Consume `appQuit`/`windowClose` (intercepts the default quit).
+    bool consumeQuit;
+
+    this(UiSystem ui, string[]* log, uint consumeId) {
+      assert(ui !is null);
+      assert(log !is null);
+      super(ui);
+      this.log = log;
+      this.consumeId = consumeId;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      seen ~= ev.kind;
+      if (ev.kind == AppEvent.Kind.user) {
+        *log ~= "controller";
+        return HandleResult(
+          HandleResult.Result.nothing,
+          ev.user.eventId == consumeId
+        );
+      }
+      if (consumeQuit && (ev.kind == AppEvent.Kind.appQuit ||
+          ev.kind == AppEvent.Kind.windowClose)) {
+        return HandleResult(HandleResult.Result.nothing, true);
+      }
+      return super.handleEvent(ev);
+    }
+  }
+}
+
+// Dispatch order: capture -> controllers -> bubble. A capture consume skips
+// controllers and bubble; a controller consume skips bubble; otherwise all
+// three run. requestUpdateView of either pass requests a render.
+unittest {
+  string[] log;
+  auto ui = new UiSystemImpl(null);
+  ui.registerWidgetSystem(new OrderLogSystem(&log, 1));
+  auto ctrl = new OrderLogController(ui, &log, 2);
+  ui.pushController(ctrl);
+  UiSystemImpl.ControllerDirtyList dirty;
+
+  auto res = ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(1)), dirty
+  );
+  assert(log == ["capture"]);
+  assert(res.keepRunning && res.needRender);
+
+  log = null;
+  res = ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(2)), dirty
+  );
+  assert(log == ["capture", "controller"]);
+  assert(res.keepRunning && !res.needRender);
+
+  log = null;
+  res = ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(3)), dirty
+  );
+  assert(log == ["capture", "controller", "bubble"]);
+  assert(res.keepRunning && res.needRender);
+  ui.popController();
+}
+
+// A focused text edit captures a plain `q` key (an app shortcut key)
+// before any controller, both before and during an editing session.
+unittest {
+  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.events.keyboard : Keycode, Scancode;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widget.text_edit_comp : TextEditModel;
+
+  string[] log;
+  auto ui = new UiSystemImpl(null);
+  auto ctrl = new OrderLogController(ui, &log, 0);
+  ui.pushController(ctrl);
+  auto root = WidgetBuilder.make(ui)
+    .name("root")
+    .rect(RectF(0, 0, 320, 240))
+    .build();
+  auto model = new TextEditModel();
+  model.text = "abc";
+  auto tracker = ModelTracker!TextEditModel(model);
+  TextEditBuilder b;
+  auto edit = b.tracker(tracker).build(ui, root, RectF(10, 10, 100, 28));
+  UiSystemImpl.ControllerDirtyList dirty;
+
+  const AppEvent qDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
+  );
+  // Unfocused: q reaches the controller.
+  ui.dispatchDiscreteEvent(qDown, dirty);
+  assert(ctrl.seen == [AppEvent.Kind.keyDown]);
+
+  // Focus (first seen by the capture pass) starts a session: captured.
+  ui.focusWidget(edit);
+  assert(ui.textInputActive());
+  ctrl.seen = null;
+  ui.dispatchDiscreteEvent(qDown, dirty);
+  assert(edit.components.textEdit.isEditing());
+  ui.dispatchDiscreteEvent(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
+    dirty
+  );
+  assert(edit.components.textEdit.isEditing());
+  assert(ctrl.seen.length == 0);
+
+  // Return ends the session (focus stays): q is still captured.
+  ui.dispatchDiscreteEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0, false)
+  ), dirty);
+  assert(!edit.components.textEdit.isEditing());
+  assert(ui.focusedWidget() is edit);
+  ui.dispatchDiscreteEvent(qDown, dirty);
+  assert(!edit.components.textEdit.isEditing());
+  // The commit's textEdited view event is queued, not dispatched here.
+  assert(ctrl.seen.length == 0);
+  ui.popController();
+}
+
+// windowClose/appQuit quit by default when no controller consumes them; a
+// consuming controller intercepts the quit; Result.quit always quits.
+unittest {
+  string[] log;
+  auto ui = new UiSystemImpl(null);
+  auto ctrl = new OrderLogController(ui, &log, 0);
+  ui.pushController(ctrl);
+  UiSystemImpl.ControllerDirtyList dirty;
+
+  assert(!ui.dispatchDiscreteEvent(
+    AppEvent(AppEvent.Kind.appQuit), dirty
+  ).keepRunning);
+  assert(!ui.dispatchDiscreteEvent(
+    AppEvent.windowEvent(
+      AppEvent.Kind.windowClose,
+      AppEvent.WindowData(0, 0, 0)
+    ), dirty
+  ).keepRunning);
+
+  ctrl.consumeQuit = true;
+  assert(ui.dispatchDiscreteEvent(
+    AppEvent(AppEvent.Kind.appQuit), dirty
+  ).keepRunning);
+  assert(ui.dispatchDiscreteEvent(
+    AppEvent.windowEvent(
+      AppEvent.Kind.windowClose,
+      AppEvent.WindowData(0, 0, 0)
+    ), dirty
+  ).keepRunning);
+  assert(ctrl.seen == [
+    AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
+    AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
+  ]);
+  ui.popController();
 }

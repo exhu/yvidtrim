@@ -2,16 +2,17 @@
  * popup_menu_system.d - Built-in layout-phase `WidgetSystem` placing the
  * open menu panel of every visible popup menu layer (the active child of
  * its `SwitcherComponent`): flips left/up when overflowing and clamps into
- * the layer.
+ * the layer. Its capture pass routes keys, text and wheel to the open menu.
  */
 module yguilib.widget.internal.popup_menu_system;
 
+import yguilib.events : AppEvent;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : PointF;
 import yguilib.widget : Widget;
-import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent,
-  PopupMenuStyle;
-import yguilib.widget.system : SystemPhase, WidgetSystem,
+import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
+  PopupMenuLayerComponent, PopupMenuStyle;
+import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 
 package(yguilib):
@@ -34,12 +35,18 @@ PointF placePopup(
   );
 }
 
-/// Layout-phase system placing the open panel of every visible popup menu
-/// layer (flip and clamp into the layer) after `LayoutSystem` has measured
-/// it.
+/**
+ * Layout-phase system placing the open panel of every visible popup menu
+ * layer (flip and clamp into the layer) after `LayoutSystem` has measured
+ * it. In the capture pass it makes the open menu modal for the keyboard:
+ * keys, text and wheel go to its `PopupMenuInputSink` (registered with
+ * `menuOpened`) before focus keys, text edits and controllers.
+ */
 final class PopupMenuSystem : WidgetSystem {
   /// Execution priority (after LayoutSystem=0 and ScrollSystem=10).
   enum int popupMenuSystemPriority = 20;
+  /// Capture priority: before FocusSystem (-100) and text edits.
+  enum int popupMenuCapturePriority = -200;
 
   this() nothrow @safe {
   }
@@ -48,8 +55,57 @@ final class PopupMenuSystem : WidgetSystem {
     return popupMenuSystemPriority;
   }
 
+  override @property int capturePriority() const nothrow @safe {
+    return popupMenuCapturePriority;
+  }
+
   override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.layout;
+    return SystemPhase.layout | SystemPhase.capture;
+  }
+
+  override void onUnregister() {
+    fOpenMenu = null;
+    super.onUnregister();
+  }
+
+  /// Routes captured input to `menu` (the one open menu) until
+  /// `menuClosed(menu)`.
+  void menuOpened(PopupMenuInputSink menu) {
+    assert(menu !is null);
+    fOpenMenu = menu;
+  }
+
+  /// Stops routing input to `menu`; no-op when another menu is open.
+  void menuClosed(PopupMenuInputSink menu) {
+    if (fOpenMenu is menu) {
+      fOpenMenu = null;
+    }
+  }
+
+  /// The menu receiving captured input, or null when none is open.
+  PopupMenuInputSink openMenu() {
+    return fOpenMenu;
+  }
+
+  /// Capture pass: keys, text and wheel go to the open menu (consumed).
+  override SystemEventResult handleCaptureEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    if (fOpenMenu is null) {
+      return SystemEventResult(false, false);
+    }
+    switch (event.kind) {
+    case AppEvent.Kind.keyDown:
+    case AppEvent.Kind.keyUp:
+    case AppEvent.Kind.textInput:
+    case AppEvent.Kind.textEditing:
+    case AppEvent.Kind.mouseWheel:
+      fOpenMenu.handleCapturedInput(event);
+      return SystemEventResult(true, true);
+    default:
+      return SystemEventResult(false, false);
+    }
   }
 
   override void layout(ref WidgetSystemContext ctx) {
@@ -90,6 +146,9 @@ private:
     panel.rect.x = pos.x;
     panel.rect.y = pos.y;
   }
+
+  /// Menu receiving captured input; null when no menu is open.
+  PopupMenuInputSink fOpenMenu;
 }
 
 private:
@@ -168,7 +227,8 @@ unittest {
   auto collector = new VisibleWidgetsCollector();
   auto sys = new PopupMenuSystem();
   assert(sys.priority == PopupMenuSystem.popupMenuSystemPriority);
-  assert(sys.phases == SystemPhase.layout);
+  assert(sys.phases == (SystemPhase.layout | SystemPhase.capture));
+  assert(sys.capturePriority < WidgetSystem.focusSystemPriority);
 
   WidgetSystemContext ctx;
   ctx.root = root;
@@ -194,4 +254,46 @@ unittest {
   comp.openPos = PointF(200, 200);
   sys.layout(ctx);
   assert(panel.rect.x == 21.0f && panel.rect.y == 31.0f);
+}
+
+// Capture pass: only while a menu is open, keys/text/wheel go to its sink
+// (consumed); other events and closed or foreign menus pass.
+unittest {
+  final class Sink : PopupMenuInputSink {
+    AppEvent.Kind[] kinds;
+
+    override void handleCapturedInput(in AppEvent ev) {
+      kinds ~= ev.kind;
+    }
+  }
+
+  auto sys = new PopupMenuSystem();
+  auto sink = new Sink();
+  auto other = new Sink();
+  WidgetSystemContext ctx;
+  const AppEvent key = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown, AppEvent.KeyData.init
+  );
+  const AppEvent motion = AppEvent.mouseEvent(
+    AppEvent.Kind.mouseMotion, AppEvent.MouseData.init
+  );
+
+  assert(sys.openMenu() is null);
+  assert(!sys.handleCaptureEvent(key, ctx).consumed);
+
+  sys.menuOpened(sink);
+  assert(sys.openMenu() is sink);
+  assert(sys.handleCaptureEvent(key, ctx).consumed);
+  assert(sys.handleCaptureEvent(
+    AppEvent(AppEvent.Kind.mouseWheel), ctx
+  ).consumed);
+  assert(!sys.handleCaptureEvent(motion, ctx).consumed);
+  assert(sink.kinds == [AppEvent.Kind.keyDown, AppEvent.Kind.mouseWheel]);
+
+  sys.menuClosed(other);
+  assert(sys.openMenu() is sink);
+  sys.menuClosed(sink);
+  assert(sys.openMenu() is null);
+  assert(!sys.handleCaptureEvent(key, ctx).consumed);
+  assert(sink.kinds.length == 2);
 }

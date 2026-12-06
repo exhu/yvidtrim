@@ -51,7 +51,6 @@ yguilib_src = files(
   'source/yguilib/internal/memstats.d',
   'source/yguilib/internal/timer_service.d',
   'source/yguilib/internal/uisystem_impl.d',
-  'source/yguilib/internal/uisystem_controller.d',
   'source/yguilib/model.d',
   'source/yguilib/object_registry.d',
   'source/yguilib/render/canvas/package.d',
