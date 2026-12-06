@@ -1,5 +1,3 @@
-- implement event-dispatch-phase2.md plan
-
 - move ScrollableTextBoxKeySystem from yguilib.controls.scrollable_textbox to
 yguilib.widget.internal, check if there are other systems defined in
 yguilib.controls, if so then move them as well, because components and systems
