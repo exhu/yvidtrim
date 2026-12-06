@@ -276,6 +276,10 @@ version (unittest) {
       return inner.focusedWidget();
     }
 
+    override bool focusVisible() {
+      return inner.focusVisible();
+    }
+
     override void clearFocus() {
       inner.clearFocus();
     }

@@ -7,6 +7,7 @@ import std.typecons : Nullable;
 import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.commands : CommandRegistry;
+import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.commands.internal.registry : CommandRegistryImpl;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widget.internal.button_system : ButtonSystem;
@@ -81,6 +82,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new VideoSystem());
+    pipeline.registerSystem(new CommandKeySystem(fCommands, &modalActive));
     registerControlEvents(fEvents);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
@@ -230,6 +232,10 @@ class UiSystemImpl : UiSystem {
   /// Returns the focused widget, or null when none is focused.
   override Widget focusedWidget() {
     return focusSystem.focusedWidget();
+  }
+
+  override bool focusVisible() {
+    return focusSystem.focusVisible();
   }
 
   override void clearFocus() {
@@ -402,6 +408,25 @@ package(yguilib):
   /// Returns the top (newest) controller, or null when the stack is empty.
   Controller activeControllerOrNull() {
     return controllers.activeOrNull();
+  }
+
+  version (unittest) {
+    /// Test helper: dispatches `ev` through the capture, controller and
+    /// bubble passes like the main loop does.
+    void dispatchForTest(AppEvent ev) {
+      EventStepLists lists;
+      dispatchDiscreteEvent(ev, lists);
+    }
+
+    /// Test helper: removes and returns the queued events.
+    AppEvent[] takeQueuedForTest() {
+      AppEvent[] result;
+      for (auto next = nextAppEvent(); !next.isNull;
+          next = nextAppEvent()) {
+        result ~= next.get();
+      }
+      return result;
+    }
   }
 
 private:

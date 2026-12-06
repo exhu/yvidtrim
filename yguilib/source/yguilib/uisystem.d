@@ -42,6 +42,9 @@ interface FocusControl {
   bool focusGroupWithName(string name);
   /// Returns the focused widget, or null when none is focused.
   Widget focusedWidget();
+  /// True when focus was reached by keyboard or API, false after mouse focus
+  /// or when nothing is focused.
+  bool focusVisible();
   /// Removes focus from the focused widget (no-op when none).
   void clearFocus();
 }

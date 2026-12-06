@@ -102,7 +102,8 @@ Phase 1: UiSystemImpl.drainMessageBus()
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6
            ├─► TextInputKeySystem (-10) ──► focused TextInput clipboard
            ├─► Button/TextEdit ──► Enter/Space; text/IME, keys w/o Ctrl/Alt
-           └─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
+           ├─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
+           └─► CommandKeySystem (100) ──► key bindings fire commands
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
            ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
@@ -125,8 +126,10 @@ visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
 unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
 `FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
-Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
-out, as arrows do); a focused ScrollableTextBox gets scroll keys (capture).
+Enter (Space only after keyboard focus: `focusVisible`) presses a focused
+`ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
+**Commands**: `CommandKeySystem` fires an enabled binding as a view event
+(`CommandPayload`, no renaming); `repeat`/`release` (keyUp, focus loss) flags.
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `TextEditEvents.edited` (`TextEditPayload` payload):
@@ -139,8 +142,8 @@ by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
 context; backdrop = layer view event; yvidtrim overlays). Shown = `modalActive`:
-input skips controllers unless `inputUnderModal` (screenshot, debug draw);
-Esc ──► `DialogLayerEvents.cancel` from top dialog.
+input skips controllers unless `inputUnderModal` (screenshot), bindings unless
+`underModal`; Esc ──► `DialogLayerEvents.cancel` from top dialog.
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`
@@ -222,21 +225,18 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
-- Zero-CPU Idle Sleep: owner-bound timers run only while animating; idle
-  `TimerService` returns `-1`, so wait-event blocks.
+- Zero-CPU Idle Sleep: timers run only while animating; idle wait-event blocks.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
-- Widget Release: `releaseWidget` disposes bottom-up (views, caches, `release`).
+- Widget Release: `releaseWidget` disposes bottom-up (views, caches).
 - Event ids & payloads: `UiSystem.events()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
   `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned); check
   with `.matches(ev)` / `.payload(ev)` or compare `id ==`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
-- Invalidation: `WidgetUpdateScope` (`visuals`, `layout`, ...) limits relayout.
-- Embedded Assets: `assets/<pkg>/` files are `import()`-ed in `assets.d`.
-
+- `WidgetUpdateScope` limits relayout; `assets/<pkg>/` is `import()`ed.
 ## Extension Recipes
 ### Adding a Private C Wrapper Library
 `<proj>-clibs/<proj>_<libname>.[h|c]` (opaque handles, `<proj>_<libname>_`
@@ -246,4 +246,4 @@ prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 `MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
 phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.
 ### Adding a Subsystem with Package Facade
-`<pkg>/<sub>/package.d` API, `internal/*.d` (`package(<pkg>):`).
+`<pkg>/<sub>/package.d` API; `internal/*.d` (`package(<pkg>):`).

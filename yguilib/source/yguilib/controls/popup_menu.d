@@ -1275,6 +1275,10 @@ version (unittest) {
       return focusSys.focusedWidget();
     }
 
+    override bool focusVisible() {
+      return focusSys.focusVisible();
+    }
+
     override void clearFocus() {
       focusSys.clearFocus();
     }

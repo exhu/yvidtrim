@@ -1,6 +1,6 @@
 # Command Registry and Bindings
 
-Status: in progress (phase 1 done)
+Status: in progress (phases 1-2 done)
 
 ## Goal
 One authoritative place in `yguilib` that maps inputs (keys now; buttons;
@@ -53,7 +53,7 @@ Dispatch (capture pass, after widget-local key systems):
 | # | File | Scope | Status |
 |---|------|-------|--------|
 | 1 | [commands-01.md](commands-01.md) | Registry, types, UiSystem API | done |
-| 2 | [commands-02.md](commands-02.md) | Key dispatch system, Space rule | todo |
+| 2 | [commands-02.md](commands-02.md) | Key dispatch, Space rule | done |
 | 3 | [commands-03.md](commands-03.md) | Button `.command()`, guidemo | todo |
 | 4 | [commands-04.md](commands-04.md) | yvidtrim migration, help text | todo |
 

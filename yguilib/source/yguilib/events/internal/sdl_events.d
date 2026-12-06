@@ -20,6 +20,7 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
     case yguilib_sdl3_EventType.windowMouseLeave:
     case yguilib_sdl3_EventType.windowEnterFullscreen:
     case yguilib_sdl3_EventType.windowLeaveFullscreen:
+    case yguilib_sdl3_EventType.windowFocusLost:
       return Nullable!AppEvent(makeWindowEvent(sdlEv));
 
     case yguilib_sdl3_EventType.mouseMotion:
@@ -130,6 +131,11 @@ AppEvent makeWindowEvent(in yguilib_sdl3_Event sdlEv) {
       return makeSizedWindowEvent(
         AppEvent.Kind.windowLeaveFullscreen,
         sdlEv
+      );
+    case yguilib_sdl3_EventType.windowFocusLost:
+      return AppEvent.windowEvent(
+        AppEvent.Kind.windowFocusLost,
+        AppEvent.WindowData(sdlEv.window.windowId)
       );
     case yguilib_sdl3_EventType.windowMouseEnter:
       return AppEvent.windowEvent(
@@ -389,6 +395,14 @@ unittest {
   assert(leaveFsApp.get().window.width == 800);
   assert(leaveFsApp.get().window.height == 600);
   assert(leaveFsApp.get().window.scale == 1.0f);
+
+  yguilib_sdl3_Event focusLostSdl;
+  focusLostSdl.window.type = yguilib_sdl3_EventType.windowFocusLost;
+  focusLostSdl.window.windowId = 42;
+  auto focusLostApp = appEventFromSdlEvent(focusLostSdl);
+  assert(!focusLostApp.isNull);
+  assert(focusLostApp.get().kind == AppEvent.Kind.windowFocusLost);
+  assert(focusLostApp.get().window.windowId == 42);
 
   yguilib_sdl3_Event quitSdl;
   quitSdl.type = yguilib_sdl3_EventType.quit;

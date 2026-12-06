@@ -712,6 +712,9 @@ unittest {
     override Widget focusedWidget() {
       return null;
     }
+    override bool focusVisible() {
+      return false;
+    }
     override void clearFocus() {}
     override bool textInputActive() {
       return false;

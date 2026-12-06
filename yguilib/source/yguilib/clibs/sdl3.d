@@ -14,6 +14,7 @@ enum yguilib_sdl3_EventType : int {
   windowMouseLeave,
   windowEnterFullscreen,
   windowLeaveFullscreen,
+  windowFocusLost,
   mouseMotion,
   mouseButtonDown,
   mouseButtonUp,

@@ -32,6 +32,8 @@ struct AppEvent {
     windowEnterFullscreen,
     /// Window left fullscreen mode.
     windowLeaveFullscreen,
+    /// Window lost keyboard focus.
+    windowFocusLost,
     /// Synthetic window redraw trigger.
     windowRedraw,
     /// Mouse moved within window bounds.
@@ -282,7 +284,7 @@ struct AppEvent {
   /// Valid when: Kind.windowClose, Kind.windowResized, Kind.windowExposed,
   /// Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
   /// Kind.windowMouseLeave, Kind.windowEnterFullscreen,
-  /// Kind.windowLeaveFullscreen, or Kind.windowRedraw.
+  /// Kind.windowLeaveFullscreen, Kind.windowFocusLost, or Kind.windowRedraw.
   @property ref inout(WindowData) window() inout {
     assert(isWindowEvent(), "AppEvent.window accessed for wrong Kind");
     return payload.window;
@@ -453,7 +455,7 @@ package(yguilib):
     case Kind.windowClose, Kind.windowResized, Kind.windowExposed,
         Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
         Kind.windowMouseLeave, Kind.windowEnterFullscreen,
-        Kind.windowLeaveFullscreen, Kind.windowRedraw:
+        Kind.windowLeaveFullscreen, Kind.windowFocusLost, Kind.windowRedraw:
       return payload.window == other.payload.window;
     case Kind.mouseMotion, Kind.mouseButtonDown, Kind.mouseButtonUp:
       return payload.mouse == other.payload.mouse;
@@ -473,7 +475,8 @@ package(yguilib):
 private:
   static bool isWindowKind(Kind k) nothrow @safe {
     switch (k) {
-      case Kind.windowClose, Kind.windowMouseEnter, Kind.windowMouseLeave:
+      case Kind.windowClose, Kind.windowMouseEnter, Kind.windowMouseLeave,
+        Kind.windowFocusLost:
         return true;
       default:
         return isWindowRedrawKind(k);

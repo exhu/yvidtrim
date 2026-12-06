@@ -170,6 +170,7 @@ int main(void) {
   assert(YGUILIB_SDL3_EVENT_WINDOW_MOUSE_LEAVE > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN > 0);
+  assert(YGUILIB_SDL3_EVENT_WINDOW_FOCUS_LOST > 0);
   assert(YGUILIB_SDL3_EVENT_MOUSE_WHEEL > 0);
 
   assert(yguilib_sdl3_set_window_fullscreen(NULL, 1) == -1);

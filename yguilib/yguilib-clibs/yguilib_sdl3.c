@@ -82,6 +82,10 @@ static int convert_window_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
       dst->type = YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN;
       fill_window_size_and_scale(src->window.windowID, 0, 0, dst);
       return 1;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      dst->type = YGUILIB_SDL3_EVENT_WINDOW_FOCUS_LOST;
+      dst->window.window_id = src->window.windowID;
+      return 1;
     case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
       dst->type = YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN;
       fill_window_size_and_scale(src->window.windowID, 0, 0, dst);

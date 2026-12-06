@@ -76,6 +76,9 @@ abstract class WidgetSystem {
   enum int focusRingSystemPriority = 50;
   /// Priority constant for DebugDrawSystem (runs after WidgetPainterSystem).
   enum int debugDrawSystemPriority = 100;
+  /// Capture priority of CommandKeySystem: after every widget-local key
+  /// system (popup menu -200, focus -100, text input -10, others 0).
+  enum int commandKeyCapturePriority = 100;
   /// Default priority for user-defined systems when not specified.
   enum int defaultPriority = 0;
 

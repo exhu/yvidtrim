@@ -152,6 +152,11 @@ class DummyWidgetSystemHost : WidgetSystemHost {
     return focused;
   }
 
+  /// True while a widget is focused (`focusWidget` focuses visibly).
+  override bool focusVisible() {
+    return focused !is null;
+  }
+
   override void clearFocus() {
     focused = null;
   }

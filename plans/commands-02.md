@@ -1,5 +1,7 @@
 # Phase 2: Key Dispatch and the Space Rule
 
+Status: done
+
 Overview: [commands.md](commands.md). Requires phase 1. Read `AGENTS.md`,
 `codestyle.md`, `ARCHITECTURE.md` ("Phased Main Event Loop") first; use the
 `gui-widget` skill for WidgetSystem work.

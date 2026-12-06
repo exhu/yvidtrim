@@ -44,9 +44,11 @@
  *   disable, hide, widget release, a press on another button and system
  *   unregister.
  * - Keyboard: buttons get a `Focus` component unless built with
- *   `.focusable(false)`. Enter, keypad Enter or Space (no Ctrl/Alt/Gui) on
- *   the focused enabled button (`WidgetSystemHost.focusedWidget`) is
- *   consumed and acts like a primary mouse press: keyDown starts the press
+ *   `.focusable(false)`. Enter or keypad Enter (no Ctrl/Alt/Gui) on the
+ *   focused enabled button (`WidgetSystemHost.focusedWidget`) is consumed
+ *   and acts like a primary mouse press; Space does so only after keyboard
+ *   or API focus (`FocusControl.focusVisible`), after mouse focus it is not
+ *   consumed and reaches command bindings. KeyDown starts the press
  *   (the `.press` trigger fires and repeats while held), releasing that key
  *   un-sinks it and fires the `.release` trigger if the button is still
  *   focused. Pointer motion, mouse release and window leave do not affect a
@@ -354,13 +356,26 @@ private:
     return w;
   }
 
+  /// Returns the focused enabled button when activation key `k` applies to
+  /// it (Space only while `focusVisible`), else null.
+  Widget keyTargetButton(in AppEvent.KeyData k, ref WidgetSystemContext ctx) {
+    Widget w = focusedButton(ctx);
+    if (w is null) {
+      return null;
+    }
+    const bool isSpace = k.key == Keycode.space ||
+      k.scancode == Scancode.space;
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    return isSpace && !h.focusVisible() ? null : w;
+  }
+
   /// Enter/Space on the focused button starts its press (like a primary
   /// mouse press). Returns true if the key was consumed.
   bool handleKeyDown(in AppEvent event, ref WidgetSystemContext ctx) {
     if (!isActivationKey(event.keyData)) {
       return false;
     }
-    Widget w = focusedButton(ctx);
+    Widget w = keyTargetButton(event.keyData, ctx);
     if (w is null) {
       return false;
     }
@@ -396,7 +411,7 @@ private:
       }
       return true;
     }
-    return focusedButton(ctx) !is null;
+    return keyTargetButton(event.keyData, ctx) !is null;
   }
 
   void handleMouseMotion(in AppEvent event, ref WidgetSystemContext ctx) {
