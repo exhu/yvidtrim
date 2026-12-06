@@ -326,9 +326,9 @@ struct TextInputBuilder {
     w.components.mouseEvent.mouseDown = textInputMouseDownInternalEvent;
     auto viewComp = new ViewComponent();
     viewComp.widgetViewName = textInputWidgetViewName;
-    viewComp.renameEvents = [
+    viewComp.renameEventNames([
       textInputMouseDownInternalEvent: textInputMouseDownEvent,
-    ];
+    ], ui.events());
     w.components.view = viewComp;
     w.update(WidgetUpdateScope.parentView);
 

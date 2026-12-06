@@ -15,6 +15,7 @@ import guidemo.pages.popupmenu_page : PopupMenuPage,
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF;
 import yguilib.widget.input_components : MouseEvent;
@@ -290,6 +291,10 @@ version (unittest) {
 
     override @property MainWindowType mainWindow() {
       return null;
+    }
+
+    override EventRegistry events() {
+      return inner.events();
     }
 
     override void mainEventLoop() {

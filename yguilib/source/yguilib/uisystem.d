@@ -1,6 +1,7 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.widget : Widget;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
 import yguilib.widget.system : WidgetSystem, WidgetSystemHost;
@@ -78,6 +79,12 @@ interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
   ClipboardControl, WidgetSystemControl, UiRegistry {
   /// May return null in headless mode.
   @property Window mainWindow();
+
+  /// Returns this instance's event registry (never null). It exists before
+  /// any widget system is registered, so systems can register their event
+  /// sets in their constructors. Main-thread only.
+  EventRegistry events();
+
   void mainEventLoop();
   uint nextWidgetId();
   Widget makeWidget();

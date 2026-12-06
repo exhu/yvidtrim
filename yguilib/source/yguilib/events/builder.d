@@ -1,6 +1,7 @@
 module yguilib.events.builder;
 
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.widget : Widget;
 
 /// Builder for constructing view `AppEvent` instances with `ViewData` payloads.
@@ -8,6 +9,19 @@ struct ViewAppEventBuilder {
   /// Constructs a builder with a pre-configured event name.
   this(string eventName) {
     viewData.eventName = eventName;
+  }
+
+  /// Constructs a builder with a registered event id (not null).
+  this(EventId id) {
+    assert(!id.isNull, "event id must not be null");
+    viewData.id = id;
+  }
+
+  /// Sets the event id (not null).
+  ref ViewAppEventBuilder id(EventId id) return {
+    assert(!id.isNull, "event id must not be null");
+    viewData.id = id;
+    return this;
   }
 
   /// Sets the event name.
@@ -134,4 +148,12 @@ unittest {
     .valueArray(fullVal)
     .build();
   assert(ev6.view.value == fullVal);
+
+  // Test 6: Event id
+  auto ev7 = ViewAppEventBuilder(EventId(5)).widget(child).build();
+  assert(ev7.view.id == EventId(5));
+  assert(ev7.view.eventName.length == 0);
+  auto ev8 = ViewAppEventBuilder("named").id(EventId(6)).build();
+  assert(ev8.view.id == EventId(6));
+  assert(ev8.view.eventName == "named");
 }

@@ -633,7 +633,7 @@ final class WidgetBuilder {
   /// Sets event rename mappings on the widget's ViewComponent (`events` is
   /// allowed to be null).
   WidgetBuilder viewEvents(string[string] events) {
-    ensureView().renameEvents = events;
+    ensureView().renameEventNames(events, fUi.events());
     return this;
   }
 

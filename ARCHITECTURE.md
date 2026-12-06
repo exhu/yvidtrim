@@ -45,7 +45,7 @@ yvidtrim/
 │   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
-│   │   ├── events/        # AppEvent, builder, and thread-safe MessageBus
+│   │   ├── events/        # AppEvent, builder, event_id, MessageBus
 │   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
 │   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
@@ -222,19 +222,20 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
-- Zero-CPU Idle Sleep: owner-bound timers (`startTimer`/`stopTimer`) run only
-  while animating; idle `TimerService` returns `-1`, so wait-event blocks.
+- Zero-CPU Idle Sleep: owner-bound timers run only while animating; idle
+  `TimerService` returns `-1`, so wait-event blocks.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
-- Widget Release: `UiSystem.releaseWidget` disposes bottom-up (unregisters
-  views, `onWidgetReleased`, purges caches; `w.release()` detaches, clears).
-- guidemo Page Wiring: `registerDemoPages` passes page trackers to the view
-  and, via `PageControllerParams`, to the controller (edits shared models;
-  view-only models stay in views); trackers: `ModelTracker!M`/`<Page>Trackers`.
+- Widget Release: `releaseWidget` disposes bottom-up (views, caches, `release`).
+- Event ids (beside string names): `UiSystem.events()` = `EventRegistry`
+  (`events/event_id.d`, main thread, append-only), created first; yguilib
+  systems/controls `registerSet`, then the app/plugins. `idFromName` bridges
+  view `id`/name in `drainMessageBus`; `renameIds` mirrors `renameEvents`.
+- guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
+  `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
 - Invalidation: `WidgetUpdateScope` (`visuals`, `layout`, ...) limits relayout.
-- Embedded Assets: files under `assets/<package_name>/` (yguilib fonts and
-  shaders, guidemo images) are `import("...")`-ed in `[internal/]assets.d`.
+- Embedded Assets: `assets/<pkg>/` files are `import()`-ed in `assets.d`.
 
 ## Extension Recipes
 ### Adding a Private C Wrapper Library
@@ -245,5 +246,4 @@ prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 `MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
 phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.
 ### Adding a Subsystem with Package Facade
-`<root_pkg>/<subsystem>/`: public API in `package.d`, `internal/*.d` helpers
-(`package(<root_pkg>):`, no `public:`); check with `check_boundaries.d`.
+`<pkg>/<sub>/package.d` API, `internal/*.d` (`package(<pkg>):`).

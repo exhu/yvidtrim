@@ -1,5 +1,6 @@
 module yguilib.events;
 
+import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.widget : Widget;
 import yguilib.widget.system : WidgetSystem;
@@ -247,6 +248,9 @@ struct AppEvent {
 
     /// Event name identifying the view action. Allowed to be null.
     string eventName;
+    /// Registered id of the event; the null id when only a name is known
+    /// (see `UiSystemImpl.idFromName`). Allowed to be null.
+    EventId id;
     /// Originating widget. Allowed to be null.
     Widget widget;
     /// Nearest view widget ancestor. Allowed to be null.
@@ -442,7 +446,11 @@ package(yguilib):
       return payload.user.eventId == other.payload.user.eventId &&
         payload.user.data is other.payload.user.data;
     case Kind.view:
-      return payload.view.eventName == other.payload.view.eventName &&
+      // Transitional (gone with the string names): `noRepeat` dedup runs
+      // in `MessageBus.send` on the sender's thread, before the bridge
+      // fills ids/names, so a name-only and an id-only copy of the same
+      // event are not deduplicated.
+      return sameViewEvent(payload.view, other.payload.view) &&
         payload.view.widget is other.payload.view.widget &&
         payload.view.viewWidget is other.payload.view.viewWidget &&
         payload.view.value == other.payload.view.value &&
@@ -468,6 +476,14 @@ package(yguilib):
   }
 
 private:
+  /// Compares ids when both are set, else names.
+  static bool sameViewEvent(in ViewData a, in ViewData b) {
+    if (!a.id.isNull && !b.id.isNull) {
+      return a.id == b.id;
+    }
+    return a.eventName == b.eventName;
+  }
+
   static bool isWindowKind(Kind k) nothrow @safe {
     switch (k) {
       case Kind.windowClose, Kind.windowMouseEnter, Kind.windowMouseLeave:
@@ -658,6 +674,26 @@ unittest {
   AppEvent uB = AppEvent.userEvent(AppEvent.UserData(10, objB));
   assert(uA1.equalsContent(uA2));
   assert(!uA1.equalsContent(uB));
+
+  // View events: ids compare when both are set, else names.
+  AppEvent.ViewData vd;
+  vd.eventName = "x";
+  vd.id = EventId(1);
+  AppEvent.ViewData vdSame = vd;
+  AppEvent.ViewData vdOtherId = vd;
+  vdOtherId.id = EventId(2);
+  AppEvent.ViewData vdNoId = vd;
+  vdNoId.id = EventId(0);
+  AppEvent.ViewData vdNoIdOtherName = vdNoId;
+  vdNoIdOtherName.eventName = "y";
+  assert(AppEvent.viewEvent(vd).equalsContent(AppEvent.viewEvent(vdSame)));
+  assert(!AppEvent.viewEvent(vd).equalsContent(
+    AppEvent.viewEvent(vdOtherId)
+  ));
+  assert(AppEvent.viewEvent(vd).equalsContent(AppEvent.viewEvent(vdNoId)));
+  assert(!AppEvent.viewEvent(vd).equalsContent(
+    AppEvent.viewEvent(vdNoIdOtherName)
+  ));
 }
 
 // widgetSystemEvent: accessor and equalsContent by identity and code.

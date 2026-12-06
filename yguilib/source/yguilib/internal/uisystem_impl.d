@@ -13,7 +13,9 @@ import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
 import yguilib.controller : Controller, DefaultController, HandleResult;
 import yguilib.controller.internal.controller_stack : ControllerStackStorage;
+import yguilib.controls.control_events : registerControlEvents;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
@@ -46,6 +48,8 @@ class UiSystemImpl : UiSystem {
   /// Constructs UiSystemImpl. Window w is allowed to be null in headless tests.
   this(Window w) {
     fMainWindow = w;
+    // First: systems register their event sets in their constructors.
+    fEvents = new EventRegistry();
     messageBus = MessageBus(this);
     fEventStatsEnabled = messageBus.statsEnabled;
     pipeline = new WidgetSystemPipeline(this);
@@ -73,15 +77,21 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem());
     pipeline.registerSystem(new VideoSystem());
+    registerControlEvents(fEvents);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
   }
 
   invariant {
+    assert(fEvents !is null);
     assert(pipeline !is null);
     assert(focusSystem !is null);
     assert(fWidgetViewControllers !is null);
     assert(fWidgetViews !is null);
+  }
+
+  override EventRegistry events() {
+    return fEvents;
   }
 
   override uint nextWidgetId() {
@@ -615,6 +625,18 @@ private:
     return ControllerPassResult(false, false);
   }
 
+  /// Transition bridge (removed with the string names): fills the id of a
+  /// view event from its registered name (stays null when the name is not
+  /// registered; never registers), and the name from its id. Main thread.
+  void idFromName(ref AppEvent event) {
+    auto view = &event.view();
+    if (view.id.isNull && view.eventName.length != 0) {
+      view.id = fEvents.find(view.eventName);
+    } else if (view.eventName.length == 0 && !view.id.isNull) {
+      view.eventName = fEvents.name(view.id);
+    }
+  }
+
   EventBatchResult drainMessageBus(ref ControllerDirtyList dirtyViews) {
     enum size_t maxEventsPerStep = 256;
     EventBatchResult batch;
@@ -629,6 +651,9 @@ private:
       }
       processed++;
       AppEvent event = nullableEvent.get();
+      if (event.kind == AppEvent.Kind.view) {
+        idFromName(event);
+      }
       if (event.kind == AppEvent.Kind.update) {
         batch.needModelUpdate = true;
         continue;
@@ -724,6 +749,7 @@ private:
     return messageBus.get();
   }
 
+  EventRegistry fEvents;
   ControllerStackStorage controllers;
   MessageBus messageBus;
   TimerService timerService;
@@ -2481,4 +2507,32 @@ unittest {
 
   h.ui.dispatchDiscreteEvent(esc, dirty);
   assert(drainCancelSenders(h.ui) == [h.a]);
+}
+
+// idFromName bridge: fills id from a registered name and name from an id;
+// an unregistered name keeps a null id and is never registered.
+unittest {
+  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events.event_id : EventId;
+
+  auto ui = new UiSystemImpl(null);
+  const known = ui.events().register("test.bridge.known");
+  const size_t before = ui.events().length;
+
+  auto byName = ViewAppEventBuilder("test.bridge.known").build();
+  ui.idFromName(byName);
+  assert(byName.view.id == known);
+  assert(byName.view.eventName == "test.bridge.known");
+
+  auto byId = ViewAppEventBuilder(known).build();
+  ui.idFromName(byId);
+  assert(byId.view.id == known);
+  assert(byId.view.eventName == "test.bridge.known");
+
+  auto unknown = ViewAppEventBuilder("test.bridge.unknown").build();
+  ui.idFromName(unknown);
+  assert(unknown.view.id.isNull);
+  assert(unknown.view.eventName == "test.bridge.unknown");
+  assert(ui.events().length == before);
+  assert(ui.events().find("test.bridge.unknown").isNull);
 }

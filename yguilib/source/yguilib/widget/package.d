@@ -6,6 +6,7 @@ import yguilib.widget.layout_components;
 import yguilib.widget.input_components;
 import yguilib.widget.data_components;
 import yguilib.serhelpers : SerIgnore, shortTypeName, toJsonValue;
+import yguilib.events.event_id : EventIdMap, EventRegistry, nullEventId;
 import std.array : Appender;
 import std.json : JSONValue;
 
@@ -42,6 +43,28 @@ class ViewComponent : WidgetComponent {
   /// Renames an event and changes event.view.viewWidget to the attached widget.
   /// An empty string value ("") prevents the event from going up the tree.
   string[string] renameEvents;
+  /// Id form of `renameEvents`, kept in sync by `renameEventNames` (names
+  /// not registered at that time stay only in the string map). A null
+  /// target suppresses the event. `applyViewRenaming` uses it for events
+  /// with an id.
+  @SerIgnore EventIdMap renameIds;
+
+  /// Sets `renameEvents` to `names` (allowed to be null) and rebuilds
+  /// `renameIds` by resolving the names with `registry.find` (never
+  /// registers). An empty target suppresses the event; entries whose
+  /// source or target is unregistered stay only in the string map.
+  void renameEventNames(string[string] names, EventRegistry registry) {
+    assert(registry !is null);
+    renameEvents = names;
+    renameIds.clear();
+    foreach (from, to; names) {
+      const fromId = registry.find(from);
+      const toId = to.length == 0 ? nullEventId : registry.find(to);
+      if (!fromId.isNull && (to.length == 0 || !toId.isNull)) {
+        renameIds.set(fromId, toId);
+      }
+    }
+  }
   // The following is for when graphical WYSIWYG editor (first building
   // widget tree via json) phase of yguilib will be in development:
   /// Add this widget to registered named WidgetViewController. Useful for

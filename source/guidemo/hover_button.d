@@ -53,6 +53,7 @@ import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.common : applyBgAndBorderColors;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerIntervalMs,
@@ -711,6 +712,13 @@ unittest {
       return null;
     }
     override @property Window mainWindow() { return null; }
+    EventRegistry registry;
+    override EventRegistry events() {
+      if (registry is null) {
+        registry = new EventRegistry();
+      }
+      return registry;
+    }
     override void requestScreenshot(string path) {}
     override void mainEventLoop() {}
     override uint nextWidgetId() {

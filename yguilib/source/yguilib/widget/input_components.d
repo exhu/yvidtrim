@@ -49,7 +49,6 @@ final class KeyboardEvent : WidgetComponent {
   struct Params {
     bool isPressed;
   }
-  string[string] keyToViewEvent;
 }
 
 import yguilib.events : AppEvent;
@@ -220,5 +219,5 @@ unittest {
   auto defBtn = new DefaultButton();
   assert(defBtn !is null);
   auto kb = new KeyboardEvent();
-  assert(kb.keyToViewEvent.length == 0);
+  assert(kb !is null);
 }

@@ -253,7 +253,7 @@ final class PopupMenu : PopupMenuInputSink {
     selectSwitcherChild(layer, panel, null);
     layer.update(WidgetUpdateScope.layout);
     panel.update(WidgetUpdateScope.layout);
-    panel.components.view.renameEvents = openEventMap;
+    panel.components.view.renameEventNames(openEventMap, ui.events());
     menuController.forgetPress();
     if (!controllerPushed) {
       // Safe during dispatch: the dispatcher iterates a snapshot of the
@@ -440,7 +440,7 @@ private:
     }
     // Hover leave events of the hidden rows arrive after the controller is
     // gone; suppress the internal events at the source while closed.
-    panel.components.view.renameEvents = closedEventMap;
+    panel.components.view.renameEventNames(closedEventMap, ui.events());
     if (!state.highlighted.isNull) {
       state.highlighted.nullify();
       markRowsChanged();
