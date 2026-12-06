@@ -8,11 +8,10 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.algebraic : abs;
 import std.typecons : Nullable, Rebindable, rebindable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.button : ButtonBuilder, ButtonRepeat, ButtonStyle,
-  ButtonTrigger, applyButtonRestColors;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.common : WidgetColors;
-import yguilib.controls.common : applyWidgetInputEnabled,
-  defaultDisabledColors, findArrowComposite, findWidgetView, firstPositive,
+import yguilib.controls.common : applyWidgetInputEnabled, findArrowComposite,
+  findWidgetView, firstPositive,
   orDefault, registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
@@ -27,6 +26,10 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
+  applyButtonRestColors;
+import yguilib.widget.drawing_components : applyBgAndBorderColors,
+  defaultDisabledColors;
 import yguilib.widget.data_components : WidgetArrayProvider;
 import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent;
@@ -1559,7 +1562,8 @@ unittest {
 // size, names, caption tooltip, active/inactive colours, and a headless
 // ButtonSystem press sending the renamed, index-carrying event.
 unittest {
-  import yguilib.controls.button : ButtonComponent, ButtonSystem;
+  import yguilib.widget.button_comp : ButtonComponent;
+  import yguilib.widget.internal.button_system : ButtonSystem;
   import yguilib.controls.testing : DummyWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.layout_components : SizingMode;

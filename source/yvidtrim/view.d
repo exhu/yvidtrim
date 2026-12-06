@@ -3,7 +3,7 @@
  */
 module yvidtrim.view;
 
-import yguilib.controls.button : applyButtonRestColors;
+import yguilib.widget.button_comp : applyButtonRestColors;
 import yguilib.common : WidgetColors;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
@@ -619,7 +619,7 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 }
 
 unittest {
-  import yguilib.controls.button : ButtonComponent;
+  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
@@ -826,7 +826,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.button : ButtonComponent;
+  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;

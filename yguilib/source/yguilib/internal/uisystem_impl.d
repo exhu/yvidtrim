@@ -7,7 +7,7 @@ import std.typecons : Nullable;
 import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
-import yguilib.controls.button : ButtonSystem;
+import yguilib.widget.internal.button_system : ButtonSystem;
 import yguilib.timercontrol : TimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.uisystem;

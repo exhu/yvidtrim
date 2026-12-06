@@ -8,11 +8,10 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.button : ButtonBuilder, ButtonRepeat, ButtonStyle,
-  ButtonTrigger;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.common : WidgetColors;
-import yguilib.controls.common : applyBgAndBorderColors,
-  applyWidgetInputEnabled, defaultDisabledColors, emitViewPayloadEvent,
+import yguilib.controls.common : applyWidgetInputEnabled,
+  emitViewPayloadEvent,
   findArrowComposite, findWidgetView, firstPositive, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
@@ -29,6 +28,10 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
+  applyButtonRestColors;
+import yguilib.widget.drawing_components : applyBgAndBorderColors,
+  defaultDisabledColors;
 import yguilib.widget.input_components : CursorCapture, MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
@@ -1361,7 +1364,7 @@ unittest {
 // Horizontal scrollbar interaction: arrow steps, track paging, and live drag.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.controls.button : ButtonComponent;
+  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.controls.testing : RecordingUiSystem, verifyAllNamed;
   import yguilib.events.builder : ViewAppEventBuilder;
 

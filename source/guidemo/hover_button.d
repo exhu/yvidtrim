@@ -50,7 +50,7 @@ module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.controls.common : applyBgAndBorderColors;
+import yguilib.widget.drawing_components : applyBgAndBorderColors;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,

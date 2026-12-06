@@ -53,11 +53,11 @@ yvidtrim/
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
-│   │   ├── widget/        # Widget entity, built-in components, builder, sys
+│   │   ├── widget/        # Widget entity, components (button_comp), builder
 │   │   │   ├── {dialog_layer,popup_menu,switcher,tooltip,text_edit}_comp.d
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
 │   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,
-│   │   │                  # {scroll_textbox,text_input}_key_system
+│   │   │                  # {scroll_textbox,text_input}_key, button_system
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
 │   │   └── utils/, internal/  # debugdraw, screenshot; common, UiSystemImpl
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image

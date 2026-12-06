@@ -1,9 +1,3 @@
-- move remaining yguilib systems and components out of yguilib.controls into
-yguilib.widget[.internal]: ButtonSystem + ButtonComponent (controls/button.d)
-and AnimatedHoverButtonSystem + AnimatedHoverButtonComponent
-(controls/hover_button_system.d), together with the controls/internal/
-button_support.d helpers they need (ButtonAnimDriver, PressTracker, ...).
-
 - uitree must be the single authoritative source of control for input, at least
 for key shortcuts that are duplicated by ui elements (transport buttons in
 yvidtrim), and UiSystem must be aware of what input state the program is: does

@@ -12,62 +12,9 @@ import yguilib.render.render_types : ColorF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Border, TextLabel;
+import yguilib.widget.drawing_components : Border, TextLabel,
+  applyBgAndBorderColors, applyColors, defaultDisabledColors;
 import yguilib.widget.layout_components : Insets;
-
-/// Shared disabled state palette for composite control buttons.
-enum defaultDisabledColors = WidgetColors(
-  ColorF(0.11f, 0.12f, 0.15f, 1.0f),
-  ColorF(0.19f, 0.21f, 0.25f, 1.0f),
-  ColorF(0.39f, 0.42f, 0.48f, 1.0f)
-);
-
-/// Applies background, border, and text colors to `w`.
-/// `w` is allowed to be null (no-op).
-void applyColors(Widget w, in WidgetColors c) {
-  if (w is null || w.released) {
-    return;
-  }
-  bool changed = false;
-  if (w.components.background !is null &&
-      w.components.background.color != c.bg) {
-    w.components.background.color = c.bg;
-    changed = true;
-  }
-  if (w.components.border !is null && w.components.border.color != c.border) {
-    w.components.border.color = c.border;
-    changed = true;
-  }
-  if (w.components.textLabel !is null &&
-      w.components.textLabel.color != c.text) {
-    w.components.textLabel.color = c.text;
-    changed = true;
-  }
-  if (changed) {
-    w.update(WidgetUpdateScope.visuals);
-  }
-}
-
-/// Applies background and border colors to `w`.
-/// `w` is allowed to be null (no-op).
-void applyBgAndBorderColors(Widget w, ColorF bg, ColorF border) {
-  if (w is null || w.released) {
-    return;
-  }
-  bool changed = false;
-  if (w.components.background !is null &&
-      w.components.background.color != bg) {
-    w.components.background.color = bg;
-    changed = true;
-  }
-  if (w.components.border !is null && w.components.border.color != border) {
-    w.components.border.color = border;
-    changed = true;
-  }
-  if (changed) {
-    w.update(WidgetUpdateScope.visuals);
-  }
-}
 
 /// Updates `w.inputEnabled` to `enabled` and requests a visual update
 /// when the state changed. `w` is allowed to be null (no-op).

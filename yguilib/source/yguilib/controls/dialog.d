@@ -638,7 +638,7 @@ unittest {
 
 // DialogHeaderBuilder: title and Close button emitting the given event.
 unittest {
-  import yguilib.controls.button : ButtonComponent;
+  import yguilib.widget.button_comp : ButtonComponent;
 
   auto h = makeHarness();
   const settingsClose = h.ui.events().register("test.settingsClose");
