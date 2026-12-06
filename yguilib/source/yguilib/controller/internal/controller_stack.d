@@ -70,7 +70,6 @@ struct ControllerStackStorage {
     return 0;
   }
 
-private:
   bool contains(in Controller c) const {
     foreach (entry; stack[]) {
       if (entry is c) {
@@ -80,6 +79,7 @@ private:
     return false;
   }
 
+private:
   ReusableArray!Controller stack;
   bool inTransition = false;
 }
@@ -89,7 +89,7 @@ unittest {
   import core.exception : AssertError;
   import std.exception : assertThrown;
   import yguilib.events : AppEvent;
-  import yguilib.controller : HandleResult;
+  import yguilib.controller : Effects, HandleResult;
   import yguilib.timercontrol : TimerId;
   import yguilib.widget : Widget;
 
@@ -106,19 +106,19 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      return HandleResult(HandleResult.Result.nothing);
+      return HandleResult.nothing();
     }
 
     override bool updateView() {
       return false;
     }
 
-    override bool update() {
-      return false;
+    override Effects update() {
+      return Effects();
     }
 
-    override bool onTimer(TimerId id, float dt) {
-      return false;
+    override Effects onTimer(TimerId id, float dt) {
+      return Effects();
     }
 
     override void onPush() {

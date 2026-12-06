@@ -937,7 +937,7 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
     auto sbv = findOwningView!ScrollbarWidgetView(views, ev.view.viewWidget);
     if (sbv !is null && handleScrollbarViewEvent(sbv, ev)) {
       emitDragChanges();
-      return HandleResult(HandleResult.Result.updateView, true);
+      return HandleResult.consumedView();
     }
     return super.handleEvent(ev);
   }

@@ -1,5 +1,6 @@
 module yguilib.events;
 
+import yguilib.controller : Controller;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.events.payload : ViewPayload;
@@ -268,6 +269,13 @@ struct AppEvent {
     uint code;
   }
 
+  /// Controller update event payload.
+  struct UpdateData {
+    /// Target controller for targeted update, or null for broadcast.
+    /// Valid when: Kind.update.
+    Controller target;
+  }
+
   /// Event type discriminator. Valid for all events.
   @property Kind kind() const nothrow @safe {
     return fKind;
@@ -357,6 +365,16 @@ struct AppEvent {
     return payload.system;
   }
 
+  /// Controller update event details.
+  /// Valid when: Kind.update.
+  @property ref inout(UpdateData) updateData() inout {
+    assert(
+      kind == Kind.update,
+      "AppEvent.updateData accessed for wrong Kind"
+    );
+    return payload.update;
+  }
+
   /// Constructs events with kind discriminator.
   this(Kind kind) {
     fKind = kind;
@@ -364,6 +382,14 @@ struct AppEvent {
 
   static AppEvent makeNoRepeat(Kind kind) {
     auto ev = AppEvent(kind);
+    ev.fnoRepeat = true;
+    return ev;
+  }
+
+  /// Constructs a `noRepeat` update event for `target` (null = broadcast).
+  static AppEvent makeNoRepeatUpdate(Controller target) {
+    auto ev = AppEvent(Kind.update);
+    ev.payload.update.target = target;
     ev.fnoRepeat = true;
     return ev;
   }
@@ -433,7 +459,9 @@ package(yguilib):
       return false;
     }
     final switch (kind) {
-    case Kind.update, Kind.appQuit:
+    case Kind.update:
+      return payload.update.target is other.payload.update.target;
+    case Kind.appQuit:
       return true;
     case Kind.user:
       return payload.user.id == other.payload.user.id &&
@@ -500,6 +528,7 @@ private:
     UserData user;
     ViewData view;
     SystemData system;
+    UpdateData update;
   }
   Kind fKind;
   Payload payload;

@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
 import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
   TabControlPageTrackers, defaultDynamicTabNames;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -55,7 +55,7 @@ final class TabControlPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool tabsChanged = dynamicTabsTracker.update();
@@ -66,8 +66,11 @@ final class TabControlPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || tabsChanged || statusChanged;
+    return (demoChanged || pageChanged || tabsChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -88,13 +91,14 @@ final class TabControlPageController : DefaultController {
 
       const size_t idx = ev.view.payload.get!TabIndex().index;
       if (handleTabSwitch(id, idx)) {
-        return HandleResult(HandleResult.Result.update, false);
+        return HandleResult.update();
       }
       return super.handleEvent(ev);
     }
 
     if (handleMutation(id)) {
-      return HandleResult(HandleResult.Result.update, true);
+      requestUpdateAll();
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -247,7 +251,7 @@ unittest {
     .payload(TabIndex(2))
     .build();
   auto hrSub = ctrl.handleEvent(evSub);
-  assert(hrSub.result == HandleResult.Result.update);
+  assert(hrSub.effects.update);
   assert(!hrSub.consume);
   assert(trackers.page.model.subTab == 2);
 
@@ -255,7 +259,7 @@ unittest {
     .payload(TabIndex(1))
     .build();
   auto hrDyn = ctrl.handleEvent(evDyn);
-  assert(hrDyn.result == HandleResult.Result.update);
+  assert(hrDyn.effects.update);
   assert(!hrDyn.consume);
   assert(trackers.page.model.dynamicTab == 1);
 
@@ -263,14 +267,14 @@ unittest {
     .payload(TabIndex(3))
     .build();
   auto hrVert = ctrl.handleEvent(evVert);
-  assert(hrVert.result == HandleResult.Result.update);
+  assert(hrVert.effects.update);
   assert(!hrVert.consume);
   assert(trackers.page.model.verticalTab == 3);
 
   // Mutation events are consumed
   auto evAdd = ViewAppEventBuilder(events.addTab).build();
   auto hrAdd = ctrl.handleEvent(evAdd);
-  assert(hrAdd.result == HandleResult.Result.update);
+  assert(hrAdd.effects.update);
   assert(hrAdd.consume);
   assert(trackers.page.model.dynamicTabCount == 7);
   assert(trackers.dynamicTabs.model.tabNames.length == 7);
@@ -297,7 +301,7 @@ unittest {
   const otherEvId = ui.events().register("test.tabControl.other");
   auto evOther = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() detects activePage changes
@@ -307,7 +311,7 @@ unittest {
   auto dm = demoTracker2.edit();
   dm.activePage = DemoPage.tabControl;
   demoTracker2.commit(dm);
-  assert(ctrl2.update());
-  assert(!ctrl2.update());
+  assert(ctrl2.update() == Effects.withView());
+  assert(ctrl2.update() == Effects());
   ctrl2.updateView();
 }

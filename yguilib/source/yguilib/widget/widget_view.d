@@ -3,7 +3,7 @@ import yguilib.widget : Widget, ViewComponent;
 import yguilib.widget.system : WidgetSystemHost;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, nullEventId;
-import yguilib.controller : DefaultController;
+import yguilib.controller : DefaultController, Effects;
 import yguilib.uisystem : UiSystem;
 
 // TODO implement code first approach, without symbolic bindings
@@ -17,8 +17,8 @@ import yguilib.uisystem : UiSystem;
     - Widget with ViewComponent
  */
 
-/// This reacts to top view events (after translation). Returns
-/// Result.updateView on AppEvent.update and calls WidgetView.update.
+/// This reacts to top view events (after translation). Requests
+/// `Effects.view` in `update()` and calls `WidgetView.update()`.
 interface WidgetViewController {
   string controllerName();
   void registerWidgetView(WidgetView v);
@@ -65,9 +65,9 @@ abstract class WidgetViewControllerBase :
     return objectName(fullName);
   }
 
-  override bool update() {
+  override Effects update() {
     // WidgetView will check models
-    return true;
+    return Effects.withView();
   }
 
   override bool updateView() {
@@ -102,10 +102,10 @@ interface WidgetView {
   void translateEventForViewWidget(ref AppEvent sourceEvent, Widget viewWidget);
   /// Populate widgets with data; must be called by any controller in its
   /// updateView method.
-  /// Controller.updateView is only called for the controller whose handleEvent
-  /// returned updateView result.
-  /// If a controller returns Result.update, the system sends AppEvent.update
-  /// to all controllers.
+  /// Controller.updateView is only called for the controller whose
+  /// `handleEvent`, `update`, or `onTimer` requested `Effects.view`.
+  /// When a shared model is mutated, call `requestUpdateAll()` (or
+  /// `requestUpdate()` on the dependent controller) to trigger `update()`.
   /// See UiSystemImpl.dispatchEvent for events, controller and view updates.
   bool update();
 }
@@ -277,7 +277,7 @@ unittest {
   auto ctrl = new TestViewController(ui);
   auto view = new TestView();
   assert(ctrl.controllerName() == "TestViewController");
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
 
   // Deduplicated registration on controller and view
   ctrl.registerWidgetView(view);

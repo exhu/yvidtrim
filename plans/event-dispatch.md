@@ -196,7 +196,7 @@ express "what changed" from any controller hook.
 | 4 | [Migrate yguilib to registered event sets](event-dispatch-04.md) | done |
 | 5 | [Migrate guidemo and yvidtrim, remove string names](event-dispatch-05.md) | done |
 | 6 | [Typed ViewPayload and event definitions](event-dispatch-06.md) | done |
-| 7 | [Effects flags and targeted update()](event-dispatch-07.md) | todo |
+| 7 | [Effects flags and targeted update()](event-dispatch-07.md) | done |
 | 8 | [Docs, skills, TODO.md, notes.md](event-dispatch-08.md) | todo |
 
 Phase 2 requires phase 1. Phases 3–6 (events) are an independent track from

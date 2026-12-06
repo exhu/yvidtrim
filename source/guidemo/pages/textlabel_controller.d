@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
@@ -40,7 +40,7 @@ final class TextLabelPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool statusChanged = syncPageStatus(
@@ -50,8 +50,11 @@ final class TextLabelPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -63,7 +66,7 @@ final class TextLabelPageController : DefaultController {
     if (ev.kind == AppEvent.Kind.keyDown &&
         isPageActive(demoTracker.model, DemoPage.textLabel)) {
       if (handlePageKey(ev)) {
-        return HandleResult(HandleResult.Result.update, true);
+        return HandleResult.consumedUpdate();
       }
     }
     return super.handleEvent(ev);
@@ -123,7 +126,7 @@ unittest {
 
   // When on Page 1 (activePage == 0), Page 2 shortcuts are ignored
   auto hrIgnored = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrIgnored.result == HandleResult.Result.nothing);
+  assert(hrIgnored == HandleResult.nothing());
   assert(!hrIgnored.consume);
   assert(pageTracker.model.labelMultiline);
 
@@ -132,12 +135,12 @@ unittest {
   dm.activePage = DemoPage.textLabel;
   demoTracker.commit(dm);
 
-  assert(ctrl.update());
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects.withView());
+  assert(ctrl.update() == Effects());
   ctrl.updateView();
 
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrM.result == HandleResult.Result.update);
+  assert(hrM.effects.update);
   assert(hrM.consume);
   assert(!pageTracker.model.labelMultiline);
 
@@ -147,6 +150,6 @@ unittest {
 
   // Unrelated key [D] is not consumed
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD.result == HandleResult.Result.nothing);
+  assert(hrD == HandleResult.nothing());
   assert(!hrD.consume);
 }

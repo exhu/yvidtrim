@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonSystemPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_system_page : ButtonSystemPage,
   ButtonSystemPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -40,7 +40,7 @@ final class ButtonSystemPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool statusChanged = syncPageStatus(
@@ -50,8 +50,11 @@ final class ButtonSystemPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -69,13 +72,13 @@ final class ButtonSystemPageController : DefaultController {
       auto model = tracker.edit();
       model.buttonClickCount += 1;
       tracker.commit(model);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (id == fEvents.countReset) {
       auto model = tracker.edit();
       model.buttonClickCount = 0;
       tracker.commit(model);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -109,7 +112,7 @@ unittest {
   const events = ui.events().set!ButtonSystemPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
-  assert(hrInc.result == HandleResult.Result.update);
+  assert(hrInc.effects.update);
   assert(hrInc.consume);
   assert(pageTracker.model.buttonClickCount == 1);
 
@@ -122,7 +125,7 @@ unittest {
   const otherEv = ui.events().register("test.buttonSystem.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
   auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() syncs page visibility when activePage changes
@@ -140,7 +143,7 @@ unittest {
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.buttonSystem;
   demoTracker.commit(dm);
-  assert(ctrl2.update());
-  assert(!ctrl2.update());
+  assert(ctrl2.update() == Effects.withView());
+  assert(ctrl2.update() == Effects());
   ctrl2.updateView();
 }

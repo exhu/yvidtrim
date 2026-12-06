@@ -11,7 +11,8 @@ import yguilib.controls.button : ButtonSystem;
 import yguilib.timercontrol : TimerId;
 import yguilib.timers : TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
-import yguilib.controller : Controller, DefaultController, HandleResult;
+import yguilib.controller : Controller, DefaultController, Effects,
+  HandleResult;
 import yguilib.controller.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.control_events : registerControlEvents;
 import yguilib.events : AppEvent;
@@ -296,7 +297,7 @@ class UiSystemImpl : UiSystem {
     messageBus.bindMainThread();
     scope (exit) messageBus.unbindMainThread();
 
-    // Runs until quit (a controller's Result.quit, or an unconsumed
+    // Runs until quit (a controller's Effects.quit, or an unconsumed
     // windowClose/appQuit).
     while (runEventLoopStep()) {
     }
@@ -450,9 +451,14 @@ private:
   }
   alias ControllerDirtyList = SmallBuffer!(Controller, 16);
 
+  struct EventStepLists {
+    ControllerDirtyList dirtyViews;
+    ControllerDirtyList updateRequested;
+  }
+
   struct EventBatchResult {
     bool keepRunning = true;
-    bool needModelUpdate = false;
+    bool requestUpdateAll = false;
     bool needRender = false;
   }
 
@@ -531,7 +537,7 @@ private:
    */
   EventBatchResult dispatchDiscreteEvent(
     AppEvent event,
-    ref ControllerDirtyList dirtyViews
+    ref EventStepLists lists
   ) {
     assert(
       event.kind != AppEvent.Kind.widgetSystem,
@@ -551,8 +557,7 @@ private:
 
     const ControllerPassResult ctrlRes = dispatchToControllers(
       event,
-      dirtyViews,
-      batch
+      lists
     );
     if (ctrlRes.quit) {
       batch.keepRunning = false;
@@ -575,7 +580,7 @@ private:
 
   /// Outcome of the controller pass of `dispatchDiscreteEvent`.
   struct ControllerPassResult {
-    /// A controller returned `Result.quit` (the pass stopped there).
+    /// A controller returned `Effects.quit` (the pass stopped there).
     bool quit;
     /// A controller consumed the event (the pass stopped there).
     bool consumed;
@@ -583,13 +588,11 @@ private:
 
   /**
    * Runs `handleEvent` on the controllers from newest to oldest, stopping
-   * on `consume` or quit; records view and model update requests in
-   * `dirtyViews` and `batch`.
+   * on `consume` or quit; records view and model update requests in `lists`.
    */
   ControllerPassResult dispatchToControllers(
     AppEvent event,
-    ref ControllerDirtyList dirtyViews,
-    ref EventBatchResult batch
+    ref EventStepLists lists
   ) {
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
@@ -604,20 +607,16 @@ private:
         continue;
       }
 
-      Controller.HandleResult result = c.handleEvent(event);
-      final switch (result.result) {
-      case Controller.HandleResult.Result.quit:
-        return ControllerPassResult(true, result.consume);
-      case Controller.HandleResult.Result.nothing:
-        break;
-      case Controller.HandleResult.Result.update:
-        batch.needModelUpdate = true;
-        break;
-      case Controller.HandleResult.Result.updateView:
-        dirtyViews.addUnique(c);
-        break;
+      const Controller.HandleResult result = c.handleEvent(event);
+      if (result.effects.update) {
+        lists.updateRequested.addUnique(c);
       }
-
+      if (result.effects.view) {
+        lists.dirtyViews.addUnique(c);
+      }
+      if (result.effects.quit) {
+        return ControllerPassResult(true, result.consume);
+      }
       if (result.consume) {
         return ControllerPassResult(false, true);
       }
@@ -625,7 +624,7 @@ private:
     return ControllerPassResult(false, false);
   }
 
-  EventBatchResult drainMessageBus(ref ControllerDirtyList dirtyViews) {
+  EventBatchResult drainMessageBus(ref EventStepLists lists) {
     enum size_t maxEventsPerStep = 256;
     EventBatchResult batch;
     size_t processed = 0;
@@ -640,7 +639,16 @@ private:
       processed++;
       AppEvent event = nullableEvent.get();
       if (event.kind == AppEvent.Kind.update) {
-        batch.needModelUpdate = true;
+        Controller target = event.updateData.target;
+        if (target is null) {
+          batch.requestUpdateAll = true;
+        } else if (controllers.contains(target)) {
+          lists.updateRequested.addUnique(target);
+        } else {
+          import std.logger : tracef;
+
+          tracef("Dropping update request for popped controller");
+        }
         continue;
       }
       if (event.kind == AppEvent.Kind.widgetSystem) {
@@ -651,8 +659,8 @@ private:
         ).requestUpdateView;
         continue;
       }
-      const EventBatchResult step = dispatchDiscreteEvent(event, dirtyViews);
-      batch.needModelUpdate |= step.needModelUpdate;
+      const EventBatchResult step = dispatchDiscreteEvent(event, lists);
+      batch.requestUpdateAll |= step.requestUpdateAll;
       batch.needRender |= step.needRender;
       if (!step.keepRunning) {
         batch.keepRunning = false;
@@ -662,16 +670,32 @@ private:
     return batch;
   }
 
-  void runPhase2Updates(
-    ref ControllerDirtyList dirtyViews,
-    bool needModelUpdate
+  bool runPhase2Updates(
+    ref EventStepLists lists,
+    bool requestUpdateAll
   ) {
-    if (needModelUpdate) {
+    bool keepRunning = true;
+    if (requestUpdateAll || !lists.updateRequested.empty) {
       SmallBuffer!(Controller, 16) activeBuf;
       snapshotControllers(activeBuf);
       foreach_reverse (c; activeBuf[]) {
-        if (c !is null && c.update()) {
-          dirtyViews.addUnique(c);
+        if (c is null) {
+          continue;
+        }
+        if (!requestUpdateAll && !lists.updateRequested.contains(c)) {
+          continue;
+        }
+        const Effects eff = c.update();
+        assert(
+          !eff.update,
+          "Controller.update() must not return Effects.update; " ~
+            "call requestUpdate() instead"
+        );
+        if (eff.view) {
+          lists.dirtyViews.addUnique(c);
+        }
+        if (eff.quit) {
+          keepRunning = false;
         }
       }
       pipeline.runUpdatePhase(fMainWindow);
@@ -680,13 +704,21 @@ private:
     const long tickNowNs = timerService.nowNs();
     timerService.fireDueTimers(tickNowNs, (TimerEntry entry, float dt) {
       if (auto ctrl = cast(Controller) entry.owner) {
-        if (ctrl.onTimer(entry.id, dt)) {
-          dirtyViews.addUnique(ctrl);
+        const Effects eff = ctrl.onTimer(entry.id, dt);
+        if (eff.update) {
+          sendAppEvent(AppEvent.makeNoRepeatUpdate(ctrl));
+        }
+        if (eff.view) {
+          lists.dirtyViews.addUnique(ctrl);
+        }
+        if (eff.quit) {
+          keepRunning = false;
         }
       } else if (auto sys = cast(WidgetSystem) entry.owner) {
         pipeline.runSystemTimer(sys, fMainWindow, entry.id, dt);
       }
     });
+    return keepRunning;
   }
 
   void runPhase3Render(
@@ -718,14 +750,16 @@ private:
     waitForEventsIfIdle();
     drainSdlEvents();
 
-    ControllerDirtyList dirtyViews;
+    EventStepLists lists;
 
-    const EventBatchResult batch = drainMessageBus(dirtyViews);
+    const EventBatchResult batch = drainMessageBus(lists);
     if (!batch.keepRunning) {
       return false;
     }
-    runPhase2Updates(dirtyViews, batch.needModelUpdate);
-    runPhase3Render(dirtyViews, batch.needRender);
+    if (!runPhase2Updates(lists, batch.requestUpdateAll)) {
+      return false;
+    }
+    runPhase3Render(lists.dirtyViews, batch.needRender);
     telemetrySampleHeap();
     return true;
   }
@@ -774,9 +808,9 @@ unittest {
         received ~= ev;
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
-      return HandleResult(HandleResult.Result.nothing);
+      return HandleResult.nothing();
     }
   }
 
@@ -826,17 +860,17 @@ unittest {
 
     override HandleResult handleEvent(in AppEvent ev) {
       if (ev.kind == AppEvent.Kind.appQuit) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
-      return HandleResult(HandleResult.Result.nothing);
+      return HandleResult.nothing();
     }
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       if (id == timerId) {
         tickCalls++;
-        return true;
+        return Effects.withView();
       }
-      return false;
+      return Effects();
     }
 
     override bool updateView() {
@@ -884,7 +918,7 @@ unittest {
 
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user && ev.user.id == startId) {
-        return HandleResult(HandleResult.Result.updateView);
+        return HandleResult.view();
       }
       if (sentResize && !sawResized &&
           ev.kind == AppEvent.Kind.windowResized &&
@@ -895,11 +929,11 @@ unittest {
           viewportWidth = window.renderer.viewportWidth();
           viewportHeight = window.renderer.viewportHeight();
         }
-        return HandleResult(HandleResult.Result.updateView);
+        return HandleResult.view();
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         received ~= ev;
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -964,7 +998,7 @@ unittest {
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
         received ~= ev;
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -1019,13 +1053,10 @@ unittest {
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
         *log ~= name ~ ":handleEvent";
-        HandleResult res;
-        res.result = HandleResult.Result.nothing;
-        res.consume = shouldConsume;
-        return res;
+        return HandleResult(Effects(), shouldConsume);
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -1103,13 +1134,10 @@ unittest {
 
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
-        HandleResult res;
-        res.result = HandleResult.Result.updateView;
-        res.consume = false;
-        return res;
+        return HandleResult.view();
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -1151,7 +1179,7 @@ unittest {
   ]);
 }
 
-// Verifies multiple Result.update returns trigger a single Phase 2 update().
+// Verifies multiple Effects.update returns trigger Phase 2 update() on each.
 unittest {
   class MultiUpdateTestController : DefaultController {
     UiSystemImpl ui;
@@ -1166,23 +1194,20 @@ unittest {
       this.pingId = ping;
     }
 
-    override bool update() {
+    override Effects update() {
       (*updateCount)++;
       if (*updateCount >= 2) {
         ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
-      return false;
+      return Effects();
     }
 
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
-        HandleResult res;
-        res.result = HandleResult.Result.update;
-        res.consume = false;
-        return res;
+        return HandleResult.update();
       }
       if (ev.kind == AppEvent.Kind.appQuit) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -1208,7 +1233,7 @@ unittest {
   assert(updateCount == 2);
 }
 
-// Verifies Result.quit immediately terminates event loop without propagation.
+// Verifies Effects.quit immediately terminates event loop without propagation.
 unittest {
   class QuitTestController : DefaultController {
     string name;
@@ -1225,9 +1250,9 @@ unittest {
     override HandleResult handleEvent(AppEvent ev) {
       *log ~= name ~ ":handleEvent";
       if (shouldQuit) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
-      return HandleResult(HandleResult.Result.nothing);
+      return HandleResult.nothing();
     }
   }
 
@@ -1270,14 +1295,14 @@ unittest {
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.mouseMotion) {
         motionPoints ~= PointF(ev.mouse.x, ev.mouse.y);
-        return HandleResult(HandleResult.Result.nothing, true);
+        return HandleResult.consumed();
       }
       return super.handleEvent(ev);
     }
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       timerCount++;
-      return true;
+      return Effects.withView();
     }
 
     override bool updateView() {
@@ -1761,9 +1786,9 @@ unittest {
       slowId = startTimer(25, TimerMode.repeat);
     }
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       firedIds ~= id;
-      return true;
+      return Effects.withView();
     }
 
     override bool updateView() {
@@ -1932,7 +1957,7 @@ unittest {
 
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
-        return HandleResult(HandleResult.Result.quit);
+        return HandleResult.quit();
       }
       return super.handleEvent(ev);
     }
@@ -2030,7 +2055,7 @@ unittest {
 
     override HandleResult handleEvent(AppEvent ev) {
       seen ~= ev.kind;
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
   }
 
@@ -2185,14 +2210,11 @@ private:
       seen ~= ev.kind;
       if (ev.kind == AppEvent.Kind.user) {
         *log ~= "controller";
-        return HandleResult(
-          HandleResult.Result.nothing,
-          ev.user.id == consumeId
-        );
+        return HandleResult(Effects(), ev.user.id == consumeId);
       }
       if (consumeQuit && (ev.kind == AppEvent.Kind.appQuit ||
           ev.kind == AppEvent.Kind.windowClose)) {
-        return HandleResult(HandleResult.Result.nothing, true);
+        return HandleResult.consumed();
       }
       return super.handleEvent(ev);
     }
@@ -2211,7 +2233,7 @@ unittest {
   ui.registerWidgetSystem(new OrderLogSystem(&log, capEv));
   auto ctrl = new OrderLogController(ui, &log, ctrlEv);
   ui.pushController(ctrl);
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
 
   auto res = ui.dispatchDiscreteEvent(
     AppEvent.userEvent(AppEvent.UserData(capEv)), dirty
@@ -2258,7 +2280,7 @@ unittest {
   auto tracker = ModelTracker!TextEditModel(model);
   TextEditBuilder b;
   auto edit = b.tracker(tracker).build(ui, root, RectF(10, 10, 100, 28));
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
 
   const AppEvent qDown = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
@@ -2302,7 +2324,7 @@ unittest {
   auto ui = new UiSystemImpl(null);
   auto ctrl = new OrderLogController(ui, &log, nullEventId);
   ui.pushController(ctrl);
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
 
   assert(!ui.dispatchDiscreteEvent(
     AppEvent(AppEvent.Kind.appQuit), dirty
@@ -2403,7 +2425,7 @@ unittest {
   tool.optInModalInput();
   h.ui.pushController(plain);
   h.ui.pushController(tool);
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
 
   AppEvent[] inputs = [
     keyDownEvent(Keycode.q, Scancode.q, 0),
@@ -2475,7 +2497,7 @@ unittest {
   string[] log;
   auto ctrl = new OrderLogController(h.ui, &log, nullEventId);
   h.ui.pushController(ctrl);
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
 
   showDialog(h.ui, h.a);
@@ -2522,7 +2544,7 @@ unittest {
   auto tracker = ModelTracker!TextEditModel(model);
   TextEditBuilder tb;
   auto edit = tb.tracker(tracker).build(h.ui, h.a, RectF(10, 10, 100, 28));
-  UiSystemImpl.ControllerDirtyList dirty;
+  UiSystemImpl.EventStepLists dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
 
   showDialog(h.ui, h.a);
@@ -2592,7 +2614,7 @@ unittest {
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.view && ev.view.id == expected) {
         hits++;
-        return HandleResult(HandleResult.Result.nothing, true);
+        return HandleResult.consumed();
       }
       return super.handleEvent(ev);
     }
@@ -2632,7 +2654,7 @@ unittest {
 
   void clickAt(float x, float y) {
     ui.pipeline.updateAndRender(window);
-    UiSystemImpl.ControllerDirtyList dirty;
+    UiSystemImpl.EventStepLists dirty;
     ui.dispatchDiscreteEvent(
       AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonDown,
@@ -2710,4 +2732,158 @@ unittest {
 
   ui.popController();
   ui.popController();
+}
+
+// Verifies targeted update(), requestUpdateAll(), update+view from one
+// handleEvent, timer Effects, popped-controller drop, and update() assert.
+unittest {
+  import core.exception : AssertError;
+  import std.exception : assertThrown;
+
+  final class TargetCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+    EventId bothEv;
+
+    this(UiSystem ui, EventId bothEv) {
+      assert(ui !is null);
+      super(ui);
+      this.bothEv = bothEv;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (ev.kind == AppEvent.Kind.user && ev.user.id == bothEv) {
+        return HandleResult(Effects.withUpdate() | Effects.withView(), true);
+      }
+      return super.handleEvent(ev);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects();
+    }
+
+    override bool updateView() {
+      viewCalls++;
+      return false;
+    }
+  }
+
+  // 1. Targeted requestUpdate() only updates the requester, not siblings.
+  //    requestUpdateAll() broadcasts to all active controllers.
+  {
+    auto ui = new UiSystemImpl(null);
+    const ev = ui.events().register("test.effects.both");
+    auto cA = new TargetCtrl(ui, ev);
+    auto cB = new TargetCtrl(ui, ev);
+    ui.pushController(cA);
+    ui.pushController(cB);
+
+    cA.requestUpdate();
+    assert(ui.runEventLoopStep());
+    assert(cA.updateCalls == 1);
+    assert(cB.updateCalls == 0);
+
+    cA.requestUpdateAll();
+    assert(ui.runEventLoopStep());
+    assert(cA.updateCalls == 2);
+    assert(cB.updateCalls == 1);
+
+    // 2. update + view from one handleEvent triggers both update & updateView.
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev)));
+    assert(ui.runEventLoopStep());
+    assert(cA.updateCalls == 2);
+    assert(cA.viewCalls == 0);
+    assert(cB.updateCalls == 2);
+    assert(cB.viewCalls == 1);
+
+    // 3. Request for a popped controller is dropped silently.
+    cB.requestUpdate();
+    ui.popController();
+    assert(ui.runEventLoopStep());
+    assert(cB.updateCalls == 2);
+  }
+
+  // 4. Timer Effects: withUpdate schedules next step, withView runs updateView,
+  //    withQuit exits the loop.
+  {
+    import yguilib.timercontrol : invalidTimerId;
+
+    final class TimerEffectsCtrl : DefaultController {
+      int step = 0;
+      int updateCalls = 0;
+      int viewCalls = 0;
+      TimerId tid = invalidTimerId;
+
+      this(UiSystem ui) {
+        assert(ui !is null);
+        super(ui);
+      }
+
+      override void onPush() {
+        tid = startTimer(10, TimerMode.repeat);
+      }
+
+      override Effects onTimer(TimerId id, float dt) {
+        if (id != tid) {
+          return Effects();
+        }
+        step++;
+        if (step == 1) {
+          return Effects.withUpdate() | Effects.withView();
+        }
+        stopTimer(tid);
+        return Effects.withQuit();
+      }
+
+      override Effects update() {
+        updateCalls++;
+        return Effects();
+      }
+
+      override bool updateView() {
+        viewCalls++;
+        return false;
+      }
+    }
+
+    auto ui = new UiSystemImpl(null);
+    long fakeNowNs = 1_000_000_000L;
+    ui.timerClock(() => fakeNowNs);
+    auto tc = new TimerEffectsCtrl(ui);
+    ui.pushController(tc);
+
+    fakeNowNs += 10_000_000L;
+    assert(ui.runEventLoopStep());
+    assert(tc.step == 1);
+    assert(tc.viewCalls == 1);
+    assert(tc.updateCalls == 0);
+
+    // Next step runs the update() scheduled by Effects.withUpdate(), then
+    // fires the timer again which returns Effects.withQuit().
+    fakeNowNs += 10_000_000L;
+    assert(!ui.runEventLoopStep());
+    assert(tc.updateCalls == 1);
+    assert(tc.step == 2);
+  }
+
+  // 5. Controller.update() returning Effects.withUpdate() asserts.
+  {
+    final class BadUpdateCtrl : DefaultController {
+      this(UiSystem ui) {
+        assert(ui !is null);
+        super(ui);
+      }
+
+      override Effects update() {
+        return Effects.withUpdate();
+      }
+    }
+
+    auto ui = new UiSystemImpl(null);
+    auto bad = new BadUpdateCtrl(ui);
+    ui.pushController(bad);
+    bad.requestUpdate();
+    assertThrown!AssertError(ui.runEventLoopStep());
+  }
 }

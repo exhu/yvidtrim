@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
@@ -65,7 +65,7 @@ final class LayoutPainterPageController : DefaultController {
     return true;
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     syncAlphaTimer();
@@ -76,25 +76,28 @@ final class LayoutPainterPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
-  override bool onTimer(TimerId id, float dt) {
+  override Effects onTimer(TimerId id, float dt) {
     if (id == invalidTimerId || id != alphaTimerId) {
-      return false;
+      return Effects();
     }
     syncAlphaTimer();
     if (!isPageActive(demoTracker.model, DemoPage.layoutPainter) ||
         alphaTimer.paused()) {
-      return false;
+      return Effects();
     }
 
     alphaTimer.update(dt);
     auto model = tracker.edit();
     model.alphaValue = alphaTimer.map(0.2f, 1.0f);
     tracker.commit(model);
-    return true;
+    return Effects.withView();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -105,7 +108,7 @@ final class LayoutPainterPageController : DefaultController {
 
     if (ev.kind == AppEvent.Kind.keyDown && onPage1) {
       if (handlePageKey(ev)) {
-        return HandleResult(HandleResult.Result.update, true);
+        return HandleResult.consumedUpdate();
       }
     }
 
@@ -200,33 +203,33 @@ unittest {
 
   // Page 1 active: [D] toggles FlexDirection and consumes event
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD.result == HandleResult.Result.update);
+  assert(hrD.effects.update);
   assert(hrD.consume);
   assert(pageTracker.model.direction == FlexDirection.column);
-  assert(ctrl.update());
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects.withView());
+  assert(ctrl.update() == Effects());
   assert(ctrl.updateView());
   assert(demoTracker.model.statusText.length > 0);
 
   // Page 1 active: [M] is unrelated and must not be consumed or trigger update
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrM.result == HandleResult.Result.nothing);
+  assert(hrM == HandleResult.nothing());
   assert(!hrM.consume);
 
   // Page 1 alpha pulse animates on onTimer(id, dt)
   const float alphaBefore = pageTracker.model.alphaValue;
-  assert(ctrl.onTimer(ctrl.alphaTimerId, 0.016f));
+  assert(ctrl.onTimer(ctrl.alphaTimerId, 0.016f).view);
   assert(pageTracker.model.alphaValue != alphaBefore);
 
   // Switch away from Page 1: shortcuts ignored and timer stopped
   auto dm = demoTracker.edit();
   dm.activePage = 1;
   demoTracker.commit(dm);
-  assert(!ctrl.onTimer(ctrl.alphaTimerId, 0.016f));
+  assert(ctrl.onTimer(ctrl.alphaTimerId, 0.016f) == Effects());
   assert(!ui.isTimerActive(ctrl.alphaTimerId));
 
   auto hrD2 = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD2.result == HandleResult.Result.nothing);
+  assert(hrD2 == HandleResult.nothing());
   assert(!hrD2.consume);
   assert(pageTracker.model.direction == FlexDirection.column);
 
@@ -234,7 +237,7 @@ unittest {
   dm = demoTracker.edit();
   dm.activePage = 0;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(ui.isTimerActive(ctrl.alphaTimerId));
 
   ctrl.onPop();

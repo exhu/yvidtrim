@@ -968,22 +968,22 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
     const id = ev.view.id;
     if (id == fEvents.scrollLeft) {
       tcv.scrollPrev(ev.view.viewWidget);
-      return HandleResult(HandleResult.Result.updateView, true);
+      return HandleResult.consumedView();
     }
     if (id == fEvents.scrollRight) {
       tcv.scrollNext(ev.view.viewWidget);
-      return HandleResult(HandleResult.Result.updateView, true);
+      return HandleResult.consumedView();
     }
     if (id == fEvents.scrollChanged) {
       const val = ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
       tcv.handleScrollChanged(ev.view.viewWidget, val);
-      return HandleResult(HandleResult.Result.updateView, true);
+      return HandleResult.consumedView();
     }
     const configured = tcv.event(ev.view.viewWidget);
     if (id == (configured.isNull ? fEvents.switched.id : configured)) {
       const size_t tabIdx = ev.view.payload.get!TabIndex().index;
       tcv.selectTab(ev.view.viewWidget, tabIdx);
-      return HandleResult(HandleResult.Result.updateView, false);
+      return HandleResult.view();
     }
 
     return super.handleEvent(ev);
@@ -1372,7 +1372,7 @@ unittest {
   // Controller handles translated event without consuming it, updates model,
   // and requests updateView
   HandleResult hr = ctrl.handleEvent(rawEv);
-  assert(hr.result == HandleResult.Result.updateView);
+  assert(hr.effects.view);
   assert(!hr.consume);
   assert(model.activeTab == 2);
 
@@ -1409,7 +1409,7 @@ unittest {
   registeredView.translateEventForViewWidget(rightEv, tabRoot);
   assert(rightEv.view.id == tcEv.scrollRight);
   HandleResult hrRight = ctrl.handleEvent(rightEv);
-  assert(hrRight.result == HandleResult.Result.updateView);
+  assert(hrRight.effects.view);
   assert(hrRight.consume);
 
   auto sa = scrollViewport.components.scrollableArea;
@@ -1429,7 +1429,7 @@ unittest {
     .build();
   registeredView.translateEventForViewWidget(leftEv, tabRoot);
   HandleResult hrLeft = ctrl.handleEvent(leftEv);
-  assert(hrLeft.result == HandleResult.Result.updateView);
+  assert(hrLeft.effects.view);
   assert(hrLeft.consume);
 
   // Origin strictly less than 164 is Tab 1 at x = 128
@@ -1456,7 +1456,7 @@ unittest {
     .build();
   registeredView.translateEventForViewWidget(changeEv, tabRoot);
   HandleResult hrChange = ctrl.handleEvent(changeEv);
-  assert(hrChange.result == HandleResult.Result.updateView);
+  assert(hrChange.effects.view);
   assert(hrChange.consume);
 
   // Tab 0 is at 0 (dist 70), Tab 1 is at 128 (dist 58). Nearest is 128!
@@ -1732,7 +1732,7 @@ unittest {
     .viewWidget(root1)
     .build();
   HandleResult hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
   assert(m2.activeTab == 2);
 

@@ -690,7 +690,7 @@ final class PopupMenuController : DefaultController {
 
 private:
   static HandleResult consumedResult() {
-    return HandleResult(HandleResult.Result.nothing, true);
+    return HandleResult.consumed();
   }
 
   /// True for the menu's row events and the layer's backdrop event.

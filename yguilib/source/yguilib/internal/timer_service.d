@@ -335,18 +335,18 @@ unittest {
 
 // Verifies re-entrant stop/start and owner cleanup in TimerService.
 unittest {
-  import yguilib.controller : Controller, HandleResult;
+  import yguilib.controller : Controller, Effects, HandleResult;
   import yguilib.events : AppEvent;
   import yguilib.widget : Widget;
   import yguilib.widget.system : WidgetSystem;
 
   final class DummyCtrl : Controller {
     override HandleResult handleEvent(AppEvent ev) {
-      return HandleResult(HandleResult.Result.nothing);
+      return HandleResult.nothing();
     }
     override bool updateView() { return false; }
-    override bool update() { return false; }
-    override bool onTimer(TimerId id, float dt) { return false; }
+    override Effects update() { return Effects(); }
+    override Effects onTimer(TimerId id, float dt) { return Effects(); }
     override void onPush() {}
     override void onPop() {}
     @property override bool inputUnderModal() const { return false; }

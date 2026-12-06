@@ -17,7 +17,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : CanvasPageModel, CanvasSlot7, DemoModel, DemoPage;
 import guidemo.pages.canvas_page : CanvasPage;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
@@ -66,7 +66,7 @@ final class CanvasPageController : DefaultController {
     page.releaseGpuResources();
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     syncAnimTimer();
@@ -77,8 +77,11 @@ final class CanvasPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -86,21 +89,21 @@ final class CanvasPageController : DefaultController {
     return true;
   }
 
-  override bool onTimer(TimerId id, float dt) {
+  override Effects onTimer(TimerId id, float dt) {
     import std.math : PI;
 
     if (id == invalidTimerId || id != animTimerId) {
-      return false;
+      return Effects();
     }
     syncAnimTimer();
     if (!wantsAnimation()) {
-      return false;
+      return Effects();
     }
     auto m = tracker.edit();
     m.dashOffset = (m.dashOffset + dt * canvasDashSpeed) % 1000.0f;
     m.rotation = (m.rotation + dt * canvasRotationSpeed) % (2 * PI);
     tracker.commit(m);
-    return true;
+    return Effects.withView();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -111,7 +114,7 @@ final class CanvasPageController : DefaultController {
       m.animating = !m.animating;
       tracker.commit(m);
       syncAnimTimer();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ev.kind == AppEvent.Kind.keyDown
         && isPageActive(demoTracker.model, DemoPage.canvas)
@@ -119,13 +122,13 @@ final class CanvasPageController : DefaultController {
       auto m = tracker.edit();
       m.slot7 = nextSlot7(m.slot7);
       tracker.commit(m);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ev.kind == AppEvent.Kind.keyDown
         && isPageActive(demoTracker.model, DemoPage.canvas)
         && isKey(ev, Keycode.p, Scancode.p)) {
       requestOffscreenSave();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ev.kind == AppEvent.Kind.keyDown
         && isPageActive(demoTracker.model, DemoPage.canvas)
@@ -133,7 +136,7 @@ final class CanvasPageController : DefaultController {
       auto m = tracker.edit();
       m.hardShadowBlur = nextShadowBlur(m.hardShadowBlur);
       tracker.commit(m);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -219,10 +222,10 @@ unittest {
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.canvas;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(ui.isTimerActive(ctrl.animTimerId));
-  assert(ctrl.onTimer(ctrl.animTimerId, 0.5f));
+  assert(ctrl.onTimer(ctrl.animTimerId, 0.5f).view);
   assert(pageTracker.model.dashOffset > 0);
   assert(pageTracker.model.rotation > 0);
   assert(page.update());
@@ -230,13 +233,13 @@ unittest {
   // [Space] pauses: timer stops, ticks are ignored
   auto hrSpace = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
   assert(hrSpace.consume);
-  assert(hrSpace.result == HandleResult.Result.update);
+  assert(hrSpace.effects.update);
   assert(!pageTracker.model.animating);
   assert(!ui.isTimerActive(ctrl.animTimerId));
   const float rot = pageTracker.model.rotation;
-  assert(!ctrl.onTimer(ctrl.animTimerId, 0.5f));
+  assert(ctrl.onTimer(ctrl.animTimerId, 0.5f) == Effects());
   assert(pageTracker.model.rotation == rot);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(demoTracker.model.statusText.length > 0);
 
   // [Space] resumes
@@ -249,7 +252,7 @@ unittest {
   auto hrI = ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
   assert(hrI.consume);
   assert(pageTracker.model.slot7 == CanvasSlot7.offscreen);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(demoTracker.model.statusText.length > 0);
   ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
   assert(pageTracker.model.slot7 == CanvasSlot7.patterns);
@@ -291,7 +294,7 @@ unittest {
   dm = demoTracker.edit();
   dm.activePage = DemoPage.knob;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(!ui.isTimerActive(ctrl.animTimerId));
 
   // Unrelated event is not consumed

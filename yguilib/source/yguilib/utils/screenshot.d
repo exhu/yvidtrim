@@ -9,7 +9,7 @@
 module yguilib.utils.screenshot;
 
 import std.datetime.systime : SysTime;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
@@ -98,10 +98,10 @@ final class ScreenshotController : DefaultController {
 
   override HandleResult handleEvent(AppEvent ev) {
     if (!matchesAnyShortcut(ev)) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return super.handleEvent(ev);
     }
     requestScreenshotNow();
-    return HandleResult(HandleResult.Result.nothing, true);
+    return HandleResult.consumed();
   }
 
 private:
@@ -233,7 +233,7 @@ unittest {
   const HandleResult res =
     ctrl.handleEvent(keyDownEvent(Keycode.f12, Scancode.f12, 0));
   assert(res.consume);
-  assert(res.result == HandleResult.Result.nothing);
+  assert(res.effects == Effects());
   assert(ui.screenshotPaths.length == 1);
   assert(ui.screenshotPaths[0].startsWith(buildPath(".", "screenshot-")));
   assert(ui.screenshotPaths[0].endsWith(".png"));

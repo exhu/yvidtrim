@@ -6,7 +6,7 @@ module guidemo.pages.button_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_page : ButtonPage, ButtonPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -40,7 +40,7 @@ final class ButtonPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool statusChanged = syncPageStatus(
@@ -50,8 +50,11 @@ final class ButtonPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -69,13 +72,13 @@ final class ButtonPageController : DefaultController {
       auto model = tracker.edit();
       model.buttonClickCount += 1;
       tracker.commit(model);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (id == fEvents.countReset) {
       auto model = tracker.edit();
       model.buttonClickCount = 0;
       tracker.commit(model);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -107,7 +110,7 @@ unittest {
   const events = ui.events().set!ButtonPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
-  assert(hrInc.result == HandleResult.Result.update);
+  assert(hrInc.effects.update);
   assert(hrInc.consume);
   assert(pageTracker.model.buttonClickCount == 1);
 
@@ -120,7 +123,7 @@ unittest {
   const otherEv = ui.events().register("test.button.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
   auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() detects activePage changes and syncs status
@@ -136,8 +139,8 @@ unittest {
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.button;
   demoTracker.commit(dm);
-  assert(ctrl2.update());
-  assert(!ctrl2.update());
+  assert(ctrl2.update() == Effects.withView());
+  assert(ctrl2.update() == Effects());
   ctrl2.updateView();
 }
 
@@ -220,21 +223,21 @@ unittest {
       stopTimer(checkTimer);
     }
 
-    override bool update() {
+    override Effects update() {
       updateCount++;
-      return false;
+      return Effects();
     }
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != checkTimer) {
-        return false;
+        return Effects();
       }
       if (updateCount >= 1) {
         passed = true;
         stopTimer(checkTimer);
-        sendQuit();
+        return Effects.withQuit();
       }
-      return false;
+      return Effects();
     }
   }
 

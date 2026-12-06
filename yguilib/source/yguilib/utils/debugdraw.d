@@ -9,7 +9,7 @@
  */
 module yguilib.utils.debugdraw;
 
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
@@ -143,14 +143,14 @@ final class DebugDrawController : DefaultController {
 
   override HandleResult handleEvent(AppEvent ev) {
     if (!matchesAnyShortcut(ev)) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return super.handleEvent(ev);
     }
     cycleMode();
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
-  override bool update() {
-    return syncTarget();
+  override Effects update() {
+    return syncTarget() ? Effects.withView() : Effects();
   }
 
   override void onWidgetReleased(Widget w) {
@@ -263,7 +263,7 @@ version (unittest) {
   void pressAndUpdate(DebugDrawController ctrl) {
     const HandleResult res = ctrl.handleEvent(altF12Event());
     assert(res.consume);
-    assert(res.result == HandleResult.Result.update);
+    assert(res.effects.update);
     ctrl.update();
   }
 }
@@ -322,12 +322,12 @@ unittest {
   );
 
   assert(ctrl.handleEvent(f1).consume);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   auto comp = a.components.debugDraw;
   assert(comp !is null && comp.enabled && comp.recursive);
   assert(!comp.drawHidden);
   assert(b.components.debugDraw is null);
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects());
 
   ctrl.handleEvent(f1);
   ctrl.update();
@@ -364,17 +364,17 @@ unittest {
   assert(p1.components.debugDraw !is null);
 
   current = p2;
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(p1.components.debugDraw is null);
   assert(p2.components.debugDraw !is null);
 
   current = null;
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(p2.components.debugDraw is null);
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects());
 
   current = p1;
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(p1.components.debugDraw !is null);
 }
 
@@ -395,14 +395,14 @@ unittest {
   ctrl.onWidgetReleased(w1);
   ctrl.onWidgetReleased(w2);
   // The resolver still returns the released widget: nothing is applied.
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects());
 
   current = w2;
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(w2.components.debugDraw !is null);
 
   // Released without notification: detaching skips the released widget.
   w2.release();
   current = null;
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
 }

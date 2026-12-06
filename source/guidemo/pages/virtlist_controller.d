@@ -11,7 +11,7 @@ import guidemo.pages.virtlist_items : HorizontalItemsModel,
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageEvents,
   VirtListPageTrackers, hListDefaultCount, hViewportDefaultWidth,
   vListDefaultCount;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.virtlist : VirtListModel;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -73,7 +73,7 @@ final class VirtListPageController : DefaultController {
     stopTimer(animTimerId);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool telemetryChanged = page.syncTelemetry();
     const bool pageChanged = tracker.update();
@@ -87,9 +87,12 @@ final class VirtListPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || telemetryChanged ||
-      itemsChanged || statusChanged;
+    return (demoChanged || pageChanged || telemetryChanged ||
+        itemsChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -97,16 +100,16 @@ final class VirtListPageController : DefaultController {
     return true;
   }
 
-  override bool onTimer(TimerId id, float dt) {
+  override Effects onTimer(TimerId id, float dt) {
     if (id == invalidTimerId || id != animTimerId) {
-      return false;
+      return Effects();
     }
     syncAnimTimer();
     if (!isPageActive(demoTracker.model, DemoPage.virtList) ||
         !page.hasActiveVideos()) {
-      return false;
+      return Effects();
     }
-    return page.tickAnimations(dt);
+    return page.tickAnimations(dt) ? Effects.withView() : Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -116,11 +119,12 @@ final class VirtListPageController : DefaultController {
 
     const EventId id = ev.view.id;
     if (id == fEvents.vertChanged || id == fEvents.horizChanged) {
-      return HandleResult(HandleResult.Result.update, false);
+      return HandleResult.update();
     }
 
     if (handleVerticalAction(id) || handleHorizontalAction(id)) {
-      return HandleResult(HandleResult.Result.update, true);
+      requestUpdateAll();
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -395,19 +399,19 @@ unittest {
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.insertAbove).build()).consume
   );
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.vItemsCount == 10001);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.insertHere).build()).consume
   );
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.vItemsCount == 10002);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.removeHere).build()).consume
   );
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.vItemsCount == 10001);
 
   assert(
@@ -420,7 +424,7 @@ unittest {
       ViewAppEventBuilder(events.horizInsert).build()
     ).consume
   );
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.hItemsCount == 1201);
 
   assert(
@@ -428,7 +432,7 @@ unittest {
       ViewAppEventBuilder(events.horizRemove).build()
     ).consume
   );
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.hItemsCount == 1200);
 
   assert(
@@ -453,7 +457,7 @@ unittest {
   );
   assert(trackers.vItems.model.itemsLength == vListSmallCount);
   assert(trackers.vList.model.itemsCount == vListSmallCount);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   assert(trackers.page.model.vItemsCount == vListSmallCount);
 
   // Unrelated event is not consumed
@@ -461,15 +465,15 @@ unittest {
   auto hrOther = ctrl.handleEvent(
     ViewAppEventBuilder(otherEvId).build()
   );
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Switching activePage to DemoPage.virtList starts timer
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.virtList;
   demoTracker.commit(dm);
-  assert(ctrl.update());
-  assert(!ctrl.update());
+  assert(ctrl.update() == Effects.withView());
+  assert(!ctrl.update().view);
   ctrl.updateView();
 
   // Popping controller stops timer cleanly
@@ -531,30 +535,30 @@ unittest {
       stopTimer(pollId);
     }
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != pollId) {
-        return false;
+        return Effects();
       }
       if (step == 0) {
         auto dm = target.demoTracker.edit();
         dm.activePage = DemoPage.virtList;
         target.demoTracker.commit(dm);
-        sendUpdate();
+        requestUpdateAll();
         step = 1;
-        return false;
+        return Effects();
       }
       if (step == 1) {
         const auto m = trackers.page.model;
         if (m.activeVideosCount > 0 &&
             uiSystem.isTimerActive(target.animTimerId)) {
-          assert(target.onTimer(target.animTimerId, 0.05f));
+          assert(target.onTimer(target.animTimerId, 0.05f).view);
           const jumpEv = uiSystem.events().set!VirtListPageEvents().jump5000;
           uiSystem.sendAppEvent(
             ViewAppEventBuilder(jumpEv).build()
           );
           step = 2;
         }
-        return false;
+        return Effects();
       }
       if (step == 2) {
         const auto m = trackers.page.model;
@@ -563,17 +567,17 @@ unittest {
           auto dm = target.demoTracker.edit();
           dm.activePage = DemoPage.layoutPainter;
           target.demoTracker.commit(dm);
-          sendUpdate();
+          requestUpdateAll();
           step = 3;
         }
-        return false;
+        return Effects();
       }
       if (step == 3 && !uiSystem.isTimerActive(target.animTimerId)) {
         passed = true;
         stopTimer(pollId);
-        sendQuit();
+        return Effects.withQuit();
       }
-      return false;
+      return Effects();
     }
   }
 

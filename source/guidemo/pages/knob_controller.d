@@ -7,7 +7,7 @@ module guidemo.pages.knob_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
 import guidemo.pages.knob_page : KnobPage, KnobPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -42,7 +42,7 @@ final class KnobPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool statusChanged = syncPageStatus(
@@ -52,8 +52,11 @@ final class KnobPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -74,7 +77,7 @@ final class KnobPageController : DefaultController {
     } else if (id == fEvents.drag) {
       const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
       if (val.relX == 0.0f) {
-        return HandleResult(HandleResult.Result.nothing, true);
+        return HandleResult.consumed();
       }
       auto m = tracker.edit();
       m.value += val.relX * knobSensitivity;
@@ -82,7 +85,7 @@ final class KnobPageController : DefaultController {
     } else {
       return super.handleEvent(ev);
     }
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
 private:
@@ -167,13 +170,13 @@ unittest {
   const otherEvId = ui.events().register("test.knob.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() detects DemoModel.activePage change.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.knob;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
 }

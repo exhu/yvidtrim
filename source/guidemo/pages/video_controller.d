@@ -16,7 +16,7 @@ import guidemo.pages.video_page : VideoPage, VideoPageEvents,
   VideoPageTrackers, nextVideoFit;
 import guidemo.pages.video_producer : SyntheticFrameSource,
   SyntheticVideoFormat;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -79,7 +79,7 @@ final class VideoPageController : DefaultController {
     transport.close();
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     if (demoChanged) {
       syncActivation();
@@ -93,8 +93,11 @@ final class VideoPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || progressChanged || statusChanged;
+    return (demoChanged || pageChanged || progressChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -109,14 +112,15 @@ final class VideoPageController : DefaultController {
       auto m = tracker.edit();
       m.mirrorFit = nextVideoFit(m.mirrorFit);
       tracker.commit(m);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
     if (handleTransport(ev.view.id) || handleStream(ev)) {
       syncModel();
-      return HandleResult(HandleResult.Result.update, true);
+      requestUpdateAll();
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -454,8 +458,8 @@ unittest {
   ));
 
   // Scrollbar updateView() runs before ctrl.updateView() in Phase 3.
-  assert(ctrl.update());
-  assert(sbCtrl.update());
+  assert(ctrl.update() == Effects.withView());
+  assert(sbCtrl.update() == Effects.withView());
   assert(sbCtrl.updateView());
   assert(!incBtn.inputEnabled, "increment arrow disables at EOS");
   assert(ctrl.updateView());

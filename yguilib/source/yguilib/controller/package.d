@@ -7,23 +7,109 @@ import yguilib.widget : Widget;
 
 alias HandleResult = Controller.HandleResult;
 
+/// Side-effect flags returned by `Controller.handleEvent`,
+/// `Controller.update`, and `Controller.onTimer`.
+struct Effects {
+  /// Request Phase 2a `update()` on this controller.
+  bool update = false;
+  /// Request Phase 3 `updateView()` on this controller.
+  bool view = false;
+  /// Request main event loop termination.
+  bool quit = false;
+
+  /// Combines two `Effects` values with bitwise OR per flag.
+  Effects opBinary(string op)(in Effects rhs) const nothrow @safe pure
+  if (op == "|") {
+    return Effects(
+      update || rhs.update,
+      view || rhs.view,
+      quit || rhs.quit
+    );
+  }
+
+  /// Combines `rhs` into `this` in place (`e |= other`).
+  ref Effects opOpAssign(string op)(in Effects rhs) nothrow @safe pure
+  if (op == "|") {
+    update |= rhs.update;
+    view |= rhs.view;
+    quit |= rhs.quit;
+    return this;
+  }
+
+  /// Empty effects (all false).
+  static Effects none() nothrow @safe pure {
+    return Effects(false, false, false);
+  }
+
+  /// Effects requesting `update()`.
+  static Effects withUpdate() nothrow @safe pure {
+    return Effects(true, false, false);
+  }
+
+  /// Effects requesting `updateView()`.
+  static Effects withView() nothrow @safe pure {
+    return Effects(false, true, false);
+  }
+
+  /// Effects requesting quit.
+  static Effects withQuit() nothrow @safe pure {
+    return Effects(false, false, true);
+  }
+}
+
 interface Controller {
   struct HandleResult {
-    bool isQuit() const {
-      return result == Result.quit;
-    }
-    bool isUpdateView() const {
-      return result == Result.updateView;
-    }
-    enum Result {
-      nothing,
-      update,
-      updateView,
-      quit,
-    }
-    Result result = Result.nothing;
+    Effects effects;
     /// this controller consumes the event
-    bool consume;
+    bool consume = false;
+
+    bool isQuit() const nothrow @safe pure {
+      return effects.quit;
+    }
+
+    bool isUpdateView() const nothrow @safe pure {
+      return effects.view;
+    }
+
+    /// No effects, event not consumed.
+    static HandleResult nothing() nothrow @safe pure {
+      return HandleResult(Effects(), false);
+    }
+
+    /// Event consumed with no effects.
+    static HandleResult consumed() nothrow @safe pure {
+      return HandleResult(Effects(), true);
+    }
+
+    /// Event consumed and `update()` requested.
+    static HandleResult consumedUpdate() nothrow @safe pure {
+      return HandleResult(Effects.withUpdate(), true);
+    }
+
+    /// Event consumed and `updateView()` requested.
+    static HandleResult consumedView() nothrow @safe pure {
+      return HandleResult(Effects.withView(), true);
+    }
+
+    /// Event not consumed, `updateView()` requested.
+    static HandleResult view() nothrow @safe pure {
+      return HandleResult(Effects.withView(), false);
+    }
+
+    /// Event not consumed, `update()` requested.
+    static HandleResult update() nothrow @safe pure {
+      return HandleResult(Effects.withUpdate(), false);
+    }
+
+    /// Event not consumed, quit requested.
+    static HandleResult quit() nothrow @safe pure {
+      return HandleResult(Effects.withQuit(), false);
+    }
+
+    /// Event consumed, quit requested.
+    static HandleResult consumedQuit() nothrow @safe pure {
+      return HandleResult(Effects.withQuit(), true);
+    }
   }
 
   /// handleEvent may be called more than once before updateView or update,
@@ -37,21 +123,21 @@ interface Controller {
   /// Returns true if ui layer should be redrawn.
   bool updateView();
 
-  /// Called in Phase 2 when a model-sync update is requested (`Result.update`
-  /// or `sendUpdate()`). Returns true if the view needs updating.
-  bool update();
+  /// Called in Phase 2 when a model-sync update is requested
+  /// (`Effects.update`, `requestUpdate()`, or `requestUpdateAll()`).
+  /// Only `view` and `quit` are allowed; returning `update` asserts.
+  Effects update();
 
   /**
    * Called independently in Phase 2b for each due timer owned by this
    * controller.
    *
-   * May call `sendUpdate()` if model/logic recalculation or view sync is
-   * needed, or return `true` to request `updateView()` immediately during
-   * the current update step (e.g., preemptive animations regardless of
-   * event queue depth). Usually only `Controller.update()` is meant to
-   * schedule `updateView()`.
+   * Return `Effects.withUpdate()` (or call `requestUpdate()`) if model/logic
+   * recalculation is needed, `Effects.withView()` to request `updateView()`
+   * immediately during the current update step (e.g., preemptive animations),
+   * or `Effects.withQuit()` to exit the event loop.
    */
-  bool onTimer(TimerId id, float dt);
+  Effects onTimer(TimerId id, float dt);
 
   void onPush();
   void onPop();
@@ -82,20 +168,20 @@ class DefaultController : Controller {
     fUiSystem = uiSystem;
   }
 
-  override bool update() {
-    return false;
+  override Effects update() {
+    return Effects();
   }
 
-  override bool onTimer(TimerId id, float dt) {
-    return false;
+  override Effects onTimer(TimerId id, float dt) {
+    return Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.isWindowRedrawEvent()) {
-      return HandleResult(HandleResult.Result.updateView);
+      return HandleResult.view();
     }
 
-    return HandleResult(HandleResult.Result.nothing);
+    return HandleResult.nothing();
   }
 
   override bool updateView() {
@@ -120,11 +206,15 @@ class DefaultController : Controller {
     fUiSystem.sendAppEvent(ev);
   }
 
-  /// Request update for when thread updated the model, or onTimer, or there's
-  /// shared model in controllers, usually should not be called from
-  /// Controller.update.
-  void sendUpdate() {
-    sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  /// Request a targeted Phase 2a `update()` on this controller (thread-safe).
+  void requestUpdate() {
+    sendAppEvent(AppEvent.makeNoRepeatUpdate(this));
+  }
+
+  /// Request Phase 2a `update()` on all active controllers (thread-safe).
+  /// Use when a shared model was mutated and dependent controllers must sync.
+  void requestUpdateAll() {
+    sendAppEvent(AppEvent.makeNoRepeatUpdate(null));
   }
 
   void sendQuit() {
@@ -165,21 +255,30 @@ private:
   bool fInputUnderModal = false;
 }
 
-// Verifies HandleResult helpers and DefaultController fallbacks and timers.
+// Verifies Effects, HandleResult helpers, and DefaultController fallbacks.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto quitRes = HandleResult(HandleResult.Result.quit);
+  const Effects combined = Effects.withUpdate() | Effects.withView();
+  assert(combined.update && combined.view && !combined.quit);
+  Effects acc;
+  acc |= Effects.withQuit();
+  assert(!acc.update && !acc.view && acc.quit);
+
+  auto quitRes = HandleResult.quit();
   assert(quitRes.isQuit());
   assert(!quitRes.isUpdateView());
 
-  auto redrawRes = HandleResult(HandleResult.Result.updateView);
+  auto redrawRes = HandleResult.view();
   assert(!redrawRes.isQuit());
   assert(redrawRes.isUpdateView());
 
-  auto nothingRes = HandleResult(HandleResult.Result.nothing);
+  auto nothingRes = HandleResult.nothing();
   assert(!nothingRes.isQuit());
   assert(!nothingRes.isUpdateView());
+
+  auto cuRes = HandleResult.consumedUpdate();
+  assert(cuRes.consume && cuRes.effects.update && !cuRes.effects.view);
 
   class TestCtrl : DefaultController {
     this(UiSystem ui) {
@@ -207,8 +306,8 @@ unittest {
   auto ui = new UiSystemImpl(null);
   auto ctrl = new TestCtrl(ui);
   assert(ctrl.host() is ui);
-  assert(!ctrl.update());
-  assert(!ctrl.onTimer(invalidTimerId, 0.016f));
+  assert(ctrl.update() == Effects());
+  assert(ctrl.onTimer(invalidTimerId, 0.016f) == Effects());
   assert(ctrl.updateView());
   assert(!ctrl.inputUnderModal);
   ctrl.optInModalInput();
@@ -233,7 +332,7 @@ unittest {
   auto userRes = ctrl.handleEvent(
     AppEvent.userEvent(AppEvent.UserData(EventId(1)))
   );
-  assert(userRes.result == HandleResult.Result.nothing);
+  assert(userRes == HandleResult.nothing());
 
   TimerId tid = ctrl.beginTimer(50, TimerMode.oneShot);
   assert(tid != invalidTimerId);
@@ -241,6 +340,7 @@ unittest {
   ctrl.endTimer(tid);
   assert(tid == invalidTimerId);
 
-  ctrl.sendUpdate();
+  ctrl.requestUpdate();
+  ctrl.requestUpdateAll();
   ctrl.sendQuit();
 }

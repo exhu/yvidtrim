@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
 import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageEvents,
   ScrollbarsPageTrackers, playgroundDefaultWidth;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -51,7 +51,7 @@ final class ScrollbarsPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool playgroundChanged = playgroundTracker.update();
@@ -62,9 +62,11 @@ final class ScrollbarsPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || playgroundChanged ||
-      statusChanged;
+    return (demoChanged || pageChanged || playgroundChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -78,7 +80,8 @@ final class ScrollbarsPageController : DefaultController {
     }
 
     if (handleScrollEvent(ev) || handleMutation(ev.view.id)) {
-      return HandleResult(HandleResult.Result.update, true);
+      requestUpdateAll();
+      return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
   }
@@ -281,7 +284,7 @@ unittest {
   const otherEvId = ui.events().register("test.scrollbars.other");
   auto evOther = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() detects activePage changes
@@ -291,7 +294,7 @@ unittest {
   auto dm = demoTracker2.edit();
   dm.activePage = DemoPage.scrollbars;
   demoTracker2.commit(dm);
-  assert(ctrl2.update());
-  assert(!ctrl2.update());
+  assert(ctrl2.update() == Effects.withView());
+  assert(ctrl2.update() == Effects());
   ctrl2.updateView();
 }

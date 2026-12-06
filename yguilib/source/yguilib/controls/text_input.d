@@ -128,20 +128,17 @@ private:
   HandleResult handleKeyDown(in AppEvent.KeyData k) {
     Widget focused = uiSystem.focusedWidget();
     if (!isOwnedTextInput(focused)) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     const ClipboardAction action = clipboardActionFromKey(k);
     if (action == ClipboardAction.none) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     if (k.repeat) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     const bool changed = applyClipboardAction(focused, action);
-    return HandleResult(
-      changed ? HandleResult.Result.update : HandleResult.Result.nothing,
-      true
-    );
+    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
   HandleResult handleViewEvent(AppEvent ev) {
@@ -165,11 +162,11 @@ private:
     }
     const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != rightMouseButton) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     PopupMenu menu = findContextMenu();
     if (menu is null) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     if (uiSystem.focusedWidget() !is target) {
       uiSystem.focusWidget(target);
@@ -177,7 +174,7 @@ private:
     syncMenuEnabled(menu, target);
     menuTarget = target;
     menu.open(PointF(val.windowX, val.windowY));
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
   HandleResult handleMenuAction(AppEvent ev) {
@@ -187,14 +184,11 @@ private:
     }
     const size_t idx = ev.view.payload.get!MenuItem().index;
     if (idx >= menu.itemCount() || !isOwnedTextInput(menuTarget)) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     const ClipboardAction action = clipboardActionFromItemId(menu.itemId(idx));
     const bool changed = applyClipboardAction(menuTarget, action);
-    return HandleResult(
-      changed ? HandleResult.Result.update : HandleResult.Result.nothing,
-      true
-    );
+    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
   HandleResult handleMenuClosed(AppEvent ev) {
@@ -203,7 +197,7 @@ private:
       return super.handleEvent(ev);
     }
     menuTarget = null;
-    return HandleResult(HandleResult.Result.nothing, true);
+    return HandleResult.consumed();
   }
 
   /// Syncs Cut/Copy/Paste enabled flags from `target`'s selection and the
@@ -627,7 +621,7 @@ unittest {
   const hrCopy = ctrl.handleEvent(
     makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false)
   );
-  assert(hrCopy.consume && hrCopy.result == HandleResult.Result.nothing);
+  assert(hrCopy.consume && !hrCopy.effects.update && !hrCopy.effects.view);
   assert(ui.clipboardText() == "world");
   assert(comp.displayText() == "hello world");
 
@@ -642,7 +636,7 @@ unittest {
   const hrCut = ctrl.handleEvent(
     makeKeyDown(Keycode.x, Scancode.x, Keymod.rctrl, false)
   );
-  assert(hrCut.consume && hrCut.result == HandleResult.Result.update);
+  assert(hrCut.consume && hrCut.effects.update);
   assert(ui.clipboardText() == "hello");
   assert(comp.displayText() == " world");
 
@@ -650,14 +644,16 @@ unittest {
   const hrPaste = ctrl.handleEvent(
     makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false)
   );
-  assert(hrPaste.consume && hrPaste.result == HandleResult.Result.update);
+  assert(hrPaste.consume && hrPaste.effects.update);
   assert(comp.displayText() == "hello world");
 
   // Repeat Ctrl+V is consumed as a no-op.
   const hrRepeat = ctrl.handleEvent(
     makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, true)
   );
-  assert(hrRepeat.consume && hrRepeat.result == HandleResult.Result.nothing);
+  assert(
+    hrRepeat.consume && !hrRepeat.effects.update && !hrRepeat.effects.view
+  );
   assert(comp.displayText() == "hello world");
 
   // Ctrl+Insert copies selection.
@@ -679,7 +675,11 @@ unittest {
   const hrCutEmpty = ctrl.handleEvent(
     makeKeyDown(Keycode.delete_, Scancode.delete_, Keymod.rshift, false)
   );
-  assert(hrCutEmpty.consume && hrCutEmpty.result == HandleResult.Result.nothing);
+  assert(
+    hrCutEmpty.consume &&
+      !hrCutEmpty.effects.update &&
+      !hrCutEmpty.effects.view
+  );
   assert(comp.displayText() == " world");
   assert(ui.clipboardText() == "hello");
 
@@ -695,7 +695,7 @@ unittest {
     makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, false)
   );
   assert(hrPasteEmpty.consume &&
-    hrPasteEmpty.result == HandleResult.Result.nothing);
+    !hrPasteEmpty.effects.update && !hrPasteEmpty.effects.view);
   assert(comp.displayText() == "hello world");
 }
 

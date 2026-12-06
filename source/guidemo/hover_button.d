@@ -49,7 +49,7 @@
 module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.common : applyBgAndBorderColors;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
@@ -429,15 +429,15 @@ final class HoverButtonController : DefaultController {
     return super.handleEvent(ev);
   }
 
-  override bool onTimer(TimerId id, float dt) {
+  override Effects onTimer(TimerId id, float dt) {
     if (id == invalidTimerId || id != animTimerId) {
-      return false;
+      return Effects();
     }
     const bool anyChanged = stepAnimation(dt);
     if (!isAnyAnimating()) {
       stopTimer(animTimerId);
     }
-    return anyChanged;
+    return anyChanged ? Effects.withView() : Effects();
   }
 
   override bool updateView() {
@@ -537,12 +537,9 @@ private:
 
     if (consumed) {
       ensureAnimTimer();
-      HandleResult res;
-      res.result = entry.visualDirty
-        ? HandleResult.Result.updateView
-        : HandleResult.Result.nothing;
-      res.consume = true;
-      return res;
+      return entry.visualDirty
+        ? HandleResult.consumedView()
+        : HandleResult.consumed();
     }
 
     return super.handleEvent(ev);
@@ -833,13 +830,13 @@ unittest {
     .payload(MouseEvent.AppEventViewValue.packLocal(10.0f, 10.0f, 0, true))
     .build();
   auto res = controller.handleEvent(enterEv);
-  assert(res.result == HandleResult.Result.nothing);
+  assert(!res.effects.update && !res.effects.view && !res.effects.quit);
   assert(res.consume);
   assert(controller.entries[0].isHovered);
   assert(testUi.isTimerActive(controller.animTimerId));
 
   // Advance animation step and sync view
-  assert(controller.onTimer(controller.animTimerId, 0.016f));
+  assert(controller.onTimer(controller.animTimerId, 0.016f).view);
   assert(controller.entries[0].hoverProgress > 0.0f);
   assert(controller.updateView());
 
@@ -884,7 +881,7 @@ unittest {
 
   gradController.handleEvent(enterEv);
   assert(gradController.isAnyAnimating());
-  assert(gradController.onTimer(gradController.animTimerId, 0.016f));
+  assert(gradController.onTimer(gradController.animTimerId, 0.016f).view);
   assert(gradController.updateView());
   assert(gradController.entries[0].animPhase > 0.0f);
 
@@ -896,7 +893,7 @@ unittest {
     .payload(moveVal)
     .build();
   auto moveRes = gradController.handleEvent(moveEv);
-  assert(moveRes.result == HandleResult.Result.updateView);
+  assert(moveRes.effects.view);
   assert(moveRes.consume);
 
   // Test 5: Sub-frame curved sweep (enter + leave before tick) latches hover

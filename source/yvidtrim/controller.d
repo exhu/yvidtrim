@@ -5,7 +5,7 @@
 module yvidtrim.controller;
 
 import std.path : baseName;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
@@ -204,8 +204,8 @@ public:
     }
   }
 
-  override bool update() {
-    return fModelTracker.update();
+  override Effects update() {
+    return fModelTracker.update() ? Effects.withView() : Effects();
   }
 
   override bool updateView() {
@@ -213,31 +213,28 @@ public:
     return true;
   }
 
-  override bool onTimer(TimerId id, float dt) {
+  override Effects onTimer(TimerId id, float dt) {
     if (id == invalidTimerId) {
-      return false;
+      return Effects();
     }
     if (id == fShuttleTimerId) {
       fShuttle.onShuttleTick(cast(double) dt);
-      if (syncFromShuttle()) {
-        sendUpdate();
-      }
-      return true;
+      return syncFromShuttle()
+        ? (Effects.withUpdate() | Effects.withView())
+        : Effects.withView();
     }
     if (id == fDwellTimerId) {
       fDwellTimerId = invalidTimerId;
       fShuttle.onDwellTimer();
-      if (syncFromShuttle()) {
-        sendUpdate();
-      }
-      return true;
+      return syncFromShuttle()
+        ? (Effects.withUpdate() | Effects.withView())
+        : Effects.withView();
     }
     if (id == fAudioUiTimerId) {
       fShuttle.onAudioUiTick();
-      if (syncFromShuttle()) {
-        sendUpdate();
-      }
-      return true;
+      return syncFromShuttle()
+        ? (Effects.withUpdate() | Effects.withView())
+        : Effects.withView();
     }
     if (id == fBusyDelayTimerId) {
       return handleBusyDelayTimer();
@@ -245,7 +242,7 @@ public:
     if (id == fBusyAnimTimerId) {
       return handleBusyAnimTimer(dt);
     }
-    return false;
+    return Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -261,16 +258,16 @@ public:
     }
     if (ev.kind == AppEvent.Kind.keyDown) {
       auto res = handleKeyDown(ev);
-      if (res.consume || res.result != HandleResult.Result.nothing) {
+      if (res.consume || res.effects != Effects()) {
         return res;
       }
     } else if (ev.kind == AppEvent.Kind.keyUp) {
       if (handleKeyUp(ev)) {
-        return HandleResult(HandleResult.Result.update, true);
+        return HandleResult.consumedUpdate();
       }
     } else if (ev.kind == AppEvent.Kind.view) {
       if (handleViewEvent(ev)) {
-        return HandleResult(HandleResult.Result.update, true);
+        return HandleResult.consumedUpdate();
       }
     }
     return super.handleEvent(ev);
@@ -313,8 +310,8 @@ private:
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
-    if (res.result == HandleResult.Result.nothing) {
-      return HandleResult(HandleResult.Result.updateView, res.consume);
+    if (res.effects == Effects()) {
+      return HandleResult(Effects.withView(), res.consume);
     }
     return res;
   }
@@ -330,25 +327,25 @@ private:
     // While an overlay dialog is shown, the modal barrier keeps keys away
     // from this controller; Esc reaches it as a dialog cancel view event.
     auto ovRes = handleOverlayKeyDown(ev, ctrl, alt, gui, shift, rep);
-    if (ovRes.consume || ovRes.result != HandleResult.Result.nothing) {
+    if (ovRes.consume || ovRes.effects != Effects()) {
       return ovRes;
     }
     if (ctrl || alt || gui) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
 
     if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
-      return HandleResult(HandleResult.Result.quit, true);
+      return HandleResult.consumedQuit();
     }
     if (!shift && !rep && handleViewModeAndUtilityKey(ev)) {
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (dispatchPlaybackKey(ev, shift, rep)
         || dispatchNavAndMarkKey(ev, shift, rep)) {
       syncFromShuttle();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   HandleResult handleOverlayKeyDown(
@@ -362,25 +359,25 @@ private:
     if (ctrl && alt && !gui && !rep && isKey(ev, Keycode.i, Scancode.i)) {
       openOverlay(OverlayKind.info);
       syncFromShuttle();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ctrl && !alt && !gui && !shift && !rep && isEnterKey(ev)) {
       startExportOverlay();
       syncFromShuttle();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (ctrl || alt || gui || rep) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     if (isQuestionKey(ev, shift)) {
       openOverlay(OverlayKind.help);
       syncFromShuttle();
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     if (!shift && isKey(ev, Keycode.escape, Scancode.escape)) {
       return handleEscapeKey();
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
@@ -388,9 +385,9 @@ private:
     if (fModelTracker.model.activeOverlay == OverlayKind.none
         && uiSystem.isFullscreen()) {
       applyFullscreen(false);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   /// Dialog cancel (Esc while an overlay is shown): closes Help/Info, and
@@ -847,7 +844,17 @@ private:
     auto edit = fScrollbarTracker.edit();
     edit.updateMetrics(0, maxMs, visMs, stepMs, posMs);
     fScrollbarTracker.commit(edit);
+    requestScrollbarUpdate();
     return true;
+  }
+
+  void requestScrollbarUpdate() {
+    import yguilib.controls.scrollbars : scrollbarWidgetViewControllerName;
+
+    if (auto sbCtrl = cast(DefaultController) uiSystem().widgetViewControllers
+        .findByName(scrollbarWidgetViewControllerName)) {
+      sbCtrl.requestUpdate();
+    }
   }
 
   void syncModelFromShuttle() {
@@ -907,24 +914,24 @@ private:
     fBusyVisible = false;
   }
 
-  bool handleBusyDelayTimer() {
+  Effects handleBusyDelayTimer() {
     fBusyDelayTimerId = invalidTimerId;
     if (!fShuttle.state().seekPending) {
-      return false;
+      return Effects();
     }
     fBusyVisible = true;
     syncRepeatTimer(fBusyAnimTimerId, true, busyAnimIntervalMs);
     syncModelFromShuttle();
-    return true;
+    return Effects.withUpdate() | Effects.withView();
   }
 
-  bool handleBusyAnimTimer(float dt) {
+  Effects handleBusyAnimTimer(float dt) {
     if (!fBusyVisible || !fShuttle.state().seekPending) {
       stopTimer(fBusyAnimTimerId);
-      return false;
+      return Effects();
     }
     fView.advanceBusyIndicator(dt);
-    return true;
+    return Effects.withView();
   }
 
   void syncRepeatTimer(ref TimerId id, bool active, uint intervalMs) {
@@ -1074,7 +1081,7 @@ unittest {
   auto xRes = ctrl.handleEvent(
     keyEv(AppEvent.Kind.keyDown, Keycode.x, Scancode.x, 0, false)
   );
-  assert(xRes.result == HandleResult.Result.nothing);
+  assert(xRes == HandleResult.nothing());
   assert(!xRes.consume);
 
   // Space toggles play -> +1x, then pause -> 0x.
@@ -1124,7 +1131,7 @@ unittest {
   );
   const TimerId dwellId = ctrl.fDwellTimerId;
   assert(dwellId != invalidTimerId);
-  assert(ctrl.onTimer(dwellId, 0.25f));
+  assert(ctrl.onTimer(dwellId, 0.25f).view);
   assert(shuttle.state().speed == 0.5);
   ctrl.handleEvent(
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
@@ -1212,7 +1219,7 @@ unittest {
   auto qRes = ctrl.handleEvent(
     keyEv(AppEvent.Kind.keyDown, Keycode.q, Scancode.q, 0, false)
   );
-  assert(qRes.result == HandleResult.Result.quit);
+  assert(qRes.effects.quit);
   assert(qRes.consume);
 
   ctrl.onPop();
@@ -1286,7 +1293,7 @@ unittest {
   assert(shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId != invalidTimerId);
   host.nowUs = 2_500_000;
-  assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+  assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
   assert(shuttle.state().positionUs == 2_500_000);
 
   ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
@@ -1659,7 +1666,7 @@ unittest {
   assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
   auto escPlain = dispatch(keyEv(Keycode.escape, Scancode.escape, 0));
-  assert(!escPlain.consume && escPlain.result == HandleResult.Result.nothing);
+  assert(escPlain == HandleResult.nothing());
 
   // Full button and WM fullscreen events sync model state.
   assert(
@@ -1670,13 +1677,13 @@ unittest {
   auto leaveRes = ctrl.handleEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowLeaveFullscreen, AppEvent.WindowData(1, 1280, 720, 1.0f)
   ));
-  assert(leaveRes.result == HandleResult.Result.updateView);
+  assert(leaveRes.effects.view);
   assert(!modelTracker.model.fullscreen);
   auto enterRes = ctrl.handleEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowEnterFullscreen,
     AppEvent.WindowData(1, 1920, 1080, 1.0f)
   ));
-  assert(enterRes.result == HandleResult.Result.updateView);
+  assert(enterRes.effects.view);
   assert(modelTracker.model.fullscreen);
 
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
@@ -1701,7 +1708,7 @@ unittest {
     .consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   auto blockedV = dispatch(keyEv(Keycode.v, Scancode.v, 0));
-  assert(!blockedV.consume && blockedV.result == HandleResult.Result.nothing);
+  assert(blockedV == HandleResult.nothing());
   assert(
     modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
   );
@@ -1981,11 +1988,11 @@ unittest {
   // Subsequent scrub while pending keeps the existing delay timer.
   ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(5_000)));
   assert(ctrl.fBusyDelayTimerId == delayId);
-  assert(ctrl.onTimer(delayId, 0.12f));
+  assert(ctrl.onTimer(delayId, 0.12f).view);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
   assert(modelTracker.model.seekBusy);
   assert(ctrl.fBusyAnimTimerId != invalidTimerId);
-  assert(ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f));
+  assert(ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f).view);
 
   // Matching presentation hides busy indicator and stops animation timer.
   const uint genSlow = host.lastGeneration;
@@ -1998,7 +2005,7 @@ unittest {
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   const TimerId endDelayId = ctrl.fBusyDelayTimerId;
   assert(endDelayId != invalidTimerId);
-  assert(ctrl.onTimer(endDelayId, 0.12f));
+  assert(ctrl.onTimer(endDelayId, 0.12f).view);
   assert(modelTracker.model.seekBusy);
   ctrl.handleEvent(eosEv(host.lastGeneration));
   assert(!modelTracker.model.seekBusy);
@@ -2009,13 +2016,13 @@ unittest {
   ctrl.handleEvent(presentedEv(4_000_000, host.lastGeneration));
   ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
   assert(ctrl.fShuttleTimerId != invalidTimerId);
-  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f));
+  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
   const uint rewindGen1 = host.lastGeneration;
   const TimerId rewindDelay1 = ctrl.fBusyDelayTimerId;
   assert(rewindDelay1 != invalidTimerId);
   // Second tick while pending defers seek; delay timer shows busy.
-  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f));
-  assert(ctrl.onTimer(rewindDelay1, 0.12f));
+  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
+  assert(ctrl.onTimer(rewindDelay1, 0.12f).view);
   assert(modelTracker.model.seekBusy);
   // Presentation hides busy and starts a fresh delay timer for catch-up seek.
   ctrl.handleEvent(presentedEv(3_940_000, rewindGen1));
@@ -2099,15 +2106,15 @@ unittest {
     assert(ctrl.fAudioUiTimerId != invalidTimerId);
 
     host.nowUs = 1_500_000;
-    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
     assert(sbTracker.model.value == 1_500);
-    assert(sbCtrl.update());
+    assert(sbCtrl.update().view);
     assert(sbCtrl.updateView());
 
     host.nowUs = 4_250_000;
-    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f));
+    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
     assert(sbTracker.model.value == 4_250);
-    assert(sbCtrl.update());
+    assert(sbCtrl.update().view);
 
     // While dragging, controller does not overwrite ScrollbarModel.
     import yguilib.controls.scrollbars : DragState, ScrollPos;
@@ -2182,22 +2189,22 @@ unittest {
     sbCtrl.update();
 
     // First tick dispatches keyframe seek to 10s and moves thumb to 17.0s.
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     const size_t seeksAfterFirst = host.seeks.length;
     assert(sbTracker.model.value == 17_000);
-    assert(sbCtrl.update());
+    assert(sbCtrl.update().view);
 
     // Subsequent ticks stay within the same 10s..20s GOP (no new seek),
     // yet ScrollbarModel still advances smoothly on every tick.
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
     assert(sbTracker.model.value == 16_000);
-    assert(sbCtrl.update());
+    assert(sbCtrl.update().view);
 
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f));
+    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
     assert(sbTracker.model.value == 15_000);
-    assert(sbCtrl.update());
+    assert(sbCtrl.update().view);
 
     ctrl.onPop();
   }

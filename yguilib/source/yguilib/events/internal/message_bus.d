@@ -283,16 +283,9 @@ struct MessageBus {
   }
 
 private:
-  static bool isIdempotentNoRepeatKind(AppEvent.Kind k) {
-    return k == AppEvent.Kind.update;
-  }
-
   bool isDuplicateNoRepeat(in AppEvent ev) const {
     if (queue.empty) {
       return false;
-    }
-    if (isIdempotentNoRepeatKind(ev.kind)) {
-      return pendingKindCounts[ev.kind] > 0;
     }
     foreach (const ref item; queue) {
       if (item.equalsContent(ev)) {

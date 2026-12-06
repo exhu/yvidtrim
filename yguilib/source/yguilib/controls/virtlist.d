@@ -7,7 +7,7 @@ module yguilib.controls.virtlist;
 import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
-import yguilib.controller : HandleResult;
+import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.common : emitViewPayloadEvent, findWidgetView,
   orDefault, registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
@@ -661,10 +661,9 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
       )) {
       const RootEventResult rootRes = handleRootEvent(vlv, ev);
       if (rootRes.handled) {
-        const auto res = rootRes.needModelUpdate
-          ? HandleResult.Result.update
-          : HandleResult.Result.updateView;
-        return HandleResult(res, true);
+        return rootRes.needModelUpdate
+          ? HandleResult.consumedUpdate()
+          : HandleResult.consumedView();
       }
       return super.handleEvent(ev);
     }
@@ -672,7 +671,7 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
     foreach (v; views) {
       if (auto vlv = cast(VirtListWidgetView) v) {
         if (handleOwnedScrollbarEvent(vlv, ev)) {
-          return HandleResult(HandleResult.Result.updateView, true);
+          return HandleResult.consumedView();
         }
       }
     }
@@ -1242,25 +1241,25 @@ private:
           ev.view.id == uiSystem.events().find("myListChanged")) {
         externalEvents++;
         advanceStage();
-        return HandleResult(HandleResult.Result.nothing, false);
+        return HandleResult.nothing();
       }
       if (ev.kind == AppEvent.Kind.user && ev.user.id == quitEventId) {
-        return HandleResult(HandleResult.Result.quit, true);
+        return HandleResult.consumedQuit();
       }
       return super.handleEvent(ev);
     }
 
     EventId quitEventId;
 
-    override bool onTimer(TimerId id, float dt) {
+    override Effects onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != timerId) {
-        return false;
+        return Effects();
       }
       if (stage == 2) {
         if (tracker.model.scrollOffsetCross <= 0.0f) {
           retries++;
           assert(retries < 30, "Timed out waiting for cross scroll offset");
-          return false;
+          return Effects();
         }
         retries = 0;
         const size_t anchorBefore = vp.components.virtList.anchorIndex;
@@ -1271,15 +1270,15 @@ private:
         provider.mainOverrides[anchorBefore + 3] = 88.0f;
         tracker.commit(m);
         stage = 3;
-        uiSystem.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-        return false;
+        requestUpdateAll();
+        return Effects();
       }
       if (stage == 3) {
         const auto vc = vp.components.virtList;
         if (vc.itemsCount != 10003) {
           retries++;
           assert(retries < 30, "Timed out waiting for VirtList layout update");
-          return false;
+          return Effects();
         }
         assert(tracker.model.itemsCount == 10003);
         assert(vc.anchorIndex >= 50);
@@ -1289,7 +1288,7 @@ private:
           AppEvent.userEvent(AppEvent.UserData(quitEventId))
         );
       }
-      return false;
+      return Effects();
     }
 
     void advanceStage() {
@@ -1407,7 +1406,7 @@ unittest {
     .build();
   auto hr = ctrl.handleEvent(sbEv);
   assert(hr.consume);
-  assert(hr.result == HandleResult.Result.updateView);
+  assert(hr.effects.view);
 
   // Model insert/remove/update/scrollToIndex synchronization
   auto mEdit = vTracker.edit();
@@ -1469,7 +1468,7 @@ unittest {
     .viewWidget(listRoot)
     .build();
   auto hr = vlCtrl.handleEvent(unknownEv);
-  assert(hr.result == HandleResult.Result.nothing);
+  assert(hr == HandleResult.nothing());
   assert(!hr.consume);
 
   // 3. Rebinding existing registered VirtList syncs new model count

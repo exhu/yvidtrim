@@ -149,15 +149,15 @@ pinned to the press point, cursor warped back on release; `knob_page.d`).
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
-Phase 2: UiSystemImpl.runPhase2Updates()
-  ├─► Phase 2a (if needModelUpdate):
-  │     ├─► Controller.update()
+Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
+  ├─► Phase 2a (if updateRequested or requestUpdateAll):
+  │     ├─► Controller.update() on requested only (view|quit; !update)
   │     └─► SystemPhase.update: WidgetSystem.update(ctx)
   ├─► Phase 2b (due timers in TimerService):
-  │     ├─► Controller timer   ──► Controller.onTimer(id, dt)
-  │     └─► WidgetSystem timer ──► WidgetSystem.onTimer(ctx, id, dt)
+  │     ├─► Controller.onTimer(id, dt) ──► Effects { update, view, quit }
+  │     └─► WidgetSystem.onTimer(ctx, id, dt)
   ▼
-Phase 3: dirty Controller.updateView() (oldest-to-newest) ──► View.update()
+Phase 3: dirtyViews Controller.updateView() (oldest-to-newest) ──► View.update()
   └─► tracker.update() / view mutates widgets ──► widget.update(scope)
 ```
 

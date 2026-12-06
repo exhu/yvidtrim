@@ -5,7 +5,7 @@ module guidemo.controller;
 
 import std.logger : tracef;
 
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
@@ -100,18 +100,17 @@ final class DemoController : DefaultController {
     return true;
   }
 
-  override bool update() {
+  override Effects update() {
     if (tracker.model.quitRequested) {
-      sendQuit();
-      return false;
+      return Effects.withQuit();
     }
-    return tracker.update();
+    return tracker.update() ? Effects.withView() : Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.kind == AppEvent.Kind.view) {
       if (handleHeaderTabEvent(ev)) {
-        return HandleResult(HandleResult.Result.update, false);
+        return HandleResult.update();
       }
     }
 
@@ -126,10 +125,10 @@ final class DemoController : DefaultController {
         model.quitRequested = true;
         tracker.commit(model);
         sendQuit();
-        return HandleResult(HandleResult.Result.quit, true);
+        return HandleResult.consumedQuit();
       }
       if (handleGlobalKeyDown(ev)) {
-        return HandleResult(HandleResult.Result.update, true);
+        return HandleResult.consumedUpdate();
       }
     }
 
@@ -151,6 +150,7 @@ private:
     tracker.commit(model);
     if (newPage != prevPage) {
       syncActiveTab(newPage);
+      requestUpdateAll();
     }
     return true;
   }
@@ -198,6 +198,7 @@ private:
     tracker.commit(model);
     if (newPage != prevPage) {
       syncActiveTab(newPage);
+      requestUpdateAll();
     }
     return consumed;
   }
@@ -244,13 +245,11 @@ unittest {
   const otherEv = ui.events().register("test.demo.other");
   auto evSub = ViewAppEventBuilder(otherEv).build();
   auto hrSub = demoCtrl.handleEvent(evSub);
-  assert(hrSub.result == HandleResult.Result.nothing);
-  assert(!hrSub.consume);
+  assert(hrSub == HandleResult.nothing());
 
   // Page-specific key events must not be consumed by DemoController
   auto hrD = demoCtrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD.result == HandleResult.Result.nothing);
-  assert(!hrD.consume);
+  assert(hrD == HandleResult.nothing());
 
   // F1/F12 are left to the yguilib.utils debug draw/screenshot controllers
   assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f1, Scancode.f1)).consume);
@@ -264,12 +263,12 @@ unittest {
   const headerEv = ui.events().set!DemoEvents().headerTabSwitch;
   auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
-  assert(hrHeader.result == HandleResult.Result.update);
+  assert(hrHeader.effects.update);
   assert(!hrHeader.consume);
   assert(demoCtrl.tracker.model.activePage == 3);
   assert(demoCtrl.tabsTracker.model.activeTab == 3);
-  assert(demoCtrl.update());
-  assert(!demoCtrl.update());
+  assert(demoCtrl.update() == Effects.withView());
+  assert(demoCtrl.update() == Effects());
 
   // Page 6 key switch
   auto evKey6 = makeKeyDown(Keycode.key6, Scancode.key6);

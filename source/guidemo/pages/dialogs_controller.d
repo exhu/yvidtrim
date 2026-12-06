@@ -10,7 +10,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
 import guidemo.pages.dialogs_page : DialogsPage, DialogsPageEvents,
   dialogsSampleFileName;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.ui_layers : UiLayerEvents;
 import yguilib.events : AppEvent;
@@ -46,7 +46,7 @@ final class DialogsPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     if (!isPageActive(demoTracker.model, DemoPage.dialogs)) {
@@ -61,8 +61,11 @@ final class DialogsPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -127,7 +130,7 @@ private:
   /// Closes the top dialog (if it is this page's) and logs `how`.
   HandleResult closeTop(string how) {
     if (!ownsTopDialog()) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     Widget top = activeDialog(uiSystem());
     closeDialog(uiSystem(), top);
@@ -185,7 +188,7 @@ private:
   }
 
   static HandleResult updated() {
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
   const DialogsPageEvents fEvents;
@@ -239,7 +242,7 @@ unittest {
   // dialog is shown the modal barrier keeps input from both controllers.
   HandleResult dispatch(AppEvent ev) {
     if ((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive()) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     const HandleResult r = ctrl.handleEvent(ev);
     return r.consume ? r : demoCtrl.handleEvent(ev);
@@ -313,7 +316,7 @@ unittest {
   assertTop(a);
   assert(pageTracker.model.fileName == dialogsSampleFileName);
   assert(pageTracker.model.lastEvent == "B: chose clip-001.mp4, A shown");
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(page.exportFileLabelWidget().components.textLabel.caption ==
     "Output file: clip-001.mp4");

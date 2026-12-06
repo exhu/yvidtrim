@@ -305,7 +305,7 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
     if (ev.kind == AppEvent.Kind.view && ev.view.viewWidget !is null) {
       foreach (v; views) {
         if (v.isWidgetRegistered(ev.view.viewWidget)) {
-          return HandleResult(HandleResult.Result.updateView, false);
+          return HandleResult.view();
         }
       }
     }

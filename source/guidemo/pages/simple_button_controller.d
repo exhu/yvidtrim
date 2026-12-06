@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
   SimpleButtonPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -41,7 +41,7 @@ final class SimpleButtonPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     const bool statusChanged = syncPageStatus(
@@ -51,8 +51,11 @@ final class SimpleButtonPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -71,7 +74,7 @@ final class SimpleButtonPageController : DefaultController {
       m.targetEnabled = !m.targetEnabled;
       m.lastAction = m.targetEnabled ? "enable" : "disable";
       tracker.commit(m);
-      return HandleResult(HandleResult.Result.update, true);
+      return HandleResult.consumedUpdate();
     }
     const string action = actionFromEventId(id);
     if (action.length == 0) {
@@ -81,7 +84,7 @@ final class SimpleButtonPageController : DefaultController {
     m.clickCount++;
     m.lastAction = action;
     tracker.commit(m);
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
 private:
@@ -143,7 +146,7 @@ unittest {
   assert(ctrl.handleEvent(primaryEv).consume);
   auto dangerEv = ViewAppEventBuilder(events.danger).build();
   const hrDanger = ctrl.handleEvent(dangerEv);
-  assert(hrDanger.result == HandleResult.Result.update);
+  assert(hrDanger.effects.update);
   assert(hrDanger.consume);
   assert(pageTracker.model.clickCount == 2);
   assert(pageTracker.model.lastAction == "danger");
@@ -152,7 +155,7 @@ unittest {
   auto toggleEv = ViewAppEventBuilder(events.toggle).build();
   assert(ctrl.handleEvent(toggleEv).consume);
   assert(!pageTracker.model.targetEnabled);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(!page.targetButton().inputEnabled);
   assert(page.formatTargetState() == "Target button: disabled");
@@ -173,14 +176,14 @@ unittest {
   const otherEvId = ui.events().register("test.simpleButton.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther.result == HandleResult.Result.nothing);
+  assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
   // Phase 2 update() detects DemoModel.activePage change.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.simpleButton;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
 
   // Each section card is a named focus group of its buttons.

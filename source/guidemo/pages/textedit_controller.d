@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageEvents,
   TextEditPageTrackers;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload,
   TextSelection;
 import yguilib.events : AppEvent;
@@ -42,7 +42,7 @@ final class TextEditPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     bool pageChanged = trackers.page.update();
     pageChanged = trackers.any.update() || pageChanged;
@@ -56,8 +56,11 @@ final class TextEditPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -179,7 +182,7 @@ private:
   }
 
   static HandleResult updated() {
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
   const TextEditPageEvents fEvents;
@@ -253,7 +256,7 @@ unittest {
 
   // Any text: accepted and committed with its selection.
   const hr = ctrl.handleEvent(editedEv(events.anyEdited, "abc", 2));
-  assert(hr.result == HandleResult.Result.update && hr.consume);
+  assert(hr.effects.update && hr.consume);
   assert(trackers.any.model.text == "abc");
   assert(trackers.any.model.cursor == 2);
   assert(trackers.page.model.accepted == 1);
@@ -300,7 +303,7 @@ unittest {
   assert(trackers.any.model.text == "abc");
 
   // Labels sync; the status is synced only for the active page.
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(page.anyValueLabel().components.textLabel.caption ==
     "Model text: \"abc\"\ncursor 1 | sel 1..3");
@@ -312,13 +315,13 @@ unittest {
   const otherEvId = ui.events().register("test.textEdit.other");
   auto other = ViewAppEventBuilder(otherEvId).build();
   const hrOther = ctrl.handleEvent(other);
-  assert(hrOther.result == HandleResult.Result.nothing && !hrOther.consume);
+  assert(hrOther == HandleResult.nothing() && !hrOther.consume);
 
   // Status follows DemoModel.activePage.
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.textEdit;
   demoTracker.commit(dm);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(demoTracker.model.statusText ==
     "Page 13: Text Edit | " ~ page.formatStatus());

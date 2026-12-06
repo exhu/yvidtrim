@@ -6,7 +6,7 @@
 module yguilib.controls.scrollable_textbox;
 
 import std.typecons : Nullable;
-import yguilib.controller : HandleResult;
+import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.common : EventChoice, emitViewPayloadEvent,
   findWidgetView, orDefault,
   registerWidgetViewPair;
@@ -799,7 +799,7 @@ public:
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.kind == AppEvent.Kind.view && ev.view.viewWidget !is null) {
       auto viewRes = handleViewEvent(ev);
-      if (viewRes.consume || viewRes.result != HandleResult.Result.nothing) {
+      if (viewRes.consume || viewRes.effects != Effects()) {
         return viewRes;
       }
     } else if (ev.kind == AppEvent.Kind.mouseButtonDown) {
@@ -832,7 +832,7 @@ public:
         }
       }
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
 private:
@@ -852,11 +852,11 @@ private:
       if (ev.view.id == fEvents.areaChanged) {
         return handleAreaChangedEvent(stbv, ev);
       }
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
 
     if (ev.view.id != fEvents.scroll) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     foreach (v; views) {
       if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
@@ -869,11 +869,11 @@ private:
           ) {
             emitScrolledEvent(stbv, root);
           }
-          return HandleResult(HandleResult.Result.updateView, true);
+          return HandleResult.consumedView();
         }
       }
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   HandleResult handleAreaChangedEvent(
@@ -884,7 +884,7 @@ private:
     if (stbv.handleScrollChanged(ev.view.viewWidget, val)) {
       emitScrolledEvent(stbv, ev.view.viewWidget);
     }
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
   void emitScrolledEvent(ScrollableTextBoxWidgetView stbv, Widget root) {
@@ -917,7 +917,7 @@ private:
 
   HandleResult handleMouseWheel(AppEvent ev) {
     if (ev.wheel.y == 0.0f) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     const PointF p = PointF(ev.wheel.mouseX, ev.wheel.mouseY);
     VisibleWidgets visible = currentVisibleWidgets();
@@ -929,14 +929,13 @@ private:
           if (changed) {
             emitScrolledEvent(stbv, hit);
           }
-          return HandleResult(
-            changed ? HandleResult.Result.update : HandleResult.Result.nothing,
-            true
-          );
+          return changed
+            ? HandleResult.consumedUpdate()
+            : HandleResult.consumed();
         }
       }
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   HandleResult handleKeyDown(AppEvent ev) {
@@ -949,7 +948,7 @@ private:
         }
       }
     }
-    return HandleResult(HandleResult.Result.nothing, false);
+    return HandleResult.nothing();
   }
 
   HandleResult dispatchScrollKey(
@@ -963,7 +962,7 @@ private:
     const bool otherMod =
       (mods & (Keymod.alt | Keymod.gui | Keymod.shift)) != 0;
     if (otherMod) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     bool matched = false;
     bool changed = false;
@@ -973,15 +972,12 @@ private:
       matched = dispatchCtrlScrollKey(stbv, target, ev, changed);
     }
     if (!matched) {
-      return HandleResult(HandleResult.Result.nothing, false);
+      return HandleResult.nothing();
     }
     if (changed) {
       emitScrolledEvent(stbv, target);
     }
-    return HandleResult(
-      changed ? HandleResult.Result.update : HandleResult.Result.nothing,
-      true
-    );
+    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
   static bool dispatchUnmodifiedScrollKey(
@@ -1324,11 +1320,11 @@ final class ScrollableTextBoxKeySystem : WidgetSystem {
     if (!res.consume) {
       return SystemEventResult(false, false);
     }
-    if (res.result == HandleResult.Result.update) {
-      // Same model sync as a controller returning `Result.update`.
+    if (res.effects.update) {
+      // Same model sync as a controller returning `Effects.update`.
       WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
       if (h !is null) {
-        h.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+        h.sendAppEvent(AppEvent.makeNoRepeatUpdate(controller));
       }
     }
     return SystemEventResult(true, true);

@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
 import guidemo.pages.popupmenu_page : PopupMenuPage, PopupMenuPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
@@ -43,7 +43,7 @@ final class PopupMenuPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool update() {
+  override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
     if (!isPageActive(demoTracker.model, DemoPage.popupMenu)) {
@@ -59,8 +59,11 @@ final class PopupMenuPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
+      requestUpdateAll();
     }
-    return demoChanged || pageChanged || statusChanged;
+    return (demoChanged || pageChanged || statusChanged)
+      ? Effects.withView()
+      : Effects();
   }
 
   override bool updateView() {
@@ -107,7 +110,7 @@ private:
   ) {
     const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != menuMouseButton) {
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     menu.open(PointF(val.windowX, val.windowY));
     actedSinceOpen = false;
@@ -126,7 +129,7 @@ private:
   HandleResult logClosed(string menuName) {
     if (actedSinceOpen) {
       actedSinceOpen = false;
-      return HandleResult(HandleResult.Result.nothing, true);
+      return HandleResult.consumed();
     }
     logEvent(menuName ~ ": closed", false);
     return updated();
@@ -153,7 +156,7 @@ private:
   }
 
   static HandleResult updated() {
-    return HandleResult(HandleResult.Result.update, true);
+    return HandleResult.consumedUpdate();
   }
 
   const PopupMenuPageEvents fEvents;
@@ -445,7 +448,7 @@ unittest {
   // The clipboard toggle disables Paste: Up from End skips it.
   ui.send(ViewAppEventBuilder(events.clipboardToggle).build());
   assert(!pageTracker.model.clipboardHasText);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(!edit.itemEnabled(2));
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
@@ -472,7 +475,7 @@ unittest {
   ui.send(keyDownEvent(Keycode.return_, Scancode.return_));
   assert(pageTracker.model.lastEvent == "file: saveAs");
   assert(pageTracker.model.activations == 2);
-  assert(ctrl.update());
+  assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(page.logLabelWidget().components.textLabel.caption ==
     "Last event: file: saveAs\nActivations: 2\n" ~
