@@ -9,6 +9,7 @@ enum OverlayKind {
   none,
   help,
   info,
+  jumpTo,
   exportLog,
 }
 
@@ -42,6 +43,8 @@ final class MainModel : VersionedModel {
   OverlayKind activeOverlay = OverlayKind.none;
   string infoText;
   string helpText;
+  /// Rejection note of the jump-to-timecode input; empty when none.
+  string jumpError;
   ExportStatus exportStatus = ExportStatus.idle;
   string exportTitle;
   string exportStepTitle;

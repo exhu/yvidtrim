@@ -14,7 +14,7 @@ yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
 │   │   ├── app.d, commands.d, controller.d, model.d, view.d
-│   │   ├── cli.d, version_info.d # CLI flags; banner, build date, repo URL
+│   │   ├── cli.d, version_info.d, timecode_parse.d # CLI; banner; G-dialog
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
 │   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays

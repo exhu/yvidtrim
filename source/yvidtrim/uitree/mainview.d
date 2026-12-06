@@ -16,6 +16,7 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
+import yguilib.widget.text_edit_comp : TextEditPayload;
 import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.widget.video_components : VideoEos, VideoFit, VideoPresented,
   VideoStream;
@@ -41,6 +42,8 @@ struct MainEvents {
   EventId overlayBackdropClick;
   /// View event emitted when a Help or Info Close button is clicked.
   EventId overlayClose;
+  /// View event emitted when the jump-to-timecode field commits (Enter).
+  ViewEventDef!TextEditPayload jumpEdited;
   /// View event emitted when the Export VirtList visible window changes.
   EventId exportLogChanged;
   /// View event emitted when the Export Cancel/Close button is clicked.
@@ -123,7 +126,8 @@ MainViewWidgets makeMainViewWidgets(
     ui, widgets, ui.commands().eventRegistry().set!YvidtrimCommands()
   );
   widgets.overlays = buildOverlays(
-    ui, events.overlayClose, events.exportLogChanged, events.exportAction
+    ui, events.overlayClose, events.jumpEdited.id,
+    events.exportLogChanged, events.exportAction
   );
   return widgets;
 }

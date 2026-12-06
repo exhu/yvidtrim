@@ -20,9 +20,6 @@
   yguilib/source/yguilib/controller/package.d:155 (`inputUnderModal`
   getter/setter, both `@property`), while the Meson build compiles fine.
 
-- yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
-minutes with format like "m:" , or "m:s.s" or "h::" for hours. Only the leftmost component can be > 60, i.e. "60:60" is illegal, because it already contains minutes, so seconds field must be in [0..60), in that case revert to previous value, and show a red-coloured label under the text field with the note.
-
 - yvidtrim: add options modal popup (add a gui button and a shortcut to show it) with checkbox "keep audio" (default is ON), use new OptionsModel versioned model class for options, when this setting is off export video without audio tracks (-an ffmpeg option).
 
 - yvidtrim: add reencoding export path, so that there's smartcut, and completely reencoding path with container

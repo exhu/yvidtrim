@@ -45,6 +45,8 @@ struct YvidtrimCommands {
   CommandDef dumpPlan;
   /// Dumps the commands and runs the smart-cut export.
   CommandDef exportCut;
+  /// Opens the "Jump to timecode" dialog.
+  CommandDef jumpTo;
   /// Opens the Media Information dialog.
   CommandDef info;
   /// Opens the keyboard shortcuts Help dialog.
@@ -81,6 +83,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("jumpEnd", "Jump to end"),
     CommandInfo("dumpPlan", "Dump smart-cut commands to stdout"),
     CommandInfo("exportCut", "Export (smart cut)"),
+    CommandInfo("jumpTo", "Jump to timecode"),
     CommandInfo("info", "Media Information"),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
@@ -181,6 +184,7 @@ void bindYvidtrimKeys(UiSystem ui, in YvidtrimCommands cmds) {
   bindWith(
     cmds.help.id, Keycode.unknown, Scancode.slash, Keymod.shift, false
   );
+  bind(cmds.jumpTo.id, Keycode.g, Scancode.g);
   bind(cmds.escape.id, Keycode.escape, Scancode.escape);
 }
 
@@ -241,6 +245,7 @@ unittest {
   assert(reg.shortcutText(cmds.dumpPlan.id) == "Enter");
   assert(reg.shortcutText(cmds.exportCut.id) == "Ctrl+Enter");
   assert(reg.shortcutText(cmds.info.id) == "Ctrl+Alt+I");
+  assert(reg.shortcutText(cmds.jumpTo.id) == "G");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");
   assert(isYvidtrimCommand(cmds, cmds.help.id));

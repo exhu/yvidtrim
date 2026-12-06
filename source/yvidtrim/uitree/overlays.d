@@ -10,8 +10,10 @@ import std.typecons : Nullable;
 import yguilib.commands : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
-  TextDialogBuilder, TextDialogWidgets;
+  dialogCardPadding, DialogHeaderBuilder, TextDialogBuilder,
+  TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
+import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
 import yguilib.events.event_id : EventId;
@@ -25,6 +27,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
+import yguilib.widget.text_edit_comp : TextEditModel;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.virtlist_components : VirtListProvider;
@@ -62,6 +65,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.stepSecondFwd, "Step forward 1 second")
     ~ line(c.jumpStart, "Jump to start (0)")
     ~ line(c.jumpEnd, "Jump to end of media")
+    ~ line(c.jumpTo, "Jump to timecode (s, m:s, h:m:s, e.g. 1:30.5)")
     ~ "\n"
     ~ "MARKS & LOOPING\n"
     ~ line(c.markIn, "Set Mark In (auto-swaps if In > Out)")
@@ -195,6 +199,10 @@ struct OverlayWidgets {
   Widget infoCard;
   Widget infoTextBox;
 
+  Widget jumpCard;
+  Widget jumpEdit;
+  Widget jumpErrorLabel;
+
   Widget exportCard;
   Widget exportTitleLabel;
   Widget exportStepLabel;
@@ -215,6 +223,11 @@ struct OverlayWidgets {
     return fInfoTextBoxTracker.get;
   }
 
+  /// Tracked jump-to-timecode edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel jumpEditTracker() return {
+    return fJumpEditTracker.get;
+  }
+
   /// Tracked Export log VirtList model (initialized by `buildOverlays`).
   ref ModelTracker!VirtListModel exportListTracker() return {
     return fExportListTracker.get;
@@ -223,17 +236,20 @@ struct OverlayWidgets {
 private:
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
+  Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
   Nullable!(ModelTracker!VirtListModel) fExportListTracker;
 }
 
 /**
- * Builds the three hidden modal dialog cards (`helpCard`, `infoCard`,
- * `exportCard`) under the shared dialog layer `ui.dialogLayer()`, which must
- * exist (see `yguilib.controls.ui_layers`). Show them with `showDialog`.
+ * Builds the hidden modal dialog cards (`helpCard`, `infoCard`,
+ * `jumpCard`, `exportCard`) under the shared dialog layer
+ * `ui.dialogLayer()`, which must exist (see `yguilib.controls.ui_layers`).
+ * Show them with `showDialog`.
  */
 OverlayWidgets buildOverlays(
   UiSystem ui,
   EventId closeEvent,
+  EventId jumpEditedEvent,
   EventId exportLogChangedEvent,
   EventId exportActionEvent
 ) {
@@ -244,6 +260,7 @@ OverlayWidgets buildOverlays(
   OverlayWidgets ow;
   buildHelpOverlay(ui, layer, closeEvent, ow);
   buildInfoOverlay(ui, layer, closeEvent, ow);
+  buildJumpOverlay(ui, layer, closeEvent, jumpEditedEvent, ow);
   buildExportOverlay(ui, layer, exportLogChangedEvent, exportActionEvent, ow);
   return ow;
 }
@@ -290,6 +307,57 @@ void buildInfoOverlay(
     .build(ui, layer);
   ow.infoCard = dw.card;
   ow.infoTextBox = dw.textBox;
+}
+
+/// Height of the jump-to-timecode input field.
+enum float jumpEditHeight = 32.0f;
+/// Width of the jump card.
+enum float jumpCardWidth = 420.0f;
+/// Content width of the jump card.
+enum float jumpInnerWidth = jumpCardWidth - 2.0f * dialogCardPadding;
+/// Height of the red rejection note under the jump field.
+enum float jumpErrorHeight = 18.0f;
+/// Colour of the rejection note under the jump field.
+enum jumpErrorColor = ColorF(1.0f, 0.35f, 0.35f, 1.0f);
+
+void buildJumpOverlay(
+  UiSystem ui,
+  Widget layer,
+  EventId closeEvent,
+  EventId jumpEditedEvent,
+  ref OverlayWidgets ow
+) {
+  DialogCardBuilder cb;
+  ow.jumpCard = cb.name("jumpCard")
+    .size(jumpCardWidth, 168.0f)
+    .build(ui, layer);
+  DialogHeaderBuilder hb;
+  hb.name("jumpHeader")
+    .title("Jump to timecode")
+    .closeButtonName("jumpCloseBtn")
+    .closeEvent(closeEvent)
+    .build(ui, ow.jumpCard);
+
+  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  ow.fJumpEditTracker = ModelTracker!TextEditModel.from(tracker);
+  TextEditBuilder eb;
+  ow.jumpEdit = eb.name("jumpEdit")
+    .tracker(ow.jumpEditTracker())
+    .editedEvent(jumpEditedEvent)
+    .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
+
+  ow.jumpErrorLabel = WidgetBuilder.make(ui)
+    .parent(ow.jumpCard)
+    .name("jumpErrorLabel")
+    .rect(RectF(0, 0, jumpInnerWidth, jumpErrorHeight))
+    .fractionWidth(1.0f)
+    .fixedHeight(jumpErrorHeight)
+    .text("")
+    .textColor(jumpErrorColor)
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .ellipsis(true)
+    .build();
 }
 
 void buildExportOverlay(
@@ -552,16 +620,20 @@ unittest {
   const closeEv = ui.events().register("test.overlays.close");
   const logEv = ui.events().register("test.overlays.exportLogChanged");
   const actionEv = ui.events().register("test.overlays.exportAction");
-  auto ow = buildOverlays(ui, closeEv, logEv, actionEv);
-  assert(layer.children.length == 3);
+  const jumpEv = ui.events().register("test.overlays.jumpEdited");
+  auto ow = buildOverlays(ui, closeEv, jumpEv, logEv, actionEv);
+  assert(layer.children.length == 4);
   assert(layer.children[0] is ow.helpCard);
   assert(layer.children[1] is ow.infoCard);
-  assert(layer.children[2] is ow.exportCard);
+  assert(layer.children[2] is ow.jumpCard);
+  assert(layer.children[3] is ow.exportCard);
+  assert(ow.jumpCard.name == "jumpCard");
+  assert(ow.jumpEdit.name == "jumpEdit");
   assert(ow.helpCard.name == "helpCard");
   assert(ow.infoCard.name == "infoCard");
   assert(ow.helpTextBox.name == "helpTextBox");
   assert(ow.infoTextBox.name == "infoTextBox");
-  foreach (card; [ow.helpCard, ow.infoCard, ow.exportCard]) {
+  foreach (card; [ow.helpCard, ow.infoCard, ow.jumpCard, ow.exportCard]) {
     assert(!card.visible);
     assert(card.handleInput);
   }

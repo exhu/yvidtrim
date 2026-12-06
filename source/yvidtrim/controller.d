@@ -18,7 +18,8 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
 import yvidtrim.media.player : PlayerSession;
-import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
+import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
+  KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
@@ -27,6 +28,7 @@ import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : MainEvents;
+import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
 
@@ -357,6 +359,7 @@ private:
     const auto m = fModelTracker.model;
     if (m.activeOverlay == OverlayKind.help
         || m.activeOverlay == OverlayKind.info
+        || m.activeOverlay == OverlayKind.jumpTo
         || (m.activeOverlay == OverlayKind.exportLog && m.exportFinished)) {
       closeOverlay();
     }
@@ -453,6 +456,8 @@ private:
       openOverlay(OverlayKind.info);
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
+    } else if (id == fCommands.jumpTo.id) {
+      openJumpOverlay();
     } else if (id == fCommands.exportCut.id) {
       startExportOverlay();
     } else if (id == fCommands.dumpPlan.id) {
@@ -490,13 +495,18 @@ private:
     }
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
       const auto ov = fModelTracker.model.activeOverlay;
-      if (ov == OverlayKind.help || ov == OverlayKind.info) {
+      if (ov == OverlayKind.help || ov == OverlayKind.info
+          || ov == OverlayKind.jumpTo) {
         closeOverlay();
       }
       return true;
     }
     if (id == fDialogEvents.cancel) {
       handleOverlayCancel();
+      return true;
+    }
+    if (id == fEvents.jumpEdited.id) {
+      handleJumpEdited(fEvents.jumpEdited.payload(ev).text);
       return true;
     }
     if (id == fEvents.exportAction) {
@@ -594,6 +604,34 @@ private:
     auto m = fModelTracker.edit();
     m.activeOverlay = kind;
     fModelTracker.commit(m);
+  }
+
+  /// Opens the jump-to-timecode dialog preset with the current position.
+  void openJumpOverlay() {
+    if (isExportRunning() || !fModelTracker.model.hasVideo) {
+      return;
+    }
+    fView.presetJumpText(formatTimestampMs(fShuttle.state().positionUs));
+    auto m = fModelTracker.edit();
+    m.jumpError = "";
+    fModelTracker.commit(m);
+    openOverlay(OverlayKind.jumpTo);
+  }
+
+  /// Applies the committed jump field text: a valid timecode seeks (clamped
+  /// to the media) and closes the dialog; otherwise the field keeps its
+  /// previous text and the dialog shows the reason.
+  void handleJumpEdited(string text) {
+    const parsed = parseJumpTimecode(text);
+    if (!parsed.ok) {
+      auto m = fModelTracker.edit();
+      m.jumpError = parsed.error;
+      fModelTracker.commit(m);
+      return;
+    }
+    const long durUs = fShuttle.durationUs();
+    handleTimelineSeek(durUs > 0 && parsed.us > durUs ? durUs : parsed.us);
+    closeOverlay();
   }
 
   void closeOverlay() {
@@ -1187,6 +1225,7 @@ unittest {
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.widget.text_edit_comp : TextEditPayload;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1365,6 +1404,32 @@ unittest {
   dispatchView(dialogCancelEv);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
   assert(!ui.modalActive());
+
+  // G opens the jump dialog preset with the current time; Esc closes it.
+  dispatch(keyEv(Keycode.g, Scancode.g, 0));
+  assert(modelTracker.model.activeOverlay == OverlayKind.jumpTo);
+  dispatchView(dialogCancelEv);
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+
+  // A rejected entry keeps the dialog open with the note; a valid one seeks
+  // (clamped to the duration), clears the note and closes the dialog.
+  AppEvent jumpEdit(string text) {
+    return events.jumpEdited.make(null, TextEditPayload(text, 0, 0, 0));
+  }
+  dispatchCommand(cmds.jumpTo);
+  dispatch(jumpEdit("60:60"));
+  assert(modelTracker.model.activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.model.jumpError.length > 0);
+  dispatch(jumpEdit("1.5"));
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  const long jumped = shuttle.state().positionUs;
+  assert(jumped >= 1_460_000 && jumped <= 1_540_000);
+  dispatchCommand(cmds.jumpTo);
+  assert(modelTracker.model.jumpError.length == 0);
+  dispatch(jumpEdit("99:"));
+  assert(shuttle.state().positionUs > jumped
+    && shuttle.state().positionUs <= shuttle.durationUs());
+  assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
   sendKey(keyEv(Keycode.right, Scancode.right, 0));

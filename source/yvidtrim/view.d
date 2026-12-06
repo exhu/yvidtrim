@@ -125,6 +125,9 @@ public:
     assert(fWidgets.dialogLayer !is null);
     assert(fWidgets.overlays.helpCard !is null);
     assert(fWidgets.overlays.infoCard !is null);
+    assert(fWidgets.overlays.jumpCard !is null);
+    assert(fWidgets.overlays.jumpEdit !is null);
+    assert(fWidgets.overlays.jumpErrorLabel !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -216,6 +219,17 @@ public:
     }
   }
 
+  /// Presets the jump-to-timecode field with text (also drops a pending
+  /// edit draft, so the field shows text).
+  void presetJumpText(string text) {
+    auto ed = fWidgets.overlays.jumpEditTracker().edit();
+    ed.text = text;
+    ed.cursor = text.length;
+    ed.selStart = 0;
+    ed.selEnd = 0;
+    fWidgets.overlays.jumpEditTracker().commit(ed);
+  }
+
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
@@ -246,6 +260,7 @@ private:
       updateTextBoxContent(fWidgets.overlays.helpTextBoxTracker(), m.helpText);
     }
     updateTextBoxContent(fWidgets.overlays.infoTextBoxTracker(), m.infoText);
+    updateCaption(fWidgets.overlays.jumpErrorLabel, m.jumpError);
     updateCaption(fWidgets.overlays.exportTitleLabel, m.exportTitle);
     updateCaption(fWidgets.overlays.exportStepLabel, m.exportStepTitle);
     updateCaption(fWidgets.overlays.exportProgressLabel, m.exportProgressText);
@@ -262,13 +277,16 @@ private:
   void syncDialogs(OverlayKind kind) {
     Widget target = cardForOverlay(kind);
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
-        fWidgets.overlays.exportCard]) {
+        fWidgets.overlays.jumpCard, fWidgets.overlays.exportCard]) {
       if (card !is target) {
         closeDialog(fUi, card);
       }
     }
     if (target !is null && activeDialog(fUi) !is target) {
       showDialog(fUi, target);
+      if (kind == OverlayKind.jumpTo) {
+        fUi.focusWidget(fWidgets.overlays.jumpEdit);
+      }
     }
   }
 
@@ -281,6 +299,8 @@ private:
         return fWidgets.overlays.helpCard;
       case OverlayKind.info:
         return fWidgets.overlays.infoCard;
+      case OverlayKind.jumpTo:
+        return fWidgets.overlays.jumpCard;
       case OverlayKind.exportLog:
         return fWidgets.overlays.exportCard;
     }
@@ -317,6 +337,11 @@ private:
     const float infoW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
     const float infoH = clampCardDim(460.0f, winH - 32.0f, 180.0f);
     applyCardSize(fWidgets.overlays.infoCard, infoW, infoH);
+    applyCardSize(
+      fWidgets.overlays.jumpCard,
+      clampCardDim(420.0f, winW - 32.0f, 220.0f),
+      clampCardDim(168.0f, winH - 32.0f, 150.0f)
+    );
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
     applyCardSize(fWidgets.overlays.exportCard, expW, expH);
