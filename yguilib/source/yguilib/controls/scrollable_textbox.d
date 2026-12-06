@@ -31,6 +31,8 @@ import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, Insets, JustifyContent, Size, SizingMode;
 import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.internal.scroll_textbox_key_system :
+  ScrollableTextBoxKeySystem;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
@@ -1228,87 +1230,10 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
   if (auto old = ui.findWidgetSystem!ScrollableTextBoxKeySystem()) {
     ui.unregisterWidgetSystem(old);
   }
-  ui.registerWidgetSystem(new ScrollableTextBoxKeySystem(ctrl));
+  ui.registerWidgetSystem(new ScrollableTextBoxKeySystem(
+      &ctrl.handleFocusedScrollKey, &ctrl.handleUnfocusedScrollKey
+    ));
   return ctrl;
-}
-
-/**
- * Key-dispatch system for `ScrollableTextBox`, registered by
- * `registerScrollableTextBox`:
- * - `SystemPhase.capture`: gives the focused box its scroll keys before
- *   controllers (app shortcuts such as `j`/`k`).
- * - `SystemPhase.event` (bubble pass, after controllers): falls back to an
- *   unfocused eligible box scoped to `scopeRootFromRoot(ctx.root)`.
- */
-final class ScrollableTextBoxKeySystem : WidgetSystem {
-  /// Constructs the system for `controller`.
-  this(ScrollableTextBoxWidgetViewController controller) {
-    assert(controller !is null, "controller must not be null");
-    this.controller = controller;
-  }
-
-  invariant {
-    assert(controller !is null);
-  }
-
-  override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.capture | SystemPhase.event;
-  }
-
-  override SystemEventResult handleCaptureEvent(
-    in AppEvent event,
-    ref WidgetSystemContext ctx
-  ) {
-    if (event.kind != AppEvent.Kind.keyDown) {
-      return SystemEventResult(false, false);
-    }
-    Widget scopeRoot = scopeRootFromRoot(ctx.root);
-    if (ctx.root !is null && scopeRoot is null) {
-      return SystemEventResult(false, false);
-    }
-    return finishKeyResult(
-      controller.handleFocusedScrollKey(event, scopeRoot), ctx
-    );
-  }
-
-  override SystemEventResult handleEvent(
-    in AppEvent event,
-    ref WidgetSystemContext ctx
-  ) {
-    if (event.kind != AppEvent.Kind.keyDown) {
-      return SystemEventResult(false, false);
-    }
-    Widget scopeRoot = scopeRootFromRoot(ctx.root);
-    if (ctx.root !is null && scopeRoot is null) {
-      return SystemEventResult(false, false);
-    }
-    return finishKeyResult(
-      controller.handleUnfocusedScrollKey(
-        event, ctx.visibleWidgets, scopeRoot
-      ),
-      ctx
-    );
-  }
-
-private:
-  ScrollableTextBoxWidgetViewController controller;
-
-  SystemEventResult finishKeyResult(
-    in HandleResult res,
-    ref WidgetSystemContext ctx
-  ) {
-    if (!res.consume) {
-      return SystemEventResult(false, false);
-    }
-    if (res.effects.update) {
-      // Same model sync as a controller returning `Effects.update`.
-      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-      if (h !is null) {
-        h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
-      }
-    }
-    return SystemEventResult(true, true);
-  }
 }
 
 private:

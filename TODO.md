@@ -1,7 +1,8 @@
-- move ScrollableTextBoxKeySystem from yguilib.controls.scrollable_textbox to
-yguilib.widget.internal, check if there are other systems defined in
-yguilib.controls, if so then move them as well, because components and systems
-from yguilib must be implemented in yguilib.widget[.internal] package.
+- move remaining yguilib systems and components out of yguilib.controls into
+yguilib.widget[.internal]: ButtonSystem + ButtonComponent (controls/button.d)
+and AnimatedHoverButtonSystem + AnimatedHoverButtonComponent
+(controls/hover_button_system.d), together with the controls/internal/
+button_support.d helpers they need (ButtonAnimDriver, PressTracker, ...).
 
 - uitree must be the single authoritative source of control for input, at least
 for key shortcuts that are duplicated by ui elements (transport buttons in

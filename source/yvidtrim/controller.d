@@ -1715,8 +1715,10 @@ unittest {
   import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
-    ScrollableTextBoxEvents, ScrollableTextBoxKeySystem,
+    ScrollableTextBoxEvents,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
+  import yguilib.widget.internal.scroll_textbox_key_system :
+    ScrollableTextBoxKeySystem;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.render.render_types : PointF, RectF;

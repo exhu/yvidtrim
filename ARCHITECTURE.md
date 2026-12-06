@@ -56,10 +56,10 @@ yvidtrim/
 │   │   ├── widget/        # Widget entity, built-in components, builder, sys
 │   │   │   ├── {dialog_layer,popup_menu,switcher,tooltip,text_edit}_comp.d
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
-│   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system
+│   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,
+│   │   │                  # {scroll_textbox,text_input}_key_system
 │   │   ├── video/         # frame_queue, clock (rate), producer, transport
-│   │   ├── utils/         # debugdraw.d (Alt+F12), screenshot.d (F12) ctrls
-│   │   └── internal/      # common, UiSystemImpl, TimerService, memstats
+│   │   └── utils/, internal/  # debugdraw, screenshot; common, UiSystemImpl
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)

@@ -28,6 +28,7 @@ import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.internal.text_input_key_system : TextInputKeySystem;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
 import yguilib.widget.popup_menu_comp : PopupMenuStyle;
@@ -276,59 +277,6 @@ private:
   Widget menuTarget;
 }
 
-/// Capture-pass system handling clipboard shortcuts for the focused
-/// `TextInput`, registered by `registerTextInput`. Runs before
-/// `TextEditSystem` (`0`) so `Shift+Delete` / `Shift+Insert` act as
-/// clipboard shortcuts rather than text-edit keys.
-final class TextInputKeySystem : WidgetSystem {
-  /// Constructs the system for `controller`.
-  this(TextInputWidgetViewController controller) {
-    assert(controller !is null, "controller must not be null");
-    this.controller = controller;
-  }
-
-  invariant {
-    assert(controller !is null);
-  }
-
-  override @property SystemPhase phases() const nothrow @safe {
-    return SystemPhase.capture;
-  }
-
-  override @property int capturePriority() const nothrow @safe {
-    return -10;
-  }
-
-  override SystemEventResult handleCaptureEvent(
-    in AppEvent event,
-    ref WidgetSystemContext ctx
-  ) {
-    if (event.kind != AppEvent.Kind.keyDown) {
-      return SystemEventResult(false, false);
-    }
-    Widget scopeRoot = scopeRootFromRoot(ctx.root);
-    if (ctx.root !is null && scopeRoot is null) {
-      return SystemEventResult(false, false);
-    }
-    const HandleResult res = controller.handleClipboardKey(
-      event.keyData, scopeRoot
-    );
-    if (!res.consume) {
-      return SystemEventResult(false, false);
-    }
-    if (res.effects.update) {
-      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-      if (h !is null) {
-        h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
-      }
-    }
-    return SystemEventResult(true, res.effects.update);
-  }
-
-private:
-  TextInputWidgetViewController controller;
-}
-
 /// Registers `TextInputWidgetView`, `TextInputWidgetViewController`, and
 /// `TextInputKeySystem` in `ui` and returns the controller to push onto the
 /// stack.
@@ -340,7 +288,7 @@ TextInputWidgetViewController registerTextInput(UiSystem ui) {
   if (auto old = ui.findWidgetSystem!TextInputKeySystem()) {
     ui.unregisterWidgetSystem(old);
   }
-  ui.registerWidgetSystem(new TextInputKeySystem(ctrl));
+  ui.registerWidgetSystem(new TextInputKeySystem(&ctrl.handleClipboardKey));
   return ctrl;
 }
 
