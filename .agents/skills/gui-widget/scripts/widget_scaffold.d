@@ -134,6 +134,7 @@ string inlineTemplatePart1() {
  */
 module __MOD__;
 
+import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
@@ -169,8 +170,8 @@ struct __NAME__Builder {
     return this;
   }
 
-  ref __NAME__Builder event(string customEventName) return {
-    eventName = customEventName;
+  ref __NAME__Builder event(EventId customEventId) return {
+    actionEvent = customEventId;
     return this;
   }
 `;
@@ -184,7 +185,7 @@ string inlineTemplatePart2() {
     assert(ui !is null, "ui must not be null");
     const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
 
-    auto root = WidgetBuilder.make(ui)
+    auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
       .rect(rect)
@@ -197,9 +198,11 @@ string inlineTemplatePart2() {
       .roundBg(cfg.bg)
       .bgRadius(cfg.cornerRadius)
       .border(cfg.border)
-      .borderWidth(1.0f)
-      .onMouseDown(eventName)
-      .build();
+      .borderWidth(1.0f);
+    if (!actionEvent.isNull) {
+      b.onMouseDown(actionEvent);
+    }
+    auto root = b.build();
 
     WidgetBuilder.make(ui)
       .parent(root)
@@ -218,7 +221,7 @@ private:
   __NAME__Style cfg;
   string widgetName = null;
   string labelText = "__NAME__";
-  string eventName = "__CAMEL__Action";
+  EventId actionEvent;
 }
 
 unittest {
@@ -226,10 +229,12 @@ unittest {
   import yguilib.widget.layout_components : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
+  const actionEv = ui.events().register("test.__CAMEL__Action");
   __NAME__Builder b;
   auto root = b
     .name("test__NAME__")
     .caption("Sample")
+    .event(actionEv)
     .build(ui, null, RectF(0, 0, 160, 36));
 
   assert(root !is null);
@@ -258,6 +263,7 @@ module __MOD__;
 
 import yguilib.controller : HandleResult;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
@@ -267,8 +273,12 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.widget_view : WidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
-enum __CAMEL__ChildClickEvent = "__CAMEL__ChildDown";
-enum default__NAME__EventName = "__CAMEL__Action";
+/// Event ids of __NAME__.
+struct __NAME__Events {
+  EventId childClick;
+  EventId action;
+}
+
 enum __CAMEL__WidgetViewName = "__NAME__WidgetView";
 enum __CAMEL__WidgetViewControllerName = "__NAME__WidgetViewController";
 
@@ -316,6 +326,7 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
 /// Registers __NAME__WidgetView and __NAME__WidgetViewController in ui.
 __NAME__WidgetViewController register__NAME__(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
+  ui.events().registerSet!__NAME__Events("__CAMEL__");
   auto view = new __NAME__WidgetView();
   auto ctrl = new __NAME__WidgetViewController(ui);
   ctrl.registerWidgetView(view);
@@ -336,8 +347,8 @@ struct __NAME__Builder {
     return this;
   }
 
-  ref __NAME__Builder event(string customEventName) return {
-    eventName = customEventName;
+  ref __NAME__Builder event(EventId customEventId) return {
+    actionEvent = customEventId;
     return this;
   }
 
@@ -350,12 +361,11 @@ struct __NAME__Builder {
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
     const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
-    const string targetEv = (eventName.length > 0)
-      ? eventName
-      : default__NAME__EventName;
+    const ev = ui.events().set!__NAME__Events();
+    const EventId targetEv = (!actionEvent.isNull) ? actionEvent : ev.action;
 
-    string[string] renameMap;
-    renameMap[__CAMEL__ChildClickEvent] = targetEv;
+    EventIdMap renameMap;
+    renameMap.set(ev.childClick, targetEv);
 
     auto root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -383,7 +393,7 @@ struct __NAME__Builder {
       .textColor(cfg.text)
       .fontSize(cfg.fontSize)
       .textAlign(TextLabel.Alignment.center)
-      .onMouseDown(__CAMEL__ChildClickEvent)
+      .onMouseDown(ev.childClick)
       .build();
 
     return root;
@@ -392,7 +402,7 @@ struct __NAME__Builder {
 private:
   __NAME__Style cfg;
   string widgetName = null;
-  string eventName = default__NAME__EventName;
+  EventId actionEvent;
 }
 
 unittest {
@@ -401,18 +411,19 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto ctrl = register__NAME__(ui);
   assert(ctrl !is null);
+  const customEv = ui.events().register("test.customEv");
 
   __NAME__Builder b;
   auto root = b
     .name("test__NAME__")
-    .event("customEv")
+    .event(customEv)
     .build(ui, null, RectF(0, 0, 180, 36));
 
   assert(root !is null);
   assert(root.components.view !is null);
-  assert(
-    root.components.view.renameEvents[__CAMEL__ChildClickEvent] == "customEv"
-  );
+  const ev = ui.events().set!__NAME__Events();
+  const mapped = root.components.view.renameIds.lookup(ev.childClick);
+  assert(mapped !is null && *mapped == customEv);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
@@ -433,6 +444,7 @@ string systemTemplatePart1() {
 module __MOD__;
 
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
@@ -455,9 +467,9 @@ struct __NAME__Style {
 
 /// ECS WidgetComponent attached to __NAME__ widgets.
 final class __NAME__Component : WidgetComponent {
-  string actionEvent;
+  EventId actionEvent;
 
-  this(string actionEvent) {
+  this(EventId actionEvent) {
     this.actionEvent = actionEvent;
   }
 }
@@ -479,8 +491,8 @@ struct __NAME__Builder {
     return this;
   }
 
-  ref __NAME__Builder action(string eventName) return {
-    actionEvent = eventName;
+  ref __NAME__Builder action(EventId eventId) return {
+    actionEvent = eventId;
     return this;
   }
 `;
@@ -517,7 +529,7 @@ private:
   __NAME__Style cfg;
   string widgetName = null;
   string labelText = "__NAME__";
-  string actionEvent = "__CAMEL__Action";
+  EventId actionEvent;
 }
 
 /// WidgetSystem processing visible widgets with __NAME__Component.
@@ -541,17 +553,18 @@ unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  const onRunEv = ui.events().register("test.onRun");
   __NAME__Builder b;
   auto w = b
     .name("test__NAME__")
     .caption("Run")
-    .action("onRun")
+    .action(onRunEv)
     .build(ui, null, RectF(0, 0, 140, 34));
 
   assert(w !is null);
   assert(w.name == "test__NAME__");
   assert(w.components.has!__NAME__Component());
-  assert(w.components.get!__NAME__Component().actionEvent == "onRun");
+  assert(w.components.get!__NAME__Component().actionEvent == onRunEv);
 }
 `;
 }

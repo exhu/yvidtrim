@@ -105,7 +105,7 @@ Phase 1: UiSystemImpl.drainMessageBus()
            └─► ScrollableTextBoxKeySystem ──► focused box scroll keys
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
-           ├─► InputSystem (0) ──► MouseEvent up via View renameEvents
+           ├─► InputSystem (0) ──► MouseEvent up via View renameIds
            ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
            ├─► DialogLayerSystem ──► Esc ──► top dialog `dialogCancelEvent`
            └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
@@ -129,7 +129,7 @@ Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
 out, as arrows do); a focused ScrollableTextBox gets scroll keys (capture).
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
-Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
+Enter or focus loss sends `TextEditEvents.edited` (`TextEditPayload` payload):
 the controller validates and commits the model, or not (field reverts); Esc
 reverts. In a session only a model text change resets the draft.
 **UI layers** (`ui_layers.d`: `createUiLayers`/`UiLayersBuilder`): builds
@@ -140,7 +140,7 @@ by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 **Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
 context; backdrop = layer view event; yvidtrim overlays). Shown = `modalActive`:
 input skips controllers unless `inputUnderModal` (screenshot, debug draw,
-yguilib composites); Esc ──► `dialogCancelEvent` from top dialog (owner acts).
+yguilib composites); Esc ──► `DialogLayerEvents.cancel` from top dialog.
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`
@@ -228,10 +228,10 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
 - Widget Release: `releaseWidget` disposes bottom-up (views, caches, `release`).
-- Event ids: `UiSystem.events()` = `EventRegistry` (`events/event_id.d`, main
-  thread, append-only). Each yguilib set (`XxxEvents`) is `registerSet`ed by
-  its system ctor or `registerControlEvents`; handlers compare `id ==`.
-  Temporary: old names are `registerAlias`es; apps `registerLegacyEventNames`.
+- Event ids & payloads: `UiSystem.events()` = `EventRegistry` (`event_id.d`,
+  main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
+  `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned); check
+  with `.matches(ev)` / `.payload(ev)` or compare `id ==`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
 - Invalidation: `WidgetUpdateScope` (`visuals`, `layout`, ...) limits relayout.

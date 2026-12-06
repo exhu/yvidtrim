@@ -85,9 +85,9 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Define a fluent `*Builder` struct with
   `build(UiSystem ui, Widget parent, RectF rect)` (no default parameter
   values; see `codestyle.md`).
-- Attach `.viewEvents(renameMap)` and `.viewName(widgetViewName)` to the root
-  widget so child `MouseEvent` triggers bubble up and get translated by
-  `WidgetView`.
+- Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
+  to the root widget so child `MouseEvent` triggers bubble up and get
+  translated by `WidgetView`.
 - Reuse shared composite helpers from `yguilib.controls.composite_view` and
   register the `WidgetView` + `WidgetViewController` pair once at startup (see
   `registerWidgetViewPair` in `yguilib.controls.common`).
@@ -262,8 +262,8 @@ struct MyWidgetBuilder {
     return this;
   }
 
-  ref MyWidgetBuilder event(string evName) return {
-    actionEvent = evName;
+  ref MyWidgetBuilder event(EventId evId) return {
+    actionEvent = evId;
     return this;
   }
 
@@ -292,7 +292,7 @@ struct MyWidgetBuilder {
 private:
   MyWidgetStyle cfg;
   string widgetName = null;
-  string actionEvent = "myWidgetAction";
+  EventId actionEvent;
 }
 ```
 
@@ -304,9 +304,11 @@ unittest {
   import yguilib.widget.layout_components : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
+  const actionEv = ui.events().register("test.myWidgetAction");
   MyWidgetBuilder b;
   auto root = b
     .name("testControl")
+    .event(actionEv)
     .build(ui, null, RectF(0, 0, 120, 32));
 
   assert(root !is null);

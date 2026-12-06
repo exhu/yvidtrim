@@ -115,7 +115,7 @@ One consumer per queue, N views:
               +---------------------+--------------------+
               v                     v                    v
       VideoSurface (view)   VideoSurface (view)   VideoSurface (view)
-      fit, letterbox, tint, presentedEventName    (per widget)
+      fit, letterbox, tint, presentedEvent        (per widget)
 ```
 
 Pops are destructive, so a queue has exactly one consumer: its
@@ -168,7 +168,8 @@ time but may differ in size, placement, fit, letterbox and tint.
    reschedules before a render would otherwise skip the seek frame).
 6. Render: presenting the frame sets `seenGeneration = f.generation`;
    from then on normal pts scheduling applies.
-7. The presented event carries `value[0]` = pts, `value[1]` = generation.
+7. The presented event (`ViewEventDef!VideoPresented`) carries
+   `VideoPresented(ptsUs, generation)` in `ViewData.payload`.
    Presented events already in the message bus from before the seek
    still carry the old generation; the controller ignores any with
    `generation < pendingGeneration`, so the position does not jump back.
@@ -227,7 +228,7 @@ visible view that drops its pending frame also updates `seenGeneration`.
   epoch. Blending is straight alpha (as `TexturePipeline`).
 - Render: a stream with a pending frame and at least one visible view
   uploads it once into its `VideoTexture`; every visible view with a
-  `presentedEventName` then gets its own presented event (in visible
+  non-null `presentedEvent` then gets its own presented event (in visible
   widget order).
 - Painter hook (`WidgetPainterSystem.drawWidget`): after the background
   and before the text label, `drawVideoSurface` draws the stream's
@@ -255,7 +256,7 @@ their timer. `VideoTransport` takes such a clock unchanged. `SystemClock`
 - Uses the yguilib helpers: `SyntheticFrameSource` (a `FrameSource`)
   fills 1280x720 25 fps I420 frames (colour bars, moving box, frame
   number strip) from an 8-buffer pool; a `VideoProducer` pushes them into
-  a 4-frame queue; its `onEnd` sends `videoEos` (`value[0]` = generation)
+  a 4-frame queue; its `onEnd` sends `fEvents.eos` (`VideoEos(generation)`)
   via `sendAppEvent`. Both start on the first activation, never in tests.
 - Controls: Play/Pause, -5 s, +5 s, -1/+1 frame (pause, then seek),
   progress scrollbar (seek in ms; `dragEvent` pauses while dragging and

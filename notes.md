@@ -5,14 +5,10 @@ video as..."
 
 - need to siplify architecture
 
-- update architecture is difficult to keep in mind, updateView, update, timers etc. need to rethink
+- update architecture: Effects flags and targeted requestUpdate() simplified
+  controller updates; shared-model pages still use requestUpdateAll() across
+  update() -> updateView()
 
 - systems, controllers, registered views, and fixed widget hierarchy (root, content, dialog layer, menu layer...)
 
 - widgets creation is quite cumbersome
-
-- events payload are hacky, need to rethink
-
-- event names as strings -> many gc allocations, need to rethink
-
-- controller stack is not really a stack, it's just a collection of handlers, which are somehow traversed as if it's a stack but some direct rerouting was necessary for video updates, need to revise

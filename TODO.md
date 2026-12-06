@@ -1,6 +1,3 @@
-- review composed plan: plans/event-dispatch.md  based on notes, controller stack is weird, it's just an array of listeners that need to
-be fixed, events payload is complicated, strings as event ids are inefficient
-
 - uitree must be the single authoritative source of control for input, at least
 for key shortcuts that are duplicated by ui elements (transport buttons in
 yvidtrim), and UiSystem must be aware of what input state the program is: does
@@ -49,7 +46,6 @@ and codec selection, crop, scale etc.
 
 - assets management (transparent mapping to embedded import string and file stream data)
 - extended font management (proper name, styles)
-- define modal controller rules (some controllers must still handle events, when modal is active)
 - add modal dialog displayed by model on key (and closed by click)
 - text input
 
