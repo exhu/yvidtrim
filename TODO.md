@@ -1,3 +1,8 @@
+- implement event-dispatch-phase2.md plan
+
+- move ScrollableTextBoxKeySystem from yguilib.controls.scrollable_textbox to
+yguilib.widget.internal
+
 - yvidtrim: scrollbar is not updated in help dialog when j,k buttons are used to scroll the text
 
 - uitree must be the single authoritative source of control for input, at least
