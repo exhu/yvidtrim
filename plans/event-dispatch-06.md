@@ -19,8 +19,11 @@ the `MessageBus` ring buffer and cross threads.
 ## Tasks
 1. New `yguilib.events.payload`: `struct ViewPayload` with storage
    `void*[5]` (40 bytes; the GC scans it conservatively; never
-   `ubyte[]`) and a type tag (`TypeInfo` pointer or CTFE hash of
-   `T.mangleof`).
+   `ubyte[]`) and a type tag: a 64-bit CTFE hash of `T.mangleof` (not
+   `TypeInfo`, whose identity can differ across shared libraries, e.g.
+   plugins). Debug builds may also keep `T.stringof` for assert
+   messages. `set!T` zero-fills all 40 bytes before writing `T`, so
+   padding never holds stale data.
    API: `set!T(T)`, `ref get!T()` (asserts tag), `T* peek!T()`, `bool
    empty()`, `clear()`. Constraints (`static assert` in `set!T`):
    `T.sizeof <= 40`, `T.alignof <= (void*).alignof`, `T` is a struct or
@@ -63,7 +66,9 @@ the `MessageBus` ring buffer and cross threads.
 6. Tests: payload type mismatch asserts; GC safety (store a class ref
    and string, run `GC.collect()`, read back); a 40-byte
    `TextEditPayload` round trip; a 41-byte type fails to compile
-   (`__traits(compiles, ...)`); `noRepeat` equality;
+   (`__traits(compiles, ...)`); `noRepeat` equality, including a
+   padded struct set into payloads that previously held different
+   data (must compare equal); same-layout different types differ;
    cross-thread send through `MessageBus`.
 
 ## Done when

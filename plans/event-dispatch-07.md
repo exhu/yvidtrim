@@ -21,15 +21,19 @@ broadcast.
    static helpers (`consumed()`, `consumedUpdate()`, `view()`, `quit()`)
    to keep call sites short.
 2. Signatures: `HandleResult handleEvent(AppEvent)`;
-   `Effects onTimer(TimerId, float)`; `Effects update()` (`update` flag
-   here = run again next step — assert/forbid instead if not needed);
-   `bool updateView()` unchanged.
+   `Effects onTimer(TimerId, float)`; `Effects update()`, where only
+   `view` and `quit` are allowed (assert `!update`: a controller that
+   needs another pass calls `requestUpdate()`); `bool updateView()`
+   unchanged.
 3. `UiSystemImpl`: track `updateRequested` per controller
    (`ControllerDirtyList`-style); `runPhase2Updates` calls `update()` only
    on requested controllers, then widget-system update phase.
    `DefaultController.requestUpdate()` (replaces `sendUpdate()`;
    thread-safe: posts `Kind.update` carrying the target controller) and
    `requestUpdateAll()` (old broadcast semantics, for shared models).
+   An update event whose target is no longer in the controller list
+   (popped before the event was drained) is dropped silently (trace
+   log only).
 4. Audit every `Result.update` / `sendUpdate()` site in yguilib, guidemo
    and yvidtrim; switch shared-model cases to `requestUpdateAll()` or
    have the owner controller request the dependent one. Document the
@@ -38,7 +42,9 @@ broadcast.
    `onTimer` overrides (gui-widget `widget_scaffold.d` templates too, in
    both `.agents/skills` and `.claude/skills`).
 6. Tests: update called only for requesters; `requestUpdateAll`
-   broadcasts; update+view from one `handleEvent`; timer Effects.
+   broadcasts; update+view from one `handleEvent`; timer Effects;
+   request for a popped controller is dropped; `update()` returning
+   the `update` flag asserts.
 7. ARCHITECTURE.md flow 2: rewrite the Phase 2 diagram around Effects.
 
 ## Done when

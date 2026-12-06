@@ -23,8 +23,9 @@ Review of TODO.md item 1 and notes.md against the code (2026-12-05):
   per view ancestor in `passViewEvent`, string-compare chains in handlers,
   string compares in `noRepeat`, and typos compile silently. ~100
   `enum ...Event = "..."` constants across 24 files; `string[string]` maps
-  in `ViewComponent.renameEvents`, `Focus.keyToViewEvent`, popup menu maps,
-  `WidgetBuilder.viewEvents`.
+  in `ViewComponent.renameEvents`, popup menu maps,
+  `WidgetBuilder.viewEvents` (`KeyboardEvent.keyToViewEvent` is never
+  read: dead).
 - Update triggers overlap: `HandleResult.Result {nothing, update,
   updateView, quit}` (cannot request update *and* view), `onTimer` bool
   with special meaning, `sendUpdate()`, and `Result.update` broadcasts
@@ -124,7 +125,10 @@ express "what changed" from any controller hook.
    `set!T`/`get!T` (asserts tag) / `peek!T`; `T.sizeof <= 40`
    (`static assert`). 40 bytes = today's `value` + `data` together and
    fits every current payload, including `TextEditPayload` as a struct
-   (string + 3 × `size_t`); larger payloads store a class or array
+   (string + 3 × `size_t`). The type tag is a 64-bit CTFE hash of
+   `T.mangleof` (stable across shared libraries, unlike `TypeInfo`
+   identity); `set!T` zero-fills the storage first so bitwise equality
+   (`noRepeat`) never sees stale padding. Larger payloads store a class or array
    reference (an explicit allocation) instead of growing every
    `AppEvent`. Typed events are fields of
    type `ViewEventDef!T` in an event set (filled by `registerSet` like
@@ -159,6 +163,14 @@ express "what changed" from any controller hook.
    (`Controller.inputUnderModal`, e.g. screenshot/debug-draw); view
    events still reach all controllers. Remove `pushModalController`,
    `onSuspendByModal`, `onResumeByModal`, `modal()`.
+   Generic cancel: since keys no longer reach controllers under modal,
+   yguilib's dialog-layer system turns Esc (no modifiers, not consumed
+   by capture) into a `DialogEvents.cancel` view event sent from the top
+   dialog; the owning controller decides (close, or ignore as the
+   yvidtrim export overlay does while an export runs). Dialogs never
+   close themselves on Esc. yvidtrim: `?` and Ctrl+Alt+I only open the
+   help/info dialog (no toggle); while a dialog is open they are
+   blocked like other shortcuts.
 5. **Naming**: keep `pushController`/`popController` (low churn); rename
    interface `ControllerStack` → `ControllerList` and document it as an
    ordered handler list. (Alternative: `add/removeController`.)
@@ -167,6 +179,13 @@ express "what changed" from any controller hook.
    `update()` runs only for controllers that requested it, plus an
    explicit `requestUpdateAll()` for shared-model cases (guidemo pages).
    `sendUpdate()` → `requestUpdate()` (thread-safe, targets the caller).
+   `update()` returns only `view`/`quit` (no `update` flag: a controller
+   that needs another pass calls `requestUpdate()`). An update request
+   whose target controller was popped before processing is dropped.
+7. **`Kind.widgetSystem`**: kept as the direct system-to-self path
+   (wakes, timers handed back to a system); it never reaches
+   controllers. Systems that need controllers to react re-emit a view
+   event (as video does with `presented`).
 
 ## Phases
 | # | File | Status |
@@ -189,8 +208,8 @@ Each phase leaves the tree building and tests green.
   --checks`.
 - End: no matches for `pushModalController`, `onSuspendByModal`,
   `UiSystemController`, `pushBottom`, `eventName`, `idFromName`,
-  `string[string]
-  renameEvents`, `view.value[`, `HandleResult.Result.`; smoke run guidemo
+  `string[string] renameEvents`, `keyToViewEvent`, `view.value[`,
+  `HandleResult.Result.`; smoke run guidemo
   (all pages, dialogs page nested dialogs, text edit page shortcuts while
   typing, popup menus) and yvidtrim (shortcuts, help/info/export overlays,
   timeline scrub, playback, export).

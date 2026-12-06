@@ -7,10 +7,12 @@ AGENTS.md and codestyle.md first.
 View events are identified by `AppEvent.ViewData.eventName` (`string`,
 `yguilib/events/package.d`). Renaming uses `ViewComponent.renameEvents`
 (`string[string]`, `widget/package.d`) looked up per view ancestor in
-`applyViewRenaming` (`widget/widget_view.d`). Other string maps:
-`Focus.keyToViewEvent` (`widget/input_components.d`), popup menu
-`openEventMap`/`closedEventMap` (`controls/popup_menu.d`),
-`WidgetBuilder.viewEvents`. `UserData.eventId` is a separate `uint`.
+`applyViewRenaming` (`widget/widget_view.d`). Other string maps: popup
+menu `openEventMap`/`closedEventMap` (`controls/popup_menu.d`),
+`WidgetBuilder.viewEvents`. `KeyboardEvent.keyToViewEvent`
+(`widget/input_components.d` ~52) is never read: delete it (and its
+test assert) in this phase instead of converting it.
+`UserData.eventId` is a separate `uint`.
 Background threads build view events by name (e.g. yvidtrim
 `exportUpdateEvent` in `source/yvidtrim/controller.d` ~791), so during
 the transition a name may arrive without an id. Names are never
@@ -32,9 +34,11 @@ phases can migrate incrementally with a green build.
      `isRegistered(EventId)`, `name(EventId)` (`"#<index>"` when
      unknown), `length`. Storage: `string[]` names + `EventId[string]`
      index (lookup by name happens only at registration, not dispatch).
-     Main-thread assert: reuse the `MessageBus` main-thread id
-     (`events/internal/message_bus.d` ~67) or an equivalent check; a
-     registry built standalone in unit tests may skip it.
+     Main-thread assert: the registry records the creating thread's
+     `Thread.getThis().id` in its constructor and asserts it on every
+     call. Do not reuse the `MessageBus` main-thread id: it is bound
+     only while the event loop runs (`bindMainThread`), and apps
+     register their sets before the loop starts (`app.d`).
    - Event sets: `struct EventName { string name; }` UDA;
      `S registerSet(S)(string prefix)` fills every `EventId` field of
      `S` (later also `ViewEventDef!T`, phase 6) with
@@ -57,13 +61,18 @@ phases can migrate incrementally with a green build.
    systems and controls register their sets, then the app/plugins.
 4. `ViewData`: add `EventId id;` next to `eventName`; add
    `ViewAppEventBuilder(EventId)` / `.id(EventId)`. Bridge on the main
-   thread where events enter dispatch (message bus pop or
-   `UiSystemImpl` dispatch): if `id` is null and `eventName` is set,
+   thread in `UiSystemImpl.drainMessageBus` right after an event is
+   popped (before `dispatchDiscreteEvent`): if `id` is null and
+   `eventName` is set,
    `id = events.find(eventName)` (stays null when the name is not
    registered; never registers); if `eventName` is empty and `id` is
    set, `eventName = events.name(id)`. Name the helper `idFromName` so
    phase 5 can grep it away. `renameViewWidgetEvent` updates both.
-   `equalsContent` compares `id` when both set, else names.
+   `equalsContent` compares `id` when both set, else names. Known
+   transitional gap (document in a comment, gone in phase 5):
+   `noRepeat` dedup runs in `MessageBus.send` on the sender's thread,
+   before the bridge, so a name-only and an id-only copy of the same
+   event are not deduplicated.
 5. `EventIdMap`: small fixed-capacity linear map `EventId → EventId` on
    `SmallBuffer` (typical size 1–6; no AA, no GC on lookup); null target
    = suppress (mirrors `""` today). Unit tests.

@@ -31,9 +31,15 @@ Dispatch order per discrete event:
    `handleEvent` (own priority-sorted list).
 2. Move into capture (consume only what they act on):
    - FocusSystem: Tab/Shift+Tab/F6/Shift+F6.
-   - TextEditSystem: keys and text/IME while a session is active; keys it
-     does not handle pass through unconsumed. Keep current Esc semantics
-     (revert + consume).
+   - TextEditSystem: while a text edit is focused (`textInputActive()`,
+     not only while a session is active: a session starts on the first
+     edit), consume text/IME events and every keyDown without
+     Ctrl/Alt/Gui. Printable keys must be consumed even though
+     `handleKeyDown` (`text_edit_system.d` ~379) returns false for them
+     (their text arrives as `textInput`); otherwise `q` reaches app
+     shortcuts (guidemo quit, yvidtrim `m`/`f`/`v`). F-keys and
+     Ctrl/Alt/Gui shortcuts pass through unless the system acts on
+     them. Keep current Esc semantics (revert + consume).
    - Popup menu system: keys/text/wheel while a menu is open (it already
      "eats" them; make it explicit here).
    - Focused ScrollableTextBox scroll keys and focused button Enter/Space.
@@ -44,7 +50,9 @@ Dispatch order per discrete event:
    `batch.needRender` (as `UiSystemController.updateView` returning true
    did). Quit/window-close default handling from `DefaultController`
    must still work when no app controller handles it (move it into
-   `dispatchDiscreteEvent` after the controller loop).
+   `dispatchDiscreteEvent` after the controller loop). It applies only
+   when no controller *consumed* `windowClose`/`appQuit`, so an app can
+   still intercept quit (e.g. to confirm).
 4. Delete `UiSystemController` and its module/test/meson entries; delete
    `ControllerStackStorage.pushBottom` (and its test) if unused.
 5. Remove now-redundant guards in app controllers: `textInputActive()`
@@ -54,7 +62,9 @@ Dispatch order per discrete event:
    used elsewhere.
 6. Tests: add dispatch-order tests in `uisystem_impl.d` (capture consumes
    before controller; controller consumes before bubble; bubble runs when
-   nobody consumes). Update existing tests relying on
+   nobody consumes; `q` keyDown with a focused text edit, editing or
+   not, never reaches a controller; a controller consuming `appQuit`
+   prevents the default quit). Update existing tests relying on
    `UiSystemController`.
 7. Update ARCHITECTURE.md flow 1 diagram (capture → controllers →
    bubble); remove the convention notes the change makes obsolete. Keep

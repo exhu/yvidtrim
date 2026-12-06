@@ -40,7 +40,7 @@ reserved indices, no `switch` on ids.
    chains. Replace every `ev.view.eventName == ...` in yguilib.
 4. Component/builder fields that hold event names (`ButtonComponent`
    action event, `VideoSurface.presentedEventName`, `TextEditComponent.
-   editedEvent`, `Focus.keyToViewEvent`, popup menu maps, registration
+   editedEvent`, popup menu maps, registration
    structs) become `EventId` / `EventIdMap`. `TextEditComponent`'s
    default becomes "null = use `TextEditEvents.edited`", resolved by
    the system. Builder setters accept `EventId`; keep a temporary
