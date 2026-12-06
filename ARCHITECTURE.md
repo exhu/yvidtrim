@@ -114,9 +114,9 @@ Phase 1: UiSystemImpl.drainMessageBus()
 ```
 
 **Buttons**: `ButtonSystem` drives every `ButtonComponent` (`ButtonBuilder`:
-buttons, TabControl tabs/arrows, Scrollbar arrows); `ButtonTrigger.release`
-(default)/`.press` picks when `actionEvent` fires; `preLayout` applies
-disabled colours from `inputEnabled`; `ButtonRepeat` re-sends while held.
+buttons, tabs/arrows); `ButtonTrigger.release`/`.press` picks when `actionEvent`
+fires, or `.command(def)` fires a command and mirrors its enabled state;
+`preLayout` applies disabled colours; `ButtonRepeat` re-sends while held.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` (default true) is the enabled state: disabled visuals, no

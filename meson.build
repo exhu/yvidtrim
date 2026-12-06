@@ -80,6 +80,7 @@ test('yvidtrim_test', yvidtrim_test_exe)
 
 guidemo_lib_src = files(
   'source/guidemo/assets.d',
+  'source/guidemo/commands.d',
   'source/guidemo/common.d',
   'source/guidemo/controller.d',
   'source/guidemo/demo_model_helpers.d',

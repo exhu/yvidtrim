@@ -10,6 +10,7 @@
  */
 module yguilib.controls.button;
 
+import yguilib.commands : CommandDef, CommandRegistry;
 import yguilib.common : WidgetColors;
 import yguilib.controls.common : ButtonBaseConfig;
 import yguilib.controls.internal.button_support : ButtonBuilderCommon;
@@ -40,10 +41,29 @@ struct ButtonBuilder {
   bool isFocusable = true;
   ButtonTrigger buttonTrigger = ButtonTrigger.release;
   ButtonRepeat buttonRepeat;
+  EventId commandId;
 
   /// Sets the view event id sent on click (registered in the build `ui`).
   ref ButtonBuilder action(EventId id) return {
     config.actionEvent = id;
+    return this;
+  }
+
+  /**
+   * Makes the button fire command `def` (source `button`, press phase)
+   * instead of sending an action event; mutually exclusive with `action`.
+   * The button is disabled while the command is, and unless `tooltipText`
+   * or `captionTooltip` is used its tooltip is the command label followed
+   * by its shortcut, for example `Play / Pause (Space / K)`.
+   *
+   * The command must be registered (`CommandRegistry.registerSet`) and its
+   * key bindings added before the button is built: the tooltip text is
+   * composed at build time. Later changes of the command's enabled state
+   * override `enabled`.
+   */
+  ref ButtonBuilder command(in CommandDef def) return {
+    assert(!def.id.isNull, "command is not registered");
+    commandId = def.id;
     return this;
   }
 
@@ -125,6 +145,8 @@ struct ButtonBuilder {
       "repeat.intervalMs must be > 0"
     );
     assert(buttonStyle.sinkPx >= 0.0f, "sinkPx must be >= 0");
+    const bool commandEnabled = prepareCommand(ui);
+    const bool startEnabled = isEnabled && commandEnabled;
     auto b = makeButtonBase(ui, parent, rect, "button");
     auto comp = new ButtonComponent();
     comp.style = buttonStyle;
@@ -141,9 +163,12 @@ struct ButtonBuilder {
     comp.trigger = buttonTrigger;
     comp.repeat = buttonRepeat;
     comp.basePadding = config.padding;
-    comp.appliedEnabled = isEnabled;
+    comp.appliedEnabled = startEnabled;
+    if (!commandId.isNull) {
+      comp.bindCommand(ui.commands(), commandId);
+    }
     b.component(comp);
-    if (!isEnabled) {
+    if (!startEnabled) {
       b.inputEnabled(false);
     }
     if (!isVisible) {
@@ -153,10 +178,33 @@ struct ButtonBuilder {
       b.focus(false);
     }
     Widget w = b.build();
-    if (!isEnabled) {
+    if (!startEnabled) {
       applyColors(w, comp.style.disabled);
     }
     return w;
+  }
+
+private:
+  /// Checks the command (registered, exclusive with an action event),
+  /// derives the default tooltip and returns the command's enabled state
+  /// (true without a command).
+  bool prepareCommand(UiSystem ui) {
+    if (commandId.isNull) {
+      return true;
+    }
+    assert(config.actionEvent.isNull,
+      "a button has either a command or an action event");
+    auto cmds = ui.commands();
+    // `label` asserts that the command is registered.
+    const string label = cmds.label(commandId);
+    const string shortcut = cmds.shortcutText(commandId);
+    if (!hasTooltip) {
+      hasTooltip = true;
+      tooltipHint = shortcut.length == 0
+        ? label
+        : label ~ " (" ~ shortcut ~ ")";
+    }
+    return cmds.enabled(commandId);
   }
 }
 
@@ -934,5 +982,111 @@ unittest {
   assert(sys.repeatTimerId == invalidTimerId);
   assert(!host.isTimerActive(intervalId));
   assert(host.sentEvents.length == 3);
+  sys.onUnregister();
+}
+
+// Command buttons: fire on click, enabled sync, tooltip text.
+unittest {
+  import yguilib.commands : CommandInfo, CommandPayload, CommandPhase,
+    CommandSource, KeyBinding, KeyChord;
+  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widget.tooltip_comp : Tooltip;
+  import yguilib.widget.visible : VisibleWidget;
+
+  static struct Cmds {
+    CommandDef play;
+    CommandDef stop;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  const cmds = ui.commands().registerSet!Cmds("test.btn", [
+    CommandInfo("play", "Play / Pause"),
+    CommandInfo("stop", "Stop"),
+  ]);
+  KeyBinding kb;
+  kb.chord = KeyChord(Keycode.space, Scancode.space, 0);
+  kb.command = cmds.play.id;
+  ui.commands().bindKey(kb);
+  kb.chord = KeyChord(Keycode.k, Scancode.k, 0);
+  ui.commands().bindKey(kb);
+
+  ButtonBuilder pb;
+  auto play = pb.text("Play").command(cmds.play).fixedSize(80, 30)
+    .build(ui, null, RectF(0, 0, 80, 30));
+  ButtonBuilder sb;
+  auto stop = sb.command(cmds.stop).fixedSize(80, 30)
+    .build(ui, null, RectF(100, 0, 80, 30));
+  ButtonBuilder eb;
+  auto explicit = eb.command(cmds.play).tooltipText("Custom")
+    .build(ui, null, RectF(200, 0, 80, 30));
+
+  // Tooltip: label and shortcuts, label only, explicit text wins.
+  assert(play.components.tooltip.text == "Play / Pause (Space / K)");
+  assert(stop.components.tooltip.text == "Stop");
+  assert(explicit.components.tooltip.text == "Custom");
+
+  auto host = new DummyWidgetSystemHost();
+  auto sys = new ButtonSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(play, RectF(0, 0, 80, 30), false, RectF.init),
+    VisibleWidget(stop, RectF(100, 0, 80, 30), false, RectF.init),
+  ];
+
+  // Click: one command event with source button, no action event.
+  ui.takeQueuedForTest();
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
+  auto queued = ui.takeQueuedForTest();
+  assert(queued.length == 1 && host.sentEvents.length == 0);
+  assert(cmds.play.matches(queued[0]));
+  const got = cmds.play.payload(queued[0]);
+  assert(got.source == CommandSource.button);
+  assert(got.phase == CommandPhase.press && !got.repeat);
+
+  // Disabling the command disables the button; re-enabling restores it.
+  const comp = play.components.get!ButtonComponent();
+  ui.commands().enabled(cmds.play.id, false);
+  sys.preLayout(ctx);
+  assert(!play.inputEnabled && stop.inputEnabled);
+  sys.postLayout(ctx);
+  assert(play.components.background.color == comp.style.disabled.bg);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
+  assert(ui.takeQueuedForTest().length == 0);
+  ui.commands().enabled(cmds.play.id, true);
+  sys.preLayout(ctx);
+  sys.postLayout(ctx);
+  assert(play.inputEnabled);
+  assert(play.components.background.color == comp.style.normal.bg);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
+  assert(ui.takeQueuedForTest().length == 1);
+
+  // A button built while its command is disabled starts disabled.
+  ui.commands().enabled(cmds.stop.id, false);
+  ButtonBuilder lb;
+  auto late = lb.command(cmds.stop).build(ui, null, RectF(0, 0, 80, 30));
+  assert(!late.inputEnabled);
+
+  // Auto-repeat re-fires with repeat set.
+  ui.commands().enabled(cmds.stop.id, true);
+  ButtonBuilder rb;
+  auto rep = rb.command(cmds.stop).trigger(ButtonTrigger.press)
+    .repeatWithTiming(300, 50).build(ui, null, RectF(300, 0, 80, 30));
+  ctx.visibleWidgets = [
+    VisibleWidget(rep, RectF(300, 0, 80, 30), false, RectF.init),
+  ];
+  ui.takeQueuedForTest();
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 340, 15), ctx);
+  sys.onTimer(ctx, sys.repeatTimerId, 0.3f);
+  queued = ui.takeQueuedForTest();
+  assert(queued.length == 2);
+  assert(!cmds.stop.payload(queued[0]).repeat);
+  assert(cmds.stop.payload(queued[1]).repeat);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 340, 15), ctx);
   sys.onUnregister();
 }

@@ -3,26 +3,16 @@
  */
 module guidemo.controller;
 
-import std.logger : tracef;
-
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
-import guidemo.common : isKey;
+import guidemo.commands : GuidemoCommands, pageKeyCount;
 import guidemo.demo_model_helpers : pageCount;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabsModel;
 import guidemo.view : DemoEvents, DemoView;
-
-/// Ctrl+Tab: next demo page (wraps).
-enum nextPageShortcut = KeyShortcut(Keycode.tab, Scancode.tab, Keymod.ctrl);
-/// Ctrl+Shift+Tab: previous demo page (wraps).
-enum prevPageShortcut = KeyShortcut(
-  Keycode.tab, Scancode.tab, Keymod.ctrl | Keymod.shift
-);
 
 /// Parameters for constructing DemoController.
 struct DemoControllerParams {
@@ -86,6 +76,7 @@ final class DemoController : DefaultController {
     assert(params.view !is null, "DemoView must not be null");
     super(params.ui);
     fEvents = params.ui.events().set!DemoEvents();
+    fCommands = params.ui.commands().eventRegistry().set!GuidemoCommands();
     this.view = params.view;
     this.tracker = ModelTracker!DemoModel.from(params.tracker);
     this.tabsTracker = ModelTracker!TabsModel.from(params.tabsTracker);
@@ -112,23 +103,11 @@ final class DemoController : DefaultController {
       if (handleHeaderTabEvent(ev)) {
         return HandleResult.update();
       }
-    }
-
-    if (ev.kind == AppEvent.Kind.keyDown) {
-      tracef("DemoController keyDown: key=0x%x scancode=%d",
-        cast(uint) ev.keyData.key, cast(int) ev.keyData.scancode);
-      // A focused text edit captures Q, Esc and digits before controllers
-      // (yguilib capture pass), so they never arrive here while typing.
-      if (isKey(ev, Keycode.q, Scancode.q) ||
-          isKey(ev, Keycode.escape, Scancode.escape)) {
-        auto model = tracker.edit();
-        model.quitRequested = true;
-        tracker.commit(model);
-        sendQuit();
-        return HandleResult.consumedQuit();
+      if (fCommands.quit.matches(ev)) {
+        return handleQuit();
       }
-      if (handleGlobalKeyDown(ev)) {
-        return HandleResult.consumedUpdate();
+      if (handlePageCommand(ev)) {
+        return HandleResult.update();
       }
     }
 
@@ -155,40 +134,35 @@ private:
     return true;
   }
 
-  /// Handles page switching keys (Ctrl+Tab, Ctrl+Shift+Tab, digits).
-  /// Returns true if the key was consumed.
-  bool handleGlobalKeyDown(in AppEvent ev) {
-    bool consumed = false;
+  /// Handles the quit command: flags the model and quits.
+  HandleResult handleQuit() {
+    auto model = tracker.edit();
+    model.quitRequested = true;
+    tracker.commit(model);
+    sendQuit();
+    return HandleResult.consumedQuit();
+  }
+
+  /// Handles the page switching commands (next, previous, go to page N).
+  /// Returns true if `ev` was one of them.
+  bool handlePageCommand(in AppEvent ev) {
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
+    bool handled = true;
 
-    if (nextPageShortcut.matches(ev)) {
+    if (fCommands.nextPage.matches(ev)) {
       model.activePage = (model.activePage + 1) % pageCount();
-      consumed = true;
-    } else if (prevPageShortcut.matches(ev)) {
+    } else if (fCommands.prevPage.matches(ev)) {
       model.activePage = (model.activePage + pageCount() - 1) % pageCount();
-      consumed = true;
     } else {
-      // [0] selects page 10
-      static immutable Keycode[10] keycodes = [
-        Keycode.key1, Keycode.key2, Keycode.key3,
-        Keycode.key4, Keycode.key5, Keycode.key6,
-        Keycode.key7, Keycode.key8, Keycode.key9,
-        Keycode.key0,
-      ];
-      static immutable Scancode[10] scancodes = [
-        Scancode.key1, Scancode.key2, Scancode.key3,
-        Scancode.key4, Scancode.key5, Scancode.key6,
-        Scancode.key7, Scancode.key8, Scancode.key9,
-        Scancode.key0,
-      ];
-      const size_t count = pageCount() < keycodes.length
+      handled = false;
+      const size_t count = pageCount() < pageKeyCount
         ? pageCount()
-        : keycodes.length;
+        : pageKeyCount;
       foreach (i; 0 .. count) {
-        if (isKey(ev, keycodes[i], scancodes[i])) {
+        if (fCommands.goPage(i).matches(ev)) {
           model.activePage = i;
-          consumed = true;
+          handled = true;
           break;
         }
       }
@@ -200,7 +174,7 @@ private:
       syncActiveTab(newPage);
       requestUpdate();
     }
-    return consumed;
+    return handled;
   }
 
   void syncActiveTab(size_t pageIdx) {
@@ -212,17 +186,23 @@ private:
   }
 
   const DemoEvents fEvents;
+  const GuidemoCommands fCommands;
   DemoView view;
   ModelTracker!DemoModel tracker;
   ModelTracker!TabsModel tabsTracker;
 }
 
 unittest {
+  import guidemo.commands : registerGuidemoCommands;
   import guidemo.view : createHeaderTabsModel;
+  import yguilib.commands : CommandDef, CommandPayload, CommandPhase,
+    CommandSource;
   import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  const cmds = registerGuidemoCommands(ui);
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
@@ -234,11 +214,27 @@ unittest {
     .withTabsTracker(tabsTracker);
   auto demoCtrl = new DemoController(params);
 
-  AppEvent makeKeyDown(Keycode k, Scancode sc) {
+  AppEvent makeModKeyDown(Keycode k, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
       AppEvent.Kind.keyDown,
-      AppEvent.KeyData(1, k, sc)
+      AppEvent.KeyData(1, k, sc, mod, false)
     );
+  }
+
+  AppEvent makeKeyDown(Keycode k, Scancode sc) {
+    return makeModKeyDown(k, sc, 0);
+  }
+
+  AppEvent fire(CommandDef def) {
+    return def.make(null, CommandPayload(
+      CommandPhase.press, false, CommandSource.key
+    ));
+  }
+
+  // Key binding of `k` fires command `def`.
+  bool bound(AppEvent k, CommandDef def) {
+    const b = ui.commands().findKeyBinding(k.keyData, false);
+    return b !is null && b.command == def.id;
   }
 
   // Page-specific view events must not be consumed by DemoController
@@ -270,60 +266,56 @@ unittest {
   assert(demoCtrl.update() == Effects.withView());
   assert(demoCtrl.update() == Effects());
 
-  // Page 6 key switch
-  auto evKey6 = makeKeyDown(Keycode.key6, Scancode.key6);
-  auto hrPage6 = demoCtrl.handleEvent(evKey6);
-  assert(hrPage6.consume);
+  // Page commands (the key 6 selects page 6, [0] page 10)
+  assert(bound(makeKeyDown(Keycode.key6, Scancode.key6), cmds.goPage6));
+  assert(demoCtrl.handleEvent(fire(cmds.goPage6)).effects.update);
   assert(demoCtrl.tracker.model.activePage == 5);
   assert(demoCtrl.tabsTracker.model.activeTab == 5);
-
-  // Page 7 key switch
-  auto evKey7 = makeKeyDown(Keycode.key7, Scancode.key7);
-  auto hrPage7 = demoCtrl.handleEvent(evKey7);
-  assert(hrPage7.consume);
+  assert(bound(makeKeyDown(Keycode.key7, Scancode.key7), cmds.goPage7));
+  demoCtrl.handleEvent(fire(cmds.goPage7));
   assert(demoCtrl.tracker.model.activePage == 6);
   assert(demoCtrl.tabsTracker.model.activeTab == 6);
-
-  // [0] selects page 10
-  auto evKey0 = makeKeyDown(Keycode.key0, Scancode.key0);
-  assert(demoCtrl.handleEvent(evKey0).consume);
+  assert(bound(makeKeyDown(Keycode.key0, Scancode.key0), cmds.goPage10));
+  demoCtrl.handleEvent(fire(cmds.goPage10));
   assert(demoCtrl.tracker.model.activePage == 9);
   assert(demoCtrl.tabsTracker.model.activeTab == 9);
 
   // Plain Tab / Shift+Tab and F6 are left to the FocusSystem
-  AppEvent makeModKeyDown(Keycode k, Scancode sc, ushort mod) {
-    return AppEvent.keyEvent(
-      AppEvent.Kind.keyDown,
-      AppEvent.KeyData(1, k, sc, mod, false)
-    );
-  }
-
-  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.tab, Scancode.tab))
-    .consume);
-  assert(!demoCtrl.handleEvent(
-    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lshift)
-  ).consume);
-  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f6, Scancode.f6))
-    .consume);
-  assert(demoCtrl.tracker.model.activePage == 9);
+  assert(ui.commands().findKeyBinding(
+    makeKeyDown(Keycode.tab, Scancode.tab).keyData, false) is null);
+  assert(ui.commands().findKeyBinding(makeModKeyDown(
+    Keycode.tab, Scancode.tab, Keymod.lshift).keyData, false) is null);
+  assert(ui.commands().findKeyBinding(
+    makeKeyDown(Keycode.f6, Scancode.f6).keyData, false) is null);
 
   // Ctrl+Tab / Ctrl+Shift+Tab switch pages, wrapping both ways
+  assert(bound(
+    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lctrl), cmds.nextPage
+  ));
+  assert(bound(
+    makeModKeyDown(
+      Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift
+    ),
+    cmds.prevPage
+  ));
   const size_t last = pageCount() - 1;
-  auto ctrlTab =
-    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lctrl);
-  auto ctrlShiftTab = makeModKeyDown(
-    Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift
-  );
-  assert(demoCtrl.handleEvent(ctrlTab).consume);
+  demoCtrl.handleEvent(fire(cmds.nextPage));
   assert(demoCtrl.tracker.model.activePage == 10);
   assert(demoCtrl.tabsTracker.model.activeTab == 10);
-  assert(demoCtrl.handleEvent(ctrlShiftTab).consume);
+  demoCtrl.handleEvent(fire(cmds.prevPage));
   assert(demoCtrl.tracker.model.activePage == 9);
-  demoCtrl.handleEvent(makeKeyDown(Keycode.key1, Scancode.key1));
+  demoCtrl.handleEvent(fire(cmds.goPage1));
   assert(demoCtrl.tracker.model.activePage == 0);
-  assert(demoCtrl.handleEvent(ctrlShiftTab).consume);
+  demoCtrl.handleEvent(fire(cmds.prevPage));
   assert(demoCtrl.tracker.model.activePage == last);
   assert(demoCtrl.tabsTracker.model.activeTab == last);
-  assert(demoCtrl.handleEvent(ctrlTab).consume);
+  demoCtrl.handleEvent(fire(cmds.nextPage));
   assert(demoCtrl.tracker.model.activePage == 0);
+
+  // Quit: Q and Esc are bound; the command quits
+  assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));
+  assert(bound(makeKeyDown(Keycode.escape, Scancode.escape), cmds.quit));
+  assert(!demoCtrl.tracker.model.quitRequested);
+  assert(demoCtrl.handleEvent(fire(cmds.quit)) == HandleResult.consumedQuit());
+  assert(demoCtrl.tracker.model.quitRequested);
 }

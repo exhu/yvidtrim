@@ -84,7 +84,14 @@ final class CommandRegistryImpl : CommandRegistry {
   override void enabled(EventId command, bool value) {
     auto e = entryOf(command);
     assert(e !is null, "command is not registered");
-    e.enabled = value;
+    if (e.enabled != value) {
+      e.enabled = value;
+      ++fEnabledRevision;
+    }
+  }
+
+  override uint enabledRevision() const {
+    return fEnabledRevision;
   }
 
   override string label(EventId command) const {
@@ -140,23 +147,26 @@ private:
   EventRegistry fEvents;
   CommandSender fSend;
   Entry[] fEntries;
+  uint fEnabledRevision;
 }
 
 version (unittest) {
   import core.exception : AssertError;
   import yguilib.events.keyboard : Keymod;
 
-  private struct TestCommands {
+  private:
+
+  struct TestCommands {
     CommandDef play;
     CommandDef markIn;
   }
 
-  private immutable CommandInfo[] testInfos = [
+  immutable CommandInfo[] testInfos = [
     CommandInfo("play", "Play / Pause"),
     CommandInfo("markIn", "Mark in"),
   ];
 
-  private KeyBinding bind(
+  KeyBinding bind(
     EventId id, Keycode key, Scancode sc, ushort mods
   ) {
     KeyBinding b;
@@ -165,7 +175,7 @@ version (unittest) {
     return b;
   }
 
-  private bool asserts(void delegate() action) {
+  bool asserts(void delegate() action) {
     try {
       action();
     } catch (AssertError) {
@@ -218,6 +228,13 @@ unittest {
   assert(!reg.enabled(set.play.id) && reg.enabled(set.markIn.id));
   reg.enabled(set.play.id, true);
   assert(reg.enabled(set.play.id));
+  // The revision changes only on a real state change.
+  const uint rev = reg.enabledRevision();
+  reg.enabled(set.play.id, true);
+  assert(reg.enabledRevision() == rev);
+  reg.enabled(set.play.id, false);
+  assert(reg.enabledRevision() != rev);
+  reg.enabled(set.play.id, true);
 
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
   reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));

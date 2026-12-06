@@ -148,6 +148,7 @@ unittest {
 // and same-frame DemoView status bar sync when DemoController is below page.
 unittest {
   import std.algorithm.searching : canFind;
+  import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.app : App;
@@ -181,6 +182,7 @@ unittest {
   demoTracker.commit(dmInit);
 
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
+  registerGuidemoCommands(ui);
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
   auto root = demoView.rootWidget();
   app.withRootWidget(root);

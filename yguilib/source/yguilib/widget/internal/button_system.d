@@ -26,6 +26,12 @@
  *   sent once on the primary button press; release only un-sinks. The
  *   event bubbles through parent ViewComponents (`passViewEvent`), so
  *   composite views can rename it.
+ * - Command: a button with `ButtonComponent.command` fires that command
+ *   (`CommandSource.button`, press phase, `repeat` set on auto-repeats)
+ *   where it would send `actionEvent`; the event is global (no
+ *   `passViewEvent`). Its `inputEnabled` follows the command's enabled
+ *   state, synced in `preLayout`/`postLayout` when the registry's
+ *   `enabledRevision` changed.
  * - Rest colours: `applyButtonRestColors` replaces `ButtonStyle.normal` at
  *   runtime (e.g. active/inactive tab), applying it at once when idle.
  * - Disabled state: `Widget.inputEnabled` is the enabled flag; change it
@@ -60,6 +66,7 @@
 module yguilib.widget.internal.button_system;
 
 import std.math : round;
+import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF, lerpColor;
@@ -232,18 +239,44 @@ private:
       repeatInDelay = false;
     }
     if (comp.isPressed) {
-      emitButtonAction(ctx, press.pressed, comp.actionEvent);
+      activate(ctx, press.pressed, comp, true);
     }
   }
 
+  /// Triggers button `w` (component `comp`): fires its command (press
+  /// phase, `repeat` set for an auto-repeat) or sends its `actionEvent`.
+  void activate(
+    ref WidgetSystemContext ctx,
+    Widget w,
+    ButtonComponent comp,
+    bool repeat
+  ) {
+    assert(
+      comp.command.isNull || comp.actionEvent.isNull,
+      "a button has either a command or an actionEvent"
+    );
+    if (comp.command.isNull) {
+      emitButtonAction(ctx, w, comp.actionEvent);
+      return;
+    }
+    comp.commandRegistry.fire(
+      comp.command,
+      CommandPayload(CommandPhase.press, repeat, CommandSource.button)
+    );
+  }
+
   /// Applies disabled/normal colours to visible buttons whose
-  /// `inputEnabled` changed since their colours were last applied.
+  /// `inputEnabled` changed since their colours were last applied (a
+  /// command button first takes its command's enabled state).
   void syncEnabledStates(ref WidgetSystemContext ctx) {
     foreach (ref vw; ctx.visibleWidgets) {
       if (vw.widget is null) {
         continue;
       }
       auto comp = vw.widget.components.get!ButtonComponent();
+      if (comp !is null) {
+        comp.syncCommandEnabled(vw.widget);
+      }
       if (comp !is null && comp.syncEnabled(vw.widget)) {
         if (!vw.widget.inputEnabled) {
           if (press.pressed is vw.widget) {
@@ -317,7 +350,7 @@ private:
     press.begin(w);
     trackActiveButton(w, ctx.host);
     if (comp.trigger == ButtonTrigger.press) {
-      emitButtonAction(ctx, w, comp.actionEvent);
+      activate(ctx, w, comp, false);
     }
     if (comp.trigger == ButtonTrigger.press && comp.repeat.enabled) {
       startRepeat(comp);
@@ -407,7 +440,7 @@ private:
       Widget target = endPress(comp, ctx);
       if (comp.trigger == ButtonTrigger.release &&
           focusedButton(ctx) is target) {
-        emitButtonAction(ctx, target, comp.actionEvent);
+        activate(ctx, target, comp, false);
       }
       return true;
     }
@@ -447,7 +480,7 @@ private:
     const p = PointF(event.mouse.x, event.mouse.y);
     auto hitVw = press.hitTest(ctx, p);
     if (!hitVw.isNull && hitVw.get().widget is target) {
-      emitButtonAction(ctx, target, comp.actionEvent);
+      activate(ctx, target, comp, false);
     }
   }
 

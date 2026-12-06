@@ -1,5 +1,7 @@
 # Phase 3: Buttons Bound to Commands; guidemo Consumer
 
+Status: done
+
 Overview: [commands.md](commands.md). Requires phases 1-2. Read `AGENTS.md`,
 `codestyle.md`, `ARCHITECTURE.md`; use the `gui-widget` skill.
 

@@ -106,6 +106,10 @@ interface CommandRegistry {
   /// Enables or disables `command`.
   void enabled(EventId command, bool value);
 
+  /// Counter that changes whenever any command's enabled state changes, so
+  /// observers can skip their per-command check while it is unchanged.
+  uint enabledRevision() const;
+
   /// Returns the label given at registration.
   string label(EventId command) const;
 

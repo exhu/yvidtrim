@@ -400,12 +400,15 @@ version (unittest) {
 // clipboard toggle disables Paste, Esc while open only closes the menu,
 // and hiding the page closes an open menu.
 unittest {
+  import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
+  import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new StackUi();
+  const cmds = registerGuidemoCommands(ui);
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.popupMenu;
   auto demoTracker = ModelTracker!DemoModel(demoModel);
@@ -504,7 +507,12 @@ unittest {
   ui.send(AppEvent(AppEvent.Kind.update));
   assert(pageTracker.model.lastEvent == "file: closed");
 
-  // Without an open menu Esc quits guidemo.
-  ui.send(keyDownEvent(Keycode.escape, Scancode.escape));
+  // Without an open menu Esc (bound to quit) quits guidemo.
+  assert(ui.commands().findKeyBinding(
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false), false
+  ).command == cmds.quit.id);
+  ui.send(cmds.quit.make(null, CommandPayload(
+    CommandPhase.press, false, CommandSource.key
+  )));
   assert(ui.quitSeen && demoTracker.model.quitRequested);
 }

@@ -98,6 +98,7 @@ import yguilib.utils.debugdraw : DebugDrawControllerBuilder, DebugDrawState;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
 import yguilib.widget : Widget;
 
+import guidemo.commands : registerGuidemoCommands;
 import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonSystem;
@@ -161,6 +162,9 @@ void main() {
   app.ui.pushController(registerTextInput(app.ui));
   auto hoverBtnController = new HoverButtonController(app.ui);
   app.ui.pushController(hoverBtnController);
+
+  // Commands and their keys come before the views that show them.
+  registerGuidemoCommands(app.ui);
 
   // Create models and shell view before DemoController.
   // guidemo opens on the video playback page.

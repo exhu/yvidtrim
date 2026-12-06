@@ -204,14 +204,17 @@ private:
 // A -> B -> back to A via Close, Esc, "Use" and the backdrop; the backdrop
 // toggle; Esc without a dialog quits; switching pages closes the dialogs.
 unittest {
+  import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
+  import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  const cmds = registerGuidemoCommands(ui);
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.dialogs;
   auto demoTracker = ModelTracker!DemoModel(demoModel);
@@ -342,8 +345,14 @@ unittest {
   assert(demoTracker.model.statusText ==
     "Page 15: Dialogs | Last: A: closed by Esc | Backdrop click: ignored");
 
-  // Without an open dialog Esc reaches DemoController and quits.
-  assert(pressEsc().isQuit());
+  // Without an open dialog Esc (bound to quit) quits via DemoController.
+  assert(!ui.modalActive());
+  assert(ui.commands().findKeyBinding(
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false), false
+  ).command == cmds.quit.id);
+  assert(dispatch(cmds.quit.make(null, CommandPayload(
+    CommandPhase.press, false, CommandSource.key
+  ))).isQuit());
   assert(demoTracker.model.quitRequested);
 
   // Switching pages closes the page's open dialogs.

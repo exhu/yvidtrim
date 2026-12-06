@@ -6,6 +6,7 @@
  */
 module yguilib.widget.button_comp;
 
+import yguilib.commands : CommandRegistry;
 import yguilib.common : WidgetColors;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF;
@@ -56,6 +57,14 @@ final class ButtonComponent : WidgetComponent {
   ButtonStyle style;
   /// View event id sent on click; null disables the event.
   EventId actionEvent;
+  /// Command fired on click (`CommandSource.button`) instead of
+  /// `actionEvent`; null for none. Mutually exclusive with `actionEvent`.
+  /// The button mirrors the command's enabled state.
+  EventId command;
+  /// Registry `command` belongs to; set together with `command`.
+  CommandRegistry commandRegistry;
+  /// `CommandRegistry.enabledRevision` the enabled state was synced at.
+  uint commandRevision;
   /// Whether `actionEvent` is sent on release (default) or on press.
   ButtonTrigger trigger = ButtonTrigger.release;
   /// Auto-repeat of `actionEvent` while held (press trigger only).
@@ -76,6 +85,38 @@ final class ButtonComponent : WidgetComponent {
   this() {
     pressTimer.start(1.0f, AnimationWrapMode.once);
     pressTimer.paused(true);
+  }
+
+  /// Makes the button fire `id` of `registry` (see `command`).
+  void bindCommand(CommandRegistry registry, EventId id) {
+    assert(registry !is null, "registry must not be null");
+    assert(!id.isNull, "id must not be null");
+    assert(actionEvent.isNull, "a button has either a command or an action");
+    command = id;
+    commandRegistry = registry;
+    commandRevision = registry.enabledRevision();
+  }
+
+  /// Sets `w.inputEnabled` from the enabled state of `command` when the
+  /// registry's revision changed since the last sync. Returns true if the
+  /// flag changed (visuals of `w` are then invalidated).
+  bool syncCommandEnabled(Widget w) {
+    assert(w !is null, "w must not be null");
+    if (command.isNull) {
+      return false;
+    }
+    const uint revision = commandRegistry.enabledRevision();
+    if (revision == commandRevision) {
+      return false;
+    }
+    commandRevision = revision;
+    const bool on = commandRegistry.enabled(command);
+    if (w.inputEnabled == on) {
+      return false;
+    }
+    w.inputEnabled = on;
+    w.update(WidgetUpdateScope.visuals);
+    return true;
   }
 
   /// Returns the resting colours for enabled state `enabled`.
