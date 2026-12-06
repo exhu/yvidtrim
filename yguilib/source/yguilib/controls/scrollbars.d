@@ -12,7 +12,7 @@ import yguilib.controls.button : ButtonBuilder, ButtonRepeat, ButtonStyle,
   ButtonTrigger;
 import yguilib.common : WidgetColors;
 import yguilib.controls.common : applyBgAndBorderColors,
-  applyWidgetInputEnabled, defaultDisabledColors, emitViewValueEvent,
+  applyWidgetInputEnabled, defaultDisabledColors, emitViewPayloadEvent,
   findArrowComposite, findWidgetView, firstPositive, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
@@ -23,6 +23,7 @@ import yguilib.controls.internal.axis : Axis;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -34,6 +35,16 @@ import yguilib.widget.layout_components : AlignItems, Dimension,
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
+
+/// Scrollbar position payload emitted on `changed` (or configured `event`).
+struct ScrollPos {
+  long offset;
+}
+
+/// Drag active/inactive payload emitted on a scrollbar's `dragEvent`.
+struct DragState {
+  bool active;
+}
 
 /// Event set of the scrollbar control (prefix `"yguilib.scrollbar"`),
 /// registered by `registerControlEvents`.
@@ -57,7 +68,7 @@ struct ScrollbarEvents {
   /// Thumb mouseUp.
   EventId thumbUp;
   /// Default event emitted when the scrollbar position changes.
-  EventId changed;
+  ViewEventDef!ScrollPos changed;
 }
 
 /// Registers `ScrollbarEvents` in `registry`.
@@ -956,8 +967,8 @@ private:
         continue;
       }
       foreach (ch; sbv.takeDragChanges()) {
-        emitViewValueEvent(
-          uiSystem, ch.event, ch.viewWidget, ch.dragging ? 1 : 0
+        emitViewPayloadEvent(
+          uiSystem, ch.event, ch.viewWidget, DragState(ch.dragging)
         );
       }
     }
@@ -973,22 +984,23 @@ private:
     } else if (id == fEvents.inc) {
       newValue = sbv.stepIncrement(viewWidget);
     } else if (id == fEvents.trackDown) {
-      auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
       newValue = sbv.handleTrackClick(viewWidget, mouseVal);
       // A jump-mode scrub reports its drag start before the jump value, as
       // a thumb drag does, so listeners treat the jump as part of the drag.
       emitDragChanges();
     } else if (id == fEvents.thumbDown) {
-      auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
       sbv.beginThumbDrag(viewWidget, mouseVal);
     } else if (id == fEvents.thumbDrag || id == fEvents.trackDrag) {
       // Track drags only act during a jump-mode scrub (no-op otherwise).
-      auto mouseVal = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
       newValue = sbv.updateThumbDrag(viewWidget, mouseVal);
     } else if (id == fEvents.thumbUp || id == fEvents.trackUp) {
       newValue = sbv.endThumbDrag(viewWidget);
     } else if (id == fEvents.trackChanged) {
-      auto scrollVal = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
+      const scrollVal =
+        ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
       sbv.handleTrackChanged(viewWidget, scrollVal);
     } else {
       return false;
@@ -996,9 +1008,9 @@ private:
 
     if (!newValue.isNull) {
       const configured = sbv.event(viewWidget);
-      emitViewValueEvent(
-        uiSystem, configured.isNull ? fEvents.changed : configured,
-        viewWidget, cast(ulong) newValue.get()
+      emitViewPayloadEvent(
+        uiSystem, configured.isNull ? fEvents.changed.id : configured,
+        viewWidget, ScrollPos(newValue.get())
       );
     }
     return true;
@@ -1420,7 +1432,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(track)
-      .valueArray(
+      .payload(
         ScrollableArea.AppEventViewValue.pack(
           PointF(0, 0), PointF(200, 16), PointF(0, 0)
         )
@@ -1445,7 +1457,7 @@ unittest {
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].view.id == ui.evId("hScrollPos"));
   assert(ui.sentEvents[0].view.viewWidget is sb);
-  assert(cast(long) ui.sentEvents[0].view.value[0] == 10);
+  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 10);
 
   // Track click after thumb -> page increment (+25 -> 35)
   ui.sentEvents = null;
@@ -1453,12 +1465,12 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.trackDown)
       .widget(track)
-      .valueArray(MouseEvent.AppEventViewValue.packLocal(150.0f, 8.0f, 1, true))
+      .payload(MouseEvent.AppEventViewValue.packLocal(150.0f, 8.0f, 1, true))
       .build()
   );
   ctrl.handleEvent(trackClickRight);
   assert(model.value == 35);
-  assert(cast(long) ui.sentEvents[$ - 1].view.value[0] == 35);
+  assert(ui.sentEvents[$ - 1].view.payload.get!ScrollPos().offset == 35);
 
   // Track click before thumb -> page decrement (-25 -> 10)
   ui.sentEvents = null;
@@ -1466,7 +1478,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.trackDown)
       .widget(track)
-      .valueArray(MouseEvent.AppEventViewValue.packLocal(5.0f, 8.0f, 1, true))
+      .payload(MouseEvent.AppEventViewValue.packLocal(5.0f, 8.0f, 1, true))
       .build()
   );
   ctrl.handleEvent(trackClickLeft);
@@ -1478,7 +1490,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.thumbDown)
       .widget(thumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(10, 5, 1, true, 0, 0, 50.0f, 10.0f)
       ))
       .build()
@@ -1489,7 +1501,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.thumbDrag)
       .widget(thumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(90, 5, 1, false, 80, 0, 130.0f, 10.0f)
       ))
       .build()
@@ -1497,13 +1509,13 @@ unittest {
   assert(model.value == 60);
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].view.id == ui.evId("hScrollPos"));
-  assert(cast(long) ui.sentEvents[0].view.value[0] == 60);
+  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 60);
 
   ctrl.handleEvent(translateChildEv(
     sb,
     ViewAppEventBuilder(sbEv.thumbUp)
       .widget(thumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(90, 5, 1, false, 0, 0, 130.0f, 10.0f)
       ))
       .build()
@@ -1546,7 +1558,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(sbView.track(sb))
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(0, 0), PointF(200, 16), PointF(0, 0)
       ))
       .build()
@@ -1557,7 +1569,7 @@ unittest {
       sb,
       ViewAppEventBuilder(name)
         .widget(thumb)
-        .valueArray(MouseEvent.AppEventViewValue.pack(
+        .payload(MouseEvent.AppEventViewValue.pack(
           MouseEvent.PackParams(10, 5, 1, true, 0, 0, 50.0f, 10.0f)
         ))
         .build()
@@ -1568,7 +1580,7 @@ unittest {
     return ui.sentEvents.length == 1 &&
       ui.sentEvents[0].view.id == ui.evId("dragScrollDrag") &&
       ui.sentEvents[0].view.viewWidget is sb &&
-      ui.sentEvents[0].view.value[0] == expected;
+      ui.sentEvents[0].view.payload.get!DragState().active == (expected != 0);
   }
 
   // Thumb down -> 1, thumb up -> 0, a second up sends nothing.
@@ -1612,7 +1624,7 @@ unittest {
     plainSb,
     ViewAppEventBuilder(sbEv.thumbDown)
       .widget(sbView.thumb(plainSb))
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(10, 5, 1, true, 0, 0, 50.0f, 10.0f)
       ))
       .build()
@@ -1658,7 +1670,7 @@ unittest {
     relSb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(relTrack)
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(0, 0), PointF(16, 200), PointF(0, 0)
       ))
       .build()
@@ -1669,7 +1681,7 @@ unittest {
     relSb,
     ViewAppEventBuilder(sbEv.thumbDown)
       .widget(relThumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(5, 10, 1, true, 0, 0, 10.0f, 30.0f)
       ))
       .build()
@@ -1680,7 +1692,7 @@ unittest {
     relSb,
     ViewAppEventBuilder(sbEv.thumbDrag)
       .widget(relThumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(5, 90, 1, true, 0, 80, 10.0f, 110.0f)
       ))
       .build()
@@ -1701,7 +1713,7 @@ unittest {
     relSb,
     ViewAppEventBuilder(sbEv.thumbUp)
       .widget(relThumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(5, 90, 1, true, 0, 0, 10.0f, 110.0f)
       ))
       .build()
@@ -1709,7 +1721,7 @@ unittest {
   assert(relModel.value == 50);
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].view.id == ui.evId("relScrollPos"));
-  assert(cast(long) ui.sentEvents[0].view.value[0] == 50);
+  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 50);
 
   // Minimum thumb size clamping when range is huge
   auto hugeModel = new ScrollbarModel()
@@ -1726,7 +1738,7 @@ unittest {
     hugeSb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(sbView.track(hugeSb))
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(0, 0), PointF(200, 16), PointF(0, 0)
       ))
       .build()
@@ -1769,7 +1781,7 @@ unittest {
     vSb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(vTrack)
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(0, 0), PointF(16, 200), PointF(0, 0)
       ))
       .build()
@@ -1781,7 +1793,7 @@ unittest {
     vSb,
     ViewAppEventBuilder(sbEv.thumbDown)
       .widget(vThumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(5, 10, 1, true, 0, 0, 10.0f, 30.0f)
       ))
       .build()
@@ -1799,7 +1811,7 @@ unittest {
     vSb,
     ViewAppEventBuilder(sbEv.thumbDrag)
       .widget(vThumb)
-      .valueArray(MouseEvent.AppEventViewValue.pack(
+      .payload(MouseEvent.AppEventViewValue.pack(
         MouseEvent.PackParams(5, 50, 1, true, 0, 40, 10.0f, 70.0f)
       ))
       .build()
@@ -1818,7 +1830,7 @@ unittest {
     vSb,
     ViewAppEventBuilder(sbEv.trackChanged)
       .widget(vTrack)
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(0, 0), PointF(16, 200), PointF(0, 0)
       ))
       .build()
@@ -1861,7 +1873,7 @@ unittest {
       sb,
       ViewAppEventBuilder(sbEv.trackChanged)
         .widget(sbView.track(sb))
-        .valueArray(ScrollableArea.AppEventViewValue.pack(
+        .payload(ScrollableArea.AppEventViewValue.pack(
           PointF(0, 0), isRow ? PointF(200, 16) : PointF(16, 200),
           PointF(0, 0)
         ))
@@ -1885,7 +1897,7 @@ unittest {
       sb,
       ViewAppEventBuilder(name)
         .widget(track)
-        .valueArray(MouseEvent.AppEventViewValue.pack(
+        .payload(MouseEvent.AppEventViewValue.pack(
           MouseEvent.PackParams(lx, ly, 1, true, 0, 0, wx, wy)
         ))
         .build()
@@ -1931,21 +1943,21 @@ unittest {
   // Drag start precedes the jump value.
   assert(ui.sentEvents.length == 2);
   assert(ui.sentEvents[0].view.id == ui.evId("jumpLiveDrag"));
-  assert(ui.sentEvents[0].view.value[0] == 1);
+  assert(ui.sentEvents[0].view.payload.get!DragState().active);
   assert(ui.sentEvents[1].view.id == ui.evId("jumpLivePos"));
-  assert(ui.sentEvents[1].view.value[0] == 50);
+  assert(ui.sentEvents[1].view.payload.get!ScrollPos().offset == 50);
   // +32 px -> offset 112 -> value 70.
   ui.sentEvents = null;
   trackEv(live, sbEv.trackDrag, 132.0f);
   assert(liveModel.value == 70);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.value[0] == 70);
+  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 70);
   ui.sentEvents = null;
   trackEv(live, sbEv.trackUp, 132.0f);
   assert(liveModel.value == 70);
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].view.id == ui.evId("jumpLiveDrag"));
-  assert(ui.sentEvents[0].view.value[0] == 0);
+  assert(!ui.sentEvents[0].view.payload.get!DragState().active);
 
   // Jump + reportOnReleaseOnly: no value event until track up.
   auto relModel = new ScrollbarModel()
@@ -1966,9 +1978,9 @@ unittest {
   assert(relModel.value == 70);
   assert(ui.sentEvents.length == 2);
   assert(ui.sentEvents[0].view.id == ui.evId("jumpRelPos"));
-  assert(ui.sentEvents[0].view.value[0] == 70);
+  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 70);
   assert(ui.sentEvents[1].view.id == ui.evId("jumpRelDrag"));
-  assert(ui.sentEvents[1].view.value[0] == 0);
+  assert(!ui.sentEvents[1].view.payload.get!DragState().active);
 
   // Page mode: track drag/up events are no-ops.
   auto pageModel = new ScrollbarModel().withRange(0, 100).withVisibleSize(25);

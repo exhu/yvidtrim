@@ -37,27 +37,9 @@ struct ViewAppEventBuilder {
     return this;
   }
 
-  /// Sets the primary value in the opaque payload array and zeroes the rest.
-  ref ViewAppEventBuilder value(ulong val) return {
-    viewData.value = 0;
-    viewData.value[0] = val;
-    return this;
-  }
-
-  /// Sets the full opaque payload array.
-  ref ViewAppEventBuilder valueArray(
-    in ulong[AppEvent.ViewData.valueSize] val
-  ) return {
-    viewData.value = val;
-    return this;
-  }
-
-  /// Sets the custom user payload object.
-  ///
-  /// Params:
-  ///   obj = Custom payload object. Allowed to be null.
-  ref ViewAppEventBuilder data(Object obj) return {
-    viewData.data = obj;
+  /// Sets the typed inline payload.
+  ref ViewAppEventBuilder payload(T)(T val) return {
+    viewData.payload.set!T(val);
     return this;
   }
 
@@ -80,31 +62,34 @@ unittest {
   parent.addChild(child);
 
   // Test 1: Full fluent configuration starting from empty builder
+  struct SampleVal {
+    ulong v;
+  }
+
   auto ev1 = ViewAppEventBuilder()
     .id(EventId(1))
     .widget(child)
     .viewWidget(parent)
-    .value(42)
+    .payload(SampleVal(42))
     .build();
 
   assert(ev1.kind == AppEvent.Kind.view);
   assert(ev1.view.id == EventId(1));
   assert(ev1.view.widget is child);
   assert(ev1.view.viewWidget is parent);
-  assert(ev1.view.value[0] == 42);
-  assert(ev1.view.data is null);
+  assert(ev1.view.payload.get!SampleVal().v == 42);
 
   // Test 2: Parameterized constructor (id only)
   auto ev2 = ViewAppEventBuilder(EventId(2))
     .widget(child)
-    .value(1)
+    .payload(SampleVal(1))
     .build();
 
   assert(ev2.kind == AppEvent.Kind.view);
   assert(ev2.view.id == EventId(2));
   assert(ev2.view.widget is child);
   assert(ev2.view.viewWidget is null);
-  assert(ev2.view.value[0] == 1);
+  assert(ev2.view.payload.get!SampleVal().v == 1);
 
   // Test 3: Parameterized constructor with chained widget
   auto ev3 = ViewAppEventBuilder(EventId(3)).widget(child).build();
@@ -112,29 +97,23 @@ unittest {
   assert(ev3.view.id == EventId(3));
   assert(ev3.view.widget is child);
   assert(ev3.view.viewWidget is null);
-  assert(ev3.view.value[0] == 0);
+  assert(ev3.view.payload.empty());
 
-  // Test 4: Custom object payload
+  // Test 4: Class reference inside a struct payload
   static class TestPayload {
     int id;
     this(int id) {
       this.id = id;
     }
   }
+  struct ClassRefPayload {
+    TestPayload obj;
+  }
 
   auto ev4 = ViewAppEventBuilder(EventId(4))
-    .data(new TestPayload(777))
-    .value(99)
+    .payload(ClassRefPayload(new TestPayload(777)))
     .build();
 
-  assert(ev4.view.data !is null);
-  assert((cast(TestPayload)ev4.view.data).id == 777);
-  assert(ev4.view.value[0] == 99);
-
-  // Test 5: Setting full value array
-  ulong[AppEvent.ViewData.valueSize] fullVal = [10, 20, 30, 40];
-  auto ev6 = ViewAppEventBuilder(EventId(5))
-    .valueArray(fullVal)
-    .build();
-  assert(ev6.view.value == fullVal);
+  assert(ev4.view.payload.get!ClassRefPayload().obj !is null);
+  assert(ev4.view.payload.get!ClassRefPayload().obj.id == 777);
 }

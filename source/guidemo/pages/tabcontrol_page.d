@@ -124,7 +124,7 @@ final class TabControlPage {
     updateCaption(
       eventLogLabel,
       format(
-        "Last Event: \"%s\" | ViewData.value[0] = %d",
+        "Last Event: \"%s\" | TabIndex.index = %d",
         m.lastEventName,
         m.lastEventIndex
       )
@@ -279,7 +279,7 @@ private:
       .parent(card)
       .name("subTabEventLogLabel")
       .rect(RectF(16, 246, 570, 22))
-      .text("Last Event: \"none\" | ViewData.value[0] = 0")
+      .text("Last Event: \"none\" | TabIndex.index = 0")
       .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
       .fontSize(13.0f)
       .build();
@@ -301,7 +301,7 @@ private:
       "Overview Panel (Tab Index 0)",
       "TabControl synchronizes its button children from TabsModel.\n" ~
         "TabControlWidgetView translates child button mouseDown events\n" ~
-        "and populates AppEvent.view.value[0] with the clicked index."
+        "and populates ViewData.payload with TabIndex."
     );
 
     makeSubPanelBox(
@@ -312,7 +312,7 @@ private:
       "Telemetry Panel (Tab Index 1)",
       "Zero heap allocations during event translation:\n" ~
         "- Event id mapped via ViewComponent.renameIds\n" ~
-        "- Tab index stored directly in 64-bit ViewData.value[0] slot."
+        "- Tab index stored inline in ViewData.payload as TabIndex."
     );
 
     makeSubPanelBox(
@@ -666,7 +666,7 @@ private:
           "   and binds its TabsModel in TabControlWidgetView.\n" ~
           "3. Event Translation: Pressing a tab fires \"tabBtnPress\";\n" ~
           "   translateEventForViewWidget() renames the event and writes\n" ~
-          "   the clicked button's child index to ViewData.value[0].\n" ~
+          "   the clicked button's TabIndex to ViewData.payload.\n" ~
           "4. Controller Update: TabControlWidgetViewController updates\n" ~
           "   activeTab in TabsModel and runs TabControlWidgetView.update()."
       )

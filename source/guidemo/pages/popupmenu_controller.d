@@ -9,7 +9,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
 import guidemo.pages.popupmenu_page : PopupMenuPage, PopupMenuPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.popup_menu : PopupMenu;
+import yguilib.controls.popup_menu : MenuItem, PopupMenu;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.model : ModelTracker;
@@ -105,7 +105,7 @@ private:
     string menuName,
     in AppEvent ev
   ) {
-    const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+    const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != menuMouseButton) {
       return HandleResult(HandleResult.Result.nothing, true);
     }
@@ -116,7 +116,7 @@ private:
   }
 
   HandleResult logAction(PopupMenu menu, string menuName, in AppEvent ev) {
-    const size_t index = cast(size_t) ev.view.value[0];
+    const size_t index = ev.view.payload.get!MenuItem().index;
     actedSinceOpen = true;
     logEvent(menuName ~ ": " ~ menu.itemId(index), true);
     return updated();
@@ -371,7 +371,7 @@ version (unittest) {
     MouseEvent.PackParams p;
     p.withButtons(button).withInside(true).withWindowPos(x, y);
     return ViewAppEventBuilder(id)
-      .valueArray(MouseEvent.AppEventViewValue.pack(p).raw)
+      .payload(MouseEvent.AppEventViewValue.pack(p))
       .build();
   }
 

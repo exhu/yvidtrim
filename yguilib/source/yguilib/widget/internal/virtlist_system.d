@@ -1097,7 +1097,7 @@ private:
       auto val = VirtListComponent.AppEventViewValue.pack(pp);
       auto ev = ViewAppEventBuilder(vc.metricsChangedEvent)
         .widget(w)
-        .valueArray(val)
+        .payload(val)
         .build();
       passViewEvent(activeHost, w, ev);
     }
@@ -1274,9 +1274,8 @@ unittest {
   assert(vc.anchorIndex == 0);
   assert(vc.visibleItemsCount == 3);
   assert(host.sentEvents.length == 1);
-  auto m0 = VirtListComponent.AppEventViewValue.fromRaw(
-    host.sentEvents[0].view.value
-  );
+  auto m0 =
+    host.sentEvents[0].view.payload.get!(VirtListComponent.AppEventViewValue)();
   assert(m0.firstVisibleIndex == 0);
   assert(m0.visibleCount == 3);
 
@@ -1700,9 +1699,10 @@ unittest {
   ctx.unclippedWidgets = [VisibleWidget(viewport, viewport.rect)];
   ctx.visibleWidgets = ctx.unclippedWidgets;
   sys.postLayout(ctx);
-  auto m = VirtListComponent.AppEventViewValue.fromRaw(
-    host.sentEvents[$ - 1].view.value
-  );
+  auto m =
+    host.sentEvents[$ - 1].view.payload.get!(
+      VirtListComponent.AppEventViewValue
+    )();
   assert(m.firstVisibleIndex == uint.max);
   assert(m.visibleCount == uint.max);
 }

@@ -21,6 +21,7 @@ import yguilib.controls.composite_view : bindCompositeModel,
 import yguilib.controls.internal.axis : Axis;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -31,6 +32,11 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent;
 import yguilib.widget.scroll_components : ScrollableArea;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
+
+/// Payload emitted when a tab is selected in `TabControl`.
+struct TabIndex {
+  size_t index;
+}
 
 /// Event set of the tab control (prefix `"yguilib.tabcontrol"`), registered
 /// by `registerControlEvents`.
@@ -45,7 +51,7 @@ struct TabControlEvents {
   /// Internal event emitted by ScrollableArea on scroll/layout changes.
   EventId scrollChanged;
   /// Default event emitted by TabControl when none is specified.
-  EventId switched;
+  ViewEventDef!TabIndex switched;
 }
 
 /// Registers `TabControlEvents` in `registry`.
@@ -305,7 +311,8 @@ private final class TabControlEntry {
 /**
  * WidgetView managing registered TabControl root widgets, translating child
  * button press events to carry the clicked tab index in
- * `AppEvent.view.value[0]`, driving scroll navigation buttons, and
+ * `sourceEvent.view.payload` with `TabIndex(i)`, driving scroll navigation
+ * buttons, and
  * synchronizing `WidgetArrayComponent` when bound `TabsModel` changes.
  */
 final class TabControlWidgetView : WidgetViewBase {
@@ -415,7 +422,8 @@ final class TabControlWidgetView : WidgetViewBase {
   /**
    * Translates a child tab button's press event to the custom event
    * configured on `viewWidget.components.view.renameIds` and puts the
-   * clicked button's tab index into `sourceEvent.view.value[0]`. The press
+   * clicked button's tab index into `sourceEvent.view.payload` as
+   * `TabIndex`. The press
    * is the source event that is renamed to the registered tab-switch event.
    */
   override void translateEventForViewWidget(
@@ -444,7 +452,7 @@ final class TabControlWidgetView : WidgetViewBase {
         return;
       }
       super.translateEventForViewWidget(sourceEvent, viewWidget);
-      sourceEvent.view.value[0] = cast(ulong) tabIndex;
+      sourceEvent.view.payload.set(TabIndex(tabIndex));
       return;
     }
 
@@ -967,13 +975,13 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
       return HandleResult(HandleResult.Result.updateView, true);
     }
     if (id == fEvents.scrollChanged) {
-      auto val = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
+      const val = ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
       tcv.handleScrollChanged(ev.view.viewWidget, val);
       return HandleResult(HandleResult.Result.updateView, true);
     }
     const configured = tcv.event(ev.view.viewWidget);
-    if (id == (configured.isNull ? fEvents.switched : configured)) {
-      const size_t tabIdx = cast(size_t) ev.view.value[0];
+    if (id == (configured.isNull ? fEvents.switched.id : configured)) {
+      const size_t tabIdx = ev.view.payload.get!TabIndex().index;
       tcv.selectTab(ev.view.viewWidget, tabIdx);
       return HandleResult(HandleResult.Result.updateView, false);
     }
@@ -1065,7 +1073,7 @@ struct TabControlBuilder {
     ensureDefaultModelTracker(tabsTracker, () => new TabsModel(null, 0));
 
     const ev = ui.events().set!TabControlEvents();
-    const targetEvent = fEventId.isNull ? ev.switched : fEventId;
+    const targetEvent = fEventId.isNull ? ev.switched.id : fEventId;
     assert(
       ui.events().isRegistered(targetEvent),
       "tab control event id is not registered in this registry"
@@ -1343,12 +1351,10 @@ unittest {
   tabsContainer.children[2].rect = RectF(256, 0, 120, 28);
 
   // 1. Verify fitting state: content 376 <= 400 -> buttons remain hidden
-  auto fitVal = ScrollableArea.AppEventViewValue.fromRaw(
-    ScrollableArea.AppEventViewValue.pack(
-      PointF(376, 28),
-      PointF(400, 28),
-      PointF(0, 0)
-    )
+  auto fitVal = ScrollableArea.AppEventViewValue.pack(
+    PointF(376, 28),
+    PointF(400, 28),
+    PointF(0, 0)
   );
   registeredView.handleScrollChanged(tabRoot, fitVal);
   assert(!leftBtn.visible);
@@ -1361,7 +1367,7 @@ unittest {
   registeredView.translateEventForViewWidget(rawEv, tabRoot);
   assert(rawEv.view.id == ui.events().find("customTabSwitch"));
   assert(rawEv.view.viewWidget is tabRoot);
-  assert(rawEv.view.value[0] == 2);
+  assert(rawEv.view.payload.get!TabIndex().index == 2);
 
   // Controller handles translated event without consuming it, updates model,
   // and requests updateView
@@ -1385,12 +1391,10 @@ unittest {
   assert(tabsContainer.children[2].components.background.color == tabActiveBg);
 
   // 3. Overflow state: tabs exceed container (e.g. content 500 > viewport 336)
-  auto overflowVal = ScrollableArea.AppEventViewValue.fromRaw(
-    ScrollableArea.AppEventViewValue.pack(
-      PointF(500, 28),
-      PointF(336, 28),
-      PointF(0, 0)
-    )
+  auto overflowVal = ScrollableArea.AppEventViewValue.pack(
+    PointF(500, 28),
+    PointF(336, 28),
+    PointF(0, 0)
   );
   registeredView.handleScrollChanged(tabRoot, overflowVal);
   assert(leftBtn.visible);
@@ -1448,7 +1452,7 @@ unittest {
   );
   AppEvent changeEv = ViewAppEventBuilder(tcEv.scrollChanged)
     .widget(scrollViewport)
-    .valueArray(resizeVal)
+    .payload(resizeVal)
     .build();
   registeredView.translateEventForViewWidget(changeEv, tabRoot);
   HandleResult hrChange = ctrl.handleEvent(changeEv);
@@ -1503,12 +1507,10 @@ unittest {
   void reportLayout() {
     view.handleScrollChanged(
       tabRoot,
-      ScrollableArea.AppEventViewValue.fromRaw(
-        ScrollableArea.AppEventViewValue.pack(
-          PointF(632, 28),
-          PointF(336, 28),
-          sa.offset
-        )
+      ScrollableArea.AppEventViewValue.pack(
+        PointF(632, 28),
+        PointF(336, 28),
+        sa.offset
       )
     );
   }
@@ -1665,7 +1667,7 @@ unittest {
   assert(sent.view.id == ui.events().find("pressTabSwitch"));
   assert(sent.view.widget is tab2);
   assert(sent.view.viewWidget is tabRoot);
-  assert(sent.view.value[0] == 2);
+  assert(sent.view.payload.get!TabIndex().index == 2);
   sys.onWidgetReleased(tab2);
   sys.onUnregister();
 
@@ -1728,7 +1730,6 @@ unittest {
   AppEvent otherEv = ViewAppEventBuilder(unrelatedEv)
     .widget(root1)
     .viewWidget(root1)
-    .value(0)
     .build();
   HandleResult hrOther = ctrl.handleEvent(otherEv);
   assert(hrOther.result == HandleResult.Result.nothing);
@@ -1754,10 +1755,8 @@ unittest {
   assert(!view.revealActiveTab(root1));
   view.handleScrollChanged(
     root1,
-    ScrollableArea.AppEventViewValue.fromRaw(
-      ScrollableArea.AppEventViewValue.pack(
-        PointF(0, 28), PointF(500, 28), PointF(0, 0)
-      )
+    ScrollableArea.AppEventViewValue.pack(
+      PointF(0, 28), PointF(500, 28), PointF(0, 0)
     )
   );
   ui.releaseWidget(root1);
@@ -1786,10 +1785,8 @@ unittest {
   }
   view.handleScrollChanged(
     vRoot,
-    ScrollableArea.AppEventViewValue.fromRaw(
-      ScrollableArea.AppEventViewValue.pack(
-        PointF(100, 132), PointF(100, 68), PointF(0, 0)
-      )
+    ScrollableArea.AppEventViewValue.pack(
+      PointF(100, 132), PointF(100, 68), PointF(0, 0)
     )
   );
   assert(view.leftButton(vRoot).visible);

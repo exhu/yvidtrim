@@ -424,7 +424,7 @@ private:
       return;
     auto ev = ViewAppEventBuilder(eventId)
       .widget(w)
-      .valueArray(val)
+      .payload(val)
       .build();
     passViewEvent(host, w, ev);
   }
@@ -507,7 +507,6 @@ unittest {
   auto childNoView = fix.makeChildWithRect(rootNoView, RectF(0, 0, 50, 50));
   auto ev1 = ViewAppEventBuilder(testUi.evId("rawClick"))
     .widget(childNoView)
-    .value(1)
     .build();
   passViewEvent(testUi, childNoView, ev1);
   assert(testUi.sentEvents.length == 1);
@@ -525,7 +524,6 @@ unittest {
   auto childBtn = fix.makeChildWithRect(rootView, RectF(0, 0, 50, 50));
   auto ev2 = ViewAppEventBuilder(testUi.evId("btnClick"))
     .widget(childBtn)
-    .value(1)
     .build();
   passViewEvent(testUi, childBtn, ev2);
   assert(testUi.sentEvents.length == 1);
@@ -539,7 +537,6 @@ unittest {
   );
   auto ev3 = ViewAppEventBuilder(testUi.evId("suppressMe"))
     .widget(childBtn)
-    .value(1)
     .build();
   passViewEvent(testUi, childBtn, ev3);
   assert(testUi.sentEvents.length == 0);
@@ -570,7 +567,6 @@ unittest {
   auto nestedBtn = fix.makeChildWithRect(innerView, RectF(0, 0, 50, 50));
   auto ev4 = ViewAppEventBuilder(testUi.evId("click"))
     .widget(nestedBtn)
-    .value(1)
     .build();
   passViewEvent(testUi, nestedBtn, ev4);
   assert(testUi.sentEvents.length == 1);
@@ -580,7 +576,6 @@ unittest {
   testUi.sentEvents = null;
   auto ev5 = ViewAppEventBuilder(testUi.evId("unmappedInInner"))
     .widget(nestedBtn)
-    .value(1)
     .build();
   outerView.components.view.renameIds.set(
     testUi.evId("unmappedInInner"),
@@ -599,7 +594,6 @@ unittest {
   );
   auto ev6 = ViewAppEventBuilder(testUi.evId("panelClick"))
     .widget(selfView)
-    .value(1)
     .build();
   passViewEvent(testUi, selfView, ev6);
   assert(testUi.sentEvents.length == 1);
@@ -631,9 +625,8 @@ unittest {
   inputSys.handleEventAndUpdateView(downEv, visBtn);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("btnDown"));
-  auto downVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto downVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(downVal.buttons == 1);
   assert(downVal.localX == 10.0f);
   assert(downVal.localY == 20.0f);
@@ -647,9 +640,8 @@ unittest {
   inputSys.handleEventAndUpdateView(upEv, visBtn);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("btnUp"));
-  auto upVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto upVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(upVal.buttons == 1);
   assert(upVal.localX == 15.0f);
   assert(upVal.localY == 25.0f);
@@ -689,9 +681,8 @@ unittest {
   assert(testUi.sentEvents.length == 2);
   assert(testUi.sentEvents[0].view.id == testUi.evId("hoverEnter"));
   assert(testUi.sentEvents[1].view.id == testUi.evId("hoverMove"));
-  auto enterVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto enterVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(enterVal.localX == 10.0f);
   assert(enterVal.localY == 20.0f);
 
@@ -879,9 +870,8 @@ unittest {
   inputSys.handleEventAndUpdateView(upOutside, visUnderOnly);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("underUp"));
-  auto upVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto upVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(!upVal.inside);
   assert(upVal.localX == 300.0f);
 }
@@ -1048,7 +1038,6 @@ unittest {
 
   auto childEv = ViewAppEventBuilder(testUi.evId("childClick"))
     .widget(childW)
-    .value(1)
     .build();
   passViewEvent(testUi, childW, childEv);
   assert(testUi.sentEvents.length == 1);
@@ -1200,9 +1189,8 @@ unittest {
   assert(testUi.sentEvents.length == 2);
   assert(testUi.sentEvents[0].view.id == testUi.evId("childLeave"));
   assert(testUi.sentEvents[1].view.id == testUi.evId("parentLeave"));
-  auto childLeaveVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto childLeaveVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(!childLeaveVal.inside);
   assert(childLeaveVal.localX == 10.0f);
   assert(childLeaveVal.localY == 20.0f);
@@ -1258,9 +1246,8 @@ unittest {
   assert(!inputSys.isCursorLocked);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("dragDown"));
-  auto downVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto downVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(downVal.windowX == 50.0f);
   assert(downVal.windowY == 45.0f);
 
@@ -1273,9 +1260,8 @@ unittest {
   inputSys.handleEventAndUpdateView(dragOutsideEv, vis);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("dragMove"));
-  auto dragVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto dragVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(dragVal.buttons == 1);
   assert(!dragVal.inside);
   assert(dragVal.localX == 200.0f);
@@ -1360,7 +1346,7 @@ unittest {
   assert(testUi.sentEvents.length == 2);
   foreach (idx, ref ev; testUi.sentEvents) {
     assert(ev.view.id == testUi.evId("knobDrag"));
-    auto v = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+    auto v = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     assert(v.windowX == 50.0f && v.windowY == 45.0f);
     assert(v.localX == 30.0f && v.localY == 15.0f);
     assert(v.inside);
@@ -1384,9 +1370,8 @@ unittest {
   assert(!inputSys.isCursorCaptured);
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("knobUp"));
-  auto upVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto upVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(upVal.windowX == 50.0f && upVal.windowY == 45.0f);
   assert(upVal.localX == 30.0f && upVal.localY == 15.0f);
   assert(upVal.inside);
@@ -1633,9 +1618,8 @@ unittest {
   );
   assert(testUi.sentEvents.length == 1);
   assert(testUi.sentEvents[0].view.id == testUi.evId("knobUp"));
-  auto upVal = MouseEvent.AppEventViewValue.fromRaw(
-    testUi.sentEvents[0].view.value
-  );
+  auto upVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
   assert(upVal.windowX == 25.0f && upVal.windowY == 25.0f);
 
   // Disabling locked widget while stationary -> postLayout releases lock

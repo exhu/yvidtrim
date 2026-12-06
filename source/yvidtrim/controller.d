@@ -541,16 +541,15 @@ private:
 
   bool handleViewEvent(AppEvent ev) {
     const EventId id = ev.view.id;
-    if (id == fEvents.videoPresented) {
-      fShuttle.onPresented(
-        cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
-      );
-    } else if (id == fEvents.videoEos) {
-      fShuttle.onEnd(cast(uint) ev.view.value[0]);
-    } else if (id == fEvents.timelineDrag) {
-      handleTimelineDrag(ev.view.value[0] != 0);
-    } else if (id == fEvents.timelineSeek) {
-      handleTimelineSeek(cast(long) ev.view.value[0] * 1000L);
+    if (fEvents.videoPresented.matches(ev)) {
+      const p = fEvents.videoPresented.payload(ev);
+      fShuttle.onPresented(p.ptsUs, p.generation);
+    } else if (fEvents.videoEos.matches(ev)) {
+      fShuttle.onEnd(fEvents.videoEos.payload(ev).generation);
+    } else if (fEvents.timelineDrag.matches(ev)) {
+      handleTimelineDrag(fEvents.timelineDrag.payload(ev).active);
+    } else if (fEvents.timelineSeek.matches(ev)) {
+      handleTimelineSeek(fEvents.timelineSeek.payload(ev).offset * 1000L);
     } else if (handleOverlayViewEvent(ev, id)) {
       return true;
     } else if (!handleTransportAction(id)) {
@@ -1201,17 +1200,13 @@ unittest {
   assert(!ctrl.shouldDumpOnExit());
 
   // Timeline drag + seek + quit.
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineDrag).value(1).build()
-  );
+  import yguilib.controls.scrollbars : DragState, ScrollPos;
+
+  ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
   assert(view.isScrubDragging());
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineSeek).value(3_000).build()
-  );
+  ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(3_000)));
   assert(shuttle.state().positionUs == 3_000_000);
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineDrag).value(0).build()
-  );
+  ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   assert(!view.isScrubDragging());
 
   auto qRes = ctrl.handleEvent(
@@ -1842,7 +1837,7 @@ unittest {
     )
       .widget(area)
       .viewWidget(helpBox)
-      .valueArray(ScrollableArea.AppEventViewValue.pack(
+      .payload(ScrollableArea.AppEventViewValue.pack(
         PointF(560, 1000), PointF(560, 400), PointF(0, 0)
       ))
       .build()
@@ -1956,24 +1951,20 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
+  import yguilib.controls.scrollbars : DragState, ScrollPos;
+  import yguilib.widget.video_components : VideoEos, VideoPresented;
+
   AppEvent presentedEv(long ptsUs, uint gen) {
-    ulong[AppEvent.ViewData.valueSize] val;
-    val[0] = cast(ulong) ptsUs;
-    val[1] = gen;
-    return ViewAppEventBuilder(events.videoPresented).valueArray(val).build();
+    return events.videoPresented.make(null, VideoPresented(ptsUs, gen));
   }
 
   AppEvent eosEv(uint gen) {
-    ulong[AppEvent.ViewData.valueSize] val;
-    val[0] = gen;
-    return ViewAppEventBuilder(events.videoEos).valueArray(val).build();
+    return events.videoEos.make(null, VideoEos(gen));
   }
 
   // Fast seek presented before debounce delay never shows busy indicator.
-  ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(1).build());
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineSeek).value(2_000).build()
-  );
+  ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
+  ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(2_000)));
   assert(!modelTracker.model.seekBusy);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
@@ -1984,15 +1975,11 @@ unittest {
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // Slow seek: delay timer fires -> busy becomes visible and animates.
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineSeek).value(4_000).build()
-  );
+  ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(4_000)));
   const TimerId delayId = ctrl.fBusyDelayTimerId;
   assert(delayId != invalidTimerId);
   // Subsequent scrub while pending keeps the existing delay timer.
-  ctrl.handleEvent(
-    ViewAppEventBuilder(events.timelineSeek).value(5_000).build()
-  );
+  ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(5_000)));
   assert(ctrl.fBusyDelayTimerId == delayId);
   assert(ctrl.onTimer(delayId, 0.12f));
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
@@ -2008,7 +1995,7 @@ unittest {
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // EOS for pending generation also clears busy indicator.
-  ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(0).build());
+  ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   const TimerId endDelayId = ctrl.fBusyDelayTimerId;
   assert(endDelayId != invalidTimerId);
   assert(ctrl.onTimer(endDelayId, 0.12f));
@@ -2123,12 +2110,12 @@ unittest {
     assert(sbCtrl.update());
 
     // While dragging, controller does not overwrite ScrollbarModel.
-    ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(1).build());
-    ctrl.handleEvent(
-      ViewAppEventBuilder(events.timelineSeek).value(6_000).build()
-    );
+    import yguilib.controls.scrollbars : DragState, ScrollPos;
+
+    ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
+    ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(6_000)));
     assert(sbTracker.model.value == 4_250);
-    ctrl.handleEvent(ViewAppEventBuilder(events.timelineDrag).value(0).build());
+    ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
     assert(sbTracker.model.value == 6_000);
 
     ctrl.onPop();

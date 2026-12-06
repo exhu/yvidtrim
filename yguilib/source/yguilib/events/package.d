@@ -2,6 +2,7 @@ module yguilib.events;
 
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Scancode;
+import yguilib.events.payload : ViewPayload;
 import yguilib.widget : Widget;
 import yguilib.widget.system : WidgetSystem;
 
@@ -237,26 +238,21 @@ struct AppEvent {
     /// Valid when: Kind.user.
     EventId id;
 
-    /// Custom user payload object. Allowed to be null.
+    /// Typed custom user payload.
     /// Valid when: Kind.user.
-    Object data = null;
+    ViewPayload payload;
   }
 
   /// View event payload.
   struct ViewData {
-    enum valueSize = 4;
-
     /// Registered id of the view action.
     EventId id;
     /// Originating widget. Allowed to be null.
     Widget widget;
     /// Nearest view widget ancestor. Allowed to be null.
     Widget viewWidget;
-    /// Opaque value to be used to manage
-    /// data either by integer or object instance, or both.
-    ulong[valueSize] value;
-    /// Custom user payload object. Allowed to be null.
-    Object data;
+    /// Typed inline payload.
+    ViewPayload payload;
   }
 
   /// WidgetSystem event payload.
@@ -441,13 +437,12 @@ package(yguilib):
       return true;
     case Kind.user:
       return payload.user.id == other.payload.user.id &&
-        payload.user.data is other.payload.user.data;
+        payload.user.payload == other.payload.user.payload;
     case Kind.view:
       return payload.view.id == other.payload.view.id &&
         payload.view.widget is other.payload.view.widget &&
         payload.view.viewWidget is other.payload.view.viewWidget &&
-        payload.view.value == other.payload.view.value &&
-        payload.view.data is other.payload.view.data;
+        payload.view.payload == other.payload.view.payload;
     case Kind.windowClose, Kind.windowResized, Kind.windowExposed,
         Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
         Kind.windowMouseLeave, Kind.windowEnterFullscreen,
@@ -582,7 +577,7 @@ unittest {
   AppEvent userEv = AppEvent.userEvent(AppEvent.UserData(EventId(42)));
   assert(userEv.kind == AppEvent.Kind.user);
   assert(userEv.user.id == EventId(42));
-  assert(userEv.user.data is null);
+  assert(userEv.user.payload.empty());
 
   AppEvent quitEv = AppEvent(AppEvent.Kind.appQuit);
   assert(quitEv.kind == AppEvent.Kind.appQuit);
@@ -652,15 +647,17 @@ unittest {
   assert(keyEv.equalsContent(keyEv));
   assert(textEv.equalsContent(textEv));
 
-  Object objA = new Object;
-  Object objB = new Object;
-  AppEvent uA1 = AppEvent.userEvent(AppEvent.UserData(EventId(10), objA));
-  AppEvent uA2 = AppEvent.userEvent(AppEvent.UserData(EventId(10), objA));
-  AppEvent uB = AppEvent.userEvent(AppEvent.UserData(EventId(10), objB));
+  ViewPayload pA;
+  pA.set!int(1);
+  ViewPayload pB;
+  pB.set!int(2);
+  AppEvent uA1 = AppEvent.userEvent(AppEvent.UserData(EventId(10), pA));
+  AppEvent uA2 = AppEvent.userEvent(AppEvent.UserData(EventId(10), pA));
+  AppEvent uB = AppEvent.userEvent(AppEvent.UserData(EventId(10), pB));
   assert(uA1.equalsContent(uA2));
   assert(!uA1.equalsContent(uB));
 
-  // View events compare by id, widgets, value, and data.
+  // View events compare by id, widgets, and payload.
   AppEvent.ViewData vd;
   vd.id = EventId(1);
   AppEvent.ViewData vdSame = vd;

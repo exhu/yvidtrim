@@ -138,12 +138,12 @@ final class DemoController : DefaultController {
 
 private:
   bool handleHeaderTabEvent(in AppEvent ev) {
-    if (ev.view.id != fEvents.headerTabSwitch) {
+    if (!fEvents.headerTabSwitch.matches(ev)) {
       return false;
     }
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
-    const size_t idx = cast(size_t) ev.view.value[0];
+    const size_t idx = fEvents.headerTabSwitch.payload(ev).index;
     if (idx < pageCount()) {
       model.activePage = idx;
     }
@@ -242,7 +242,7 @@ unittest {
 
   // Page-specific view events must not be consumed by DemoController
   const otherEv = ui.events().register("test.demo.other");
-  auto evSub = ViewAppEventBuilder(otherEv).value(2).build();
+  auto evSub = ViewAppEventBuilder(otherEv).build();
   auto hrSub = demoCtrl.handleEvent(evSub);
   assert(hrSub.result == HandleResult.Result.nothing);
   assert(!hrSub.consume);
@@ -259,8 +259,10 @@ unittest {
   );
 
   // Header TabControl switch event verification
+  import yguilib.controls.tabcontrol : TabIndex;
+
   const headerEv = ui.events().set!DemoEvents().headerTabSwitch;
-  auto evHeader = ViewAppEventBuilder(headerEv).value(3).build();
+  auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
   assert(hrHeader.result == HandleResult.Result.update);
   assert(!hrHeader.consume);

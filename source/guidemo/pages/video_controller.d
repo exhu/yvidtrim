@@ -142,23 +142,21 @@ private:
 
   /// Handles scrubbing, presented frames and end of stream.
   bool handleStream(AppEvent ev) {
-    const EventId id = ev.view.id;
-    if (id == fEvents.seek) {
-      transport.seekTo(cast(long) ev.view.value[0] * 1000);
-    } else if (id == fEvents.drag) {
-      if (ev.view.value[0] != 0) {
+    if (fEvents.seek.matches(ev)) {
+      transport.seekTo(fEvents.seek.payload(ev).offset * 1000);
+    } else if (fEvents.drag.matches(ev)) {
+      if (fEvents.drag.payload(ev).active) {
         transport.beginDrag();
       } else {
         transport.endDrag();
       }
-    } else if (id == fEvents.presented) {
-      transport.onPresented(
-        cast(long) ev.view.value[0], cast(uint) ev.view.value[1]
-      );
-    } else if (id == fEvents.eos) {
+    } else if (fEvents.presented.matches(ev)) {
+      const p = fEvents.presented.payload(ev);
+      transport.onPresented(p.ptsUs, p.generation);
+    } else if (fEvents.eos.matches(ev)) {
       // The producer pushed the last frame of this generation; the
       // transport pauses once the last frame is shown.
-      transport.onEnd(cast(uint) ev.view.value[0]);
+      transport.onEnd(fEvents.eos.payload(ev).generation);
     } else {
       return false;
     }
@@ -187,13 +185,13 @@ private:
     fmt.withFps(m.fps).withDurationUs(m.durationUs);
     auto source = new SyntheticFrameSource(fmt);
     // Runs on the worker thread; sendAppEvent is thread-safe.
+    import yguilib.widget.video_components : VideoEos;
+
     UiSystem ui = uiSystem();
-    const EventId eosEvent = fEvents.eos;
+    const eosDef = fEvents.eos;
     void onEnd(uint generation, bool failed) nothrow {
       try {
-        ui.sendAppEvent(
-          ViewAppEventBuilder(eosEvent).value(generation).build()
-        );
+        ui.sendAppEvent(eosDef.make(null, VideoEos(generation)));
       } catch (Exception) {
         // Event queue errors are fatal in practice; keep nothrow.
       }
@@ -258,101 +256,111 @@ unittest {
   clock.nowUsSource(() => fakeUs);
   const auto m = trackers.page.model;
 
+  import yguilib.controls.scrollbars : DragState, ScrollPos;
+  import yguilib.widget.video_components : VideoEos, VideoPresented;
+
   const events = ui.events().set!VideoPageEvents();
-  bool send(EventId id, ulong v0, ulong v1) {
-    auto ev = ViewAppEventBuilder(id).valueArray([v0, v1, 0, 0]).build();
+  bool sendAction(EventId id) {
+    return ctrl.handleEvent(ViewAppEventBuilder(id).build()).consume;
+  }
+
+  bool sendEv(AppEvent ev) {
     return ctrl.handleEvent(ev).consume;
   }
 
   // Play/Pause toggles the clock and `playing`.
   assert(clock.paused() && !m.playing);
-  assert(send(events.play, 0, 0));
+  assert(sendAction(events.play));
   assert(!clock.paused() && m.playing);
-  assert(send(events.play, 0, 0));
+  assert(sendAction(events.play));
   assert(clock.paused() && !m.playing);
 
   // +5 s seeks: position, clock and a new pending generation.
   const uint g0 = trackers.queue.generation();
-  assert(send(events.fwd5, 0, 0));
+  assert(sendAction(events.fwd5));
   assert(m.positionUs == 5_000_000);
   assert(clock.nowUs() == 5_000_000);
   assert(m.pendingGeneration == g0 + 1);
   assert(trackers.progress.model.value == 5_000);
-  assert(send(events.back5, 0, 0));
+  assert(sendAction(events.back5));
   assert(m.positionUs == 0);
   assert(trackers.progress.model.value == 0);
-  assert(send(events.back5, 0, 0));
+  assert(sendAction(events.back5));
   assert(m.positionUs == 0, "clamped at 0");
 
   // A frame step pauses and moves by one frame (40 ms at 25 fps).
-  assert(send(events.play, 0, 0));
-  assert(send(events.frameFwd, 0, 0));
+  assert(sendAction(events.play));
+  assert(sendAction(events.frameFwd));
   assert(clock.paused() && !m.playing);
   assert(m.positionUs == 40_000);
   assert(clock.nowUs() == 40_000);
   assert(trackers.progress.model.value == 40);
-  assert(send(events.frameBack, 0, 0));
+  assert(sendAction(events.frameBack));
   assert(m.positionUs == 0);
   assert(trackers.progress.model.value == 0);
   const uint gStep = m.pendingGeneration;
   assert(gStep == trackers.queue.generation());
 
   // Scrollbar seek is in milliseconds.
-  assert(send(events.seek, 12_000, 0));
+  assert(sendEv(events.seek.make(null, ScrollPos(12_000))));
   assert(m.positionUs == 12_000_000);
   assert(trackers.progress.model.value == 12_000);
 
   // Drag start pauses a playing clock; drag end resumes it and syncs
   // progress when clamped or mismatched.
-  assert(send(events.play, 0, 0));
-  assert(send(events.drag, 1, 0));
+  assert(sendAction(events.play));
+  assert(sendEv(events.drag.make(null, DragState(true))));
   assert(clock.paused() && m.dragging && m.resumeAfterDrag);
-  assert(send(events.presented, 15_000_000, m.pendingGeneration));
+  assert(sendEv(
+    events.presented.make(null, VideoPresented(15_000_000, m.pendingGeneration))
+  ));
   assert(trackers.progress.model.value == 12_000, "deferred while dragging");
-  assert(send(events.drag, 0, 0));
+  assert(sendEv(events.drag.make(null, DragState(false))));
   assert(!clock.paused() && m.playing && !m.dragging);
   assert(trackers.progress.model.value == 15_000, "synced on drag end");
-  assert(send(events.seek, 12_000, 0));
+  assert(sendEv(events.seek.make(null, ScrollPos(12_000))));
   // A drag while paused stays paused.
-  assert(send(events.play, 0, 0));
-  assert(send(events.drag, 1, 0));
-  assert(send(events.drag, 0, 0));
+  assert(sendAction(events.play));
+  assert(sendEv(events.drag.make(null, DragState(true))));
+  assert(sendEv(events.drag.make(null, DragState(false))));
   assert(clock.paused() && !m.playing);
 
   // Presented events of an old generation are ignored.
   const uint g = m.pendingGeneration;
-  assert(send(events.presented, 7_000_000, g - 1));
+  assert(sendEv(events.presented.make(null, VideoPresented(7_000_000, g - 1))));
   assert(m.positionUs == 12_000_000);
   assert(trackers.progress.model.value == 12_000);
-  assert(send(events.presented, 12_040_000, g));
+  assert(sendEv(events.presented.make(null, VideoPresented(12_040_000, g))));
   assert(m.positionUs == 12_040_000);
   assert(trackers.progress.model.value == 12_040);
 
   // videoEos pauses once the last frame is shown.
-  assert(send(events.seek, 59_920, 0));
+  assert(sendEv(events.seek.make(null, ScrollPos(59_920))));
   assert(m.positionUs == 59_920_000);
-  assert(send(events.play, 0, 0));
+  assert(sendAction(events.play));
   assert(m.playing && m.positionUs == 59_920_000);
-  assert(send(events.eos, m.pendingGeneration - 1, 0));
+  assert(sendEv(events.eos.make(null, VideoEos(m.pendingGeneration - 1))));
   assert(m.playing && !m.endOfStream, "stale eos ignored");
-  assert(send(events.eos, m.pendingGeneration, 0));
+  assert(sendEv(events.eos.make(null, VideoEos(m.pendingGeneration))));
   assert(m.playing, "queued frames are still shown");
-  assert(send(events.presented, 59_960_000, m.pendingGeneration));
+  assert(sendEv(
+    events.presented.make(null, VideoPresented(59_960_000, m.pendingGeneration))
+  ));
   assert(clock.paused() && !m.playing);
   assert(trackers.progress.model.value == 59_960);
   assert(trackers.progress.model.value == trackers.progress.model.effMax());
   // A seek clears the end-of-stream flag.
-  assert(send(events.frameBack, 0, 0));
+  assert(sendAction(events.frameBack));
   assert(!m.endOfStream && m.positionUs == 59_920_000);
-  assert(send(events.frameFwd, 0, 0));
+  assert(sendAction(events.frameFwd));
   assert(m.positionUs == 59_960_000);
   // Play at the end restarts from 0.
-  assert(send(events.play, 0, 0));
+  assert(sendAction(events.play));
   assert(m.positionUs == 0 && m.playing);
 
   // Unrelated events are not consumed.
   const otherEvId = ui.events().register("test.video.other");
-  assert(!send(otherEvId, 0, 0));
+  assert(!sendAction(otherEvId));
 
   // [C] cycles the mirror fit only while the page is active.
   import yguilib.widget.video_components : VideoFit;
@@ -425,17 +433,25 @@ unittest {
   auto incBtn = findByName(page.rootWidget(), "videoProgressBarIncBtn");
   assert(incBtn !is null && incBtn.inputEnabled);
 
+  import yguilib.controls.scrollbars : ScrollPos;
+  import yguilib.widget.video_components : VideoEos, VideoPresented;
+
   const events = ui.events().set!VideoPageEvents();
-  bool send(EventId id, ulong v0, ulong v1) {
-    auto ev = ViewAppEventBuilder(id).valueArray([v0, v1, 0, 0]).build();
+  bool sendAction(EventId id) {
+    return ctrl.handleEvent(ViewAppEventBuilder(id).build()).consume;
+  }
+
+  bool sendEv(AppEvent ev) {
     return ctrl.handleEvent(ev).consume;
   }
 
-  assert(send(events.seek, 59_920, 0));
-  assert(send(events.play, 0, 0));
+  assert(sendEv(events.seek.make(null, ScrollPos(59_920))));
+  assert(sendAction(events.play));
   const uint gen = trackers.page.model.pendingGeneration;
-  assert(send(events.eos, gen, 0));
-  assert(send(events.presented, 59_960_000, gen));
+  assert(sendEv(events.eos.make(null, VideoEos(gen))));
+  assert(sendEv(
+    events.presented.make(null, VideoPresented(59_960_000, gen))
+  ));
 
   // Scrollbar updateView() runs before ctrl.updateView() in Phase 3.
   assert(ctrl.update());

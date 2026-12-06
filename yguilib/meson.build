@@ -47,6 +47,7 @@ yguilib_src = files(
   'source/yguilib/events/internal/sdl_events.d',
   'source/yguilib/events/keyboard.d',
   'source/yguilib/events/package.d',
+  'source/yguilib/events/payload.d',
   'source/yguilib/internal/assets.d',
   'source/yguilib/internal/common.d',
   'source/yguilib/internal/logger.d',

@@ -3,23 +3,20 @@ module yguilib.widget.scroll_components;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : PointF;
-import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
+import yguilib.widget.component : WidgetComponent;
 
 /// Component enabling a widget to scroll its first child inside its clipped
 /// content area.
 final class ScrollableArea : WidgetComponent {
-  /// Packed payload stored in `AppEvent.ViewData.value` when
+  /// Typed payload stored in `AppEvent.ViewData.payload` when
   /// `scrollChangedEvent` is emitted.
-  union AppEventViewValue {
-    mixin AppEventViewValueMixin!();
-    struct {
-      /// Size of the first child widget after layout.
-      PointF contentSize;
-      /// Size of the scrollable widget's content area after layout.
-      PointF viewportSize;
-      /// Effective scroll offset applied to the first child.
-      PointF offset;
-    }
+  struct AppEventViewValue {
+    /// Size of the first child widget after layout.
+    PointF contentSize;
+    /// Size of the scrollable widget's content area after layout.
+    PointF viewportSize;
+    /// Effective scroll offset applied to the first child.
+    PointF offset;
 
     static AppEventViewValue pack(
       PointF contentSize,
@@ -27,7 +24,6 @@ final class ScrollableArea : WidgetComponent {
       PointF offset
     ) {
       AppEventViewValue val;
-      val.raw = 0;
       val.contentSize = contentSize;
       val.viewportSize = viewportSize;
       val.offset = offset;
@@ -107,8 +103,12 @@ unittest {
   assert(val.viewportSize == PointF(200, 150));
   assert(val.offset == PointF(30, 40));
 
+  import yguilib.events.payload : ViewPayload;
+
+  ViewPayload vp;
+  vp.set(val);
   ScrollableArea.AppEventViewValue unpacked =
-    ScrollableArea.AppEventViewValue.fromRaw(val.raw);
+    vp.get!(ScrollableArea.AppEventViewValue)();
   assert(unpacked.contentSize == PointF(500, 300));
   assert(unpacked.viewportSize == PointF(200, 150));
   assert(unpacked.offset == PointF(30, 40));

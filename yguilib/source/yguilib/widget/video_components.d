@@ -24,6 +24,17 @@ import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.component : WidgetComponent;
 
+/// Payload sent by `VideoSystem` when a video frame is presented.
+struct VideoPresented {
+  long ptsUs;
+  uint generation;
+}
+
+/// Payload sent when a video stream reaches end of stream.
+struct VideoEos {
+  uint generation;
+}
+
 /// How the video is fitted into the widget's content rect.
 enum VideoFit {
   contain, /// Whole frame visible, aspect kept, letterbox bars.

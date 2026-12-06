@@ -17,7 +17,7 @@ import yguilib.controls.common : findWidgetView, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.composite_view : ensureViewWidgetRegistered,
   findOwningView, resolveBuilderRegistry;
-import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder;
+import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
@@ -163,7 +163,7 @@ private:
     if (!isOwnedTextInput(target)) {
       return super.handleEvent(ev);
     }
-    const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+    const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != rightMouseButton) {
       return HandleResult(HandleResult.Result.nothing, true);
     }
@@ -185,7 +185,7 @@ private:
     if (menu is null || ev.view.viewWidget !is menu.rootWidget()) {
       return super.handleEvent(ev);
     }
-    const size_t idx = cast(size_t) ev.view.value[0];
+    const size_t idx = ev.view.payload.get!MenuItem().index;
     if (idx >= menu.itemCount() || !isOwnedTextInput(menuTarget)) {
       return HandleResult(HandleResult.Result.nothing, true);
     }
@@ -533,7 +533,7 @@ version (unittest) {
     return ViewAppEventBuilder(ui.events().set!TextInputEvents().mouseDown)
       .widget(w)
       .viewWidget(w)
-      .valueArray(val.raw)
+      .payload(val)
       .build();
   }
 }
@@ -750,7 +750,7 @@ unittest {
     ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
-    .value(copyMenuIndex)
+    .payload(MenuItem(copyMenuIndex))
     .build();
   assert(ctrl.handleEvent(copyEv).consume);
   assert(ui.clipboardText() == "bcd");
@@ -763,7 +763,7 @@ unittest {
   auto cutEv = ViewAppEventBuilder(ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
-    .value(cutMenuIndex)
+    .payload(MenuItem(cutMenuIndex))
     .build();
   assert(ctrl.handleEvent(cutEv).consume);
   assert(ui.clipboardText() == "bcd");
@@ -776,7 +776,7 @@ unittest {
     ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
-    .value(pasteMenuIndex)
+    .payload(MenuItem(pasteMenuIndex))
     .build();
   assert(ctrl.handleEvent(pasteEv).consume);
   assert(comp.displayText() == "abcdef");

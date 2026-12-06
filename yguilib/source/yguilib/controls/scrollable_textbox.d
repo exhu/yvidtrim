@@ -7,7 +7,7 @@ module yguilib.controls.scrollable_textbox;
 
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.common : EventChoice, emitViewValueEvent,
+import yguilib.controls.common : EventChoice, emitViewPayloadEvent,
   findWidgetView, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.composite_view : assignBuilderModel,
@@ -15,9 +15,10 @@ import yguilib.controls.composite_view : assignBuilderModel,
   ensureViewWidgetRegistered, entryField, findEntry, findOwningView,
   resolveBuilderRegistry, updateCompositeEntries;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarWidgetView, scrollbarWidgetViewName;
+  ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.model : ModelTracker, VersionedModel;
@@ -42,7 +43,7 @@ struct ScrollableTextBoxEvents {
   /// Internal event emitted by the vertical `Scrollbar`.
   EventId scroll;
   /// Default external event emitted when the scroll offset changes.
-  EventId scrolled;
+  ViewEventDef!ScrollPos scrolled;
 }
 
 /// Registers `ScrollableTextBoxEvents` in `registry`.
@@ -861,7 +862,11 @@ private:
       if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
         Widget root = stbv.findRootForScrollbar(ev.view.viewWidget);
         if (root !is null) {
-          if (stbv.applyScrollbarOffset(root, cast(long) ev.view.value[0])) {
+          if (
+            stbv.applyScrollbarOffset(
+              root, ev.view.payload.get!ScrollPos().offset
+            )
+          ) {
             emitScrolledEvent(stbv, root);
           }
           return HandleResult(HandleResult.Result.updateView, true);
@@ -875,7 +880,7 @@ private:
     ScrollableTextBoxWidgetView stbv,
     AppEvent ev
   ) {
-    auto val = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
+    auto val = ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
     if (stbv.handleScrollChanged(ev.view.viewWidget, val)) {
       emitScrolledEvent(stbv, ev.view.viewWidget);
     }
@@ -893,7 +898,9 @@ private:
     const float offY = (area !is null && area.components.scrollableArea !is null)
       ? area.components.scrollableArea.offset.y
       : 0.0f;
-    emitViewValueEvent(uiSystem, outEv, root, cast(ulong) round(offY));
+    emitViewPayloadEvent(
+      uiSystem, outEv, root, ScrollPos(cast(long) round(offY))
+    );
   }
 
   void activateOnMouseDown(PointF p) {
@@ -1099,7 +1106,7 @@ public:
 
     const string rootName = orDefault(widgetName, "scrollableTextBox");
     const ev = ui.events().set!ScrollableTextBoxEvents();
-    const targetEv = fEvent.resolve(ui.events(), ev.scrolled);
+    const targetEv = fEvent.resolve(ui.events(), ev.scrolled.id);
     EventIdMap renameMap;
     renameMap.set(ev.areaChanged, ev.areaChanged);
 
@@ -1433,7 +1440,7 @@ unittest {
     ViewAppEventBuilder(tbEv.areaChanged)
       .widget(area)
       .viewWidget(box)
-      .valueArray(areaEvVal)
+      .payload(areaEvVal)
       .build()
   );
   assert(label.components.size.width.mode == SizingMode.fixed);
@@ -1445,7 +1452,7 @@ unittest {
     ViewAppEventBuilder(tbEv.scroll)
       .widget(sb)
       .viewWidget(sb)
-      .value(120)
+      .payload(ScrollPos(120))
       .build()
   );
   assert(area.components.scrollableArea.offset.y == 120.0f);
@@ -1500,7 +1507,7 @@ unittest {
     ViewAppEventBuilder(tbEv.areaChanged)
       .widget(area)
       .viewWidget(box)
-      .valueArray(initVal)
+      .payload(initVal)
       .build()
   );
   assert(tracker.model.contentHeight == 800.0f);
@@ -1644,7 +1651,7 @@ unittest {
       ViewAppEventBuilder(tbEv.areaChanged)
         .widget(area)
         .viewWidget(b)
-        .valueArray(val)
+        .payload(val)
         .build()
     );
   }
@@ -1716,7 +1723,7 @@ unittest {
       ViewAppEventBuilder(tbEv.areaChanged)
         .widget(stbv.scrollArea(b))
         .viewWidget(b)
-        .valueArray(val)
+        .payload(val)
         .build()
     );
   }

@@ -95,8 +95,10 @@ interface WidgetView {
   string widgetViewName();
   void registerViewWidget(Widget viewWidget);
   void unregisterViewWidget(Widget viewWidget);
-  /// called by the system if the event id is in renameIds
-  /// viewWidget = Widget with ViewComponent
+  /// Called by the system if the event id is in renameIds.
+  /// `viewWidget` is the Widget with `ViewComponent`. Translators may rewrite
+  /// `sourceEvent.view.id`, `sourceEvent.view.viewWidget`, and
+  /// `sourceEvent.view.payload` in place.
   void translateEventForViewWidget(ref AppEvent sourceEvent, Widget viewWidget);
   /// Populate widgets with data; must be called by any controller in its
   /// updateView method.

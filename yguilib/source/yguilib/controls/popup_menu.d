@@ -29,9 +29,11 @@ module yguilib.controls.popup_menu;
 
 import std.typecons : Nullable;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.common : EventChoice, emitViewValueEvent, orDefault;
+import yguilib.controls.common : EventChoice, emitViewEvent,
+  emitViewPayloadEvent, orDefault;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
@@ -50,13 +52,18 @@ import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
   PopupMenuLayerComponent, PopupMenuStyle;
 
+/// Payload emitted when a popup menu item is activated.
+struct MenuItem {
+  size_t index;
+}
+
 /// Event set of the popup menu (prefix `"yguilib.popupmenu"`), registered by
 /// `registerControlEvents`.
 struct PopupMenuEvents {
   /// Default view event emitted when an enabled item is activated.
-  EventId action;
+  ViewEventDef!MenuItem action;
   /// Default view event emitted after the menu closes.
-  EventId closed;
+  ViewEventDef!void closed;
   /// Internal row events: while the menu is open the panel's ViewComponent
   /// maps them to themselves (`event.view.viewWidget` is the panel) and
   /// `PopupMenuController` consumes them; while it is closed they are
@@ -178,8 +185,8 @@ struct PopupMenuBuilder {
 
     auto menu = new PopupMenu(ui, state, panel);
     menu.style = config;
-    menu.actionEvent = actionChoice.resolve(ui.events(), ev.action);
-    menu.closedEvent = closedChoice.resolve(ui.events(), ev.closed);
+    menu.actionEvent = actionChoice.resolve(ui.events(), ev.action.id);
+    menu.closedEvent = closedChoice.resolve(ui.events(), ev.closed.id);
     return menu;
   }
 
@@ -374,8 +381,8 @@ private:
     events = ui.events().set!PopupMenuEvents();
     openEventMap = internalEventMap(events);
     closedEventMap = suppressedEventMap(events);
-    actionEvent = events.action;
-    closedEvent = events.closed;
+    actionEvent = events.action.id;
+    closedEvent = events.closed.id;
     menuController = new PopupMenuController(ui, this);
   }
 
@@ -474,9 +481,9 @@ private:
     menuController.resetPointer();
     popMenuController();
     if (!action.isNull) {
-      emitViewValueEvent(ui, actionEvent, panel, action.get);
+      emitViewPayloadEvent(ui, actionEvent, panel, MenuItem(action.get));
     }
-    emitViewValueEvent(ui, closedEvent, panel, 0);
+    emitViewEvent(ui, closedEvent, panel);
   }
 
   /// Pops the menu controller when it is on the stack. Safe during
@@ -735,7 +742,7 @@ private:
     if (row.isNull) {
       return;
     }
-    const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+    const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (id == e.itemEnter) {
       hoveredRow = row;
       // Disabled items and separators show no highlight.
@@ -1292,7 +1299,7 @@ version (unittest) {
       seen ~= ev;
       if (ev.kind == AppEvent.Kind.view &&
           ev.view.id == reg.find("targetDown") && menu !is null) {
-        const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+        const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
         if (val.buttons == rightMouseButton) {
           menu.open(PointF(val.windowX, val.windowY));
         }
@@ -1652,9 +1659,9 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   AppEvent act = h.below.viewEventsNamed("yguilib.popupmenu.action")[0];
-  assert(act.view.value[0] == 1);
+  assert(act.view.payload.get!MenuItem().index == 1);
   assert(act.view.viewWidget is h.menu.rootWidget());
-  assert(h.menu.itemId(cast(size_t) act.view.value[0]) == "copy");
+  assert(h.menu.itemId(act.view.payload.get!MenuItem().index) == "copy");
   assert(h.menu.highlighted().isNull);
 }
 
@@ -1682,7 +1689,7 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.value[0] == 3);
+    .view.payload.get!MenuItem().index == 3);
   // The hover leave after hiding is suppressed at the source.
   h.motion(PointF(300, 280));
   foreach (name; h.below.viewNames()) {
@@ -1697,7 +1704,7 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.value[0] == 0);
+    .view.payload.get!MenuItem().index == 0);
 
   // Press on one row, release over another: the hovered one activates.
   h.open(PointF(50, 60));
@@ -1707,7 +1714,7 @@ unittest {
   h.motion(h.rowCenter(1));
   h.button(h.rowCenter(1), leftMouseButton, false);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.value[0] == 1);
+    .view.payload.get!MenuItem().index == 1);
 }
 
 // The release of the right click that opened the menu never activates,
@@ -1968,7 +1975,7 @@ unittest {
   assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
   assert(!menu.isOpen() && !layer.visible);
   assert(ui.queue.length == 1 &&
-    ui.queue[0].view.id == ui.events().set!PopupMenuEvents().closed);
+    ui.queue[0].view.id == ui.events().set!PopupMenuEvents().closed.id);
 
   // No backdrop event: the layer emits nothing, the menu stays open.
   ui.releaseWidget(layer);

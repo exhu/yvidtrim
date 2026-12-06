@@ -9,7 +9,8 @@ import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageEvents,
   TextEditPageTrackers;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload;
+import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload,
+  TextSelection;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -97,11 +98,9 @@ final class TextEditPageController : DefaultController {
   }
 
 private:
-  /// Returns the edited payload of `ev` (asserted non-null).
+  /// Returns the edited payload of `ev`.
   static TextEditPayload payloadFromEvent(in AppEvent ev) {
-    auto p = cast(TextEditPayload) ev.view.data;
-    assert(p !is null, "edited event without TextEditPayload");
-    return p;
+    return ev.view.payload.get!TextEditPayload();
   }
 
   HandleResult handleAnyEdited(TextEditPayload p) {
@@ -145,10 +144,11 @@ private:
     ref ModelTracker!TextEditModel t,
     in AppEvent ev
   ) {
+    const sel = ev.view.payload.get!TextSelection();
     auto m = t.edit();
-    m.cursor = cast(size_t) ev.view.value[0];
-    m.selStart = cast(size_t) ev.view.value[1];
-    m.selEnd = cast(size_t) ev.view.value[2];
+    m.cursor = sel.cursor;
+    m.selStart = sel.selStart;
+    m.selEnd = sel.selEnd;
     t.commit(m);
     return updated();
   }
@@ -206,7 +206,7 @@ TextEditPayload sanitizedFileName(const TextEditPayload p) {
   import std.algorithm.comparison : min;
   import std.string : indexOf;
 
-  auto res = new TextEditPayload();
+  TextEditPayload res;
   size_t[3] indices = [p.cursor, p.selStart, p.selEnd];
   size_t[3] shifted = indices;
   foreach (i, char c; p.text) {
@@ -247,12 +247,8 @@ unittest {
 
   const events = ui.events().set!TextEditPageEvents();
   AppEvent editedEv(EventId id, string text, size_t cursor) {
-    auto p = new TextEditPayload();
-    p.text = text;
-    p.cursor = cursor;
-    p.selStart = cursor;
-    p.selEnd = cursor;
-    return ViewAppEventBuilder(id).data(p).build();
+    auto p = TextEditPayload(text, cursor, cursor, cursor);
+    return ViewAppEventBuilder(id).payload(p).build();
   }
 
   // Any text: accepted and committed with its selection.
@@ -295,9 +291,8 @@ unittest {
   assert(trackers.page.model.accepted == 5);
 
   // Selection events store cursor and selection in the matching model.
-  const ulong[AppEvent.ViewData.valueSize] sel = [1, 1, 3, 0];
   auto selEv = ViewAppEventBuilder(events.anySelection)
-    .valueArray(sel)
+    .payload(TextSelection(1, 1, 3))
     .build();
   assert(ctrl.handleEvent(selEv).consume);
   assert(trackers.any.model.cursor == 1);
@@ -331,11 +326,7 @@ unittest {
 
 // Sanitising keeps a selection on the remaining characters.
 unittest {
-  auto p = new TextEditPayload();
-  p.text = "<a>|b";
-  p.cursor = 5;
-  p.selStart = 1;
-  p.selEnd = 5;
+  const p = TextEditPayload("<a>|b", 5, 1, 5);
   const s = sanitizedFileName(p);
   assert(s.text == "ab");
   assert(s.cursor == 2);

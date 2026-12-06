@@ -77,33 +77,34 @@ final class ScrollbarsPageController : DefaultController {
       return super.handleEvent(ev);
     }
 
-    const EventId id = ev.view.id;
-    const long val = cast(long) ev.view.value[0];
-    if (handleScrollEvent(id, val) || handleMutation(id)) {
+    if (handleScrollEvent(ev) || handleMutation(ev.view.id)) {
       return HandleResult(HandleResult.Result.update, true);
     }
     return super.handleEvent(ev);
   }
 
 private:
-  bool handleScrollEvent(EventId id, long val) {
+  bool handleScrollEvent(in AppEvent ev) {
+    import yguilib.controls.scrollbars : ScrollPos;
+
+    const EventId id = ev.view.id;
     auto model = tracker.edit();
     bool handled = true;
     if (id == fEvents.horizScroll) {
-      model.hScroll = val;
+      model.hScroll = ev.view.payload.get!ScrollPos().offset;
     } else if (id == fEvents.vertScroll) {
-      model.vScroll = val;
+      model.vScroll = ev.view.payload.get!ScrollPos().offset;
     } else if (id == fEvents.liveScroll) {
-      model.liveValue = val;
+      model.liveValue = ev.view.payload.get!ScrollPos().offset;
       model.liveEventCount += 1;
     } else if (id == fEvents.releaseScroll) {
-      model.releaseValue = val;
+      model.releaseValue = ev.view.payload.get!ScrollPos().offset;
       model.releaseEventCount += 1;
     } else if (id == fEvents.jumpScroll) {
-      model.jumpValue = val;
+      model.jumpValue = ev.view.payload.get!ScrollPos().offset;
       model.jumpEventCount += 1;
     } else if (id == fEvents.playgroundScroll) {
-      model.playgroundValue = val;
+      model.playgroundValue = ev.view.payload.get!ScrollPos().offset;
     } else {
       handled = false;
     }
@@ -237,18 +238,24 @@ unittest {
   auto trackers = ScrollbarsPageTrackers.make();
   auto ctrl = makeController(ui, root, demoTracker, trackers);
 
+  import yguilib.controls.scrollbars : ScrollPos;
+
   const events = ui.events().set!ScrollbarsPageEvents();
   auto evHScroll = ViewAppEventBuilder(events.horizScroll)
-    .value(120)
+    .payload(ScrollPos(120))
     .build();
   assert(ctrl.handleEvent(evHScroll).consume);
   assert(trackers.page.model.hScroll == 120);
 
-  auto evLive = ViewAppEventBuilder(events.liveScroll).value(480).build();
+  auto evLive = ViewAppEventBuilder(events.liveScroll)
+    .payload(ScrollPos(480))
+    .build();
   assert(ctrl.handleEvent(evLive).consume);
   assert(trackers.page.model.liveValue == 480);
   assert(trackers.page.model.liveEventCount == 1);
-  auto evJump = ViewAppEventBuilder(events.jumpScroll).value(610).build();
+  auto evJump = ViewAppEventBuilder(events.jumpScroll)
+    .payload(ScrollPos(610))
+    .build();
   assert(ctrl.handleEvent(evJump).consume);
   assert(trackers.page.model.jumpValue == 610);
   assert(trackers.page.model.jumpEventCount == 1);

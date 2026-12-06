@@ -81,10 +81,12 @@ final class TabControlPageController : DefaultController {
     }
 
     const EventId id = ev.view.id;
-    const size_t idx = cast(size_t) ev.view.value[0];
     if (id == fEvents.pageTabSwitch ||
         id == fEvents.dynamicTabSwitch ||
         id == fEvents.verticalTabSwitch) {
+      import yguilib.controls.tabcontrol : TabIndex;
+
+      const size_t idx = ev.view.payload.get!TabIndex().index;
       if (handleTabSwitch(id, idx)) {
         return HandleResult(HandleResult.Result.update, false);
       }
@@ -238,20 +240,28 @@ unittest {
 
   // Tab switch events must not be consumed so TabControlWidgetViewController
   // on the stack also receives them.
+  import yguilib.controls.tabcontrol : TabIndex;
+
   const events = ui.events().set!TabControlPageEvents();
-  auto evSub = ViewAppEventBuilder(events.pageTabSwitch).value(2).build();
+  auto evSub = ViewAppEventBuilder(events.pageTabSwitch)
+    .payload(TabIndex(2))
+    .build();
   auto hrSub = ctrl.handleEvent(evSub);
   assert(hrSub.result == HandleResult.Result.update);
   assert(!hrSub.consume);
   assert(trackers.page.model.subTab == 2);
 
-  auto evDyn = ViewAppEventBuilder(events.dynamicTabSwitch).value(1).build();
+  auto evDyn = ViewAppEventBuilder(events.dynamicTabSwitch)
+    .payload(TabIndex(1))
+    .build();
   auto hrDyn = ctrl.handleEvent(evDyn);
   assert(hrDyn.result == HandleResult.Result.update);
   assert(!hrDyn.consume);
   assert(trackers.page.model.dynamicTab == 1);
 
-  auto evVert = ViewAppEventBuilder(events.verticalTabSwitch).value(3).build();
+  auto evVert = ViewAppEventBuilder(events.verticalTabSwitch)
+    .payload(TabIndex(3))
+    .build();
   auto hrVert = ctrl.handleEvent(evVert);
   assert(hrVert.result == HandleResult.Result.update);
   assert(!hrVert.consume);
@@ -285,7 +295,7 @@ unittest {
 
   // Unrelated event is not consumed
   const otherEvId = ui.events().register("test.tabControl.other");
-  auto evOther = ViewAppEventBuilder(otherEvId).value(0).build();
+  auto evOther = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther.result == HandleResult.Result.nothing);
   assert(!hrOther.consume);

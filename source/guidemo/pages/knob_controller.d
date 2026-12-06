@@ -72,7 +72,7 @@ final class KnobPageController : DefaultController {
     } else if (id == fEvents.up) {
       commitDragging(false);
     } else if (id == fEvents.drag) {
-      const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+      const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
       if (val.relX == 0.0f) {
         return HandleResult(HandleResult.Result.nothing, true);
       }
@@ -126,7 +126,7 @@ unittest {
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, 25.0f, 7.0f, 30.0f, 30.0f)
   );
   auto dragEv = ViewAppEventBuilder(events.drag)
-    .valueArray(dragVal.raw)
+    .payload(dragVal)
     .build();
   assert(ctrl.handleEvent(dragEv).consume);
   assert(isClose(knobTracker.model.value, 25.0f * knobSensitivity));
@@ -136,7 +136,7 @@ unittest {
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, -5000.0f, 0.0f, 30.0f, 30.0f)
   );
   auto backEv = ViewAppEventBuilder(events.drag)
-    .valueArray(backVal.raw)
+    .payload(backVal)
     .build();
   ctrl.handleEvent(backEv);
   assert(isClose(
@@ -150,7 +150,7 @@ unittest {
     MouseEvent.PackParams(10.0f, 10.0f, 1, true, 0.0f, 40.0f, 30.0f, 30.0f)
   );
   auto vertEv = ViewAppEventBuilder(events.drag)
-    .valueArray(vertVal.raw)
+    .payload(vertVal)
     .build();
   ctrl.handleEvent(vertEv);
   assert(knobTracker.model.value == before);

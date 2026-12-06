@@ -26,7 +26,8 @@ import yguilib.video.frame : VideoFrame, releaseFrame;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.video_components : VideoStream, VideoSurface;
+import yguilib.widget.video_components : VideoPresented, VideoStream,
+  VideoSurface;
 import yguilib.widget.visible : VisibleWidgets;
 import yguilib.widget.widget_view : passViewEvent;
 import yguilib.window : Window;
@@ -260,12 +261,9 @@ private:
     if (s.presentedEvent.isNull || host is null) {
       return;
     }
-    ulong[AppEvent.ViewData.valueSize] val;
-    val[0] = cast(ulong) f.ptsUs;
-    val[1] = f.generation;
     auto ev = ViewAppEventBuilder(s.presentedEvent)
       .widget(w)
-      .valueArray(val)
+      .payload(VideoPresented(f.ptsUs, f.generation))
       .build();
     passViewEvent(host, w, ev);
   }
@@ -749,8 +747,9 @@ unittest {
   const AppEvent ev = rig.host.sentEvents[0];
   assert(ev.view.id == rig.host.evId("framePresented"));
   assert(ev.view.widget is rig.w);
-  assert(ev.view.value[0] == 777_000);
-  assert(ev.view.value[1] == gen);
+  const p = ev.view.payload.get!VideoPresented();
+  assert(p.ptsUs == 777_000);
+  assert(p.generation == gen);
 }
 
 // Releasing the widget releases pending, stops the timer, clears onWake.
@@ -917,7 +916,9 @@ unittest {
   assert(rig.host.sentEvents[0].view.widget is rig.w);
   assert(rig.host.sentEvents[1].view.id == rig.host.evId("mirrorPresented"));
   assert(rig.host.sentEvents[1].view.widget is rig.mirror);
-  assert(rig.host.sentEvents[1].view.value[0] == 100);
+  assert(
+    rig.host.sentEvents[1].view.payload.get!VideoPresented().ptsUs == 100
+  );
   rig.host.sentEvents = null;
 
   // A null name sends nothing for that view.
@@ -928,7 +929,9 @@ unittest {
   rig.render();
   assert(rig.host.sentEvents.length == 1);
   assert(rig.host.sentEvents[0].view.widget is rig.w);
-  assert(rig.host.sentEvents[0].view.value[1] == gen);
+  assert(
+    rig.host.sentEvents[0].view.payload.get!VideoPresented().generation == gen
+  );
   rig.host.sentEvents = null;
 
   // A hidden view gets no event.

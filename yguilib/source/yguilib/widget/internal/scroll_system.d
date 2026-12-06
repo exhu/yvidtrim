@@ -137,7 +137,7 @@ private:
       );
       auto ev = ViewAppEventBuilder(sa.scrollChangedEvent)
         .widget(w)
-        .valueArray(val)
+        .payload(val)
         .build();
       passViewEvent(activeHost, w, ev);
     }
@@ -201,9 +201,8 @@ unittest {
   assert(host.sentEvents.length == 1);
   assert(host.sentEvents[0].view.id == host.evId("onScroll"));
   assert(host.sentEvents[0].view.widget is parent);
-  auto unpacked = ScrollableArea.AppEventViewValue.fromRaw(
-    host.sentEvents[0].view.value
-  );
+  auto unpacked =
+    host.sentEvents[0].view.payload.get!(ScrollableArea.AppEventViewValue)();
   assert(unpacked.contentSize == PointF(250, 150));
   assert(unpacked.viewportSize == PointF(100, 100));
   assert(unpacked.offset == PointF(10, 20));
@@ -222,9 +221,8 @@ unittest {
 
   scrollSys.postLayout(ctx);
   assert(host.sentEvents.length == 1);
-  unpacked = ScrollableArea.AppEventViewValue.fromRaw(
-    host.sentEvents[0].view.value
-  );
+  unpacked =
+    host.sentEvents[0].view.payload.get!(ScrollableArea.AppEventViewValue)();
   assert(unpacked.offset == PointF(150, 50));
 
   // Test negative offset clamped to 0

@@ -66,7 +66,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 
   PlayerSessionParams sessionParams;
   sessionParams.withUi(app.ui).withMediaInfo(info).withKeyframes(kf)
-    .withEosEvent(events.videoEos)
+    .withEosEvent(events.videoEos.id)
     .withSwDecode(opts.swDecode);
   auto session = new PlayerSession(sessionParams);
   scope (exit) session.close();

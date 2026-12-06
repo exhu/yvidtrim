@@ -5,7 +5,7 @@ module yvidtrim.uitree.mainview;
 
 import yguilib.common : WidgetColors;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.scrollbars : ScrollbarModel;
+import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -16,8 +16,10 @@ import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.tooltip_comp : Tooltip;
-import yguilib.widget.video_components : VideoFit, VideoStream;
+import yguilib.widget.video_components : VideoEos, VideoFit, VideoPresented,
+  VideoStream;
 import yguilib.events.event_id : EventId;
+import yguilib.events.payload : ViewEventDef;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
 import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
@@ -26,13 +28,13 @@ import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 /// Registered event ids of the `yvidtrim` main window.
 struct MainEvents {
   /// View event emitted by `VideoSurface` when a video frame is presented.
-  EventId videoPresented;
+  ViewEventDef!VideoPresented videoPresented;
   /// View event emitted by `PlayerSession` on end-of-stream.
-  EventId videoEos;
+  ViewEventDef!VideoEos videoEos;
   /// View event emitted when the timeline scrubber changes position (ms).
-  EventId timelineSeek;
-  /// View event emitted when thumb dragging starts (`1`) or ends (`0`).
-  EventId timelineDrag;
+  ViewEventDef!ScrollPos timelineSeek;
+  /// View event emitted when thumb dragging starts or ends.
+  ViewEventDef!DragState timelineDrag;
   /// View event emitted when the dimmed dialog layer backdrop is clicked.
   EventId overlayBackdropClick;
   /// View event emitted when a Help or Info Close button is clicked.
@@ -124,9 +126,10 @@ MainViewWidgets makeMainViewWidgets(
   MainViewWidgets widgets;
   buildRootLayers(ui, widgets, events.overlayBackdropClick);
 
-  buildViewport(ui, widgets, stream, events.videoPresented);
+  buildViewport(ui, widgets, stream, events.videoPresented.id);
   widgets.timeline = buildTimelineBar(
-    ui, widgets.content, sbTracker, events.timelineSeek, events.timelineDrag
+    ui, widgets.content, sbTracker,
+    events.timelineSeek.id, events.timelineDrag.id
   );
   buildInfoStrip(ui, widgets);
   buildTransportBar(ui, widgets, events);

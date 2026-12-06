@@ -8,17 +8,18 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.common : emitViewValueEvent, findWidgetView, orDefault,
-  registerWidgetViewPair;
+import yguilib.controls.common : emitViewPayloadEvent, findWidgetView,
+  orDefault, registerWidgetViewPair;
 import yguilib.controls.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
 import yguilib.controls.internal.axis : Axis;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarWidgetView, scrollbarWidgetViewName;
+  ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -40,7 +41,7 @@ struct VirtListEvents {
   /// Internal event emitted by the cross-axis `Scrollbar`.
   EventId crossScroll;
   /// Default external event emitted when visible position/count changes.
-  EventId changed;
+  ViewEventDef!ScrollPos changed;
 }
 
 /// Registers `VirtListEvents` in `registry`.
@@ -693,11 +694,13 @@ private:
   ) {
     const id = ev.view.id;
     if (id == fEvents.mainScroll) {
-      vlv.applyMainScrollOffset(root, cast(long) ev.view.value[0]);
+      vlv.applyMainScrollOffset(root, ev.view.payload.get!ScrollPos().offset);
       return true;
     }
     if (id == fEvents.crossScroll) {
-      vlv.applyCrossScrollOffset(root, cast(long) ev.view.value[0]);
+      vlv.applyCrossScrollOffset(
+        root, ev.view.payload.get!ScrollPos().offset
+      );
       return true;
     }
     return false;
@@ -705,14 +708,15 @@ private:
 
   RootEventResult handleRootEvent(VirtListWidgetView vlv, AppEvent ev) {
     if (ev.view.id == fEvents.metricsChanged) {
-      auto val = VirtListComponent.AppEventViewValue.fromRaw(ev.view.value);
+      const val =
+        ev.view.payload.get!(VirtListComponent.AppEventViewValue)();
       if (vlv.handleMetricsChanged(ev.view.viewWidget, val)) {
         const configured = vlv.event(ev.view.viewWidget);
-        emitViewValueEvent(
+        emitViewPayloadEvent(
           uiSystem,
-          configured.isNull ? fEvents.changed : configured,
+          configured.isNull ? fEvents.changed.id : configured,
           ev.view.viewWidget,
-          cast(ulong) val.firstVisibleIndex
+          ScrollPos(cast(long) val.firstVisibleIndex)
         );
       }
       return RootEventResult(true, true);
@@ -822,7 +826,7 @@ struct VirtListBuilder {
 
     const string rootName = orDefault(widgetName, "virtList");
     const ev = ui.events().set!VirtListEvents();
-    const targetEvent = fEventId.isNull ? ev.changed : fEventId;
+    const targetEvent = fEventId.isNull ? ev.changed.id : fEventId;
     assert(
       ui.events().isRegistered(targetEvent),
       "virtlist event id is not registered in this registry"
@@ -1399,7 +1403,7 @@ unittest {
   auto sbEv = ViewAppEventBuilder(ui.events().set!VirtListEvents().mainScroll)
     .widget(hMainSb)
     .viewWidget(hMainSb)
-    .value(240)
+    .payload(ScrollPos(240))
     .build();
   auto hr = ctrl.handleEvent(sbEv);
   assert(hr.consume);
@@ -1490,10 +1494,10 @@ unittest {
     ui.events().set!VirtListEvents().metricsChanged)
     .widget(listRoot)
     .viewWidget(listRoot)
-    .valueArray(VirtListComponent.AppEventViewValue.pack(
+    .payload(VirtListComponent.AppEventViewValue.pack(
       VirtListComponent.PackParams(1000.0f, 200.0f, 0.0f, 100.0f, 100.0f,
         0.0f, 0, 5)
-    ).raw)
+    ))
     .build();
   vlCtrl.handleEvent(metricsEv);
   assert(sbCtrl.updateView());

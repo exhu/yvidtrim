@@ -96,27 +96,39 @@ final class EventRegistry {
     return "#" ~ id.index.to!string;
   }
 
-  /// Registers every `EventId` field of the event set `S` under
-  /// `prefix ~ "." ~ fieldName` (or its `EventName` UDA) and stores the
-  /// filled struct for `set!S`. Registering a set again re-registers its
-  /// names (trace logs) and replaces the stored copy with identical ids.
+  /// Registers every `EventId` or `ViewEventDef!T` field of the event set
+  /// `S` under `prefix ~ "." ~ fieldName` (or its `EventName` UDA) and
+  /// stores the filled struct for `set!S`. Registering a set again
+  /// re-registers its names (trace logs) and replaces the stored copy with
+  /// identical ids. In debug builds, `ViewEventDef!T` fields record `T` per
+  /// id and assert that any re-registration of the same name agrees on `T`.
   S registerSet(S)(string prefix) if (is(S == struct)) {
     import std.traits : FieldNameTuple, getUDAs;
+    import yguilib.events.payload : isViewEventDef;
 
     assertMainThread();
     assert(prefix.length != 0, "event set prefix must not be empty");
     S result;
     static foreach (i, fieldName; FieldNameTuple!S) {
-      static assert(
-        is(typeof(S.tupleof[i]) == EventId),
-        "event set field must be EventId: " ~ S.stringof ~ "." ~ fieldName
-      );
       {
+        alias FieldType = typeof(S.tupleof[i]);
+        static assert(
+          is(FieldType == EventId) || isViewEventDef!FieldType,
+          "event set field must be EventId or ViewEventDef!T: " ~
+            S.stringof ~ "." ~ fieldName
+        );
         enum udas = getUDAs!(S.tupleof[i], EventName);
         static if (udas.length != 0) {
-          result.tupleof[i] = register(udas[0].name);
+          const string evName = udas[0].name;
         } else {
-          result.tupleof[i] = register(prefix ~ "." ~ fieldName);
+          const string evName = prefix ~ "." ~ fieldName;
+        }
+        const EventId id = register(evName);
+        static if (isViewEventDef!FieldType) {
+          recordPayloadType!(FieldType.Payload)(id, evName);
+          result.tupleof[i].id = id;
+        } else {
+          result.tupleof[i] = id;
         }
       }
     }
@@ -142,6 +154,32 @@ final class EventRegistry {
   }
 
 private:
+  void recordPayloadType(T)(EventId id, string evName) {
+    debug {
+      import std.format : format;
+      import yguilib.events.payload : payloadTypeTag;
+
+      static if (is(T == void)) {
+        enum ulong tag = 0;
+      } else {
+        enum ulong tag = payloadTypeTag!T();
+      }
+      enum string typeName = T.stringof;
+      if (const existing = id.index in fPayloadTags) {
+        assert(
+          *existing == tag,
+          format(
+            "event '%s' payload type mismatch: %s vs %s",
+            evName, fPayloadTypeNames[id.index], typeName
+          )
+        );
+      } else {
+        fPayloadTags[id.index] = tag;
+        fPayloadTypeNames[id.index] = typeName;
+      }
+    }
+  }
+
   void assertMainThread() const {
     assert(
       Thread.getThis().id == fMainThreadId,
@@ -153,6 +191,8 @@ private:
   string[] fNames;
   EventId[string] fIds;
   ubyte[][string] fSets;
+  debug ulong[uint] fPayloadTags;
+  debug string[uint] fPayloadTypeNames;
 }
 
 /// One `from -> to` entry of an `EventIdMap`.

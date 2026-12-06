@@ -540,12 +540,11 @@ private:
       return;
     }
     try {
-      ulong[AppEvent.ViewData.valueSize] val;
-      val[0] = generation;
-      val[1] = failed ? 1 : 0;
+      import yguilib.widget.video_components : VideoEos;
+
       auto ev = ViewAppEventBuilder(fEosEvent)
         .widget(fVideoWidget)
-        .valueArray(val)
+        .payload(VideoEos(generation))
         .build();
       fUi.sendAppEvent(ev);
     } catch (Exception) {

@@ -18,7 +18,8 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.internal.text_edit_state : TextEditState;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.text_edit_comp : TextEditComponent, TextEditEvents;
+import yguilib.widget.text_edit_comp : TextEditComponent, TextEditEvents,
+  TextSelection;
 import yguilib.widget.widget_view : passViewEvent;
 import yguilib.window : Window;
 
@@ -336,10 +337,11 @@ private:
   void commit(Widget w, TextEditComponent comp, ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
     if (h !is null) {
-      const id = comp.editedEvent.isNull ? fEvents.edited : comp.editedEvent;
+      const id = comp.editedEvent.isNull
+        ? fEvents.edited.id : comp.editedEvent;
       auto ev = ViewAppEventBuilder(id)
         .widget(w)
-        .data(comp.payloadFromDraft())
+        .payload(comp.payloadFromDraft())
         .build();
       passViewEvent(h, w, ev);
     }
@@ -639,14 +641,11 @@ private:
     if (h is null) {
       return;
     }
-    const ulong[AppEvent.ViewData.valueSize] value = [
-      after.cursor, after.selStart, after.selEnd, 0
-    ];
     const id = comp.selectionEvent.isNull
-      ? fEvents.selection : comp.selectionEvent;
+      ? fEvents.selection.id : comp.selectionEvent;
     auto ev = ViewAppEventBuilder(id)
       .widget(focused)
-      .valueArray(value)
+      .payload(TextSelection(after.cursor, after.selStart, after.selEnd))
       .build();
     passViewEvent(h, focused, ev);
   }
@@ -875,7 +874,7 @@ version (unittest) {
   import yguilib.widget.input_components : CursorCapture;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload,
-    TextEditStyle;
+    TextEditStyle, TextSelection;
   import yguilib.widget.visible : VisibleWidget;
 
   final class EditTimerHost : MockWidgetSystemHost {
@@ -1052,9 +1051,7 @@ version (unittest) {
       auto evs = eventsNamed(name);
       assert(evs.length == 1);
       assert(evs[0].view.widget is edit);
-      auto p = cast(TextEditPayload) evs[0].view.data;
-      assert(p !is null);
-      return p;
+      return evs[0].view.payload.get!TextEditPayload();
     }
 
     /// `[cursor, selStart, selEnd]` of the only `textSelection` event; clears
@@ -1063,10 +1060,9 @@ version (unittest) {
       auto evs = eventsNamed("yguilib.textedit.selection");
       assert(evs.length == 1);
       assert(evs[0].view.widget is edit);
-      const v = evs[0].view.value;
-      assert(v[3] == 0);
+      const s = evs[0].view.payload.get!TextSelection();
       host.sentEvents = null;
-      return [cast(size_t) v[0], cast(size_t) v[1], cast(size_t) v[2]];
+      return [s.cursor, s.selStart, s.selEnd];
     }
 
     /// Commits `m`'s changes made by `dg` (as a controller would).

@@ -200,13 +200,13 @@ V findWidgetView(V)(UiRegistry registry, string name) {
   return cast(V) registry.widgetViews.findByName(name);
 }
 
-/// Sends a `ViewAppEventBuilder` event carrying `value` if `eventId` is not
+/// Sends a `ViewAppEventBuilder` event carrying `payload` if `eventId` is not
 /// null (it must be registered in `ui`).
-void emitViewValueEvent(
+void emitViewPayloadEvent(T)(
   UiSystem ui,
   EventId eventId,
   Widget viewWidget,
-  ulong value
+  T payload
 ) {
   assert(ui !is null, "ui must not be null");
   assert(viewWidget !is null, "viewWidget must not be null");
@@ -216,7 +216,25 @@ void emitViewValueEvent(
   auto ev = ViewAppEventBuilder(eventId)
     .widget(viewWidget)
     .viewWidget(viewWidget)
-    .value(value)
+    .payload(payload)
+    .build();
+  ui.sendAppEvent(ev);
+}
+
+/// Sends a payload-less `ViewAppEventBuilder` event if `eventId` is not null.
+void emitViewEvent(
+  UiSystem ui,
+  EventId eventId,
+  Widget viewWidget
+) {
+  assert(ui !is null, "ui must not be null");
+  assert(viewWidget !is null, "viewWidget must not be null");
+  if (eventId.isNull) {
+    return;
+  }
+  auto ev = ViewAppEventBuilder(eventId)
+    .widget(viewWidget)
+    .viewWidget(viewWidget)
     .build();
   ui.sendAppEvent(ev);
 }
@@ -356,18 +374,22 @@ unittest {
   assert(findWidgetView!SampleView(ui, "MissingView") is null);
   assert(ui.widgetViewControllers.findByName("SampleController") is ctrl);
 
+  struct TestVal {
+    ulong v;
+  }
+
   auto viewWidget = ui.makeWidget();
-  emitViewValueEvent(ui, nullEventId, viewWidget, 99);
+  emitViewPayloadEvent(ui, nullEventId, viewWidget, TestVal(99));
   assert(ui.sentEvents.length == 0);
 
   const valueChanged = ui.events().register("test.valueChanged");
-  emitViewValueEvent(ui, valueChanged, viewWidget, 42);
+  emitViewPayloadEvent(ui, valueChanged, viewWidget, TestVal(42));
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].kind == AppEvent.Kind.view);
   assert(ui.sentEvents[0].view.id == valueChanged);
   assert(ui.sentEvents[0].view.widget is viewWidget);
   assert(ui.sentEvents[0].view.viewWidget is viewWidget);
-  assert(ui.sentEvents[0].view.value[0] == 42);
+  assert(ui.sentEvents[0].view.payload.get!TestVal().v == 42);
 }
 
 unittest {

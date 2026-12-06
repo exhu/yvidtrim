@@ -1,6 +1,6 @@
 module yguilib.widget.input_components;
 import yguilib.events.event_id : EventId;
-import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
+import yguilib.widget.component : WidgetComponent;
 
 /**
  * participates in focus loop
@@ -109,28 +109,25 @@ final class MouseEvent : WidgetComponent {
     }
   }
 
-  /// Packed value passed in AppEvent.ViewData.value to avoid heap
+  /// Typed payload passed in `AppEvent.ViewData.payload` to avoid heap
   /// allocations during frequent mouse events.
-  union AppEventViewValue {
-    mixin AppEventViewValueMixin!();
-    struct {
-      /// Mouse button index (1=left, 2=middle, 3=right), 0 for motion.
-      ubyte buttons;
-      /// True if the cursor is inside the widget's hit area.
-      bool inside;
-      /// Cursor X in widget-local space (origin = widget rect left-top).
-      float localX;
-      /// Cursor Y in widget-local space (origin = widget rect left-top).
-      float localY;
-      /// Relative X motion since last mouse event.
-      float relX;
-      /// Relative Y motion since last mouse event.
-      float relY;
-      /// Cursor X in window space.
-      float windowX;
-      /// Cursor Y in window space.
-      float windowY;
-    }
+  struct AppEventViewValue {
+    /// Mouse button index (1=left, 2=middle, 3=right), 0 for motion.
+    ubyte buttons;
+    /// True if the cursor is inside the widget's hit area.
+    bool inside;
+    /// Cursor X in widget-local space (origin = widget rect left-top).
+    float localX = 0.0f;
+    /// Cursor Y in widget-local space (origin = widget rect left-top).
+    float localY = 0.0f;
+    /// Relative X motion since last mouse event.
+    float relX = 0.0f;
+    /// Relative Y motion since last mouse event.
+    float relY = 0.0f;
+    /// Cursor X in window space.
+    float windowX = 0.0f;
+    /// Cursor Y in window space.
+    float windowY = 0.0f;
 
     /// Constructs from cursor coordinates and button state.
     static AppEventViewValue packLocal(
@@ -150,7 +147,6 @@ final class MouseEvent : WidgetComponent {
     /// Constructs from `PackParams`.
     static AppEventViewValue pack(in PackParams p) {
       AppEventViewValue val;
-      val.raw = 0;
       val.buttons = p.buttons;
       val.inside = p.inside;
       val.localX = p.localX;
@@ -196,7 +192,9 @@ unittest {
   assert(localVal.windowX == 0.0f);
   assert(localVal.windowY == 0.0f);
 
-  // pack with PackParams fluent builder and round-trip via fromRaw
+  // pack with PackParams fluent builder and round-trip via ViewPayload
+  import yguilib.events.payload : ViewPayload;
+
   MouseEvent.PackParams params;
   params.withLocalPos(10.0f, 20.0f)
     .withButtons(2)
@@ -204,7 +202,9 @@ unittest {
     .withRelPos(-3.5f, 4.5f)
     .withWindowPos(100.0f, 200.0f);
   auto packed = MouseEvent.AppEventViewValue.pack(params);
-  auto unpacked = MouseEvent.AppEventViewValue.fromRaw(packed.raw);
+  ViewPayload vp;
+  vp.set(packed);
+  auto unpacked = vp.get!(MouseEvent.AppEventViewValue)();
   assert(unpacked.localX == 10.0f);
   assert(unpacked.localY == 20.0f);
   assert(unpacked.buttons == 2);

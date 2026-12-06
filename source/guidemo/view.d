@@ -5,9 +5,10 @@ module guidemo.view;
 
 import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
 import guidemo.model : DemoModel;
-import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
+import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.events.event_id : EventId;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -20,7 +21,7 @@ import yguilib.widget.switcher_comp : SwitcherModel;
 /// Event ids of the guidemo shell (`DemoView`).
 struct DemoEvents {
   /// Emitted by the header TabControl on tab switch.
-  EventId headerTabSwitch;
+  ViewEventDef!TabIndex headerTabSwitch;
 }
 
 /// Focus group name of the header page tab bar.
@@ -176,7 +177,7 @@ private:
     tabControl = b
       .name("headerTabControl")
       .modelTracker(tabsTracker)
-      .event(fEvents.headerTabSwitch)
+      .event(fEvents.headerTabSwitch.id)
       .gap(10.0f)
       .build(ui, header, RectF(), registry);
     tabControl.components.size = Size.fraction(1.0f, 0.0f);

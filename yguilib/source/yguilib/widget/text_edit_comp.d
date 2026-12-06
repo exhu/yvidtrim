@@ -5,6 +5,7 @@
 module yguilib.widget.text_edit_comp;
 
 import yguilib.events.event_id : EventId;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render : Renderer;
 import yguilib.render.font : defaultFontPtSize;
@@ -25,9 +26,17 @@ final class TextEditModel : VersionedModel {
   size_t selEnd;
 }
 
-/// Edited text sent as `ViewData.data` of the `editedEvent` view event.
-final class TextEditPayload {
+/// Edited text sent as `ViewData.payload` of the `editedEvent` view event.
+struct TextEditPayload {
   string text;
+  size_t cursor;
+  size_t selStart;
+  size_t selEnd;
+}
+
+/// Selection state sent as `ViewData.payload` of the `selectionEvent` view
+/// event.
+struct TextSelection {
   size_t cursor;
   size_t selStart;
   size_t selEnd;
@@ -58,10 +67,10 @@ struct TextEditStyle {
 /// its constructor; the defaults of `TextEditComponent.editedEvent` and
 /// `selectionEvent`.
 struct TextEditEvents {
-  /// Sent on commit; `ViewData.data` is a `TextEditPayload`.
-  EventId edited;
-  /// Sent when the selection changed.
-  EventId selection;
+  /// Sent on commit; `ViewData.payload` is a `TextEditPayload`.
+  ViewEventDef!TextEditPayload edited;
+  /// Sent when the selection changed; `ViewData.payload` is a `TextSelection`.
+  ViewEventDef!TextSelection selection;
 }
 
 /// Component marking a widget as a text edit handled by `TextEditSystem`.
@@ -73,12 +82,10 @@ final class TextEditComponent : WidgetComponent {
   @SerIgnore ModelTracker!TextEditModel tracker;
   /// View event sent on commit; null = `TextEditEvents.edited`.
   EventId editedEvent;
-  /**
-   * View event sent when the session's selection appeared, was cleared, or
-   * its start or end moved (mouse, keys or text input; caret moves without
-   * a selection send none), with `ViewData.value = [cursor, selStart,
-   * selEnd, 0]`; null = `TextEditEvents.selection`.
-   */
+  /// View event sent when the session's selection appeared, was cleared, or
+  /// its start or end moved (mouse, keys or text input; caret moves without
+  /// a selection send none), with `TextSelection` payload; null =
+  /// `TextEditEvents.selection.id`.
   EventId selectionEvent;
   TextEditStyle style;
   /**
@@ -139,13 +146,8 @@ package(yguilib):
 
   /// Returns a payload built from the draft.
   TextEditPayload payloadFromDraft() const {
-    auto p = new TextEditPayload();
     const sel = draft.selection();
-    p.text = draft.text;
-    p.cursor = draft.cursor;
-    p.selStart = sel.start;
-    p.selEnd = sel.end;
-    return p;
+    return TextEditPayload(draft.text, draft.cursor, sel.start, sel.end);
   }
 
   /// True when text can be measured (`measurer` set or `r` not null).

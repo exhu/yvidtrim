@@ -5,7 +5,7 @@ import yguilib.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.widget : Widget;
-import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
+import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.layout_components : FlexDirection;
 
 /// Provider interface supplying a single reusable item widget template and
@@ -102,25 +102,21 @@ final class VirtListComponent : WidgetComponent {
     }
   }
 
-  /// Packed payload stored in `AppEvent.ViewData.value` when
+  /// Typed payload stored in `AppEvent.ViewData.payload` when
   /// `metricsChangedEvent` is emitted.
-  union AppEventViewValue {
-    mixin AppEventViewValueMixin!();
-    struct {
-      float totalMainSize;
-      float viewportMainSize;
-      float mainOffset;
-      float maxCrossSize;
-      float viewportCrossSize;
-      float crossOffset;
-      uint firstVisibleIndex;
-      uint visibleCount;
-    }
+  struct AppEventViewValue {
+    float totalMainSize = 0.0f;
+    float viewportMainSize = 0.0f;
+    float mainOffset = 0.0f;
+    float maxCrossSize = 0.0f;
+    float viewportCrossSize = 0.0f;
+    float crossOffset = 0.0f;
+    uint firstVisibleIndex = 0;
+    uint visibleCount = 0;
 
     /// Constructs from `PackParams`.
     static AppEventViewValue pack(in PackParams p) {
       AppEventViewValue val;
-      val.raw = 0;
       val.totalMainSize = p.totalMainSize;
       val.viewportMainSize = p.viewportMainSize;
       val.mainOffset = p.mainOffset;
@@ -414,8 +410,12 @@ unittest {
     .withCrossOffset(32.5f)
     .withFirstVisibleIndex(17)
     .withVisibleCount(6);
+  import yguilib.events.payload : ViewPayload;
+
   auto packed = VirtListComponent.AppEventViewValue.pack(pp);
-  auto unpacked = VirtListComponent.AppEventViewValue.fromRaw(packed.raw);
+  ViewPayload vp;
+  vp.set(packed);
+  auto unpacked = vp.get!(VirtListComponent.AppEventViewValue)();
   assert(unpacked.totalMainSize == 1200.5f);
   assert(unpacked.viewportMainSize == 300.0f);
   assert(unpacked.mainOffset == 140.25f);

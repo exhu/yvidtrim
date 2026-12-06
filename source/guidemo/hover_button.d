@@ -490,7 +490,7 @@ private:
   }
 
   void updateCursorNorm(ref ButtonEntry entry, in AppEvent ev) {
-    const val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
+    const val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
     if (entry.visualWidget !is null &&
         entry.visualWidget.rect.width > 0.0f &&
         entry.visualWidget.rect.height > 0.0f) {
@@ -830,6 +830,7 @@ unittest {
   auto enterEv = ViewAppEventBuilder(hoverEv.enter)
     .widget(child)
     .viewWidget(btnRoot)
+    .payload(MouseEvent.AppEventViewValue.packLocal(10.0f, 10.0f, 0, true))
     .build();
   auto res = controller.handleEvent(enterEv);
   assert(res.result == HandleResult.Result.nothing);
@@ -892,7 +893,7 @@ unittest {
   auto moveEv = ViewAppEventBuilder(hoverEv.move)
     .widget(child)
     .viewWidget(btnRoot)
-    .valueArray(moveVal.raw)
+    .payload(moveVal)
     .build();
   auto moveRes = gradController.handleEvent(moveEv);
   assert(moveRes.result == HandleResult.Result.updateView);
@@ -915,6 +916,7 @@ unittest {
     sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.enter)
       .widget(btn.children[0])
       .viewWidget(btn)
+      .payload(MouseEvent.AppEventViewValue.packLocal(10.0f, 10.0f, 0, true))
       .build());
     sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.leave)
       .widget(btn.children[0])
