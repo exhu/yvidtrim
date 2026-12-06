@@ -1,6 +1,19 @@
 - review composed plan: plans/event-dispatch.md  based on notes, controller stack is weird, it's just an array of listeners that need to
 be fixed, events payload is complicated, strings as event ids are inefficient
 
+- uitree must be the single authoritative source of control for input, at least
+for key shortcuts that are duplicated by ui elements (transport buttons in
+yvidtrim), and UiSystem must be aware of what input state the program is: does
+controller capture mouse, or widget, is it a special mode, or modal dialog? A
+special mode is like allow for a widget to capture mouse and key input, e.g. a
+viewport of a 3d modelling app or a game that when captured uses mouse events to
+move the camera look, and keys to move around the game world, while hitting ESC
+or F6 leaves captured state and allows to focus switch between other controls on
+the screen. Another use-case is a strategy or third-person rpg game with rich
+UI, where there are panels or windows with inventory, so there are different
+modes: game, inventory, spell navigation, or spell key shortcuts that still must
+work when the viewport is captured to move the player.
+
 - event-dispatch phase 2 follow-up: scrolling inside dialogs. Composite
   controllers (WidgetViewControllerBase, PopupMenuController: scrollable
   text box, scrollbars, virtlist, tabs, popup menus) opt into
