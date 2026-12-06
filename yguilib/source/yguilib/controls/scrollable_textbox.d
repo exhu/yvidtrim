@@ -471,10 +471,17 @@ package(yguilib):
   /// Focus source for `findKeyboardTarget`; null skips the focus lookup.
   FocusControl focus = null;
 
+  bool takeScrollbarDirty() nothrow @safe @nogc {
+    const bool dirty = fScrollbarDirty;
+    fScrollbarDirty = false;
+    return dirty;
+  }
+
 private:
   ScrollableTextBoxEntry[Widget] entries;
   Widget[Widget] scrollbarToRoot;
   Widget fActiveWidget;
+  bool fScrollbarDirty = false;
 
   /// Returns the keyboard-eligible textbox that is the focused widget or
   /// its nearest ancestor within `scopeRoot` (null = unscoped), or null.
@@ -652,7 +659,7 @@ private:
     return changed;
   }
 
-  static void syncScrollbarMetrics(
+  void syncScrollbarMetrics(
     ref ModelTracker!ScrollbarModel sbTracker,
     float contentH,
     float vpH,
@@ -675,6 +682,7 @@ private:
     auto edit = sbTracker.edit();
     edit.updateMetrics(0, maxScroll, visSize, step, curVal);
     sbTracker.commit(edit);
+    fScrollbarDirty = true;
   }
 
   static bool updateModelMetrics(
@@ -767,6 +775,16 @@ public:
     return super.handleEvent(ev);
   }
 
+  override bool updateView() {
+    const bool shouldUpdate = super.updateView();
+    foreach (v; views) {
+      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
+        syncScrollbarIfNeeded(stbv);
+      }
+    }
+    return shouldUpdate;
+  }
+
   /**
    * Scroll key `ev` (a keyDown) for the focused `ScrollableTextBox` (the
    * focused widget or its nearest box ancestor within `scopeRoot`, null =
@@ -854,6 +872,7 @@ private:
     if (stbv.handleScrollChanged(ev.view.viewWidget, val)) {
       emitScrolledEvent(stbv, ev.view.viewWidget);
     }
+    syncScrollbarIfNeeded(stbv);
     return HandleResult.consumedUpdate();
   }
 
@@ -886,6 +905,7 @@ private:
     if (changed) {
       emitScrolledEvent(stbv, root);
     }
+    syncScrollbarIfNeeded(stbv);
     return changed
       ? HandleResult.consumedUpdate()
       : HandleResult.consumedView();
@@ -917,7 +937,24 @@ private:
     if (changed) {
       emitScrolledEvent(stbv, target);
     }
+    syncScrollbarIfNeeded(stbv);
     return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
+  }
+
+  void syncScrollbarIfNeeded(ScrollableTextBoxWidgetView stbv) {
+    if (stbv.takeScrollbarDirty()) {
+      requestScrollbarUpdate();
+    }
+  }
+
+  void requestScrollbarUpdate() {
+    import yguilib.controller : Controller;
+    import yguilib.controls.scrollbars : scrollbarWidgetViewControllerName;
+
+    if (auto sbCtrl = cast(Controller) uiSystem().widgetViewControllers
+        .findByName(scrollbarWidgetViewControllerName)) {
+      uiSystem().sendAppEvent(AppEvent.makeNoRepeatUpdate(sbCtrl));
+    }
   }
 
   static bool dispatchUnmodifiedScrollKey(
@@ -1910,4 +1947,93 @@ unittest {
   dialogLayer.visible = false;
   assert(keySys.handleEvent(jDown, ctx).consumed);
   assert(offsetOf(bgBox) == 24.0f);
+}
+
+// Keyboard scrolling (`j`/`k`) schedules an update for
+// `ScrollbarWidgetViewController` so the vertical scrollbar thumb stays synced.
+unittest {
+  import std.algorithm.searching : any;
+  import yguilib.controls.scrollbars : registerScrollbars, ScrollbarEvents,
+    ScrollbarWidgetView, scrollbarWidgetViewName;
+  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.events.builder : ViewAppEventBuilder;
+
+  auto ui = new RecordingUiSystem();
+  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const sbEv = ui.events().set!ScrollbarEvents();
+  auto sbCtrl = registerScrollbars(ui);
+  ui.pushController(sbCtrl);
+  auto ctrl = registerScrollableTextBox(ui);
+  ui.pushController(ctrl);
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  auto sbv = findWidgetView!ScrollbarWidgetView(ui, scrollbarWidgetViewName);
+  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
+  assert(keySys !is null);
+
+  Widget box = ScrollableTextBoxBuilder()
+    .name("syncBox")
+    .text("Line 1\nLine 2\nLine 3")
+    .build(ui, null, RectF(0, 0, 200, 150), ui);
+  Widget sb = stbv.scrollbar(box);
+  assert(sb !is null);
+  Widget track = sbv.track(sb);
+  Widget thumb = sbv.thumb(sb);
+  assert(track !is null && thumb !is null);
+
+  AppEvent trackEv = ViewAppEventBuilder(sbEv.trackChanged)
+    .widget(track)
+    .payload(ScrollableArea.AppEventViewValue.pack(
+      PointF(0, 0), PointF(18, 150), PointF(0, 0)
+    ))
+    .build();
+  sbv.translateEventForViewWidget(trackEv, sb);
+  sbCtrl.handleEvent(trackEv);
+
+  ctrl.handleEvent(
+    ViewAppEventBuilder(tbEv.areaChanged)
+      .widget(stbv.scrollArea(box))
+      .viewWidget(box)
+      .payload(ScrollableArea.AppEventViewValue.pack(
+        PointF(160, 500), PointF(160, 150), PointF(0, 0)
+      ))
+      .build()
+  );
+  sbCtrl.update();
+  sbCtrl.updateView();
+  const float initialThumbY = thumb.rect.y;
+
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  ctx.visibleWidgets = [VisibleWidget(box, RectF(0, 0, 200, 150))];
+
+  bool hasSbUpdate() {
+    return ui.sentEvents.any!(ev =>
+      ev.kind == AppEvent.Kind.update && ev.updateData.target is sbCtrl
+    );
+  }
+
+  ui.sentEvents = null;
+  const AppEvent jDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
+  );
+  assert(keySys.handleEvent(jDown, ctx).consumed);
+  assert(hasSbUpdate());
+  sbCtrl.update();
+  sbCtrl.updateView();
+  const float scrolledDownThumbY = thumb.rect.y;
+  assert(scrolledDownThumbY > initialThumbY);
+
+  ui.sentEvents = null;
+  const AppEvent kDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.k, Scancode.k, 0, false)
+  );
+  assert(keySys.handleEvent(kDown, ctx).consumed);
+  assert(hasSbUpdate());
+  sbCtrl.update();
+  sbCtrl.updateView();
+  assert(thumb.rect.y < scrolledDownThumbY);
 }
