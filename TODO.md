@@ -1,3 +1,5 @@
+- yvidtrim: scrollbar is not updated in help dialog when j,k buttons are used to scroll the text
+
 - uitree must be the single authoritative source of control for input, at least
 for key shortcuts that are duplicated by ui elements (transport buttons in
 yvidtrim), and UiSystem must be aware of what input state the program is: does
