@@ -1,6 +1,19 @@
 - review composed plan: plans/event-dispatch.md  based on notes, controller stack is weird, it's just an array of listeners that need to
 be fixed, events payload is complicated, strings as event ids are inefficient
 
+- event-dispatch phase 2 follow-up: scrolling inside dialogs. Composite
+  controllers (WidgetViewControllerBase, PopupMenuController: scrollable
+  text box, scrollbars, virtlist, tabs, popup menus) opt into
+  `inputUnderModal` so scrolling/dragging works inside dialogs (e.g.
+  yvidtrim help text). Downside: clicks/wheel over such controls behind the
+  dialog backdrop still reach them. Restrict input to controls inside the
+  top dialog (or move their input handling into widget systems).
+
+- check serve-d false warnings on property overloads: IDE reports "cannot
+  overload both property and non-property functions" at
+  yguilib/source/yguilib/controller/package.d:155 (`inputUnderModal`
+  getter/setter, both `@property`), while the Meson build compiles fine.
+
 - yvidtrim: add jump to timecode modal popup ('G' shortcut) which contains text input field preset with current time code (hh:mm:ss.sss), allows to enter just seconds (float or integer only value), or
 minutes with format like "m:" , or "m:s.s" or "h::" for hours. Only the leftmost component can be > 60, i.e. "60:60" is illegal, because it already contains minutes, so seconds field must be in [0..60), in that case revert to previous value, and show a red-coloured label under the text field with the note.
 
