@@ -9,10 +9,10 @@ occlusion and `scopeRootFromRoot` modal boundaries are enforced uniformly.
 
 | Phase | Description | Status |
 | --- | --- | --- |
-| [Phase 01](event-dispatch-phase2-01.md) | Mouse wheel & click-activation via `InputSystem` | Pending |
-| [Phase 02](event-dispatch-phase2-02.md) | Scope `ScrollableTextBox` & `TextInput` keys in `WidgetSystem`s | Pending |
-| [Phase 03](event-dispatch-phase2-03.md) | `PopupMenu` modal safety & drop `inputUnderModal` default | Pending |
-| [Phase 04](event-dispatch-phase2-04.md) | Docs, `TODO.md` cleanup, and full verification | Pending |
+| [01](event-dispatch-phase2-01.md) | Wheel & click via `InputSystem` | Done |
+| [02](event-dispatch-phase2-02.md) | Scope textbox & input keys | Done |
+| [03](event-dispatch-phase2-03.md) | `PopupMenu` & `inputUnderModal` | Done |
+| [04](event-dispatch-phase2-04.md) | Docs, `TODO.md`, verification | Done |
 
 ## Context
 

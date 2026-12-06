@@ -22,6 +22,7 @@ import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -30,6 +31,8 @@ import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
 import yguilib.widget.popup_menu_comp : PopupMenuStyle;
+import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+  WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.text_edit_comp : TextEditModel, TextEditStyle;
 import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
@@ -86,7 +89,7 @@ private:
   PopupMenu fMenu;
 }
 
-/// Controller driving clipboard shortcuts and the context menu for `TextInput`.
+/// Controller driving the context menu for `TextInput`.
 final class TextInputWidgetViewController : WidgetViewControllerBase {
   @disable this();
 
@@ -98,13 +101,35 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.keyDown) {
-      return handleKeyDown(ev.keyData);
-    }
     if (ev.kind == AppEvent.Kind.view) {
       return handleViewEvent(ev);
     }
     return super.handleEvent(ev);
+  }
+
+  /**
+   * Handles clipboard shortcuts (`Ctrl+C/V/X`, `Ctrl+Insert`,
+   * `Shift+Insert`, `Shift+Delete`) for the focused `TextInput` within
+   * `scopeRoot` (null = unscoped); used by `TextInputKeySystem`.
+   */
+  HandleResult handleClipboardKey(in AppEvent.KeyData k, Widget scopeRoot) {
+    Widget focused = uiSystem.focusedWidget();
+    if (!isOwnedTextInput(focused)) {
+      return HandleResult.nothing();
+    }
+    if (scopeRoot !is null &&
+        focused !is scopeRoot && !focused.isChildOf(scopeRoot)) {
+      return HandleResult.nothing();
+    }
+    const ClipboardAction action = clipboardActionFromKey(k);
+    if (action == ClipboardAction.none) {
+      return HandleResult.nothing();
+    }
+    if (k.repeat) {
+      return HandleResult.consumed();
+    }
+    const bool changed = applyClipboardAction(focused, action);
+    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
   override void onWidgetReleased(Widget w) {
@@ -124,22 +149,6 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
 
 private:
   TextInputEvents fEvents;
-
-  HandleResult handleKeyDown(in AppEvent.KeyData k) {
-    Widget focused = uiSystem.focusedWidget();
-    if (!isOwnedTextInput(focused)) {
-      return HandleResult.nothing();
-    }
-    const ClipboardAction action = clipboardActionFromKey(k);
-    if (action == ClipboardAction.none) {
-      return HandleResult.nothing();
-    }
-    if (k.repeat) {
-      return HandleResult.consumed();
-    }
-    const bool changed = applyClipboardAction(focused, action);
-    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
-  }
 
   HandleResult handleViewEvent(AppEvent ev) {
     const id = ev.view.id;
@@ -267,13 +276,72 @@ private:
   Widget menuTarget;
 }
 
-/// Registers `TextInputWidgetView` and `TextInputWidgetViewController` in `ui`
-/// and returns the controller to push onto the stack.
+/// Capture-pass system handling clipboard shortcuts for the focused
+/// `TextInput`, registered by `registerTextInput`. Runs before
+/// `TextEditSystem` (`0`) so `Shift+Delete` / `Shift+Insert` act as
+/// clipboard shortcuts rather than text-edit keys.
+final class TextInputKeySystem : WidgetSystem {
+  /// Constructs the system for `controller`.
+  this(TextInputWidgetViewController controller) {
+    assert(controller !is null, "controller must not be null");
+    this.controller = controller;
+  }
+
+  invariant {
+    assert(controller !is null);
+  }
+
+  override @property SystemPhase phases() const nothrow @safe {
+    return SystemPhase.capture;
+  }
+
+  override @property int capturePriority() const nothrow @safe {
+    return -10;
+  }
+
+  override SystemEventResult handleCaptureEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    if (event.kind != AppEvent.Kind.keyDown) {
+      return SystemEventResult(false, false);
+    }
+    Widget scopeRoot = scopeRootFromRoot(ctx.root);
+    if (ctx.root !is null && scopeRoot is null) {
+      return SystemEventResult(false, false);
+    }
+    const HandleResult res = controller.handleClipboardKey(
+      event.keyData, scopeRoot
+    );
+    if (!res.consume) {
+      return SystemEventResult(false, false);
+    }
+    if (res.effects.update) {
+      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+      if (h !is null) {
+        h.sendAppEvent(AppEvent.makeNoRepeatUpdate(controller));
+      }
+    }
+    return SystemEventResult(true, res.effects.update);
+  }
+
+private:
+  TextInputWidgetViewController controller;
+}
+
+/// Registers `TextInputWidgetView`, `TextInputWidgetViewController`, and
+/// `TextInputKeySystem` in `ui` and returns the controller to push onto the
+/// stack.
 TextInputWidgetViewController registerTextInput(UiSystem ui) {
-  return registerWidgetViewPair!(
+  auto ctrl = registerWidgetViewPair!(
     TextInputWidgetView,
     TextInputWidgetViewController
   )(ui);
+  if (auto old = ui.findWidgetSystem!TextInputKeySystem()) {
+    ui.unregisterWidgetSystem(old);
+  }
+  ui.registerWidgetSystem(new TextInputKeySystem(ctrl));
+  return ctrl;
 }
 
 /// Fluent builder for composite single-line text input controls; `tracker` is
@@ -597,7 +665,17 @@ unittest {
     .tracker(tracker)
     .build(ui, root, RectF(10, 10, 200, 30));
 
-  // Raw TextEdit should NOT be handled by TextInputWidgetViewController.
+  auto keySys = ui.findWidgetSystem!TextInputKeySystem();
+  assert(keySys !is null);
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  ctx.root = root;
+
+  SystemEventResult sendKey(Keycode kc, Scancode sc, ushort mod, bool rep) {
+    return keySys.handleCaptureEvent(makeKeyDown(kc, sc, mod, rep), ctx);
+  }
+
+  // Raw TextEdit should NOT be handled by TextInputKeySystem or controller.
   auto rawModel = makeTestModel("raw text");
   auto rawTracker = ModelTracker!TextEditModel(rawModel);
   TextEditBuilder rb;
@@ -607,96 +685,125 @@ unittest {
 
   ui.focusWidget(rawEdit);
   rawEdit.components.textEdit.draft.selectAll();
-  const hrRaw = ctrl.handleEvent(
-    makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false)
-  );
-  assert(!hrRaw.consume && ui.clipboardText() is null);
+  const hrRaw = sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
+  assert(!hrRaw.consumed && ui.clipboardText() is null);
 
   // Focus composite TextInput and select "world" (6..11).
   startFocusSession(ui, input);
   auto comp = input.components.textEdit;
   comp.draft.resetWithText("hello world", 11, 6);
 
-  // Ctrl+C copies selection.
-  const hrCopy = ctrl.handleEvent(
+  // Controller itself does not handle raw keyDown events.
+  assert(!ctrl.handleEvent(
     makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false)
-  );
-  assert(hrCopy.consume && !hrCopy.effects.update && !hrCopy.effects.view);
+  ).consume);
+
+  // Ctrl+C copies selection.
+  const hrCopy = sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
+  assert(hrCopy.consumed && !hrCopy.requestUpdateView);
   assert(ui.clipboardText() == "world");
   assert(comp.displayText() == "hello world");
 
   // Extra modifier (Ctrl+Shift+C) does not match.
-  const hrExtra = ctrl.handleEvent(
-    makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl | Keymod.lshift, false)
+  const hrExtra = sendKey(
+    Keycode.c, Scancode.c, Keymod.lctrl | Keymod.lshift, false
   );
-  assert(!hrExtra.consume);
+  assert(!hrExtra.consumed);
 
   // Ctrl+X cuts selection to clipboard.
   comp.draft.resetWithText("hello world", 5, 0);
-  const hrCut = ctrl.handleEvent(
-    makeKeyDown(Keycode.x, Scancode.x, Keymod.rctrl, false)
-  );
-  assert(hrCut.consume && hrCut.effects.update);
+  const hrCut = sendKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
+  assert(hrCut.consumed && hrCut.requestUpdateView);
   assert(ui.clipboardText() == "hello");
   assert(comp.displayText() == " world");
 
   // Ctrl+V pastes clipboard at caret.
-  const hrPaste = ctrl.handleEvent(
-    makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false)
+  const hrPaste = sendKey(
+    Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false
   );
-  assert(hrPaste.consume && hrPaste.effects.update);
+  assert(hrPaste.consumed && hrPaste.requestUpdateView);
   assert(comp.displayText() == "hello world");
 
   // Repeat Ctrl+V is consumed as a no-op.
-  const hrRepeat = ctrl.handleEvent(
-    makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, true)
-  );
-  assert(
-    hrRepeat.consume && !hrRepeat.effects.update && !hrRepeat.effects.view
-  );
+  const hrRepeat = sendKey(Keycode.v, Scancode.v, Keymod.lctrl, true);
+  assert(hrRepeat.consumed && !hrRepeat.requestUpdateView);
   assert(comp.displayText() == "hello world");
 
   // Ctrl+Insert copies selection.
   comp.draft.resetWithText("hello world", 11, 6);
-  assert(ctrl.handleEvent(
-    makeKeyDown(Keycode.insert, Scancode.insert, Keymod.lctrl, false)
-  ).consume);
+  assert(
+    sendKey(Keycode.insert, Scancode.insert, Keymod.lctrl, false).consumed
+  );
   assert(ui.clipboardText() == "world");
 
   // Shift+Delete cuts selection.
   comp.draft.resetWithText("hello world", 5, 0);
-  assert(ctrl.handleEvent(
-    makeKeyDown(Keycode.delete_, Scancode.delete_, Keymod.lshift, false)
-  ).consume);
+  assert(
+    sendKey(Keycode.delete_, Scancode.delete_, Keymod.lshift, false).consumed
+  );
   assert(ui.clipboardText() == "hello");
   assert(comp.displayText() == " world");
 
   // Shift+Delete with no selection is still consumed (never deletes forward).
-  const hrCutEmpty = ctrl.handleEvent(
-    makeKeyDown(Keycode.delete_, Scancode.delete_, Keymod.rshift, false)
+  const hrCutEmpty = sendKey(
+    Keycode.delete_, Scancode.delete_, Keymod.rshift, false
   );
-  assert(
-    hrCutEmpty.consume &&
-      !hrCutEmpty.effects.update &&
-      !hrCutEmpty.effects.view
-  );
+  assert(hrCutEmpty.consumed && !hrCutEmpty.requestUpdateView);
   assert(comp.displayText() == " world");
   assert(ui.clipboardText() == "hello");
 
   // Shift+Insert pastes clipboard.
-  assert(ctrl.handleEvent(
-    makeKeyDown(Keycode.insert, Scancode.insert, Keymod.lshift, false)
-  ).consume);
+  assert(
+    sendKey(Keycode.insert, Scancode.insert, Keymod.lshift, false).consumed
+  );
   assert(comp.displayText() == "hello world");
 
   // Empty clipboard Paste is consumed as a no-op.
   ui.clipboardText("");
-  const hrPasteEmpty = ctrl.handleEvent(
-    makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, false)
-  );
-  assert(hrPasteEmpty.consume &&
-    !hrPasteEmpty.effects.update && !hrPasteEmpty.effects.view);
+  const hrPasteEmpty = sendKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
+  assert(hrPasteEmpty.consumed && !hrPasteEmpty.requestUpdateView);
   assert(comp.displayText() == "hello world");
+
+  // Inside a modal dialog, clipboard shortcuts work on the dialog TextInput
+  // and ignore a background TextInput.
+  import yguilib.widget.input_components : Focus;
+  Widget dialogLayer = WidgetBuilder.make(ui)
+    .name("dialogLayer")
+    .rect(RectF(0, 0, 640, 480))
+    .handleInput(true)
+    .build();
+  root.addChild(dialogLayer);
+  dialogLayer.components.focus = new Focus();
+  dialogLayer.components.focus.modalRoot = true;
+
+  auto dlgModel = makeTestModel("modal text");
+  auto dlgTracker = ModelTracker!TextEditModel(dlgModel);
+  Widget dlgInput = TextInputBuilder()
+    .name("dlgInput")
+    .tracker(dlgTracker)
+    .build(ui, dialogLayer, RectF(20, 20, 200, 30));
+
+  // Background input is out of scope while dialogLayer is open.
+  comp.draft.resetWithText("hello world", 5, 0);
+  assert(!sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
+  assert(ui.clipboardText() == "");
+
+  // Focused dialog input handles clipboard shortcuts (including Shift+Delete
+  // through full capture pipeline before TextEditSystem).
+  startFocusSession(ui, dlgInput);
+  auto dlgComp = dlgInput.components.textEdit;
+  dlgComp.draft.resetWithText("modal text", 5, 0);
+  assert(ui.systemPipeline.handleCaptureEvent(
+    makeKeyDown(Keycode.delete_, Scancode.delete_, Keymod.lshift, false),
+    null
+  ).consumed);
+  assert(ui.clipboardText() == "modal");
+  assert(dlgComp.displayText() == " text");
+  assert(ui.systemPipeline.handleCaptureEvent(
+    makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, false),
+    null
+  ).consumed);
+  assert(dlgComp.displayText() == "modal text");
 }
 
 // Right-click context menu: enabled flags, Cut/Copy/Paste activation,

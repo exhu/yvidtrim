@@ -1,7 +1,9 @@
 - implement event-dispatch-phase2.md plan
 
 - move ScrollableTextBoxKeySystem from yguilib.controls.scrollable_textbox to
-yguilib.widget.internal
+yguilib.widget.internal, check if there are other systems defined in
+yguilib.controls, if so then move them as well, because components and systems
+from yguilib must be implemented in yguilib.widget[.internal] package.
 
 - yvidtrim: scrollbar is not updated in help dialog when j,k buttons are used to scroll the text
 
@@ -21,14 +23,6 @@ we need a register of commands that can be triggered by keyboard shortcuts,
 mouse clicks, gamepad buttons etc., that optionally may be related to a widget
 (e.g. play button in yvidtrim), and different modes (captured viewport vs modal
 dialog, vs when the viewport is not active/invisible/not captured).
-
-- event-dispatch phase 2 follow-up: scrolling inside dialogs. Composite
-  controllers (WidgetViewControllerBase, PopupMenuController: scrollable
-  text box, scrollbars, virtlist, tabs, popup menus) opt into
-  `inputUnderModal` so scrolling/dragging works inside dialogs (e.g.
-  yvidtrim help text). Downside: clicks/wheel over such controls behind the
-  dialog backdrop still reach them. Restrict input to controls inside the
-  top dialog (or move their input handling into widget systems).
 
 - check serve-d false warnings on property overloads: IDE reports "cannot
   overload both property and non-property functions" at

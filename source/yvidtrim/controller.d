@@ -1725,14 +1725,15 @@ unittest {
   import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
-    ScrollableTextBoxEvents, ScrollableTextBoxWidgetView,
-    scrollableTextBoxWidgetViewName;
+    ScrollableTextBoxEvents, ScrollableTextBoxKeySystem,
+    ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
   import yguilib.widget.scroll_components : ScrollableArea;
+  import yguilib.widget.system : WidgetSystemContext;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
   import yvidtrim.view : MainViewParams;
@@ -1809,9 +1810,17 @@ unittest {
     );
   }
 
-  // Controller pass with the modal barrier: MainController is skipped for
-  // input while a dialog is shown; the text box controller opts in.
+  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
+  assert(keySys !is null);
+
+  // Capture -> controllers (with modal barrier) -> bubble (keySys).
   HandleResult dispatch(AppEvent ev) {
+    WidgetSystemContext ctx;
+    ctx.host = ui;
+    ctx.root = view.rootWidget();
+    if (keySys.handleCaptureEvent(ev, ctx).consumed) {
+      return HandleResult.consumed();
+    }
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
       ui.modalActive();
     if (!blocked) {
@@ -1820,8 +1829,14 @@ unittest {
         return res;
       }
     }
-    assert(stbCtrl.inputUnderModal);
-    return stbCtrl.handleEvent(ev);
+    auto stbRes = stbCtrl.handleEvent(ev);
+    if (stbRes.consume) {
+      return stbRes;
+    }
+    if (keySys.handleEvent(ev, ctx).consumed) {
+      return HandleResult.consumed();
+    }
+    return HandleResult.nothing();
   }
 
   Widget dialogLayer = findByName(view.rootWidget(), "dialogLayer");
@@ -1875,14 +1890,20 @@ unittest {
   assert(dispatch(keyEv(Keycode.home, Scancode.home, Keymod.ctrl)).consume);
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
-  // Wheel over helpBox scrolls; wheel outside helpBox does not.
-  assert(dispatch(AppEvent.wheelEvent(
-    AppEvent.WheelData(1, 0.0f, -1.0f, 400.0f, 300.0f, 1, 0, -1)
-  )).consume);
-  assert(area.components.scrollableArea.offset.y == 40.0f);
-  assert(!dispatch(AppEvent.wheelEvent(
-    AppEvent.WheelData(1, 0.0f, -1.0f, 20.0f, 20.0f, 1, 0, -1)
-  )).consume);
+  // Wheel view event over helpBox scrolls (dispatched by InputSystem).
+  import yguilib.widget.input_components : MouseEvent;
+
+  assert(dispatch(
+    ViewAppEventBuilder(ui.events().set!ScrollableTextBoxEvents().mouseWheel)
+      .widget(helpBox)
+      .viewWidget(helpBox)
+      .payload(MouseEvent.AppEventViewValue.pack(
+        MouseEvent.PackParams(
+          64.0f, 124.0f, 0, true, 0.0f, -1.0f, 400.0f, 300.0f
+        )
+      ))
+      .build()
+  ).consume);
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.

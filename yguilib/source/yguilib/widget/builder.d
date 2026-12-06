@@ -619,6 +619,12 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Sets the mouse-wheel view event id and makes the widget hittable.
+  WidgetBuilder onMouseWheel(EventId id) {
+    ensureMouseEvent().mouseWheel = checkedId(id);
+    return this;
+  }
+
   /// Sets the cursor capture mode on mouse press for this widget.
   WidgetBuilder cursorCapture(CursorCapture capture) {
     ensureMouseEvent().cursorCapture = capture;

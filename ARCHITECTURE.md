@@ -100,12 +100,12 @@ Phase 1: UiSystemImpl.drainMessageBus()
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6
-           ├─► ButtonSystem ──► Enter/Space on the focused button
-           ├─► TextEditSystem ──► focused edit: text/IME, keys w/o Ctrl/Alt
-           └─► ScrollableTextBoxKeySystem ──► focused box scroll keys
+           ├─► TextInputKeySystem (-10) ──► focused TextInput clipboard
+           ├─► Button/TextEdit ──► Enter/Space; text/IME, keys w/o Ctrl/Alt
+           └─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
-           ├─► InputSystem (0) ──► MouseEvent up via View renameIds
+           ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
            ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
            ├─► DialogLayerSystem ──► Esc ──► top dialog `dialogCancelEvent`
            └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
@@ -139,8 +139,8 @@ by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
 context; backdrop = layer view event; yvidtrim overlays). Shown = `modalActive`:
-input skips controllers unless `inputUnderModal` (screenshot, debug draw,
-yguilib composites); Esc ──► `DialogLayerEvents.cancel` from top dialog.
+input skips controllers unless `inputUnderModal` (screenshot, debug draw);
+Esc ──► `DialogLayerEvents.cancel` from top dialog.
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`

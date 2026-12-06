@@ -175,6 +175,9 @@ final class MouseEvent : WidgetComponent {
   /// Sent on mouse motion while a button pressed on this widget is held down
   /// (continues firing even when cursor moves outside the widget).
   EventId mouseDrag;
+  /// Sent on mouse wheel scroll over the widget (or a descendant);
+  /// relX/relY carry wheel x/y deltas.
+  EventId mouseWheel;
   /// Cursor capture mode while a button pressed on this widget is held
   /// down; see `CursorCapture`.
   CursorCapture cursorCapture = CursorCapture.none;

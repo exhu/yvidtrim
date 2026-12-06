@@ -617,11 +617,11 @@ EventIdMap suppressedEventMap(in PopupMenuEvents ev) {
 
 /**
  * Interaction controller of one `PopupMenu`. It is on the controller stack
- * only while the menu is open, so it sees every event before the other
- * controllers: it consumes keyboard, text and wheel events (modal; with a
- * `PopupMenuSystem` registered they arrive earlier, through its capture
- * pass and `handleInputEvent`) and the menu's internal view events; raw
- * mouse events pass on to `InputSystem`.
+ * only while the menu is open, keeping `inputUnderModal = false` and relying
+ * on `PopupMenuSystem` (capture pass via `handleInputEvent`) plus internal
+ * `AppEvent.Kind.view` events: it consumes keyboard, text and wheel events
+ * and the menu's internal view events; raw mouse events pass on to
+ * `InputSystem`.
  */
 final class PopupMenuController : DefaultController {
   this(UiSystem ui, PopupMenu menu) {
@@ -629,8 +629,6 @@ final class PopupMenuController : DefaultController {
     assert(menu !is null, "menu must not be null");
     super(ui);
     this.menu = menu;
-    // A menu may open from inside a dialog: pass the modal barrier.
-    inputUnderModal = true;
   }
 
   invariant {
@@ -1434,7 +1432,12 @@ version (unittest) {
           return;
         }
       }
+      const bool modalBarrier = (ev.isKeyboardEvent() ||
+        ev.isMouseEvent()) && ui.modalActive();
       foreach_reverse (c; ui.stack.dup) {
+        if (modalBarrier && !c.inputUnderModal) {
+          continue;
+        }
         if (c.handleEvent(ev).consume) {
           return;
         }
@@ -1988,4 +1991,66 @@ unittest {
   assert(!menu2.menuController.handleEvent(layerEvent(quiet, "")).consume);
   assert(menu2.isOpen());
   menu2.close();
+}
+
+// Modal safety: showDialog closes any open PopupMenu so it cannot swallow
+// input behind the dialog; a PopupMenu opened inside an active modal dialog
+// still works with inputUnderModal == false via capture + view events.
+unittest {
+  import yguilib.controls.dialog : DialogCardBuilder, closeDialog, showDialog;
+  import yguilib.controls.ui_layers : createDialogLayer;
+
+  auto h = new MenuHarness();
+  auto dialogLayer = createDialogLayer(h.ui, h.root);
+  // Keep popupMenuLayer above dialogLayer, matching createDefaultLayers.
+  h.root.removeChild(h.layer);
+  h.root.addChild(h.layer);
+  DialogCardBuilder cb;
+  auto card = cb.name("modalCard")
+    .size(240.0f, 160.0f)
+    .build(h.ui, dialogLayer);
+  h.step();
+
+  assert(!h.menu.menuController.inputUnderModal);
+
+  // 1. Open menu, then show a modal dialog: menu closes and stops capturing.
+  h.open(PointF(20, 20));
+  assert(h.menu.isOpen());
+  assert(h.ui.findWidgetSystem!PopupMenuSystem().openMenu() is h.menu);
+
+  showDialog(h.ui, card);
+  h.step();
+  assert(h.ui.modalActive());
+  assert(!h.menu.isOpen());
+  assert(!h.menuControllerOnStack());
+  assert(h.ui.findWidgetSystem!PopupMenuSystem().openMenu() is null);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
+
+  h.clearSeen();
+  h.send(AppEvent(AppEvent.Kind.mouseWheel));
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action").length == 0);
+
+  // 2. Open menu from inside the active modal dialog: keys and clicks work.
+  h.open(PointF(40, 40));
+  assert(h.menu.isOpen());
+  assert(h.menuControllerOnStack());
+  h.key(Keycode.down, Scancode.down);
+  h.key(Keycode.return_, Scancode.return_);
+  assert(!h.menu.isOpen());
+  auto actions = h.below.viewEventsNamed("yguilib.popupmenu.action");
+  assert(actions.length == 1);
+  assert(actions[0].view.payload.get!MenuItem().index == 0);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
+
+  h.clearSeen();
+  h.open(PointF(40, 40));
+  h.click(h.rowCenter(3), 1);
+  assert(!h.menu.isOpen());
+  actions = h.below.viewEventsNamed("yguilib.popupmenu.action");
+  assert(actions.length == 1);
+  assert(actions[0].view.payload.get!MenuItem().index == 3);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
+
+  closeDialog(h.ui, card);
+  assert(!h.ui.modalActive());
 }

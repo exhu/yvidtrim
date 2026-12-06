@@ -124,6 +124,10 @@ final class InputSystem : WidgetSystem {
         handleMouseButton(event, widgets);
         return false;
       }
+      if (event.kind == AppEvent.Kind.mouseWheel) {
+        handleMouseWheel(event, widgets);
+        return false;
+      }
     }
     return false;
   }
@@ -210,6 +214,42 @@ private:
       MouseEvent.PackParams(lx, ly, btn, hit.inside, 0.0f, 0.0f, p.x, p.y)
     );
     sendMouseEvent(target, target.components.mouseEvent.mouseUp, val);
+  }
+
+  void handleMouseWheel(in AppEvent event, VisibleWidgets widgets) {
+    if (hasCursorLock)
+      return;
+    const p = PointF(event.wheel.mouseX, event.wheel.mouseY);
+    foreach_reverse (ref VisibleWidget vw; widgets) {
+      if (!vw.containsPoint(p))
+        continue;
+
+      Widget w = vw.widget;
+      if (!w.handleInput)
+        continue;
+
+      // First hittable widget blocks anything behind it (e.g. dialogLayer);
+      // bubble up `parent` to find the nearest enabled wheel handler.
+      Widget cur = w;
+      while (cur !is null) {
+        if (cur.inputEnabled && !cur.released &&
+            cur.components.mouseEvent !is null &&
+            !cur.components.mouseEvent.mouseWheel.isNull) {
+          const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, cur, p);
+          const float lx = p.x - hit.targetRect.x;
+          const float ly = p.y - hit.targetRect.y;
+          auto val = MouseEvent.AppEventViewValue.pack(
+            MouseEvent.PackParams(
+              lx, ly, 0, hit.inside, event.wheel.x, event.wheel.y, p.x, p.y
+            )
+          );
+          sendMouseEvent(cur, cur.components.mouseEvent.mouseWheel, val);
+          return;
+        }
+        cur = cur.parent;
+      }
+      return;
+    }
   }
 
   // NOTE: possible future optimizations (not needed at current widget counts):
@@ -1684,4 +1724,88 @@ unittest {
   inputSys.onUnregister();
   assert(!inputSys.isCursorLocked);
   assert(!inputSys.isCursorCaptured);
+}
+
+// Verifies mouseWheel hit-testing, parent bubbling, and occlusion by a
+// handleInput overlay (such as dialogLayer).
+unittest {
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost;
+  auto inputSys = new InputSystem(testUi);
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 400, 300));
+  auto scrollBox = fix.makeChildWithRect(root, RectF(10, 20, 200, 150));
+  scrollBox.handleInput = true;
+  scrollBox.components.mouseEvent = new MouseEvent;
+  scrollBox.components.mouseEvent.mouseWheel = testUi.evId("boxWheel");
+
+  auto innerBtn = fix.makeChildWithRect(scrollBox, RectF(10, 10, 80, 30));
+  innerBtn.handleInput = true;
+  innerBtn.components.mouseEvent = new MouseEvent;
+  innerBtn.components.mouseEvent.mouseDown = testUi.evId("btnDown");
+
+  auto dialogLayer = fix.makeChildWithRect(root, RectF(0, 0, 400, 300));
+  dialogLayer.handleInput = true;
+
+  auto dialogBox = fix.makeChildWithRect(dialogLayer, RectF(50, 50, 180, 100));
+  dialogBox.handleInput = true;
+  dialogBox.components.mouseEvent = new MouseEvent;
+  dialogBox.components.mouseEvent.mouseWheel = testUi.evId("dlgWheel");
+
+  // 1. Direct hit on scrollBox delivers wheel payload with relX/relY.
+  VisibleWidgets visBase = [
+    VisibleWidget(root, RectF(0, 0, 400, 300), false, RectF.init),
+    VisibleWidget(scrollBox, RectF(10, 20, 200, 150), false, RectF.init),
+    VisibleWidget(innerBtn, RectF(20, 30, 80, 30), false, RectF.init),
+  ];
+  auto wheelOnBox = AppEvent.wheelEvent(
+    AppEvent.WheelData(1, 0.5f, -2.0f, 150.0f, 100.0f, 1, 0, -2)
+  );
+  inputSys.handleEventAndUpdateView(wheelOnBox, visBase);
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].view.id == testUi.evId("boxWheel"));
+  assert(testUi.sentEvents[0].view.widget is scrollBox);
+  auto val =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
+  assert(val.relX == 0.5f && val.relY == -2.0f);
+  assert(val.localX == 140.0f && val.localY == 80.0f);
+  assert(val.windowX == 150.0f && val.windowY == 100.0f);
+  assert(val.inside);
+
+  // 2. Wheel over innerBtn (no mouseWheel handler) bubbles up to scrollBox.
+  testUi.sentEvents = null;
+  auto wheelOnBtn = AppEvent.wheelEvent(
+    AppEvent.WheelData(1, 0.0f, 1.0f, 40.0f, 45.0f, 1, 0, 1)
+  );
+  inputSys.handleEventAndUpdateView(wheelOnBtn, visBase);
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].view.id == testUi.evId("boxWheel"));
+  assert(testUi.sentEvents[0].view.widget is scrollBox);
+  auto bubbleVal =
+    testUi.sentEvents[0].view.payload.get!(MouseEvent.AppEventViewValue)();
+  assert(bubbleVal.localX == 30.0f && bubbleVal.localY == 25.0f);
+  assert(bubbleVal.relY == 1.0f);
+
+  // 3. dialogLayer (handleInput = true) blocks wheel over scrollBox behind it.
+  testUi.sentEvents = null;
+  VisibleWidgets visWithDialog = [
+    VisibleWidget(root, RectF(0, 0, 400, 300), false, RectF.init),
+    VisibleWidget(scrollBox, RectF(10, 20, 200, 150), false, RectF.init),
+    VisibleWidget(innerBtn, RectF(20, 30, 80, 30), false, RectF.init),
+    VisibleWidget(dialogLayer, RectF(0, 0, 400, 300), false, RectF.init),
+    VisibleWidget(dialogBox, RectF(50, 50, 180, 100), false, RectF.init),
+  ];
+  inputSys.handleEventAndUpdateView(wheelOnBox, visWithDialog);
+  // (150, 100) is inside dialogBox, so dialogBox receives it, not scrollBox.
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].view.id == testUi.evId("dlgWheel"));
+  assert(testUi.sentEvents[0].view.widget is dialogBox);
+
+  // Wheel at (30, 40) is over scrollBox/innerBtn, occluded by dialogLayer.
+  testUi.sentEvents = null;
+  auto wheelBehindDialog = AppEvent.wheelEvent(
+    AppEvent.WheelData(1, 0.0f, -1.0f, 30.0f, 40.0f, 1, 0, -1)
+  );
+  inputSys.handleEventAndUpdateView(wheelBehindDialog, visWithDialog);
+  assert(testUi.sentEvents.length == 0);
 }

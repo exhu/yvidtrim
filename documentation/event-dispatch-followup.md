@@ -1,5 +1,13 @@
 # Event-Dispatch Phase 2 Follow-Up
 
+> **Status: Resolved** (implemented via Option 1 in
+> `plans/event-dispatch-phase2.md`: `mouseWheel` and click-activation moved
+> into `InputSystem` / `ScrollableTextBoxKeySystem`, `TextInputKeySystem` and
+> `ScrollableTextBoxKeySystem` scope to `scopeRootFromRoot`, `PopupMenuSystem`
+> handles popup-menu capture input and `showDialog` closes any open menu, and
+> `inputUnderModal = true` was removed from `WidgetViewControllerBase` and
+> `PopupMenuController`).
+
 Status check of the `TODO.md` item regarding `inputUnderModal` on composite
 controllers and `PopupMenuController`.
 

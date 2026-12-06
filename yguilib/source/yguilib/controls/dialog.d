@@ -7,10 +7,12 @@
  * Only one dialog is visible at a time: showing a dialog hides the current
  * top one, closing the top one shows the previous one again.
  *
- * While a dialog is shown, input events skip controllers that do not opt
- * in (`Controller.inputUnderModal`), and Esc becomes a `dialogCancelEvent`
- * (`yguilib.widget.dialog_layer_comp`) view event from the top dialog; its
- * owner decides whether to close it.
+ * While a dialog is shown, raw input events skip controllers that do not opt
+ * in (`Controller.inputUnderModal`); composite controls inside dialogs rely
+ * on `WidgetSystem`s (scoped to the active modal) plus `AppEvent.Kind.view`
+ * events instead of `inputUnderModal = true`. Esc becomes a
+ * `dialogCancelEvent` (`yguilib.widget.dialog_layer_comp`) view event from
+ * the top dialog; its owner decides whether to close it.
  *
  * ```
  * dialogLayer (backdrop, visible while the stack is non-empty)
@@ -22,6 +24,7 @@ module yguilib.controls.dialog;
 
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.common : orDefault;
+import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
@@ -90,6 +93,7 @@ void showDialog(UiSystem ui, Widget dialog) {
   Widget layer = requireDialogLayer(ui);
   assert(!dialog.released, "dialog must not be released");
   assert(dialog.parent is layer, "dialog must be a child of the dialog layer");
+  closeOpenPopupMenu(ui);
   auto comp = layer.components.dialogLayer;
   comp.push(dialog);
   syncDialogLayer(layer, comp, null);
@@ -430,6 +434,21 @@ Widget requireDialogLayer(UiSystem ui) {
   assert(layer.components.switcher !is null,
     "dialog layer lacks SwitcherComponent");
   return layer;
+}
+
+/// Closes any open popup menu on `ui.popupMenuLayer()`, if one exists.
+void closeOpenPopupMenu(UiSystem ui) {
+  Widget menuLayer = ui.popupMenuLayer();
+  if (menuLayer is null || menuLayer.released) {
+    return;
+  }
+  auto menuComp = menuLayer.components.popupMenuLayer;
+  if (menuComp is null) {
+    return;
+  }
+  if (auto openMenu = cast(PopupMenu) menuComp.activeOwner) {
+    openMenu.close();
+  }
 }
 
 /// Returns the dialog stack, or null when no dialog layer exists.

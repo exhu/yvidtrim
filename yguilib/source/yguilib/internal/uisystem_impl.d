@@ -2887,3 +2887,304 @@ unittest {
     assertThrown!AssertError(ui.runEventLoopStep());
   }
 }
+
+// Composite controls (ScrollableTextBox, Scrollbar, TabControl, VirtList,
+// TextInput) default to inputUnderModal == false, function inside a modal
+// dialog, and remain blocked behind it.
+unittest {
+  import yguilib.controls.dialog : DialogCardBuilder, closeDialog, showDialog;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+    ScrollableTextBoxBuilder, ScrollableTextBoxModel;
+  import yguilib.controls.scrollbars : registerScrollbars, ScrollbarBuilder,
+    ScrollbarModel, ScrollbarWidgetView, scrollbarWidgetViewName;
+  import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
+    TabsModel, TabControlWidgetView, tabControlWidgetViewName;
+  import yguilib.controls.testing : calcAbsRect;
+  import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
+  import yguilib.controls.ui_layers : createDialogLayer;
+  import yguilib.controls.virtlist : registerVirtList, VirtListBuilder,
+    VirtListModel;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : PointF, RectF;
+  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widget.layout_components : FlexDirection;
+  import yguilib.widget.text_edit_comp : TextEditModel;
+  import yguilib.widget.virtlist_components : VirtListProvider;
+
+  final class ModalRowProvider : VirtListProvider {
+    UiSystem ui;
+
+    this(UiSystem ui) {
+      assert(ui !is null);
+      this.ui = ui;
+    }
+
+    override Widget createWidget(Widget parent) {
+      return WidgetBuilder.make(ui)
+        .parent(parent)
+        .name("modalRow")
+        .rect(RectF(0, 0, 180, 30))
+        .fixedSize(180, 30)
+        .build();
+    }
+
+    override void updateWidgetAt(Widget w, size_t index) {
+    }
+
+    override void onWidgetRecycled(Widget w) {
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto window = new Window(800, 600, "modal_controls_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+
+  auto ui = new UiSystemImpl(window);
+  auto stbCtrl = registerScrollableTextBox(ui);
+  auto sbCtrl = registerScrollbars(ui);
+  auto tabCtrl = registerTabControl(ui);
+  auto vlCtrl = registerVirtList(ui);
+  auto tiCtrl = registerTextInput(ui);
+  assert(!stbCtrl.inputUnderModal);
+  assert(!sbCtrl.inputUnderModal);
+  assert(!tabCtrl.inputUnderModal);
+  assert(!vlCtrl.inputUnderModal);
+  assert(!tiCtrl.inputUnderModal);
+  ui.pushController(stbCtrl);
+  ui.pushController(sbCtrl);
+  ui.pushController(tabCtrl);
+  ui.pushController(vlCtrl);
+  ui.pushController(tiCtrl);
+
+  auto root = WidgetBuilder.make(ui)
+    .name("modalRoot")
+    .rect(RectF(0, 0, 800, 600))
+    .build();
+  window.rootWidget = root;
+  auto content = WidgetBuilder.make(ui)
+    .name("content")
+    .parent(root)
+    .rect(RectF(0, 0, 800, 600))
+    .build();
+  auto dialogLayer = createDialogLayer(ui, root);
+  DialogCardBuilder cardB;
+  auto card = cardB.name("modalCard")
+    .size(380.0f, 560.0f)
+    .build(ui, dialogLayer);
+  card.rect = RectF(400, 20, 380, 560);
+
+  string longText;
+  foreach (i; 0 .. 30) {
+    longText ~= "line\n";
+  }
+
+  // Behind-dialog controls (left half: x = 10..350).
+  auto behindStbModel = new ScrollableTextBoxModel();
+  behindStbModel.text = longText;
+  auto behindStbTracker = ModelTracker!ScrollableTextBoxModel(behindStbModel);
+  ScrollableTextBoxBuilder bStbB;
+  auto behindStb = bStbB.name("behindStb")
+    .modelTracker(behindStbTracker)
+    .build(ui, content, RectF(10, 10, 200, 80), ui);
+
+  auto behindSbModel = new ScrollbarModel()
+    .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
+  auto behindSbTracker = ModelTracker!ScrollbarModel(behindSbModel);
+  ScrollbarBuilder bSbB;
+  auto behindSb = bSbB.name("behindSb")
+    .modelTracker(behindSbTracker)
+    .direction(FlexDirection.row)
+    .build(ui, content, RectF(10, 100, 200, 24), null);
+
+  auto behindTabsModel = new TabsModel(["A", "B"], 0);
+  auto behindTabsTracker = ModelTracker!TabsModel(behindTabsModel);
+  TabControlBuilder bTabB;
+  auto behindTabs = bTabB.name("behindTabs")
+    .modelTracker(behindTabsTracker)
+    .buttonSize(90.0f, 28.0f)
+    .build(ui, content, RectF(10, 134, 240, 32), null);
+
+  auto behindVlModel = VirtListModel.withCount(40);
+  auto behindVlTracker = ModelTracker!VirtListModel(behindVlModel);
+  VirtListBuilder bVlB;
+  auto behindVl = bVlB.name("behindVl")
+    .modelTracker(behindVlTracker)
+    .provider(new ModalRowProvider(ui))
+    .direction(FlexDirection.column)
+    .defaultItemSize(30.0f)
+    .build(ui, content, RectF(10, 176, 200, 100), null);
+
+  auto behindTiModel = new TextEditModel();
+  behindTiModel.text = "behind";
+  auto behindTiTracker = ModelTracker!TextEditModel(behindTiModel);
+  TextInputBuilder bTiB;
+  auto behindTi = bTiB.name("behindTi")
+    .tracker(behindTiTracker)
+    .build(ui, content, RectF(10, 286, 200, 28));
+
+  // Inside-dialog controls (inside card at x >= 400).
+  auto modalStbModel = new ScrollableTextBoxModel();
+  modalStbModel.text = longText;
+  auto modalStbTracker = ModelTracker!ScrollableTextBoxModel(modalStbModel);
+  ScrollableTextBoxBuilder mStbB;
+  auto modalStb = mStbB.name("modalStb")
+    .modelTracker(modalStbTracker)
+    .build(ui, card, RectF(0, 0, 200, 80), ui);
+
+  auto modalSbModel = new ScrollbarModel()
+    .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
+  auto modalSbTracker = ModelTracker!ScrollbarModel(modalSbModel);
+  ScrollbarBuilder mSbB;
+  auto modalSb = mSbB.name("modalSb")
+    .modelTracker(modalSbTracker)
+    .direction(FlexDirection.row)
+    .build(ui, card, RectF(0, 0, 200, 24), null);
+
+  auto modalTabsModel = new TabsModel(["A", "B"], 0);
+  auto modalTabsTracker = ModelTracker!TabsModel(modalTabsModel);
+  TabControlBuilder mTabB;
+  auto modalTabs = mTabB.name("modalTabs")
+    .modelTracker(modalTabsTracker)
+    .buttonSize(90.0f, 28.0f)
+    .build(ui, card, RectF(0, 0, 240, 32), null);
+
+  auto modalVlModel = VirtListModel.withCount(40);
+  auto modalVlTracker = ModelTracker!VirtListModel(modalVlModel);
+  VirtListBuilder mVlB;
+  auto modalVl = mVlB.name("modalVl")
+    .modelTracker(modalVlTracker)
+    .provider(new ModalRowProvider(ui))
+    .direction(FlexDirection.column)
+    .defaultItemSize(30.0f)
+    .build(ui, card, RectF(0, 0, 200, 100), null);
+
+  auto modalTiModel = new TextEditModel();
+  modalTiModel.text = "modal";
+  auto modalTiTracker = ModelTracker!TextEditModel(modalTiModel);
+  TextInputBuilder mTiB;
+  auto modalTi = mTiB.name("modalTi")
+    .tracker(modalTiTracker)
+    .build(ui, card, RectF(0, 0, 200, 28));
+
+  void step() {
+    ui.pipeline.updateAndRender(window);
+    UiSystemImpl.EventStepLists dirty;
+    for (auto next = ui.nextAppEvent(); !next.isNull;
+        next = ui.nextAppEvent()) {
+      ui.dispatchDiscreteEvent(next.get(), dirty);
+    }
+    ui.pipeline.updateAndRender(window);
+    for (auto next = ui.nextAppEvent(); !next.isNull;
+        next = ui.nextAppEvent()) {
+      ui.dispatchDiscreteEvent(next.get(), dirty);
+    }
+  }
+
+  void sendEv(AppEvent ev) {
+    UiSystemImpl.EventStepLists dirty;
+    ui.dispatchDiscreteEvent(ev, dirty);
+    step();
+  }
+
+  PointF centerOf(const Widget w) {
+    const RectF r = calcAbsRect(w);
+    return PointF(r.x + r.width * 0.5f, r.y + r.height * 0.5f);
+  }
+
+  void clickAt(PointF p) {
+    sendEv(AppEvent.mouseEvent(
+      AppEvent.Kind.mouseMotion,
+      AppEvent.MouseData(0, p.x, p.y, 0, 0, 0, 0, false, 0)
+    ));
+    sendEv(AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonDown,
+      AppEvent.MouseData(0, p.x, p.y, 1, 0, 0, 1, true, 1)
+    ));
+    sendEv(AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonUp,
+      AppEvent.MouseData(0, p.x, p.y, 0, 0, 0, 1, false, 1)
+    ));
+  }
+
+  void wheelAt(PointF p) {
+    sendEv(AppEvent.wheelEvent(
+      AppEvent.WheelData(0, 0.0f, -4.0f, p.x, p.y, 1, 0, -4)
+    ));
+  }
+
+  showDialog(ui, card);
+  step();
+  assert(ui.modalActive());
+
+  auto sbView = cast(ScrollbarWidgetView)
+    ui.widgetViews.findByName(scrollbarWidgetViewName);
+  auto tabView = cast(TabControlWidgetView)
+    ui.widgetViews.findByName(tabControlWidgetViewName);
+  assert(sbView !is null && tabView !is null);
+
+  // 1. Behind-dialog controls remain blocked.
+  wheelAt(centerOf(behindStb));
+  assert(behindStbModel.scrollOffsetY == 0.0f);
+  ui.focusWidget(behindStb);
+  sendEv(keyDownEvent(Keycode.j, Scancode.j, 0));
+  assert(behindStbModel.scrollOffsetY == 0.0f);
+
+  clickAt(centerOf(sbView.incButton(behindSb)));
+  assert(behindSbModel.value == 0);
+
+  clickAt(centerOf(tabView.tabsContainer(behindTabs).children[1]));
+  assert(behindTabsModel.activeTab == 0);
+
+  wheelAt(centerOf(behindVl));
+  assert(behindVlModel.firstVisibleIndex == 0);
+
+  clickAt(centerOf(behindTi));
+  assert(ui.focusedWidget() !is behindTi);
+  sendEv(keyDownEvent(Keycode.x, Scancode.x, 0));
+  sendEv(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "x"))
+  );
+  assert(!behindTi.components.textEdit.isEditing());
+  assert(behindTi.components.textEdit.displayText() == "behind");
+
+  // 2. Inside-dialog controls all function with inputUnderModal == false.
+  wheelAt(centerOf(modalStb));
+  assert(modalStbModel.scrollOffsetY > 0.0f);
+  const float afterWheel = modalStbModel.scrollOffsetY;
+  ui.focusWidget(modalStb);
+  sendEv(keyDownEvent(Keycode.j, Scancode.j, 0));
+  assert(modalStbModel.scrollOffsetY > afterWheel);
+
+  clickAt(centerOf(sbView.incButton(modalSb)));
+  assert(modalSbModel.value > 0);
+
+  clickAt(centerOf(tabView.tabsContainer(modalTabs).children[1]));
+  assert(modalTabsModel.activeTab == 1);
+
+  wheelAt(centerOf(modalVl));
+  assert(modalVlModel.firstVisibleIndex > 0);
+
+  clickAt(centerOf(modalTi));
+  assert(ui.focusedWidget() is modalTi);
+  sendEv(keyDownEvent(Keycode.x, Scancode.x, 0));
+  sendEv(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "x"))
+  );
+  import std.algorithm.searching : canFind;
+
+  assert(modalTi.components.textEdit.isEditing());
+  assert(modalTi.components.textEdit.displayText().canFind("x"));
+
+  closeDialog(ui, card);
+  assert(!ui.modalActive());
+}

@@ -26,15 +26,15 @@ interface WidgetViewController {
   void unregisterViewWidget(Widget viewWidget);
 }
 
+/// Base `WidgetViewController` using default `inputUnderModal` (`false`):
+/// composite controllers rely on `AppEvent.Kind.view` events (which bypass
+/// `modalBarrier`) and `WidgetSystem`s for raw input.
 abstract class WidgetViewControllerBase :
   DefaultController, WidgetViewController {
   @disable this();
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
-    // Composite controls route input to their own (hit-tested or focused)
-    // widgets, which may live inside a dialog: pass the modal barrier.
-    inputUnderModal = true;
   }
   override void registerWidgetView(WidgetView view) {
     assert(view !is null, "view must not be null");
@@ -275,6 +275,7 @@ unittest {
 
   auto ui = new UiSystemImpl(null);
   auto ctrl = new TestViewController(ui);
+  assert(!ctrl.inputUnderModal);
   auto view = new TestView();
   assert(ctrl.controllerName() == "TestViewController");
   assert(ctrl.update() == Effects.withView());
