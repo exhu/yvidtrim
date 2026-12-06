@@ -9,7 +9,11 @@ or F6 leaves captured state and allows to focus switch between other controls on
 the screen. Another use-case is a strategy or third-person rpg game with rich
 UI, where there are panels or windows with inventory, so there are different
 modes: game, inventory, spell navigation, or spell key shortcuts that still must
-work when the viewport is captured to move the player.
+work when the viewport is captured to move the player. So the problem looks like
+we need a register of commands that can be triggered by keyboard shortcuts,
+mouse clicks, gamepad buttons etc., that optionally may be related to a widget
+(e.g. play button in yvidtrim), and different modes (captured viewport vs modal
+dialog, vs when the viewport is not active/invisible/not captured).
 
 - event-dispatch phase 2 follow-up: scrolling inside dialogs. Composite
   controllers (WidgetViewControllerBase, PopupMenuController: scrollable
