@@ -9,6 +9,27 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
+### Added
+
+- Command registry in `yguilib` with key dispatch, a Space focus rule, and
+  `Button.command()` for binding buttons to registered commands.
+- Jump to timecode dialog in `yvidtrim`, opened with `G`.
+- Generated key hints and help in `yvidtrim` from the command registry.
+
+### Changed
+
+- `yvidtrim` key handling migrated to the command registry.
+- `yguilib` event dispatch now uses capture and bubble phases, typed event sets
+  instead of string event names, and a dialog-layer modal barrier with a generic
+  dialog cancel event.
+- Controller updates are broadcast by default; scrollbar sync workarounds were
+  removed.
+- Scroll textbox, text input, and button input systems moved into
+  `yguilib.widget.internal`, and composite input is routed through widget
+  systems.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
