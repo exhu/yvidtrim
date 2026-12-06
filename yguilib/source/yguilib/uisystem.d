@@ -12,10 +12,17 @@ interface UiRegistry {
   @property ObjectRegistry!WidgetView widgetViews();
 }
 
-interface ControllerStack {
+/**
+ * Ordered list of event handlers, newest first: discrete events go to the
+ * newest controller first and stop at the first that consumes them. Not a
+ * modal stack: modality comes from the dialog layer (see
+ * `UiSystem.modalActive` and `Controller.inputUnderModal`).
+ */
+interface ControllerList {
+  /// Removes the newest controller (no-op when the list is empty).
   void popController();
+  /// Adds `c` as the newest controller; `c` must not be in the list.
   void pushController(Controller c);
-  void pushModalController(Controller c);
 }
 
 /**
@@ -67,7 +74,7 @@ protected:
 }
 
 /// Manages Controllers, Messaging, Windows, and WidgetSystems.
-interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
+interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
   ClipboardControl, WidgetSystemControl, UiRegistry {
   /// May return null in headless mode.
   @property Window mainWindow();
@@ -96,6 +103,15 @@ interface UiSystem : ControllerStack, WidgetSystemHost, FocusControl,
    * Main-thread only.
    */
   bool textInputActive();
+
+  /**
+   * True while the modal dialog layer (`dialogLayer()`, an input-enabled
+   * `Focus.modalRoot`) is shown, i.e. a dialog is open. While it is true,
+   * input events (keyboard, text, mouse, wheel) skip controllers whose
+   * `Controller.inputUnderModal` is false (the modal barrier). Main-thread
+   * only.
+   */
+  bool modalActive();
 
   /// Returns a JSON string with debugging info (controller stack, registered
   /// views and view controllers, main window and root widget name/uId) in the

@@ -6,7 +6,7 @@ module yguilib.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.widget : Widget;
+import yguilib.widget : Widget, isEffectivelyVisible;
 import yguilib.widget.system : WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidget;
 
@@ -48,6 +48,45 @@ RectF absContentRect(Widget w) {
   const PointF origin = absOriginOf(w);
   const RectF ca = w.contentArea();
   return RectF(origin.x + ca.x, origin.y + ca.y, ca.width, ca.height);
+}
+
+/// Returns true if `w` has an active (input-enabled) modal `Focus`.
+bool isModalRoot(const Widget w) {
+  return w.components.focus !is null && w.components.focus.modalRoot &&
+    w.inputEnabled;
+}
+
+/// Returns the last active modal root in pre-order inside the visible part
+/// of `w`'s subtree (`w` included), or null.
+Widget lastModalRootIn(Widget w) {
+  if (w.released || !w.visible) {
+    return null;
+  }
+  Widget last = isModalRoot(w) ? w : null;
+  foreach (child; w.children) {
+    Widget found = lastModalRootIn(child);
+    if (found !is null) {
+      last = found;
+    }
+  }
+  return last;
+}
+
+/// Returns the focus scope root for the window root `root`: the last active
+/// modal root, else `root`; null when `root` is null, released or hidden.
+Widget scopeRootFromRoot(Widget root) {
+  if (root is null || root.released || !isEffectivelyVisible(root)) {
+    return null;
+  }
+  Widget modal = lastModalRootIn(root);
+  return modal !is null ? modal : root;
+}
+
+/// True if `w` (allowed to be null) is a live, effectively visible, active
+/// modal root (e.g. the dialog layer while a dialog is shown).
+bool isShownModalRoot(Widget w) {
+  return w !is null && !w.released && isModalRoot(w) &&
+    isEffectivelyVisible(w);
 }
 
 unittest {

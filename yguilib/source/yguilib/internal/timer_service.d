@@ -349,9 +349,7 @@ unittest {
     override bool onTimer(TimerId id, float dt) { return false; }
     override void onPush() {}
     override void onPop() {}
-    override void onSuspendByModal() {}
-    override void onResumeByModal() {}
-    @property override bool modal() const { return false; }
+    @property override bool inputUnderModal() const { return false; }
     override void sendAppEvent(AppEvent ev) {}
     override void onWidgetReleased(Widget w) {}
   }

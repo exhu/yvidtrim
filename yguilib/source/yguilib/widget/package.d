@@ -23,7 +23,7 @@ import std.json : JSONValue;
 ///
 /// Event handling flow:
 /// 1. Capture-pass widget systems (focus keys, focused text edit, open
-///    popup menu) see raw input first; then controllers on ControllerStack.
+///    popup menu) see raw input first; then controllers on ControllerList.
 /// 2. If no controller consumes the raw input event, the bubble pass
 ///    passes it to InputSystem.
 /// 3. InputSystem generates a view event (e.g. defined name for a mouseDown)

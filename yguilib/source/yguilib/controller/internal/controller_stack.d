@@ -5,6 +5,8 @@ package(yguilib):
 import yguilib.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.controller : Controller;
 
+/// Storage of the ordered controller list (`ControllerList`): oldest at
+/// index 0, newest (active) last.
 struct ControllerStackStorage {
   void push(Controller c) {
     assert(c !is null, "Controller must not be null");
@@ -12,24 +14,7 @@ struct ControllerStackStorage {
     assert(!contains(c), "Controller already on stack");
     inTransition = true;
     scope (exit) inTransition = false;
-    stack.push(StackEntry(c, false, null));
-    c.onPush();
-  }
-
-  /// Pushes `c` as a modal controller, suspending the current top controller.
-  /// Note: modal event-blocking relies on `HandleResult.consume` (full modal
-  /// barrier is deferred to TODO.md).
-  void pushModal(Controller c) {
-    assert(c !is null, "Controller must not be null");
-    assert(!inTransition, "Re-entrant ControllerStackStorage mutation");
-    assert(!contains(c), "Controller already on stack");
-    inTransition = true;
-    scope (exit) inTransition = false;
-    Controller suspended = activeOrNull();
-    stack.push(StackEntry(c, true, suspended));
-    if (suspended !is null) {
-      suspended.onSuspendByModal();
-    }
+    stack.push(c);
     c.onPush();
   }
 
@@ -40,19 +25,15 @@ struct ControllerStackStorage {
     }
     inTransition = true;
     scope (exit) inTransition = false;
-    StackEntry entry = stack.back();
+    Controller c = stack.back();
     stack.popBack();
-    entry.ctrl.onPop();
-    if (entry.isModal && entry.suspendedTarget !is null &&
-        contains(entry.suspendedTarget)) {
-      entry.suspendedTarget.onResumeByModal();
-    }
+    c.onPop();
   }
 
   /// Returns the top controller, or null if the stack is empty.
   Controller activeOrNull() {
     if (!stack.empty) {
-      return stack.back().ctrl;
+      return stack.back();
     }
     return null;
   }
@@ -65,26 +46,17 @@ struct ControllerStackStorage {
     return stack.length;
   }
 
-  bool isModal(in Controller c) const {
-    foreach (ref entry; stack[]) {
-      if (entry.ctrl is c) {
-        return entry.isModal;
-      }
-    }
-    return false;
-  }
-
   /// Copies active controllers (bottom to top) into `dst`.
   void snapshot(ref SmallBuffer!(Controller, 16) dst) {
     dst.clear();
-    foreach (ref entry; stack[]) {
-      dst.push(entry.ctrl);
+    foreach (c; stack[]) {
+      dst.push(c);
     }
   }
 
   inout(Controller) opIndex(size_t i) inout {
     assert(i < stack.length);
-    return stack[i].ctrl;
+    return stack[i];
   }
 
   int opApply(scope int delegate(Controller) dg) {
@@ -99,26 +71,20 @@ struct ControllerStackStorage {
   }
 
 private:
-  struct StackEntry {
-    Controller ctrl;
-    bool isModal;
-    Controller suspendedTarget;
-  }
-
   bool contains(in Controller c) const {
-    foreach (ref entry; stack[]) {
-      if (entry.ctrl is c) {
+    foreach (entry; stack[]) {
+      if (entry is c) {
         return true;
       }
     }
     return false;
   }
 
-  ReusableArray!StackEntry stack;
+  ReusableArray!Controller stack;
   bool inTransition = false;
 }
 
-// Verifies ControllerStackStorage push, modal push, pop, snapshot, and guards.
+// Verifies ControllerStackStorage push, pop, order, snapshot, and guards.
 unittest {
   import core.exception : AssertError;
   import std.exception : assertThrown;
@@ -127,7 +93,7 @@ unittest {
   import yguilib.timercontrol : TimerId;
   import yguilib.widget : Widget;
 
-  class ModalTrackController : Controller {
+  class TrackController : Controller {
     string[]* log;
     string name;
     void delegate() onPushHook;
@@ -169,15 +135,7 @@ unittest {
       }
     }
 
-    override void onSuspendByModal() {
-      *log ~= name ~ ":onSuspend";
-    }
-
-    override void onResumeByModal() {
-      *log ~= name ~ ":onResume";
-    }
-
-    @property override bool modal() const {
+    @property override bool inputUnderModal() const {
       return false;
     }
 
@@ -197,39 +155,27 @@ unittest {
   stack.pop();
   assert(stack.empty());
 
-  auto c1 = new ModalTrackController("c1", &log);
-  auto c2 = new ModalTrackController("c2", &log);
-  auto c3 = new ModalTrackController("c3", &log);
+  auto c1 = new TrackController("c1", &log);
+  auto c2 = new TrackController("c2", &log);
+  auto c3 = new TrackController("c3", &log);
 
-  // Non-modal push + pop.
+  // Push + pop.
   stack.push(c1);
   assert(stack.activeOrNull() is c1);
   assert(stack.length == 1);
-  assert(!stack.isModal(c1));
   stack.pop();
   assert(stack.empty());
   assert(log == ["c1:onPush", "c1:onPop"]);
 
-  // pushModal on empty stack + pop.
-  log = null;
-  stack.pushModal(c1);
-  assert(stack.isModal(c1));
-  stack.pop();
-  assert(stack.empty());
-  assert(log == ["c1:onPush", "c1:onPop"]);
-
-  // Nested modals: c1 -> modal c2 -> modal c3.
+  // c1 -> c2 -> c3.
   log = null;
   stack.push(c1);
-  stack.pushModal(c2);
-  stack.pushModal(c3);
+  stack.push(c2);
+  stack.push(c3);
   assert(stack.length == 3);
   assert(stack[0] is c1);
   assert(stack[1] is c2);
   assert(stack[2] is c3);
-  assert(!stack.isModal(c1));
-  assert(stack.isModal(c2));
-  assert(stack.isModal(c3));
 
   // opApply order (bottom to top) and early break.
   Controller[] visited;
@@ -249,9 +195,8 @@ unittest {
   assert(visited.length == 2);
   assert(visited[0] is c1 && visited[1] is c2);
 
-  // Duplicate push guards.
+  // Duplicate push guard.
   assertThrown!AssertError(stack.push(c1));
-  assertThrown!AssertError(stack.pushModal(c2));
 
   stack.pop();
   assert(stack.activeOrNull() is c2);
@@ -263,19 +208,15 @@ unittest {
 
   assert(log == [
     "c1:onPush",
-    "c1:onSuspend",
     "c2:onPush",
-    "c2:onSuspend",
     "c3:onPush",
     "c3:onPop",
-    "c2:onResume",
     "c2:onPop",
-    "c1:onResume",
     "c1:onPop"
   ]);
 
   // Re-entrancy guard during onPush / onPop.
-  auto reent = new ModalTrackController("reent", &log);
+  auto reent = new TrackController("reent", &log);
   reent.onPushHook = () {
     stack.push(c1);
   };

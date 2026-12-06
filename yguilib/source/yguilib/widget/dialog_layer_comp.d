@@ -11,6 +11,14 @@ import yguilib.widget : Widget;
 import yguilib.widget.component : WidgetComponent;
 
 /**
+ * View event sent from the top visible dialog (event widget = the dialog)
+ * when Esc (no modifiers) reaches the bubble pass unconsumed while a dialog
+ * is shown. Dialogs never close themselves: the dialog's owner decides
+ * (close it, or ignore it, e.g. while a task it shows still runs).
+ */
+enum dialogCancelEvent = "dialogCancel";
+
+/**
  * Dialog stack of the shared dialog layer. Every dialog is a child of the
  * layer; only the top (last) stacked dialog is visible, and the layer is
  * visible only while the stack is non-empty. Released dialogs are dropped

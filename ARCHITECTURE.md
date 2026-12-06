@@ -33,7 +33,7 @@ yvidtrim/
 │   │   ├── uisystem.d, common.d # UiSystem, makeHeadlessUiSystem; WidgetColors
 │   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
-│   │   ├── controller/    # Controller interfaces and ControllerStack
+│   │   ├── controller/    # Controller interfaces and ControllerList
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
 │   │   │   ├── common.d, composite_view.d # Button face/colors; view helpers
@@ -107,6 +107,7 @@ Phase 1: UiSystemImpl.drainMessageBus()
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
            ├─► InputSystem (0) ──► MouseEvent up via View renameEvents
            ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
+           ├─► DialogLayerSystem ──► Esc ──► top dialog `dialogCancelEvent`
            └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
@@ -115,7 +116,6 @@ Phase 1: UiSystemImpl.drainMessageBus()
 buttons, TabControl tabs/arrows, Scrollbar arrows); `ButtonTrigger.release`
 (default)/`.press` picks when `actionEvent` fires; `preLayout` applies
 disabled colours from `inputEnabled`; `ButtonRepeat` re-sends while held.
-
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` (default true) is the enabled state: disabled visuals, no
@@ -127,7 +127,6 @@ focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
 `FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
 Enter/Space press a focused `ButtonBuilder` button (`.focusable(false)` opts
 out, as arrows do); a focused ScrollableTextBox gets scroll keys (capture).
-
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `textEdited` (`TextEditPayload` in `ViewData.data`):
@@ -138,9 +137,10 @@ reverts. In a session only a model text change resets the draft.
 overlays carry `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered
 by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
-**Dialogs** (`dialog.d`): `showDialog` stack in layer, top visible (nested
-restate context; backdrop = layer view event); yvidtrim overlays are dialogs.
-
+**Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
+context; backdrop = layer view event; yvidtrim overlays). Shown = `modalActive`:
+input skips controllers unless `inputUnderModal` (screenshot, debug draw,
+yguilib composites); Esc ──► `dialogCancelEvent` from top dialog (owner acts).
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`

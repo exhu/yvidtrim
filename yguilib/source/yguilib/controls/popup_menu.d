@@ -602,6 +602,8 @@ final class PopupMenuController : DefaultController {
     assert(menu !is null, "menu must not be null");
     super(ui);
     this.menu = menu;
+    // A menu may open from inside a dialog: pass the modal barrier.
+    inputUnderModal = true;
   }
 
   invariant {

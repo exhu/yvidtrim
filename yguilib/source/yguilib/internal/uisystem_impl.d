@@ -68,7 +68,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
     pipeline.registerSystem(new SwitcherSystem());
-    pipeline.registerSystem(new DialogLayerSystem());
+    pipeline.registerSystem(new DialogLayerSystem(&dialogLayer));
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem());
@@ -192,10 +192,6 @@ class UiSystemImpl : UiSystem {
     controllers.push(c);
   }
 
-  override void pushModalController(Controller c) {
-    controllers.pushModal(c);
-  }
-
   override void popController() {
     Controller active = controllers.activeOrNull();
     if (active !is null) {
@@ -223,6 +219,14 @@ class UiSystemImpl : UiSystem {
 
   override bool textInputActive() {
     return acceptsTextInput(focusSystem.focusedWidget());
+  }
+
+  /// O(tree depth): checks only the dialog layer (the one modal root that
+  /// yguilib builds), so it is cheap enough for every mouse motion.
+  override bool modalActive() {
+    import yguilib.internal.common : isShownModalRoot;
+
+    return isShownModalRoot(dialogLayer());
   }
 
   override void releaseWidget(Widget w) {
@@ -311,7 +315,7 @@ class UiSystemImpl : UiSystem {
     foreach (ctrl; controllers) {
       JSONValue[string] ctrlJson;
       ctrlJson["type"] = JSONValue(shortTypeName(ctrl));
-      ctrlJson["modal"] = JSONValue(controllers.isModal(ctrl));
+      ctrlJson["inputUnderModal"] = JSONValue(ctrl.inputUnderModal);
       controllerList ~= JSONValue(ctrlJson);
     }
     fields["controllers"] = JSONValue(controllerList);
@@ -508,6 +512,8 @@ private:
    * Dispatches a discrete event in three passes:
    * 1. capture: `SystemPhase.capture` widget systems; consumed -> done.
    * 2. controllers from newest (active) to oldest, stopping on `consume`.
+   *    Modal barrier: while `modalActive()`, input events (keyboard, text,
+   *    mouse, wheel) skip controllers whose `inputUnderModal` is false.
    * 3. bubble: `SystemPhase.event` widget systems, unless a controller
    *    consumed the event.
    * Without a consuming controller, `windowClose`/`appQuit` then quit.
@@ -577,9 +583,14 @@ private:
   ) {
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
+    const bool modalBarrier = (event.isKeyboardEvent() ||
+      event.isMouseEvent()) && modalActive();
 
     foreach_reverse (c; activeBuf[]) {
       if (c is null) {
+        continue;
+      }
+      if (modalBarrier && !c.inputUnderModal) {
         continue;
       }
 
@@ -1636,7 +1647,7 @@ unittest {
   foreach (c; fields["controllers"].array) {
     if (c["type"].str == "DefaultController") {
       foundCtrl = true;
-      assert(c["modal"].boolean == false);
+      assert(c["inputUnderModal"].boolean == false);
     }
   }
   assert(foundCtrl);
@@ -2108,6 +2119,11 @@ private:
       this.consumeId = consumeId;
     }
 
+    /// Opts in to input events under the modal barrier.
+    void optInModalInput() {
+      inputUnderModal = true;
+    }
+
     override HandleResult handleEvent(AppEvent ev) {
       seen ~= ev.kind;
       if (ev.kind == AppEvent.Kind.user) {
@@ -2253,4 +2269,216 @@ unittest {
     AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
   ]);
   ui.popController();
+}
+
+version (unittest) {
+private:
+  /// Headless UI with a root, a dialog layer and two dialog cards.
+  struct ModalHarness {
+    UiSystemImpl ui;
+    Widget root;
+    Widget layer;
+    Widget a;
+    Widget b;
+  }
+
+  ModalHarness makeModalHarness() {
+    import yguilib.controls.dialog : DialogCardBuilder;
+    import yguilib.controls.ui_layers : createDialogLayer;
+    import yguilib.render.render_types : RectF;
+    import yguilib.widget.builder : WidgetBuilder;
+
+    ModalHarness h;
+    h.ui = new UiSystemImpl(null);
+    h.root = WidgetBuilder.make(h.ui)
+      .name("root")
+      .rect(RectF(0, 0, 640, 480))
+      .build();
+    h.layer = createDialogLayer(h.ui, h.root);
+    DialogCardBuilder ca;
+    h.a = ca.name("a").size(200.0f, 120.0f).build(h.ui, h.layer);
+    DialogCardBuilder cb;
+    h.b = cb.name("b").size(200.0f, 120.0f).build(h.ui, h.layer);
+    return h;
+  }
+
+  AppEvent keyDownEvent(Keycode kc, Scancode sc, ushort mod) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, kc, sc, mod, false)
+    );
+  }
+
+  /// Drains the queued events; returns the widgets that sent
+  /// `dialogCancelEvent`, in order.
+  Widget[] drainCancelSenders(UiSystemImpl ui) {
+    import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
+
+    Widget[] senders;
+    for (auto next = ui.nextAppEvent(); !next.isNull;
+        next = ui.nextAppEvent()) {
+      const AppEvent ev = next.get();
+      if (ev.kind == AppEvent.Kind.view &&
+          ev.view.eventName == dialogCancelEvent) {
+        senders ~= cast(Widget) ev.view.widget;
+      }
+    }
+    return senders;
+  }
+
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+}
+
+// Modal barrier: while a dialog is shown, input events skip controllers
+// that did not opt in; opted-in controllers and non-input events (view,
+// user, window) still reach every controller.
+unittest {
+  import yguilib.controls.dialog : closeDialog, showDialog;
+  import yguilib.events.builder : ViewAppEventBuilder;
+
+  auto h = makeModalHarness();
+  string[] log;
+  auto plain = new OrderLogController(h.ui, &log, 0);
+  auto tool = new OrderLogController(h.ui, &log, 0);
+  tool.optInModalInput();
+  h.ui.pushController(plain);
+  h.ui.pushController(tool);
+  UiSystemImpl.ControllerDirtyList dirty;
+
+  AppEvent[] inputs = [
+    keyDownEvent(Keycode.q, Scancode.q, 0),
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonDown,
+      AppEvent.MouseData(1, 10.0f, 10.0f)
+    ),
+    AppEvent.wheelEvent(
+      AppEvent.WheelData(1, 0.0f, -1.0f, 10.0f, 10.0f, 1, 0, -1)
+    ),
+  ];
+  AppEvent[] others = [
+    ViewAppEventBuilder("someView").build(),
+    AppEvent.userEvent(AppEvent.UserData(7)),
+    AppEvent.windowEvent(
+      AppEvent.Kind.windowResized, AppEvent.WindowData(0, 640, 480)
+    ),
+  ];
+
+  // No dialog: every event reaches both controllers.
+  assert(!h.ui.modalActive());
+  foreach (ev; inputs ~ others) {
+    h.ui.dispatchDiscreteEvent(ev, dirty);
+  }
+  assert(plain.seen.length == inputs.length + others.length);
+  assert(tool.seen.length == inputs.length + others.length);
+
+  // Dialog shown: input reaches only the opted-in controller.
+  showDialog(h.ui, h.a);
+  assert(h.ui.modalActive());
+  plain.seen = null;
+  tool.seen = null;
+  foreach (ev; inputs) {
+    h.ui.dispatchDiscreteEvent(ev, dirty);
+  }
+  assert(plain.seen.length == 0);
+  assert(tool.seen.length == inputs.length);
+  foreach (ev; others) {
+    h.ui.dispatchDiscreteEvent(ev, dirty);
+  }
+  assert(plain.seen.length == others.length);
+  assert(tool.seen.length == inputs.length + others.length);
+
+  // Nested dialogs keep the barrier; closing the last one lifts it.
+  showDialog(h.ui, h.b);
+  assert(h.ui.modalActive());
+  closeDialog(h.ui, h.b);
+  assert(h.ui.modalActive());
+  closeDialog(h.ui, h.a);
+  assert(!h.ui.modalActive());
+  plain.seen = null;
+  h.ui.dispatchDiscreteEvent(inputs[0], dirty);
+  assert(plain.seen == [AppEvent.Kind.keyDown]);
+  h.ui.popController();
+  h.ui.popController();
+}
+
+// Esc (no modifiers, unconsumed) with nested dialogs sends one
+// `dialogCancelEvent` from the top dialog only and is consumed; dialogs do
+// not close themselves. Without a dialog Esc reaches the controllers.
+unittest {
+  import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
+
+  auto h = makeModalHarness();
+  string[] log;
+  auto ctrl = new OrderLogController(h.ui, &log, 0);
+  h.ui.pushController(ctrl);
+  UiSystemImpl.ControllerDirtyList dirty;
+  const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
+
+  showDialog(h.ui, h.a);
+  showDialog(h.ui, h.b);
+  drainCancelSenders(h.ui);
+  h.ui.dispatchDiscreteEvent(esc, dirty);
+  assert(drainCancelSenders(h.ui) == [h.b]);
+  assert(activeDialog(h.ui) is h.b);
+  assert(ctrl.seen.length == 0);
+
+  // Esc with a modifier or as a repeat sends no cancel.
+  h.ui.dispatchDiscreteEvent(
+    keyDownEvent(Keycode.escape, Scancode.escape, Keymod.lshift), dirty
+  );
+  h.ui.dispatchDiscreteEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, true)
+  ), dirty);
+  assert(drainCancelSenders(h.ui).length == 0);
+
+  closeDialog(h.ui, h.b);
+  h.ui.dispatchDiscreteEvent(esc, dirty);
+  assert(drainCancelSenders(h.ui) == [h.a]);
+
+  closeDialog(h.ui, h.a);
+  h.ui.dispatchDiscreteEvent(esc, dirty);
+  assert(drainCancelSenders(h.ui).length == 0);
+  assert(ctrl.seen == [AppEvent.Kind.keyDown]);
+  h.ui.popController();
+}
+
+// Esc in a focused text edit inside a dialog reverts the edit session (the
+// capture pass wins) and sends no cancel; the next Esc (no session) does.
+unittest {
+  import yguilib.controls.dialog : showDialog;
+  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widget.text_edit_comp : TextEditModel;
+
+  auto h = makeModalHarness();
+  auto model = new TextEditModel();
+  model.text = "abc";
+  auto tracker = ModelTracker!TextEditModel(model);
+  TextEditBuilder tb;
+  auto edit = tb.tracker(tracker).build(h.ui, h.a, RectF(10, 10, 100, 28));
+  UiSystemImpl.ControllerDirtyList dirty;
+  const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
+
+  showDialog(h.ui, h.a);
+  h.ui.focusWidget(edit);
+  assert(h.ui.focusedWidget() is edit);
+  h.ui.dispatchDiscreteEvent(keyDownEvent(Keycode.q, Scancode.q, 0), dirty);
+  h.ui.dispatchDiscreteEvent(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
+    dirty
+  );
+  auto te = edit.components.textEdit;
+  assert(te.isEditing());
+  assert(te.displayText() != "abc");
+  drainCancelSenders(h.ui);
+
+  h.ui.dispatchDiscreteEvent(esc, dirty);
+  assert(!te.isEditing());
+  assert(te.displayText() == "abc");
+  assert(drainCancelSenders(h.ui).length == 0);
+
+  h.ui.dispatchDiscreteEvent(esc, dirty);
+  assert(drainCancelSenders(h.ui) == [h.a]);
 }

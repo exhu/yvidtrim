@@ -1,14 +1,22 @@
 /**
  * dialog_layer_system.d - Built-in `WidgetSystem` dropping released dialogs
- * from the dialog layer stack (`DialogLayerComponent`), plus the shared
- * visibility sync used by `yguilib.controls.dialog`.
+ * from the dialog layer stack (`DialogLayerComponent`) and turning Esc into
+ * `dialogCancelEvent` from the top dialog, plus the shared visibility sync
+ * used by `yguilib.controls.dialog`.
  */
 module yguilib.widget.internal.dialog_layer_system;
 
+import yguilib.events : AppEvent;
+import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
+import yguilib.internal.common : isShownModalRoot;
 import yguilib.widget : Widget;
-import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widget.dialog_layer_comp : DialogLayerComponent,
+  dialogCancelEvent;
 import yguilib.widget.internal.switcher_system : selectSwitcherChild;
-import yguilib.widget.system : WidgetSystem;
+import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+  WidgetSystemContext;
+import yguilib.widget.widget_view : passViewEvent;
 
 package(yguilib):
 
@@ -28,10 +36,60 @@ void syncDialogLayer(
   selectSwitcherChild(layer, comp.top(), excluded);
 }
 
-/// Drops a released dialog from its parent layer's dialog stack and shows
-/// the new top dialog (or hides the layer when the stack becomes empty).
+/**
+ * Drops a released dialog from its parent layer's dialog stack and shows
+ * the new top dialog (or hides the layer when the stack becomes empty).
+ *
+ * Bubble pass (after the controllers, so a focused text edit's capture of
+ * Esc wins): turns an unconsumed, non-repeat Esc key down without
+ * modifiers into a `dialogCancelEvent` view event sent from the top
+ * visible dialog (event widget = the dialog) and consumes the key. Dialogs
+ * never close themselves: the dialog's owner decides. Esc with no dialog
+ * shown is left untouched.
+ */
 final class DialogLayerSystem : WidgetSystem {
-  this() nothrow @safe {
+  @disable this();
+
+  /// `layerSource` returns the shared dialog layer, or null when none
+  /// exists (e.g. `UiSystem.dialogLayer`).
+  this(Widget delegate() layerSource) {
+    assert(layerSource !is null, "layerSource must not be null");
+    fLayerSource = layerSource;
+  }
+
+  invariant {
+    assert(fLayerSource !is null);
+  }
+
+  override @property SystemPhase phases() const nothrow @safe {
+    return SystemPhase.event;
+  }
+
+  override SystemEventResult handleEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    const KeyShortcut esc = KeyShortcut(
+      Keycode.escape, Scancode.escape, Keymod.none
+    );
+    if (host is null || !esc.matches(event)) {
+      return SystemEventResult(false, false);
+    }
+    Widget layer = fLayerSource();
+    if (!isShownModalRoot(layer)) {
+      return SystemEventResult(false, false);
+    }
+    auto comp = layer.components.dialogLayer;
+    Widget dialog = comp is null ? null : comp.top();
+    if (dialog is null || !dialog.visible) {
+      return SystemEventResult(false, false);
+    }
+    passViewEvent(
+      host,
+      dialog,
+      ViewAppEventBuilder(dialogCancelEvent).widget(dialog).build()
+    );
+    return SystemEventResult(true, false);
   }
 
   override void onWidgetReleased(Widget w) {
@@ -46,6 +104,9 @@ final class DialogLayerSystem : WidgetSystem {
     }
     syncDialogLayer(layer, comp, w);
   }
+
+private:
+  Widget delegate() fLayerSource;
 }
 
 ////// TESTS /////
@@ -75,7 +136,7 @@ unittest {
   syncDialogLayer(layer, comp, null);
   assert(layer.visible && !a.visible && b.visible);
 
-  auto sys = new DialogLayerSystem();
+  auto sys = new DialogLayerSystem(delegate Widget() { return layer; });
   sys.onWidgetReleased(b);
   assert(!comp.contains(b));
   assert(comp.top() is a);

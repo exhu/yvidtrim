@@ -5,7 +5,7 @@
  */
 module guidemo.pages.dialogs_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageStatus;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
 import guidemo.pages.dialogs_page : DialogsPage, dialogsBackdropToggleEvent,
@@ -15,9 +15,9 @@ import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.ui_layers : defaultDialogLayerBackdropEvent;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.widget : Widget;
+import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
 
 /// Parameters for constructing DialogsPageController.
 alias DialogsPageControllerParams =
@@ -67,9 +67,6 @@ final class DialogsPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.keyDown) {
-      return handleKeyDown(ev);
-    }
     if (ev.kind != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
@@ -82,6 +79,8 @@ final class DialogsPageController : DefaultController {
       return chooseFile();
     case dialogsCloseEvent:
       return closeTop("Close");
+    case dialogCancelEvent:
+      return cancelDialog(ev);
     case defaultDialogLayerBackdropEvent:
       return backdropDown(ev);
     case dialogsBackdropToggleEvent:
@@ -92,12 +91,15 @@ final class DialogsPageController : DefaultController {
   }
 
 private:
-  /// Esc closes the top dialog of this page; other keys pass through.
-  HandleResult handleKeyDown(AppEvent ev) {
-    if (isKey(ev, Keycode.escape, Scancode.escape) && ownsTopDialog()) {
-      return closeTop("Esc");
+  /// Dialog cancel (Esc) from one of this page's dialogs closes the top
+  /// dialog; other owners' cancels pass through.
+  HandleResult cancelDialog(AppEvent ev) {
+    Widget from = ev.view.widget;
+    if (from is null ||
+        (from !is page.exportDialog() && from !is page.fileDialog())) {
+      return super.handleEvent(ev);
     }
-    return super.handleEvent(ev);
+    return closeTop("Esc");
   }
 
   /// Returns true if the visible dialog is one of this page's dialogs.
@@ -191,6 +193,7 @@ unittest {
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -220,8 +223,12 @@ unittest {
   auto a = page.exportDialog();
   auto b = page.fileDialog();
 
-  // Dispatches like the event loop: the page controller first.
+  // Dispatches like the event loop: the page controller first; while a
+  // dialog is shown the modal barrier keeps input from both controllers.
   HandleResult dispatch(AppEvent ev) {
+    if ((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive()) {
+      return HandleResult(HandleResult.Result.nothing, false);
+    }
     const HandleResult r = ctrl.handleEvent(ev);
     return r.consume ? r : demoCtrl.handleEvent(ev);
   }
@@ -234,6 +241,20 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false)
   );
+
+  // Esc as the event loop delivers it: blocked for the controllers while a
+  // dialog is shown, where the dialog layer sends a cancel from the top
+  // dialog instead.
+  HandleResult pressEsc() {
+    const HandleResult r = dispatch(esc);
+    if (!ui.modalActive()) {
+      return r;
+    }
+    assert(!r.consume);
+    return dispatch(
+      ViewAppEventBuilder(dialogCancelEvent).widget(activeDialog(ui)).build()
+    );
+  }
 
   void assertTop(Widget expected) {
     assert(activeDialog(ui) is expected);
@@ -262,9 +283,12 @@ unittest {
   // Esc closes the top dialog only, without quitting.
   view(dialogsOpenExportEvent);
   view(dialogsOpenFileEvent);
-  assert(dispatch(esc).consume);
+  assert(pressEsc().consume);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "B: closed by Esc, A shown");
+  // A cancel that is not from this page's dialogs is left alone.
+  assert(!view(dialogCancelEvent).consume);
+  assertTop(a);
   assert(!demoTracker.model.quitRequested);
 
   // "Use" stores the file name and returns to A, which shows it.
@@ -288,7 +312,7 @@ unittest {
   view(defaultDialogLayerBackdropEvent);
   assertTop(a);
   assert(pageTracker.model.lastEvent == "A: backdrop ignored");
-  assert(dispatch(esc).consume);
+  assert(pressEsc().consume);
   assertTop(null);
 
   ctrl.update();
@@ -300,7 +324,7 @@ unittest {
     "Page 15: Dialogs | Last: A: closed by Esc | Backdrop click: ignored");
 
   // Without an open dialog Esc reaches DemoController and quits.
-  assert(dispatch(esc).isQuit());
+  assert(pressEsc().isQuit());
   assert(demoTracker.model.quitRequested);
 
   // Switching pages closes the page's open dialogs.

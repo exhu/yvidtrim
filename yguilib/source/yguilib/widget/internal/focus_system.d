@@ -7,7 +7,8 @@ import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF;
-import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
+import yguilib.internal.common : scopeRootFromRoot;
+import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.input_components : Focus;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext;
@@ -405,38 +406,6 @@ struct FocusGroup {
 struct FocusMember {
   Widget widget;
   size_t groupIndex;
-}
-
-/// Returns true if `w` has an active (input-enabled) modal `Focus`.
-bool isModalRoot(const Widget w) {
-  return w.components.focus !is null && w.components.focus.modalRoot &&
-    w.inputEnabled;
-}
-
-/// Returns the last active modal root in pre-order inside the visible part
-/// of `w`'s subtree (`w` included), or null.
-Widget lastModalRootIn(Widget w) {
-  if (w.released || !w.visible) {
-    return null;
-  }
-  Widget last = isModalRoot(w) ? w : null;
-  foreach (child; w.children) {
-    Widget found = lastModalRootIn(child);
-    if (found !is null) {
-      last = found;
-    }
-  }
-  return last;
-}
-
-/// Returns the focus scope root for the window root `root`: the last active
-/// modal root, else `root`; null when `root` is null, released or hidden.
-Widget scopeRootFromRoot(Widget root) {
-  if (root is null || root.released || !isEffectivelyVisible(root)) {
-    return null;
-  }
-  Widget modal = lastModalRootIn(root);
-  return modal !is null ? modal : root;
 }
 
 /**

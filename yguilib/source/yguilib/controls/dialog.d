@@ -7,6 +7,11 @@
  * Only one dialog is visible at a time: showing a dialog hides the current
  * top one, closing the top one shows the previous one again.
  *
+ * While a dialog is shown, input events skip controllers that do not opt
+ * in (`Controller.inputUnderModal`), and Esc becomes a `dialogCancelEvent`
+ * (`yguilib.widget.dialog_layer_comp`) view event from the top dialog; its
+ * owner decides whether to close it.
+ *
  * ```
  * dialogLayer (backdrop, visible while the stack is non-empty)
  *  +-- card A (hidden: below the top)

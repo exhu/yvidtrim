@@ -31,6 +31,9 @@ abstract class WidgetViewControllerBase :
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
+    // Composite controls route input to their own (hit-tested or focused)
+    // widgets, which may live inside a dialog: pass the modal barrier.
+    inputUnderModal = true;
   }
   override void registerWidgetView(WidgetView view) {
     assert(view !is null, "view must not be null");

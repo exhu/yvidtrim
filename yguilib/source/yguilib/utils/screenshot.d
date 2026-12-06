@@ -81,6 +81,8 @@ final class ScreenshotController : DefaultController {
   /// Creates the controller from the `builder` settings.
   this(ref ScreenshotControllerBuilder builder) {
     super(builder.fUiSystem);
+    // A global tool: keeps working while a dialog is shown.
+    inputUnderModal = true;
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
       : [KeyShortcut(Keycode.f12, Scancode.f12, Keymod.none)];
@@ -226,6 +228,7 @@ unittest {
 
   auto ui = new ScreenshotRecordingUiSystem();
   auto ctrl = ScreenshotControllerBuilder.make(ui).build();
+  assert(ctrl.inputUnderModal);
 
   const HandleResult res =
     ctrl.handleEvent(keyDownEvent(Keycode.f12, Scancode.f12, 0));

@@ -18,7 +18,7 @@ interface TimerControl {
    *
    * When due in Phase 2b, `UiSystem` calls `target.onTimer(id, dt)`. If it
    * returns `true`, `target.updateView()` is scheduled for Phase 3.
-   * Automatically cancelled when `target` is popped from `ControllerStack`.
+   * Automatically cancelled when `target` is popped from `ControllerList`.
    *
    * Note: Timers are not deduplicated per `target`. Calling this multiple
    * times for the same owner registers independent timers; if multiple are

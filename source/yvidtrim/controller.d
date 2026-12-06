@@ -14,6 +14,7 @@ import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
+import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
 import yvidtrim.media.player : PlayerSession, videoEosEvent;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
@@ -324,14 +325,13 @@ private:
     const bool shift = (mod & Keymod.shift) != 0;
     const bool rep = ev.keyData.repeat;
 
+    // While an overlay dialog is shown, the modal barrier keeps keys away
+    // from this controller; Esc reaches it as a dialog cancel view event.
     auto ovRes = handleOverlayKeyDown(ev, ctrl, alt, gui, shift, rep);
     if (ovRes.consume || ovRes.result != HandleResult.Result.nothing) {
       return ovRes;
     }
     if (ctrl || alt || gui) {
-      return HandleResult(HandleResult.Result.nothing, false);
-    }
-    if (fModelTracker.model.activeOverlay != OverlayKind.none) {
       return HandleResult(HandleResult.Result.nothing, false);
     }
 
@@ -358,7 +358,7 @@ private:
     bool rep
   ) {
     if (ctrl && alt && !gui && !rep && isKey(ev, Keycode.i, Scancode.i)) {
-      toggleOverlay(OverlayKind.info);
+      openOverlay(OverlayKind.info);
       syncFromShuttle();
       return HandleResult(HandleResult.Result.update, true);
     }
@@ -371,7 +371,7 @@ private:
       return HandleResult(HandleResult.Result.nothing, false);
     }
     if (isQuestionKey(ev, shift)) {
-      toggleOverlay(OverlayKind.help);
+      openOverlay(OverlayKind.help);
       syncFromShuttle();
       return HandleResult(HandleResult.Result.update, true);
     }
@@ -381,25 +381,25 @@ private:
     return HandleResult(HandleResult.Result.nothing, false);
   }
 
+  /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
   HandleResult handleEscapeKey() {
-    const auto m = fModelTracker.model;
-    if (m.activeOverlay == OverlayKind.help
-        || m.activeOverlay == OverlayKind.info) {
-      closeOverlay();
-      return HandleResult(HandleResult.Result.update, true);
-    }
-    if (m.activeOverlay == OverlayKind.exportLog) {
-      if (m.exportFinished) {
-        closeOverlay();
-        return HandleResult(HandleResult.Result.update, true);
-      }
-      return HandleResult(HandleResult.Result.nothing, true);
-    }
-    if (m.activeOverlay == OverlayKind.none && uiSystem.isFullscreen()) {
+    if (fModelTracker.model.activeOverlay == OverlayKind.none
+        && uiSystem.isFullscreen()) {
       applyFullscreen(false);
       return HandleResult(HandleResult.Result.update, true);
     }
     return HandleResult(HandleResult.Result.nothing, false);
+  }
+
+  /// Dialog cancel (Esc while an overlay is shown): closes Help/Info, and
+  /// the Export overlay only once the export finished.
+  void handleOverlayCancel() {
+    const auto m = fModelTracker.model;
+    if (m.activeOverlay == OverlayKind.help
+        || m.activeOverlay == OverlayKind.info
+        || (m.activeOverlay == OverlayKind.exportLog && m.exportFinished)) {
+      closeOverlay();
+    }
   }
 
   bool handleViewModeAndUtilityKey(AppEvent ev) {
@@ -570,6 +570,10 @@ private:
       }
       return true;
     }
+    if (name == dialogCancelEvent) {
+      handleOverlayCancel();
+      return true;
+    }
     if (name == exportActionEvent) {
       handleExportActionButton();
       return true;
@@ -625,9 +629,9 @@ private:
     } else if (name == transportFullscreenEvent) {
       toggleFullscreen();
     } else if (name == transportInfoEvent) {
-      toggleOverlay(OverlayKind.info);
+      openOverlay(OverlayKind.info);
     } else if (name == transportHelpEvent) {
-      toggleOverlay(OverlayKind.help);
+      openOverlay(OverlayKind.help);
     } else {
       return false;
     }
@@ -689,12 +693,10 @@ private:
     return m.activeOverlay == OverlayKind.exportLog && !m.exportFinished;
   }
 
-  void toggleOverlay(OverlayKind kind) {
-    if (isExportRunning()) {
-      return;
-    }
-    if (fModelTracker.model.activeOverlay == kind) {
-      closeOverlay();
+  /// Opens the `kind` overlay; a no-op while it is already open or an
+  /// export runs (overlays close via dialog cancel, Close or backdrop).
+  void openOverlay(OverlayKind kind) {
+    if (isExportRunning() || fModelTracker.model.activeOverlay == kind) {
       return;
     }
     fShuttle.pause();
@@ -1360,41 +1362,73 @@ unittest {
   assert(modelTracker.model.infoText.canFind("overlay_sample.mp4"));
   assert(modelTracker.model.infoText.canFind(yvidtrimVersionBanner()));
 
+  // Dispatches like the event loop's controller pass, modal barrier
+  // included, then syncs the view (shows/hides the overlay dialogs).
+  HandleResult dispatch(AppEvent ev) {
+    HandleResult res;
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
+      res = ctrl.handleEvent(ev);
+    }
+    view.update();
+    return res;
+  }
+
+  HandleResult dispatchView(string name) {
+    return dispatch(ViewAppEventBuilder(name).build());
+  }
+
+  AppEvent question = keyEv(Keycode.question, Scancode.slash,
+    Keymod.shift);
+
   // Start playback, then open Help via `?` -> playback pauses immediately.
-  ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0));
+  dispatch(keyEv(Keycode.space, Scancode.space, 0));
   assert(shuttle.state().playing);
-  ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift));
+  dispatch(question);
   assert(!shuttle.state().playing);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(ui.modalActive());
 
-  // Player keys are blocked while modal Help is open; Esc dismisses it.
-  ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0));
+  // The modal barrier blocks player keys and `?` while Help is open.
+  assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(!shuttle.state().playing);
-  ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
+  assert(!dispatch(question).consume);
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  // `?` only opens Help: reaching the controller anyway, it is a no-op.
+  ctrl.handleEvent(question);
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  // Esc arrives as the dialog layer's cancel event and closes Help.
+  dispatchView(dialogCancelEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(!ui.modalActive());
 
-  // Help button toggles Help, backdrop click dismisses it; the backdrop
-  // event comes from the shared dialog layer.
+  // Help button opens Help (a second press keeps it open), backdrop click
+  // dismisses it; the backdrop event comes from the shared dialog layer.
   assert(ui.dialogLayer().components.mouseEvent.mouseDown
     == overlayBackdropClickEvent);
+  dispatchView(transportHelpEvent);
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
   ctrl.handleEvent(ViewAppEventBuilder(transportHelpEvent).build());
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  ctrl.handleEvent(ViewAppEventBuilder(overlayBackdropClickEvent).build());
+  dispatchView(overlayBackdropClickEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
-  // Ctrl+Alt+I opens Info and pauses playback; Close button dismisses it.
-  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
+  // the Close button dismisses it.
+  dispatchView(transportPlayEvent);
   assert(shuttle.state().playing);
-  ctrl.handleEvent(
-    keyEv(Keycode.i, Scancode.i, Keymod.ctrl | Keymod.alt)
-  );
+  AppEvent ctrlAltI = keyEv(Keycode.i, Scancode.i,
+    Keymod.ctrl | Keymod.alt);
+  dispatch(ctrlAltI);
   assert(!shuttle.state().playing);
   assert(modelTracker.model.activeOverlay == OverlayKind.info);
-  ctrl.handleEvent(ViewAppEventBuilder(overlayCloseEvent).build());
+  assert(!dispatch(ctrlAltI).consume);
+  assert(modelTracker.model.activeOverlay == OverlayKind.info);
+  dispatchView(overlayCloseEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
-  // Export running -> Esc/backdrop do not dismiss -> Cancel -> Close.
-  ctrl.handleEvent(ViewAppEventBuilder(transportPlayEvent).build());
+  // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
+  // cancel closes.
+  dispatchView(transportPlayEvent);
   assert(shuttle.state().playing);
   ctrl.fExportQueue.reset("/tmp/out.mp4", 1);
   ctrl.fExportQueue.pushStepUpdate(
@@ -1408,24 +1442,27 @@ unittest {
     m.exportFinished = false;
     modelTracker.commit(m);
   }
-  ctrl.handleEvent(ViewAppEventBuilder(exportUpdateEvent).build());
+  dispatchView(exportUpdateEvent);
   assert(!shuttle.state().playing);
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
   assert(modelTracker.model.exportProgress == 0.5);
   assert(!modelTracker.model.exportFinished);
+  assert(ui.modalActive());
 
-  ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
-  ctrl.handleEvent(ViewAppEventBuilder(overlayBackdropClickEvent).build());
+  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  dispatchView(dialogCancelEvent);
+  dispatchView(overlayBackdropClickEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
 
   // Clicking Cancel transitions to cancelled & finished ("Close" button).
-  ctrl.handleEvent(ViewAppEventBuilder(exportActionEvent).build());
+  dispatchView(exportActionEvent);
   assert(modelTracker.model.exportStatus == ExportStatus.cancelled);
   assert(modelTracker.model.exportFinished);
 
-  // Clicking Close (or pressing Esc) now dismisses the Export overlay.
-  ctrl.handleEvent(ViewAppEventBuilder(exportActionEvent).build());
+  // Cancel (Esc) now dismisses the Export overlay (as does Close).
+  dispatchView(dialogCancelEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(!ui.modalActive());
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
   ctrl.handleEvent(keyEv(Keycode.right, Scancode.right, 0));
@@ -1578,25 +1615,36 @@ unittest {
     .consume);
   assert(!modelTracker.model.muted && !host.isMuted);
 
+  // Dispatches like the event loop's controller pass, modal barrier
+  // included, then syncs the view (shows/hides the overlay dialogs).
+  HandleResult dispatch(AppEvent ev) {
+    HandleResult res;
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
+      res = ctrl.handleEvent(ev);
+    }
+    view.update();
+    return res;
+  }
+
   // F and Full button toggle fullscreen; Esc exits fullscreen after overlays.
   assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
-  assert(ctrl.handleEvent(keyEv(Keycode.f, Scancode.f, 0)).consume);
+  assert(dispatch(keyEv(Keycode.f, Scancode.f, 0)).consume);
   assert(ui.isFullscreen() && modelTracker.model.fullscreen);
 
-  // Esc dismisses Help overlay first before exiting fullscreen.
-  assert(
-    ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
-      .consume
-  );
+  // Esc (as dialog cancel) dismisses Help first, keeping fullscreen.
+  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
+    .consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
   assert(ui.isFullscreen() && modelTracker.model.fullscreen);
 
   // Esc with no overlay exits fullscreen; next Esc is unhandled.
-  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
-  auto escPlain = ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0));
+  auto escPlain = dispatch(keyEv(Keycode.escape, Scancode.escape, 0));
   assert(!escPlain.consume && escPlain.result == HandleResult.Result.nothing);
 
   // Full button and WM fullscreen events sync model state.
@@ -1635,25 +1683,23 @@ unittest {
   );
 
   // Help overlay blocks V while open; closing restores V cycling back to full.
-  assert(
-    ctrl.handleEvent(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
-      .consume
-  );
+  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
+    .consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  auto blockedV = ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0));
+  auto blockedV = dispatch(keyEv(Keycode.v, Scancode.v, 0));
   assert(!blockedV.consume && blockedV.result == HandleResult.Result.nothing);
   assert(
     modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
   );
-  assert(ctrl.handleEvent(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
+  assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
 
   ctrl.onPop();
 }
 
-// Help/Info overlay scroll keys & wheel fall through MainController without
-// triggering shuttle, while j/k still drive shuttle when overlays are closed.
+// Help/Info overlay scroll keys & wheel are kept from MainController by the
+// modal barrier (no shuttle), while j/k drive shuttle once Help is closed.
 unittest {
   import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
@@ -1738,12 +1784,19 @@ unittest {
     );
   }
 
+  // Controller pass with the modal barrier: MainController is skipped for
+  // input while a dialog is shown; the text box controller opts in.
   HandleResult dispatch(AppEvent ev) {
-    auto res = ctrl.handleEvent(ev);
-    if (!res.consume) {
-      return stbCtrl.handleEvent(ev);
+    const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
+      ui.modalActive();
+    if (!blocked) {
+      auto res = ctrl.handleEvent(ev);
+      if (res.consume) {
+        return res;
+      }
     }
-    return res;
+    assert(stbCtrl.inputUnderModal);
+    return stbCtrl.handleEvent(ev);
   }
 
   Widget dialogLayer = findByName(view.rootWidget(), "dialogLayer");
@@ -1806,7 +1859,7 @@ unittest {
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
-  assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEvent).build()).consume);
   view.update();
   assert(!dialogLayer.visible && !helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);

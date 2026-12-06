@@ -685,7 +685,6 @@ unittest {
     }
     override void popController() {}
     override void pushController(Controller c) {}
-    override void pushModalController(Controller c) {}
     override void focusWidget(Widget w) {}
     override bool focusGroupWithName(string name) {
       return false;
@@ -695,6 +694,9 @@ unittest {
     }
     override void clearFocus() {}
     override bool textInputActive() {
+      return false;
+    }
+    override bool modalActive() {
       return false;
     }
     override void clipboardText(string text) {}

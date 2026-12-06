@@ -55,9 +55,14 @@ interface Controller {
 
   void onPush();
   void onPop();
-  void onSuspendByModal();
-  void onResumeByModal();
-  @property bool modal() const;
+  /**
+   * True if this controller still receives input events (keyboard, text,
+   * mouse, wheel) while a modal scope is active (`UiSystem.modalActive`,
+   * e.g. a dialog is shown). Other events (window, quit, user, view) reach
+   * every controller regardless. Used by global tools such as screenshot
+   * and debug-draw shortcuts.
+   */
+  @property bool inputUnderModal() const;
 
   void sendAppEvent(AppEvent ev);
 
@@ -103,14 +108,9 @@ class DefaultController : Controller {
   override void onPop() {
   }
 
-  override void onSuspendByModal() {
-  }
-
-  override void onResumeByModal() {
-  }
-
-  @property override bool modal() const {
-    return fModal;
+  /// False by default; see `inputUnderModal(bool)`.
+  @property override bool inputUnderModal() const {
+    return fInputUnderModal;
   }
 
   override void onWidgetReleased(Widget w) {
@@ -150,13 +150,19 @@ protected:
     }
   }
 
+  /// Opts this controller in (`true`) or out of input events while a modal
+  /// scope is active (see `Controller.inputUnderModal`).
+  @property void inputUnderModal(bool enabled) {
+    fInputUnderModal = enabled;
+  }
+
 private:
   invariant {
     assert(fUiSystem !is null);
   }
 
   UiSystem fUiSystem;
-  bool fModal = false;
+  bool fInputUnderModal = false;
 }
 
 // Verifies HandleResult helpers and DefaultController fallbacks and timers.
@@ -192,6 +198,10 @@ unittest {
     UiSystem host() {
       return uiSystem();
     }
+
+    void optInModalInput() {
+      inputUnderModal = true;
+    }
   }
 
   auto ui = new UiSystemImpl(null);
@@ -200,7 +210,9 @@ unittest {
   assert(!ctrl.update());
   assert(!ctrl.onTimer(invalidTimerId, 0.016f));
   assert(ctrl.updateView());
-  assert(!ctrl.modal());
+  assert(!ctrl.inputUnderModal);
+  ctrl.optInModalInput();
+  assert(ctrl.inputUnderModal);
 
   // Quit is the dispatcher's default, not the controller's.
   const HandleResult closeRes = ctrl.handleEvent(

@@ -111,6 +111,8 @@ final class DebugDrawController : DefaultController {
   /// Creates the controller from the `builder` settings.
   this(ref DebugDrawControllerBuilder builder) {
     super(builder.fUiSystem);
+    // A global tool: keeps working while a dialog is shown.
+    inputUnderModal = true;
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
       : [KeyShortcut(Keycode.f12, Scancode.f12, Keymod.lalt)];
@@ -278,6 +280,7 @@ unittest {
 unittest {
   auto ui = makeHeadlessUiSystem();
   auto ctrl = DebugDrawControllerBuilder.make(ui).build();
+  assert(ctrl.inputUnderModal);
   assert(ctrl.state().label() == "off");
 
   const HandleResult plain = ctrl.handleEvent(AppEvent.keyEvent(

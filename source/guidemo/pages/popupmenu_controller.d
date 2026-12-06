@@ -219,10 +219,6 @@ version (unittest) {
       stack ~= c;
     }
 
-    override void pushModalController(Controller c) {
-      stack ~= c;
-    }
-
     override void sendAppEvent(AppEvent ev) {
       queue ~= ev;
     }
@@ -332,6 +328,10 @@ version (unittest) {
 
     override bool textInputActive() {
       return inner.textInputActive();
+    }
+
+    override bool modalActive() {
+      return inner.modalActive();
     }
 
     override string dumpInfo() {
