@@ -1,6 +1,6 @@
-- input modes on top of the command registry (planned in `plans/commands.md`,
-  do that first): UiSystem must know the input state (normal, widget focus,
-  modal dialog, captured viewport) and route bindings accordingly.
+- input modes on top of the command registry: UiSystem must know the input
+  state (normal, widget focus, modal dialog, captured viewport) and route
+  bindings accordingly.
   -- input context stack (e.g. global, main, dialog, captured): each context
   declares whether it blocks lower ones; bindings are scoped to contexts.
   Replaces `modalActive`/`Controller.inputUnderModal` and the binding

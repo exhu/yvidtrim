@@ -114,7 +114,8 @@ interface CommandRegistry {
   string label(EventId command) const;
 
   /// Returns the chord names of the bindings of `command` joined with
-  /// `" / "` (for example `"Shift+Left / ?"`), or an empty string.
+  /// `" / "` (for example `"Shift+Left / ?"`), each name once, or an empty
+  /// string.
   string shortcutText(EventId command) const;
 
   /// Queues `command` as a view event with `payload` (via

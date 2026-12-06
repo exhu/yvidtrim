@@ -12,6 +12,7 @@ import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
 import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
+import yvidtrim.commands : registerYvidtrimCommands;
 import yvidtrim.controller : MainController, MainControllerParams;
 import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
@@ -62,6 +63,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     "yvidtrim - " ~ baseName(info.path), 1280, 720
   );
   registerUiSystems(app);
+  registerYvidtrimCommands(app.ui);
   const events = app.ui.events().registerSet!MainEvents("yvidtrim.main");
 
   PlayerSessionParams sessionParams;

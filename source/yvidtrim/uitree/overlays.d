@@ -5,7 +5,9 @@
  */
 module yvidtrim.uitree.overlays;
 
+import std.string : leftJustify;
 import std.typecons : Nullable;
+import yguilib.commands : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   TextDialogBuilder, TextDialogWidgets;
@@ -26,42 +28,60 @@ import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widget.virtlist_components : VirtListProvider;
+import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.version_info : yvidtrimAboutText;
 
-/// Complete keyboard shortcuts and mouse controls text for the Help popup.
-string helpShortcutsText() {
+/**
+ * Complete keyboard shortcuts and mouse controls text for the Help popup.
+ * The shortcut column of command lines comes from the key bindings of the
+ * registered YvidtrimCommands of ui.
+ */
+string helpShortcutsText(UiSystem ui) {
+  assert(ui !is null, "UiSystem must not be null");
+  auto reg = ui.commands();
+  const c = reg.eventRegistry().set!YvidtrimCommands();
+
+  string line(CommandDef cmd, string description) {
+    return "  " ~ reg.shortcutText(cmd.id).leftJustify(17)
+      ~ description ~ "\n";
+  }
+
   return
     "PLAYBACK & J-K-L SHUTTLE\n"
-    ~ "  Space            Play / Pause (1x <-> 0x)\n"
-    ~ "  J                Shuttle backward (-1x, -2x, -4x, -8x, -16x, -32x)\n"
-    ~ "  K                Stop / Pause shuttle (0x)\n"
-    ~ "  L                Shuttle forward (+1x, +2x, +4x, +8x, +16x, +32x)\n"
+    ~ line(c.playPause, "Play / Pause (1x <-> 0x)")
+    ~ line(c.shuttleJ, "Shuttle backward (-1x, -2x, -4x, -8x, -16x, -32x)")
+    ~ line(c.shuttleK, "Stop / Pause shuttle (0x)")
+    ~ line(c.shuttleL, "Shuttle forward (+1x, +2x, +4x, +8x, +16x, +32x)")
     ~ "  K + tap J / L    Step backward / forward 1 frame\n"
     ~ "  K + hold J / L   Slow reverse (-0.5x) / slow forward (+0.5x)\n"
     ~ "\n"
     ~ "STEPPING & NAVIGATION\n"
-    ~ "  [ / ]            Step backward / forward 1 frame\n"
-    ~ "  Left / Right     Step backward / forward 1 frame\n"
-    ~ "  Shift+Left/Right Step backward / forward 1 second\n"
-    ~ "  Home / End       Jump to start (0) / end of media\n"
+    ~ line(c.stepFrameBack, "Step backward 1 frame")
+    ~ line(c.stepFrameFwd, "Step forward 1 frame")
+    ~ line(c.stepSecondBack, "Step backward 1 second")
+    ~ line(c.stepSecondFwd, "Step forward 1 second")
+    ~ line(c.jumpStart, "Jump to start (0)")
+    ~ line(c.jumpEnd, "Jump to end of media")
     ~ "\n"
     ~ "MARKS & LOOPING\n"
-    ~ "  i / o            Set Mark In / Mark Out (auto-swaps if In > Out)\n"
-    ~ "  Shift+I / O      Jump playhead to Mark In / Mark Out\n"
-    ~ "  Shift+L          Toggle Loop between Mark In and Mark Out\n"
+    ~ line(c.markIn, "Set Mark In (auto-swaps if In > Out)")
+    ~ line(c.markOut, "Set Mark Out (auto-swaps if In > Out)")
+    ~ line(c.jumpMarkIn, "Jump playhead to Mark In")
+    ~ line(c.jumpMarkOut, "Jump playhead to Mark Out")
+    ~ line(c.toggleLoop, "Toggle Loop between Mark In and Mark Out")
     ~ "\n"
     ~ "VIEW, AUDIO & WINDOW\n"
-    ~ "  M                Toggle audio mute\n"
-    ~ "  F                Toggle fullscreen window\n"
-    ~ "  V                Cycle viewport UI (full / video / timecode corners)\n"
+    ~ line(c.mute, "Toggle audio mute")
+    ~ line(c.fullscreen, "Toggle fullscreen window")
+    ~ line(c.viewMode, "Cycle viewport UI (full / video / timecode corners)")
     ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
-    ~ "  Enter            Dump smart-cut ffmpeg commands to stdout\n"
-    ~ "  Ctrl+Enter       Dump commands to stdout and run smart-cut export\n"
-    ~ "  Ctrl+Alt+I       Open Media Information popup\n"
-    ~ "  ? (Shift+/)      Open Keyboard Shortcuts Help popup\n"
-    ~ "  Esc              Close popup, or exit fullscreen when none is open\n"
-    ~ "  q                Quit (dumps unexported changed marks on exit)\n"
+    ~ line(c.dumpPlan, "Dump smart-cut ffmpeg commands to stdout")
+    ~ line(c.exportCut, "Dump commands to stdout and run smart-cut export")
+    ~ line(c.info, "Open Media Information popup")
+    ~ line(c.help, "Open Keyboard Shortcuts Help popup")
+    ~ line(c.escape, "Close popup, or exit fullscreen when none is open")
+    ~ line(c.quit, "Quit (dumps unexported changed marks on exit)")
     ~ "\n"
     ~ "KEYBOARD FOCUS (popups only)\n"
     ~ "  Tab / Shift+Tab  Focus next / previous popup control\n"
@@ -237,7 +257,7 @@ void buildHelpOverlay(
   ref OverlayWidgets ow
 ) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
-    ScrollableTextBoxModel.withText(helpShortcutsText())
+    ScrollableTextBoxModel.withText(helpShortcutsText(ui))
   );
   ow.fHelpTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
   TextDialogBuilder tdb;
@@ -497,9 +517,15 @@ unittest {
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
+  import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
 
-  const string help = helpShortcutsText();
+  auto ui = makeHeadlessUiSystem();
+  registerYvidtrimCommands(ui);
+  const string help = helpShortcutsText(ui);
+  assert(help.canFind("  Space            Play / Pause"));
+  assert(help.canFind("  [ / Left         Step backward 1 frame"));
+  assert(help.canFind("  ? / Shift+/      Open Keyboard Shortcuts"));
   assert(help.canFind("Space"));
   assert(help.canFind("Ctrl+Enter"));
   assert(help.canFind("Ctrl+Alt+I"));
@@ -512,7 +538,6 @@ unittest {
   assert(help.canFind(yvidtrimAboutText()));
   assert(help.canFind(yvidtrimRepoUrl));
 
-  auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));

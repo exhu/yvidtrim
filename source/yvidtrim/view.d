@@ -629,6 +629,8 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  import yvidtrim.commands : registerYvidtrimCommands;
+  registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -702,6 +704,8 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  import yvidtrim.commands : registerYvidtrimCommands;
+  registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
@@ -745,6 +749,8 @@ unittest {
   ui.pushController(registerVirtList(ui));
   auto stbCtrl = registerScrollableTextBox(ui);
   ui.pushController(stbCtrl);
+  import yvidtrim.commands : registerYvidtrimCommands;
+  registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -836,6 +842,8 @@ unittest {
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  import yvidtrim.commands : registerYvidtrimCommands;
+  registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());

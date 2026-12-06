@@ -1,6 +1,6 @@
 # Command Registry and Bindings
 
-Status: in progress (phases 1-3 done)
+Status: done
 
 ## Goal
 One authoritative place in `yguilib` that maps inputs (keys now; buttons;
@@ -55,7 +55,7 @@ Dispatch (capture pass, after widget-local key systems):
 | 1 | [commands-01.md](commands-01.md) | Registry, types, UiSystem API | done |
 | 2 | [commands-02.md](commands-02.md) | Key dispatch, Space rule | done |
 | 3 | [commands-03.md](commands-03.md) | Button `.command()`, guidemo | done |
-| 4 | [commands-04.md](commands-04.md) | yvidtrim migration, help text | todo |
+| 4 | [commands-04.md](commands-04.md) | yvidtrim migration, help text | done |
 
 ## Non-goals (TODO.md, later)
 Input context stack replacing `modalActive`/`inputUnderModal`; persistent

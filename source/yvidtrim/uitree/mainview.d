@@ -4,6 +4,7 @@
 module yvidtrim.uitree.mainview;
 
 import yguilib.common : WidgetColors;
+import yguilib.commands : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
@@ -20,6 +21,7 @@ import yguilib.widget.video_components : VideoEos, VideoFit, VideoPresented,
   VideoStream;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
+import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
 import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
@@ -45,21 +47,6 @@ struct MainEvents {
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
   EventId exportUpdate;
-  /// Transport and mark button view events.
-  EventId transportBegin;
-  EventId transportRewind;
-  EventId transportPrevFrame;
-  EventId transportPlay;
-  EventId transportNextFrame;
-  EventId transportForward;
-  EventId transportEnd;
-  EventId transportMarkIn;
-  EventId transportMarkOut;
-  EventId transportLoop;
-  EventId transportMute;
-  EventId transportFullscreen;
-  EventId transportInfo;
-  EventId transportHelp;
 }
 
 /// Resting colors for the Loop toggle button when loop is disabled.
@@ -132,7 +119,9 @@ MainViewWidgets makeMainViewWidgets(
     events.timelineSeek.id, events.timelineDrag.id
   );
   buildInfoStrip(ui, widgets);
-  buildTransportBar(ui, widgets, events);
+  buildTransportBar(
+    ui, widgets, ui.commands().eventRegistry().set!YvidtrimCommands()
+  );
   widgets.overlays = buildOverlays(
     ui, events.overlayClose, events.exportLogChanged, events.exportAction
   );
@@ -178,8 +167,7 @@ struct TransportBtnSpec {
   string name;
   string caption;
   float width;
-  EventId eventId;
-  string hint;
+  CommandDef command;
 }
 
 void buildViewport(
@@ -354,7 +342,7 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
 void buildTransportBar(
   UiSystem ui,
   ref MainViewWidgets widgets,
-  in MainEvents events
+  in YvidtrimCommands cmds
 ) {
   auto bar = WidgetBuilder.make(ui)
     .parent(widgets.content)
@@ -371,34 +359,27 @@ void buildTransportBar(
     .build();
   widgets.transportBar = bar;
 
-  addNavButtons(ui, bar, widgets, events);
+  addNavButtons(ui, bar, widgets, cmds);
   makeSeparator(ui, bar, "transportSep1");
-  addMarkButtons(ui, bar, widgets, events);
+  addMarkButtons(ui, bar, widgets, cmds);
   makeSeparator(ui, bar, "transportSep2");
-  addUtilityButtons(ui, bar, widgets, events);
+  addUtilityButtons(ui, bar, widgets, cmds);
 }
 
 void addNavButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in MainEvents events
+  in YvidtrimCommands cmds
 ) {
   const TransportBtnSpec[7] specs = [
-    TransportBtnSpec("btnBegin", "|<", 36.0f, events.transportBegin,
-      "Jump to start (Home)"),
-    TransportBtnSpec("btnRewind", "<<", 36.0f, events.transportRewind,
-      "Shuttle backward (J)"),
-    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, events.transportPrevFrame,
-      "Previous frame ([ / Left)"),
-    TransportBtnSpec("btnPlay", "Play", 64.0f, events.transportPlay,
-      "Play / Pause (Space / K)"),
-    TransportBtnSpec("btnNextFrame", "|>", 36.0f, events.transportNextFrame,
-      "Next frame (] / Right)"),
-    TransportBtnSpec("btnForward", ">>", 36.0f, events.transportForward,
-      "Shuttle forward (L)"),
-    TransportBtnSpec("btnEnd", ">|", 36.0f, events.transportEnd,
-      "Jump to end (End)"),
+    TransportBtnSpec("btnBegin", "|<", 36.0f, cmds.jumpStart),
+    TransportBtnSpec("btnRewind", "<<", 36.0f, cmds.shuttleJ),
+    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, cmds.stepFrameBack),
+    TransportBtnSpec("btnPlay", "Play", 64.0f, cmds.playPause),
+    TransportBtnSpec("btnNextFrame", "|>", 36.0f, cmds.stepFrameFwd),
+    TransportBtnSpec("btnForward", ">>", 36.0f, cmds.shuttleL),
+    TransportBtnSpec("btnEnd", ">|", 36.0f, cmds.jumpEnd),
   ];
   foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
@@ -412,15 +393,12 @@ void addMarkButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in MainEvents events
+  in YvidtrimCommands cmds
 ) {
   const TransportBtnSpec[3] specs = [
-    TransportBtnSpec("btnMarkIn", "In", 42.0f, events.transportMarkIn,
-      "Set Mark In (i)"),
-    TransportBtnSpec("btnMarkOut", "Out", 46.0f, events.transportMarkOut,
-      "Set Mark Out (o)"),
-    TransportBtnSpec("btnLoop", "Loop", 76.0f, events.transportLoop,
-      "Toggle loop between In and Out (Shift+L)"),
+    TransportBtnSpec("btnMarkIn", "In", 42.0f, cmds.markIn),
+    TransportBtnSpec("btnMarkOut", "Out", 46.0f, cmds.markOut),
+    TransportBtnSpec("btnLoop", "Loop", 76.0f, cmds.toggleLoop),
   ];
   foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
@@ -434,17 +412,13 @@ void addUtilityButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in MainEvents events
+  in YvidtrimCommands cmds
 ) {
   const TransportBtnSpec[4] specs = [
-    TransportBtnSpec("btnMute", "Mute", 58.0f, events.transportMute,
-      "Toggle sound mute (M)"),
-    TransportBtnSpec("btnFullscreen", "Full", 48.0f, events.transportFullscreen,
-      "Toggle fullscreen (F)"),
-    TransportBtnSpec("btnInfo", "Info", 50.0f, events.transportInfo,
-      "Media Information (Ctrl+Alt+I)"),
-    TransportBtnSpec("btnHelp", "?", 34.0f, events.transportHelp,
-      "Keyboard Shortcuts (?)"),
+    TransportBtnSpec("btnMute", "Mute", 58.0f, cmds.mute),
+    TransportBtnSpec("btnFullscreen", "Full", 48.0f, cmds.fullscreen),
+    TransportBtnSpec("btnInfo", "Info", 50.0f, cmds.info),
+    TransportBtnSpec("btnHelp", "?", 34.0f, cmds.help),
   ];
   foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec);
@@ -468,8 +442,7 @@ Widget makeTransportButton(
     .radius(4.0f)
     .padding(4.0f, 8.0f)
     .fontSize(12.5f)
-    .action(spec.eventId)
-    .tooltipText(spec.hint)
+    .command(spec.command)
     // Every transport button has a keyboard shortcut, and Space/Enter
     // belong to the player, so the buttons never take keyboard focus.
     .focusable(false)
@@ -494,11 +467,13 @@ unittest {
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_components : SizingMode;
+  import yvidtrim.commands : registerYvidtrimCommands;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
   ui.pushController(registerScrollableTextBox(ui));
+  registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   auto widgets = makeMainViewWidgets(ui, null, sbTracker, events);

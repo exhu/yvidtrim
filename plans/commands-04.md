@@ -1,5 +1,7 @@
 # Phase 4: yvidtrim Migration
 
+Status: done
+
 Overview: [commands.md](commands.md). Requires phases 1-3. Read `AGENTS.md`,
 `codestyle.md`, `ARCHITECTURE.md`.
 

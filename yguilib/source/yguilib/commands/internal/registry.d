@@ -103,11 +103,17 @@ final class CommandRegistryImpl : CommandRegistry {
   override string shortcutText(EventId command) const {
     const e = entryOf(command);
     assert(e !is null, "command is not registered");
-    string result;
+    import std.algorithm.searching : canFind;
+    import std.array : join;
+
+    string[] names;
     foreach (const b; e.bindings) {
-      result ~= (result.length != 0 ? " / " : "") ~ chordName(b.chord);
+      const name = chordName(b.chord);
+      if (!names.canFind(name)) {
+        names ~= name;
+      }
     }
-    return result;
+    return names.join(" / ");
   }
 
   override void fire(EventId command, in CommandPayload payload) {
@@ -263,4 +269,17 @@ unittest {
   rel.release = true;
   reg.bindKey(rel);
   assert(reg.findKeyBinding(k, true) !is null);
+}
+
+// Shortcut text lists each key name once (release bindings, Enter keys).
+unittest {
+  auto reg = new CommandRegistryImpl(new EventRegistry(), (AppEvent) {});
+  const set = reg.registerSet!TestCommands("test.cmd", testInfos);
+  reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));
+  KeyBinding rel = bind(set.play.id, Keycode.k, Scancode.k, 0);
+  rel.release = true;
+  reg.bindKey(rel);
+  reg.bindKey(bind(set.play.id, Keycode.return_, Scancode.return_, 0));
+  reg.bindKey(bind(set.play.id, Keycode.kpEnter, Scancode.kpEnter, 0));
+  assert(reg.shortcutText(set.play.id) == "K / Enter");
 }

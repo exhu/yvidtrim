@@ -5,17 +5,18 @@
 module yvidtrim.controller;
 
 import std.path : baseName;
+import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
+import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
 import yvidtrim.media.player : PlayerSession;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
@@ -28,6 +29,13 @@ import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
+
+version (unittest) {
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+  import yguilib.commands : CommandDef;
+  import yvidtrim.commands : dispatchKeyForTest, fireForTest,
+    registerYvidtrimCommands;
+}
 
 /// Interval in milliseconds for audio-only playback UI updates.
 enum uint audioUiRefreshIntervalMs = 33;
@@ -170,6 +178,7 @@ public:
       params.scrollbarTracker
     );
     fEvents = params.events;
+    fCommands = params.ui.commands().eventRegistry().set!YvidtrimCommands();
     fDialogEvents = params.ui.events().set!DialogLayerEvents();
     fView = params.view;
     fShuttle = params.shuttle;
@@ -256,16 +265,10 @@ public:
         || ev.kind == AppEvent.Kind.windowDisplayScaleChanged) {
       return forwardWindowRedrawEvent(ev);
     }
-    if (ev.kind == AppEvent.Kind.keyDown) {
-      auto res = handleKeyDown(ev);
-      if (res.consume || res.effects != Effects()) {
-        return res;
+    if (ev.kind == AppEvent.Kind.view) {
+      if (isYvidtrimCommand(fCommands, ev.view.id)) {
+        return handleCommand(ev);
       }
-    } else if (ev.kind == AppEvent.Kind.keyUp) {
-      if (handleKeyUp(ev)) {
-        return HandleResult.consumedUpdate();
-      }
-    } else if (ev.kind == AppEvent.Kind.view) {
       if (handleViewEvent(ev)) {
         return HandleResult.consumedUpdate();
       }
@@ -287,6 +290,7 @@ private:
   ModelTracker!MainModel fModelTracker;
   ModelTracker!ScrollbarModel fScrollbarTracker;
   const MainEvents fEvents;
+  const YvidtrimCommands fCommands;
   const DialogLayerEvents fDialogEvents;
   MainView fView;
   ShuttleController fShuttle;
@@ -316,72 +320,29 @@ private:
     return res;
   }
 
-  HandleResult handleKeyDown(AppEvent ev) {
-    const ushort mod = ev.keyData.mod;
-    const bool ctrl = (mod & Keymod.ctrl) != 0;
-    const bool alt = (mod & Keymod.alt) != 0;
-    const bool gui = (mod & Keymod.gui) != 0;
-    const bool shift = (mod & Keymod.shift) != 0;
-    const bool rep = ev.keyData.repeat;
-
-    // While an overlay dialog is shown, the modal barrier keeps keys away
-    // from this controller; Esc reaches it as a dialog cancel view event.
-    auto ovRes = handleOverlayKeyDown(ev, ctrl, alt, gui, shift, rep);
-    if (ovRes.consume || ovRes.effects != Effects()) {
-      return ovRes;
-    }
-    if (ctrl || alt || gui) {
-      return HandleResult.nothing();
-    }
-
-    if (!shift && !rep && isKey(ev, Keycode.q, Scancode.q)) {
+  /// Handles a command event (fired by a key binding or a button).
+  HandleResult handleCommand(AppEvent ev) {
+    const CommandPayload payload = ev.view.payload.get!CommandPayload();
+    const EventId id = ev.view.id;
+    if (payload.phase == CommandPhase.release) {
+      handleShuttleRelease(id);
+    } else if (id == fCommands.quit.id) {
       return HandleResult.consumedQuit();
-    }
-    if (!shift && !rep && handleViewModeAndUtilityKey(ev)) {
-      return HandleResult.consumedUpdate();
-    }
-    if (dispatchPlaybackKey(ev, shift, rep)
-        || dispatchNavAndMarkKey(ev, shift, rep)) {
-      syncFromShuttle();
-      return HandleResult.consumedUpdate();
-    }
-    return HandleResult.nothing();
-  }
-
-  HandleResult handleOverlayKeyDown(
-    AppEvent ev,
-    bool ctrl,
-    bool alt,
-    bool gui,
-    bool shift,
-    bool rep
-  ) {
-    if (ctrl && alt && !gui && !rep && isKey(ev, Keycode.i, Scancode.i)) {
-      openOverlay(OverlayKind.info);
-      syncFromShuttle();
-      return HandleResult.consumedUpdate();
-    }
-    if (ctrl && !alt && !gui && !shift && !rep && isEnterKey(ev)) {
-      startExportOverlay();
-      syncFromShuttle();
-      return HandleResult.consumedUpdate();
-    }
-    if (ctrl || alt || gui || rep) {
+    } else if (id == fCommands.escape.id) {
+      return handleEscapeCommand();
+    } else if (!handlePlaybackCommand(id, payload)
+        && !handleStepCommand(id)
+        && !handleMarkCommand(id)
+        && !handleViewCommand(id)
+        && !handleOverlayCommand(id)) {
       return HandleResult.nothing();
     }
-    if (isQuestionKey(ev, shift)) {
-      openOverlay(OverlayKind.help);
-      syncFromShuttle();
-      return HandleResult.consumedUpdate();
-    }
-    if (!shift && isKey(ev, Keycode.escape, Scancode.escape)) {
-      return handleEscapeKey();
-    }
-    return HandleResult.nothing();
+    syncFromShuttle();
+    return HandleResult.consumedUpdate();
   }
 
   /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
-  HandleResult handleEscapeKey() {
+  HandleResult handleEscapeCommand() {
     if (fModelTracker.model.activeOverlay == OverlayKind.none
         && uiSystem.isFullscreen()) {
       applyFullscreen(false);
@@ -401,139 +362,105 @@ private:
     }
   }
 
-  bool handleViewModeAndUtilityKey(AppEvent ev) {
-    if (isKey(ev, Keycode.m, Scancode.m)) {
-      fShuttle.toggleMute();
-      syncFromShuttle();
-      return true;
+  /// Release of K, J or L (the K-held neighbor logic of J and L).
+  void handleShuttleRelease(EventId id) {
+    if (id == fCommands.shuttleK.id) {
+      fShuttle.releaseK();
+    } else if (id == fCommands.shuttleJ.id) {
+      fShuttle.releaseKNeighbor(-1);
+    } else if (id == fCommands.shuttleL.id) {
+      fShuttle.releaseKNeighbor(1);
     }
-    if (isKey(ev, Keycode.f, Scancode.f)) {
-      toggleFullscreen();
-      return true;
-    }
-    if (isKey(ev, Keycode.v, Scancode.v)) {
-      cycleViewportUiMode();
-      return true;
-    }
-    return false;
   }
 
-  bool dispatchPlaybackKey(AppEvent ev, bool shift, bool rep) {
-    if (isKey(ev, Keycode.space, Scancode.space) && !shift && !rep) {
+  bool handlePlaybackCommand(EventId id, in CommandPayload payload) {
+    // With K held, J / L (keys only) step or slow-shuttle instead.
+    const bool neighbor = fShuttle.state().kHeld
+      && payload.source == CommandSource.key;
+    if (id == fCommands.playPause.id) {
       fShuttle.togglePlayPause();
-      return true;
-    }
-    if (isKey(ev, Keycode.k, Scancode.k) && !shift && !rep) {
+    } else if (id == fCommands.shuttleK.id) {
       fShuttle.pressK();
-      return true;
-    }
-    if (isKey(ev, Keycode.j, Scancode.j) && !shift && !rep) {
-      if (fShuttle.state().kHeld) {
+    } else if (id == fCommands.shuttleJ.id) {
+      if (neighbor) {
         fShuttle.pressKNeighbor(-1);
       } else {
         fShuttle.pressJ();
       }
-      return true;
-    }
-    return dispatchKeyL(ev, shift, rep);
-  }
-
-  bool dispatchKeyL(AppEvent ev, bool shift, bool rep) {
-    if (!isKey(ev, Keycode.l, Scancode.l) || rep) {
-      return false;
-    }
-    if (shift) {
+    } else if (id == fCommands.shuttleL.id) {
+      if (neighbor) {
+        fShuttle.pressKNeighbor(1);
+      } else {
+        fShuttle.pressL();
+      }
+    } else if (id == fCommands.toggleLoop.id) {
       fShuttle.toggleLoop();
-    } else if (fShuttle.state().kHeld) {
-      fShuttle.pressKNeighbor(1);
+    } else if (id == fCommands.mute.id) {
+      fShuttle.toggleMute();
     } else {
-      fShuttle.pressL();
+      return false;
     }
     return true;
   }
 
-  bool dispatchNavAndMarkKey(AppEvent ev, bool shift, bool rep) {
-    if (dispatchStepKey(ev, shift)) {
-      return true;
-    }
-    if (rep) {
+  bool handleStepCommand(EventId id) {
+    if (id == fCommands.stepFrameBack.id) {
+      fShuttle.stepFrames(-1);
+    } else if (id == fCommands.stepFrameFwd.id) {
+      fShuttle.stepFrames(1);
+    } else if (id == fCommands.stepSecondBack.id) {
+      fShuttle.stepSeconds(-1);
+    } else if (id == fCommands.stepSecondFwd.id) {
+      fShuttle.stepSeconds(1);
+    } else if (id == fCommands.jumpStart.id) {
+      fShuttle.jumpToStart();
+    } else if (id == fCommands.jumpEnd.id) {
+      fShuttle.jumpToEnd();
+    } else {
       return false;
     }
-    if (isKey(ev, Keycode.i, Scancode.i)) {
-      if (shift) {
-        fShuttle.jumpToMarkIn();
-      } else {
-        fShuttle.markInAtCurrent();
-      }
-      return true;
+    return true;
+  }
+
+  bool handleMarkCommand(EventId id) {
+    if (id == fCommands.markIn.id) {
+      fShuttle.markInAtCurrent();
+    } else if (id == fCommands.markOut.id) {
+      fShuttle.markOutAtCurrent();
+    } else if (id == fCommands.jumpMarkIn.id) {
+      fShuttle.jumpToMarkIn();
+    } else if (id == fCommands.jumpMarkOut.id) {
+      fShuttle.jumpToMarkOut();
+    } else {
+      return false;
     }
-    if (isKey(ev, Keycode.o, Scancode.o)) {
-      if (shift) {
-        fShuttle.jumpToMarkOut();
-      } else {
-        fShuttle.markOutAtCurrent();
-      }
-      return true;
+    return true;
+  }
+
+  bool handleViewCommand(EventId id) {
+    if (id == fCommands.fullscreen.id) {
+      toggleFullscreen();
+    } else if (id == fCommands.viewMode.id) {
+      cycleViewportUiMode();
+    } else {
+      return false;
     }
-    if (!shift && isEnterKey(ev)) {
+    return true;
+  }
+
+  bool handleOverlayCommand(EventId id) {
+    if (id == fCommands.info.id) {
+      openOverlay(OverlayKind.info);
+    } else if (id == fCommands.help.id) {
+      openOverlay(OverlayKind.help);
+    } else if (id == fCommands.exportCut.id) {
+      startExportOverlay();
+    } else if (id == fCommands.dumpPlan.id) {
       dumpPlanToStdout();
-      return true;
+    } else {
+      return false;
     }
-    return false;
-  }
-
-  bool dispatchStepKey(AppEvent ev, bool shift) {
-    if (!shift && isKey(ev, Keycode.leftbracket, Scancode.leftbracket)) {
-      fShuttle.stepFrames(-1);
-      return true;
-    }
-    if (!shift && isKey(ev, Keycode.rightbracket, Scancode.rightbracket)) {
-      fShuttle.stepFrames(1);
-      return true;
-    }
-    if (isKey(ev, Keycode.left, Scancode.left)) {
-      if (shift) {
-        fShuttle.stepSeconds(-1);
-      } else {
-        fShuttle.stepFrames(-1);
-      }
-      return true;
-    }
-    if (isKey(ev, Keycode.right, Scancode.right)) {
-      if (shift) {
-        fShuttle.stepSeconds(1);
-      } else {
-        fShuttle.stepFrames(1);
-      }
-      return true;
-    }
-    if (!shift && isKey(ev, Keycode.home, Scancode.home)) {
-      fShuttle.jumpToStart();
-      return true;
-    }
-    if (!shift && isKey(ev, Keycode.end, Scancode.end)) {
-      fShuttle.jumpToEnd();
-      return true;
-    }
-    return false;
-  }
-
-  bool handleKeyUp(AppEvent ev) {
-    bool handled = false;
-    if (isKey(ev, Keycode.k, Scancode.k)) {
-      fShuttle.releaseK();
-      handled = true;
-    } else if (isKey(ev, Keycode.j, Scancode.j)) {
-      fShuttle.releaseKNeighbor(-1);
-      handled = true;
-    } else if (isKey(ev, Keycode.l, Scancode.l)) {
-      fShuttle.releaseKNeighbor(1);
-      handled = true;
-    }
-    if (handled) {
-      syncFromShuttle();
-    }
-    return handled;
+    return true;
   }
 
   bool handleViewEvent(AppEvent ev) {
@@ -549,7 +476,7 @@ private:
       handleTimelineSeek(fEvents.timelineSeek.payload(ev).offset * 1000L);
     } else if (handleOverlayViewEvent(ev, id)) {
       return true;
-    } else if (!handleTransportAction(id)) {
+    } else {
       return false;
     }
     syncFromShuttle();
@@ -599,41 +526,6 @@ private:
     fShuttle.beginDrag();
     fShuttle.scrubTo(targetUs);
     fShuttle.endDrag();
-  }
-
-  bool handleTransportAction(EventId id) {
-    if (id == fEvents.transportBegin) {
-      fShuttle.jumpToStart();
-    } else if (id == fEvents.transportRewind) {
-      fShuttle.pressJ();
-    } else if (id == fEvents.transportPrevFrame) {
-      fShuttle.stepFrames(-1);
-    } else if (id == fEvents.transportPlay) {
-      fShuttle.togglePlayPause();
-    } else if (id == fEvents.transportNextFrame) {
-      fShuttle.stepFrames(1);
-    } else if (id == fEvents.transportForward) {
-      fShuttle.pressL();
-    } else if (id == fEvents.transportEnd) {
-      fShuttle.jumpToEnd();
-    } else if (id == fEvents.transportMarkIn) {
-      fShuttle.markInAtCurrent();
-    } else if (id == fEvents.transportMarkOut) {
-      fShuttle.markOutAtCurrent();
-    } else if (id == fEvents.transportLoop) {
-      fShuttle.toggleLoop();
-    } else if (id == fEvents.transportMute) {
-      fShuttle.toggleMute();
-    } else if (id == fEvents.transportFullscreen) {
-      toggleFullscreen();
-    } else if (id == fEvents.transportInfo) {
-      openOverlay(OverlayKind.info);
-    } else if (id == fEvents.transportHelp) {
-      openOverlay(OverlayKind.help);
-    } else {
-      return false;
-    }
-    return true;
   }
 
   SmartCutPlan buildCurrentSmartCutPlan() const {
@@ -955,20 +847,6 @@ private:
 
 private:
 
-bool isKey(AppEvent ev, Keycode key, Scancode scancode) {
-  return ev.keyData.key == key || ev.keyData.scancode == scancode;
-}
-
-bool isEnterKey(AppEvent ev) {
-  return isKey(ev, Keycode.return_, Scancode.return_)
-    || isKey(ev, Keycode.kpEnter, Scancode.kpEnter);
-}
-
-bool isQuestionKey(AppEvent ev, bool shift) {
-  return ev.keyData.key == Keycode.question
-    || (shift && isKey(ev, Keycode.slash, Scancode.slash));
-}
-
 ViewportUiMode nextViewportUiMode(ViewportUiMode mode) {
   final switch (mode) {
     case ViewportUiMode.full:
@@ -1036,6 +914,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -1057,6 +936,10 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
   AppEvent keyEv(
     AppEvent.Kind kind,
     Keycode key,
@@ -1068,97 +951,97 @@ unittest {
   }
 
   // `x` is intentionally unused and must remain unhandled.
-  auto xRes = ctrl.handleEvent(
+  auto xRes = sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.x, Scancode.x, 0, false)
   );
   assert(xRes == HandleResult.nothing());
   assert(!xRes.consume);
 
   // Space toggles play -> +1x, then pause -> 0x.
-  assert(ctrl.handleEvent(
+  assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
   ).consume);
   assert(shuttle.state().playing && shuttle.state().speed == 1.0);
-  assert(ctrl.handleEvent(
+  assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
   ).consume);
   assert(!shuttle.state().playing && shuttle.state().speed == 0.0);
 
   // J / L shuttle and timer lifecycle.
-  assert(ctrl.handleEvent(
+  assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
   ).consume);
   assert(shuttle.state().speed == 1.0);
   assert(ctrl.fShuttleTimerId == invalidTimerId);
   foreach (_; 0 .. 3) {
-    ctrl.handleEvent(
-      keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
+    sendKey(
+    keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
     );
   }
   assert(shuttle.state().speed == 8.0);
   assert(ctrl.fShuttleTimerId != invalidTimerId);
 
   // K parks immediately and stops shuttle timer.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.k, Scancode.k, 0, false)
   );
   assert(shuttle.state().speed == 0.0);
   assert(ctrl.fShuttleTimerId == invalidTimerId);
 
   // K + tap L steps +1 frame; K + hold L -> dwell timer -> +0.5x.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
   );
   assert(ctrl.fDwellTimerId != invalidTimerId);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
   );
   assert(ctrl.fDwellTimerId == invalidTimerId);
   assert(shuttle.state().positionUs == 40_000);
 
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
   );
   const TimerId dwellId = ctrl.fDwellTimerId;
   assert(dwellId != invalidTimerId);
   assert(ctrl.onTimer(dwellId, 0.25f).view);
   assert(shuttle.state().speed == 0.5);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
   );
   assert(shuttle.state().speed == 0.0);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.k, Scancode.k, 0, false)
   );
 
   // Step brackets, Shift+arrows, Home/End, marks auto-swap, Shift+I/O.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.rightbracket, Scancode.rightbracket,
       0, false)
   );
   assert(shuttle.state().positionUs == 80_000);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.leftbracket, Scancode.leftbracket,
       0, false)
   );
   assert(shuttle.state().positionUs == 40_000);
 
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
       Keymod.shift, false)
   );
   assert(shuttle.state().positionUs == 1_040_000);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, 0, false)
   );
   assert(shuttle.state().markOutUs == 1_040_000);
 
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
       Keymod.shift, false)
   );
   // Setting In past Out auto-swaps.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, 0, false)
   );
   assert(shuttle.state().markInUs == 1_040_000);
@@ -1167,31 +1050,31 @@ unittest {
   assert(ctrl.formatExitDump().indexOf("ffmpeg") >= 0);
 
   // Shift+I / Shift+O jump to marks; Home / End jump to bounds.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.home, Scancode.home, 0, false)
   );
   assert(shuttle.state().positionUs == 0);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, Keymod.shift, false)
   );
   assert(shuttle.state().positionUs == 2_040_000);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, Keymod.shift, false)
   );
   assert(shuttle.state().positionUs == 1_040_000);
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.end, Scancode.end, 0, false)
   );
   assert(shuttle.state().positionUs == 9_960_000);
 
   // Shift+L toggles loop.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, Keymod.shift, false)
   );
   assert(shuttle.state().loopEnabled);
 
   // Enter marks current marks as exported and clears exit-dump flag.
-  ctrl.handleEvent(
+  sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.return_, Scancode.return_, 0, false)
   );
   assert(!ctrl.shouldDumpOnExit());
@@ -1206,7 +1089,7 @@ unittest {
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   assert(!view.isScrubDragging());
 
-  auto qRes = ctrl.handleEvent(
+  auto qRes = sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.q, Scancode.q, 0, false)
   );
   assert(qRes.effects.quit);
@@ -1257,6 +1140,7 @@ unittest {
     .withHasVideo(false);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -1278,15 +1162,19 @@ unittest {
     .withKeyframes(KeyframeIndex.init);
   auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
   // Audio-only playback activates 33 ms UI refresh timer and stops on pause.
-  ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
+  ctrl.handleEvent(fireForTest(cmds.playPause));
   assert(shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId != invalidTimerId);
   host.nowUs = 2_500_000;
   assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
   assert(shuttle.state().positionUs == 2_500_000);
 
-  ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
+  ctrl.handleEvent(fireForTest(cmds.playPause));
   assert(!shuttle.state().playing);
   assert(ctrl.fAudioUiTimerId == invalidTimerId);
 
@@ -1335,6 +1223,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
@@ -1357,6 +1246,10 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
   AppEvent keyEv(Keycode key, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
       AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, mod, false)
@@ -1371,7 +1264,8 @@ unittest {
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
     if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
-      res = ctrl.handleEvent(ev);
+      res = ev.isKeyboardEvent()
+        ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
     view.update();
     return res;
@@ -1379,6 +1273,10 @@ unittest {
 
   HandleResult dispatchView(EventId id) {
     return dispatch(ViewAppEventBuilder(id).build());
+  }
+
+  HandleResult dispatchCommand(CommandDef def) {
+    return dispatch(fireForTest(def));
   }
 
   AppEvent question = keyEv(Keycode.question, Scancode.slash,
@@ -1397,8 +1295,8 @@ unittest {
   assert(!shuttle.state().playing);
   assert(!dispatch(question).consume);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  // `?` only opens Help: reaching the controller anyway, it is a no-op.
-  ctrl.handleEvent(question);
+  // Opening Help again while it is open is a no-op.
+  ctrl.handleEvent(fireForTest(cmds.help));
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   // Esc arrives as the dialog layer's cancel event and closes Help.
   dispatchView(dialogCancelEv);
@@ -1409,16 +1307,16 @@ unittest {
   // dismisses it; the backdrop event comes from the shared dialog layer.
   assert(ui.dialogLayer().components.mouseEvent.mouseDown
     == events.overlayBackdropClick);
-  dispatchView(events.transportHelp);
+  dispatchCommand(cmds.help);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  ctrl.handleEvent(ViewAppEventBuilder(events.transportHelp).build());
+  ctrl.handleEvent(fireForTest(cmds.help));
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   dispatchView(events.overlayBackdropClick);
   assert(modelTracker.model.activeOverlay == OverlayKind.none);
 
   // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
   // the Close button dismisses it.
-  dispatchView(events.transportPlay);
+  dispatchCommand(cmds.playPause);
   assert(shuttle.state().playing);
   AppEvent ctrlAltI = keyEv(Keycode.i, Scancode.i,
     Keymod.ctrl | Keymod.alt);
@@ -1432,7 +1330,7 @@ unittest {
 
   // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
   // cancel closes.
-  dispatchView(events.transportPlay);
+  dispatchCommand(cmds.playPause);
   assert(shuttle.state().playing);
   ctrl.fExportQueue.reset("/tmp/out.mp4", 1);
   ctrl.fExportQueue.pushStepUpdate(
@@ -1469,10 +1367,10 @@ unittest {
   assert(!ui.modalActive());
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
-  ctrl.handleEvent(keyEv(Keycode.right, Scancode.right, 0));
-  ctrl.handleEvent(keyEv(Keycode.i, Scancode.i, 0));
+  sendKey(keyEv(Keycode.right, Scancode.right, 0));
+  sendKey(keyEv(Keycode.i, Scancode.i, 0));
   assert(ctrl.shouldDumpOnExit());
-  ctrl.handleEvent(keyEv(Keycode.return_, Scancode.return_, Keymod.ctrl));
+  sendKey(keyEv(Keycode.return_, Scancode.return_, Keymod.ctrl));
   assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
   assert(!ctrl.shouldDumpOnExit());
 
@@ -1517,6 +1415,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -1539,14 +1438,17 @@ unittest {
     .withOutputDir("/tmp/yvidtrim_test_outdir");
   auto ctrl = new MainController(cp);
 
-  ctrl.handleEvent(AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.right, Scancode.right, 0, false)
-  ));
-  ctrl.handleEvent(AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.i, Scancode.i, 0, false)
-  ));
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
+  foreach (key; [Keycode.right, Keycode.i]) {
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, key, key == Keycode.i ? Scancode.i : Scancode.right,
+        0, false)
+    ));
+  }
   assert(ctrl.shouldDumpOnExit());
   assert(ctrl.formatExitDump().canFind("/tmp/yvidtrim_test_outdir/sample-"));
   ctrl.onPop();
@@ -1590,6 +1492,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
@@ -1612,6 +1515,10 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
   AppEvent keyEv(Keycode key, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
       AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, mod, false)
@@ -1620,9 +1527,9 @@ unittest {
 
   // M key and Mute button toggle mute on shuttle, host, and model.
   assert(!modelTracker.model.muted && !host.isMuted);
-  assert(ctrl.handleEvent(keyEv(Keycode.m, Scancode.m, 0)).consume);
+  assert(sendKey(keyEv(Keycode.m, Scancode.m, 0)).consume);
   assert(modelTracker.model.muted && host.isMuted);
-  assert(ctrl.handleEvent(ViewAppEventBuilder(events.transportMute).build())
+  assert(ctrl.handleEvent(fireForTest(cmds.mute))
     .consume);
   assert(!modelTracker.model.muted && !host.isMuted);
 
@@ -1631,7 +1538,8 @@ unittest {
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
     if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
-      res = ctrl.handleEvent(ev);
+      res = ev.isKeyboardEvent()
+        ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
     view.update();
     return res;
@@ -1660,7 +1568,7 @@ unittest {
 
   // Full button and WM fullscreen events sync model state.
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.transportFullscreen).build())
+    ctrl.handleEvent(fireForTest(cmds.fullscreen))
       .consume
   );
   assert(ui.isFullscreen() && modelTracker.model.fullscreen);
@@ -1678,17 +1586,17 @@ unittest {
 
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
-  assert(ctrl.handleEvent(keyEv(Keycode.space, Scancode.space, 0)).consume);
+  assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(shuttle.state().playing);
 
-  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoOnly);
   assert(shuttle.state().playing);
 
-  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeTopLeft);
 
-  assert(ctrl.handleEvent(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(
     modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
   );
@@ -1759,6 +1667,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
@@ -1780,6 +1689,10 @@ unittest {
     .withMediaInfo(info)
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
+
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
 
   Widget findByName(Widget w, string targetName) {
     if (w is null) {
@@ -1816,7 +1729,8 @@ unittest {
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
       ui.modalActive();
     if (!blocked) {
-      auto res = ctrl.handleEvent(ev);
+      auto res = ev.isKeyboardEvent()
+        ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
       if (res.consume) {
         return res;
       }
@@ -1950,6 +1864,7 @@ unittest {
     .withHasVideo(true);
   auto shuttle = new ShuttleController(sp);
 
+  const cmds = registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -1970,6 +1885,10 @@ unittest {
     .withMediaInfo(info)
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
+
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.widget.video_components : VideoEos, VideoPresented;
@@ -2027,7 +1946,7 @@ unittest {
   // Rewind -1x: presenting a frame resets busy even when deferred seek fires.
   shuttle.stepSeconds(4);
   ctrl.handleEvent(presentedEv(4_000_000, host.lastGeneration));
-  ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
+  ctrl.handleEvent(fireForTest(cmds.shuttleJ));
   assert(ctrl.fShuttleTimerId != invalidTimerId);
   assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
   const uint rewindGen1 = host.lastGeneration;
@@ -2090,6 +2009,7 @@ unittest {
       .withHasVideo(false);
     auto shuttle = new ShuttleController(sp);
 
+    const cmds = registerYvidtrimCommands(ui);
     const events = ui.events().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -2111,11 +2031,15 @@ unittest {
       .withKeyframes(KeyframeIndex.init);
     auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
     assert(sbTracker.model.max == 10_000);
     assert(sbTracker.model.value == 0);
     sbCtrl.update();
 
-    ctrl.handleEvent(ViewAppEventBuilder(events.transportPlay).build());
+    ctrl.handleEvent(fireForTest(cmds.playPause));
     assert(ctrl.fAudioUiTimerId != invalidTimerId);
 
     host.nowUs = 1_500_000;
@@ -2173,6 +2097,7 @@ unittest {
       .withHasVideo(true);
     auto shuttle = new ShuttleController(sp);
 
+    const cmds = registerYvidtrimCommands(ui);
     const events = ui.events().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -2194,9 +2119,13 @@ unittest {
       .withKeyframes(kf);
     auto ctrl = new MainController(cp);
 
+  HandleResult sendKey(AppEvent ev) {
+    return dispatchKeyForTest(ctrl, ui, ev);
+  }
+
     shuttle.stepSeconds(18);
-    ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
-    ctrl.handleEvent(ViewAppEventBuilder(events.transportRewind).build());
+    ctrl.handleEvent(fireForTest(cmds.shuttleJ));
+    ctrl.handleEvent(fireForTest(cmds.shuttleJ));
     assert(shuttle.state().speed == -2.0);
     assert(ctrl.fShuttleTimerId != invalidTimerId);
     sbCtrl.update();

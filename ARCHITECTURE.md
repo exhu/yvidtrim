@@ -13,7 +13,7 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app.d, controller.d, model.d, view.d
+│   │   ├── app.d, commands.d, controller.d, model.d, view.d
 │   │   ├── cli.d, version_info.d # CLI flags; banner, build date, repo URL
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
@@ -128,8 +128,8 @@ focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
 `FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
 Enter (Space only after keyboard focus: `focusVisible`) presses a focused
 `ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
-**Commands**: `CommandKeySystem` fires an enabled binding as a view event
-(`CommandPayload`, no renaming); `repeat`/`release` (keyUp, focus loss) flags.
+**Commands**: `CommandKeySystem` fires bindings as `CommandPayload` view events
+(`repeat`/`release`); yvidtrim keys and `.command()` buttons: `handleCommand`.
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `TextEditEvents.edited` (`TextEditPayload` payload):

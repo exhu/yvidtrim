@@ -37,6 +37,7 @@ yvidtrim_lib_src = files(
   'source/yvidtrim/cli.d',
   'source/yvidtrim/clibs/ffmpeg.d',
   'source/yvidtrim/clibs/sdl3.d',
+  'source/yvidtrim/commands.d',
   'source/yvidtrim/controller.d',
   'source/yvidtrim/media/audio_clock.d',
   'source/yvidtrim/media/player.d',
