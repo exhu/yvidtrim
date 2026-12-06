@@ -25,13 +25,10 @@
 - yvidtrim: add reencoding export path, so that there's smartcut, and completely reencoding path with container
 and codec selection, crop, scale etc.
 
-- modal dialog
-
 - build widget library
 -- checkbox
 -- combobox
 -- edit field, including multiline edit, edit field focus escape support
--- ff/rewind knob for scrubbing video
 -- yes/no dialog
 -- file selection dialog
 - styles
@@ -40,7 +37,6 @@ and codec selection, crop, scale etc.
 - assets management (transparent mapping to embedded import string and file stream data)
 - extended font management (proper name, styles)
 - add modal dialog displayed by model on key (and closed by click)
-- text input
 
 - invent a text format to construct widget trees to allow for visual editing
 
