@@ -1,5 +1,6 @@
 module yguilib.widget.builder;
 
+import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
@@ -579,43 +580,74 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets the mouse-down view event name and makes the widget hittable.
+  /// Sets the mouse-down view event id and makes the widget hittable.
+  WidgetBuilder onMouseDown(EventId id) {
+    ensureMouseEvent().mouseDown = checkedId(id);
+    return this;
+  }
+
+  /// Temporary string form of `onMouseDown`: `eventName` must be registered
+  /// (removed with the string names).
   WidgetBuilder onMouseDown(string eventName) {
-    ensureMouseEvent().mouseDown = eventName;
+    return onMouseDown(fUi.events().idFromLegacyName(eventName));
+  }
+
+  /// Sets the mouse-up view event id and makes the widget hittable.
+  WidgetBuilder onMouseUp(EventId id) {
+    ensureMouseEvent().mouseUp = checkedId(id);
     return this;
   }
 
-  /// Sets the mouse-up view event name and makes the widget hittable.
+  /// Temporary string form of `onMouseUp` (see `onMouseDown`).
   WidgetBuilder onMouseUp(string eventName) {
-    ensureMouseEvent().mouseUp = eventName;
+    return onMouseUp(fUi.events().idFromLegacyName(eventName));
+  }
+
+  /// Sets the mouse-enter view event id.
+  WidgetBuilder onMouseEnter(EventId id) {
+    ensureMouseEvent().mouseEnter = checkedId(id);
     return this;
   }
 
-  /// Sets the mouse-enter view event name.
+  /// Temporary string form of `onMouseEnter` (see `onMouseDown`).
   WidgetBuilder onMouseEnter(string eventName) {
-    ensureMouseEvent().mouseEnter = eventName;
+    return onMouseEnter(fUi.events().idFromLegacyName(eventName));
+  }
+
+  /// Sets the mouse-leave view event id.
+  WidgetBuilder onMouseLeave(EventId id) {
+    ensureMouseEvent().mouseLeave = checkedId(id);
     return this;
   }
 
-  /// Sets the mouse-leave view event name.
+  /// Temporary string form of `onMouseLeave` (see `onMouseDown`).
   WidgetBuilder onMouseLeave(string eventName) {
-    ensureMouseEvent().mouseLeave = eventName;
+    return onMouseLeave(fUi.events().idFromLegacyName(eventName));
+  }
+
+  /// Sets the mouse-move view event id.
+  WidgetBuilder onMouseMove(EventId id) {
+    ensureMouseEvent().mouseMove = checkedId(id);
     return this;
   }
 
-  /// Sets the mouse-move view event name.
+  /// Temporary string form of `onMouseMove` (see `onMouseDown`).
   WidgetBuilder onMouseMove(string eventName) {
-    ensureMouseEvent().mouseMove = eventName;
-    return this;
+    return onMouseMove(fUi.events().idFromLegacyName(eventName));
   }
 
-  /// Sets the mouse-drag view event name, makes the widget hittable, and
+  /// Sets the mouse-drag view event id, makes the widget hittable, and
   /// sets cursor capture.
-  WidgetBuilder onMouseDrag(string eventName, CursorCapture capture) {
+  WidgetBuilder onMouseDrag(EventId id, CursorCapture capture) {
     auto me = ensureMouseEvent();
-    me.mouseDrag = eventName;
+    me.mouseDrag = checkedId(id);
     me.cursorCapture = capture;
     return this;
+  }
+
+  /// Temporary string form of `onMouseDrag` (see `onMouseDown`).
+  WidgetBuilder onMouseDrag(string eventName, CursorCapture capture) {
+    return onMouseDrag(fUi.events().idFromLegacyName(eventName), capture);
   }
 
   /// Sets the cursor capture mode on mouse press for this widget.
@@ -630,8 +662,25 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets event rename mappings on the widget's ViewComponent (`events` is
-  /// allowed to be null).
+  /// Sets event rename mappings on the widget's ViewComponent: each `from`
+  /// id is renamed to its `to` id, a null `to` suppresses the event. All ids
+  /// must be registered.
+  WidgetBuilder viewEvents(ref const EventIdMap map) {
+    auto vc = ensureView();
+    vc.renameIds.clear();
+    foreach (ref const p; map.entries()) {
+      checkedId(p.from);
+      if (!p.to.isNull) {
+        checkedId(p.to);
+      }
+    }
+    vc.renameIds.append(map);
+    return this;
+  }
+
+  /// Temporary string form of `viewEvents` (removed with the string
+  /// names): names must be registered, an empty target suppresses the
+  /// event; `events` is allowed to be null.
   WidgetBuilder viewEvents(string[string] events) {
     ensureView().renameEventNames(events, fUi.events());
     return this;
@@ -666,12 +715,17 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets the ScrollableArea scroll-changed event name (`eventName` is allowed
-  /// to be null) and enables child clipping.
-  WidgetBuilder onScrollChanged(string eventName) {
+  /// Sets the ScrollableArea scroll-changed event id (`id` is allowed to be
+  /// null) and enables child clipping.
+  WidgetBuilder onScrollChanged(EventId id) {
     fWidget.clipChildren = true;
-    ensureScrollableArea().scrollChangedEvent = eventName;
+    ensureScrollableArea().scrollChangedEvent = checkedId(id);
     return this;
+  }
+
+  /// Temporary string form of `onScrollChanged` (see `onMouseDown`).
+  WidgetBuilder onScrollChanged(string eventName) {
+    return onScrollChanged(fUi.events().idFromLegacyName(eventName));
   }
 
   /// Attaches a pre-configured ScrollableArea component and enables child
@@ -735,11 +789,17 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets the VirtListComponent metrics-changed event name (`eventName` is
-  /// allowed to be null).
-  WidgetBuilder onVirtListMetricsChanged(string eventName) {
-    ensureVirtList().metricsChangedEvent = eventName;
+  /// Sets the VirtListComponent metrics-changed event id (`id` is allowed to
+  /// be null).
+  WidgetBuilder onVirtListMetricsChanged(EventId id) {
+    ensureVirtList().metricsChangedEvent = checkedId(id);
     return this;
+  }
+
+  /// Temporary string form of `onVirtListMetricsChanged` (see
+  /// `onMouseDown`).
+  WidgetBuilder onVirtListMetricsChanged(string eventName) {
+    return onVirtListMetricsChanged(fUi.events().idFromLegacyName(eventName));
   }
 
   /// Attaches a pre-configured VirtListComponent and enables child clipping.
@@ -774,13 +834,18 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets the VideoSurface presented-frame event name (`eventName` is
-  /// allowed to be null); call `videoSurface` first.
-  WidgetBuilder videoPresentedEvent(string eventName) {
+  /// Sets the VideoSurface presented-frame event id (`id` is allowed to be
+  /// null); call `videoSurface` first.
+  WidgetBuilder videoPresentedEvent(EventId id) {
     assert(fWidget.components.videoSurface !is null,
       "call videoSurface first");
-    fWidget.components.videoSurface.presentedEventName = eventName;
+    fWidget.components.videoSurface.presentedEvent = checkedId(id);
     return this;
+  }
+
+  /// Temporary string form of `videoPresentedEvent` (see `onMouseDown`).
+  WidgetBuilder videoPresentedEvent(string eventName) {
+    return videoPresentedEvent(fUi.events().idFromLegacyName(eventName));
   }
 
   /// Attaches a Focus component with initial focused state.
@@ -815,16 +880,26 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Sets the view event name sent when this widget gains focus.
-  WidgetBuilder onFocusIn(string eventName) {
-    ensureFocus().focusIn = eventName;
+  /// Sets the view event id sent when this widget gains focus.
+  WidgetBuilder onFocusIn(EventId id) {
+    ensureFocus().focusIn = checkedId(id);
     return this;
   }
 
-  /// Sets the view event name sent when this widget loses focus.
-  WidgetBuilder onFocusOut(string eventName) {
-    ensureFocus().focusOut = eventName;
+  /// Temporary string form of `onFocusIn` (see `onMouseDown`).
+  WidgetBuilder onFocusIn(string eventName) {
+    return onFocusIn(fUi.events().idFromLegacyName(eventName));
+  }
+
+  /// Sets the view event id sent when this widget loses focus.
+  WidgetBuilder onFocusOut(EventId id) {
+    ensureFocus().focusOut = checkedId(id);
     return this;
+  }
+
+  /// Temporary string form of `onFocusOut` (see `onMouseDown`).
+  WidgetBuilder onFocusOut(string eventName) {
+    return onFocusOut(fUi.events().idFromLegacyName(eventName));
   }
 
   /// Marks this widget as the default button activated by Enter.
@@ -1007,6 +1082,15 @@ private:
     return fWidget.components.debugDraw;
   }
 
+  // Returns `id` after asserting it is null or registered in `fUi`.
+  EventId checkedId(EventId id) {
+    assert(
+      id.isNull || fUi.events().isRegistered(id),
+      "event id is not registered in this UiSystem"
+    );
+    return id;
+  }
+
   // Every mouse hook makes the widget hittable (`handleInput`).
   MouseEvent ensureMouseEvent() {
     fWidget.handleInput = true;
@@ -1085,7 +1169,7 @@ unittest {
         .textAlign(TextLabel.Alignment.center)
         .multiline(true)
         .ellipsis(false)
-        .onMouseDown("child1Click");
+        .onMouseDown(ui.events().register("test.child1Click"));
     })
     .children(
       WidgetBuilder.make(ui)
@@ -1128,7 +1212,8 @@ unittest {
   assert(!c1.components.textLabel.overflowEllipsis);
   assert(c1.inputEnabled);
   assert(c1.handleInput);
-  assert(c1.components.mouseEvent.mouseDown == "child1Click");
+  assert(c1.components.mouseEvent.mouseDown ==
+    ui.events().find("test.child1Click"));
 
   auto c2 = root.children[1];
   assert(c2.name == "child2");
@@ -1188,9 +1273,11 @@ unittest {
   auto testView = new TestWidgetView();
   ui.widgetViews.register(testView.widgetViewName(), testView);
 
+  const btnEv = ui.events().register("test.btn");
+  const pressEv = ui.events().register("test.press");
   auto viewRoot = WidgetBuilder.make(ui)
     .name("viewRoot")
-    .viewEvents(["btn": "press"])
+    .viewEvents(["test.btn": "test.press"])
     .viewName("TestViewName")
     .child((WidgetBuilder b) {
       b.name("viewChild");
@@ -1198,7 +1285,7 @@ unittest {
     .build();
 
   assert(viewRoot.components.view !is null);
-  assert(viewRoot.components.view.renameEvents["btn"] == "press");
+  assert(*viewRoot.components.view.renameIds.lookup(btnEv) == pressEv);
   assert(testView.isWidgetRegistered(viewRoot));
   assert(viewRoot.children[0].parentView is viewRoot);
 
@@ -1226,6 +1313,9 @@ unittest {
     }
   }
 
+  const scrolledEv = ui.events().register("test.scrolled");
+  const focusInEv = ui.events().register("test.featureFocusIn");
+  const focusOutEv = ui.events().register("test.featureFocusOut");
   auto arrProvider = new DummyArrayProvider();
   auto extra = new ExtraDataComponent(42);
   auto featureWidget = WidgetBuilder.make(ui)
@@ -1233,7 +1323,7 @@ unittest {
     .scrollableArea()
     .scrollOffset(10.0f, 20.0f)
     .scrollClamp(false)
-    .onScrollChanged("scrolled")
+    .onScrollChanged(scrolledEv)
     .widgetArray(arrProvider)
     .widgetArrayCount(4)
     .focus(true)
@@ -1241,8 +1331,8 @@ unittest {
     .focusRoot(true)
     .focusGroupName("features")
     .focusModalRoot(true)
-    .onFocusIn("featureFocusIn")
-    .onFocusOut("featureFocusOut")
+    .onFocusIn(focusInEv)
+    .onFocusOut("test.featureFocusOut")
     .defaultButton(true)
     .component(extra)
     .build();
@@ -1251,7 +1341,7 @@ unittest {
   assert(featureWidget.components.scrollableArea.offset == PointF(10, 20));
   assert(!featureWidget.components.scrollableArea.clampOffset);
   assert(featureWidget.components.scrollableArea.scrollChangedEvent ==
-    "scrolled");
+    scrolledEv);
   assert(featureWidget.components.widgetArray.provider is arrProvider);
   assert(featureWidget.components.widgetArray.itemsCount == 4);
   assert(featureWidget.components.focus.focused);
@@ -1259,8 +1349,8 @@ unittest {
   assert(featureWidget.components.focus.focusRoot);
   assert(featureWidget.components.focus.focusGroupName == "features");
   assert(featureWidget.components.focus.modalRoot);
-  assert(featureWidget.components.focus.focusIn == "featureFocusIn");
-  assert(featureWidget.components.focus.focusOut == "featureFocusOut");
+  assert(featureWidget.components.focus.focusIn == focusInEv);
+  assert(featureWidget.components.focus.focusOut == focusOutEv);
   assert(featureWidget.components.defaultButton !is null);
   assert(featureWidget.components.get!ExtraDataComponent() is extra);
 }
@@ -1277,13 +1367,14 @@ unittest {
   auto queue = new VideoFrameQueue(2);
   auto clock = new SystemClock();
   auto stream = new VideoStream(queue, clock);
+  const presentedEv = ui.events().register("test.framePresented");
   auto w = WidgetBuilder.make(ui)
     .name("video")
     .fixedSize(160, 90)
     .videoSurface(stream)
     .videoFit(VideoFit.cover)
     .videoTint(ColorF(0.5f, 0.5f, 0.5f, 1))
-    .videoPresentedEvent("framePresented")
+    .videoPresentedEvent(presentedEv)
     .build();
   auto vs = w.components.videoSurface;
   assert(vs !is null);
@@ -1291,7 +1382,7 @@ unittest {
   assert(vs.stream().queue() is queue && vs.stream().clock() is clock);
   assert(vs.fit == VideoFit.cover);
   assert(vs.tint == ColorF(0.5f, 0.5f, 0.5f, 1));
-  assert(vs.presentedEventName == "framePresented");
+  assert(vs.presentedEvent == presentedEv);
 
   // A second widget shows the same stream with the default tint.
   auto mirror = WidgetBuilder.make(ui)

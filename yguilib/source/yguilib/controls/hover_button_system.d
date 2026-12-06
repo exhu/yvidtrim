@@ -21,6 +21,7 @@ import yguilib.controls.common : ButtonBaseConfig, applyBgAndBorderColors;
 import yguilib.controls.internal.button_support : ButtonAnimDriver,
   ButtonBuilderCommon, PressTracker, emitButtonAction;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor,
   normalizedIn;
 import yguilib.timercontrol : TimerId, invalidTimerId;
@@ -47,12 +48,19 @@ struct HoverAnimConfig {
   ColorF pressBg = ColorF(0.16f, 0.32f, 0.65f, 1.0f);
   ColorF hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
   float fadeSpeed = 3.5f;
+  /// View event id sent on action (null = none).
+  EventId actionEventId;
+  /// Temporary string form of `actionEventId` (removed with the string
+  /// names): used when `actionEventId` is null; must be registered when the
+  /// button is built.
   string actionEvent = null;
 }
 
 /// Component attached to a Widget to declare hover and press animation.
 final class AnimatedHoverButtonComponent : WidgetComponent {
   HoverAnimConfig animConfig;
+  /// Resolved action event id (null = none), set by the builder.
+  EventId actionEvent;
   ColorF normalBg = ColorF(0.20f, 0.22f, 0.28f, 1.0f);
   ColorF normalBorder = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
   bool colorsInitialized = false;
@@ -104,17 +112,20 @@ struct AnimatedHoverButtonBuilder {
   mixin ButtonBuilderCommon;
   HoverAnimConfig animConfig;
 
+  /// Sets the view event id sent on action (registered in the build `ui`).
+  ref AnimatedHoverButtonBuilder action(EventId id) return {
+    config.actionEvent = id;
+    return this;
+  }
+
+  /// Temporary string form of `action` (removed with the string names).
   ref AnimatedHoverButtonBuilder action(string eventName) return {
-    config.actionEvent = eventName;
-    animConfig.actionEvent = eventName;
+    config.actionEventName = eventName;
     return this;
   }
 
   ref AnimatedHoverButtonBuilder anim(in HoverAnimConfig anim) return {
     animConfig = anim;
-    if (config.actionEvent.length > 0 && animConfig.actionEvent.length == 0) {
-      animConfig.actionEvent = config.actionEvent;
-    }
     return this;
   }
 
@@ -122,12 +133,28 @@ struct AnimatedHoverButtonBuilder {
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     auto b = makeButtonBase(ui, parent, rect, "animatedHoverButton");
     auto comp = new AnimatedHoverButtonComponent(animConfig);
+    comp.actionEvent = resolveActionEvent(ui, config, animConfig);
     comp.normalBg = config.normalBg;
     comp.normalBorder = config.borderColor;
     comp.colorsInitialized = true;
     b.component(comp);
     return b.build();
   }
+}
+
+/// Resolves the action event id: the button config first, then the
+/// animation config (ids before temporary string names).
+EventId resolveActionEvent(
+  UiSystem ui,
+  in ButtonBaseConfig config,
+  in HoverAnimConfig animConfig
+) {
+  const EventId fromAnim = ui.events().resolveId(
+    animConfig.actionEventId, animConfig.actionEvent, nullEventId
+  );
+  return ui.events().resolveId(
+    config.actionEvent, config.actionEventName, fromAnim
+  );
 }
 
 /// Convenience helper creating an animated hover button widget.
@@ -334,8 +361,8 @@ private:
       const p = PointF(event.mouse.x, event.mouse.y);
       auto hitVw = press.hitTest(ctx, p);
       if (!hitVw.isNull && hitVw.get().widget is target &&
-          comp.animConfig.actionEvent.length > 0) {
-        emitButtonAction(ctx, target, comp.animConfig.actionEvent);
+          !comp.actionEvent.isNull) {
+        emitButtonAction(ctx, target, comp.actionEvent);
       }
     }
 
@@ -550,6 +577,7 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
 
   // Test 1: AnimatedHoverButtonBuilder single-widget tree structure
   AnimatedHoverButtonBuilder b;
@@ -559,7 +587,7 @@ unittest {
     .border(ColorF(0.4f, 0.4f, 0.4f, 1.0f), 1.0f)
     .radius(4.0f)
     .fixedSize(120.0f, 32.0f)
-    .action("customAction")
+    .action(host.evId("customAction"))
     .build(testUi, null, RectF(10, 10, 120, 32));
 
   assert(btn !is null);
@@ -572,7 +600,7 @@ unittest {
 
   auto comp = btn.components.get!AnimatedHoverButtonComponent();
   assert(comp !is null);
-  assert(comp.animConfig.actionEvent == "customAction");
+  assert(comp.actionEvent == host.evId("customAction"));
   assert(comp.normalBg == ColorF(0.2f, 0.2f, 0.2f, 1.0f));
 
   // Test 2: AnimatedHoverButtonSystem event handling and lifecycle
@@ -632,7 +660,7 @@ unittest {
   assert(!resUp.requestUpdateView);
   assert(!comp.isPressed);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "customAction");
+  assert(host.sentEvents[0].view.id == host.evId("customAction"));
   assert(host.sentEvents[0].view.widget is btn);
 
   // Mouse leave window
@@ -767,11 +795,12 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
   AnimatedHoverButtonBuilder b1;
-  auto btn1 = b1.name("h1").action("h1Click")
+  auto btn1 = b1.name("h1").action(testUi.events().register("h1Click"))
     .build(testUi, null, RectF(0, 0, 80, 30));
   AnimatedHoverButtonBuilder b2;
-  auto btn2 = b2.name("h2").action("h2Click")
+  auto btn2 = b2.name("h2").action(testUi.events().register("h2Click"))
     .build(testUi, null, RectF(100, 0, 80, 30));
   auto comp1 = btn1.components.get!AnimatedHoverButtonComponent();
   auto comp2 = btn2.components.get!AnimatedHoverButtonComponent();

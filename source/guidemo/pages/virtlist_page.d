@@ -4,6 +4,7 @@
  */
 module guidemo.pages.virtlist_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
@@ -87,6 +88,7 @@ final class VirtListPage {
 
   /// Constructs VirtListPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref VirtListPageTrackers trackers) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

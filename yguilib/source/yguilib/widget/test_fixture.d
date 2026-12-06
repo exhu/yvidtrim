@@ -5,6 +5,7 @@ package(yguilib):
 
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : ColorF, RectF;
@@ -27,10 +28,18 @@ class MockWidgetSystemHost : WidgetSystemHost {
   AppEvent[] sentEvents;
   ObjectRegistry!WidgetViewController controllers;
   ObjectRegistry!WidgetView views;
+  /// Registry of the ids made by `evId`.
+  EventRegistry registry;
 
   this() {
     controllers = new ObjectRegistry!WidgetViewController();
     views = new ObjectRegistry!WidgetView();
+    registry = new EventRegistry();
+  }
+
+  /// Returns the id of the test event `name`, registering it on first use.
+  EventId evId(string name) {
+    return registry.register(name);
   }
 
   override void sendAppEvent(AppEvent ev) {
@@ -303,22 +312,28 @@ class WidgetFixture {
     return w;
   }
 
-  /// Attaches a MouseEvent component with a mouseDown event name and makes
-  /// the widget hittable (`handleInput`), like `WidgetBuilder.onMouseDown`.
+  /// Attaches a MouseEvent component with a mouseDown event (the name is
+  /// registered in the fixture's `ui`) and makes the widget hittable
+  /// (`handleInput`), like `WidgetBuilder.onMouseDown`.
   Widget withMouseEvent(Widget w, string onClick) {
     assert(w !is null);
     auto me = new MouseEvent();
-    me.mouseDown = onClick;
+    me.mouseDown = ui.events().register(onClick);
     w.components.mouseEvent = me;
     w.handleInput = true;
     return w;
   }
 
-  /// Attaches a ViewComponent with optional event rename map.
+  /// Attaches a ViewComponent with an optional event rename map; the names
+  /// are registered in the fixture's `ui` (an empty target suppresses).
   Widget withView(Widget w, string[string] renameEvents) {
     assert(w !is null);
     auto v = new ViewComponent();
-    v.renameEvents = renameEvents;
+    foreach (from, to; renameEvents) {
+      const fromId = ui.events().register(from);
+      const toId = to.length == 0 ? nullEventId : ui.events().register(to);
+      v.renameIds.set(fromId, toId);
+    }
     w.components.view = v;
     return w;
   }
@@ -470,12 +485,15 @@ unittest {
 
   fix.withMouseEvent(child2, "customClick");
   assert(child2.components.mouseEvent !is null);
-  assert(child2.components.mouseEvent.mouseDown == "customClick");
+  assert(child2.components.mouseEvent.mouseDown ==
+    fix.ui.events().find("customClick"));
   assert(child2.handleInput);
 
   fix.withView(root, ["btn": "action"]);
   assert(root.components.view !is null);
-  assert(root.components.view.renameEvents["btn"] == "action");
+  assert(*root.components.view.renameIds.lookup(
+    fix.ui.events().find("btn")
+  ) == fix.ui.events().find("action"));
 
   fix.withScrollable(child2);
   assert(child2.components.scrollableArea !is null);

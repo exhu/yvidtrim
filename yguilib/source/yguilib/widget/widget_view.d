@@ -108,15 +108,14 @@ interface WidgetView {
   bool update();
 }
 
-/// Renames `event` to `newName` / `newId` (either may be null; the other
-/// form is refilled by the transition bridge) and sets its view widget.
+/// Renames `event` to `newId` (the name is refilled by the transition
+/// bridge) and sets its view widget.
 void renameViewWidgetEvent(
   ref AppEvent event,
-  string newName,
   EventId newId,
   Widget viewWidget
 ) {
-  event.view.eventName = newName;
+  event.view.eventName = null;
   event.view.id = newId;
   event.view.viewWidget = viewWidget;
 }
@@ -153,13 +152,8 @@ public:
     if (view is null) {
       return;
     }
-    if (!sourceEvent.view.id.isNull) {
-      if (auto pNewId = view.renameIds.lookup(sourceEvent.view.id)) {
-        renameViewWidgetEvent(sourceEvent, null, *pNewId, viewWidget);
-      }
-    } else if (auto pNewName = sourceEvent.view.eventName in
-        view.renameEvents) {
-      renameViewWidgetEvent(sourceEvent, *pNewName, nullEventId, viewWidget);
+    if (auto pNewId = view.renameIds.lookup(sourceEvent.view.id)) {
+      renameViewWidgetEvent(sourceEvent, *pNewId, viewWidget);
     }
   }
 
@@ -206,28 +200,14 @@ bool applyViewRenaming(
     return false;
   }
 
-  // Events with an id use the id map; the string map is only for events
-  // without one (transition, until the names are removed).
-  if (!event.view.id.isNull) {
-    const pNewId = view.renameIds.lookup(event.view.id);
-    if (pNewId is null) {
-      return false;
-    }
-    if ((*pNewId).isNull) {
-      return true;
-    }
-    translateRenamed(host, viewWidget, event, null, *pNewId);
+  const pNewId = view.renameIds.lookup(event.view.id);
+  if (pNewId is null) {
     return false;
   }
-
-  const string currentName = event.view.eventName;
-  auto pNewName = currentName in view.renameEvents;
-  if (pNewName !is null) {
-    if ((*pNewName).length == 0) {
-      return true;
-    }
-    translateRenamed(host, viewWidget, event, *pNewName, nullEventId);
+  if ((*pNewId).isNull) {
+    return true;
   }
+  translateRenamed(host, viewWidget, event, *pNewId);
   return false;
 }
 
@@ -238,7 +218,6 @@ void translateRenamed(
   WidgetSystemHost host,
   Widget viewWidget,
   ref AppEvent event,
-  string newName,
   EventId newId
 ) {
   ViewComponent view = viewWidget.components.view;
@@ -250,7 +229,7 @@ void translateRenamed(
       error("WidgetView not registered: %s", view.widgetViewName);
     }
   } else {
-    renameViewWidgetEvent(event, newName, newId, viewWidget);
+    renameViewWidgetEvent(event, newId, viewWidget);
   }
 }
 
@@ -308,8 +287,12 @@ unittest {
 
   auto w1 = ui.makeWidget();
   w1.components.view = new ViewComponent();
-  w1.components.view.renameEvents["rawClick"] = "renamedClick";
-  w1.components.view.renameEvents["suppressed"] = "";
+  const rawClick = ui.events().register("test.rawClick");
+  const renamedClick = ui.events().register("test.renamedClick");
+  const suppressed = ui.events().register("test.suppressed");
+  const unknown = ui.events().register("test.unknown");
+  w1.components.view.renameIds.set(rawClick, renamedClick);
+  w1.components.view.renameIds.set(suppressed, nullEventId);
   w1.components.view.widgetViewName = "TestView";
 
   view.registerViewWidget(w1);
@@ -317,13 +300,13 @@ unittest {
   assert(view.isWidgetRegistered(w1));
 
   // translateEventForViewWidget handles missing key and valid key
-  auto missingEv = ViewAppEventBuilder("unknown").widget(w1).build();
+  auto missingEv = ViewAppEventBuilder(unknown).widget(w1).build();
   view.translateEventForViewWidget(missingEv, w1);
-  assert(missingEv.view.eventName == "unknown");
+  assert(missingEv.view.id == unknown);
 
-  auto validEv = ViewAppEventBuilder("rawClick").widget(w1).build();
+  auto validEv = ViewAppEventBuilder(rawClick).widget(w1).build();
   view.translateEventForViewWidget(validEv, w1);
-  assert(validEv.view.eventName == "renamedClick");
+  assert(validEv.view.id == renamedClick);
   assert(validEv.view.viewWidget is w1);
 
   // passViewEvent & applyViewRenaming: bubbles through parentView, suppresses
@@ -335,13 +318,13 @@ unittest {
   w1.addChild(child);
   assert(child.parentView is w1);
 
-  auto ev1 = ViewAppEventBuilder("rawClick").widget(child).build();
+  auto ev1 = ViewAppEventBuilder(rawClick).widget(child).build();
   passViewEvent(host, child, ev1);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "renamedClick");
+  assert(host.sentEvents[0].view.id == renamedClick);
   assert(host.sentEvents[0].view.viewWidget is w1);
 
-  auto evSuppressed = ViewAppEventBuilder("suppressed").widget(child).build();
+  auto evSuppressed = ViewAppEventBuilder(suppressed).widget(child).build();
   passViewEvent(host, child, evSuppressed);
   assert(host.sentEvents.length == 1);
 
@@ -354,8 +337,8 @@ unittest {
   assert(view.updateCalls == 1);
 }
 
-// Id renaming: events with an id use renameIds (string map untouched);
-// null target suppresses; unregistered names stay in the string map only.
+// Temporary string form: `renameEventNames` resolves registered names and
+// an empty target suppresses.
 unittest {
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
@@ -371,7 +354,6 @@ unittest {
   parent.components.view.renameEventNames([
     "test.raw": "test.renamed",
     "test.hidden": "",
-    "test.unregistered": "test.other",
   ], ui.events());
   assert(parent.components.view.renameIds.length == 2);
   auto child = ui.makeWidget();
@@ -387,11 +369,4 @@ unittest {
   auto evHidden = ViewAppEventBuilder(hidden).widget(child).build();
   passViewEvent(host, child, evHidden);
   assert(host.sentEvents.length == 1);
-
-  // Without an id the string map still applies.
-  auto evName = ViewAppEventBuilder("test.unregistered").widget(child).build();
-  passViewEvent(host, child, evName);
-  assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[1].view.eventName == "test.other");
-  assert(host.sentEvents[1].view.id.isNull);
 }

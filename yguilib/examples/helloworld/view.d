@@ -1,6 +1,7 @@
 module helloworld.view;
 
 import helloworld.model : HelloModel;
+import yguilib.events.event_id : EventId;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -10,8 +11,12 @@ import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.layout_components : AlignItems, JustifyContent;
 
-/// View event emitted when the color-cycle button is pressed.
-enum cycleColorEvent = "helloCycleColor";
+/// Event set of the Hello World example (prefix `"helloworld"`), registered
+/// by `HelloView`.
+struct HelloEvents {
+  /// View event emitted when the color-cycle button is pressed.
+  EventId cycleColor;
+}
 
 /// View constructing the centered Hello World text and color button.
 final class HelloView {
@@ -22,6 +27,7 @@ public:
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
     tracker = ModelTracker!HelloModel.from(otherTracker);
+    fEvents = ui.events().registerSet!HelloEvents("helloworld");
     buildTree();
   }
 
@@ -43,6 +49,11 @@ public:
       helloLabel.components.textLabel.color = color;
       helloLabel.update(WidgetUpdateScope.visuals);
     }
+  }
+
+  /// Returns the registered event set of this view.
+  HelloEvents events() {
+    return fEvents;
   }
 
   Widget rootWidget() {
@@ -96,11 +107,12 @@ private:
       .textColor(ColorF(0.95f, 0.95f, 0.95f, 1.0f))
       .fontSize(14.0f)
       .textAlign(TextLabel.Alignment.center)
-      .onMouseDown(cycleColorEvent)
+      .onMouseDown(fEvents.cycleColor)
       .build();
   }
 
   UiSystem ui;
+  HelloEvents fEvents;
   ModelTracker!HelloModel tracker;
   Widget root;
   Widget content;
@@ -159,7 +171,8 @@ unittest {
   assert(btn.components.size.width.mode == SizingMode.fixed);
   assert(btn.components.size.height.mode == SizingMode.fixed);
   assert(btn.components.mouseEvent !is null);
-  assert(btn.components.mouseEvent.mouseDown == cycleColorEvent);
+  assert(btn.components.mouseEvent.mouseDown ==
+    ui.events().set!HelloEvents().cycleColor);
 
   auto m = tracker.edit();
   m.colorIndex = 1;

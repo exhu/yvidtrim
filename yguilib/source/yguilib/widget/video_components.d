@@ -12,6 +12,7 @@
  */
 module yguilib.widget.video_components;
 
+import yguilib.events.event_id : EventId;
 import yguilib.render.colors : black, brightWhite;
 import yguilib.render.render_types : ColorF;
 import yguilib.render.video_texture : VideoTexture;
@@ -166,10 +167,10 @@ final class VideoSurface : WidgetComponent {
    * internal queue wake, a `Kind.widgetSystem` event routed only to
    * `VideoSystem`.
    *
-   * Each visible view of a stream with a non-null name gets its own
+   * Each visible view of a stream with a non-null event id gets its own
    * event for a presented frame.
    */
-  string presentedEventName;
+  EventId presentedEvent;
 
   /// Creates a view of `stream` (non-null).
   this(VideoStream stream) {
@@ -220,7 +221,7 @@ unittest {
   assert(s.stream() is st);
   assert(s.fit == VideoFit.contain && s.letterbox == black);
   assert(s.tint == brightWhite);
-  assert(s.presentedEventName is null);
+  assert(s.presentedEvent.isNull);
 
   auto w = new Widget(1);
   w.components.videoSurface = s;

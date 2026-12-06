@@ -3,6 +3,7 @@ module yguilib.widget.internal.system_pipeline;
 package(yguilib):
 
 import std.array : Appender;
+import yguilib.events.event_id : EventId;
 import yguilib.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
 import yguilib.render : Renderer;
@@ -787,7 +788,7 @@ unittest {
   root.addChild(scrollContainer);
   auto scrollArea = new ScrollableArea()
     .withOffset(PointF(0, 0))
-    .withScrollChangedEvent("pipelineScrolled");
+    .withScrollChangedEvent(EventId(7));
   scrollContainer.components.scrollableArea = scrollArea;
 
   // Child larger than viewport and overflowing window bounds

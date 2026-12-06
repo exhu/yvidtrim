@@ -18,6 +18,7 @@ import yguilib.controls.internal.axis : Axis;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarWidgetView, scrollbarWidgetViewName;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -38,8 +39,32 @@ enum virtListMainScrollEvent = "virtListMainScroll";
 /// Internal view event emitted by the cross-axis `Scrollbar`.
 enum virtListCrossScrollEvent = "virtListCrossScroll";
 
-/// Default external view event emitted when visible position/count changes.
+/// Temporary old name of `VirtListEvents.changed` (alias; removed with the
+/// string names).
 enum defaultVirtListEventName = "virtListChanged";
+
+/// Event set of the virtual list control (prefix `"yguilib.virtlist"`),
+/// registered by `registerControlEvents`.
+struct VirtListEvents {
+  /// Internal event emitted by `VirtListSystem` when metrics change.
+  EventId metricsChanged;
+  /// Internal event emitted by the main-axis `Scrollbar`.
+  EventId mainScroll;
+  /// Internal event emitted by the cross-axis `Scrollbar`.
+  EventId crossScroll;
+  /// Default external event emitted when visible position/count changes.
+  EventId changed;
+}
+
+/// Registers `VirtListEvents` in `registry` and the temporary aliases of
+/// the old string constants (removed with the string names).
+void registerVirtListEvents(EventRegistry registry) {
+  const ev = registry.registerSet!VirtListEvents("yguilib.virtlist");
+  registry.registerAlias(virtListMetricsChangedEvent, ev.metricsChanged);
+  registry.registerAlias(virtListMainScrollEvent, ev.mainScroll);
+  registry.registerAlias(virtListCrossScrollEvent, ev.crossScroll);
+  registry.registerAlias(defaultVirtListEventName, ev.changed);
+}
 
 /// Registered name of `VirtListWidgetView` in `UiRegistry`.
 enum virtListWidgetViewName = "VirtListWidgetView";
@@ -190,7 +215,8 @@ struct VirtListRegistration {
   Widget crossScrollbar = null;
   Widget cornerBox = null;
   FlexDirection direction = FlexDirection.column;
-  string eventName = defaultVirtListEventName;
+  /// External position-change event; null = `VirtListEvents.changed`.
+  EventId event;
 
   /// Sets the viewport widget.
   ref VirtListRegistration withViewport(Widget vp) return {
@@ -222,9 +248,10 @@ struct VirtListRegistration {
     return this;
   }
 
-  /// Sets the emitted position-change event name.
-  ref VirtListRegistration withEventName(string name) return {
-    eventName = name;
+  /// Sets the emitted position-change event (null =
+  /// `VirtListEvents.changed`).
+  ref VirtListRegistration withEvent(EventId id) return {
+    event = id;
     return this;
   }
 }
@@ -239,7 +266,7 @@ private final class VirtListEntry {
   Widget crossScrollbar;
   Widget cornerBox;
   FlexDirection direction;
-  string eventName;
+  EventId event;
   bool viewDirty = false;
 
   /// Constructs an entry from trackers for the list and its two scrollbars.
@@ -281,7 +308,7 @@ final class VirtListWidgetView : WidgetViewBase {
     entry.crossScrollbar = cast(Widget) reg.crossScrollbar;
     entry.cornerBox = cast(Widget) reg.cornerBox;
     entry.direction = reg.direction;
-    entry.eventName = orDefault(reg.eventName, defaultVirtListEventName);
+    entry.event = reg.event;
     entries[viewWidget] = entry;
     addScrollbarMappings(viewWidget, entry);
     syncModelToViewport(entry);
@@ -328,10 +355,10 @@ final class VirtListWidgetView : WidgetViewBase {
     return entryField!"crossScrollbar"(entries, viewWidget);
   }
 
-  /// Returns the configured external view event name for `viewWidget`, or
-  /// null if not registered.
-  string eventName(Widget viewWidget) {
-    return entryField!"eventName"(entries, viewWidget);
+  /// Returns the configured external view event for `viewWidget`, or the
+  /// null id if not registered (or the default applies).
+  EventId event(Widget viewWidget) {
+    return entryField!"event"(entries, viewWidget);
   }
 
   /// Looks up the owning `VirtList` root widget for `scrollbarWidget`, or
@@ -477,8 +504,7 @@ private:
       .withMainScrollbar(parts.mainScrollbar)
       .withCrossScrollbar(parts.crossScrollbar)
       .withCornerBox(parts.cornerBox)
-      .withDirection(parts.dir)
-      .withEventName(defaultVirtListEventName);
+      .withDirection(parts.dir);
     registerVirtList(viewWidget, tracker, scrollTrackers, reg);
   }
 
@@ -639,6 +665,7 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
+    fEvents = uiSystem.events().set!VirtListEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -670,6 +697,8 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
   }
 
 private:
+  VirtListEvents fEvents;
+
   struct RootEventResult {
     bool handled;
     bool needModelUpdate;
@@ -680,12 +709,12 @@ private:
     Widget root,
     AppEvent ev
   ) {
-    const string evName = ev.view.eventName;
-    if (evName == virtListMainScrollEvent) {
+    const id = ev.view.id;
+    if (id == fEvents.mainScroll) {
       vlv.applyMainScrollOffset(root, cast(long) ev.view.value[0]);
       return true;
     }
-    if (evName == virtListCrossScrollEvent) {
+    if (id == fEvents.crossScroll) {
       vlv.applyCrossScrollOffset(root, cast(long) ev.view.value[0]);
       return true;
     }
@@ -693,12 +722,13 @@ private:
   }
 
   RootEventResult handleRootEvent(VirtListWidgetView vlv, AppEvent ev) {
-    if (ev.view.eventName == virtListMetricsChangedEvent) {
+    if (ev.view.id == fEvents.metricsChanged) {
       auto val = VirtListComponent.AppEventViewValue.fromRaw(ev.view.value);
       if (vlv.handleMetricsChanged(ev.view.viewWidget, val)) {
+        const configured = vlv.event(ev.view.viewWidget);
         emitViewValueEvent(
           uiSystem,
-          vlv.eventName(ev.view.viewWidget),
+          configured.isNull ? fEvents.changed : configured,
           ev.view.viewWidget,
           cast(ulong) val.firstVisibleIndex
         );
@@ -751,7 +781,15 @@ struct VirtListBuilder {
     return this;
   }
 
-  /// Sets the external view event name emitted when visible range changes.
+  /// Sets the external view event emitted when the visible range changes
+  /// (default `VirtListEvents.changed`).
+  ref VirtListBuilder event(EventId id) return {
+    eventId = id;
+    return this;
+  }
+
+  /// Temporary string form of `event` (removed with the string names): the
+  /// name must be registered when built; empty selects the default.
   ref VirtListBuilder event(string customEventName) return {
     eventName = customEventName;
     return this;
@@ -808,12 +846,12 @@ struct VirtListBuilder {
     ensureDefaultModelTracker(listTracker, () => new VirtListModel());
 
     const string rootName = orDefault(widgetName, "virtList");
-    const string targetEvent = orDefault(eventName, defaultVirtListEventName);
-    string[string] renameMap = [
-      virtListMetricsChangedEvent: virtListMetricsChangedEvent,
-      virtListMainScrollEvent: virtListMainScrollEvent,
-      virtListCrossScrollEvent: virtListCrossScrollEvent,
-    ];
+    const ev = ui.events().set!VirtListEvents();
+    const targetEvent = ui.events().resolveId(eventId, eventName, ev.changed);
+    EventIdMap renameMap;
+    renameMap.set(ev.metricsChanged, ev.metricsChanged);
+    renameMap.set(ev.mainScroll, ev.mainScroll);
+    renameMap.set(ev.crossScroll, ev.crossScroll);
 
     Widget root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -828,7 +866,7 @@ struct VirtListBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, rect, targetEvent
+      ui, registry, root, rootName, rect, targetEvent, ev
     ));
     return root;
   }
@@ -840,7 +878,8 @@ private:
     Widget root;
     string rootName;
     RectF rect;
-    string targetEvent;
+    EventId targetEvent;
+    VirtListEvents ev;
   }
 
   struct RowSpec {
@@ -856,7 +895,7 @@ private:
     FlexDirection dir;
     float thickness;
     float mainLen;
-    string eventName;
+    EventId event;
   }
 
   float effItemSize() const {
@@ -886,7 +925,7 @@ private:
       isColumn ? mainTracker : crossTracker,
       ScrollbarSpec(
         p.rootName ~ "VScroll", FlexDirection.column, thickness, topH,
-        isColumn ? virtListMainScrollEvent : virtListCrossScrollEvent
+        isColumn ? p.ev.mainScroll : p.ev.crossScroll
       )
     );
     Widget bottomRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
@@ -897,7 +936,7 @@ private:
       isColumn ? crossTracker : mainTracker,
       ScrollbarSpec(
         p.rootName ~ "HScroll", FlexDirection.row, thickness, vpW,
-        isColumn ? virtListCrossScrollEvent : virtListMainScrollEvent
+        isColumn ? p.ev.crossScroll : p.ev.mainScroll
       )
     );
     Widget cornerBox = buildCornerBox(p.ui, bottomRow, p.rootName, thickness);
@@ -910,7 +949,7 @@ private:
       .withCrossScrollbar(isColumn ? bottomBar : rightBar)
       .withCornerBox(cornerBox)
       .withDirection(listDirection)
-      .withEventName(p.targetEvent);
+      .withEvent(p.targetEvent);
     registerBuiltVirtList(p.registry, p.root, scrollTrackers, reg);
   }
 
@@ -965,7 +1004,9 @@ private:
       .virtListDirection(listDirection)
       .virtListGap(effGap)
       .virtListStretchCross(stretchCross)
-      .onVirtListMetricsChanged(virtListMetricsChangedEvent)
+      .onVirtListMetricsChanged(
+        ui.events().set!VirtListEvents().metricsChanged
+      )
       .build();
     vp.components.virtList.defaultItemMainSize = effItemSize();
     return vp;
@@ -986,7 +1027,7 @@ private:
     Widget bar = sb
       .name(spec.name)
       .modelTracker(tracker)
-      .event(spec.eventName)
+      .event(spec.event)
       .direction(spec.dir)
       .thickness(spec.thickness)
       .style(cfg.scrollbarStyle)
@@ -1043,7 +1084,8 @@ private:
 
   Nullable!(ModelTracker!VirtListModel) listTracker;
   VirtListProvider listProvider = null;
-  string eventName = defaultVirtListEventName;
+  EventId eventId;
+  string eventName = null;
   FlexDirection listDirection = FlexDirection.column;
   float customItemGap = -1.0f;
   float customDefaultItemSize = 0.0f;
@@ -1163,7 +1205,7 @@ private:
       .name("pipelineList")
       .modelTracker(tracker)
       .provider(provider)
-      .event("myListChanged")
+      .event(ui.events().register("myListChanged"))
       .direction(FlexDirection.column)
       .gap(4.0f)
       .defaultItemSize(40.0f)
@@ -1214,7 +1256,7 @@ private:
 
     override HandleResult handleEvent(AppEvent ev) {
       if (ev.kind == AppEvent.Kind.view &&
-          ev.view.eventName == "myListChanged") {
+          ev.view.id == uiSystem.events().find("myListChanged")) {
         externalEvents++;
         advanceStage();
         return HandleResult(HandleResult.Result.nothing, false);
@@ -1371,7 +1413,7 @@ unittest {
   assert(hCrossSb.components.flexContainer.direction == FlexDirection.column);
 
   // Scrollbar-emitted scroll event routes to owning VirtList viewport
-  auto sbEv = ViewAppEventBuilder(virtListMainScrollEvent)
+  auto sbEv = ViewAppEventBuilder(ui.events().set!VirtListEvents().mainScroll)
     .widget(hMainSb)
     .viewWidget(hMainSb)
     .value(240)
@@ -1460,7 +1502,8 @@ unittest {
   Widget mainSb = vlView.mainScrollbar(listRoot);
   assert(mainSb !is null);
   // Metrics feedback updates the newly bound main scrollbar model & arrow state
-  auto metricsEv = ViewAppEventBuilder(virtListMetricsChangedEvent)
+  auto metricsEv = ViewAppEventBuilder(
+    ui.events().set!VirtListEvents().metricsChanged)
     .widget(listRoot)
     .viewWidget(listRoot)
     .valueArray(VirtListComponent.AppEventViewValue.pack(

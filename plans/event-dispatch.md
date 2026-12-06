@@ -193,7 +193,7 @@ express "what changed" from any controller hook.
 | 1 | [Capture/bubble dispatch, drop UiSystemController](event-dispatch-01.md) | done |
 | 2 | [Modal barrier, drop modal-controller API](event-dispatch-02.md) | done |
 | 3 | [EventId + runtime registry beside names](event-dispatch-03.md) | done |
-| 4 | [Migrate yguilib to registered event sets](event-dispatch-04.md) | todo |
+| 4 | [Migrate yguilib to registered event sets](event-dispatch-04.md) | done |
 | 5 | [Migrate guidemo and yvidtrim, remove string names](event-dispatch-05.md) | todo |
 | 6 | [Typed ViewPayload and event definitions](event-dispatch-06.md) | todo |
 | 7 | [Effects flags and targeted update()](event-dispatch-07.md) | todo |

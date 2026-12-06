@@ -6,6 +6,7 @@
  */
 module guidemo.pages.video_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : VideoPageModel;
 import yguilib.controls.button : ButtonBuilder;
@@ -146,6 +147,7 @@ final class VideoPage {
   /// Constructs VideoPage sharing models and playback objects with
   /// `trackers`.
   this(UiSystem ui, Widget parent, ref VideoPageTrackers trackers) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     assert(trackers.queue !is null, "queue must not be null");
@@ -393,14 +395,14 @@ unittest {
   auto page = new VideoPage(ui, parent, trackers);
   assert(!page.tracker.update(), "initial model version consumed");
   assert(page.videoWidget().components.videoSurface !is null);
-  assert(page.videoWidget().components.videoSurface.presentedEventName ==
-    videoPresentedEvent);
+  assert(page.videoWidget().components.videoSurface.presentedEvent ==
+    ui.events().find(videoPresentedEvent));
   // The mirror is a second view of the same stream, without an event.
   auto mirrorView = page.mirrorWidget().components.videoSurface;
   assert(mirrorView !is null);
   assert(mirrorView.stream() is
     page.videoWidget().components.videoSurface.stream());
-  assert(mirrorView.presentedEventName is null);
+  assert(mirrorView.presentedEvent.isNull);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

@@ -4,6 +4,7 @@
  */
 module yguilib.widget.text_edit_comp;
 
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render : Renderer;
 import yguilib.render.font : defaultFontPtSize;
@@ -53,6 +54,16 @@ struct TextEditStyle {
   uint blinkMs = 530;
 }
 
+/// Event set of `TextEditSystem` (prefix `"yguilib.textedit"`), registered by
+/// its constructor; the defaults of `TextEditComponent.editedEvent` and
+/// `selectionEvent`.
+struct TextEditEvents {
+  /// Sent on commit; `ViewData.data` is a `TextEditPayload`.
+  EventId edited;
+  /// Sent when the selection changed.
+  EventId selection;
+}
+
 /// Component marking a widget as a text edit handled by `TextEditSystem`.
 final class TextEditComponent : WidgetComponent {
   /**
@@ -60,15 +71,15 @@ final class TextEditComponent : WidgetComponent {
    * caret move of a session); text and selection are the controller's.
    */
   @SerIgnore ModelTracker!TextEditModel tracker;
-  /// View event sent on commit; empty disables it.
-  string editedEvent = "textEdited";
+  /// View event sent on commit; null = `TextEditEvents.edited`.
+  EventId editedEvent;
   /**
    * View event sent when the session's selection appeared, was cleared, or
    * its start or end moved (mouse, keys or text input; caret moves without
    * a selection send none), with `ViewData.value = [cursor, selStart,
-   * selEnd, 0]`; empty disables it.
+   * selEnd, 0]`; null = `TextEditEvents.selection`.
    */
-  string selectionEvent = "textSelection";
+  EventId selectionEvent;
   TextEditStyle style;
   /**
    * Measures the width of `text` in logical pixels. Null (default) measures

@@ -4,6 +4,7 @@
  */
 module guidemo.pages.simple_button_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder, ButtonStyle;
@@ -40,6 +41,7 @@ final class SimpleButtonPage {
     Widget parent,
     ref ModelTracker!SimpleButtonPageModel modelTracker
   ) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

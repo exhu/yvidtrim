@@ -5,6 +5,7 @@
  */
 module guidemo.pages.textedit_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
 import yguilib.controls.text_edit : TextEditBuilder;
@@ -65,6 +66,7 @@ final class TextEditPage {
 
   /// Constructs TextEditPage sharing models with `trackers`.
   this(UiSystem ui, Widget parent, ref TextEditPageTrackers trackers) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

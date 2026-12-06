@@ -12,6 +12,7 @@
  */
 module guidemo.pages.dialogs_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : DialogsPageModel;
 import yguilib.controls.button : ButtonBuilder;
@@ -44,6 +45,7 @@ final class DialogsPage {
     Widget parent,
     ref ModelTracker!DialogsPageModel modelTracker
   ) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     assert(ui.dialogLayer() !is null, "the dialog layer must exist");

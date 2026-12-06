@@ -7,7 +7,8 @@ module yguilib.controls.scrollable_textbox;
 
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.common : emitViewValueEvent, findWidgetView, orDefault,
+import yguilib.controls.common : EventChoice, emitViewValueEvent,
+  findWidgetView, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.composite_view : assignBuilderModel,
   assignBuilderTracker, bindCompositeModel, ensureDefaultModelTracker,
@@ -16,6 +17,7 @@ import yguilib.controls.composite_view : assignBuilderModel,
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarWidgetView, scrollbarWidgetViewName;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.model : ModelTracker, VersionedModel;
@@ -38,8 +40,31 @@ enum scrollableTextBoxAreaChangedEvent = "scrollableTextBoxAreaChanged";
 /// Internal view event emitted by the vertical `Scrollbar`.
 enum scrollableTextBoxScrollEvent = "scrollableTextBoxScroll";
 
-/// Default external view event emitted when the scroll offset changes.
+/// Temporary old name of `ScrollableTextBoxEvents.scrolled` (alias;
+/// removed with the string names).
 enum defaultScrollableTextBoxEventName = "scrollableTextBoxScrolled";
+
+/// Event set of the scrollable text box (prefix
+/// `"yguilib.scrollabletextbox"`), registered by `registerControlEvents`.
+struct ScrollableTextBoxEvents {
+  /// Internal event emitted by `ScrollableArea` when layout/offset changes.
+  EventId areaChanged;
+  /// Internal event emitted by the vertical `Scrollbar`.
+  EventId scroll;
+  /// Default external event emitted when the scroll offset changes.
+  EventId scrolled;
+}
+
+/// Registers `ScrollableTextBoxEvents` in `registry` and the temporary
+/// aliases of the old string constants (removed with the string names).
+void registerScrollableTextBoxEvents(EventRegistry registry) {
+  const ev = registry.registerSet!ScrollableTextBoxEvents(
+    "yguilib.scrollabletextbox"
+  );
+  registry.registerAlias(scrollableTextBoxAreaChangedEvent, ev.areaChanged);
+  registry.registerAlias(scrollableTextBoxScrollEvent, ev.scroll);
+  registry.registerAlias(defaultScrollableTextBoxEventName, ev.scrolled);
+}
 
 /// Registered name of `ScrollableTextBoxWidgetView` in `UiRegistry`.
 enum scrollableTextBoxWidgetViewName = "ScrollableTextBoxWidgetView";
@@ -154,7 +179,8 @@ struct ScrollableTextBoxRegistration {
   Widget textLabel = null;
   Widget scrollbar = null;
   ScrollableTextBoxStyle style;
-  string eventName = defaultScrollableTextBoxEventName;
+  /// External view event emitted on scroll changes; null emits none.
+  EventId event;
   bool keyboardScrollEnabled = true;
 
   /// Sets the `ScrollableArea` viewport widget (`@nullable`).
@@ -183,9 +209,10 @@ struct ScrollableTextBoxRegistration {
     return this;
   }
 
-  /// Sets the external view event name emitted on scroll changes.
-  ref ScrollableTextBoxRegistration withEventName(string name) return {
-    eventName = name;
+  /// Sets the external view event emitted on scroll changes (null emits
+  /// none).
+  ref ScrollableTextBoxRegistration withEvent(EventId id) return {
+    event = id;
     return this;
   }
 
@@ -219,7 +246,7 @@ public:
     entry.textLabel = cast(Widget) reg.textLabel;
     entry.scrollbar = cast(Widget) reg.scrollbar;
     entry.style = reg.style;
-    entry.eventName = reg.eventName;
+    entry.event = reg.event;
     entry.keyboardScrollEnabled = reg.keyboardScrollEnabled;
     entries[viewWidget] = entry;
     if (entry.scrollbar !is null) {
@@ -273,9 +300,9 @@ public:
     return entryField!"scrollbar"(entries, viewWidget);
   }
 
-  /// Returns the external scroll event name for `viewWidget`, or null.
-  string eventName(Widget viewWidget) {
-    return entryField!"eventName"(entries, viewWidget);
+  /// Returns the external scroll event for `viewWidget`, or the null id.
+  EventId event(Widget viewWidget) {
+    return entryField!"event"(entries, viewWidget);
   }
 
   /// Returns the owning `ScrollableTextBox` root for `scrollbarWidget`, or
@@ -781,6 +808,7 @@ public:
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
+    fEvents = uiSystem.events().set!ScrollableTextBoxEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -823,6 +851,8 @@ public:
   }
 
 private:
+  ScrollableTextBoxEvents fEvents;
+
   VisibleWidgets currentVisibleWidgets() {
     if (auto impl = cast(UiSystemImpl) uiSystem) {
       return impl.systemPipeline.lastVisibleWidgets;
@@ -834,13 +864,13 @@ private:
     if (auto stbv = findOwningView!ScrollableTextBoxWidgetView(
         views, ev.view.viewWidget
       )) {
-      if (ev.view.eventName == scrollableTextBoxAreaChangedEvent) {
+      if (ev.view.id == fEvents.areaChanged) {
         return handleAreaChangedEvent(stbv, ev);
       }
       return HandleResult(HandleResult.Result.nothing, false);
     }
 
-    if (ev.view.eventName != scrollableTextBoxScrollEvent) {
+    if (ev.view.id != fEvents.scroll) {
       return HandleResult(HandleResult.Result.nothing, false);
     }
     foreach (v; views) {
@@ -871,8 +901,8 @@ private:
   void emitScrolledEvent(ScrollableTextBoxWidgetView stbv, Widget root) {
     import std.math.rounding : round;
 
-    const string outEv = stbv.eventName(root);
-    if (outEv.length == 0) {
+    const outEv = stbv.event(root);
+    if (outEv.isNull) {
       return;
     }
     Widget area = stbv.scrollArea(root);
@@ -1041,11 +1071,18 @@ public:
     return this;
   }
 
-  /// Sets the external view event name emitted when scroll offset changes.
-  /// Empty or null disables external notifications.
+  /// Sets the external view event emitted when the scroll offset changes
+  /// (default `ScrollableTextBoxEvents.scrolled`); null disables external
+  /// notifications.
+  ref ScrollableTextBoxBuilder event(EventId id) return {
+    fEvent.setId(id);
+    return this;
+  }
+
+  /// Temporary string form of `event` (removed with the string names): the
+  /// name must be registered when built; empty disables notifications.
   ref ScrollableTextBoxBuilder event(string customEventName) return {
-    fEventName = customEventName;
-    fHasCustomEvent = true;
+    fEvent.setName(customEventName);
     return this;
   }
 
@@ -1084,12 +1121,10 @@ public:
     );
 
     const string rootName = orDefault(widgetName, "scrollableTextBox");
-    const string targetEv = fHasCustomEvent
-      ? fEventName
-      : defaultScrollableTextBoxEventName;
-    string[string] renameMap = [
-      scrollableTextBoxAreaChangedEvent: scrollableTextBoxAreaChangedEvent,
-    ];
+    const ev = ui.events().set!ScrollableTextBoxEvents();
+    const targetEv = fEvent.resolve(ui.events(), ev.scrolled);
+    EventIdMap renameMap;
+    renameMap.set(ev.areaChanged, ev.areaChanged);
 
     Widget root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -1105,7 +1140,7 @@ public:
       .build();
 
     buildAndRegisterParts(
-      BuildParams(ui, registry, root, rootName, rect, targetEv)
+      BuildParams(ui, registry, root, rootName, rect, targetEv, ev)
     );
     return root;
   }
@@ -1117,7 +1152,8 @@ private:
     Widget root;
     string rootName;
     RectF rect;
-    string targetEvent;
+    EventId targetEvent;
+    ScrollableTextBoxEvents ev;
   }
 
   void buildAndRegisterParts(BuildParams p) {
@@ -1148,7 +1184,7 @@ private:
       .withTextLabel(textLabel)
       .withScrollbar(vScroll)
       .withStyle(cfg)
-      .withEventName(p.targetEvent)
+      .withEvent(p.targetEvent)
       .withKeyboardScroll(fKeyboardScroll);
     if (auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
         p.registry, scrollableTextBoxWidgetViewName
@@ -1168,7 +1204,7 @@ private:
       .minHeight(1.0f)
       .padding(cfg.viewportPadding)
       .scrollableArea()
-      .onScrollChanged(scrollableTextBoxAreaChangedEvent);
+      .onScrollChanged(p.ev.areaChanged);
     if (cfg.cornerRadius > 0.0f) {
       b.roundBg(cfg.viewportBg).bgRadius(cfg.cornerRadius);
     } else {
@@ -1220,7 +1256,7 @@ private:
     Widget bar = sb
       .name(rootName ~ "VScroll")
       .modelTracker(sbTracker)
-      .event(scrollableTextBoxScrollEvent)
+      .event(ui.events().set!ScrollableTextBoxEvents().scroll)
       .direction(FlexDirection.column)
       .thickness(thickness)
       .style(cfg.scrollbarStyle)
@@ -1245,8 +1281,7 @@ private:
   Nullable!(ModelTracker!ScrollableTextBoxModel) boxTracker;
   string widgetName = null;
   string fInitialText = "";
-  string fEventName = defaultScrollableTextBoxEventName;
-  bool fHasCustomEvent = false;
+  EventChoice fEvent;
   bool fKeyboardScroll = true;
   ScrollableTextBoxStyle cfg;
 }
@@ -1328,7 +1363,7 @@ final class ScrollableTextBoxEntry {
   Widget textLabel;
   Widget scrollbar;
   ScrollableTextBoxStyle style;
-  string eventName;
+  EventId event;
   bool keyboardScrollEnabled = true;
   bool pendingScrollToBottom = false;
   float lastContentHeight = 0.0f;
@@ -1376,6 +1411,7 @@ unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = new RecordingUiSystem();
+  const tbEv = ui.events().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1417,7 +1453,7 @@ unittest {
     PointF(400, 900), PointF(420, 280), PointF(0, 0)
   );
   ctrl.handleEvent(
-    ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+    ViewAppEventBuilder(tbEv.areaChanged)
       .widget(area)
       .viewWidget(box)
       .valueArray(areaEvVal)
@@ -1429,7 +1465,7 @@ unittest {
 
   // Scrollbar value event moves ScrollableArea.offset.y.
   ctrl.handleEvent(
-    ViewAppEventBuilder(scrollableTextBoxScrollEvent)
+    ViewAppEventBuilder(tbEv.scroll)
       .widget(sb)
       .viewWidget(sb)
       .value(120)
@@ -1455,6 +1491,7 @@ unittest {
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
+  const tbEv = ui.events().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1483,7 +1520,7 @@ unittest {
     PointF(350, 800), PointF(350, 200), PointF(0, 0)
   );
   ctrl.handleEvent(
-    ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+    ViewAppEventBuilder(tbEv.areaChanged)
       .widget(area)
       .viewWidget(box)
       .valueArray(initVal)
@@ -1603,6 +1640,7 @@ unittest {
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
+  const tbEv = ui.events().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1626,7 +1664,7 @@ unittest {
       PointF(160, 500), PointF(160, 150), PointF(0, 0)
     );
     ctrl.handleEvent(
-      ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+      ViewAppEventBuilder(tbEv.areaChanged)
         .widget(area)
         .viewWidget(b)
         .valueArray(val)
@@ -1674,6 +1712,7 @@ unittest {
   import yguilib.widget.input_components : Focus;
 
   auto ui = new RecordingUiSystem();
+  const tbEv = ui.events().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1697,7 +1736,7 @@ unittest {
       PointF(160, 500), PointF(160, 150), PointF(0, 0)
     );
     ctrl.handleEvent(
-      ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+      ViewAppEventBuilder(tbEv.areaChanged)
         .widget(stbv.scrollArea(b))
         .viewWidget(b)
         .valueArray(val)

@@ -4,6 +4,7 @@
  */
 module guidemo.pages.button_system_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig, HoverButtonConfig;
@@ -31,6 +32,7 @@ final class ButtonSystemPage {
     Widget parent,
     ref ModelTracker!ButtonSystemPageModel modelTracker
   ) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

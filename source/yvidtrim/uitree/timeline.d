@@ -4,6 +4,7 @@
  */
 module yvidtrim.uitree.timeline;
 
+import yvidtrim.uitree.mainview : registerLegacyEventNames;
 import yguilib.common : WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
@@ -54,6 +55,7 @@ TimelineWidgets buildTimelineBar(
   ref ModelTracker!ScrollbarModel sbTracker
 ) {
   assert(ui !is null, "UiSystem must not be null");
+  registerLegacyEventNames(ui.events());
 
   auto root = WidgetBuilder.make(ui)
     .parent(parent)

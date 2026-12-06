@@ -1,7 +1,7 @@
 module helloworld.controller;
 
 import helloworld.model : HelloModel, helloTextPalette;
-import helloworld.view : HelloView, cycleColorEvent;
+import helloworld.view : HelloEvents, HelloView;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.model : ModelTracker;
@@ -39,7 +39,7 @@ public:
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.kind == AppEvent.Kind.view &&
-        ev.view.eventName == cycleColorEvent) {
+        ev.view.id == view.events().cycleColor) {
       auto m = tracker.edit();
       m.colorIndex = (m.colorIndex + 1) % helloTextPalette.length;
       tracker.commit(m);
@@ -67,7 +67,8 @@ unittest {
   assert(label.components.textLabel.color == helloTextPalette[0]);
 
   foreach (i; 1 .. helloTextPalette.length + 1) {
-    auto ev = ViewAppEventBuilder(cycleColorEvent).build();
+    auto ev = ViewAppEventBuilder(ui.events().set!HelloEvents().cycleColor)
+      .build();
     auto hr = ctrl.handleEvent(ev);
     assert(hr.result == HandleResult.Result.update);
     assert(hr.consume);

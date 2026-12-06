@@ -20,6 +20,7 @@ import yguilib.controls.composite_view : bindCompositeModel,
   assignBuilderTracker, updateCompositeEntries;
 import yguilib.controls.internal.axis : Axis;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -44,8 +45,36 @@ enum tabScrollRightEvent = "tabScrollRight";
 /// Internal view event emitted by ScrollableArea on scroll/layout changes.
 enum tabScrollChangedEvent = "tabScrollChanged";
 
-/// Default view event name emitted by TabControl when none is specified.
+/// Temporary old name of `TabControlEvents.switched` (alias; removed with
+/// the string names).
 enum defaultTabControlEventName = "pageTabSwitch";
+
+/// Event set of the tab control (prefix `"yguilib.tabcontrol"`), registered
+/// by `registerControlEvents`.
+struct TabControlEvents {
+  /// Internal press event emitted by individual tab button children before
+  /// translation by `TabControlWidgetView`.
+  EventId buttonPress;
+  /// Internal event emitted when clicking the left scroll button.
+  EventId scrollLeft;
+  /// Internal event emitted when clicking the right scroll button.
+  EventId scrollRight;
+  /// Internal event emitted by ScrollableArea on scroll/layout changes.
+  EventId scrollChanged;
+  /// Default event emitted by TabControl when none is specified.
+  EventId switched;
+}
+
+/// Registers `TabControlEvents` in `registry` and the temporary aliases of
+/// the old string constants (removed with the string names).
+void registerTabControlEvents(EventRegistry registry) {
+  const ev = registry.registerSet!TabControlEvents("yguilib.tabcontrol");
+  registry.registerAlias(tabButtonPressEvent, ev.buttonPress);
+  registry.registerAlias(tabScrollLeftEvent, ev.scrollLeft);
+  registry.registerAlias(tabScrollRightEvent, ev.scrollRight);
+  registry.registerAlias(tabScrollChangedEvent, ev.scrollChanged);
+  registry.registerAlias(defaultTabControlEventName, ev.switched);
+}
 
 /// Registered name of TabControlWidgetView in UiRegistry.
 enum tabControlWidgetViewName = "TabControlWidgetView";
@@ -161,7 +190,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .disabledColors(style.disabled)
       .captionTooltip()
       .trigger(ButtonTrigger.press)
-      .action(tabButtonPressEvent)
+      .action(ui.events().set!TabControlEvents().buttonPress)
       .build(ui, parent, RectF(0, 0, bs.width, bs.height));
   }
 
@@ -223,7 +252,8 @@ struct TabControlRegistration {
   Widget rightBtn = null;
   TabControlStyle style;
   FlexDirection direction = FlexDirection.row;
-  string eventName = defaultTabControlEventName;
+  /// Translated tab switch event; null = `TabControlEvents.switched`.
+  EventId event;
 
   /// Sets the left/decrement scroll button.
   ref TabControlRegistration withLeftButton(Widget btn) return {
@@ -261,9 +291,11 @@ struct TabControlRegistration {
     return this;
   }
 
-  /// Sets the translated tab switch event name.
-  ref TabControlRegistration withEventName(string name) return {
-    eventName = name;
+  /// Sets the translated tab switch event, the target the root's
+  /// ViewComponent renames the tab button press to (null =
+  /// `TabControlEvents.switched`).
+  ref TabControlRegistration withEvent(EventId id) return {
+    event = id;
     return this;
   }
 }
@@ -277,7 +309,7 @@ private final class TabControlEntry {
   Widget rightBtn;
   TabControlStyle style;
   FlexDirection direction;
-  string eventName;
+  EventId event;
   float lastViewportMain = -1.0f;
   PointF lastContentSize = PointF(0.0f, 0.0f);
   PointF lastViewportSize = PointF(0.0f, 0.0f);
@@ -318,10 +350,7 @@ final class TabControlWidgetView : WidgetViewBase {
     entry.rightBtn = reg.rightBtn;
     entry.style = reg.style;
     entry.direction = reg.direction;
-    entry.eventName = orDefault(
-      reg.eventName,
-      eventNameFromViewWidget(viewWidget)
-    );
+    entry.event = reg.event;
     entry.lastActiveTab = entry.tracker.model.activeTab;
     entry.revealPending = true;
     tabEntries[viewWidget] = entry;
@@ -365,7 +394,6 @@ final class TabControlWidgetView : WidgetViewBase {
     if (viewWidget.components.flexContainer !is null) {
       reg.direction = viewWidget.components.flexContainer.direction;
     }
-    reg.eventName = eventNameFromViewWidget(viewWidget);
     registerTabControl(viewWidget, tracker, reg);
   }
 
@@ -401,24 +429,24 @@ final class TabControlWidgetView : WidgetViewBase {
     return entryField!"tabsContainer"(tabEntries, viewWidget);
   }
 
-  /// Returns the configured tab-switch event name for `viewWidget`, or null.
-  string eventName(Widget viewWidget) {
-    return entryField!"eventName"(tabEntries, viewWidget);
+  /// Returns the configured tab-switch event for `viewWidget`, or the null
+  /// id (also when the default `TabControlEvents.switched` applies).
+  EventId event(Widget viewWidget) {
+    return entryField!"event"(tabEntries, viewWidget);
   }
 
   /**
-   * Translates a child tab button's press event to the custom event name
-   * configured on `viewWidget.components.view.renameEvents` and puts the
-   * clicked button's tab index into `sourceEvent.view.value[0]`.
+   * Translates a child tab button's press event to the custom event
+   * configured on `viewWidget.components.view.renameIds` and puts the
+   * clicked button's tab index into `sourceEvent.view.value[0]`. The press
+   * is the source event that is renamed to the registered tab-switch event.
    */
   override void translateEventForViewWidget(
     ref AppEvent sourceEvent,
     Widget viewWidget
   ) {
     assert(viewWidget !is null, "viewWidget must not be null");
-    const string originalName = sourceEvent.view.eventName;
-
-    if (originalName == tabButtonPressEvent) {
+    if (isTabPress(sourceEvent, viewWidget)) {
       bool found = false;
       size_t tabIndex = 0;
       const Widget clickedBtn = sourceEvent.view.widget;
@@ -720,13 +748,16 @@ private:
     return true;
   }
 
-  static string eventNameFromViewWidget(Widget viewWidget) {
-    if (auto vc = viewWidget.components.view) {
-      if (auto p = tabButtonPressEvent in vc.renameEvents) {
-        return orDefault(*p, defaultTabControlEventName);
-      }
+  /// True when `ev` is renamed by `viewWidget`'s ViewComponent to the
+  /// tab-switch event registered for it.
+  bool isTabPress(in AppEvent ev, Widget viewWidget) {
+    auto entry = findEntry(tabEntries, viewWidget);
+    auto view = viewWidget.components.view;
+    if (entry is null || entry.event.isNull || view is null) {
+      return false;
     }
-    return defaultTabControlEventName;
+    const target = view.renameIds.lookup(ev.view.id);
+    return target !is null && *target == entry.event;
   }
 
   static float findOrigin(
@@ -936,6 +967,7 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
+    fEvents = uiSystem.events().set!TabControlEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -948,21 +980,22 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
       return super.handleEvent(ev);
     }
 
-    const string eventName = ev.view.eventName;
-    if (eventName == tabScrollLeftEvent) {
+    const id = ev.view.id;
+    if (id == fEvents.scrollLeft) {
       tcv.scrollPrev(ev.view.viewWidget);
       return HandleResult(HandleResult.Result.updateView, true);
     }
-    if (eventName == tabScrollRightEvent) {
+    if (id == fEvents.scrollRight) {
       tcv.scrollNext(ev.view.viewWidget);
       return HandleResult(HandleResult.Result.updateView, true);
     }
-    if (eventName == tabScrollChangedEvent) {
+    if (id == fEvents.scrollChanged) {
       auto val = ScrollableArea.AppEventViewValue.fromRaw(ev.view.value);
       tcv.handleScrollChanged(ev.view.viewWidget, val);
       return HandleResult(HandleResult.Result.updateView, true);
     }
-    if (eventName == tcv.eventName(ev.view.viewWidget)) {
+    const configured = tcv.event(ev.view.viewWidget);
+    if (id == (configured.isNull ? fEvents.switched : configured)) {
       const size_t tabIdx = cast(size_t) ev.view.value[0];
       tcv.selectTab(ev.view.viewWidget, tabIdx);
       return HandleResult(HandleResult.Result.updateView, false);
@@ -970,6 +1003,9 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
 
     return super.handleEvent(ev);
   }
+
+private:
+  TabControlEvents fEvents;
 }
 
 /**
@@ -994,6 +1030,14 @@ struct TabControlBuilder {
     return this;
   }
 
+  /// Sets the tab switch event (default `TabControlEvents.switched`).
+  ref TabControlBuilder event(EventId id) return {
+    eventId = id;
+    return this;
+  }
+
+  /// Temporary string form of `event` (removed with the string names): the
+  /// name must be registered when built; empty selects the default.
   ref TabControlBuilder event(string customEventName) return {
     eventName = customEventName;
     return this;
@@ -1050,15 +1094,15 @@ struct TabControlBuilder {
     registry = resolveBuilderRegistry(ui, registry);
     ensureDefaultModelTracker(tabsTracker, () => new TabsModel(null, 0));
 
-    const string targetEvent = orDefault(
-      eventName, defaultTabControlEventName
+    const ev = ui.events().set!TabControlEvents();
+    const targetEvent = ui.events().resolveId(
+      eventId, eventName, ev.switched
     );
-    string[string] renameMap = [
-      tabButtonPressEvent: targetEvent,
-      tabScrollLeftEvent: tabScrollLeftEvent,
-      tabScrollRightEvent: tabScrollRightEvent,
-      tabScrollChangedEvent: tabScrollChangedEvent,
-    ];
+    EventIdMap renameMap;
+    renameMap.set(ev.buttonPress, targetEvent);
+    renameMap.set(ev.scrollLeft, ev.scrollLeft);
+    renameMap.set(ev.scrollRight, ev.scrollRight);
+    renameMap.set(ev.scrollChanged, ev.scrollChanged);
 
     const Axis ax = Axis.of(flexDir);
     const string rootName = orDefault(widgetName, "tabControl");
@@ -1076,7 +1120,7 @@ struct TabControlBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, rect, ax, targetEvent
+      ui, registry, root, rootName, rect, ax, targetEvent, ev
     ));
     return root;
   }
@@ -1094,7 +1138,8 @@ private:
     string rootName;
     RectF rect;
     Axis ax;
-    string targetEvent;
+    EventId targetEvent;
+    TabControlEvents ev;
   }
 
   struct ArrowButtonSpec {
@@ -1102,7 +1147,7 @@ private:
     float width;
     float height;
     string label;
-    string eventName;
+    EventId event;
   }
 
   void buildAndRegisterParts(BuildPartsParams p) {
@@ -1114,12 +1159,14 @@ private:
       : btnStyle.arrowButtonSize;
     auto leftBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
       p.rootName ~ "LeftBtn", arrowW, arrowH,
-      p.ax.decArrow(), tabScrollLeftEvent
+      p.ax.decArrow(), p.ev.scrollLeft
     ));
-    auto vpRes = buildViewport(p.ui, p.root, p.rootName, p.rect, p.ax);
+    auto vpRes = buildViewport(
+      p.ui, p.root, p.rootName, p.rect, p.ax, p.ev
+    );
     auto rightBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
       p.rootName ~ "RightBtn", arrowW, arrowH,
-      p.ax.incArrow(), tabScrollRightEvent
+      p.ax.incArrow(), p.ev.scrollRight
     ));
 
     p.root.update(WidgetUpdateScope.parentView);
@@ -1130,7 +1177,7 @@ private:
       .withRightButton(rightBtn)
       .withStyle(btnStyle)
       .withDirection(flexDir)
-      .withEventName(p.targetEvent);
+      .withEvent(p.targetEvent);
     registerBuiltTabControl(p.registry, p.root, reg);
   }
 
@@ -1152,7 +1199,7 @@ private:
       .disabledColors(btnStyle.disabled)
       .trigger(ButtonTrigger.press)
       .repeat(btnStyle.arrowRepeat)
-      .action(spec.eventName)
+      .action(spec.event)
       .enabled(false)
       .visible(false)
       .focusable(false)
@@ -1164,7 +1211,8 @@ private:
     Widget root,
     string rootName,
     RectF rect,
-    Axis ax
+    Axis ax,
+    in TabControlEvents ev
   ) {
     const float crossSize = ax.isRow
       ? btnStyle.button.height
@@ -1178,7 +1226,7 @@ private:
       .minHeight(1.0f)
       .scrollableArea()
       .scrollOffset(0.0f, 0.0f)
-      .onScrollChanged(tabScrollChangedEvent)
+      .onScrollChanged(ev.scrollChanged)
       .clipChildren(true)
       .build();
 
@@ -1213,7 +1261,8 @@ private:
   }
 
   Nullable!(ModelTracker!TabsModel) tabsTracker;
-  string eventName = defaultTabControlEventName;
+  EventId eventId;
+  string eventName = null;
   FlexDirection flexDir = FlexDirection.row;
   float flexGap = 10.0f;
   JustifyContent flexJustify = JustifyContent.start;
@@ -1239,6 +1288,7 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
+  const tcEv = ui.events().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   assert(ctrl !is null);
 
@@ -1256,7 +1306,7 @@ unittest {
   TabControlBuilder builder;
   Widget tabRoot = builder
     .modelTracker(tracker)
-    .event("customTabSwitch")
+    .event(ui.events().register("customTabSwitch"))
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
     .build(ui, null, RectF(0, 0, 400, 32), null);
@@ -1266,20 +1316,20 @@ unittest {
   assert(tabRoot.components.view !is null);
   assert(tabRoot.components.view.widgetViewName == tabControlWidgetViewName);
   assert(
-    tabRoot.components.view.renameEvents[tabButtonPressEvent] ==
-      "customTabSwitch"
+    *tabRoot.components.view.renameIds.lookup(tcEv.buttonPress) ==
+      ui.events().find("customTabSwitch")
   );
   assert(
-    tabRoot.components.view.renameEvents[tabScrollLeftEvent] ==
-      tabScrollLeftEvent
+    *tabRoot.components.view.renameIds.lookup(tcEv.scrollLeft) ==
+      tcEv.scrollLeft
   );
   assert(
-    tabRoot.components.view.renameEvents[tabScrollRightEvent] ==
-      tabScrollRightEvent
+    *tabRoot.components.view.renameIds.lookup(tcEv.scrollRight) ==
+      tcEv.scrollRight
   );
   assert(
-    tabRoot.components.view.renameEvents[tabScrollChangedEvent] ==
-      tabScrollChangedEvent
+    *tabRoot.components.view.renameIds.lookup(tcEv.scrollChanged) ==
+      tcEv.scrollChanged
   );
 
   Widget leftBtn = registeredView.leftButton(tabRoot);
@@ -1334,11 +1384,11 @@ unittest {
   assert(!rightBtn.visible);
 
   // 2. Translate press event on child button index 2
-  AppEvent rawEv = ViewAppEventBuilder(tabButtonPressEvent)
+  AppEvent rawEv = ViewAppEventBuilder(tcEv.buttonPress)
     .widget(tabsContainer.children[2])
     .build();
   registeredView.translateEventForViewWidget(rawEv, tabRoot);
-  assert(rawEv.view.eventName == "customTabSwitch");
+  assert(rawEv.view.id == ui.events().find("customTabSwitch"));
   assert(rawEv.view.viewWidget is tabRoot);
   assert(rawEv.view.value[0] == 2);
 
@@ -1378,11 +1428,11 @@ unittest {
   assert(rightBtn.inputEnabled);
 
   // 4. Scroll right by pressing '>' button
-  AppEvent rightEv = ViewAppEventBuilder(tabScrollRightEvent)
+  AppEvent rightEv = ViewAppEventBuilder(tcEv.scrollRight)
     .widget(rightBtn)
     .build();
   registeredView.translateEventForViewWidget(rightEv, tabRoot);
-  assert(rightEv.view.eventName == tabScrollRightEvent);
+  assert(rightEv.view.id == tcEv.scrollRight);
   HandleResult hrRight = ctrl.handleEvent(rightEv);
   assert(hrRight.result == HandleResult.Result.updateView);
   assert(hrRight.consume);
@@ -1399,7 +1449,7 @@ unittest {
   assert(!rightBtn.inputEnabled);
 
   // 5. Scroll left by pressing '<' button
-  AppEvent leftEv = ViewAppEventBuilder(tabScrollLeftEvent)
+  AppEvent leftEv = ViewAppEventBuilder(tcEv.scrollLeft)
     .widget(leftBtn)
     .build();
   registeredView.translateEventForViewWidget(leftEv, tabRoot);
@@ -1425,7 +1475,7 @@ unittest {
     PointF(280, 28),
     PointF(70, 0)
   );
-  AppEvent changeEv = ViewAppEventBuilder(tabScrollChangedEvent)
+  AppEvent changeEv = ViewAppEventBuilder(tcEv.scrollChanged)
     .widget(scrollViewport)
     .valueArray(resizeVal)
     .build();
@@ -1451,6 +1501,7 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
+  const tcEv = ui.events().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
     ui.widgetViews.findByName(tabControlWidgetViewName);
@@ -1543,6 +1594,7 @@ unittest {
   import yguilib.widget.visible : VisibleWidget;
 
   auto ui = new UiSystemImpl(null);
+  const tcEv = ui.events().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
     ui.widgetViews.findByName(tabControlWidgetViewName);
@@ -1553,7 +1605,7 @@ unittest {
   TabControlBuilder builder;
   Widget tabRoot = builder
     .modelTracker(tracker)
-    .event("pressTabSwitch")
+    .event(ui.events().register("pressTabSwitch"))
     .build(ui, null, RectF(0, 0, 600, 40), null);
   Widget tabsContainer = view.tabsContainer(tabRoot);
   auto provider = tabsContainer.components.widgetArray.provider;
@@ -1580,7 +1632,7 @@ unittest {
     assert(comp !is null);
     assert(comp.trigger == ButtonTrigger.press);
     assert(!comp.repeat.enabled);
-    assert(comp.actionEvent == tabButtonPressEvent);
+    assert(comp.actionEvent == tcEv.buttonPress);
     assert(tab.components.focus !is null);
   }
 
@@ -1612,9 +1664,9 @@ unittest {
       TabControlStyle.init.disabled.bg);
   }
   assert(view.leftButton(tabRoot).components.get!ButtonComponent()
-    .actionEvent == tabScrollLeftEvent);
+    .actionEvent == tcEv.scrollLeft);
   assert(view.rightButton(tabRoot).components.get!ButtonComponent()
-    .actionEvent == tabScrollRightEvent);
+    .actionEvent == tcEv.scrollRight);
 
   // Headless ButtonSystem: mouseButtonDown over tab 2 sends the renamed
   // event carrying the tab index
@@ -1639,7 +1691,7 @@ unittest {
   assert(host.sentEvents.length == 1);
   AppEvent sent = host.sentEvents[0];
   assert(sent.kind == AppEvent.Kind.view);
-  assert(sent.view.eventName == "pressTabSwitch");
+  assert(sent.view.id == ui.events().find("pressTabSwitch"));
   assert(sent.view.widget is tab2);
   assert(sent.view.viewWidget is tabRoot);
   assert(sent.view.value[0] == 2);
@@ -1665,6 +1717,7 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
+  const tcEv = ui.events().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
     ui.widgetViews.findByName(tabControlWidgetViewName);
@@ -1675,7 +1728,7 @@ unittest {
   TabControlBuilder b1;
   Widget root1 = b1
     .model(m1)
-    .event("tabPicked")
+    .event(ui.events().register("tabPicked"))
     .build(ui, null, RectF(0, 0, 500, 32), null);
   Widget tc1 = view.tabsContainer(root1);
   auto prov1 = tc1.components.widgetArray.provider;
@@ -1712,11 +1765,11 @@ unittest {
 
   // 3. Unknown child widget press does not translate to tab 0
   Widget stranger = ui.makeWidget();
-  AppEvent unknownChildEv = ViewAppEventBuilder(tabButtonPressEvent)
+  AppEvent unknownChildEv = ViewAppEventBuilder(tcEv.buttonPress)
     .widget(stranger)
     .build();
   view.translateEventForViewWidget(unknownChildEv, root1);
-  assert(unknownChildEv.view.eventName == tabButtonPressEvent);
+  assert(unknownChildEv.view.id == tcEv.buttonPress);
   HandleResult hrUnknown = ctrl.handleEvent(unknownChildEv);
   assert(!hrUnknown.consume);
   assert(m2.activeTab == 2);

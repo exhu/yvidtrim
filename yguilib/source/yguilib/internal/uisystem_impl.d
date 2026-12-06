@@ -72,10 +72,10 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
     pipeline.registerSystem(new SwitcherSystem());
-    pipeline.registerSystem(new DialogLayerSystem(&dialogLayer));
+    pipeline.registerSystem(new DialogLayerSystem(fEvents, &dialogLayer));
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
-    pipeline.registerSystem(new TextEditSystem());
+    pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new VideoSystem());
     registerControlEvents(fEvents);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
@@ -2335,16 +2335,17 @@ private:
   }
 
   /// Drains the queued events; returns the widgets that sent
-  /// `dialogCancelEvent`, in order.
+  /// `DialogLayerEvents.cancel`, in order.
   Widget[] drainCancelSenders(UiSystemImpl ui) {
-    import yguilib.widget.dialog_layer_comp : dialogCancelEvent;
+    import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
 
+    const cancel = ui.events().set!DialogLayerEvents().cancel;
     Widget[] senders;
     for (auto next = ui.nextAppEvent(); !next.isNull;
         next = ui.nextAppEvent()) {
       const AppEvent ev = next.get();
       if (ev.kind == AppEvent.Kind.view &&
-          ev.view.eventName == dialogCancelEvent) {
+          ev.view.id == cancel) {
         senders ~= cast(Widget) ev.view.widget;
       }
     }
@@ -2428,8 +2429,9 @@ unittest {
 }
 
 // Esc (no modifiers, unconsumed) with nested dialogs sends one
-// `dialogCancelEvent` from the top dialog only and is consumed; dialogs do
-// not close themselves. Without a dialog Esc reaches the controllers.
+// `DialogLayerEvents.cancel` from the top dialog only and is consumed;
+// dialogs do not close themselves. Without a dialog Esc reaches the
+// controllers.
 unittest {
   import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 

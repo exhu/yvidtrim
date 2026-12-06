@@ -8,6 +8,7 @@
  */
 module yguilib.controls.text_edit;
 
+import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
@@ -37,15 +38,29 @@ struct TextEditBuilder {
     return this;
   }
 
-  /// Sets the view event sent on commit (empty disables it).
-  ref TextEditBuilder editedEvent(string eventName) return {
-    fEditedEvent = eventName;
+  /// Sets the view event sent on commit (null = `TextEditEvents.edited`).
+  ref TextEditBuilder editedEvent(EventId id) return {
+    fEditedEvent = id;
     return this;
   }
 
-  /// Sets the view event sent on selection changes (empty disables it).
+  /// Temporary string form of `editedEvent` (removed with the string
+  /// names): the name must be registered when built.
+  ref TextEditBuilder editedEvent(string eventName) return {
+    fEditedEventName = eventName;
+    return this;
+  }
+
+  /// Sets the view event sent on selection changes (null =
+  /// `TextEditEvents.selection`).
+  ref TextEditBuilder selectionEvent(EventId id) return {
+    fSelectionEvent = id;
+    return this;
+  }
+
+  /// Temporary string form of `selectionEvent` (see `editedEvent`).
   ref TextEditBuilder selectionEvent(string eventName) return {
-    fSelectionEvent = eventName;
+    fSelectionEventName = eventName;
     return this;
   }
 
@@ -55,8 +70,12 @@ struct TextEditBuilder {
     assert(fComp !is null, "tracker() is required");
     TextEditComponent comp = fComp;
     comp.style = fStyle;
-    comp.editedEvent = fEditedEvent;
-    comp.selectionEvent = fSelectionEvent;
+    comp.editedEvent = ui.events().resolveId(
+      fEditedEvent, fEditedEventName, nullEventId
+    );
+    comp.selectionEvent = ui.events().resolveId(
+      fSelectionEvent, fSelectionEventName, nullEventId
+    );
     comp.tracker.update();
     comp.resetDraftFromModel();
     return WidgetBuilder.make(ui)
@@ -82,8 +101,10 @@ private:
   TextEditComponent fComp;
   TextEditStyle fStyle;
   string fName = "textEdit";
-  string fEditedEvent = "textEdited";
-  string fSelectionEvent = "textSelection";
+  EventId fEditedEvent;
+  EventId fSelectionEvent;
+  string fEditedEventName;
+  string fSelectionEventName;
 }
 
 version (unittest) {
@@ -105,6 +126,7 @@ unittest {
   import yguilib.widget.layout_components : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
+  ui.events().register("test.nameSelected");
   auto m = modelWithText("hello");
   auto tracker = ModelTracker!TextEditModel(m);
   TextEditStyle st;
@@ -113,8 +135,8 @@ unittest {
   auto w = b.name("nameEdit")
     .style(st)
     .tracker(tracker)
-    .editedEvent("nameEdited")
-    .selectionEvent("nameSelected")
+    .editedEvent(ui.events().register("test.nameEdited"))
+    .selectionEvent("test.nameSelected")
     .build(ui, null, RectF(5, 6, 120, 28));
   verifyAllNamed(w);
   assert(w.name == "nameEdit");
@@ -128,20 +150,19 @@ unittest {
   assert(w.handleInput && w.clipContents);
   auto comp = w.components.textEdit;
   assert(comp !is null);
-  assert(comp.editedEvent == "nameEdited");
-  assert(comp.selectionEvent == "nameSelected");
+  assert(comp.editedEvent == ui.events().find("test.nameEdited"));
+  assert(comp.selectionEvent == ui.events().find("test.nameSelected"));
   assert(comp.style.fontSize == 18.0f);
   assert(comp.displayText() == "hello" && !comp.isEditing());
   assert(comp.draft.cursor == 5);
   assert(!comp.tracker.update());
 
-  // Defaults: name and event names.
+  // Defaults: name; null events select the `TextEditEvents` ids.
   TextEditBuilder db;
   auto d = db.tracker(tracker).build(ui, null, RectF(0, 0, 80, 24));
   assert(d.name == "textEdit");
   auto dc = d.components.textEdit;
-  assert(dc.editedEvent == "textEdited");
-  assert(dc.selectionEvent == "textSelection");
+  assert(dc.editedEvent.isNull && dc.selectionEvent.isNull);
   assert(acceptsTextInput(d));
   d.inputEnabled = false;
   assert(!acceptsTextInput(d) && !acceptsTextInput(null));
@@ -209,7 +230,7 @@ unittest {
     .build(makeHeadlessUiSystem(), null, RectF(10, 10, 200, 30));
 
   auto host = new DummyWidgetSystemHost();
-  auto sys = new TextEditSystem();
+  auto sys = new TextEditSystem(host.registry);
   sys.onRegister(host);
   WidgetSystemContext ctx;
   ctx.host = host;

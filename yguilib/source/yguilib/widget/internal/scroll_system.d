@@ -129,7 +129,7 @@ private:
     sa.fLastEmittedViewportSize = sa.fViewportSize;
     sa.fLastEmittedOffset = sa.offset;
 
-    if (changed && sa.scrollChangedEvent.length > 0 && activeHost !is null) {
+    if (changed && !sa.scrollChangedEvent.isNull && activeHost !is null) {
       auto val = ScrollableArea.AppEventViewValue.pack(
         sa.fContentSize,
         sa.fViewportSize,
@@ -170,7 +170,7 @@ unittest {
   parent.rect = RectF(0, 0, 100, 100);
   auto sa = new ScrollableArea()
     .withOffset(PointF(10, 20))
-    .withScrollChangedEvent("onScroll");
+    .withScrollChangedEvent(host.evId("onScroll"));
   parent.components.scrollableArea = sa;
 
   auto child = new Widget(2);
@@ -199,7 +199,7 @@ unittest {
   // PostLayout phase: verifies view event emission
   scrollSys.postLayout(ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "onScroll");
+  assert(host.sentEvents[0].view.id == host.evId("onScroll"));
   assert(host.sentEvents[0].view.widget is parent);
   auto unpacked = ScrollableArea.AppEventViewValue.fromRaw(
     host.sentEvents[0].view.value

@@ -7,6 +7,7 @@ version (unittest):
 
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : RectF;
@@ -50,6 +51,11 @@ final class RecordingUiSystem : UiSystemImpl {
     super(null);
   }
 
+  /// Returns the id of the test event `name`, registering it on first use.
+  EventId evId(string name) {
+    return events().register(name);
+  }
+
   override void sendAppEvent(AppEvent ev) {
     sentEvents ~= ev;
     super.sendAppEvent(ev);
@@ -65,6 +71,8 @@ class DummyWidgetSystemHost : WidgetSystemHost {
   }
 
   AppEvent[] sentEvents;
+  /// Registry of the ids made by `evId`.
+  EventRegistry registry;
   bool[TimerId] activeTimers;
   TimerRecord[TimerId] timerMeta;
   TimerId nextTimerId = 1;
@@ -75,6 +83,12 @@ class DummyWidgetSystemHost : WidgetSystemHost {
   this() {
     dummyControllers = new ObjectRegistry!WidgetViewController();
     dummyViews = new ObjectRegistry!WidgetView();
+    registry = new EventRegistry();
+  }
+
+  /// Returns the id of the test event `name`, registering it on first use.
+  EventId evId(string name) {
+    return registry.register(name);
   }
 
   invariant {
@@ -163,10 +177,10 @@ unittest {
   assert(calcAbsRect(root) == RectF(10, 20, 200, 100));
   assert(calcAbsRect(child) == RectF(15, 28, 50, 30));
 
-  auto ev = ViewAppEventBuilder("ping").widget(child).build();
+  auto ev = ViewAppEventBuilder(ui.evId("ping")).widget(child).build();
   ui.sendAppEvent(ev);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.eventName == "ping");
+  assert(ui.sentEvents[0].view.id == ui.evId("ping"));
 
   auto host = new DummyWidgetSystemHost();
   assert(host.widgetViewControllers !is null);

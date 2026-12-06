@@ -3,6 +3,7 @@ module yguilib.widget.virtlist_components;
 import std.math.traits : isFinite;
 import yguilib.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.widget : Widget;
 import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
 import yguilib.widget.layout_components : FlexDirection;
@@ -170,10 +171,10 @@ final class VirtListComponent : WidgetComponent {
     return this;
   }
 
-  /// Sets optional view event name emitted when layout metrics change.
-  /// (`eventName` is allowed to be null/empty).
-  VirtListComponent withMetricsChangedEvent(string eventName) {
-    this.metricsChangedEvent = eventName;
+  /// Sets optional view event id emitted when layout metrics change.
+  /// (`id` is allowed to be null).
+  VirtListComponent withMetricsChangedEvent(EventId id) {
+    this.metricsChangedEvent = id;
     return this;
   }
 
@@ -304,8 +305,8 @@ final class VirtListComponent : WidgetComponent {
   size_t itemsCount = 0;
   /// When true, invalidates size cache and rebinds all active items.
   bool modelChanged = false;
-  /// Optional view event name emitted in `postLayout` when metrics change.
-  string metricsChangedEvent;
+  /// Optional view event id emitted in `postLayout` when metrics change.
+  EventId metricsChangedEvent;
 
 package(yguilib):
   ReusableArray!VirtListActiveItem fActiveItems;
@@ -351,14 +352,14 @@ unittest {
     .withDefaultItemMainSize(64.0f)
     .withStretchCrossAxis(true)
     .withItemsCount(100)
-    .withMetricsChangedEvent("virtMetrics");
+    .withMetricsChangedEvent(EventId(7));
 
   assert(vc.direction == FlexDirection.row);
   assert(vc.gap == 8.0f);
   assert(vc.defaultItemMainSize == 64.0f);
   assert(vc.stretchCrossAxis);
   assert(vc.itemsCount == 100);
-  assert(vc.metricsChangedEvent == "virtMetrics");
+  assert(vc.metricsChangedEvent == EventId(7));
 
   vc.recordInsert(2, 3);
   vc.recordRemove(5, 1);

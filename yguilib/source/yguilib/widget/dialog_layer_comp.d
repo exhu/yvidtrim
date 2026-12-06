@@ -6,6 +6,7 @@
  */
 module yguilib.widget.dialog_layer_comp;
 
+import yguilib.events.event_id : EventId, EventName;
 import yguilib.serhelpers : SerIgnore;
 import yguilib.widget : Widget;
 import yguilib.widget.component : WidgetComponent;
@@ -16,6 +17,13 @@ import yguilib.widget.component : WidgetComponent;
  * is shown. Dialogs never close themselves: the dialog's owner decides
  * (close it, or ignore it, e.g. while a task it shows still runs).
  */
+struct DialogLayerEvents {
+  /// Esc cancel request of the top dialog (see above).
+  @EventName("yguilib.dialog.cancel") EventId cancel;
+}
+
+/// Temporary old name of `DialogLayerEvents.cancel` (alias registered by
+/// `DialogLayerSystem`); removed with the string names.
 enum dialogCancelEvent = "dialogCancel";
 
 /**

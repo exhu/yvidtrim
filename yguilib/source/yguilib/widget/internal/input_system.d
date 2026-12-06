@@ -7,6 +7,7 @@ import yguilib.clibs.sdl3 : yguilib_sdl3_capture_mouse,
   yguilib_sdl3_set_relative_mouse_mode, yguilib_sdl3_warp_mouse_in_window;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget, isEffectivelyVisible;
 import yguilib.widget.input_components : CursorCapture, MouseEvent;
@@ -169,7 +170,7 @@ private:
           syncCursorCapture();
         }
 
-        if (w.components.mouseEvent.mouseDown.length > 0) {
+        if (!w.components.mouseEvent.mouseDown.isNull) {
           const float lx = p.x - vw.absRect.x;
           const float ly = p.y - vw.absRect.y;
           auto val = MouseEvent.AppEventViewValue.pack(
@@ -198,7 +199,7 @@ private:
       return;
 
     if (target.components.mouseEvent is null ||
-        target.components.mouseEvent.mouseUp.length == 0)
+        target.components.mouseEvent.mouseUp.isNull)
       return;
 
     const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, target, p);
@@ -248,7 +249,7 @@ private:
         continue;
       }
       auto me = target.components.mouseEvent;
-      if (me is null || me.mouseDrag.length == 0) {
+      if (me is null || me.mouseDrag.isNull) {
         continue;
       }
 
@@ -373,7 +374,7 @@ private:
       if (!containsWidget(hoverScratch[], entry.widget)) {
         if (entry.widget.inputEnabled && !entry.widget.released &&
             entry.widget.components.mouseEvent !is null &&
-            entry.widget.components.mouseEvent.mouseLeave.length > 0) {
+            !entry.widget.components.mouseEvent.mouseLeave.isNull) {
           const float lx = p.x - entry.absRect.x;
           const float ly = p.y - entry.absRect.y;
           auto val = MouseEvent.AppEventViewValue.pack(
@@ -400,13 +401,13 @@ private:
       );
 
       if (!wasHovered &&
-          entry.widget.components.mouseEvent.mouseEnter.length > 0) {
+          !entry.widget.components.mouseEvent.mouseEnter.isNull) {
         sendMouseEvent(
           entry.widget, entry.widget.components.mouseEvent.mouseEnter, val
         );
       }
       if (sendMove &&
-          entry.widget.components.mouseEvent.mouseMove.length > 0) {
+          !entry.widget.components.mouseEvent.mouseMove.isNull) {
         sendMouseEvent(
           entry.widget, entry.widget.components.mouseEvent.mouseMove, val
         );
@@ -416,12 +417,12 @@ private:
 
   void sendMouseEvent(
     Widget w,
-    string eventName,
+    EventId eventId,
     in MouseEvent.AppEventViewValue val
   ) {
-    if (eventName.length == 0 || host is null)
+    if (eventId.isNull || host is null)
       return;
-    auto ev = ViewAppEventBuilder(eventName)
+    auto ev = ViewAppEventBuilder(eventId)
       .widget(w)
       .valueArray(val)
       .build();
@@ -504,34 +505,39 @@ unittest {
 
   auto rootNoView = fix.makeRootWithRect(RectF(0, 0, 200, 200));
   auto childNoView = fix.makeChildWithRect(rootNoView, RectF(0, 0, 50, 50));
-  auto ev1 = ViewAppEventBuilder("rawClick")
+  auto ev1 = ViewAppEventBuilder(testUi.evId("rawClick"))
     .widget(childNoView)
     .value(1)
     .build();
   passViewEvent(testUi, childNoView, ev1);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "rawClick");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("rawClick"));
   assert(testUi.sentEvents[0].view.widget is childNoView);
   assert(testUi.sentEvents[0].view.viewWidget is null);
 
   testUi.sentEvents = null;
   auto rootView = fix.makeRootWithRect(RectF(0, 0, 200, 200));
   rootView.components.view = new ViewComponent;
-  rootView.components.view.renameEvents["btnClick"] = "playVideo";
+  rootView.components.view.renameIds.set(
+    testUi.evId("btnClick"),
+    testUi.evId("playVideo")
+  );
   auto childBtn = fix.makeChildWithRect(rootView, RectF(0, 0, 50, 50));
-  auto ev2 = ViewAppEventBuilder("btnClick")
+  auto ev2 = ViewAppEventBuilder(testUi.evId("btnClick"))
     .widget(childBtn)
     .value(1)
     .build();
   passViewEvent(testUi, childBtn, ev2);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "playVideo");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("playVideo"));
   assert(testUi.sentEvents[0].view.widget is childBtn);
   assert(testUi.sentEvents[0].view.viewWidget is rootView);
 
   testUi.sentEvents = null;
-  rootView.components.view.renameEvents["suppressMe"] = "";
-  auto ev3 = ViewAppEventBuilder("suppressMe")
+  rootView.components.view.renameIds.set(
+    testUi.evId("suppressMe"), nullEventId
+  );
+  auto ev3 = ViewAppEventBuilder(testUi.evId("suppressMe"))
     .widget(childBtn)
     .value(1)
     .build();
@@ -549,43 +555,55 @@ unittest {
 
   auto outerView = fix.makeRootWithRect(RectF(0, 0, 400, 400));
   outerView.components.view = new ViewComponent;
-  outerView.components.view.renameEvents["itemSelected"] = "orderUpdated";
+  outerView.components.view.renameIds.set(
+    testUi.evId("itemSelected"),
+    testUi.evId("orderUpdated")
+  );
 
   auto innerView = fix.makeChildWithRect(outerView, RectF(0, 0, 200, 200));
   innerView.components.view = new ViewComponent;
-  innerView.components.view.renameEvents["click"] = "itemSelected";
+  innerView.components.view.renameIds.set(
+    testUi.evId("click"),
+    testUi.evId("itemSelected")
+  );
 
   auto nestedBtn = fix.makeChildWithRect(innerView, RectF(0, 0, 50, 50));
-  auto ev4 = ViewAppEventBuilder("click")
+  auto ev4 = ViewAppEventBuilder(testUi.evId("click"))
     .widget(nestedBtn)
     .value(1)
     .build();
   passViewEvent(testUi, nestedBtn, ev4);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "orderUpdated");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("orderUpdated"));
   assert(testUi.sentEvents[0].view.viewWidget is outerView);
 
   testUi.sentEvents = null;
-  auto ev5 = ViewAppEventBuilder("unmappedInInner")
+  auto ev5 = ViewAppEventBuilder(testUi.evId("unmappedInInner"))
     .widget(nestedBtn)
     .value(1)
     .build();
-  outerView.components.view.renameEvents["unmappedInInner"] = "handledByOuter";
+  outerView.components.view.renameIds.set(
+    testUi.evId("unmappedInInner"),
+    testUi.evId("handledByOuter")
+  );
   passViewEvent(testUi, nestedBtn, ev5);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "handledByOuter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("handledByOuter"));
 
   testUi.sentEvents = null;
   auto selfView = fix.makeRootWithRect(RectF(0, 0, 100, 100));
   selfView.components.view = new ViewComponent;
-  selfView.components.view.renameEvents["panelClick"] = "openPanel";
-  auto ev6 = ViewAppEventBuilder("panelClick")
+  selfView.components.view.renameIds.set(
+    testUi.evId("panelClick"),
+    testUi.evId("openPanel")
+  );
+  auto ev6 = ViewAppEventBuilder(testUi.evId("panelClick"))
     .widget(selfView)
     .value(1)
     .build();
   passViewEvent(testUi, selfView, ev6);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "openPanel");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("openPanel"));
 }
 
 // Tests 7-8: Mouse down and up with local coords and inputEnabled check.
@@ -599,8 +617,8 @@ unittest {
   auto btnWidget = fix.makeRootWithRect(RectF(10, 10, 100, 50));
   btnWidget.handleInput = true;
   btnWidget.components.mouseEvent = new MouseEvent;
-  btnWidget.components.mouseEvent.mouseDown = "btnDown";
-  btnWidget.components.mouseEvent.mouseUp = "btnUp";
+  btnWidget.components.mouseEvent.mouseDown = testUi.evId("btnDown");
+  btnWidget.components.mouseEvent.mouseUp = testUi.evId("btnUp");
 
   VisibleWidgets visBtn = [
     VisibleWidget(btnWidget, RectF(10, 10, 100, 50), false, RectF.init)
@@ -612,7 +630,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(downEv, visBtn);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnDown"));
   auto downVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -628,7 +646,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(upEv, visBtn);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnUp"));
   auto upVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -655,9 +673,9 @@ unittest {
   auto hoverWidget = fix.makeRootWithRect(RectF(50, 50, 100, 100));
   hoverWidget.handleInput = true;
   hoverWidget.components.mouseEvent = new MouseEvent;
-  hoverWidget.components.mouseEvent.mouseEnter = "hoverEnter";
-  hoverWidget.components.mouseEvent.mouseMove = "hoverMove";
-  hoverWidget.components.mouseEvent.mouseLeave = "hoverLeave";
+  hoverWidget.components.mouseEvent.mouseEnter = testUi.evId("hoverEnter");
+  hoverWidget.components.mouseEvent.mouseMove = testUi.evId("hoverMove");
+  hoverWidget.components.mouseEvent.mouseLeave = testUi.evId("hoverLeave");
 
   VisibleWidgets visHover = [
     VisibleWidget(hoverWidget, RectF(50, 50, 100, 100), false, RectF.init)
@@ -669,8 +687,8 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionIn, visHover);
   assert(testUi.sentEvents.length == 2);
-  assert(testUi.sentEvents[0].view.eventName == "hoverEnter");
-  assert(testUi.sentEvents[1].view.eventName == "hoverMove");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("hoverEnter"));
+  assert(testUi.sentEvents[1].view.id == testUi.evId("hoverMove"));
   auto enterVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -684,7 +702,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionInside, visHover);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "hoverMove");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("hoverMove"));
 
   testUi.sentEvents = null;
   auto motionOut = AppEvent.mouseEvent(
@@ -693,7 +711,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionOut, visHover);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "hoverLeave");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("hoverLeave"));
 
   // Disabled hover widget does NOT handle mouse motion
   testUi.sentEvents = null;
@@ -714,16 +732,16 @@ unittest {
   auto parentBox = fix.makeRootWithRect(RectF(0, 0, 200, 200));
   parentBox.handleInput = true;
   parentBox.components.mouseEvent = new MouseEvent;
-  parentBox.components.mouseEvent.mouseEnter = "parentEnter";
-  parentBox.components.mouseEvent.mouseMove = "parentMove";
-  parentBox.components.mouseEvent.mouseLeave = "parentLeave";
+  parentBox.components.mouseEvent.mouseEnter = testUi.evId("parentEnter");
+  parentBox.components.mouseEvent.mouseMove = testUi.evId("parentMove");
+  parentBox.components.mouseEvent.mouseLeave = testUi.evId("parentLeave");
 
   auto childBox = fix.makeChildWithRect(parentBox, RectF(50, 50, 50, 50));
   childBox.handleInput = true;
   childBox.components.mouseEvent = new MouseEvent;
-  childBox.components.mouseEvent.mouseEnter = "childEnter";
-  childBox.components.mouseEvent.mouseMove = "childMove";
-  childBox.components.mouseEvent.mouseLeave = "childLeave";
+  childBox.components.mouseEvent.mouseEnter = testUi.evId("childEnter");
+  childBox.components.mouseEvent.mouseMove = testUi.evId("childMove");
+  childBox.components.mouseEvent.mouseLeave = testUi.evId("childLeave");
 
   VisibleWidgets visNested = [
     VisibleWidget(parentBox, RectF(0, 0, 200, 200), false, RectF.init),
@@ -736,7 +754,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionParent, visNested);
   assert(testUi.sentEvents.length == 2);
-  assert(testUi.sentEvents[0].view.eventName == "parentEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("parentEnter"));
 
   testUi.sentEvents = null;
   auto motionChild = AppEvent.mouseEvent(
@@ -745,9 +763,9 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionChild, visNested);
   assert(testUi.sentEvents.length == 3);
-  assert(testUi.sentEvents[0].view.eventName == "childEnter");
-  assert(testUi.sentEvents[1].view.eventName == "childMove");
-  assert(testUi.sentEvents[2].view.eventName == "parentMove");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("childEnter"));
+  assert(testUi.sentEvents[1].view.id == testUi.evId("childMove"));
+  assert(testUi.sentEvents[2].view.id == testUi.evId("parentMove"));
 
   testUi.sentEvents = null;
   auto motionOut = AppEvent.mouseEvent(
@@ -769,7 +787,7 @@ unittest {
   auto clippedWidget = fix.makeRootWithRect(RectF(0, 0, 100, 100));
   clippedWidget.handleInput = true;
   clippedWidget.components.mouseEvent = new MouseEvent;
-  clippedWidget.components.mouseEvent.mouseEnter = "clipEnter";
+  clippedWidget.components.mouseEvent.mouseEnter = testUi.evId("clipEnter");
 
   VisibleWidgets visClipped = [
     VisibleWidget(
@@ -795,8 +813,8 @@ unittest {
   auto underBtn = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   underBtn.handleInput = true;
   underBtn.components.mouseEvent = new MouseEvent;
-  underBtn.components.mouseEvent.mouseDown = "underDown";
-  underBtn.components.mouseEvent.mouseUp = "underUp";
+  underBtn.components.mouseEvent.mouseDown = testUi.evId("underDown");
+  underBtn.components.mouseEvent.mouseUp = testUi.evId("underUp");
 
   auto plainPanel = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   plainPanel.handleInput = true; // no *Event components
@@ -820,7 +838,7 @@ unittest {
   disabledBtn.handleInput = true;
   disabledBtn.inputEnabled = false;
   disabledBtn.components.mouseEvent = new MouseEvent;
-  disabledBtn.components.mouseEvent.mouseDown = "disabledDown";
+  disabledBtn.components.mouseEvent.mouseDown = testUi.evId("disabledDown");
   VisibleWidgets visDisOverBtn = [
     VisibleWidget(underBtn, RectF(0, 0, 100, 50), false, RectF.init),
     VisibleWidget(disabledBtn, RectF(0, 0, 100, 50), false, RectF.init)
@@ -833,7 +851,7 @@ unittest {
   auto btnWithLabel = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   btnWithLabel.handleInput = true;
   btnWithLabel.components.mouseEvent = new MouseEvent;
-  btnWithLabel.components.mouseEvent.mouseDown = "labelParentDown";
+  btnWithLabel.components.mouseEvent.mouseDown = testUi.evId("labelParentDown");
   auto childLabel = fix.makeChildWithRect(btnWithLabel, RectF(10, 10, 30, 20));
   VisibleWidgets visLabelInBtn = [
     VisibleWidget(btnWithLabel, RectF(0, 0, 100, 50), false, RectF.init),
@@ -842,7 +860,7 @@ unittest {
   testUi.sentEvents = null;
   inputSys.handleEventAndUpdateView(downEv, visLabelInBtn);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "labelParentDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("labelParentDown"));
 
   // T16: Down inside, up outside captured to pressed widget with inside=false
   testUi.sentEvents = null;
@@ -851,7 +869,7 @@ unittest {
   ];
   inputSys.handleEventAndUpdateView(downEv, visUnderOnly);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "underDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("underDown"));
 
   testUi.sentEvents = null;
   auto upOutside = AppEvent.mouseEvent(
@@ -860,7 +878,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(upOutside, visUnderOnly);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "underUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("underUp"));
   auto upVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -880,9 +898,9 @@ unittest {
   auto underBtn = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   underBtn.handleInput = true;
   underBtn.components.mouseEvent = new MouseEvent;
-  underBtn.components.mouseEvent.mouseDown = "underDown";
-  underBtn.components.mouseEvent.mouseUp = "underUp";
-  underBtn.components.mouseEvent.mouseEnter = "underEnter";
+  underBtn.components.mouseEvent.mouseDown = testUi.evId("underDown");
+  underBtn.components.mouseEvent.mouseUp = testUi.evId("underUp");
+  underBtn.components.mouseEvent.mouseEnter = testUi.evId("underEnter");
 
   auto panel = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   panel.handleInput = true;
@@ -929,14 +947,14 @@ unittest {
   auto underBtn = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   underBtn.handleInput = true;
   underBtn.components.mouseEvent = new MouseEvent;
-  underBtn.components.mouseEvent.mouseDown = "underDown";
-  underBtn.components.mouseEvent.mouseEnter = "underEnter";
+  underBtn.components.mouseEvent.mouseDown = testUi.evId("underDown");
+  underBtn.components.mouseEvent.mouseEnter = testUi.evId("underEnter");
 
   auto overW = fix.makeRootWithRect(RectF(0, 0, 100, 50));
   assert(!overW.handleInput);
   overW.components.mouseEvent = new MouseEvent;
-  overW.components.mouseEvent.mouseDown = "overDown";
-  overW.components.mouseEvent.mouseEnter = "overEnter";
+  overW.components.mouseEvent.mouseDown = testUi.evId("overDown");
+  overW.components.mouseEvent.mouseEnter = testUi.evId("overEnter");
 
   VisibleWidgets vis = [
     VisibleWidget(underBtn, RectF(0, 0, 100, 50), false, RectF.init),
@@ -951,7 +969,7 @@ unittest {
     vis
   );
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "underEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("underEnter"));
 
   testUi.sentEvents = null;
   inputSys.handleEventAndUpdateView(
@@ -962,7 +980,7 @@ unittest {
     vis
   );
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "underDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("underDown"));
 }
 
 // Tests 17-20: Up without down, down on A up on B, and updateParentViews.
@@ -976,14 +994,14 @@ unittest {
   auto btnA = fix.makeRootWithRect(RectF(0, 0, 50, 50));
   btnA.handleInput = true;
   btnA.components.mouseEvent = new MouseEvent;
-  btnA.components.mouseEvent.mouseDown = "aDown";
-  btnA.components.mouseEvent.mouseUp = "aUp";
+  btnA.components.mouseEvent.mouseDown = testUi.evId("aDown");
+  btnA.components.mouseEvent.mouseUp = testUi.evId("aUp");
 
   auto btnB = fix.makeRootWithRect(RectF(60, 0, 50, 50));
   btnB.handleInput = true;
   btnB.components.mouseEvent = new MouseEvent;
-  btnB.components.mouseEvent.mouseDown = "bDown";
-  btnB.components.mouseEvent.mouseUp = "bUp";
+  btnB.components.mouseEvent.mouseDown = testUi.evId("bDown");
+  btnB.components.mouseEvent.mouseUp = testUi.evId("bUp");
 
   VisibleWidgets visAB = [
     VisibleWidget(btnA, RectF(0, 0, 50, 50), false, RectF.init),
@@ -1005,7 +1023,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(downEvA, visAB);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "aDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("aDown"));
 
   testUi.sentEvents = null;
   auto upEvOverB = AppEvent.mouseEvent(
@@ -1014,7 +1032,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(upEvOverB, visAB);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "aUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("aUp"));
 
   // T20: View attached after child creation + update(parentView) works
   testUi.sentEvents = null;
@@ -1022,16 +1040,19 @@ unittest {
   auto parentRoot = fix2.makeRootWithRect(RectF(0, 0, 200, 200));
   auto childW = fix2.makeChildWithRect(parentRoot, RectF(10, 10, 50, 50));
   parentRoot.components.view = new ViewComponent;
-  parentRoot.components.view.renameEvents["childClick"] = "renamedClick";
+  parentRoot.components.view.renameIds.set(
+    testUi.evId("childClick"),
+    testUi.evId("renamedClick")
+  );
   parentRoot.update(WidgetUpdateScope.parentView);
 
-  auto childEv = ViewAppEventBuilder("childClick")
+  auto childEv = ViewAppEventBuilder(testUi.evId("childClick"))
     .widget(childW)
     .value(1)
     .build();
   passViewEvent(testUi, childW, childEv);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "renamedClick");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("renamedClick"));
 }
 
 // Tests 21-25: refreshHover, transparent overlay, and KeyboardEvent-only
@@ -1047,8 +1068,8 @@ unittest {
   auto movingBtn = fix.makeRootWithRect(RectF(0, 0, 100, 100));
   movingBtn.handleInput = true;
   movingBtn.components.mouseEvent = new MouseEvent;
-  movingBtn.components.mouseEvent.mouseEnter = "btnEnter";
-  movingBtn.components.mouseEvent.mouseLeave = "btnLeave";
+  movingBtn.components.mouseEvent.mouseEnter = testUi.evId("btnEnter");
+  movingBtn.components.mouseEvent.mouseLeave = testUi.evId("btnLeave");
 
   VisibleWidgets visInitial = [
     VisibleWidget(movingBtn, RectF(0, 0, 100, 100), false, RectF.init)
@@ -1060,7 +1081,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motion, visInitial);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnEnter"));
 
   // T22: refreshHover dispatches mouseLeave when widget moves away
   testUi.sentEvents = null;
@@ -1069,7 +1090,7 @@ unittest {
   ];
   inputSys.refreshHover(visMovedAway);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnLeave");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnLeave"));
 
   // T24: Transparent overlay passes hover through to underlying widget
   testUi.sentEvents = null;
@@ -1081,7 +1102,7 @@ unittest {
   ];
   inputSys.handleEventAndUpdateView(motion, visOverlay);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnEnter"));
 
   // T25: KeyboardEvent-only widget over button passes clicks through
   // because it is not hittable (handleInput == false); handleInput covers
@@ -1089,7 +1110,7 @@ unittest {
   testUi.sentEvents = null;
   auto kbWidget = fix.makeRootWithRect(RectF(0, 0, 100, 100));
   kbWidget.components.keyboardEvent = new KeyboardEvent;
-  movingBtn.components.mouseEvent.mouseDown = "btnDown";
+  movingBtn.components.mouseEvent.mouseDown = testUi.evId("btnDown");
 
   VisibleWidgets visKbOverBtn = [
     VisibleWidget(movingBtn, RectF(0, 0, 100, 100), false, RectF.init),
@@ -1101,7 +1122,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(downEv, visKbOverBtn);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "btnDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("btnDown"));
 }
 
 // Verifies InputSystem WidgetSystem priority, phases, and phase entry points.
@@ -1147,14 +1168,14 @@ unittest {
   auto parentBox = fix.makeRootWithRect(RectF(0, 0, 200, 200));
   parentBox.handleInput = true;
   parentBox.components.mouseEvent = new MouseEvent;
-  parentBox.components.mouseEvent.mouseEnter = "parentEnter";
-  parentBox.components.mouseEvent.mouseLeave = "parentLeave";
+  parentBox.components.mouseEvent.mouseEnter = testUi.evId("parentEnter");
+  parentBox.components.mouseEvent.mouseLeave = testUi.evId("parentLeave");
 
   auto childBox = fix.makeChildWithRect(parentBox, RectF(50, 50, 50, 50));
   childBox.handleInput = true;
   childBox.components.mouseEvent = new MouseEvent;
-  childBox.components.mouseEvent.mouseEnter = "childEnter";
-  childBox.components.mouseEvent.mouseLeave = "childLeave";
+  childBox.components.mouseEvent.mouseEnter = testUi.evId("childEnter");
+  childBox.components.mouseEvent.mouseLeave = testUi.evId("childLeave");
 
   VisibleWidgets vis = [
     VisibleWidget(parentBox, RectF(0, 0, 200, 200), false, RectF.init),
@@ -1167,8 +1188,8 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(motionIn, vis);
   assert(testUi.sentEvents.length == 2);
-  assert(testUi.sentEvents[0].view.eventName == "childEnter");
-  assert(testUi.sentEvents[1].view.eventName == "parentEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("childEnter"));
+  assert(testUi.sentEvents[1].view.id == testUi.evId("parentEnter"));
 
   testUi.sentEvents = null;
   auto winLeave = AppEvent.windowEvent(
@@ -1177,8 +1198,8 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(winLeave, vis);
   assert(testUi.sentEvents.length == 2);
-  assert(testUi.sentEvents[0].view.eventName == "childLeave");
-  assert(testUi.sentEvents[1].view.eventName == "parentLeave");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("childLeave"));
+  assert(testUi.sentEvents[1].view.id == testUi.evId("parentLeave"));
   auto childLeaveVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -1202,8 +1223,8 @@ unittest {
   // Re-entering with mouseMotion dispatches mouseEnter again
   inputSys.handleEventAndUpdateView(motionIn, vis);
   assert(testUi.sentEvents.length == 2);
-  assert(testUi.sentEvents[0].view.eventName == "childEnter");
-  assert(testUi.sentEvents[1].view.eventName == "parentEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("childEnter"));
+  assert(testUi.sentEvents[1].view.id == testUi.evId("parentEnter"));
 }
 
 // Verifies mouseDrag delivery inside/outside bounds and cursor capture state.
@@ -1217,9 +1238,9 @@ unittest {
   auto dragBox = fix.makeRootWithRect(RectF(20, 30, 80, 40));
   dragBox.handleInput = true;
   dragBox.components.mouseEvent = new MouseEvent;
-  dragBox.components.mouseEvent.mouseDown = "dragDown";
-  dragBox.components.mouseEvent.mouseDrag = "dragMove";
-  dragBox.components.mouseEvent.mouseUp = "dragUp";
+  dragBox.components.mouseEvent.mouseDown = testUi.evId("dragDown");
+  dragBox.components.mouseEvent.mouseDrag = testUi.evId("dragMove");
+  dragBox.components.mouseEvent.mouseUp = testUi.evId("dragUp");
   dragBox.components.mouseEvent.cursorCapture = CursorCapture.capture;
 
   VisibleWidgets vis = [
@@ -1236,7 +1257,7 @@ unittest {
   assert(inputSys.isCursorCaptured);
   assert(!inputSys.isCursorLocked);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "dragDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("dragDown"));
   auto downVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -1251,7 +1272,7 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(dragOutsideEv, vis);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "dragMove");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("dragMove"));
   auto dragVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -1273,7 +1294,7 @@ unittest {
   inputSys.handleEventAndUpdateView(upOutsideEv, vis);
   assert(!inputSys.isCursorCaptured);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "dragUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("dragUp"));
 
   // Releasing widget mid-drag also clears cursor capture
   inputSys.handleEventAndUpdateView(downEv, vis);
@@ -1294,15 +1315,15 @@ unittest {
   auto knob = fix.makeRootWithRect(RectF(20, 30, 80, 40));
   knob.handleInput = true;
   knob.components.mouseEvent = new MouseEvent;
-  knob.components.mouseEvent.mouseDown = "knobDown";
-  knob.components.mouseEvent.mouseDrag = "knobDrag";
-  knob.components.mouseEvent.mouseUp = "knobUp";
+  knob.components.mouseEvent.mouseDown = testUi.evId("knobDown");
+  knob.components.mouseEvent.mouseDrag = testUi.evId("knobDrag");
+  knob.components.mouseEvent.mouseUp = testUi.evId("knobUp");
   knob.components.mouseEvent.cursorCapture = CursorCapture.lock;
 
   auto other = fix.makeRootWithRect(RectF(200, 200, 50, 50));
   other.handleInput = true;
   other.components.mouseEvent = new MouseEvent;
-  other.components.mouseEvent.mouseEnter = "otherEnter";
+  other.components.mouseEvent.mouseEnter = testUi.evId("otherEnter");
 
   VisibleWidgets vis = [
     VisibleWidget(knob, RectF(20, 30, 80, 40), false, RectF.init),
@@ -1318,7 +1339,7 @@ unittest {
   assert(inputSys.isCursorLocked);
   assert(inputSys.isCursorCaptured);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "knobDown");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("knobDown"));
 
   // Motion over `other` with deltas: drag stays at press point, no enter
   testUi.sentEvents = null;
@@ -1338,7 +1359,7 @@ unittest {
   );
   assert(testUi.sentEvents.length == 2);
   foreach (idx, ref ev; testUi.sentEvents) {
-    assert(ev.view.eventName == "knobDrag");
+    assert(ev.view.id == testUi.evId("knobDrag"));
     auto v = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
     assert(v.windowX == 50.0f && v.windowY == 45.0f);
     assert(v.localX == 30.0f && v.localY == 15.0f);
@@ -1362,7 +1383,7 @@ unittest {
   assert(!inputSys.isCursorLocked);
   assert(!inputSys.isCursorCaptured);
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "knobUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("knobUp"));
   auto upVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -1389,7 +1410,7 @@ unittest {
   auto knob = fix.makeRootWithRect(RectF(0, 0, 50, 50));
   knob.handleInput = true;
   knob.components.mouseEvent = new MouseEvent;
-  knob.components.mouseEvent.mouseDrag = "knobDrag";
+  knob.components.mouseEvent.mouseDrag = testUi.evId("knobDrag");
   knob.components.mouseEvent.cursorCapture = CursorCapture.lock;
   VisibleWidgets vis = [
     VisibleWidget(knob, RectF(0, 0, 50, 50), false, RectF.init)
@@ -1427,14 +1448,14 @@ unittest {
   auto parent = fix.makeRootWithRect(RectF(0, 0, 200, 200));
   // parent.handleInput is false by default
   parent.components.mouseEvent = new MouseEvent;
-  parent.components.mouseEvent.mouseEnter = "parentEnter";
-  parent.components.mouseEvent.mouseLeave = "parentLeave";
+  parent.components.mouseEvent.mouseEnter = testUi.evId("parentEnter");
+  parent.components.mouseEvent.mouseLeave = testUi.evId("parentLeave");
 
   auto child = fix.makeChildWithRect(parent, RectF(10, 10, 50, 50));
   child.handleInput = true;
   child.components.mouseEvent = new MouseEvent;
-  child.components.mouseEvent.mouseEnter = "childEnter";
-  child.components.mouseEvent.mouseLeave = "childLeave";
+  child.components.mouseEvent.mouseEnter = testUi.evId("childEnter");
+  child.components.mouseEvent.mouseLeave = testUi.evId("childLeave");
 
   VisibleWidgets vis = [
     VisibleWidget(parent, RectF(0, 0, 200, 200), false, RectF.init),
@@ -1449,7 +1470,7 @@ unittest {
     vis
   );
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "childEnter");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("childEnter"));
 
   // Disable child while hovered, then move mouse out -> no mouseLeave
   child.inputEnabled = false;
@@ -1475,9 +1496,9 @@ unittest {
   auto slider = fix.makeChildWithRect(dialog, RectF(10, 10, 80, 30));
   slider.handleInput = true;
   slider.components.mouseEvent = new MouseEvent;
-  slider.components.mouseEvent.mouseDown = "sliderDown";
-  slider.components.mouseEvent.mouseDrag = "sliderDrag";
-  slider.components.mouseEvent.mouseUp = "sliderUp";
+  slider.components.mouseEvent.mouseDown = testUi.evId("sliderDown");
+  slider.components.mouseEvent.mouseDrag = testUi.evId("sliderDrag");
+  slider.components.mouseEvent.mouseUp = testUi.evId("sliderUp");
   slider.components.mouseEvent.cursorCapture = CursorCapture.lock;
 
   VisibleWidgets vis = [
@@ -1548,16 +1569,16 @@ unittest {
   auto knob = fix.makeRootWithRect(RectF(0, 0, 50, 50));
   knob.handleInput = true;
   knob.components.mouseEvent = new MouseEvent;
-  knob.components.mouseEvent.mouseDown = "knobDown";
-  knob.components.mouseEvent.mouseUp = "knobUp";
-  knob.components.mouseEvent.mouseLeave = "knobLeave";
+  knob.components.mouseEvent.mouseDown = testUi.evId("knobDown");
+  knob.components.mouseEvent.mouseUp = testUi.evId("knobUp");
+  knob.components.mouseEvent.mouseLeave = testUi.evId("knobLeave");
   knob.components.mouseEvent.cursorCapture = CursorCapture.lock;
 
   auto other = fix.makeRootWithRect(RectF(100, 100, 50, 50));
   other.handleInput = true;
   other.components.mouseEvent = new MouseEvent;
-  other.components.mouseEvent.mouseEnter = "otherEnter";
-  other.components.mouseEvent.mouseDown = "otherDown";
+  other.components.mouseEvent.mouseEnter = testUi.evId("otherEnter");
+  other.components.mouseEvent.mouseDown = testUi.evId("otherDown");
 
   VisibleWidgets vis = [
     VisibleWidget(knob, RectF(0, 0, 50, 50), false, RectF.init),
@@ -1611,7 +1632,7 @@ unittest {
     vis
   );
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.eventName == "knobUp");
+  assert(testUi.sentEvents[0].view.id == testUi.evId("knobUp"));
   auto upVal = MouseEvent.AppEventViewValue.fromRaw(
     testUi.sentEvents[0].view.value
   );
@@ -1643,7 +1664,7 @@ unittest {
   auto knob = fix.makeRootWithRect(RectF(0, 0, 50, 50));
   knob.handleInput = true;
   knob.components.mouseEvent = new MouseEvent;
-  knob.components.mouseEvent.mouseUp = "knobUp";
+  knob.components.mouseEvent.mouseUp = testUi.evId("knobUp");
   knob.components.mouseEvent.cursorCapture = CursorCapture.lock;
 
   VisibleWidgets vis = [

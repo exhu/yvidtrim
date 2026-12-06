@@ -7,6 +7,7 @@ module yguilib.controls.common;
 import std.typecons : Nullable;
 import yguilib.common : WidgetColors;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.render.render_types : ColorF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
@@ -99,7 +100,46 @@ struct ButtonBaseConfig {
   float borderWidth = 1.0f;
   float fontSize = 13.0f;
   Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
-  string actionEvent = null;
+  /// View event id sent on click (null = none); see `actionEventName`.
+  EventId actionEvent;
+  /// Temporary string form of `actionEvent` (removed with the string
+  /// names): used when `actionEvent` is null; must be registered at build.
+  string actionEventName = null;
+}
+
+/**
+ * Event choice of a builder whose event has a default: not set (use the
+ * default), a custom id (null = no event), or a temporary custom name
+ * (removed with the string names; empty = no event).
+ */
+struct EventChoice {
+  /// Chooses `newId` (null = no event).
+  void setId(EventId newId) {
+    custom = true;
+    id = newId;
+    name = null;
+  }
+
+  /// Temporary: chooses the registered event `newName` (empty = no event).
+  void setName(string newName) {
+    custom = true;
+    id = nullEventId;
+    name = newName;
+  }
+
+  /// Returns `fallback` when nothing was chosen, else the chosen id (null =
+  /// none) resolved in `registry`.
+  EventId resolve(EventRegistry registry, EventId fallback) const {
+    if (!custom) {
+      return fallback;
+    }
+    return registry.resolveId(id, name, nullEventId);
+  }
+
+private:
+  bool custom;
+  EventId id;
+  string name;
 }
 
 /// Applies background, optional border, and centered text styling from `face`
@@ -170,20 +210,20 @@ V findWidgetView(V)(UiRegistry registry, string name) {
   return cast(V) registry.widgetViews.findByName(name);
 }
 
-/// Sends a `ViewAppEventBuilder` event carrying `value` if `eventName` is
-/// non-empty.
+/// Sends a `ViewAppEventBuilder` event carrying `value` if `eventId` is not
+/// null (it must be registered in `ui`).
 void emitViewValueEvent(
   UiSystem ui,
-  string eventName,
+  EventId eventId,
   Widget viewWidget,
   ulong value
 ) {
   assert(ui !is null, "ui must not be null");
   assert(viewWidget !is null, "viewWidget must not be null");
-  if (eventName.length == 0) {
+  if (eventId.isNull) {
     return;
   }
-  auto ev = ViewAppEventBuilder(eventName)
+  auto ev = ViewAppEventBuilder(eventId)
     .widget(viewWidget)
     .viewWidget(viewWidget)
     .value(value)
@@ -327,13 +367,14 @@ unittest {
   assert(ui.widgetViewControllers.findByName("SampleController") is ctrl);
 
   auto viewWidget = ui.makeWidget();
-  emitViewValueEvent(ui, "", viewWidget, 99);
+  emitViewValueEvent(ui, nullEventId, viewWidget, 99);
   assert(ui.sentEvents.length == 0);
 
-  emitViewValueEvent(ui, "valueChanged", viewWidget, 42);
+  const valueChanged = ui.events().register("test.valueChanged");
+  emitViewValueEvent(ui, valueChanged, viewWidget, 42);
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(ui.sentEvents[0].view.eventName == "valueChanged");
+  assert(ui.sentEvents[0].view.id == valueChanged);
   assert(ui.sentEvents[0].view.widget is viewWidget);
   assert(ui.sentEvents[0].view.viewWidget is viewWidget);
   assert(ui.sentEvents[0].view.value[0] == 42);

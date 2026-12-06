@@ -6,6 +6,7 @@
  */
 module guidemo.pages.popupmenu_page;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.common : makeSectionCard;
 import guidemo.model : PopupMenuPageModel;
 import yguilib.controls.button : ButtonBuilder;
@@ -42,6 +43,7 @@ final class PopupMenuPage {
     Widget parent,
     ref ModelTracker!PopupMenuPageModel modelTracker
   ) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;

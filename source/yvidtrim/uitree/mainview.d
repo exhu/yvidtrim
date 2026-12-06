@@ -17,11 +17,16 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.widget.video_components : VideoFit, VideoStream;
+import yguilib.events.event_id : EventRegistry;
+import yvidtrim.controller : exportUpdateEvent;
+import yvidtrim.media.player : videoEosEvent;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
-import yvidtrim.uitree.overlays : buildOverlays, overlayBackdropClickEvent,
+import yvidtrim.uitree.overlays : buildOverlays, exportActionEvent,
+  exportLogChangedEvent, overlayBackdropClickEvent, overlayCloseEvent,
   OverlayWidgets;
-import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
+import yvidtrim.uitree.timeline : buildTimelineBar, timelineDragEvent,
+  timelineSeekEvent, TimelineWidgets;
 
 /// View event emitted by `VideoSurface` when a video frame is presented.
 enum videoPresentedEvent = "yvidtrimVideoPresented";
@@ -101,6 +106,7 @@ MainViewWidgets makeMainViewWidgets(
   ref ModelTracker!ScrollbarModel sbTracker
 ) {
   assert(ui !is null, "UiSystem must not be null");
+  registerLegacyEventNames(ui.events());
 
   MainViewWidgets widgets;
   buildRootLayers(ui, widgets);
@@ -113,6 +119,42 @@ MainViewWidgets makeMainViewWidgets(
   return widgets;
 }
 
+/// Temporary (removed in phase 5): registers every old string event-name
+/// constant of yvidtrim, including `exportUpdateEvent` and `videoEosEvent`
+/// which only reach the bridge from other threads, so the string-taking
+/// builder overloads and the `ViewAppEventBuilder` bridge resolve them.
+/// Idempotent; main thread only.
+void registerLegacyEventNames(EventRegistry registry) {
+  assert(registry !is null);
+  static immutable string[] names = [
+    videoPresentedEvent,
+    transportBeginEvent,
+    transportRewindEvent,
+    transportPrevFrameEvent,
+    transportPlayEvent,
+    transportNextFrameEvent,
+    transportForwardEvent,
+    transportEndEvent,
+    transportMarkInEvent,
+    transportMarkOutEvent,
+    transportLoopEvent,
+    transportMuteEvent,
+    transportFullscreenEvent,
+    transportInfoEvent,
+    transportHelpEvent,
+    timelineSeekEvent,
+    timelineDragEvent,
+    overlayBackdropClickEvent,
+    overlayCloseEvent,
+    exportLogChangedEvent,
+    exportActionEvent,
+    exportUpdateEvent,
+    videoEosEvent,
+  ];
+  foreach (name; names) {
+    registry.register(name);
+  }
+}
 private:
 
 /**
@@ -501,7 +543,7 @@ unittest {
   assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
   assert(ui.tooltipLayer() is widgets.tooltipLayer);
   assert(widgets.dialogLayer.components.mouseEvent.mouseDown
-    == overlayBackdropClickEvent);
+    == ui.events().find(overlayBackdropClickEvent));
   foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,
       widgets.overlays.exportCard]) {
     assert(card.parent is widgets.dialogLayer);

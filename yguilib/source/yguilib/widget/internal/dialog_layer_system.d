@@ -8,11 +8,12 @@ module yguilib.widget.internal.dialog_layer_system;
 
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.internal.common : isShownModalRoot;
 import yguilib.widget : Widget;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent,
-  dialogCancelEvent;
+  DialogLayerEvents, dialogCancelEvent;
 import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
@@ -51,10 +52,14 @@ final class DialogLayerSystem : WidgetSystem {
   @disable this();
 
   /// `layerSource` returns the shared dialog layer, or null when none
-  /// exists (e.g. `UiSystem.dialogLayer`).
-  this(Widget delegate() layerSource) {
+  /// exists (e.g. `UiSystem.dialogLayer`). Registers `DialogLayerEvents` in
+  /// `registry`.
+  this(EventRegistry registry, Widget delegate() layerSource) {
+    assert(registry !is null);
     assert(layerSource !is null, "layerSource must not be null");
     fLayerSource = layerSource;
+    fEvents = registry.registerSet!DialogLayerEvents("yguilib.dialog");
+    registry.registerAlias(dialogCancelEvent, fEvents.cancel);
   }
 
   invariant {
@@ -87,7 +92,7 @@ final class DialogLayerSystem : WidgetSystem {
     passViewEvent(
       host,
       dialog,
-      ViewAppEventBuilder(dialogCancelEvent).widget(dialog).build()
+      ViewAppEventBuilder(fEvents.cancel).widget(dialog).build()
     );
     return SystemEventResult(true, false);
   }
@@ -107,6 +112,7 @@ final class DialogLayerSystem : WidgetSystem {
 
 private:
   Widget delegate() fLayerSource;
+  DialogLayerEvents fEvents;
 }
 
 ////// TESTS /////
@@ -136,7 +142,9 @@ unittest {
   syncDialogLayer(layer, comp, null);
   assert(layer.visible && !a.visible && b.visible);
 
-  auto sys = new DialogLayerSystem(delegate Widget() { return layer; });
+  auto sys = new DialogLayerSystem(
+    new EventRegistry(), delegate Widget() { return layer; }
+  );
   sys.onWidgetReleased(b);
   assert(!comp.contains(b));
   assert(comp.top() is a);

@@ -1,4 +1,5 @@
 module yguilib.widget.input_components;
+import yguilib.events.event_id : EventId;
 import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
 
 /**
@@ -34,10 +35,10 @@ final class Focus : WidgetComponent {
   /// Widget name to have flexibility. Used with `focusRoot` (or on the scope
   /// root) by `FocusControl.focusGroupWithName`.
   string focusGroupName;
-  /// View event name sent when this widget gains focus (empty = none).
-  string focusIn;
-  /// View event name sent when this widget loses focus (empty = none).
-  string focusOut;
+  /// View event id sent when this widget gains focus (null = none).
+  EventId focusIn;
+  /// View event id sent when this widget loses focus (null = none).
+  EventId focusOut;
 }
 
 /// this button is pressed by enter
@@ -163,21 +164,21 @@ final class MouseEvent : WidgetComponent {
   }
 
   /// view.value contains button index, inside flag, and local coordinates.
-  string mouseDown;
+  EventId mouseDown;
   /// Sent on mouse button release to the widget that previously received
   /// mouseDown.
-  string mouseUp;
+  EventId mouseUp;
   /// mouse entered widget abs rect, mouseMove is sent together with enter/leave
   /// events
-  string mouseEnter;
+  EventId mouseEnter;
   /// mouse was over the widget abs rect and left
-  string mouseLeave;
+  EventId mouseLeave;
   /// mouse is moving over widget abs rect.
   /// NOTE: mouseMove is not sent when outside the widget even after mouseDown.
-  string mouseMove;
+  EventId mouseMove;
   /// Sent on mouse motion while a button pressed on this widget is held down
   /// (continues firing even when cursor moves outside the widget).
-  string mouseDrag;
+  EventId mouseDrag;
   /// Cursor capture mode while a button pressed on this widget is held
   /// down; see `CursorCapture`.
   CursorCapture cursorCapture = CursorCapture.none;

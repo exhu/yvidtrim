@@ -29,7 +29,9 @@ module yguilib.controls.popup_menu;
 
 import std.typecons : Nullable;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.common : emitViewValueEvent, orDefault;
+import yguilib.controls.common : EventChoice, emitViewValueEvent, orDefault;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
+  nullEventId;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
@@ -48,11 +50,50 @@ import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
   PopupMenuLayerComponent, PopupMenuStyle;
 
-/// Default view event emitted when an enabled item is activated.
+/// Temporary old name of `PopupMenuEvents.action` (alias; removed with the
+/// string names).
 enum defaultPopupMenuActionEvent = "popupMenuAction";
 
-/// Default view event emitted after the menu closes.
+/// Temporary old name of `PopupMenuEvents.closed` (alias; removed with the
+/// string names).
 enum defaultPopupMenuClosedEvent = "popupMenuClosed";
+
+/// Temporary old names of the internal row events (aliases; removed with
+/// the string names).
+enum popupMenuItemEnterEvent = "popupMenuItemEnter";
+enum popupMenuItemLeaveEvent = "popupMenuItemLeave";
+enum popupMenuItemDownEvent = "popupMenuItemDown";
+enum popupMenuItemUpEvent = "popupMenuItemUp";
+
+/// Event set of the popup menu (prefix `"yguilib.popupmenu"`), registered by
+/// `registerControlEvents`.
+struct PopupMenuEvents {
+  /// Default view event emitted when an enabled item is activated.
+  EventId action;
+  /// Default view event emitted after the menu closes.
+  EventId closed;
+  /// Internal row events: while the menu is open the panel's ViewComponent
+  /// maps them to themselves (`event.view.viewWidget` is the panel) and
+  /// `PopupMenuController` consumes them; while it is closed they are
+  /// suppressed. The row index is the source row's position in the panel's
+  /// children.
+  EventId itemEnter;
+  EventId itemLeave;
+  EventId itemDown;
+  EventId itemUp;
+}
+
+/// Registers `PopupMenuEvents` in `registry` and the temporary aliases of
+/// the old string constants (removed with the string names).
+void registerPopupMenuEvents(EventRegistry registry) {
+  const ev = registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
+  registry.registerAlias(defaultPopupMenuActionEvent, ev.action);
+  registry.registerAlias(defaultPopupMenuClosedEvent, ev.closed);
+  registry.registerAlias(popupMenuItemEnterEvent, ev.itemEnter);
+  registry.registerAlias(popupMenuItemLeaveEvent, ev.itemLeave);
+  registry.registerAlias(popupMenuItemDownEvent, ev.itemDown);
+  registry.registerAlias(popupMenuItemUpEvent, ev.itemUp);
+}
 
 /// One menu entry: an activatable item or a separator line.
 struct PopupMenuItem {
@@ -123,15 +164,30 @@ struct PopupMenuBuilder {
     return this;
   }
 
-  /// Sets the activation event name.
-  ref PopupMenuBuilder actionEvent(string eventName) return {
-    actionEventName = eventName;
+  /// Sets the activation event (default `PopupMenuEvents.action`; null
+  /// sends none).
+  ref PopupMenuBuilder actionEvent(EventId id) return {
+    actionChoice.setId(id);
     return this;
   }
 
-  /// Sets the closed event name.
+  /// Temporary string form of `actionEvent` (removed with the string
+  /// names): the name must be registered when built.
+  ref PopupMenuBuilder actionEvent(string eventName) return {
+    actionChoice.setName(eventName);
+    return this;
+  }
+
+  /// Sets the closed event (default `PopupMenuEvents.closed`; null sends
+  /// none).
+  ref PopupMenuBuilder closedEvent(EventId id) return {
+    closedChoice.setId(id);
+    return this;
+  }
+
+  /// Temporary string form of `closedEvent` (see `actionEvent`).
   ref PopupMenuBuilder closedEvent(string eventName) return {
-    closedEventName = eventName;
+    closedChoice.setName(eventName);
     return this;
   }
 
@@ -150,14 +206,15 @@ struct PopupMenuBuilder {
     auto state = new MenuState();
     state.items = menuItems.dup;
 
+    const ev = ui.events().set!PopupMenuEvents();
     auto provider = new PopupMenuRowsProvider(ui, state, rootName, config);
     auto panel = buildPanel(ui, layer, rootName, provider);
     panel.components.widgetArray.itemsCount = state.items.length;
 
     auto menu = new PopupMenu(ui, state, panel);
     menu.style = config;
-    menu.actionEventName = actionEventName;
-    menu.closedEventName = closedEventName;
+    menu.actionEvent = actionChoice.resolve(ui.events(), ev.action);
+    menu.closedEvent = closedChoice.resolve(ui.events(), ev.closed);
     return menu;
   }
 
@@ -165,8 +222,8 @@ private:
   PopupMenuStyle config;
   string widgetName = null;
   PopupMenuItem[] menuItems;
-  string actionEventName = defaultPopupMenuActionEvent;
-  string closedEventName = defaultPopupMenuClosedEvent;
+  EventChoice actionChoice;
+  EventChoice closedChoice;
 
   Widget buildPanel(
     UiSystem ui,
@@ -174,6 +231,7 @@ private:
     string panelName,
     PopupMenuRowsProvider provider
   ) {
+    const closedMap = suppressedEventMap(ui.events().set!PopupMenuEvents());
     auto b = WidgetBuilder.make(ui)
       .parent(layer)
       .name(panelName)
@@ -193,7 +251,7 @@ private:
       .handleInput(true)
       // Row events are renamed here (`viewWidget` = panel); suppressed
       // while the menu is closed.
-      .viewEvents(suppressedEventMap())
+      .viewEvents(closedMap)
       .widgetArray(provider);
 
     if (config.cornerRadius > 0.0f) {
@@ -253,7 +311,7 @@ final class PopupMenu : PopupMenuInputSink {
     selectSwitcherChild(layer, panel, null);
     layer.update(WidgetUpdateScope.layout);
     panel.update(WidgetUpdateScope.layout);
-    panel.components.view.renameEventNames(openEventMap, ui.events());
+    panel.components.view.setRenames(openEventMap);
     menuController.forgetPress();
     if (!controllerPushed) {
       // Safe during dispatch: the dispatcher iterates a snapshot of the
@@ -348,8 +406,11 @@ private:
     this.state = state;
     this.panel = panel;
     this.layer = panel.parent;
-    openEventMap = internalEventMap();
-    closedEventMap = suppressedEventMap();
+    events = ui.events().set!PopupMenuEvents();
+    openEventMap = internalEventMap(events);
+    closedEventMap = suppressedEventMap(events);
+    actionEvent = events.action;
+    closedEvent = events.closed;
     menuController = new PopupMenuController(ui, this);
   }
 
@@ -440,7 +501,7 @@ private:
     }
     // Hover leave events of the hidden rows arrive after the controller is
     // gone; suppress the internal events at the source while closed.
-    panel.components.view.renameEventNames(closedEventMap, ui.events());
+    panel.components.view.setRenames(closedEventMap);
     if (!state.highlighted.isNull) {
       state.highlighted.nullify();
       markRowsChanged();
@@ -448,9 +509,9 @@ private:
     menuController.resetPointer();
     popMenuController();
     if (!action.isNull) {
-      emitViewValueEvent(ui, actionEventName, panel, action.get);
+      emitViewValueEvent(ui, actionEvent, panel, action.get);
     }
-    emitViewValueEvent(ui, closedEventName, panel, 0);
+    emitViewValueEvent(ui, closedEvent, panel, 0);
   }
 
   /// Pops the menu controller when it is on the stack. Safe during
@@ -497,8 +558,8 @@ private:
       return false;
     }
     auto mouse = layer.components.mouseEvent;
-    return mouse !is null && mouse.mouseDown.length > 0 &&
-      ev.view.eventName == mouse.mouseDown;
+    return mouse !is null && !mouse.mouseDown.isNull &&
+      ev.view.id == mouse.mouseDown;
   }
 
   /// Highlights item `index`, or clears the highlight when null.
@@ -546,23 +607,16 @@ private:
   /// True while `menuController` is on the controller stack.
   bool controllerPushed;
   /// Panel rename maps: identity while open, suppressing while closed.
-  string[string] openEventMap;
-  string[string] closedEventMap;
-  string actionEventName = defaultPopupMenuActionEvent;
-  string closedEventName = defaultPopupMenuClosedEvent;
+  EventIdMap openEventMap;
+  EventIdMap closedEventMap;
+  /// Events sent on activation and after closing (null = none).
+  EventId actionEvent;
+  EventId closedEvent;
+  /// The popup menu event set of `ui`.
+  PopupMenuEvents events;
 }
 
 private:
-
-/// Internal view events of menu rows. While the menu is open the panel's
-/// ViewComponent maps them to themselves (`event.view.viewWidget` is the
-/// panel) and `PopupMenuController` consumes them; while it is closed they
-/// are suppressed. The row index is the source row's position in the
-/// panel's children.
-enum popupMenuItemEnterEvent = "popupMenuItemEnter";
-enum popupMenuItemLeaveEvent = "popupMenuItemLeave";
-enum popupMenuItemDownEvent = "popupMenuItemDown";
-enum popupMenuItemUpEvent = "popupMenuItemUp";
 
 /// Mouse buttons that activate items: left (1) and right (3).
 enum ubyte leftMouseButton = 1;
@@ -570,21 +624,22 @@ enum ubyte rightMouseButton = 3;
 
 /// Panel rename map of an open menu: internal events pass, renamed to
 /// themselves.
-string[string] internalEventMap() {
-  return [
-    popupMenuItemEnterEvent: popupMenuItemEnterEvent,
-    popupMenuItemLeaveEvent: popupMenuItemLeaveEvent,
-    popupMenuItemDownEvent: popupMenuItemDownEvent,
-    popupMenuItemUpEvent: popupMenuItemUpEvent,
-  ];
+EventIdMap internalEventMap(in PopupMenuEvents ev) {
+  EventIdMap map;
+  map.set(ev.itemEnter, ev.itemEnter);
+  map.set(ev.itemLeave, ev.itemLeave);
+  map.set(ev.itemDown, ev.itemDown);
+  map.set(ev.itemUp, ev.itemUp);
+  return map;
 }
 
 /// Panel rename map of a closed menu: internal events are suppressed.
-string[string] suppressedEventMap() {
-  string[string] map;
-  foreach (name; internalEventMap().byKey) {
-    map[name] = "";
-  }
+EventIdMap suppressedEventMap(in PopupMenuEvents ev) {
+  EventIdMap map;
+  map.set(ev.itemEnter, nullEventId);
+  map.set(ev.itemLeave, nullEventId);
+  map.set(ev.itemDown, nullEventId);
+  map.set(ev.itemUp, nullEventId);
   return map;
 }
 
@@ -674,10 +729,10 @@ private:
     if (ev.view.viewWidget !is menu.panel) {
       return false;
     }
-    const string name = ev.view.eventName;
-    return name == popupMenuItemEnterEvent ||
-      name == popupMenuItemLeaveEvent || name == popupMenuItemDownEvent ||
-      name == popupMenuItemUpEvent;
+    const id = ev.view.id;
+    const e = menu.events;
+    return id == e.itemEnter || id == e.itemLeave || id == e.itemDown ||
+      id == e.itemUp;
   }
 
   void handleKeyDown(in AppEvent.KeyData k) {
@@ -709,29 +764,30 @@ private:
       menu.close();
       return;
     }
-    const string name = ev.view.eventName;
+    const id = ev.view.id;
+    const e = menu.events;
     const Nullable!size_t row = menu.rowIndexOf(ev.view.widget);
     if (row.isNull) {
       return;
     }
     const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
-    if (name == popupMenuItemEnterEvent) {
+    if (id == e.itemEnter) {
       hoveredRow = row;
       // Disabled items and separators show no highlight.
       menu.highlightIndex(menu.isActivatable(row.get)
         ? row : Nullable!size_t.init);
-    } else if (name == popupMenuItemLeaveEvent) {
+    } else if (id == e.itemLeave) {
       if (hoveredRow == row) {
         hoveredRow.nullify();
       }
       if (menu.isHighlighted(row.get)) {
         menu.highlightIndex(Nullable!size_t.init);
       }
-    } else if (name == popupMenuItemDownEvent) {
+    } else if (id == e.itemDown) {
       if (isActivationButton(val.buttons)) {
         pressInside = true;
       }
-    } else if (name == popupMenuItemUpEvent) {
+    } else if (id == e.itemUp) {
       releaseOverRow(val.buttons);
     }
   }
@@ -791,6 +847,7 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     this.state = state;
     this.rootName = rootName;
     this.style = style;
+    events = ui.events().set!PopupMenuEvents();
   }
 
   invariant {
@@ -813,10 +870,10 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
       .alignItems(AlignItems.center)
       .roundBg(ColorF(0, 0, 0, 0))
       .bgRadius(style.highlightRadius)
-      .onMouseEnter(popupMenuItemEnterEvent)
-      .onMouseLeave(popupMenuItemLeaveEvent)
-      .onMouseDown(popupMenuItemDownEvent)
-      .onMouseUp(popupMenuItemUpEvent)
+      .onMouseEnter(events.itemEnter)
+      .onMouseLeave(events.itemLeave)
+      .onMouseDown(events.itemDown)
+      .onMouseUp(events.itemUp)
       .build();
     buildRowText(row, rowName ~ "Label", style.text);
     buildRowText(row, rowName ~ "Shortcut", style.shortcutText);
@@ -927,6 +984,7 @@ private:
   UiSystem ui;
   MenuState state;
   string rootName;
+  PopupMenuEvents events;
   PopupMenuStyle style;
   RowNames[] names;
 }
@@ -1015,7 +1073,8 @@ unittest {
   assert(layer.handleInput && panel.handleInput);
   assert(panel.components.view !is null);
   // Internal events are suppressed while closed.
-  assert(panel.components.view.renameEvents[popupMenuItemDownEvent] == "");
+  const pev = ui.events().set!PopupMenuEvents();
+  assert(panel.components.view.renameIds.lookup(pev.itemDown).isNull);
   auto comp = layer.components.popupMenuLayer;
   auto sw = layer.components.switcher;
   assert(comp !is null && sw !is null && sw.activeChild(layer) is null);
@@ -1031,8 +1090,8 @@ unittest {
   assert(menu.isOpen() && layer.visible && panel.visible);
   assert(sw.activeChild(layer) is panel && comp.activeOwner is menu);
   assert(menu.highlighted().isNull);
-  assert(panel.components.view.renameEvents[popupMenuItemDownEvent] ==
-    popupMenuItemDownEvent);
+  assert(*panel.components.view.renameIds.lookup(pev.itemDown) ==
+    pev.itemDown);
   frame.run();
   assert(panel.children.length == 4);
   assert(layer.rect.width == 400.0f && layer.rect.height == 300.0f);
@@ -1044,7 +1103,7 @@ unittest {
   assert(row0.children[0].components.textLabel.caption == "Cut");
   assert(row0.children[1].components.textLabel.caption == "Ctrl+X");
   assert(row0.handleInput && row0.inputEnabled);
-  assert(row0.components.mouseEvent.mouseEnter == popupMenuItemEnterEvent);
+  assert(row0.components.mouseEvent.mouseEnter == pev.itemEnter);
 
   Widget sepRow = panel.children[2];
   assert(!sepRow.children[0].visible && !sepRow.children[1].visible);
@@ -1256,16 +1315,18 @@ version (unittest) {
   final class BelowController : DefaultController {
     AppEvent[] seen;
     PopupMenu menu;
+    EventRegistry reg;
 
     this(UiSystem ui) {
       assert(ui !is null);
       super(ui);
+      reg = ui.events();
     }
 
     override HandleResult handleEvent(AppEvent ev) {
       seen ~= ev;
       if (ev.kind == AppEvent.Kind.view &&
-          ev.view.eventName == "targetDown" && menu !is null) {
+          ev.view.id == reg.find("targetDown") && menu !is null) {
         const auto val = MouseEvent.AppEventViewValue.fromRaw(ev.view.value);
         if (val.buttons == rightMouseButton) {
           menu.open(PointF(val.windowX, val.windowY));
@@ -1279,7 +1340,7 @@ version (unittest) {
       string[] names;
       foreach (ref ev; seen) {
         if (ev.kind == AppEvent.Kind.view) {
-          names ~= ev.view.eventName;
+          names ~= reg.name(ev.view.id);
         }
       }
       return names;
@@ -1289,7 +1350,7 @@ version (unittest) {
     AppEvent[] viewEventsNamed(string name) {
       AppEvent[] res;
       foreach (ref ev; seen) {
-        if (ev.kind == AppEvent.Kind.view && ev.view.eventName == name) {
+        if (ev.kind == AppEvent.Kind.view && ev.view.id == reg.find(name)) {
           res ~= ev;
         }
       }
@@ -1344,8 +1405,8 @@ version (unittest) {
         .name("target")
         .rect(RectF(0, 0, 400, 240))
         .handleInput(true)
-        .onMouseDown("targetDown")
-        .onMouseUp("targetUp")
+        .onMouseDown(ui.events().register("targetDown"))
+        .onMouseUp(ui.events().register("targetUp"))
         .build();
       buildEdit();
       // The shared layer is the last root child (built by makeTestMenu).
@@ -1356,7 +1417,7 @@ version (unittest) {
       below.menu = menu;
       ui.pushController(below);
       input = new InputSystem(ui);
-      textSys = new TextEditSystem();
+      textSys = new TextEditSystem(ui.events());
       textSys.onRegister(ui);
       dataSys = new DataSystem();
       layoutSys = new LayoutSystem();
@@ -1863,8 +1924,8 @@ unittest {
   PopupMenu other = b.name("other")
     .item("one", "One", "")
     .item("two", "Two", "")
-    .actionEvent("otherAction")
-    .closedEvent("otherClosed")
+    .actionEvent(h.ui.events().register("otherAction"))
+    .closedEvent(h.ui.events().register("otherClosed"))
     .build(h.ui);
   Widget otherPanel = other.rootWidget();
   assert(otherPanel.parent is h.layer && !otherPanel.visible);
@@ -1916,14 +1977,20 @@ unittest {
   import yguilib.controls.ui_layers : PopupMenuLayerBuilder;
   import yguilib.events.builder : ViewAppEventBuilder;
 
+  auto ui = new HarnessUi();
   AppEvent layerEvent(Widget layer, string name) {
-    return ViewAppEventBuilder(name).widget(layer).build();
+    if (name.length == 0) {
+      return ViewAppEventBuilder().widget(layer).build();
+    }
+    return ViewAppEventBuilder(ui.events().register(name))
+      .widget(layer).build();
   }
 
-  auto ui = new HarnessUi();
   auto root = makeTestRoot(ui);
   PopupMenuLayerBuilder lb;
-  Widget layer = lb.backdropMouseDownEvent("menuBackdrop").build(ui, root);
+  Widget layer = lb.backdropMouseDownEvent(
+    ui.events().register("menuBackdrop")
+  ).build(ui, root);
   auto menu = makeTestMenu(ui, root);
   assert(ui.popupMenuLayer() is layer);
 
@@ -1936,7 +2003,7 @@ unittest {
   assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
   assert(!menu.isOpen() && !layer.visible);
   assert(ui.queue.length == 1 &&
-    ui.queue[0].view.eventName == defaultPopupMenuClosedEvent);
+    ui.queue[0].view.id == ui.events().set!PopupMenuEvents().closed);
 
   // No backdrop event: the layer emits nothing, the menu stays open.
   ui.releaseWidget(layer);

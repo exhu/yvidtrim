@@ -13,6 +13,7 @@ import yguilib.common : WidgetColors;
 import yguilib.controls.common : ButtonBaseConfig, ButtonFace,
   applyButtonFaceStyle, orDefault;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
@@ -373,14 +374,14 @@ struct PressTracker(C : WidgetComponent) {
 /// Sends a view event `actionEvent` targeting `target` through `ctx.host`,
 /// bubbling it through parent ViewComponents (`passViewEvent`) so composite
 /// views can rename or suppress it.
-/// No-op when `ctx.host` is null or `actionEvent` is empty.
+/// No-op when `ctx.host` is null or `actionEvent` is null.
 void emitButtonAction(
   ref WidgetSystemContext ctx,
   Widget target,
-  string actionEvent
+  EventId actionEvent
 ) {
   assert(target !is null, "target must not be null");
-  if (ctx.host is null || actionEvent.length == 0) {
+  if (ctx.host is null || actionEvent.isNull) {
     return;
   }
   auto ev = ViewAppEventBuilder(actionEvent)
@@ -523,14 +524,14 @@ unittest {
 
   // emitButtonAction sends one view event; nothing for empty name/no host
   auto host = new DummyWidgetSystemHost();
-  emitButtonAction(ctx, btn, "click");
+  const click = host.evId("click");
+  emitButtonAction(ctx, btn, click);
   ctx.host = host;
-  emitButtonAction(ctx, btn, "");
-  emitButtonAction(ctx, btn, null);
+  emitButtonAction(ctx, btn, EventId.init);
   assert(host.sentEvents.length == 0);
-  emitButtonAction(ctx, btn, "click");
+  emitButtonAction(ctx, btn, click);
   assert(host.sentEvents.length == 1);
   assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.eventName == "click");
+  assert(host.sentEvents[0].view.id == click);
   assert(host.sentEvents[0].view.widget is btn);
 }

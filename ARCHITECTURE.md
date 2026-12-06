@@ -228,10 +228,10 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
 - Widget Release: `releaseWidget` disposes bottom-up (views, caches, `release`).
-- Event ids (beside string names): `UiSystem.events()` = `EventRegistry`
-  (`events/event_id.d`, main thread, append-only), created first; yguilib
-  systems/controls `registerSet`, then the app/plugins. `idFromName` bridges
-  view `id`/name in `drainMessageBus`; `renameIds` mirrors `renameEvents`.
+- Event ids: `UiSystem.events()` = `EventRegistry` (`events/event_id.d`, main
+  thread, append-only). Each yguilib set (`XxxEvents`) is `registerSet`ed by
+  its system ctor or `registerControlEvents`; handlers compare `id ==`.
+  Temporary: old names are `registerAlias`es; apps `registerLegacyEventNames`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
 - Invalidation: `WidgetUpdateScope` (`visuals`, `layout`, ...) limits relayout.

@@ -5,6 +5,7 @@ package(yguilib):
 import yguilib.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF;
 import yguilib.internal.common : scopeRootFromRoot;
@@ -297,9 +298,9 @@ private:
       return;
     }
     f.focused = focusIn;
-    const string eventName = focusIn ? f.focusIn : f.focusOut;
-    if (eventName.length > 0 && host !is null) {
-      passViewEvent(host, w, ViewAppEventBuilder(eventName).widget(w).build());
+    const EventId eventId = focusIn ? f.focusIn : f.focusOut;
+    if (!eventId.isNull && host !is null) {
+      passViewEvent(host, w, ViewAppEventBuilder(eventId).widget(w).build());
     }
   }
 
@@ -621,12 +622,12 @@ version (unittest) {
       fs.preLayout(ctx);
     }
 
-    string[] sentEventNames() {
-      string[] names;
+    EventId[] sentEventIds() {
+      EventId[] ids;
       foreach (ref ev; host.sentEvents) {
-        names ~= ev.view.eventName;
+        ids ~= ev.view.id;
       }
-      return names;
+      return ids;
     }
 
     WidgetFixture fix;
@@ -915,7 +916,7 @@ unittest {
   const RectF r = RectF(0, 0, 10, 10);
   Widget a = tb.focusable(tb.root, r);
   Widget b = tb.focusable(tb.root, r);
-  a.components.focus.focusOut = "aOut";
+  a.components.focus.focusOut = tb.host.evId("aOut");
 
   tb.fs.focusWidget(a);
   assert(tb.fs.focusedWidget() is a);
@@ -923,7 +924,7 @@ unittest {
   tb.runPreLayout();
   assert(tb.fs.focusedWidget() is null);
   assert(!a.components.focus.focused);
-  assert(tb.sentEventNames() == ["aOut"]);
+  assert(tb.sentEventIds() == [tb.host.evId("aOut")]);
 
   // A disabled widget cannot be focused through the API.
   tb.fs.focusWidget(a);
@@ -952,22 +953,24 @@ unittest {
   auto tb = new FocusTestBed();
   const RectF r = RectF(0, 0, 10, 10);
   Widget a = tb.focusable(tb.root, r);
-  a.components.focus.focusIn = "aIn";
-  a.components.focus.focusOut = "aOut";
+  a.components.focus.focusIn = tb.host.evId("aIn");
+  a.components.focus.focusOut = tb.host.evId("aOut");
   Widget b = tb.focusable(tb.root, r);
-  b.components.focus.focusIn = "bIn";
+  b.components.focus.focusIn = tb.host.evId("bIn");
 
   assert(tb.tab() is a);
-  assert(tb.sentEventNames() == ["aIn"]);
+  assert(tb.sentEventIds() == [tb.host.evId("aIn")]);
   assert(tb.host.sentEvents[0].view.widget is a);
   a.dirty = false;
   b.dirty = false;
   assert(tb.tab() is b);
-  assert(tb.sentEventNames() == ["aIn", "aOut", "bIn"]);
+  assert(tb.sentEventIds() == [
+    tb.host.evId("aIn"), tb.host.evId("aOut"), tb.host.evId("bIn")
+  ]);
   assert(a.dirty && b.dirty);
   // Refocusing the same widget sends nothing.
   tb.fs.focusWidget(b);
-  assert(tb.sentEventNames().length == 3);
+  assert(tb.sentEventIds().length == 3);
 }
 
 // focusVisible after keyboard, mouse, and API focus.

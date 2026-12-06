@@ -8,6 +8,7 @@ module yguilib.widget.internal.text_edit_system;
 import std.math : floor;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.common : absContentRect, hitTestTopmost;
 import yguilib.render.render_types : PointF, RectF;
@@ -17,7 +18,7 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.internal.text_edit_state : TextEditState;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.text_edit_comp : TextEditComponent;
+import yguilib.widget.text_edit_comp : TextEditComponent, TextEditEvents;
 import yguilib.widget.widget_view : passViewEvent;
 import yguilib.window : Window;
 
@@ -25,7 +26,12 @@ package(yguilib):
 
 /// WidgetSystem editing the focused text edit (keys, text, IME, commit).
 final class TextEditSystem : WidgetSystem {
-  this() nothrow @safe {
+  /// Registers `TextEditEvents` in `registry` (not null) and keeps the ids.
+  this(EventRegistry registry) {
+    assert(registry !is null);
+    fEvents = registry.registerSet!TextEditEvents("yguilib.textedit");
+    registry.registerAlias("textEdited", fEvents.edited);
+    registry.registerAlias("textSelection", fEvents.selection);
   }
 
   override @property SystemPhase phases() const nothrow @safe {
@@ -240,6 +246,8 @@ final class TextEditSystem : WidgetSystem {
   }
 
 private:
+  TextEditEvents fEvents;
+
   /// Starts or ends sessions when the focused text edit changed.
   void pollFocus(ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
@@ -329,8 +337,9 @@ private:
   /// Sends the draft as `editedEvent`, then ends the session.
   void commit(Widget w, TextEditComponent comp, ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    if (h !is null && comp.editedEvent.length > 0) {
-      auto ev = ViewAppEventBuilder(comp.editedEvent)
+    if (h !is null) {
+      const id = comp.editedEvent.isNull ? fEvents.edited : comp.editedEvent;
+      auto ev = ViewAppEventBuilder(id)
         .widget(w)
         .data(comp.payloadFromDraft())
         .build();
@@ -625,8 +634,7 @@ private:
       m.cursor = after.cursor;
       comp.tracker.commit(m);
     }
-    if (comp.selectionEvent.length == 0 ||
-        !selectionChanged(before, after)) {
+    if (!selectionChanged(before, after)) {
       return;
     }
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
@@ -636,7 +644,9 @@ private:
     const ulong[AppEvent.ViewData.valueSize] value = [
       after.cursor, after.selStart, after.selEnd, 0
     ];
-    auto ev = ViewAppEventBuilder(comp.selectionEvent)
+    const id = comp.selectionEvent.isNull
+      ? fEvents.selection : comp.selectionEvent;
+    auto ev = ViewAppEventBuilder(id)
       .widget(focused)
       .valueArray(value)
       .build();
@@ -965,7 +975,7 @@ version (unittest) {
         .build();
       comp.measurer = (string s) => monoWidth(s);
       host = new EditTimerHost();
-      sys = new TextEditSystem();
+      sys = new TextEditSystem(host.registry);
       sys.onRegister(host);
       ctx.host = host;
       // Shown at (20, 30): the content origin is (27, 35).
@@ -1027,7 +1037,7 @@ version (unittest) {
       AppEvent[] res;
       foreach (ref ev; host.sentEvents) {
         assert(ev.kind == AppEvent.Kind.view);
-        if (ev.view.eventName == name) {
+        if (ev.view.id == host.registry.find(name)) {
           res ~= ev;
         }
       }
@@ -1533,10 +1543,6 @@ unittest {
   assert(f.countNamed("textEdited") == 1);
   f.host.sentEvents = null;
 
-  f.comp.selectionEvent = null;
-  f.press(xAt(2), 40, 2);
-  f.key(Keycode.end, Scancode.end, 0);
-  assert(f.host.sentEvents.length == 0);
   f.sys.onUnregister();
 }
 

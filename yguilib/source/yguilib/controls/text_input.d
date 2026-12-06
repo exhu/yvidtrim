@@ -20,6 +20,7 @@ import yguilib.controls.composite_view : ensureViewWidgetRegistered,
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder;
 import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
@@ -55,6 +56,31 @@ enum textInputMenuActionEvent = "textInputMenuAction";
 /// Context menu closed event handled by `TextInputWidgetViewController`.
 enum textInputMenuClosedEvent = "textInputMenuClosed";
 
+/// Event set of the text input control (prefix `"yguilib.textinput"`),
+/// registered by `registerControlEvents`.
+struct TextInputEvents {
+  /// Internal mouse-down emitted by a `TextInput` widget before renaming.
+  EventId mouseDownInternal;
+  /// Translated mouse-down handled by `TextInputWidgetViewController`.
+  EventId mouseDown;
+  /// Context menu action handled by `TextInputWidgetViewController`.
+  EventId menuAction;
+  /// Context menu closed handled by `TextInputWidgetViewController`.
+  EventId menuClosed;
+}
+
+/// Registers `TextInputEvents` in `registry` and the temporary aliases of
+/// the old string constants (removed with the string names).
+void registerTextInputEvents(EventRegistry registry) {
+  const ev = registry.registerSet!TextInputEvents("yguilib.textinput");
+  registry.registerAlias(
+    textInputMouseDownInternalEvent, ev.mouseDownInternal
+  );
+  registry.registerAlias(textInputMouseDownEvent, ev.mouseDown);
+  registry.registerAlias(textInputMenuActionEvent, ev.menuAction);
+  registry.registerAlias(textInputMenuClosedEvent, ev.menuClosed);
+}
+
 /// WidgetView tracking registered `TextInput` widgets and their context menu.
 final class TextInputWidgetView : WidgetViewBase {
   /// Attaches the shared context `menu` built by `TextInputMenuLayerBuilder`.
@@ -87,6 +113,7 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
   this(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
     super(ui);
+    fEvents = ui.events().set!TextInputEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -115,6 +142,8 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
   }
 
 private:
+  TextInputEvents fEvents;
+
   HandleResult handleKeyDown(in AppEvent.KeyData k) {
     Widget focused = uiSystem.focusedWidget();
     if (!isOwnedTextInput(focused)) {
@@ -135,16 +164,17 @@ private:
   }
 
   HandleResult handleViewEvent(AppEvent ev) {
-    switch (ev.view.eventName) {
-    case textInputMouseDownEvent:
+    const id = ev.view.id;
+    if (id == fEvents.mouseDown) {
       return handleMouseDown(ev);
-    case textInputMenuActionEvent:
-      return handleMenuAction(ev);
-    case textInputMenuClosedEvent:
-      return handleMenuClosed(ev);
-    default:
-      return super.handleEvent(ev);
     }
+    if (id == fEvents.menuAction) {
+      return handleMenuAction(ev);
+    }
+    if (id == fEvents.menuClosed) {
+      return handleMenuClosed(ev);
+    }
+    return super.handleEvent(ev);
   }
 
   HandleResult handleMouseDown(AppEvent ev) {
@@ -293,15 +323,29 @@ struct TextInputBuilder {
     return this;
   }
 
-  /// Sets the view event sent on commit (empty disables it).
-  ref TextInputBuilder editedEvent(string eventName) return {
-    fEditedEvent = eventName;
+  /// Sets the view event sent on commit (null = `TextEditEvents.edited`).
+  ref TextInputBuilder editedEvent(EventId id) return {
+    fEditBuilder.editedEvent(id);
     return this;
   }
 
-  /// Sets the view event sent on selection changes (empty disables it).
+  /// Temporary string form of `editedEvent` (removed with the string
+  /// names): the name must be registered when built.
+  ref TextInputBuilder editedEvent(string eventName) return {
+    fEditBuilder.editedEvent(eventName);
+    return this;
+  }
+
+  /// Sets the view event sent on selection changes (null =
+  /// `TextEditEvents.selection`).
+  ref TextInputBuilder selectionEvent(EventId id) return {
+    fEditBuilder.selectionEvent(id);
+    return this;
+  }
+
+  /// Temporary string form of `selectionEvent` (see `editedEvent`).
   ref TextInputBuilder selectionEvent(string eventName) return {
-    fSelectionEvent = eventName;
+    fEditBuilder.selectionEvent(eventName);
     return this;
   }
 
@@ -319,16 +363,13 @@ struct TextInputBuilder {
     Widget w = fEditBuilder
       .name(rootName)
       .style(fStyle)
-      .editedEvent(fEditedEvent)
-      .selectionEvent(fSelectionEvent)
       .build(ui, parent, rect);
 
-    w.components.mouseEvent.mouseDown = textInputMouseDownInternalEvent;
+    const ev = ui.events().set!TextInputEvents();
+    w.components.mouseEvent.mouseDown = ev.mouseDownInternal;
     auto viewComp = new ViewComponent();
     viewComp.widgetViewName = textInputWidgetViewName;
-    viewComp.renameEventNames([
-      textInputMouseDownInternalEvent: textInputMouseDownEvent,
-    ], ui.events());
+    viewComp.renameIds.set(ev.mouseDownInternal, ev.mouseDown);
     w.components.view = viewComp;
     w.update(WidgetUpdateScope.parentView);
 
@@ -345,8 +386,6 @@ private:
   TextEditBuilder fEditBuilder;
   TextEditStyle fStyle;
   string fName = "textInput";
-  string fEditedEvent = "textEdited";
-  string fSelectionEvent = "textSelection";
   UiRegistry fRegistry;
   bool fHasTracker;
 }
@@ -384,8 +423,8 @@ struct TextInputMenuLayerBuilder {
       .item(textInputCutItemId, "Cut", "Ctrl+X")
       .item(textInputCopyItemId, "Copy", "Ctrl+C")
       .item(textInputPasteItemId, "Paste", "Ctrl+V")
-      .actionEvent(textInputMenuActionEvent)
-      .closedEvent(textInputMenuClosedEvent)
+      .actionEvent(ui.events().set!TextInputEvents().menuAction)
+      .closedEvent(ui.events().set!TextInputEvents().menuClosed)
       .build(ui);
 
     UiRegistry reg = resolveBuilderRegistry(ui, fRegistry);
@@ -517,11 +556,13 @@ version (unittest) {
     sys.preLayout(ctx);
   }
 
-  AppEvent makeMouseDownViewEv(Widget w, ubyte button, float x, float y) {
+  AppEvent makeMouseDownViewEv(
+    UiSystemImpl ui, Widget w, ubyte button, float x, float y
+  ) {
     MouseEvent.PackParams p;
     p.withButtons(button).withInside(true).withWindowPos(x, y);
     const auto val = MouseEvent.AppEventViewValue.pack(p);
-    return ViewAppEventBuilder(textInputMouseDownEvent)
+    return ViewAppEventBuilder(ui.events().set!TextInputEvents().mouseDown)
       .widget(w)
       .viewWidget(w)
       .valueArray(val.raw)
@@ -541,12 +582,14 @@ unittest {
     .build();
   auto model = makeTestModel("hello");
   auto tracker = ModelTracker!TextEditModel(model);
+  const searchEdited = ui.events().register("test.searchEdited");
+  const searchSelection = ui.events().register("test.searchSelection");
 
   TextInputBuilder b;
   Widget input = b.name("searchInput")
     .tracker(tracker)
-    .editedEvent("searchEdited")
-    .selectionEvent("searchSelection")
+    .editedEvent(searchEdited)
+    .selectionEvent(searchSelection)
     .build(ui, root, RectF(10, 20, 200, 30));
 
   TextInputMenuLayerBuilder mb;
@@ -556,10 +599,10 @@ unittest {
   verifyAllNamed(root);
   assert(input.name == "searchInput");
   assert(input.components.textEdit !is null);
-  assert(input.components.textEdit.editedEvent == "searchEdited");
-  assert(input.components.textEdit.selectionEvent == "searchSelection");
+  assert(input.components.textEdit.editedEvent == searchEdited);
+  assert(input.components.textEdit.selectionEvent == searchSelection);
   assert(input.components.mouseEvent.mouseDown ==
-    textInputMouseDownInternalEvent);
+    ui.events().set!TextInputEvents().mouseDownInternal);
   assert(input.components.view !is null);
   assert(input.components.view.widgetViewName == textInputWidgetViewName);
 
@@ -712,11 +755,11 @@ unittest {
   assert(menu.rootWidget().parent is layer);
 
   // Left click internal event is consumed without opening the menu.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(input, 1, 20, 20)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 1, 20, 20)).consume);
   assert(!menu.isOpen());
 
   // Right click with no selection and empty clipboard: all 3 items disabled.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   assert(ui.focusedWidget() is input);
   assert(menu.isOpen());
   assert(!menu.itemEnabled(cutMenuIndex));
@@ -728,14 +771,15 @@ unittest {
   startFocusSession(ui, input);
   auto comp = input.components.textEdit;
   comp.draft.resetWithText("abcdef", 4, 1);
-  assert(ctrl.handleEvent(makeMouseDownViewEv(input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   assert(menu.isOpen());
   assert(menu.itemEnabled(cutMenuIndex));
   assert(menu.itemEnabled(copyMenuIndex));
   assert(!menu.itemEnabled(pasteMenuIndex));
 
   // Activate Copy via menu action event.
-  auto copyEv = ViewAppEventBuilder(textInputMenuActionEvent)
+  auto copyEv = ViewAppEventBuilder(
+    ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
     .value(copyMenuIndex)
@@ -746,9 +790,9 @@ unittest {
   menu.close();
 
   // Right-click again: now Paste is enabled too; activate Cut.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   assert(menu.itemEnabled(pasteMenuIndex));
-  auto cutEv = ViewAppEventBuilder(textInputMenuActionEvent)
+  auto cutEv = ViewAppEventBuilder(ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
     .value(cutMenuIndex)
@@ -759,8 +803,9 @@ unittest {
   menu.close();
 
   // Right-click and activate Paste (re-inserts "bcd" at index 1).
-  assert(ctrl.handleEvent(makeMouseDownViewEv(input, 3, 25, 25)).consume);
-  auto pasteEv = ViewAppEventBuilder(textInputMenuActionEvent)
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
+  auto pasteEv = ViewAppEventBuilder(
+    ui.events().set!TextInputEvents().menuAction)
     .widget(menu.rootWidget())
     .viewWidget(menu.rootWidget())
     .value(pasteMenuIndex)

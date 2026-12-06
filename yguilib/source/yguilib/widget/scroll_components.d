@@ -1,6 +1,7 @@
 module yguilib.widget.scroll_components;
 
 import yguilib.events : AppEvent;
+import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : PointF;
 import yguilib.widget.component : AppEventViewValueMixin, WidgetComponent;
 
@@ -51,8 +52,8 @@ final class ScrollableArea : WidgetComponent {
     return this;
   }
 
-  ScrollableArea withScrollChangedEvent(string eventName) {
-    this.scrollChangedEvent = eventName;
+  ScrollableArea withScrollChangedEvent(EventId id) {
+    this.scrollChangedEvent = id;
     return this;
   }
 
@@ -73,9 +74,9 @@ final class ScrollableArea : WidgetComponent {
   /// `[0, max(0, contentSize - viewportSize)]` during layout.
   bool clampOffset = true;
 
-  /// Optional view event name emitted in `postLayout` when `contentSize`,
+  /// Optional view event id emitted in `postLayout` when `contentSize`,
   /// `viewportSize`, or `offset` changes.
-  string scrollChangedEvent;
+  EventId scrollChangedEvent;
 
 package(yguilib):
   PointF fContentSize = PointF(0.0f, 0.0f);
@@ -88,9 +89,9 @@ package(yguilib):
 unittest {
   auto sa = new ScrollableArea()
     .withOffset(PointF(10, 20))
-    .withScrollChangedEvent("scrollChange");
+    .withScrollChangedEvent(EventId(7));
   assert(sa.offset == PointF(10, 20));
-  assert(sa.scrollChangedEvent == "scrollChange");
+  assert(sa.scrollChangedEvent == EventId(7));
   assert(sa.clampOffset);
 
   sa.withOffset(PointF(30, 40)).withClampOffset(false);

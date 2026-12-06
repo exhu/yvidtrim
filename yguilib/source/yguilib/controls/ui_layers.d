@@ -19,7 +19,8 @@
  */
 module yguilib.controls.ui_layers;
 
-import yguilib.controls.common : orDefault;
+import yguilib.controls.common : EventChoice, orDefault;
+import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -31,11 +32,34 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 
-/// Default view event the dialog layer emits on a backdrop mouse-down.
+/// Temporary old name of `UiLayerEvents.dialogBackdropDown` (alias; removed
+/// with the string names).
 enum defaultDialogLayerBackdropEvent = "dialogLayerBackdropDown";
 
-/// Default view event the popup menu layer emits on a backdrop mouse-down.
+/// Temporary old name of `UiLayerEvents.popupMenuBackdropDown` (alias;
+/// removed with the string names).
 enum defaultPopupMenuLayerBackdropEvent = "popupMenuLayerBackdropDown";
+
+/// Event set of the UI layers (prefix `"yguilib.uilayer"`), registered by
+/// `registerControlEvents`.
+struct UiLayerEvents {
+  /// Default view event the dialog layer emits on a backdrop mouse-down.
+  EventId dialogBackdropDown;
+  /// Default view event the popup menu layer emits on a backdrop mouse-down.
+  EventId popupMenuBackdropDown;
+}
+
+/// Registers `UiLayerEvents` in `registry` and the temporary aliases of the
+/// old string constants (removed with the string names).
+void registerUiLayerEvents(EventRegistry registry) {
+  const ev = registry.registerSet!UiLayerEvents("yguilib.uilayer");
+  registry.registerAlias(
+    defaultDialogLayerBackdropEvent, ev.dialogBackdropDown
+  );
+  registry.registerAlias(
+    defaultPopupMenuLayerBackdropEvent, ev.popupMenuBackdropDown
+  );
+}
 
 /// Default dialog backdrop colour: a semitransparent dim.
 enum ColorF defaultDialogBackdropColor = ColorF(0.02f, 0.03f, 0.05f, 0.72f);
@@ -63,11 +87,19 @@ struct DialogLayerBuilder {
     return this;
   }
 
-  /// Sets the view event name emitted on a backdrop mouse-down (default
-  /// `defaultDialogLayerBackdropEvent`); empty emits none but the layer
+  /// Sets the view event emitted on a backdrop mouse-down (default
+  /// `UiLayerEvents.dialogBackdropDown`); null emits none but the layer
   /// still consumes the click.
+  ref DialogLayerBuilder backdropMouseDownEvent(EventId id) return {
+    mouseDownEvent.setId(id);
+    return this;
+  }
+
+  /// Temporary string form of `backdropMouseDownEvent` (removed with the
+  /// string names): the name must be registered when built; empty emits
+  /// none.
   ref DialogLayerBuilder backdropMouseDownEvent(string eventName) return {
-    mouseDownEvent = eventName;
+    mouseDownEvent.setName(eventName);
     return this;
   }
 
@@ -80,7 +112,10 @@ struct DialogLayerBuilder {
     auto switcherModel = new SwitcherModel();
     switcherModel.selectNone = true;
     auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
-    auto b = layerBuilder(ui, parent, layerName, backdrop, mouseDownEvent)
+    const clickEvent = mouseDownEvent.resolve(
+      ui.events(), ui.events().set!UiLayerEvents().dialogBackdropDown
+    );
+    auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
       .flexColumn()
       .justify(JustifyContent.center)
       .alignItems(AlignItems.center)
@@ -97,7 +132,7 @@ struct DialogLayerBuilder {
 private:
   string widgetName = null;
   ColorF backdrop = defaultDialogBackdropColor;
-  string mouseDownEvent = defaultDialogLayerBackdropEvent;
+  EventChoice mouseDownEvent;
 }
 
 /// Fluent builder for the shared popup menu layer
@@ -116,11 +151,18 @@ struct PopupMenuLayerBuilder {
     return this;
   }
 
-  /// Sets the view event name emitted on a backdrop mouse-down (default
-  /// `defaultPopupMenuLayerBackdropEvent`); empty emits none but the layer
+  /// Sets the view event emitted on a backdrop mouse-down (default
+  /// `UiLayerEvents.popupMenuBackdropDown`); null emits none but the layer
   /// still consumes the click.
+  ref PopupMenuLayerBuilder backdropMouseDownEvent(EventId id) return {
+    mouseDownEvent.setId(id);
+    return this;
+  }
+
+  /// Temporary string form of `backdropMouseDownEvent` (see
+  /// `DialogLayerBuilder`).
   ref PopupMenuLayerBuilder backdropMouseDownEvent(string eventName) return {
-    mouseDownEvent = eventName;
+    mouseDownEvent.setName(eventName);
     return this;
   }
 
@@ -133,7 +175,10 @@ struct PopupMenuLayerBuilder {
     auto switcherModel = new SwitcherModel();
     switcherModel.selectNone = true;
     auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
-    auto b = layerBuilder(ui, parent, layerName, backdrop, mouseDownEvent)
+    const clickEvent = mouseDownEvent.resolve(
+      ui.events(), ui.events().set!UiLayerEvents().popupMenuBackdropDown
+    );
+    auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
       .switcher(switcherTracker)
       .switcherHideWhenEmpty(true)
       .popupMenuLayerComponent(new PopupMenuLayerComponent());
@@ -143,7 +188,7 @@ struct PopupMenuLayerBuilder {
 private:
   string widgetName = null;
   ColorF backdrop = defaultPopupMenuBackdropColor;
-  string mouseDownEvent = defaultPopupMenuLayerBackdropEvent;
+  EventChoice mouseDownEvent;
 }
 
 /// Default content layer background colour: transparent (no background).
@@ -296,13 +341,13 @@ Widget createPopupMenuLayer(UiSystem ui, Widget root) {
 private:
 
 /// Returns a builder for a hidden, hittable, full-window layer widget.
-/// `parent` is allowed to be null; `eventName` is allowed to be empty.
+/// `parent` is allowed to be null; `eventId` is allowed to be null.
 WidgetBuilder layerBuilder(
   UiSystem ui,
   Widget parent,
   string layerName,
   ColorF backdrop,
-  string eventName
+  EventId eventId
 ) {
   auto b = WidgetBuilder.make(ui)
     .parent(parent)
@@ -318,8 +363,8 @@ WidgetBuilder layerBuilder(
   if (backdrop.a > 0.0f) {
     b.bg(backdrop);
   }
-  if (eventName.length > 0) {
-    b.onMouseDown(eventName);
+  if (!eventId.isNull) {
+    b.onMouseDown(eventId);
   }
   return b;
 }
@@ -393,7 +438,7 @@ unittest {
   assert(layer.components.background !is null);
   assert(layer.components.background.color == defaultDialogBackdropColor);
   assert(layer.components.mouseEvent.mouseDown ==
-    defaultDialogLayerBackdropEvent);
+    ui.events().set!UiLayerEvents().dialogBackdropDown);
 }
 
 // Verifies the popup menu layer defaults: no backdrop, registered, hidden.
@@ -415,7 +460,7 @@ unittest {
   assert(layer.components.switcher.activeChild(layer) is null);
   assert(createDialogLayer(ui, root).components.popupMenuLayer is null);
   assert(layer.components.mouseEvent.mouseDown ==
-    defaultPopupMenuLayerBackdropEvent);
+    ui.events().set!UiLayerEvents().popupMenuBackdropDown);
 }
 
 // Verifies releasing a layer clears its registry entry and allows a new one.
@@ -443,6 +488,7 @@ unittest {
   UiSystem ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   const ColorF dim = ColorF(0.0f, 0.0f, 0.0f, 0.5f);
+  const menuBackdropDown = ui.events().register("test.menuBackdropDown");
 
   DialogLayerBuilder db;
   auto dialogs = db.name("modalHost")
@@ -459,11 +505,11 @@ unittest {
   PopupMenuLayerBuilder pb;
   auto menus = pb.name("menuHost")
     .backdropColor(dim)
-    .backdropMouseDownEvent("menuBackdropDown")
+    .backdropMouseDownEvent(menuBackdropDown)
     .build(ui, root);
   assert(menus.name == "menuHost");
   assert(menus.components.background.color == dim);
-  assert(menus.components.mouseEvent.mouseDown == "menuBackdropDown");
+  assert(menus.components.mouseEvent.mouseDown == menuBackdropDown);
   assert(ui.popupMenuLayer() is menus);
 }
 
@@ -519,7 +565,8 @@ unittest {
     .configure((WidgetBuilder wb) {
       wb.flexColumn().gap(8.0f);
     });
-  b.dialog.name("modalHost").backdropMouseDownEvent("backdropDown");
+  const backdropDown = ui.events().register("test.backdropDown");
+  b.dialog.name("modalHost").backdropMouseDownEvent(backdropDown);
   b.popupMenu.name("menuHost");
   b.tooltip.name("tipHost");
   UiLayers layers = b.build(ui);
@@ -534,8 +581,7 @@ unittest {
     FlexDirection.column);
   assert(layers.content.components.flexContainer.gap == 8.0f);
   assert(layers.dialogLayer.name == "modalHost");
-  assert(layers.dialogLayer.components.mouseEvent.mouseDown ==
-    "backdropDown");
+  assert(layers.dialogLayer.components.mouseEvent.mouseDown == backdropDown);
   assert(layers.popupMenuLayer.name == "menuHost");
   assert(layers.tooltipLayer.name == "tipHost");
   assert(ui.dialogLayer() is layers.dialogLayer);

@@ -18,6 +18,7 @@ package(yguilib):
 import std.typecons : Nullable;
 import yguilib.events : AppEvent;
 import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events.event_id : nullEventId;
 import yguilib.render : Renderer;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : TimerMode;
@@ -256,13 +257,13 @@ private:
   }
 
   void sendPresented(Widget w, VideoSurface s, in VideoFrame f) {
-    if (s.presentedEventName is null || host is null) {
+    if (s.presentedEvent.isNull || host is null) {
       return;
     }
     ulong[AppEvent.ViewData.valueSize] val;
     val[0] = cast(ulong) f.ptsUs;
     val[1] = f.generation;
-    auto ev = ViewAppEventBuilder(s.presentedEventName)
+    auto ev = ViewAppEventBuilder(s.presentedEvent)
       .widget(w)
       .valueArray(val)
       .build();
@@ -738,7 +739,7 @@ unittest {
 // The presented event carries [pts, generation].
 unittest {
   auto rig = new VideoRig();
-  rig.surface().presentedEventName = "framePresented";
+  rig.surface().presentedEvent = rig.host.evId("framePresented");
   rig.preLayout();
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 777_000);
@@ -746,7 +747,7 @@ unittest {
   rig.render();
   assert(rig.host.sentEvents.length == 1);
   const AppEvent ev = rig.host.sentEvents[0];
-  assert(ev.view.eventName == "framePresented");
+  assert(ev.view.id == rig.host.evId("framePresented"));
   assert(ev.view.widget is rig.w);
   assert(ev.view.value[0] == 777_000);
   assert(ev.view.value[1] == gen);
@@ -905,22 +906,22 @@ unittest {
 unittest {
   auto rig = new VideoRig();
   rig.addMirror();
-  rig.surface().presentedEventName = "framePresented";
-  rig.mirrorSurface().presentedEventName = "mirrorPresented";
+  rig.surface().presentedEvent = rig.host.evId("framePresented");
+  rig.mirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
   rig.preLayout();
   pushFrame(rig.queue, 100);
   rig.deliverWake();
   rig.render();
   assert(rig.host.sentEvents.length == 2);
-  assert(rig.host.sentEvents[0].view.eventName == "framePresented");
+  assert(rig.host.sentEvents[0].view.id == rig.host.evId("framePresented"));
   assert(rig.host.sentEvents[0].view.widget is rig.w);
-  assert(rig.host.sentEvents[1].view.eventName == "mirrorPresented");
+  assert(rig.host.sentEvents[1].view.id == rig.host.evId("mirrorPresented"));
   assert(rig.host.sentEvents[1].view.widget is rig.mirror);
   assert(rig.host.sentEvents[1].view.value[0] == 100);
   rig.host.sentEvents = null;
 
   // A null name sends nothing for that view.
-  rig.mirrorSurface().presentedEventName = null;
+  rig.mirrorSurface().presentedEvent = nullEventId;
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 200);
   rig.deliverWake();
@@ -931,7 +932,7 @@ unittest {
   rig.host.sentEvents = null;
 
   // A hidden view gets no event.
-  rig.mirrorSurface().presentedEventName = "mirrorPresented";
+  rig.mirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
   rig.visible = false;
   rig.queue.flush();
   pushFrame(rig.queue, 300);

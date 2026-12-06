@@ -1404,7 +1404,7 @@ unittest {
   // Help button opens Help (a second press keeps it open), backdrop click
   // dismisses it; the backdrop event comes from the shared dialog layer.
   assert(ui.dialogLayer().components.mouseEvent.mouseDown
-    == overlayBackdropClickEvent);
+    == ui.events().find(overlayBackdropClickEvent));
   dispatchView(transportHelpEvent);
   assert(modelTracker.model.activeOverlay == OverlayKind.help);
   ctrl.handleEvent(ViewAppEventBuilder(transportHelpEvent).build());
@@ -1704,7 +1704,7 @@ unittest {
   import yguilib.controls.common : findWidgetView;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
-    scrollableTextBoxAreaChangedEvent, ScrollableTextBoxWidgetView,
+    ScrollableTextBoxEvents, ScrollableTextBoxWidgetView,
     scrollableTextBoxWidgetViewName;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events.builder : ViewAppEventBuilder;
@@ -1814,7 +1814,9 @@ unittest {
   Widget area = stbv.scrollArea(helpBox);
   assert(area !is null);
   stbCtrl.handleEvent(
-    ViewAppEventBuilder(scrollableTextBoxAreaChangedEvent)
+    ViewAppEventBuilder(
+      ui.events().set!ScrollableTextBoxEvents().areaChanged
+    )
       .widget(area)
       .viewWidget(helpBox)
       .valueArray(ScrollableArea.AppEventViewValue.pack(

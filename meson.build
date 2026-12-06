@@ -118,6 +118,7 @@ guidemo_lib_src = files(
   'source/guidemo/pages/virtlist_items.d',
   'source/guidemo/pages/virtlist_page.d',
   'source/guidemo/pages/virtlist_providers.d',
+  'source/guidemo/legacy_events.d',
   'source/guidemo/view.d',
 )
 

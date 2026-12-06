@@ -3,6 +3,7 @@
  */
 module guidemo.view;
 
+import guidemo.legacy_events : registerLegacyEventNames;
 import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
@@ -38,6 +39,7 @@ final class DemoView {
     ref ModelTracker!DemoModel modelTracker,
     ref ModelTracker!TabsModel tabsModelTracker
   ) {
+    registerLegacyEventNames(ui.events());
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
     tracker = ModelTracker!DemoModel.from(modelTracker);

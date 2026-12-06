@@ -201,6 +201,11 @@ version (unittest) {
         assert(++guard < 1000, "event storm");
         AppEvent next = queue[0];
         queue = queue[1 .. $];
+        if (next.kind == AppEvent.Kind.view && next.view.eventName.length == 0
+            && !next.view.id.isNull) {
+          // Transition bridge, as `UiSystemImpl.idFromName` does.
+          next.view.eventName = events().name(next.view.id);
+        }
         foreach_reverse (c; stack.dup) {
           const HandleResult r = c.handleEvent(next);
           quitSeen = quitSeen || r.isQuit();

@@ -6,6 +6,7 @@
 module yvidtrim.uitree.overlays;
 
 import std.typecons : Nullable;
+import yvidtrim.uitree.mainview : registerLegacyEventNames;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   TextDialogBuilder, TextDialogWidgets;
@@ -221,6 +222,7 @@ private:
  */
 OverlayWidgets buildOverlays(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
+  registerLegacyEventNames(ui.events());
   Widget layer = ui.dialogLayer();
   assert(layer !is null, "dialog layer must exist before the overlays");
 
@@ -518,7 +520,7 @@ unittest {
   Widget helpCloseBtn = ow.helpCard.children[0].children[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
   assert(helpCloseBtn.components.get!ButtonComponent().actionEvent
-    == overlayCloseEvent);
+    == ui.events().find(overlayCloseEvent));
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);

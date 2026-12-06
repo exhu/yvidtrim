@@ -24,6 +24,7 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.common : orDefault;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
+import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
@@ -33,8 +34,24 @@ import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
 
-/// Default view event emitted by a dialog header Close button.
+/// Temporary old name of `DialogEvents.close` (alias; removed with the
+/// string names).
 enum defaultDialogCloseEvent = "dialogClose";
+
+/// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
+/// by `registerControlEvents`. The Esc cancel event is
+/// `DialogLayerEvents.cancel` (registered by `DialogLayerSystem`).
+struct DialogEvents {
+  /// Default view event emitted by a dialog header Close button.
+  EventId close;
+}
+
+/// Registers `DialogEvents` in `registry` and the temporary alias of the
+/// old string constant (removed with the string names).
+void registerDialogEvents(EventRegistry registry) {
+  const ev = registry.registerSet!DialogEvents("yguilib.dialog");
+  registry.registerAlias(defaultDialogCloseEvent, ev.close);
+}
 
 /// Inner padding of a dialog card on every side.
 enum float dialogCardPadding = 16.0f;
@@ -223,9 +240,20 @@ struct DialogHeaderBuilder {
   }
 
   /// Sets the view event emitted by the Close button (default
-  /// `defaultDialogCloseEvent`); empty builds no Close button.
+  /// `DialogEvents.close`); null builds no Close button.
+  ref DialogHeaderBuilder closeEvent(EventId id) return {
+    fCloseCustom = true;
+    fCloseEvent = id;
+    fCloseName = null;
+    return this;
+  }
+
+  /// Temporary string form of `closeEvent` (removed with the string names):
+  /// the name must be registered when built; empty builds no Close button.
   ref DialogHeaderBuilder closeEvent(string eventName) return {
-    fCloseEvent = eventName;
+    fCloseCustom = true;
+    fCloseEvent = nullEventId;
+    fCloseName = eventName;
     return this;
   }
 
@@ -262,7 +290,10 @@ struct DialogHeaderBuilder {
       .textAlign(TextLabel.Alignment.left)
       .build();
 
-    if (fCloseEvent.length > 0) {
+    const EventId closeId = fCloseCustom
+      ? ui.events().resolveId(fCloseEvent, fCloseName, nullEventId)
+      : ui.events().set!DialogEvents().close;
+    if (!closeId.isNull) {
       ButtonBuilder btn;
       btn.name(orDefault(closeName, headerName ~ "CloseBtn"))
         .text("Close")
@@ -270,7 +301,7 @@ struct DialogHeaderBuilder {
         .radius(4.0f)
         .padding(4.0f, 10.0f)
         .fontSize(12.5f)
-        .action(fCloseEvent)
+        .action(closeId)
         .build(ui, header, RectF(0, 0, 76, 28));
     }
     return header;
@@ -280,7 +311,9 @@ private:
   string widgetName = null;
   string fTitle = "";
   string closeName = null;
-  string fCloseEvent = defaultDialogCloseEvent;
+  bool fCloseCustom;
+  EventId fCloseEvent;
+  string fCloseName;
 }
 
 /// Widgets of a dialog built by `TextDialogBuilder`.
@@ -319,10 +352,21 @@ struct TextDialogBuilder {
     return this;
   }
 
-  /// Sets the Close button view event (default `defaultDialogCloseEvent`);
-  /// empty builds no Close button.
+  /// Sets the Close button view event (default `DialogEvents.close`); null
+  /// builds no Close button.
+  ref TextDialogBuilder closeEvent(EventId id) return {
+    fCloseCustom = true;
+    fCloseEvent = id;
+    fCloseName = null;
+    return this;
+  }
+
+  /// Temporary string form of `closeEvent` (removed with the string names):
+  /// the name must be registered when built; empty builds no Close button.
   ref TextDialogBuilder closeEvent(string eventName) return {
-    fCloseEvent = eventName;
+    fCloseCustom = true;
+    fCloseEvent = nullEventId;
+    fCloseName = eventName;
     return this;
   }
 
@@ -351,11 +395,15 @@ struct TextDialogBuilder {
       .size(cardWidth, cardHeight)
       .build(ui, parent);
     DialogHeaderBuilder hb;
-    dw.header = hb.name(prefix ~ "Header")
+    hb.name(prefix ~ "Header")
       .title(fTitle)
-      .closeButtonName(prefix ~ "CloseBtn")
-      .closeEvent(fCloseEvent)
-      .build(ui, dw.card);
+      .closeButtonName(prefix ~ "CloseBtn");
+    if (fCloseCustom && fCloseName !is null) {
+      hb.closeEvent(fCloseName);
+    } else if (fCloseCustom) {
+      hb.closeEvent(fCloseEvent);
+    }
+    dw.header = hb.build(ui, dw.card);
     const float pad = 2.0f * dialogCardPadding;
     const float bodyHeight = cardHeight - pad - dialogHeaderHeight -
       dialogCardGap;
@@ -370,7 +418,9 @@ struct TextDialogBuilder {
 private:
   string fPrefix = null;
   string fTitle = "";
-  string fCloseEvent = defaultDialogCloseEvent;
+  bool fCloseCustom;
+  EventId fCloseEvent;
+  string fCloseName;
   float cardWidth = 640.0f;
   float cardHeight = 480.0f;
   ScrollableTextBoxBuilder textBoxBuilder;
@@ -598,10 +648,11 @@ unittest {
   import yguilib.controls.button : ButtonComponent;
 
   auto h = makeHarness();
+  const settingsClose = h.ui.events().register("test.settingsClose");
   DialogHeaderBuilder hb;
   auto header = hb.name("hdr")
     .title("Settings")
-    .closeEvent("settingsClose")
+    .closeEvent(settingsClose)
     .build(h.ui, h.a);
   assert(header.parent is h.a);
   assert(header.name == "hdr");
@@ -611,12 +662,20 @@ unittest {
   assert(titleLabel.components.textLabel.caption == "Settings");
   auto btn = header.children[1];
   assert(btn.name == "hdrCloseBtn");
-  assert(btn.components.get!ButtonComponent().actionEvent ==
-    "settingsClose");
+  assert(btn.components.get!ButtonComponent().actionEvent == settingsClose);
 
   DialogHeaderBuilder noClose;
   auto bare = noClose.name("bare").closeEvent("").build(h.ui, h.b);
   assert(bare.children.length == 1);
+  DialogHeaderBuilder noCloseId;
+  bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
+  assert(bare.children.length == 1);
+
+  // Default: `DialogEvents.close`.
+  DialogHeaderBuilder dflt;
+  auto withDefault = dflt.name("dflt").build(h.ui, h.b);
+  assert(withDefault.children[1].components.get!ButtonComponent()
+    .actionEvent == h.ui.events().set!DialogEvents().close);
 }
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.
@@ -628,7 +687,7 @@ unittest {
   auto dw = tb.namePrefix("help")
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
-    .closeEvent("helpClose")
+    .closeEvent(h.ui.events().register("test.helpClose"))
     .text("line 1\nline 2")
     .build(h.ui, h.layer);
   assert(dw.card.name == "helpCard");

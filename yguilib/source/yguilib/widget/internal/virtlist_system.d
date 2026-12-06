@@ -1084,7 +1084,7 @@ private:
     vc.fLastEmittedFirstVisible = firstIdx;
     vc.fLastEmittedVisibleCount = visCount;
 
-    if (changed && vc.metricsChangedEvent.length > 0 && activeHost !is null) {
+    if (changed && !vc.metricsChangedEvent.isNull && activeHost !is null) {
       VirtListComponent.PackParams pp;
       pp.withTotalMainSize(vc.fTotalMainSize)
         .withViewportMainSize(vc.fViewportMainSize)
@@ -1260,7 +1260,7 @@ unittest {
     .virtList(provider)
     .virtListCount(1000)
     .virtListGap(4.0f)
-    .onVirtListMetricsChanged("vlMetrics")
+    .onVirtListMetricsChanged(ui.events().register("vlMetrics"))
     .build();
 
   runLayoutStep(sys, host, viewport);
@@ -1693,7 +1693,7 @@ unittest {
   // postLayout clamps size_t > uint.max to uint.max
   vc.fAnchorIndex = size_t(uint.max) + 42;
   vc.fVisibleItemsCount = size_t(uint.max) + 7;
-  vc.metricsChangedEvent = "clampedMetrics";
+  vc.metricsChangedEvent = host.evId("clampedMetrics");
   WidgetSystemContext ctx;
   ctx.host = host;
   ctx.root = viewport;

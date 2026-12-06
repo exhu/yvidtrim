@@ -57,6 +57,7 @@ module yguilib.controls.button;
 
 import std.math : round;
 import yguilib.common : WidgetColors;
+import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.controls.common : ButtonBaseConfig, applyBgAndBorderColors,
   applyColors, defaultDisabledColors;
 import yguilib.controls.internal.button_support : ButtonAnimDriver,
@@ -115,8 +116,8 @@ struct ButtonRepeat {
 /// Component marking a widget as a push button handled by `ButtonSystem`.
 final class ButtonComponent : WidgetComponent {
   ButtonStyle style;
-  /// View event name sent on click; empty disables the event.
-  string actionEvent = null;
+  /// View event id sent on click; null disables the event.
+  EventId actionEvent;
   /// Whether `actionEvent` is sent on release (default) or on press.
   ButtonTrigger trigger = ButtonTrigger.release;
   /// Auto-repeat of `actionEvent` while held (press trigger only).
@@ -200,9 +201,16 @@ struct ButtonBuilder {
   ButtonTrigger buttonTrigger = ButtonTrigger.release;
   ButtonRepeat buttonRepeat;
 
-  /// Sets the view event name sent on click.
+  /// Sets the view event id sent on click (registered in the build `ui`).
+  ref ButtonBuilder action(EventId id) return {
+    config.actionEvent = id;
+    return this;
+  }
+
+  /// Temporary string form of `action` (removed with the string names): the
+  /// name must be registered when the button is built.
   ref ButtonBuilder action(string eventName) return {
-    config.actionEvent = eventName;
+    config.actionEventName = eventName;
     return this;
   }
 
@@ -292,7 +300,9 @@ struct ButtonBuilder {
       config.borderColor,
       config.textColor
     );
-    comp.actionEvent = config.actionEvent;
+    comp.actionEvent = ui.events().resolveId(
+      config.actionEvent, config.actionEventName, nullEventId
+    );
     comp.trigger = buttonTrigger;
     comp.repeat = buttonRepeat;
     comp.basePadding = config.padding;
@@ -812,6 +822,7 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
 
   // Builder tree and defaults
   ButtonBuilder b;
@@ -819,7 +830,7 @@ unittest {
     .text("OK")
     .bg(ColorF(0.3f, 0.3f, 0.3f, 1.0f))
     .fixedSize(100.0f, 30.0f)
-    .action("okClicked")
+    .action(host.evId("okClicked"))
     .build(testUi, null, RectF(10, 10, 100, 30));
   assert(btn !is null);
   assert(btn.name == "button");
@@ -828,7 +839,7 @@ unittest {
   auto comp = btn.components.get!ButtonComponent();
   assert(comp !is null);
   assert(comp.appliedEnabled);
-  assert(comp.actionEvent == "okClicked");
+  assert(comp.actionEvent == host.evId("okClicked"));
   assert(comp.style.normal.bg == ColorF(0.3f, 0.3f, 0.3f, 1.0f));
   assert(comp.style.normal.border == ButtonConfig.init.borderColor);
   assert(comp.basePadding == ButtonConfig.init.padding);
@@ -880,7 +891,7 @@ unittest {
   assert(!comp.isPressed);
   assert(host.sentEvents.length == 1);
   assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.eventName == "okClicked");
+  assert(host.sentEvents[0].view.id == host.evId("okClicked"));
   assert(host.sentEvents[0].view.widget is btn);
   assert(host.isTimerActive(sys.animTimerId));
   foreach (_; 0 .. 20) {
@@ -966,7 +977,7 @@ unittest {
 
   // Builder-disabled button and null-safety
   ButtonBuilder db;
-  auto dis = db.enabled(false).action("never")
+  auto dis = db.enabled(false).action(host.evId("never"))
     .build(testUi, null, RectF(200, 10, 100, 30));
   auto disComp = dis.components.get!ButtonComponent();
   assert(!dis.inputEnabled && !disComp.appliedEnabled);
@@ -994,11 +1005,11 @@ unittest {
   assert(stComp.style.pressed.bg == ColorF(0.1f, 0.1f, 0.1f, 1.0f));
   ButtonConfig cfg;
   cfg.text = "Created";
-  cfg.actionEvent = "created";
+  cfg.actionEvent = host.evId("created");
   auto created = createButton(testUi, null, RectF(0, 0, 80, 30), cfg, st);
   auto crComp = created.components.get!ButtonComponent();
   assert(created.components.textLabel.caption == "Created");
-  assert(crComp.actionEvent == "created");
+  assert(crComp.actionEvent == host.evId("created"));
   assert(crComp.style.normal.bg == cfg.normalBg);
 
   // onWidgetReleased cleanup stops timer
@@ -1035,6 +1046,7 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
 
   void settle(ButtonSystem sys, ref WidgetSystemContext ctx) {
     foreach (_; 0 .. 30) {
@@ -1053,7 +1065,7 @@ unittest {
   ButtonBuilder b;
   auto btn = b
     .text("Tab")
-    .action("tabPressed")
+    .action(host.evId("tabPressed"))
     .trigger(ButtonTrigger.press)
     .sink(1.0f)
     .disabledColors(dimmed)
@@ -1083,7 +1095,7 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
   assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.eventName == "tabPressed");
+  assert(host.sentEvents[0].view.id == host.evId("tabPressed"));
   assert(host.sentEvents[0].view.widget is btn);
   assert(comp.isPressed);
   assert(host.isTimerActive(sys.animTimerId));
@@ -1149,9 +1161,12 @@ unittest {
   auto viewRoot = testUi.makeWidget();
   viewRoot.name = "viewRoot";
   viewRoot.components.view = new ViewComponent;
-  viewRoot.components.view.renameEvents["clicked"] = "renamed";
+  viewRoot.components.view.renameIds.set(
+    host.evId("clicked"),
+    host.evId("renamed")
+  );
   ButtonBuilder cb;
-  auto child = cb.action("clicked")
+  auto child = cb.action(host.evId("clicked"))
     .build(testUi, viewRoot, RectF(0, 0, 80, 30));
   viewRoot.update(WidgetUpdateScope.parentView);
   assert(child.parentView is viewRoot);
@@ -1162,7 +1177,7 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "renamed");
+  assert(host.sentEvents[0].view.id == host.evId("renamed"));
   assert(host.sentEvents[0].view.widget is child);
   assert(host.sentEvents[0].view.viewWidget is viewRoot);
   settle(sys, ctx);
@@ -1178,10 +1193,11 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
 
   // Builder: repeatWithTiming / repeat set comp.repeat; default is off
   ButtonBuilder db;
-  auto plain = db.trigger(ButtonTrigger.press).action("plain")
+  auto plain = db.trigger(ButtonTrigger.press).action(host.evId("plain"))
     .build(testUi, null, RectF(200, 0, 80, 30));
   auto plainComp = plain.components.get!ButtonComponent();
   assert(!plainComp.repeat.enabled);
@@ -1193,7 +1209,7 @@ unittest {
   assert(vsComp.repeat == ButtonRepeat(true, 400, 80));
   ButtonBuilder b;
   auto btn = b
-    .action("step")
+    .action(host.evId("step"))
     .trigger(ButtonTrigger.press)
     .repeatWithTiming(300, 50)
     .build(testUi, null, RectF(0, 0, 80, 30));
@@ -1222,7 +1238,7 @@ unittest {
   host.sentEvents = null;
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "step");
+  assert(host.sentEvents[0].view.id == host.evId("step"));
   assert(host.isTimerActive(sys.repeatTimerId));
   const TimerId delayId = sys.repeatTimerId;
   sys.onTimer(ctx, delayId, 0.3f);
@@ -1299,6 +1315,7 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
 
   ButtonBuilder b1;
   auto btn1 = b1
@@ -1307,13 +1324,13 @@ unittest {
     .repeatWithTiming(200, 50)
     .padding(1.0f, 4.0f)
     .sink(4.0f)
-    .action("act1")
+    .action(host.evId("act1"))
     .build(testUi, null, RectF(0, 0, 80, 30));
 
   ButtonBuilder b2;
   auto btn2 = b2
     .text("Two")
-    .action("act2")
+    .action(host.evId("act2"))
     .build(testUi, null, RectF(100, 0, 80, 30));
 
   // applySink must not increase total vertical padding when bottom < sinkPx
@@ -1390,11 +1407,13 @@ unittest {
   enum AppEvent.Kind up = AppEvent.Kind.keyUp;
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-
+  host.registry = testUi.events();
   ButtonBuilder b1;
-  auto ok = b1.action("ok").build(testUi, null, RectF(0, 0, 80, 30));
+  auto ok = b1.action(host.evId("ok"))
+    .build(testUi, null, RectF(0, 0, 80, 30));
   ButtonBuilder b2;
-  auto other = b2.action("other").build(testUi, null, RectF(100, 0, 80, 30));
+  auto other = b2.action(host.evId("other"))
+    .build(testUi, null, RectF(100, 0, 80, 30));
   ButtonBuilder b3;
   auto plain = b3.focusable(false).build(testUi, null, RectF(0, 0, 80, 30));
   assert(ok.components.focus !is null && !ok.components.focus.focused);
@@ -1444,7 +1463,7 @@ unittest {
     false), ctx).consumed);
   assert(!okComp.isPressed);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.eventName == "ok");
+  assert(host.sentEvents[0].view.id == host.evId("ok"));
   assert(host.sentEvents[0].view.widget is ok);
 
   // Space and keypad Enter work too; only the focused button fires.
@@ -1456,7 +1475,7 @@ unittest {
     ctx);
   capture(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
   assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[0].view.eventName == "other");
+  assert(host.sentEvents[0].view.id == host.evId("other"));
   assert(host.sentEvents[1].view.widget is other);
 
   // Other keys and Ctrl+Enter are not consumed.
@@ -1501,8 +1520,9 @@ unittest {
 
   auto host = new DummyWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
+  host.registry = testUi.events();
   ButtonBuilder b;
-  auto btn = b.action("step")
+  auto btn = b.action(host.evId("step"))
     .trigger(ButtonTrigger.press)
     .repeatWithTiming(300, 50)
     .build(testUi, null, RectF(0, 0, 80, 30));

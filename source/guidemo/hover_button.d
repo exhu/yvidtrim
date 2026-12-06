@@ -49,6 +49,7 @@
 module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
+import yguilib.events.event_id : EventRegistry;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.common : applyBgAndBorderColors;
 import yguilib.events : AppEvent;
@@ -78,6 +79,20 @@ struct HoverButtonConfig {
   float fontSize = 13.0f;
   Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
   string actionEvent = null;
+}
+
+/// Temporary (removed in phase 5): registers the old string event names the
+/// hover button builds with (own test target, so independent of
+/// `guidemo.legacy_events`). Idempotent; main thread only.
+void registerHoverEventNames(EventRegistry registry) {
+  static immutable string[] names = [
+    "mouseEnter", "mouseLeave", "mouseDown", "mouseUp", "mouseMove",
+    "hoverBtn.enter", "hoverBtn.leave", "hoverBtn.down", "hoverBtn.up",
+    "hoverBtn.move", "customAction",
+  ];
+  foreach (name; names) {
+    registry.register(name);
+  }
 }
 
 /// Fluent builder for constructing hover button widget trees.
@@ -182,6 +197,7 @@ struct HoverButtonBuilder {
    * Returns: The root Widget with attached View component.
    */
   Widget build(UiSystem ui, Widget parent, RectF rect) {
+    registerHoverEventNames(ui.events());
     const float initW = rect.width > 0.0f ? rect.width : 100.0f;
     const float initH = rect.height > 0.0f ? rect.height : 36.0f;
     const string rootName = (widgetName.length > 0)
@@ -787,12 +803,13 @@ unittest {
   assert(child.components.mouseEvent !is null);
 
   // Test 2: View component renameEvents configuration
-  const auto renames = btnRoot.components.view.renameEvents;
-  assert(renames["mouseEnter"] == "hoverBtn.enter");
-  assert(renames["mouseLeave"] == "hoverBtn.leave");
-  assert(renames["mouseDown"] == "hoverBtn.down");
-  assert(renames["mouseUp"] == "hoverBtn.up");
-  assert(renames["mouseMove"] == "hoverBtn.move");
+  auto reg = testUi.events();
+  const renames = &btnRoot.components.view.renameIds;
+  foreach (pair; [["mouseEnter", "hoverBtn.enter"],
+      ["mouseLeave", "hoverBtn.leave"], ["mouseDown", "hoverBtn.down"],
+      ["mouseUp", "hoverBtn.up"], ["mouseMove", "hoverBtn.move"]]) {
+    assert(*renames.lookup(reg.find(pair[0])) == reg.find(pair[1]));
+  }
 
   // Test 3: HoverButtonController event handling and animation step
   HoverAnimConfig animCfg;
