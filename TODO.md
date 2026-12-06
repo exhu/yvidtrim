@@ -1,4 +1,5 @@
-- why VideoTransport is not reused by yvidtrim? Bad VideoTransport design?
+- move `yguilib.video.transport.VideoTransport` to `guidemo` (only caller;
+  see `documentation/video_transport_review.md`)
 
 - review and implement plans/yguilib-simplify.md
 
