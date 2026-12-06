@@ -52,7 +52,7 @@ final class KnobPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || statusChanged)
       ? Effects.withView()

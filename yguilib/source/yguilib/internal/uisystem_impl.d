@@ -453,12 +453,12 @@ private:
 
   struct EventStepLists {
     ControllerDirtyList dirtyViews;
-    ControllerDirtyList updateRequested;
   }
 
   struct EventBatchResult {
     bool keepRunning = true;
-    bool requestUpdateAll = false;
+    /// Some source asked for Phase 2a `update()` on all controllers.
+    bool updateRequested = false;
     bool needRender = false;
   }
 
@@ -559,6 +559,7 @@ private:
       event,
       lists
     );
+    batch.updateRequested |= ctrlRes.update;
     if (ctrlRes.quit) {
       batch.keepRunning = false;
       return batch;
@@ -584,6 +585,8 @@ private:
     bool quit;
     /// A controller consumed the event (the pass stopped there).
     bool consumed;
+    /// A controller returned `Effects.update`.
+    bool update;
   }
 
   /**
@@ -599,6 +602,7 @@ private:
     const bool modalBarrier = (event.isKeyboardEvent() ||
       event.isMouseEvent()) && modalActive();
 
+    bool update = false;
     foreach_reverse (c; activeBuf[]) {
       if (c is null) {
         continue;
@@ -608,20 +612,18 @@ private:
       }
 
       const Controller.HandleResult result = c.handleEvent(event);
-      if (result.effects.update) {
-        lists.updateRequested.addUnique(c);
-      }
+      update |= result.effects.update;
       if (result.effects.view) {
         lists.dirtyViews.addUnique(c);
       }
       if (result.effects.quit) {
-        return ControllerPassResult(true, result.consume);
+        return ControllerPassResult(true, result.consume, update);
       }
       if (result.consume) {
-        return ControllerPassResult(false, true);
+        return ControllerPassResult(false, true, update);
       }
     }
-    return ControllerPassResult(false, false);
+    return ControllerPassResult(false, false, update);
   }
 
   EventBatchResult drainMessageBus(ref EventStepLists lists) {
@@ -639,16 +641,7 @@ private:
       processed++;
       AppEvent event = nullableEvent.get();
       if (event.kind == AppEvent.Kind.update) {
-        Controller target = event.updateData.target;
-        if (target is null) {
-          batch.requestUpdateAll = true;
-        } else if (controllers.contains(target)) {
-          lists.updateRequested.addUnique(target);
-        } else {
-          import std.logger : tracef;
-
-          tracef("Dropping update request for popped controller");
-        }
+        batch.updateRequested = true;
         continue;
       }
       if (event.kind == AppEvent.Kind.widgetSystem) {
@@ -660,7 +653,7 @@ private:
         continue;
       }
       const EventBatchResult step = dispatchDiscreteEvent(event, lists);
-      batch.requestUpdateAll |= step.requestUpdateAll;
+      batch.updateRequested |= step.updateRequested;
       batch.needRender |= step.needRender;
       if (!step.keepRunning) {
         batch.keepRunning = false;
@@ -672,17 +665,14 @@ private:
 
   bool runPhase2Updates(
     ref EventStepLists lists,
-    bool requestUpdateAll
+    bool updateRequested
   ) {
     bool keepRunning = true;
-    if (requestUpdateAll || !lists.updateRequested.empty) {
+    if (updateRequested) {
       SmallBuffer!(Controller, 16) activeBuf;
       snapshotControllers(activeBuf);
       foreach_reverse (c; activeBuf[]) {
         if (c is null) {
-          continue;
-        }
-        if (!requestUpdateAll && !lists.updateRequested.contains(c)) {
           continue;
         }
         const Effects eff = c.update();
@@ -706,7 +696,7 @@ private:
       if (auto ctrl = cast(Controller) entry.owner) {
         const Effects eff = ctrl.onTimer(entry.id, dt);
         if (eff.update) {
-          sendAppEvent(AppEvent.makeNoRepeatUpdate(ctrl));
+          sendAppEvent(AppEvent.makeNoRepeatUpdate());
         }
         if (eff.view) {
           lists.dirtyViews.addUnique(ctrl);
@@ -756,7 +746,7 @@ private:
     if (!batch.keepRunning) {
       return false;
     }
-    if (!runPhase2Updates(lists, batch.requestUpdateAll)) {
+    if (!runPhase2Updates(lists, batch.updateRequested)) {
       return false;
     }
     runPhase3Render(lists.dirtyViews, batch.needRender);
@@ -2734,8 +2724,9 @@ unittest {
   ui.popController();
 }
 
-// Verifies targeted update(), requestUpdateAll(), update+view from one
-// handleEvent, timer Effects, popped-controller drop, and update() assert.
+// Verifies broadcast update() (requestUpdate(), Effects.update from one
+// handleEvent, timer Effects), updateView() only for requesters, and the
+// update() assert.
 unittest {
   import core.exception : AssertError;
   import std.exception : assertThrown;
@@ -2769,8 +2760,8 @@ unittest {
     }
   }
 
-  // 1. Targeted requestUpdate() only updates the requester, not siblings.
-  //    requestUpdateAll() broadcasts to all active controllers.
+  // 1. requestUpdate() from one controller updates all active controllers
+  //    once per step.
   {
     auto ui = new UiSystemImpl(null);
     const ev = ui.events().register("test.effects.both");
@@ -2782,30 +2773,27 @@ unittest {
     cA.requestUpdate();
     assert(ui.runEventLoopStep());
     assert(cA.updateCalls == 1);
-    assert(cB.updateCalls == 0);
-
-    cA.requestUpdateAll();
-    assert(ui.runEventLoopStep());
-    assert(cA.updateCalls == 2);
     assert(cB.updateCalls == 1);
 
-    // 2. update + view from one handleEvent triggers both update & updateView.
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev)));
+    // Duplicate requests in one step still run update() once.
+    cA.requestUpdate();
+    cB.requestUpdate();
     assert(ui.runEventLoopStep());
     assert(cA.updateCalls == 2);
-    assert(cA.viewCalls == 0);
     assert(cB.updateCalls == 2);
-    assert(cB.viewCalls == 1);
 
-    // 3. Request for a popped controller is dropped silently.
-    cB.requestUpdate();
-    ui.popController();
+    // 2. Effects.update + view from one handleEvent broadcasts update() but
+    //    calls updateView() only on the controller that requested view.
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev)));
     assert(ui.runEventLoopStep());
-    assert(cB.updateCalls == 2);
+    assert(cA.updateCalls == 3);
+    assert(cA.viewCalls == 0);
+    assert(cB.updateCalls == 3);
+    assert(cB.viewCalls == 1);
   }
 
-  // 4. Timer Effects: withUpdate schedules next step, withView runs updateView,
-  //    withQuit exits the loop.
+  // 3. Timer Effects: withUpdate broadcasts update() next step, withView runs
+  //    updateView, withQuit exits the loop.
   {
     import yguilib.timercontrol : invalidTimerId;
 
@@ -2851,6 +2839,8 @@ unittest {
     long fakeNowNs = 1_000_000_000L;
     ui.timerClock(() => fakeNowNs);
     auto tc = new TimerEffectsCtrl(ui);
+    auto other = new TargetCtrl(ui, EventId.init);
+    ui.pushController(other);
     ui.pushController(tc);
 
     fakeNowNs += 10_000_000L;
@@ -2864,10 +2854,12 @@ unittest {
     fakeNowNs += 10_000_000L;
     assert(!ui.runEventLoopStep());
     assert(tc.updateCalls == 1);
+    assert(other.updateCalls == 1);
+    assert(other.viewCalls == 0);
     assert(tc.step == 2);
   }
 
-  // 5. Controller.update() returning Effects.withUpdate() asserts.
+  // 4. Controller.update() returning Effects.withUpdate() asserts.
   {
     final class BadUpdateCtrl : DefaultController {
       this(UiSystem ui) {

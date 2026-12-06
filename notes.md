@@ -5,9 +5,8 @@ video as..."
 
 - need to siplify architecture
 
-- update architecture: Effects flags and targeted requestUpdate() simplified
-  controller updates; shared-model pages still use requestUpdateAll() across
-  update() -> updateView()
+- update architecture: pull model; any Effects.update / requestUpdate()
+  broadcasts Phase 2a update() to all controllers, each pulls its models.
 
 - systems, controllers, registered views, and fixed widget hierarchy (root, content, dialog layer, menu layer...)
 

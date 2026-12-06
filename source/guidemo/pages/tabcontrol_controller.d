@@ -66,7 +66,7 @@ final class TabControlPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || tabsChanged || statusChanged)
       ? Effects.withView()
@@ -97,7 +97,7 @@ final class TabControlPageController : DefaultController {
     }
 
     if (handleMutation(id)) {
-      requestUpdateAll();
+      requestUpdate();
       return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);

@@ -10,7 +10,7 @@ alias HandleResult = Controller.HandleResult;
 /// Side-effect flags returned by `Controller.handleEvent`,
 /// `Controller.update`, and `Controller.onTimer`.
 struct Effects {
-  /// Request Phase 2a `update()` on this controller.
+  /// Request Phase 2a `update()` on all active controllers.
   bool update = false;
   /// Request Phase 3 `updateView()` on this controller.
   bool view = false;
@@ -123,8 +123,9 @@ interface Controller {
   /// Returns true if ui layer should be redrawn.
   bool updateView();
 
-  /// Called in Phase 2 when a model-sync update is requested
-  /// (`Effects.update`, `requestUpdate()`, or `requestUpdateAll()`).
+  /// Called in Phase 2a on every active controller (newest to oldest)
+  /// when any model-sync update is requested (`Effects.update`,
+  /// `requestUpdate()`, or a widget system update event). Pull models here.
   /// Only `view` and `quit` are allowed; returning `update` asserts.
   Effects update();
 
@@ -132,9 +133,10 @@ interface Controller {
    * Called independently in Phase 2b for each due timer owned by this
    * controller.
    *
-   * Return `Effects.withUpdate()` (or call `requestUpdate()`) if model/logic
-   * recalculation is needed, `Effects.withView()` to request `updateView()`
-   * immediately during the current update step (e.g., preemptive animations),
+   * Return `Effects.withUpdate()` (or call `requestUpdate()`) to broadcast
+   * `update()` to all active controllers if model/logic recalculation is
+   * needed, `Effects.withView()` to request `updateView()` immediately
+   * during the current update step (e.g., preemptive animations),
    * or `Effects.withQuit()` to exit the event loop.
    */
   Effects onTimer(TimerId id, float dt);
@@ -206,15 +208,10 @@ class DefaultController : Controller {
     fUiSystem.sendAppEvent(ev);
   }
 
-  /// Request a targeted Phase 2a `update()` on this controller (thread-safe).
-  void requestUpdate() {
-    sendAppEvent(AppEvent.makeNoRepeatUpdate(this));
-  }
-
   /// Request Phase 2a `update()` on all active controllers (thread-safe).
-  /// Use when a shared model was mutated and dependent controllers must sync.
-  void requestUpdateAll() {
-    sendAppEvent(AppEvent.makeNoRepeatUpdate(null));
+  /// Controllers pull their own models, so shared models stay in sync.
+  void requestUpdate() {
+    sendAppEvent(AppEvent.makeNoRepeatUpdate());
   }
 
   void sendQuit() {
@@ -341,6 +338,5 @@ unittest {
   assert(tid == invalidTimerId);
 
   ctrl.requestUpdate();
-  ctrl.requestUpdateAll();
   ctrl.sendQuit();
 }

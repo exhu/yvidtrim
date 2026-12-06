@@ -93,7 +93,7 @@ final class VideoPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || progressChanged || statusChanged)
       ? Effects.withView()
@@ -119,7 +119,7 @@ final class VideoPageController : DefaultController {
     }
     if (handleTransport(ev.view.id) || handleStream(ev)) {
       syncModel();
-      requestUpdateAll();
+      requestUpdate();
       return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);

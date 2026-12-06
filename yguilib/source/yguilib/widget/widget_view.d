@@ -104,8 +104,9 @@ interface WidgetView {
   /// updateView method.
   /// Controller.updateView is only called for the controller whose
   /// `handleEvent`, `update`, or `onTimer` requested `Effects.view`.
-  /// When a shared model is mutated, call `requestUpdateAll()` (or
-  /// `requestUpdate()` on the dependent controller) to trigger `update()`.
+  /// Shared models need no extra wakeup: any `Effects.update` or
+  /// `requestUpdate()` runs `update()` on all active controllers, so every
+  /// controller syncs its views.
   /// See UiSystemImpl.dispatchEvent for events, controller and view updates.
   bool update();
 }

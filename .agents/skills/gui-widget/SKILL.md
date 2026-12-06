@@ -135,6 +135,8 @@ without manual controller registration.
 ### Update Phases
 - Phase 2a, model sync: `Controller.update()` and `WidgetSystem.update(ctx)`
   (`SystemPhase.update`).
+  Any `Effects.update` or `requestUpdate()` broadcasts to all active
+  controllers (pull model): shared models need no targeted wakeups.
 - Phase 2b, due timers: `Controller.onTimer` and `WidgetSystem.onTimer`.
 
 ### Timers

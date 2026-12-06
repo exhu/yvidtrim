@@ -150,7 +150,7 @@ private:
     tracker.commit(model);
     if (newPage != prevPage) {
       syncActiveTab(newPage);
-      requestUpdateAll();
+      requestUpdate();
     }
     return true;
   }
@@ -198,7 +198,7 @@ private:
     tracker.commit(model);
     if (newPage != prevPage) {
       syncActiveTab(newPage);
-      requestUpdateAll();
+      requestUpdate();
     }
     return consumed;
   }

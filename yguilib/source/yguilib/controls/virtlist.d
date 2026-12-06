@@ -1270,7 +1270,7 @@ private:
         provider.mainOverrides[anchorBefore + 3] = 88.0f;
         tracker.commit(m);
         stage = 3;
-        requestUpdateAll();
+        requestUpdate();
         return Effects();
       }
       if (stage == 3) {

@@ -319,7 +319,7 @@ final class TextInputKeySystem : WidgetSystem {
     if (res.effects.update) {
       WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
       if (h !is null) {
-        h.sendAppEvent(AppEvent.makeNoRepeatUpdate(controller));
+        h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
       }
     }
     return SystemEventResult(true, res.effects.update);

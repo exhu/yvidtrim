@@ -844,17 +844,7 @@ private:
     auto edit = fScrollbarTracker.edit();
     edit.updateMetrics(0, maxMs, visMs, stepMs, posMs);
     fScrollbarTracker.commit(edit);
-    requestScrollbarUpdate();
     return true;
-  }
-
-  void requestScrollbarUpdate() {
-    import yguilib.controls.scrollbars : scrollbarWidgetViewControllerName;
-
-    if (auto sbCtrl = cast(DefaultController) uiSystem().widgetViewControllers
-        .findByName(scrollbarWidgetViewControllerName)) {
-      sbCtrl.requestUpdate();
-    }
   }
 
   void syncModelFromShuttle() {

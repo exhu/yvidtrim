@@ -62,7 +62,7 @@ final class ScrollbarsPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || playgroundChanged || statusChanged)
       ? Effects.withView()
@@ -80,7 +80,7 @@ final class ScrollbarsPageController : DefaultController {
     }
 
     if (handleScrollEvent(ev) || handleMutation(ev.view.id)) {
-      requestUpdateAll();
+      requestUpdate();
       return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);

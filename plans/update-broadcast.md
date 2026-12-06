@@ -34,11 +34,12 @@ cost is negligible even for 60 Hz playback timers.
 - `Controller.update()` returning `Effects.update` still asserts.
 
 ## Phases
-| # | File | Scope | Status |
-|---|------|-------|--------|
-| 1 | [update-broadcast-01.md](update-broadcast-01.md) | core semantics, API, call-site migration | todo |
-| 2 | [update-broadcast-02.md](update-broadcast-02.md) | remove scrollbar workarounds | todo |
-| 3 | [update-broadcast-03.md](update-broadcast-03.md) | docs, notes, TODO.md | todo |
+1. [update-broadcast-01.md](update-broadcast-01.md): core semantics,
+   API, call-site migration. Status: done.
+2. [update-broadcast-02.md](update-broadcast-02.md): remove scrollbar
+   workarounds. Status: done.
+3. [update-broadcast-03.md](update-broadcast-03.md): docs, notes, TODO.md.
+   Status: done.
 
 ## Verification (every phase)
 `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`

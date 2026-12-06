@@ -3,15 +3,6 @@ yguilib.widget.internal, check if there are other systems defined in
 yguilib.controls, if so then move them as well, because components and systems
 from yguilib must be implemented in yguilib.widget[.internal] package.
 
-- ugly fix: yvidtrim: scrollbar is not updated in help dialog when j,k buttons are used to scroll the text
-introduced by replacing Result.update which called all controllers' update method
-to targetted, now there's a dirty workaround in yguilib/source/yguilib/controls/scrollable_textbox.d
-bool takeScrollbarDirty(), so need to investigate, and study Effects.update ,
-probably the best way is to return logic back where updates affected all controllers
-by default (now it's required to call requestUpdateAll). We don't need to implement
-subscribers/signal model for each event, default event handling is pull model where
-all controllers check their models in update() method.
-
 - uitree must be the single authoritative source of control for input, at least
 for key shortcuts that are duplicated by ui elements (transport buttons in
 yvidtrim), and UiSystem must be aware of what input state the program is: does

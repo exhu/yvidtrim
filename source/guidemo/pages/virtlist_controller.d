@@ -87,7 +87,7 @@ final class VirtListPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || telemetryChanged ||
         itemsChanged || statusChanged)
@@ -123,7 +123,7 @@ final class VirtListPageController : DefaultController {
     }
 
     if (handleVerticalAction(id) || handleHorizontalAction(id)) {
-      requestUpdateAll();
+      requestUpdate();
       return HandleResult.consumedUpdate();
     }
     return super.handleEvent(ev);
@@ -543,7 +543,7 @@ unittest {
         auto dm = target.demoTracker.edit();
         dm.activePage = DemoPage.virtList;
         target.demoTracker.commit(dm);
-        requestUpdateAll();
+        requestUpdate();
         step = 1;
         return Effects();
       }
@@ -567,7 +567,7 @@ unittest {
           auto dm = target.demoTracker.edit();
           dm.activePage = DemoPage.layoutPainter;
           target.demoTracker.commit(dm);
-          requestUpdateAll();
+          requestUpdate();
           step = 3;
         }
         return Effects();

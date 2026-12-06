@@ -50,7 +50,7 @@ final class ButtonPageController : DefaultController {
     );
     if (statusChanged) {
       demoTracker.update();
-      requestUpdateAll();
+      requestUpdate();
     }
     return (demoChanged || pageChanged || statusChanged)
       ? Effects.withView()
@@ -232,7 +232,11 @@ unittest {
       if (id == invalidTimerId || id != checkTimer) {
         return Effects();
       }
-      if (updateCount >= 1) {
+      // Updates are broadcast, so wait until the click reached the label.
+      auto lbl = findByName(root, "statusLabel");
+      if (updateCount >= 1 && lbl !is null &&
+          lbl.components.textLabel !is null &&
+          lbl.components.textLabel.caption.canFind("Clicks: 1")) {
         passed = true;
         stopTimer(checkTimer);
         return Effects.withQuit();
@@ -249,7 +253,7 @@ unittest {
   app.run();
 
   assert(harness.passed);
-  assert(harness.updateCount == 1);
+  assert(harness.updateCount >= 1);
   auto statusLbl = findByName(root, "statusLabel");
   assert(statusLbl !is null && statusLbl.components.textLabel !is null);
   assert(statusLbl.components.textLabel.caption.canFind("Clicks: 1"));
