@@ -169,6 +169,7 @@ private:
 
 version (unittest) {
   import yguilib.controller : Controller;
+  import yguilib.commands : CommandRegistry;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timercontrol : TimerId;
@@ -297,6 +298,10 @@ version (unittest) {
 
     override @property MainWindowType mainWindow() {
       return null;
+    }
+
+    override CommandRegistry commands() {
+      return inner.commands();
     }
 
     override EventRegistry events() {

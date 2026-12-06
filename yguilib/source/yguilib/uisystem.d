@@ -1,5 +1,6 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
+import yguilib.commands : CommandRegistry;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.widget : Widget;
@@ -84,6 +85,10 @@ interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
   /// any widget system is registered, so systems can register their event
   /// sets in their constructors. Main-thread only.
   EventRegistry events();
+
+  /// Returns this instance's command registry (never null): named commands,
+  /// key bindings, labels and shortcut text. Main-thread only.
+  CommandRegistry commands();
 
   void mainEventLoop();
   uint nextWidgetId();

@@ -59,7 +59,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.timercontrol : TimerId, invalidTimerId;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerIntervalMs,
   TimerMode;
-import yguilib.uisystem : UiSystem;
+import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
 import yguilib.widget : ViewComponent, Widget;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : Background, Border, TextLabel;
@@ -657,6 +657,7 @@ private:
 
 // Unit tests verifying HoverButtonBuilder, View event renaming, and controller.
 unittest {
+  import yguilib.commands : CommandRegistry;
   import yguilib.controller : Controller;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widget.widget_view : WidgetViewController, WidgetView;
@@ -736,6 +737,13 @@ unittest {
         registry = new EventRegistry();
       }
       return registry;
+    }
+    UiSystem commandHost;
+    override CommandRegistry commands() {
+      if (commandHost is null) {
+        commandHost = makeHeadlessUiSystem();
+      }
+      return commandHost.commands();
     }
     override void requestScreenshot(string path) {}
     override void mainEventLoop() {}

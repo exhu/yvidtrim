@@ -101,6 +101,12 @@ unittest {
   ));
 }
 
+/// True when `a` and `b` have equal ctrl/shift/alt/gui groups (either side;
+/// lock, mode and level5 bits are ignored).
+bool modGroupsEqual(ushort a, ushort b) nothrow @safe @nogc {
+  return modGroupsFromMods(a) == modGroupsFromMods(b);
+}
+
 private:
 
 /// Bit flags for one modifier group, regardless of side.

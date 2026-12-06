@@ -33,7 +33,7 @@ yvidtrim/
 │   │   ├── uisystem.d, common.d # UiSystem, makeHeadlessUiSystem; WidgetColors
 │   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
-│   │   ├── controller/    # Controller interfaces and ControllerList
+│   │   ├── commands/, controller/ # CommandRegistry+KeyBinding; Controllers
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
 │   │   │   ├── common.d, composite_view.d # Button face/colors; view helpers

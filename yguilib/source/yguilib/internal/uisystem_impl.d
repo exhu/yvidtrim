@@ -6,6 +6,8 @@ import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
+import yguilib.commands : CommandRegistry;
+import yguilib.commands.internal.registry : CommandRegistryImpl;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widget.internal.button_system : ButtonSystem;
 import yguilib.timercontrol : TimerId;
@@ -51,6 +53,7 @@ class UiSystemImpl : UiSystem {
     fMainWindow = w;
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
+    fCommands = new CommandRegistryImpl(fEvents, &sendAppEvent);
     messageBus = MessageBus(this);
     fEventStatsEnabled = messageBus.statsEnabled;
     pipeline = new WidgetSystemPipeline(this);
@@ -85,6 +88,7 @@ class UiSystemImpl : UiSystem {
 
   invariant {
     assert(fEvents !is null);
+    assert(fCommands !is null);
     assert(pipeline !is null);
     assert(focusSystem !is null);
     assert(fWidgetViewControllers !is null);
@@ -93,6 +97,10 @@ class UiSystemImpl : UiSystem {
 
   override EventRegistry events() {
     return fEvents;
+  }
+
+  override CommandRegistry commands() {
+    return fCommands;
   }
 
   override uint nextWidgetId() {
@@ -759,6 +767,7 @@ private:
   }
 
   EventRegistry fEvents;
+  CommandRegistry fCommands;
   ControllerStackStorage controllers;
   MessageBus messageBus;
   TimerService timerService;

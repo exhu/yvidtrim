@@ -1,5 +1,7 @@
 # Phase 1: Command Registry Core
 
+Status: done
+
 Overview: [commands.md](commands.md). Read `AGENTS.md`, `codestyle.md`,
 `ARCHITECTURE.md` first.
 
