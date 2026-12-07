@@ -2,9 +2,8 @@ module yguilib.widget.internal.focus_system;
 
 package(yguilib):
 
-import yguilib.allochelpers : ReusableArray;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF;

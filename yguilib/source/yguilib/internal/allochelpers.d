@@ -3,13 +3,15 @@
 ///
 /// None of these containers perform internal locking; external synchronization
 /// (such as `MessageBus`) is required for any cross-thread access.
-module yguilib.allochelpers;
+module yguilib.internal.allochelpers;
 
 import core.bitop : bsr;
 import core.lifetime : move;
 import std.traits : CopyTypeQualifiers, hasElaborateDestructor,
   hasIndirections, isFunctionPointer, isPointer, Unqual;
 import std.typecons : Nullable;
+
+package(yguilib):
 
 /// Inline stack-backed buffer of up to `stackCap` elements that transparently
 /// spills to a heap slice when capacity is exceeded.

@@ -1,12 +1,11 @@
 module yguilib.widget.drawing_components;
 
-import yguilib.common : WidgetColors;
+import yguilib.render.render_types : ColorF, PointF, WidgetColors;
 import yguilib.render : Renderer;
 import yguilib.render.font : defaultFontPtSize;
-import yguilib.render.render_types : ColorF, PointF;
 import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.component;
-import colors = yguilib.render.colors;
+import yguilib.widget;
+import colors = yguilib.render.render_types;
 
 package(yguilib) import yguilib.widget.internal.layout_text :
   TextAlignment, sanitizeSingleLine;

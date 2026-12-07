@@ -7,10 +7,10 @@
  * reported through `onFontDestroyed` so the text run cache can drop their
  * glyph runs.
  */
-module yguilib.render.font_manager;
+module yguilib.render.internal.font_manager;
 
 import std.math.traits : isFinite;
-import yguilib.assets : defaultTtfFontData;
+import yguilib.internal.assets : defaultTtfFontData;
 import yguilib.render.font : Font, defaultFontPtSize, invalidFontId;
 
 private:
@@ -42,7 +42,7 @@ struct CachedFont {
   ulong lastUse;
 }
 
-package(yguilib):
+package(yguilib.render):
 
 /**
  * Manages font typefaces and caches `Font` instances per point size.

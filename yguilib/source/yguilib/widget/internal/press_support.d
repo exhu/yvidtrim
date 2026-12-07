@@ -7,15 +7,13 @@
 module yguilib.widget.internal.press_support;
 
 import std.typecons : Nullable;
-import yguilib.allochelpers : ReusableArray;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.events : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerIntervalMs, TimerMode;
-import yguilib.widget : Widget, isEffectivelyVisible;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
+import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
 import yguilib.widget.system : WidgetSystem, WidgetSystemContext,
   WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget;

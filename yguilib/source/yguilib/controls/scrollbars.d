@@ -9,12 +9,10 @@ import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.common : WidgetColors;
-import yguilib.controls.common : applyWidgetInputEnabled,
-  emitViewPayloadEvent,
-  findArrowComposite, findWidgetView, firstPositive, orDefault,
+import yguilib.controls.internal.common : applyWidgetInputEnabled,
+  emitViewPayloadEvent, findArrowComposite, firstPositive, orDefault,
   registerWidgetViewPair;
-import yguilib.controls.composite_view : bindCompositeModel,
+import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
@@ -24,7 +22,7 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
@@ -36,7 +34,7 @@ import yguilib.widget.input_components : CursorCapture, MouseEvent;
 import yguilib.widget.layout_components : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
 import yguilib.widget.scroll_components : ScrollableArea;
-import yguilib.widget.widget_view : WidgetViewBase,
+import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Scrollbar position payload emitted on `changed` (or configured `event`).
@@ -1366,7 +1364,7 @@ unittest {
   import std.math.algebraic : abs;
   import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.events().set!ScrollbarEvents();
@@ -1532,7 +1530,7 @@ unittest {
 // Drag events: 1 on thumb down, 0 on thumb up, zero range and release.
 unittest {
   import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.events().set!ScrollbarEvents();
@@ -1639,7 +1637,7 @@ unittest {
 unittest {
   import std.math.algebraic : abs;
   import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.events().set!ScrollbarEvents();
@@ -1753,7 +1751,7 @@ unittest {
 unittest {
   import std.math.algebraic : abs;
   import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.events().set!ScrollbarEvents();
@@ -1845,7 +1843,7 @@ unittest {
 // Jump track click: centring, clamping, thumb clicks, scrub drag, page mode.
 unittest {
   import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.events().set!ScrollbarEvents();

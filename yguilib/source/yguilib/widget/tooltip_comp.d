@@ -5,11 +5,9 @@
  */
 module yguilib.widget.tooltip_comp;
 
-import yguilib.common : WidgetColors;
-import yguilib.render.render_types : ColorF, PointF;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.widget : Widget;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.render.render_types : ColorF, PointF, WidgetColors;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.widget : Widget, WidgetComponent;
 import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.layout_components : Insets;
 

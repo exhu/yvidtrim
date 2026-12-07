@@ -3,7 +3,7 @@ module yguilib.widget.scroll_components;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : PointF;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : WidgetComponent;
 
 /// Component enabling a widget to scroll its first child inside its clipped
 /// content area.

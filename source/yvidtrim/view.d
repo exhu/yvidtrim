@@ -4,7 +4,7 @@
 module yvidtrim.view;
 
 import yguilib.widget.button_comp : applyButtonRestColors;
-import yguilib.common : WidgetColors;
+import yguilib.render.render_types : WidgetColors;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
@@ -760,7 +760,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.common : findWidgetView;
+  import yguilib.widget.widget_view : findWidgetView;
   import yguilib.controls.dialog : isDialogOpen;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,

@@ -1,7 +1,7 @@
 module yguilib.widget.internal.collect_visible;
 
 package(yguilib):
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.render;
 import yguilib.render.render_types;
 import yguilib.widget;

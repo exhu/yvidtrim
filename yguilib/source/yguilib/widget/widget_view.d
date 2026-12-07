@@ -4,7 +4,7 @@ import yguilib.widget.system : WidgetSystemHost;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.controller : DefaultController, Effects;
-import yguilib.uisystem : UiSystem;
+import yguilib.uisystem : UiRegistry, UiSystem;
 
 // TODO implement code first approach, without symbolic bindings
 
@@ -61,7 +61,7 @@ abstract class WidgetViewControllerBase :
   }
 
   override string controllerName() {
-    import yguilib.serhelpers : shortTypeName;
+    import yguilib.internal.serhelpers : shortTypeName;
     return shortTypeName(this);
   }
 
@@ -133,7 +133,7 @@ public:
   }
 
   override string widgetViewName() {
-    import yguilib.serhelpers : shortTypeName;
+    import yguilib.internal.serhelpers : shortTypeName;
     return shortTypeName(this);
   }
 
@@ -157,6 +157,15 @@ public:
 
 protected:
   Widget[] viewWidgets;
+}
+
+/// Looks up a registered `WidgetView` by `name` and casts it to `V`.
+/// `registry` is allowed to be null (returns null).
+V findWidgetView(V)(UiRegistry registry, string name) {
+  if (registry is null) {
+    return null;
+  }
+  return cast(V) registry.widgetViews.findByName(name);
 }
 
 package(yguilib):
@@ -242,7 +251,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
 

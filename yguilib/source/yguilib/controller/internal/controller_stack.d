@@ -2,7 +2,7 @@ module yguilib.controller.internal.controller_stack;
 
 package(yguilib):
 
-import yguilib.allochelpers : ReusableArray, SmallBuffer;
+import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.controller : Controller;
 
 /// Storage of the ordered controller list (`ControllerList`): oldest at
@@ -90,7 +90,7 @@ unittest {
   import std.exception : assertThrown;
   import yguilib.events : AppEvent;
   import yguilib.controller : Effects, HandleResult;
-  import yguilib.timercontrol : TimerId;
+  import yguilib.timers : TimerId;
   import yguilib.widget : Widget;
 
   class TrackController : Controller {

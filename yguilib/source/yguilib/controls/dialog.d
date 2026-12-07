@@ -23,7 +23,7 @@
 module yguilib.controls.dialog;
 
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.common : orDefault;
+import yguilib.controls.internal.common : orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;

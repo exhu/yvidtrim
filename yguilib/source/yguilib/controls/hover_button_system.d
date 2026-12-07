@@ -17,17 +17,16 @@
 module yguilib.controls.hover_button_system;
 
 import std.math : PI, sin;
-import yguilib.controls.common : ButtonBaseConfig;
+import yguilib.controls.internal.common : ButtonBaseConfig;
 import yguilib.controls.internal.button_support : ButtonBuilderCommon;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor,
   normalizedIn;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : AnimationTimer, AnimationWrapMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
+  TimerId;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, isEffectivelyVisible;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
 import yguilib.widget.drawing_components : applyBgAndBorderColors;
 import yguilib.widget.internal.press_support : ButtonAnimDriver, PressTracker,
   emitButtonAction;

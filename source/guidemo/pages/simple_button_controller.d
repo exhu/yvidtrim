@@ -120,7 +120,7 @@ private:
 unittest {
   import guidemo.pages.simple_button_page : simpleBtnDisabledFocusGroup,
     simpleBtnSizingFocusGroup, simpleBtnStylesFocusGroup;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
 

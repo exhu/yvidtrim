@@ -16,12 +16,10 @@ module yguilib.widget.internal.video_system;
 package(yguilib):
 
 import std.typecons : Nullable;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : nullEventId;
 import yguilib.render : Renderer;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.video.frame : VideoFrame, releaseFrame;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,

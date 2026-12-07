@@ -50,19 +50,17 @@ module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.widget.drawing_components : applyBgAndBorderColors;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.widget.drawing_components : applyBgAndBorderColors, Background,
+  Border, TextLabel;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerIntervalMs,
-  TimerMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
+  TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
 import yguilib.widget : ViewComponent, Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.layout_components : Anchor, Dimension, Insets, Size,
   SizingMode;

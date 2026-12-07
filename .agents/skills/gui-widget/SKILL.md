@@ -89,9 +89,11 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
   to the root widget so child `MouseEvent` triggers bubble up and get
   translated by `WidgetView`.
-- Reuse shared composite helpers from `yguilib.controls.composite_view` and
-  register the `WidgetView` + `WidgetViewController` pair once at startup (see
-  `registerWidgetViewPair` in `yguilib.controls.common`).
+- Inside `yguilib`, reuse shared composite helpers from
+  `yguilib.controls.internal.composite_view` and register the `WidgetView` +
+  `WidgetViewController` pair once at startup (see `registerWidgetViewPair` in
+  `yguilib.controls.internal.common`; both are `package(yguilib)`). Look up a
+  registered view with `findWidgetView` from `yguilib.widget.widget_view`.
 
 ### Tier 3: ECS-Style Widget (`*Component` + `WidgetSystem`)
 Use when behavior or animation applies to single-node widgets automatically

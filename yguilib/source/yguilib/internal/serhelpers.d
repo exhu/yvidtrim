@@ -1,4 +1,4 @@
-module yguilib.serhelpers;
+module yguilib.internal.serhelpers;
 
 import std.conv : to;
 import std.json : JSONOptions, JSONType, JSONValue, toJSON;
@@ -6,6 +6,8 @@ import std.math : isInfinity, isNaN;
 import std.traits : BaseClassesTuple, FieldNameTuple, hasUDA, isArray,
   isAssociativeArray, isBoolean, isDelegate, isFloatingPoint,
   isFunctionPointer, isIntegral, isPointer, isSomeString, isUnsigned;
+
+package(yguilib):
 
 /// UDA to exclude specific fields (e.g. cyclic parent references)
 /// from reflection-based JSON serialization.

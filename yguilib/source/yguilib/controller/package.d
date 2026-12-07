@@ -1,7 +1,6 @@
 module yguilib.controller;
 import yguilib.events : AppEvent;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 

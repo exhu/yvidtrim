@@ -13,25 +13,18 @@
 module yguilib.widget.video_components;
 
 import yguilib.events.event_id : EventId;
-import yguilib.render.colors : black, brightWhite;
-import yguilib.render.render_types : ColorF;
+import yguilib.render.render_types : black, brightWhite, ColorF;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.timercontrol : TimerId, invalidTimerId;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.video.clock : MediaClock;
 import yguilib.video.frame : VideoFrame;
 import yguilib.video.frame_queue : VideoFrameQueue;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : Widget, WidgetComponent, WidgetUpdateScope;
 
 /// Payload sent by `VideoSystem` when a video frame is presented.
 struct VideoPresented {
   long ptsUs;
-  uint generation;
-}
-
-/// Payload sent when a video stream reaches end of stream.
-struct VideoEos {
   uint generation;
 }
 

@@ -2,11 +2,10 @@ module yguilib.widget.internal.input_system;
 
 package(yguilib):
 
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.clibs.sdl3 : yguilib_sdl3_capture_mouse,
   yguilib_sdl3_set_relative_mouse_mode, yguilib_sdl3_warp_mouse_in_window;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget, isEffectivelyVisible;

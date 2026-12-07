@@ -4,8 +4,8 @@ import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
-import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : ViewComponent, Widget, WidgetComponent,
+  WidgetUpdateScope;
 import yguilib.widget.data_components : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widget.drawing_components : Background, BoxShadow, Border,
@@ -1302,7 +1302,7 @@ unittest {
 // VideoSurface.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.render.colors : brightWhite;
+  import yguilib.render.render_types : brightWhite;
   import yguilib.video.clock : SystemClock;
   import yguilib.video.frame_queue : VideoFrameQueue;
 

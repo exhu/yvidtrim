@@ -6,9 +6,8 @@
 module yguilib.widget.switcher_comp;
 
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.widget : Widget;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.widget : Widget, WidgetComponent;
 
 /**
  * Model driving a `SwitcherComponent`: selects at most one direct child

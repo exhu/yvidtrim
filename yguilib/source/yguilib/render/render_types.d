@@ -1,6 +1,7 @@
 /**
  * Plain value types shared by the Renderer, Canvas and widgets: points,
- * rects, colors, dash patterns and finite/bounds/color helpers (the 2D
+ * rects, colors (with a named CGA-like palette and `WidgetColors`), dash
+ * patterns and finite/bounds/color helpers (the 2D
  * transform is `yguilib.render.canvas.types.Transform2d`). No GL, no
  * allocation.
  */
@@ -49,6 +50,31 @@ struct ColorF {
   float b = 0.0f;
   float a = 1.0f;
 }
+
+/// Triplet of background, border, and text colors for a styled control widget.
+struct WidgetColors {
+  ColorF bg;
+  ColorF border;
+  ColorF text;
+}
+
+// Named opaque `ColorF` constants (16-color CGA-like palette).
+enum black = ColorF(0.0f, 0.0f, 0.0f, 1.0f);
+enum blue = ColorF(0.0f, 0.0f, 0.667f, 1.0f);
+enum green = ColorF(0.0f, 0.667f, 0.0f, 1.0f);
+enum cyan = ColorF(0.0f, 0.667f, 0.667f, 1.0f);
+enum red = ColorF(0.667f, 0.0f, 0.0f, 1.0f);
+enum magenta = ColorF(0.667f, 0.0f, 0.667f, 1.0f);
+enum brown = ColorF(0.667f, 0.333f, 0.0f, 1.0f);
+enum lightGray = ColorF(0.667f, 0.667f, 0.667f, 1.0f);
+enum darkGray = ColorF(0.333f, 0.333f, 0.333f, 1.0f);
+enum brightBlue = ColorF(0.333f, 0.333f, 1.0f, 1.0f);
+enum brightGreen = ColorF(0.333f, 1.0f, 0.333f, 1.0f);
+enum brightCyan = ColorF(0.333f, 1.0f, 1.0f, 1.0f);
+enum brightRed = ColorF(1.0f, 0.333f, 0.333f, 1.0f);
+enum brightMagenta = ColorF(1.0f, 0.333f, 1.0f, 1.0f);
+enum yellow = ColorF(1.0f, 1.0f, 0.333f, 1.0f);
+enum brightWhite = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
 
 /**
  * Returns the intersection of two rectangles.

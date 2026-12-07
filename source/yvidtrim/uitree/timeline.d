@@ -4,7 +4,7 @@
  */
 module yvidtrim.uitree.timeline;
 
-import yguilib.common : WidgetColors;
+import yguilib.render.render_types : ColorF, RectF, WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
   scrollbarWidgetViewName;
@@ -14,7 +14,6 @@ import yguilib.render : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.canvas.path2d : Path2d;
 import yguilib.render.canvas.types : FillStyle;
-import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;

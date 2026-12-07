@@ -21,8 +21,7 @@ import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.utils.screenshot : pngPathFromPrefixTime;
 
 /// Animation timer interval (~30 fps).
@@ -189,7 +188,7 @@ private:
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
 

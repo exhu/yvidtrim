@@ -7,12 +7,10 @@
 module yguilib.widget.button_comp;
 
 import yguilib.commands : CommandRegistry;
-import yguilib.common : WidgetColors;
+import yguilib.render.render_types : ColorF, WidgetColors;
 import yguilib.events.event_id : EventId;
-import yguilib.render.render_types : ColorF;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : Widget, WidgetComponent, WidgetUpdateScope;
 import yguilib.widget.drawing_components : applyColors, defaultDisabledColors;
 import yguilib.widget.layout_components : Insets;
 

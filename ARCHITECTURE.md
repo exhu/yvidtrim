@@ -28,38 +28,37 @@ yvidtrim/
 │           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
-│   │   ├── allochelpers.d # SmallBuffer, RingBuffer, ReusableArray containers
 │   │   ├── app.d, window.d # App event loop; Window (destroy(), GL, scaling)
-│   │   ├── uisystem.d, common.d # UiSystem, makeHeadlessUiSystem; WidgetColors
-│   │   ├── model.d, serhelpers.d, texthelpers.d # ModelTracker; JSON; text
+│   │   ├── uisystem.d, model.d, timers.d # UiSystem; ModelTracker; TimerId
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/, controller/ # CommandRegistry+KeyBinding; Controllers
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
-│   │   │   ├── common.d, composite_view.d # Button face/colors; view helpers
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
-│   │   │   ├── internal/             # axis, button_support
+│   │   │   ├── internal/             # axis, button_support, common (button
+│   │   │   │                         # face), composite_view, control_events
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
 │   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
-│   │   ├── events/        # AppEvent, builder, event_id, MessageBus
-│   │   ├── render/        # Hardware Renderer, FontManager, package_test.d
+│   │   ├── events/        # AppEvent, ViewAppEventBuilder, event_id, MessageBus
+│   │   ├── render/        # Renderer; render_types (ColorF, palette, ...)
 │   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
 │   │   │   ├── video_texture.d # VideoTexture (plane textures); video_test.d
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
-│   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
+│   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
 │   │   ├── widget/        # Widget entity, components, builder, test_fixture
 │   │   │   ├── {dialog_layer,popup_menu,switcher,tooltip,text_edit}_comp.d
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
 │   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,
 │   │   │                  # {scroll_textbox,text_input}_key, button_system
-│   │   ├── video/         # frame_queue, clock (rate), producer
-│   │   └── utils/, internal/  # debugdraw, screenshot; common, UiSystemImpl
+│   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
+│   │   └── utils/, internal/  # debugdraw, screenshot; UiSystemImpl, common,
+│   │                          # allochelpers, serhelpers, assets, memstats
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
@@ -78,9 +77,10 @@ yvidtrim/
   into the thread-safe `VideoFrameQueue`). `MessageBus.send()`: synchronized
   ring buffer; wakes the main thread, keeps `mouseMotion` unmerged.
 - Memory & Safety Enforcements:
-  - Hot paths use `yguilib.allochelpers` (`SmallBuffer`, `RingBuffer`,
-    `ReusableArray`) in event, timer and layout loops; render code reuses
-    `Appender`s and inline fixed-capacity structs (Canvas state is copied).
+  - Hot paths use `yguilib.internal.allochelpers` (`SmallBuffer`,
+    `RingBuffer`, `ReusableArray`) in event, timer and layout loops; render
+    code reuses `Appender`s and inline fixed-capacity structs (Canvas state
+    is copied).
   - GC is permitted for widget graph construction, models, and UI event strings.
   - SDL windows/GL contexts: `destroy()`/`~this()`; GL objects and TTF fonts
     (`Texture`, `RenderTarget`, `VideoTexture`, `Font`): main-thread destroy.

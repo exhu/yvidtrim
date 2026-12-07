@@ -209,7 +209,7 @@ unittest {
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 

@@ -1,8 +1,9 @@
 /**
  * video_controller.d - Page 12 controller for the video playback showcase.
  *
- * Maps the page's view events onto a yguilib `VideoTransport` (play/pause,
- * seeks, frame steps, scrubbing and end of stream) and mirrors its state
+ * Maps the page's view events onto the guidemo `VideoTransport`
+ * (video_transport.d: play/pause, seeks, frame steps, scrubbing and end
+ * of stream) and mirrors its state
  * into `VideoPageModel`. The synthetic source and its `VideoProducer` are
  * started on the first activation of the page, so they never run in
  * headless tests. Leaving the page pauses playback.
@@ -181,7 +182,7 @@ private:
   /// Creates the synthetic source and producer and starts the worker at
   /// the model position.
   void startProducer() {
-    import yguilib.events.builder : ViewAppEventBuilder;
+    import yguilib.events : ViewAppEventBuilder;
     import yguilib.uisystem : UiSystem;
 
     const auto m = tracker.model;
@@ -189,7 +190,7 @@ private:
     fmt.withFps(m.fps).withDurationUs(m.durationUs);
     auto source = new SyntheticFrameSource(fmt);
     // Runs on the worker thread; sendAppEvent is thread-safe.
-    import yguilib.widget.video_components : VideoEos;
+    import yguilib.video.frame : VideoEos;
 
     UiSystem ui = uiSystem();
     const eosDef = fEvents.eos;
@@ -237,7 +238,7 @@ private:
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.builder : WidgetBuilder;
   import yguilib.render.render_types : RectF;
@@ -261,7 +262,8 @@ unittest {
   const auto m = trackers.page.model;
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
-  import yguilib.widget.video_components : VideoEos, VideoPresented;
+  import yguilib.video.frame : VideoEos;
+  import yguilib.widget.video_components : VideoPresented;
 
   const events = ui.events().set!VideoPageEvents();
   bool sendAction(EventId id) {
@@ -399,7 +401,7 @@ unittest {
 // runs before VideoPageController.updateView() and still sees EOS at once.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
@@ -438,7 +440,8 @@ unittest {
   assert(incBtn !is null && incBtn.inputEnabled);
 
   import yguilib.controls.scrollbars : ScrollPos;
-  import yguilib.widget.video_components : VideoEos, VideoPresented;
+  import yguilib.video.frame : VideoEos;
+  import yguilib.widget.video_components : VideoPresented;
 
   const events = ui.events().set!VideoPageEvents();
   bool sendAction(EventId id) {

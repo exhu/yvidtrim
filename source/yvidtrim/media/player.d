@@ -6,8 +6,7 @@ module yvidtrim.media.player;
 import core.atomic : atomicLoad, atomicStore;
 import core.thread : Thread;
 import core.time : msecs;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
 import yguilib.video.frame : VideoFrame, VideoFrameStorage,
@@ -540,7 +539,7 @@ private:
       return;
     }
     try {
-      import yguilib.widget.video_components : VideoEos;
+      import yguilib.video.frame : VideoEos;
 
       auto ev = ViewAppEventBuilder(fEosEvent)
         .widget(fVideoWidget)

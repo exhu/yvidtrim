@@ -4,11 +4,11 @@ package(yguilib):
 
 import std.array : Appender;
 import yguilib.events.event_id : EventId;
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : RectF;
-import yguilib.timercontrol : TimerId;
+import yguilib.timers : TimerId;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
@@ -407,7 +407,7 @@ private:
 
 version (unittest) {
 private:
-  import yguilib.timercontrol : invalidTimerId;
+  import yguilib.timers : invalidTimerId;
   import yguilib.widget.test_fixture : DummyHost = MockWidgetSystemHost;
 
   static string[] executionLog;

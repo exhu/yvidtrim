@@ -1,14 +1,17 @@
 module yguilib.widget;
-import yguilib.widget.component;
 import yguilib.widget.drawing_components;
 import yguilib.render.render_types;
 import yguilib.widget.layout_components;
 import yguilib.widget.input_components;
 import yguilib.widget.data_components;
-import yguilib.serhelpers : SerIgnore, shortTypeName, toJsonValue;
+import yguilib.internal.serhelpers : SerIgnore, shortTypeName, toJsonValue;
 import yguilib.events.event_id : EventIdMap;
 import std.array : Appender;
 import std.json : JSONValue;
+
+/// Base class of components attached to widgets via `WidgetComponents`.
+abstract class WidgetComponent {
+}
 
 /// Widgets can have this component to mark a root view to rename events
 /// (e.g. "buttonClick" into "togglePlay"), or to select which events are

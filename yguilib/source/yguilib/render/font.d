@@ -248,7 +248,7 @@ unittest {
   import std.path : buildPath;
   import std.process : thisProcessID;
   import std.conv : to;
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.clibs.sdl3;
 
   yguilib_sdl3_init();

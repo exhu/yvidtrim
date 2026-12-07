@@ -1,5 +1,5 @@
 module yguilib.widget.data_components;
-import yguilib.widget.component;
+import yguilib.widget;
 import yguilib.widget : Widget;
 
 interface WidgetArrayProvider {

@@ -857,7 +857,7 @@ void checkClassTimerPairs(
   ref Issue[] issues
 ) {
   string[] infraFiles = [
-    "timercontrol.d",
+    "yguilib/timers.d",
     "internal/timer_service.d",
     "internal/uisystem_impl.d",
     "controller/package.d"

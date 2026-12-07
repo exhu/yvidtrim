@@ -16,8 +16,7 @@ import yguilib.controls.virtlist : VirtListModel;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 
 /// Parameters for constructing VirtListPageController.
@@ -359,7 +358,7 @@ private:
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.virtlist : registerVirtList;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
 
@@ -487,7 +486,7 @@ unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.app : App;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.widget : Widget;
 
   auto app = App.makeAppWithTitleWh("virtlist_page_test", 1280, 720);

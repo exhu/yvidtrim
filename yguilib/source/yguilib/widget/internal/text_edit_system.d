@@ -6,14 +6,12 @@
 module yguilib.widget.internal.text_edit_system;
 
 import std.math : floor;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.common : absContentRect, hitTestTopmost;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.internal.text_edit_state : TextEditState;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,

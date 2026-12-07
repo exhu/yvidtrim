@@ -19,7 +19,7 @@
  */
 module yguilib.controls.ui_layers;
 
-import yguilib.controls.common : EventChoice, orDefault;
+import yguilib.controls.internal.common : EventChoice, orDefault;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
 import yguilib.model : ModelTracker;

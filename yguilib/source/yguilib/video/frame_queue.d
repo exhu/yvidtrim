@@ -11,7 +11,7 @@ import core.sync.condition : Condition;
 import core.sync.mutex : Mutex;
 import core.time : Duration, MonoTime;
 import std.typecons : Nullable;
-import yguilib.allochelpers : RingBuffer;
+import yguilib.internal.allochelpers : RingBuffer;
 import yguilib.video.frame : releaseFrame, VideoFrame;
 
 /**

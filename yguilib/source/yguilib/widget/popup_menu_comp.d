@@ -6,8 +6,8 @@ module yguilib.widget.popup_menu_comp;
 
 import yguilib.events : AppEvent;
 import yguilib.render.render_types : ColorF, PointF;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.widget : WidgetComponent;
 import yguilib.widget.drawing_components : BoxShadow;
 import yguilib.widget.layout_components : Insets;
 

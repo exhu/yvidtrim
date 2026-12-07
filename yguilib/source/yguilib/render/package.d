@@ -14,7 +14,7 @@ import glad2.gles2;
 import yguilib.events : AppEvent;
 import yguilib.render.internal.clip_stack : ClipStack;
 import yguilib.render.font : Font, defaultFontPtSize;
-import yguilib.render.font_manager : FontManager;
+import yguilib.render.internal.font_manager : FontManager;
 import yguilib.render.image : Image;
 import yguilib.render.internal.offscreen : OffscreenTarget,
   SavedTargetState;
@@ -32,7 +32,7 @@ import yguilib.render.render_target : RenderTarget;
 import yguilib.render.texture : Texture;
 import yguilib.render.internal.yuv_pipeline : YuvPipeline, YuvPlanes;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.assets : defaultTtfFontData;
+import yguilib.internal.assets : defaultTtfFontData;
 import yguilib.render.canvas : Canvas;
 
 version (unittest) {

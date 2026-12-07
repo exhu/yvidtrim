@@ -6,7 +6,7 @@
 module yguilib.widget.internal.text_edit_state;
 
 import std.utf : stride, strideBack;
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 
 package(yguilib):
 

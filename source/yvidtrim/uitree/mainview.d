@@ -3,13 +3,12 @@
  */
 module yvidtrim.uitree.mainview;
 
-import yguilib.common : WidgetColors;
+import yguilib.render.render_types : ColorF, RectF, WidgetColors;
 import yguilib.commands : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
@@ -18,7 +17,8 @@ import yguilib.widget.layout_components : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.text_edit_comp : TextEditPayload;
 import yguilib.widget.tooltip_comp : Tooltip;
-import yguilib.widget.video_components : VideoEos, VideoFit, VideoPresented,
+import yguilib.video.frame : VideoEos;
+import yguilib.widget.video_components : VideoFit, VideoPresented,
   VideoStream;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;

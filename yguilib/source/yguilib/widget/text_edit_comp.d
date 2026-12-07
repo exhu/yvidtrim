@@ -10,8 +10,8 @@ import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render : Renderer;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : ColorF;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.widget : WidgetComponent;
 import yguilib.widget.internal.text_edit_state : CaretOffsets,
   TextEditState;
 import yguilib.widget.layout_components : Insets;

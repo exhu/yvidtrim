@@ -1,4 +1,4 @@
-module yguilib.controls.control_events;
+module yguilib.controls.internal.control_events;
 
 import yguilib.controls.dialog : registerDialogEvents;
 import yguilib.controls.popup_menu : registerPopupMenuEvents;
@@ -9,6 +9,8 @@ import yguilib.controls.text_input : registerTextInputEvents;
 import yguilib.controls.ui_layers : registerUiLayerEvents;
 import yguilib.controls.virtlist : registerVirtListEvents;
 import yguilib.events.event_id : EventId, EventRegistry;
+
+package(yguilib):
 
 /**
  * Registers the event sets of yguilib control modules that have no widget

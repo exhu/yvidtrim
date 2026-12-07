@@ -3,7 +3,7 @@ module yguilib.widget.internal.scroll_system;
 package(yguilib):
 
 import std.math.traits : isFinite;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : ViewAppEventBuilder;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget;
 import yguilib.widget.scroll_components : ScrollableArea;

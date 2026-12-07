@@ -2,19 +2,20 @@
  * common.d - Shared color, button face, registry, event, and composite tree
  * helpers for `yguilib.controls`.
  */
-module yguilib.controls.common;
+module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
-import yguilib.common : WidgetColors;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.render.render_types : ColorF, WidgetColors;
+import yguilib.events : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
-import yguilib.render.render_types : ColorF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_components : Border, TextLabel,
   applyBgAndBorderColors, applyColors, defaultDisabledColors;
 import yguilib.widget.layout_components : Insets;
+
+package(yguilib):
 
 /// Updates `w.inputEnabled` to `enabled` and requests a visual update
 /// when the state changed. `w` is allowed to be null (no-op).
@@ -136,15 +137,6 @@ C registerWidgetViewPair(V, C)(UiSystem ui) {
   ui.widgetViews.register(view.widgetViewName(), view);
   ui.widgetViewControllers.register(ctrl.controllerName(), ctrl);
   return ctrl;
-}
-
-/// Looks up a registered `WidgetView` by `name` and casts it to `V`.
-/// `registry` is allowed to be null (returns null).
-V findWidgetView(V)(UiRegistry registry, string name) {
-  if (registry is null) {
-    return null;
-  }
-  return cast(V) registry.widgetViews.findByName(name);
 }
 
 /// Sends a `ViewAppEventBuilder` event carrying `payload` if `eventId` is not
@@ -291,7 +283,7 @@ unittest {
   import yguilib.controller : HandleResult;
   import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events : AppEvent;
-  import yguilib.widget.widget_view : WidgetViewBase,
+  import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
     WidgetViewControllerBase;
 
   static final class SampleView : WidgetViewBase {

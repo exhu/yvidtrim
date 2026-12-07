@@ -576,7 +576,7 @@ ColorF progressFillColor(const ExportProgressState state) {
 unittest {
   import std.algorithm.searching : canFind;
   import yguilib.widget.button_comp : ButtonComponent;
-  import yguilib.controls.common : findWidgetView;
+  import yguilib.widget.widget_view : findWidgetView;
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,

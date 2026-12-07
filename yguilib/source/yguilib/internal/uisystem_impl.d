@@ -4,20 +4,19 @@ package(yguilib):
 
 import std.logger : warningf;
 import std.typecons : Nullable;
-import yguilib.allochelpers : SmallBuffer;
+import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.commands : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.commands.internal.registry : CommandRegistryImpl;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widget.internal.button_system : ButtonSystem;
-import yguilib.timercontrol : TimerId;
-import yguilib.timers : TimerIntervalMs, TimerMode;
+import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
 import yguilib.controller : Controller, DefaultController, Effects,
   HandleResult;
 import yguilib.controller.internal.controller_stack : ControllerStackStorage;
-import yguilib.controls.control_events : registerControlEvents;
+import yguilib.controls.internal.control_events : registerControlEvents;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
@@ -320,7 +319,7 @@ class UiSystemImpl : UiSystem {
 
   override string dumpInfo() {
     import std.json : JSONValue;
-    import yguilib.serhelpers : serializeToJson, shortTypeName;
+    import yguilib.internal.serhelpers : serializeToJson, shortTypeName;
 
     JSONValue[string] root;
     root["type"] = JSONValue("UiSystem");
@@ -1291,7 +1290,7 @@ unittest {
 // mouseMotion flood without timer starvation or multi-render stalls.
 unittest {
   import yguilib.render.render_types : PointF, RectF;
-  import yguilib.timercontrol : TimerId;
+  import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
   import yguilib.widget.system : SystemPhase, WidgetSystemContext;
 
@@ -1508,7 +1507,7 @@ unittest {
 // Verifies end-to-end custom WidgetSystem registration, lookup, and execution.
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.component : WidgetComponent;
+  import yguilib.widget : WidgetComponent;
   import yguilib.widget.system : SystemPhase, WidgetSystemContext;
 
   final class CounterComponent : WidgetComponent {
@@ -1767,7 +1766,7 @@ unittest {
 // receives distinct TimerIds, runs updateView() at most once per step, and
 // stops all timers on popController().
 unittest {
-  import yguilib.timercontrol : invalidTimerId;
+  import yguilib.timers : invalidTimerId;
 
   final class MultiTimerController : DefaultController {
     TimerId fastId = invalidTimerId;
@@ -1857,7 +1856,7 @@ unittest {
 // needModelUpdate is true (without active timers), and timer cleanup on
 // unregisterWidgetSystem().
 unittest {
-  import yguilib.timercontrol : invalidTimerId;
+  import yguilib.timers : invalidTimerId;
   import yguilib.widget.system : SystemPhase, WidgetSystemContext;
 
   final class MultiTimerSystem : WidgetSystem {
@@ -1931,7 +1930,7 @@ unittest {
 // Verifies mainEventLoop() pops all remaining controllers in LIFO order on
 // exit and stops all of their active timers.
 unittest {
-  import yguilib.timercontrol : invalidTimerId;
+  import yguilib.timers : invalidTimerId;
 
   final class LifoPopTestController : DefaultController {
     string name;
@@ -2415,7 +2414,7 @@ private:
 // user, window) still reach every controller.
 unittest {
   import yguilib.controls.dialog : closeDialog, showDialog;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto h = makeModalHarness();
   string[] log;
@@ -2804,7 +2803,7 @@ unittest {
   // 3. Timer Effects: withUpdate broadcasts update() next step, withView runs
   //    updateView, withQuit exits the loop.
   {
-    import yguilib.timercontrol : invalidTimerId;
+    import yguilib.timers : invalidTimerId;
 
     final class TimerEffectsCtrl : DefaultController {
       int step = 0;

@@ -29,7 +29,7 @@ module yguilib.controls.popup_menu;
 
 import std.typecons : Nullable;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.common : EventChoice, emitViewEvent,
+import yguilib.controls.internal.common : EventChoice, emitViewEvent,
   emitViewPayloadEvent, orDefault;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
@@ -1954,7 +1954,7 @@ unittest {
 // without a backdrop event swallows presses without closing.
 unittest {
   import yguilib.controls.ui_layers : PopupMenuLayerBuilder;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new HarnessUi();
   AppEvent layerEvent(Widget layer, string name) {

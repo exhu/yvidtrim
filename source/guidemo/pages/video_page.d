@@ -17,13 +17,13 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.video.clock : frameFromPts, SystemClock;
+import yguilib.video.frame : VideoEos;
 import yguilib.video.frame_queue : VideoFrameQueue;
-import yguilib.video.helpers : progressMaxMs;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.video_components : VideoEos, VideoFit, VideoPresented,
+import yguilib.widget.video_components : VideoFit, VideoPresented,
   VideoStream;
 
 /// Event ids of the Page 12 controls, video surface, and producer.
@@ -438,4 +438,21 @@ unittest {
   assert(mirrorView.fit == VideoFit.stretch);
   assert(page.mirrorLabel.components.textLabel.caption ==
     mirrorCaption(VideoFit.stretch));
+}
+
+private:
+
+/// Returns the progress bar upper bound in milliseconds (last frame PTS).
+long progressMaxMs(long durationUs, int fps) pure nothrow @nogc @safe {
+  import std.algorithm.comparison : max;
+
+  assert(fps > 0, "fps must be positive");
+  return max(0L, (durationUs - 1_000_000 / fps) / 1000);
+}
+
+unittest {
+  assert(progressMaxMs(60_000_000, 25) == 59_960);
+  assert(progressMaxMs(40_000, 25) == 0);
+  assert(progressMaxMs(10_000, 25) == 0);
+  assert(progressMaxMs(1_000_000, 30) == 966);
 }

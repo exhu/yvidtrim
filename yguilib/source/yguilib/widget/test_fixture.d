@@ -10,12 +10,10 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.timercontrol : TimerId;
-import yguilib.timers : TimerMode;
+import yguilib.timers : TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : ViewComponent, Widget;
+import yguilib.widget : ViewComponent, Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.drawing_components : Background, Border, TextLabel;
 import yguilib.widget.input_components : MouseEvent;
 import yguilib.widget.layout_components : AlignItems, FlexContainer,
@@ -590,7 +588,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   auto root = ui.makeWidget();

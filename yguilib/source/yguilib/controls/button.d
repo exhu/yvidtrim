@@ -11,14 +11,13 @@
 module yguilib.controls.button;
 
 import yguilib.commands : CommandDef, CommandRegistry;
-import yguilib.common : WidgetColors;
-import yguilib.controls.common : ButtonBaseConfig;
+import yguilib.render.render_types : ColorF, RectF, WidgetColors;
+import yguilib.controls.internal.common : ButtonBaseConfig;
 import yguilib.controls.internal.button_support : ButtonBuilderCommon;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.render.render_types : ColorF, RectF;
-import yguilib.timercontrol : TimerId, invalidTimerId;
+import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,

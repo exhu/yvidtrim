@@ -1,7 +1,7 @@
 module yguilib.events.event_id;
 
 import core.thread : Thread, ThreadID;
-import yguilib.allochelpers : SmallBuffer;
+import yguilib.internal.allochelpers : SmallBuffer;
 
 /// Dense index of a registered event name; `0` is the null id. A plain
 /// value, safe to copy to any thread. Not stable across runs: never persist

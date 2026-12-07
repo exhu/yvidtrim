@@ -16,7 +16,7 @@ module yguilib.render.internal.glyph_atlas;
 package(yguilib.render):
 
 import glad2.gles2;
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.clibs.sdl3_ttf;
 import yguilib.render.font : Font, invalidFontId;
 import yguilib.render.internal.gl_util;
@@ -262,7 +262,7 @@ private:
 }
 
 version (unittest) {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util;
 
   /// Glyph index of the first quad laid out for `text` (non-empty glyph).

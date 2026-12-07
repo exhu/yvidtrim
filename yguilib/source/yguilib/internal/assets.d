@@ -3,6 +3,10 @@
 module yguilib.internal.assets;
 
 package(yguilib):
+
+/// Default UI font data (TTF), used when no font is given explicitly.
+immutable string defaultTtfFontData =
+  import("yguilib/fonts/GoogleSansCode-Regular.ttf");
 /**
  * Common start of every vertex shader: `#version` (must come first) and
  * the shared `logicToClip` helper. Vertex shader files omit `#version`.

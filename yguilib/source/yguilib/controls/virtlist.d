@@ -8,9 +8,9 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
 import yguilib.controller : Effects, HandleResult;
-import yguilib.controls.common : emitViewPayloadEvent, findWidgetView,
-  orDefault, registerWidgetViewPair;
-import yguilib.controls.composite_view : bindCompositeModel,
+import yguilib.controls.internal.common : emitViewPayloadEvent, orDefault,
+  registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
@@ -29,7 +29,8 @@ import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent;
 import yguilib.widget.virtlist_components : VirtListChange, VirtListComponent,
   VirtListProvider;
-import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
+import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+  WidgetViewControllerBase;
 
 /// Event set of the virtual list control (prefix `"yguilib.virtlist"`),
 /// registered by `registerControlEvents`.
@@ -1099,9 +1100,9 @@ version (unittest) {
   import yguilib.controls.scrollbars : registerScrollbars,
     ScrollbarWidgetView;
   import yguilib.widget.test_fixture : calcAbsRect, verifyAllNamed;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.timercontrol : TimerId, invalidTimerId;
+  import yguilib.timers : TimerId, invalidTimerId;
   import yguilib.timers : TimerMode;
   import yguilib.widget.layout_components : Dimension, SizingMode;
 

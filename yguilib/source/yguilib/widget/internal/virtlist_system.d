@@ -4,9 +4,8 @@ package(yguilib):
 
 import std.math : abs;
 import std.math.traits : isFinite;
-import yguilib.allochelpers : ReusableArray, SmallBuffer;
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget, WidgetUpdateScope;

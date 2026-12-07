@@ -3,9 +3,8 @@ module yguilib.internal.timer_service;
 package(yguilib):
 
 import core.time : MonoTime, ticksToNSecs;
-import yguilib.allochelpers : ReusableArray, SmallBuffer;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : TimerIntervalMs, TimerMode;
+import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
+import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 
 struct TimerEntry {
   TimerId id = invalidTimerId;

@@ -1,6 +1,6 @@
 module helloworld.model;
 
-import colors = yguilib.render.colors;
+import colors = yguilib.render.render_types;
 import yguilib.model : VersionedModel;
 import yguilib.render.render_types : ColorF;
 

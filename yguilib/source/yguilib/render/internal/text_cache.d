@@ -8,7 +8,7 @@ module yguilib.render.internal.text_cache;
 package(yguilib.render):
 
 import glad2.gles2;
-import yguilib.allochelpers : ReusableArray;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.clibs.sdl3_ttf;
 import yguilib.render.font : Font, invalidFontId;
 import yguilib.render.internal.glyph_atlas : GlyphAtlas, GlyphLookup,
@@ -552,7 +552,7 @@ private:
 
 unittest {
   import std.conv : to;
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache");
@@ -605,7 +605,7 @@ unittest {
 unittest {
   import core.memory : GC;
   import std.conv : to;
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_frames");
@@ -677,7 +677,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_outline");
@@ -712,7 +712,7 @@ unittest {
 // Runs resolve to atlas slots, are re-resolved after an atlas clear and
 // removeFont drops runs and atlas keys.
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_atlas");
@@ -753,7 +753,7 @@ unittest {
 // pool capacity constant under eviction churn.
 unittest {
   import std.format : format;
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_pool_churn");
@@ -807,7 +807,7 @@ unittest {
 // Overlapping in-place pool compaction (dst < src < dst + len) preserves
 // all RunGlyph fields of the shifted long run.
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_pool_overlap");
@@ -856,7 +856,7 @@ unittest {
 
 // removeFont decrements liveGlyphCount and resets glyphPoolUsed when empty.
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_pool_remove_font");
@@ -892,7 +892,7 @@ unittest {
 
 // clear resets pool capacity, used count, and live glyph count to 0.
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_pool_clear");
@@ -921,7 +921,7 @@ unittest {
 // Mid-run atlas growth, thrash at fMaxSize, onBeforeAtlasReset, >64 quads,
 // growGlyphPool, UTF-8, and zero-glyph whitespace runs.
 unittest {
-  import yguilib.assets : defaultTtfFontData;
+  import yguilib.internal.assets : defaultTtfFontData;
   import yguilib.render.internal.gl_test_util : GlTestWindow;
 
   auto w = GlTestWindow("test_text_cache_edge_cases");

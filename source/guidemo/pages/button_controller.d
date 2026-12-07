@@ -91,7 +91,7 @@ private:
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
 
@@ -153,9 +153,9 @@ unittest {
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.app : App;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.model : ModelTracker;
-  import yguilib.timercontrol : TimerId, invalidTimerId;
+  import yguilib.timers : TimerId, invalidTimerId;
   import yguilib.timers : TimerMode;
   import yguilib.widget : Widget;
 

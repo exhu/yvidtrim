@@ -1,6 +1,6 @@
 module yguilib.widget.input_components;
 import yguilib.events.event_id : EventId;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.widget : WidgetComponent;
 
 /**
  * participates in focus loop

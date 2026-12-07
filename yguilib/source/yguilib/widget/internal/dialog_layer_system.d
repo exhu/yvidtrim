@@ -6,8 +6,7 @@
  */
 module yguilib.widget.internal.dialog_layer_system;
 
-import yguilib.events : AppEvent;
-import yguilib.events.builder : ViewAppEventBuilder;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.internal.common : isShownModalRoot;

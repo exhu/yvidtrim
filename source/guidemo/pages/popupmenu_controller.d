@@ -172,7 +172,7 @@ version (unittest) {
   import yguilib.commands : CommandRegistry;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.object_registry : ObjectRegistry;
-  import yguilib.timercontrol : TimerId;
+  import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
   import yguilib.uisystem : UiSystem;
   import yguilib.widget : Widget;
@@ -370,7 +370,7 @@ version (unittest) {
 
   /// Right (or other) mouse press view event `id` at window `(x, y)`.
   AppEvent pressEvent(EventId id, ubyte button, float x, float y) {
-    import yguilib.events.builder : ViewAppEventBuilder;
+    import yguilib.events : ViewAppEventBuilder;
 
     MouseEvent.PackParams p;
     p.withButtons(button).withInside(true).withWindowPos(x, y);
@@ -397,7 +397,7 @@ unittest {
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new StackUi();
   const cmds = registerGuidemoCommands(ui);

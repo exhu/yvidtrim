@@ -447,9 +447,8 @@ import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
+import yguilib.widget : Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.drawing_components : TextLabel;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;

@@ -73,6 +73,11 @@ struct VideoFrame {
   void* releaseCtx;
 }
 
+/// Payload sent when a video stream reaches end of stream.
+struct VideoEos {
+  uint generation;
+}
+
 /// Width and height of one plane in pixels (texels).
 struct PlaneSize {
   int width;

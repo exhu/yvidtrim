@@ -13,9 +13,8 @@
 module yguilib.controls.text_input;
 
 import yguilib.controller : HandleResult;
-import yguilib.controls.common : findWidgetView, orDefault,
-  registerWidgetViewPair;
-import yguilib.controls.composite_view : ensureViewWidgetRegistered,
+import yguilib.controls.internal.common : orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findOwningView, resolveBuilderRegistry;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.controls.text_edit : TextEditBuilder;
@@ -35,7 +34,8 @@ import yguilib.widget.popup_menu_comp : PopupMenuStyle;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.text_edit_comp : TextEditModel, TextEditStyle;
-import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
+import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+  WidgetViewControllerBase;
 
 /// Registered name of `TextInputWidgetView` in `UiRegistry`.
 enum textInputWidgetViewName = "TextInputWidgetView";
@@ -503,7 +503,7 @@ ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
 version (unittest) {
   import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.controls.ui_layers : createPopupMenuLayer;
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.builder : WidgetBuilder;
 

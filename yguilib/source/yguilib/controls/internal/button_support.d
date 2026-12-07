@@ -7,15 +7,13 @@
  */
 module yguilib.controls.internal.button_support;
 
-import yguilib.common : WidgetColors;
-import yguilib.controls.common : ButtonBaseConfig, ButtonFace,
+import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
+import yguilib.controls.internal.common : ButtonBaseConfig, ButtonFace,
   applyButtonFaceStyle, orDefault;
 import yguilib.events.event_id : EventId;
-import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
+import yguilib.widget : Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.component : WidgetComponent;
 import yguilib.widget.internal.press_support : ActiveWidgets, PressTracker,
   emitButtonAction;
 import yguilib.widget.layout_components : Anchor, Insets, Size;
@@ -32,7 +30,7 @@ package(yguilib):
  */
 mixin template ButtonBuilderCommon() {
   // Scoped imports: mixin bodies resolve names in the instantiating scope.
-  import yguilib.controls.common : ButtonBaseConfig, orDefault;
+  import yguilib.controls.internal.common : ButtonBaseConfig, orDefault;
   import yguilib.controls.internal.button_support : applyButtonBaseFace;
   import yguilib.widget.tooltip_comp : Tooltip;
   import yguilib.render.render_types : ColorF, RectF;

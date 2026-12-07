@@ -5,7 +5,7 @@
  */
 module yguilib.controls.tooltip;
 
-import yguilib.controls.common : orDefault;
+import yguilib.controls.internal.common : orDefault;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;

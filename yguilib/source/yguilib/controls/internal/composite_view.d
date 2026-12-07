@@ -2,13 +2,15 @@
  * composite_view.d - Free-function helpers for composite control views,
  * controllers, entry maps, and builders without templated base classes.
  */
-module yguilib.controls.composite_view;
+module yguilib.controls.internal.composite_view;
 
 import std.typecons : Nullable;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.widget_view : WidgetView;
+
+package(yguilib):
 
 /// Registers `viewWidget` with `view` if it is not already registered.
 void ensureViewWidgetRegistered(WidgetView view, Widget viewWidget) {

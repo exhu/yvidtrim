@@ -11,9 +11,8 @@ import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.timercontrol : TimerId, invalidTimerId;
-import yguilib.timers : AnimationTimer, AnimationWrapMode, TimerIntervalMs,
-  TimerMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
+  TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widget.layout_components : AlignItems, FlexDirection,
   JustifyContent;
 

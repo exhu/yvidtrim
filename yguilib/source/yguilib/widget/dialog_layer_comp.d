@@ -7,9 +7,8 @@
 module yguilib.widget.dialog_layer_comp;
 
 import yguilib.events.event_id : EventId, EventName;
-import yguilib.serhelpers : SerIgnore;
-import yguilib.widget : Widget;
-import yguilib.widget.component : WidgetComponent;
+import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.widget : Widget, WidgetComponent;
 
 /**
  * View event sent from the top visible dialog (event widget = the dialog)

@@ -7,11 +7,11 @@ module yguilib.render.package_test;
 version (unittest):
 
 import glad2.gles2;
-import yguilib.assets : defaultTtfFontData;
+import yguilib.internal.assets : defaultTtfFontData;
 import yguilib.events : AppEvent;
 import yguilib.render;
 import yguilib.render.font : Font, defaultFontPtSize;
-import yguilib.render.font_manager : FontManager;
+import yguilib.render.internal.font_manager : FontManager;
 import yguilib.render.image : Image;
 import yguilib.render.internal.gl_test_util : GlTestWindow, nearPixel,
   nearPixelRgba, readAt;

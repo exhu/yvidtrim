@@ -6,7 +6,7 @@ import core.lifetime : move;
 import core.thread : Thread, ThreadID;
 import core.time : MonoTime, ticksToNSecs;
 import std.typecons : Nullable;
-import yguilib.allochelpers : RingBuffer;
+import yguilib.internal.allochelpers : RingBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.events : AppEvent;
 

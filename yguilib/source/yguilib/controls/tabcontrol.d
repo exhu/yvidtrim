@@ -9,11 +9,9 @@ import std.math.algebraic : abs;
 import std.typecons : Nullable, Rebindable, rebindable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.common : WidgetColors;
-import yguilib.controls.common : applyWidgetInputEnabled, findArrowComposite,
-  findWidgetView, firstPositive,
-  orDefault, registerWidgetViewPair;
-import yguilib.controls.composite_view : bindCompositeModel,
+import yguilib.controls.internal.common : applyWidgetInputEnabled,
+  findArrowComposite, firstPositive, orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
@@ -22,7 +20,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
@@ -34,7 +32,8 @@ import yguilib.widget.data_components : WidgetArrayProvider;
 import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
   JustifyContent;
 import yguilib.widget.scroll_components : ScrollableArea;
-import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
+import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+  WidgetViewControllerBase;
 
 /// Payload emitted when a tab is selected in `TabControl`.
 struct TabIndex {
@@ -1266,7 +1265,7 @@ TabControlWidgetViewController registerTabControl(UiSystem ui) {
 }
 
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
@@ -1690,7 +1689,7 @@ unittest {
 // Covers bindModel rebinding, unregistered vertical fallback, controller
 // super.handleEvent fallback, vertical mode, 0 tabs, and unknown child.
 unittest {
-  import yguilib.events.builder : ViewAppEventBuilder;
+  import yguilib.events : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);

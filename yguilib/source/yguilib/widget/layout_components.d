@@ -8,7 +8,7 @@
 ///   Phase 4 - Alignment (JustifyContent, AlignItems)
 module yguilib.widget.layout_components;
 import std.typecons : Nullable;
-import yguilib.widget.component;
+import yguilib.widget;
 
 /// How a single dimension (width or height) is sized.
 ///

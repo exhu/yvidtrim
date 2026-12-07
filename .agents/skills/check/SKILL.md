@@ -174,7 +174,7 @@ rdmd .agents/skills/check/scripts/check_style.d [options] [files...]
 14. **Timers Are Stopped (D)**: Warns when a class body calls `startTimer(`
     but never `stopTimer(`, so an animation timer may keep running when idle.
     Skips `unittest` blocks and the timer infrastructure files
-    (`timercontrol.d`, `internal/timer_service.d`,
+    (`yguilib/timers.d`, `internal/timer_service.d`,
     `internal/uisystem_impl.d`, `controller/package.d`).
 15. **No `get`/`set` Prefix (D)**: Warns when a declared D function or method
     name matches `^(get|set)[A-Z]` (excluding `clibs/` bindings); use a
