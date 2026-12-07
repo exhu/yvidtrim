@@ -987,7 +987,8 @@ unittest {
 // Command buttons: fire on click, enabled sync, tooltip text.
 unittest {
   import yguilib.commands : CommandInfo, CommandPayload, CommandPhase,
-    CommandSource, KeyBinding, KeyChord;
+    CommandSource, KeyBinding;
+  import yguilib.events.keyboard : KeyChord;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.tooltip_comp : Tooltip;

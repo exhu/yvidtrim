@@ -8,7 +8,6 @@ import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.commands : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
-import yguilib.commands.internal.registry : CommandRegistryImpl;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widget.internal.button_system : ButtonSystem;
 import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
@@ -53,7 +52,7 @@ class UiSystemImpl : UiSystem {
     fMainWindow = w;
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
-    fCommands = new CommandRegistryImpl(fEvents, &sendAppEvent);
+    fCommands = new CommandRegistry(fEvents, &sendAppEvent);
     messageBus = MessageBus(this);
     pipeline = new WidgetSystemPipeline(this);
     focusSystem = new FocusSystem();
@@ -351,6 +350,11 @@ class UiSystemImpl : UiSystem {
     return serializeToJson(JSONValue(root), true);
   }
 
+protected:
+  override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
+    return pipeline.findSystemByType(type);
+  }
+
   override Widget layerWidgetFromType(TypeInfo_Class comp) {
     assert(comp !is null, "layer component type must not be null");
     Widget* p = comp in layerWidgets;
@@ -374,11 +378,6 @@ class UiSystemImpl : UiSystem {
       "another live widget already holds this layer"
     );
     layerWidgets[comp] = w;
-  }
-
-protected:
-  override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
-    return pipeline.findSystemByType(type);
   }
 
 package(yguilib):

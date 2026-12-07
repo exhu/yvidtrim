@@ -11,7 +11,8 @@ module yguilib.utils.debugdraw;
 
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
+  Scancode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.drawing_comp : DebugDrawComponent;
@@ -52,7 +53,7 @@ struct DebugDrawControllerBuilder {
 
   /// Adds a shortcut that cycles the mode. May be called more than once;
   /// without any call the shortcut is Alt+F12.
-  ref DebugDrawControllerBuilder withShortcut(KeyShortcut shortcut) return {
+  ref DebugDrawControllerBuilder withShortcut(KeyChord shortcut) return {
     fShortcuts ~= shortcut;
     return this;
   }
@@ -88,7 +89,7 @@ struct DebugDrawControllerBuilder {
 
 private:
   UiSystem fUiSystem;
-  KeyShortcut[] fShortcuts;
+  KeyChord[] fShortcuts;
   DebugDrawTarget[] fTargets;
   void delegate(DebugDrawState) fOnChange;
 
@@ -115,7 +116,7 @@ final class DebugDrawController : DefaultController {
     inputUnderModal = true;
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
-      : [KeyShortcut(Keycode.f12, Scancode.f12, Keymod.lalt)];
+      : [KeyChord(Keycode.f12, Scancode.f12, Keymod.lalt)];
     fTargets = builder.fTargets.length > 0
       ? builder.fTargets.dup
       : [DebugDrawTarget("all", &mainRootWidget)];
@@ -142,7 +143,7 @@ final class DebugDrawController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (!matchesAnyShortcut(ev)) {
+    if (!matchesAnyChord(fShortcuts, ev)) {
       return super.handleEvent(ev);
     }
     cycleMode();
@@ -160,7 +161,7 @@ final class DebugDrawController : DefaultController {
   }
 
 private:
-  KeyShortcut[] fShortcuts;
+  KeyChord[] fShortcuts;
   DebugDrawTarget[] fTargets;
   void delegate(DebugDrawState) fOnChange;
   DebugDrawComponent fComponent;
@@ -168,15 +169,6 @@ private:
   size_t fMode;
   /// Widget holding `fComponent`; null if none.
   Widget fApplied;
-
-  bool matchesAnyShortcut(in AppEvent ev) const {
-    foreach (ref const KeyShortcut s; fShortcuts) {
-      if (s.matches(ev)) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   void cycleMode() {
     import std.logger : tracef, warningf;
@@ -308,7 +300,7 @@ unittest {
   auto b = new Widget(ui.nextWidgetId());
   string[] labels;
   auto ctrl = DebugDrawControllerBuilder.make(ui)
-    .withShortcut(KeyShortcut(Keycode.f1, Scancode.f1, Keymod.none))
+    .withShortcut(KeyChord(Keycode.f1, Scancode.f1, Keymod.none))
     .withTarget("all", () => a)
     .withTarget("pages", () => b)
     .withChangeCallback((DebugDrawState s) { labels ~= s.label(); })

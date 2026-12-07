@@ -19,7 +19,6 @@ yguilib_src = files(
   'source/yguilib/clibs/sdl3_image.d',
   'source/yguilib/clibs/sdl3_ttf.d',
   'source/yguilib/commands/internal/command_key_system.d',
-  'source/yguilib/commands/internal/registry.d',
   'source/yguilib/commands/package.d',
   'source/yguilib/controller/internal/controller_stack.d',
   'source/yguilib/controller/package.d',

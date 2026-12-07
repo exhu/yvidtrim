@@ -768,6 +768,8 @@ unittest {
     override string dumpInfo() {
       return "{}";
     }
+
+  protected:
     override Widget layerWidgetFromType(TypeInfo_Class comp) {
       Widget* w = comp in layers;
       return (w is null || (*w).released) ? null : *w;

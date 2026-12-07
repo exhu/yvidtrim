@@ -143,7 +143,8 @@ without manual controller registration.
 - Phase 2b, due timers: `Controller.onTimer` and `WidgetSystem.onTimer`.
 
 ### Timers
-- Animate with timers (`TimerControl.startTimer`/`stopTimer`).
+- Animate with timers (`DefaultController.startTimer`/`stopTimer`,
+  `WidgetSystem.startTimer`/`stopTimer`; both use `WidgetSystemHost`).
 - Stop each timer when idle, so `SDL_WaitEvent` sleeps at 0% CPU.
 
 ---

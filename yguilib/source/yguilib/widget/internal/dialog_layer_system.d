@@ -8,7 +8,7 @@ module yguilib.widget.internal.dialog_layer_system;
 
 import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventRegistry;
-import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.common : isShownModalRoot;
 import yguilib.widget : Widget;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent,
@@ -72,10 +72,10 @@ final class DialogLayerSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    const KeyShortcut esc = KeyShortcut(
+    const KeyChord esc = KeyChord(
       Keycode.escape, Scancode.escape, Keymod.none
     );
-    if (host is null || !esc.matches(event)) {
+    if (host is null || !esc.matchesKeyDown(event)) {
       return SystemEventResult(false, false);
     }
     Widget layer = fLayerSource();

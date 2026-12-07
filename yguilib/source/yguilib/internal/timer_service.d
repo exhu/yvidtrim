@@ -349,7 +349,6 @@ unittest {
     override void onPush() {}
     override void onPop() {}
     @property override bool inputUnderModal() const { return false; }
-    override void sendAppEvent(AppEvent ev) {}
     override void onWidgetReleased(Widget w) {}
   }
   final class DummySys : WidgetSystem {

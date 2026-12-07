@@ -11,7 +11,8 @@ module yguilib.utils.screenshot;
 import std.datetime.systime : SysTime;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
-import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
+  Scancode;
 import yguilib.uisystem : UiSystem;
 
 /// Fluent builder for `ScreenshotController`.
@@ -32,7 +33,7 @@ struct ScreenshotControllerBuilder {
 
   /// Adds a shortcut that triggers a screenshot. May be called more than
   /// once; without any call the shortcut is plain F12.
-  ref ScreenshotControllerBuilder withShortcut(KeyShortcut shortcut) return {
+  ref ScreenshotControllerBuilder withShortcut(KeyChord shortcut) return {
     fShortcuts ~= shortcut;
     return this;
   }
@@ -59,7 +60,7 @@ struct ScreenshotControllerBuilder {
 
 private:
   UiSystem fUiSystem;
-  KeyShortcut[] fShortcuts;
+  KeyChord[] fShortcuts;
   string fDirectory = ".";
   string fPrefix = "screenshot";
 
@@ -85,7 +86,7 @@ final class ScreenshotController : DefaultController {
     inputUnderModal = true;
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
-      : [KeyShortcut(Keycode.f12, Scancode.f12, Keymod.none)];
+      : [KeyChord(Keycode.f12, Scancode.f12, Keymod.none)];
     fDirectory = builder.fDirectory;
     fPrefix = builder.fPrefix;
   }
@@ -97,7 +98,7 @@ final class ScreenshotController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (!matchesAnyShortcut(ev)) {
+    if (!matchesAnyChord(fShortcuts, ev)) {
       return super.handleEvent(ev);
     }
     requestScreenshotNow();
@@ -105,18 +106,9 @@ final class ScreenshotController : DefaultController {
   }
 
 private:
-  KeyShortcut[] fShortcuts;
+  KeyChord[] fShortcuts;
   string fDirectory;
   string fPrefix;
-
-  bool matchesAnyShortcut(in AppEvent ev) const {
-    foreach (ref const KeyShortcut s; fShortcuts) {
-      if (s.matches(ev)) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   /// Ensures the directory exists and requests the screenshot; logs and
   /// skips the request if the directory cannot be created.
@@ -278,8 +270,8 @@ unittest {
 
   auto ui = new ScreenshotRecordingUiSystem();
   auto ctrl = ScreenshotControllerBuilder.make(ui)
-    .withShortcut(KeyShortcut(Keycode.s, Scancode.s, Keymod.ctrl))
-    .withShortcut(KeyShortcut(Keycode.p, Scancode.p, Keymod.shift))
+    .withShortcut(KeyChord(Keycode.s, Scancode.s, Keymod.ctrl))
+    .withShortcut(KeyChord(Keycode.p, Scancode.p, Keymod.shift))
     .withDirectory(dir)
     .withPrefix("shot")
     .build();

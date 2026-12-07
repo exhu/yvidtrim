@@ -8,8 +8,12 @@ module yguilib.commands;
 
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
-import yguilib.events.keyboard : Keycode, Keymod, modGroupsEqual, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, modGroupsEqual,
+  Scancode;
 import yguilib.events.payload : ViewEventDef;
+
+/// Sends a queued event; `UiSystem.sendAppEvent` in production.
+alias CommandSender = void delegate(AppEvent ev);
 
 /// Whether a command fires when its input goes down or comes back up.
 enum CommandPhase {
@@ -43,21 +47,6 @@ struct CommandInfo {
   string label;
 }
 
-/**
- * A key and modifiers. It matches an event when its keycode OR its
- * scancode equals the event's (a zero/unknown member is ignored) and its
- * ctrl/alt/shift/gui groups (either side) equal `mods` exactly; lock keys
- * are ignored.
- */
-struct KeyChord {
-  /// Layout-dependent key; `Keycode.unknown` to match by scancode only.
-  Keycode key;
-  /// Layout-independent key; `Scancode.unknown` to match by keycode only.
-  Scancode scancode;
-  /// `Keymod` bitmask.
-  ushort mods;
-}
-
 /// A key chord bound to a command.
 struct KeyBinding {
   KeyChord chord;
@@ -75,52 +64,138 @@ struct KeyBinding {
  * Registry of commands and their key bindings, owned by one `UiSystem`
  * (`UiSystem.commands()`). A command may have several bindings; the same
  * chord (with the same `release` flag) cannot be bound twice. Commands are
- * enabled until disabled.
+ * enabled until disabled. A small table scanned linearly.
  */
-interface CommandRegistry {
+final class CommandRegistry {
+  /// `events` and `send` must not be null; `send` queues an event
+  /// (`UiSystem.sendAppEvent` in production).
+  this(EventRegistry events, CommandSender send) {
+    assert(events !is null, "events must not be null");
+    assert(send !is null, "send must not be null");
+    fEvents = events;
+    fSend = send;
+  }
+
   /// Returns the event registry that command ids come from.
-  EventRegistry eventRegistry();
+  EventRegistry eventRegistry() {
+    return fEvents;
+  }
 
   /// Registers `id` as a command with `label`. Re-registering keeps its
   /// bindings and enabled state and replaces the label. Prefer
   /// `registerSet`.
-  void addCommand(EventId id, string label);
+  void addCommand(EventId id, string label) {
+    assert(fEvents.isRegistered(id), "command id is not registered");
+    if (auto e = entryOf(id)) {
+      e.label = label;
+      return;
+    }
+    fEntries ~= Entry(id, label);
+  }
 
   /// Binds `b.chord` to the registered command `b.command`. Asserts that
   /// the chord is not already bound with the same `release` flag.
-  void bindKey(in KeyBinding b);
+  void bindKey(in KeyBinding b) {
+    auto e = entryOf(b.command);
+    assert(e !is null, "bindKey: command is not registered: " ~
+      fEvents.name(b.command));
+    assert(
+      b.chord.key != Keycode.unknown ||
+        b.chord.scancode != Scancode.unknown,
+      "bindKey: chord has neither key nor scancode"
+    );
+    foreach (const other; fEntries) {
+      foreach (const ob; other.bindings) {
+        assert(
+          ob.release != b.release || !sameChord(ob.chord, b.chord),
+          "bindKey: chord " ~ chordName(b.chord) ~ " is already bound to " ~
+            fEvents.name(ob.command)
+        );
+      }
+    }
+    e.bindings ~= b;
+  }
 
   /// Returns the bindings of `command` in binding order.
-  const(KeyBinding)[] bindings(EventId command) const;
+  const(KeyBinding)[] bindings(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.bindings;
+  }
 
   /// Returns the first binding of the key press or release `k` (matched
-  /// with `chordMatches`), or null. Ignores `enabled`, repeat and modal
+  /// with `KeyChord.matches`), or null. Ignores `enabled`, repeat and modal
   /// state: the caller applies them.
   const(KeyBinding)* findKeyBinding(
     in AppEvent.KeyData k, bool release
-  ) const;
+  ) const {
+    foreach (ref const e; fEntries) {
+      foreach (ref const b; e.bindings) {
+        if (b.release == release && b.chord.matches(k)) {
+          return &b;
+        }
+      }
+    }
+    return null;
+  }
 
   /// True when `command` is enabled.
-  bool enabled(EventId command) const;
+  bool enabled(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.enabled;
+  }
 
   /// Enables or disables `command`.
-  void enabled(EventId command, bool value);
+  void enabled(EventId command, bool value) {
+    auto e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    if (e.enabled != value) {
+      e.enabled = value;
+      ++fEnabledRevision;
+    }
+  }
 
   /// Counter that changes whenever any command's enabled state changes, so
   /// observers can skip their per-command check while it is unchanged.
-  uint enabledRevision() const;
+  uint enabledRevision() const {
+    return fEnabledRevision;
+  }
 
   /// Returns the label given at registration.
-  string label(EventId command) const;
+  string label(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.label;
+  }
 
   /// Returns the chord names of the bindings of `command` joined with
   /// `" / "` (for example `"Shift+Left / ?"`), each name once, or an empty
   /// string.
-  string shortcutText(EventId command) const;
+  string shortcutText(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    import std.algorithm.searching : canFind;
+    import std.array : join;
+
+    string[] names;
+    foreach (const b; e.bindings) {
+      const name = chordName(b.chord);
+      if (!names.canFind(name)) {
+        names ~= name;
+      }
+    }
+    return names.join(" / ");
+  }
 
   /// Queues `command` as a view event with `payload` (via
   /// `UiSystem.sendAppEvent`). Does not check `enabled`.
-  void fire(EventId command, in CommandPayload payload);
+  void fire(EventId command, in CommandPayload payload) {
+    assert(entryOf(command) !is null, "command is not registered");
+    CommandDef def;
+    def.id = command;
+    fSend(def.make(null, payload));
+  }
 
   /**
    * Registers every `CommandDef` field of the set struct `S` under
@@ -156,16 +231,38 @@ interface CommandRegistry {
     }
     return result;
   }
-}
 
-/// True when the key event `k` matches chord `c`: keycode OR scancode
-/// equal (a zero member of `c` is ignored), and exactly equal ctrl/alt/
-/// shift/gui modifiers.
-bool chordMatches(in KeyChord c, in AppEvent.KeyData k) nothrow @safe @nogc {
-  const bool keyEq = c.key != Keycode.unknown && c.key == k.key;
-  const bool scanEq = c.scancode != Scancode.unknown &&
-    c.scancode == k.scancode;
-  return (keyEq || scanEq) && modGroupsEqual(c.mods, k.mod);
+private:
+  struct Entry {
+    EventId id;
+    string label;
+    bool enabled = true;
+    KeyBinding[] bindings;
+  }
+
+  inout(Entry)* entryOf(EventId id) inout {
+    foreach (ref inout e; fEntries) {
+      if (e.id == id) {
+        return &e;
+      }
+    }
+    return null;
+  }
+
+  static bool sameChord(in KeyChord a, in KeyChord b) {
+    return a.key == b.key && a.scancode == b.scancode &&
+      modGroupsEqual(a.mods, b.mods);
+  }
+
+  invariant {
+    assert(fEvents !is null);
+    assert(fSend !is null);
+  }
+
+  EventRegistry fEvents;
+  CommandSender fSend;
+  Entry[] fEntries;
+  uint fEnabledRevision;
 }
 
 /// Returns the display name of `c`, for example `"Shift+Left"`, `"?"` or
@@ -287,57 +384,6 @@ string keyName(Keycode key, Scancode sc) {
 }
 
 unittest {
-  alias KeyData = AppEvent.KeyData;
-  KeyData kd(Keycode key, Scancode sc, ushort mod) {
-    return KeyData(1, key, sc, mod, false);
-  }
-
-  // Key-only, scancode-only and both.
-  const keyOnly = KeyChord(Keycode.k, Scancode.unknown, 0);
-  assert(chordMatches(keyOnly, kd(Keycode.k, Scancode.a, 0)));
-  assert(!chordMatches(keyOnly, kd(Keycode.j, Scancode.k, 0)));
-  const scanOnly = KeyChord(Keycode.unknown, Scancode.k, 0);
-  assert(chordMatches(scanOnly, kd(Keycode.j, Scancode.k, 0)));
-  // A zero member never matches a zero event member.
-  assert(!chordMatches(scanOnly, kd(Keycode.unknown, Scancode.unknown, 0)));
-  assert(!chordMatches(keyOnly, kd(Keycode.unknown, Scancode.unknown, 0)));
-  const both = KeyChord(Keycode.k, Scancode.k, 0);
-  assert(chordMatches(both, kd(Keycode.x, Scancode.k, 0)));
-  assert(chordMatches(both, kd(Keycode.k, Scancode.x, 0)));
-
-  // Exact modifiers; sides and lock keys are ignored.
-  assert(!chordMatches(keyOnly, kd(Keycode.k, Scancode.k, Keymod.lshift)));
-  assert(!chordMatches(keyOnly, kd(Keycode.k, Scancode.k, Keymod.lctrl)));
-  assert(chordMatches(keyOnly, kd(
-    Keycode.k, Scancode.k, Keymod.num | Keymod.caps
-  )));
-  const shiftLeft = KeyChord(Keycode.left, Scancode.left, Keymod.shift);
-  assert(chordMatches(shiftLeft, kd(Keycode.left, Scancode.left,
-    Keymod.rshift)));
-  assert(chordMatches(shiftLeft, kd(Keycode.left, Scancode.left,
-    Keymod.lshift | Keymod.caps)));
-  assert(!chordMatches(shiftLeft, kd(Keycode.left, Scancode.left, 0)));
-  assert(!chordMatches(shiftLeft, kd(Keycode.left, Scancode.left,
-    Keymod.shift | Keymod.ctrl)));
-  const plainLeft = KeyChord(Keycode.left, Scancode.left, 0);
-  assert(!chordMatches(plainLeft, kd(Keycode.left, Scancode.left,
-    Keymod.lshift)));
-
-  // "?" as a keycode and as Shift+slash on the scancode.
-  const questionKey = KeyChord(Keycode.question, Scancode.unknown, 0);
-  const questionScan = KeyChord(
-    Keycode.unknown, Scancode.slash, Keymod.shift
-  );
-  const typed = kd(Keycode.question, Scancode.slash, Keymod.lshift);
-  assert(chordMatches(questionKey, kd(
-    Keycode.question, Scancode.slash, 0
-  )));
-  assert(!chordMatches(questionKey, typed));
-  assert(chordMatches(questionScan, typed));
-  assert(!chordMatches(questionScan, kd(Keycode.slash, Scancode.slash, 0)));
-}
-
-unittest {
   assert(chordName(KeyChord(Keycode.space, Scancode.space, 0)) == "Space");
   assert(chordName(KeyChord(Keycode.left, Scancode.left, Keymod.lshift))
     == "Shift+Left");
@@ -355,4 +401,129 @@ unittest {
     == "[");
   assert(chordName(KeyChord(Keycode.kpEnter, Scancode.kpEnter, 0))
     == "Enter");
+}
+
+version (unittest) {
+  import core.exception : AssertError;
+
+  struct TestCommands {
+    CommandDef play;
+    CommandDef markIn;
+  }
+
+  immutable CommandInfo[] testInfos = [
+    CommandInfo("play", "Play / Pause"),
+    CommandInfo("markIn", "Mark in"),
+  ];
+
+  KeyBinding bind(
+    EventId id, Keycode key, Scancode sc, ushort mods
+  ) {
+    KeyBinding b;
+    b.chord = KeyChord(key, sc, mods);
+    b.command = id;
+    return b;
+  }
+
+  bool asserts(void delegate() action) {
+    try {
+      action();
+    } catch (AssertError) {
+      return true;
+    }
+    return false;
+  }
+}
+
+// registerSet: ids, labels, defaults, missing/unknown info; fire.
+unittest {
+  AppEvent[] sent;
+  auto reg = new CommandRegistry(
+    new EventRegistry(), (AppEvent ev) { sent ~= ev; }
+  );
+  const set = reg.registerSet!TestCommands("test.cmd", testInfos);
+  assert(!set.play.id.isNull && set.play.id != set.markIn.id);
+  assert(reg.eventRegistry().name(set.play.id) == "test.cmd.play");
+  assert(reg.label(set.play.id) == "Play / Pause");
+  assert(reg.label(set.markIn.id) == "Mark in");
+  assert(reg.enabled(set.play.id));
+  assert(reg.shortcutText(set.play.id) == "");
+
+  assert(asserts({
+    cast(void) reg.registerSet!TestCommands(
+      "test.cmd2", [CommandInfo("play", "Play")]
+    );
+  }), "missing CommandInfo must assert");
+  assert(asserts({
+    cast(void) reg.registerSet!TestCommands(
+      "test.cmd3", testInfos ~ CommandInfo("bogus", "x")
+    );
+  }), "CommandInfo naming no field must assert");
+
+  // fire queues a view event with an api payload; no renaming.
+  reg.fire(set.markIn.id, CommandPayload(CommandPhase.press, false,
+    CommandSource.api));
+  assert(sent.length == 1);
+  assert(set.markIn.matches(sent[0]) && !set.play.matches(sent[0]));
+  const got = set.markIn.payload(sent[0]);
+  assert(got.source == CommandSource.api);
+  assert(got.phase == CommandPhase.press && !got.repeat);
+}
+
+// enabled round trip, bindings, shortcut text, lookup, duplicates.
+unittest {
+  auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
+  const set = reg.registerSet!TestCommands("test.cmd", testInfos);
+  reg.enabled(set.play.id, false);
+  assert(!reg.enabled(set.play.id) && reg.enabled(set.markIn.id));
+  reg.enabled(set.play.id, true);
+  assert(reg.enabled(set.play.id));
+  // The revision changes only on a real state change.
+  const uint rev = reg.enabledRevision();
+  reg.enabled(set.play.id, true);
+  assert(reg.enabledRevision() == rev);
+  reg.enabled(set.play.id, false);
+  assert(reg.enabledRevision() != rev);
+  reg.enabled(set.play.id, true);
+
+  reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
+  reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));
+  reg.bindKey(bind(
+    set.markIn.id, Keycode.leftbracket, Scancode.unknown, Keymod.shift
+  ));
+  reg.bindKey(bind(
+    set.markIn.id, Keycode.unknown, Scancode.slash, Keymod.shift
+  ));
+  assert(reg.bindings(set.play.id).length == 2);
+  assert(reg.shortcutText(set.play.id) == "Space / K");
+  assert(reg.shortcutText(set.markIn.id) == "Shift+[ / Shift+/");
+
+  const k = AppEvent.KeyData(1, Keycode.k, Scancode.k, 0, false);
+  const found = reg.findKeyBinding(k, false);
+  assert(found !is null && found.command == set.play.id);
+  assert(reg.findKeyBinding(k, true) is null);
+  const none = AppEvent.KeyData(1, Keycode.z, Scancode.z, 0, false);
+  assert(reg.findKeyBinding(none, false) is null);
+
+  // Same chord twice asserts, also across commands; release is separate.
+  assert(asserts({
+    reg.bindKey(bind(set.markIn.id, Keycode.k, Scancode.k, 0));
+  }));
+  auto rel = bind(set.play.id, Keycode.k, Scancode.k, 0);
+  rel.release = true;
+  reg.bindKey(rel);
+  assert(reg.findKeyBinding(k, true) !is null);
+}
+
+// Shortcut text lists each key name once (release bindings, Enter keys).
+unittest {
+  auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
+  const set = reg.registerSet!TestCommands("test.cmd", testInfos);
+  reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));
+  KeyBinding rel = bind(set.play.id, Keycode.k, Scancode.k, 0);
+  rel.release = true;
+  reg.bindKey(rel);
+  reg.bindKey(bind(set.play.id, Keycode.return_, Scancode.return_, 0));
+  reg.bindKey(bind(set.play.id, Keycode.kpEnter, Scancode.kpEnter, 0));
+  assert(reg.shortcutText(set.play.id) == "K / Enter");
 }

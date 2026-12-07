@@ -1,18 +1,65 @@
 module yguilib.widget.system;
 
+import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
 import yguilib.render : Renderer;
-import yguilib.timers : invalidTimerId, TimerControl, TimerId, TimerMode;
-import yguilib.uisystem : EventControl, FocusControl, UiRegistry;
+import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+import yguilib.uisystem : FocusControl, UiRegistry;
 import yguilib.widget : Widget;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.window : Window;
 
-/// Narrow host interface providing UI-system services needed by WidgetSystems.
-/// Exposes `sendAppEvent` via `EventControl`, timers via `TimerControl`, and
-/// explicit focus via `FocusControl`.
-interface WidgetSystemHost : EventControl, TimerControl, UiRegistry,
-  FocusControl {
+/// Narrow host interface providing UI-system services needed by WidgetSystems:
+/// `sendAppEvent`, main-thread timers, view registries (`UiRegistry`), and
+/// explicit focus (`FocusControl`).
+interface WidgetSystemHost : UiRegistry, FocusControl {
+  /// Posts `ev` to the event queue (callable from any thread).
+  void sendAppEvent(AppEvent ev);
+
+  /**
+   * Starts a timer owned by `target` (must not be null), firing on the main
+   * thread during Phase 2b of the event loop (after Phase 1 input drain and
+   * Phase 2a model-sync `update()`, and before Phase 3 `updateView()` and
+   * rendering).
+   *
+   * When due in Phase 2b, `UiSystem` calls `target.onTimer(id, dt)`. If it
+   * returns `true`, `target.updateView()` is scheduled for Phase 3.
+   * Automatically cancelled when `target` is popped from the controller
+   * list (`UiSystem.popController`).
+   *
+   * Note: Timers are not deduplicated per `target`. Calling this multiple
+   * times for the same owner registers independent timers; if multiple are
+   * due in the same event-loop step, `onTimer` is called independently for
+   * each due timer `(id, dt)`. Calling `startControllerTimer()` /
+   * `stopTimer()` from inside `onTimer()` is safe.
+   */
+  TimerId startControllerTimer(
+    Controller target,
+    uint intervalMs,
+    TimerMode mode
+  );
+
+  /**
+   * Starts a timer owned by `target` (must not be null), firing on the main
+   * thread during Phase 2b of the event loop.
+   *
+   * When due in Phase 2b, `UiSystem` calls `target.onTimer(ctx, id, dt)`
+   * regardless of `SystemPhase` flags, before Phase 3 layout and rendering.
+   * Automatically cancelled when `target` is unregistered via
+   * `unregisterWidgetSystem()`.
+   */
+  TimerId startSystemTimer(
+    WidgetSystem target,
+    uint intervalMs,
+    TimerMode mode
+  );
+
+  /// Cancels an active timer. Passing `invalidTimerId` (0) or an already
+  /// stopped/expired ID is a safe no-op.
+  void stopTimer(TimerId id);
+
+  /// Returns `true` if `id` refers to a currently active timer.
+  bool isTimerActive(TimerId id) const;
 }
 
 /// Flags indicating which pipeline phases a WidgetSystem participates in.

@@ -1,7 +1,6 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
 import yguilib.commands : CommandRegistry;
-import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.widget : Widget;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;
@@ -12,19 +11,6 @@ import yguilib.object_registry : ObjectRegistry;
 interface UiRegistry {
   @property ObjectRegistry!WidgetViewController widgetViewControllers();
   @property ObjectRegistry!WidgetView widgetViews();
-}
-
-/**
- * Ordered list of event handlers, newest first: discrete events go to the
- * newest controller first and stop at the first that consumes them. Not a
- * modal stack: modality comes from the dialog layer (see
- * `UiSystem.modalActive` and `Controller.inputUnderModal`).
- */
-interface ControllerList {
-  /// Removes the newest controller (no-op when the list is empty).
-  void popController();
-  /// Adds `c` as the newest controller; `c` must not be in the list.
-  void pushController(Controller c);
 }
 
 /**
@@ -49,38 +35,36 @@ interface FocusControl {
   void clearFocus();
 }
 
-/**
- * System text clipboard. Headless (no main window) systems use an
- * in-process clipboard. Main-thread only.
- */
-interface ClipboardControl {
-  /// Puts UTF-8 `text` on the system clipboard; empty text clears it.
+/// Manages Controllers, Messaging, Windows, and WidgetSystems.
+interface UiSystem : WidgetSystemHost {
+  /**
+   * Controllers form an ordered list of event handlers, newest first:
+   * discrete events go to the newest controller first and stop at the
+   * first that consumes them. Not a modal stack: modality comes from the
+   * dialog layer (see `modalActive` and `Controller.inputUnderModal`).
+   *
+   * Removes the newest controller (no-op when the list is empty).
+   */
+  void popController();
+  /// Adds `c` as the newest controller; `c` must not be in the list.
+  void pushController(Controller c);
+
+  /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
+  /// Headless (no main window) systems use an in-process clipboard.
+  /// Main-thread only.
   void clipboardText(string text);
   /// Returns the clipboard text, or null when it is empty or not text.
   string clipboardText();
-}
 
-interface EventControl {
-  void sendAppEvent(AppEvent ev);
-}
-
-/// Interface for registering and querying WidgetSystems on UiSystem.
-interface WidgetSystemControl {
+  /// Registers `system` with the widget pipeline.
   void registerWidgetSystem(WidgetSystem system);
+  /// Unregisters `system` from the widget pipeline.
   void unregisterWidgetSystem(WidgetSystem system);
   /// May return null if no system of type `T` is registered.
-  T findWidgetSystem(T : WidgetSystem)() {
+  final T findWidgetSystem(T : WidgetSystem)() {
     return cast(T) findWidgetSystemByType(typeid(T));
   }
 
-protected:
-  /// May return null if no system matching `type` is registered.
-  WidgetSystem findWidgetSystemByType(TypeInfo_Class type);
-}
-
-/// Manages Controllers, Messaging, Windows, and WidgetSystems.
-interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
-  ClipboardControl, WidgetSystemControl, UiRegistry {
   /// May return null in headless mode.
   @property Window mainWindow();
 
@@ -132,26 +116,10 @@ interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
   /// locking.
   string dumpInfo();
 
-  /**
-   * Returns the live shared layer widget registered for the layer
-   * component type `comp`, or null when none is registered (or it was
-   * released). Layers are created with the builders in
-   * `yguilib.controls.ui_layers` and `yguilib.controls.tooltip`.
-   * Main-thread only.
-   */
-  Widget layerWidgetFromType(TypeInfo_Class comp);
-
-  /**
-   * Registers `w` as the shared per-window layer for the layer component
-   * type `comp` (e.g. `DialogLayerComponent`), which `w` must carry. A
-   * widget registered as a layer is the single live layer for that
-   * component type: asserts that no other live widget holds it. The entry
-   * is dropped when `w` is released. Main-thread only.
-   */
-  void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp);
-
   /// Returns the live shared layer widget carrying the layer component `C`,
-  /// or null when none exists. Main-thread only.
+  /// or null when none exists. Layers are created with the builders in
+  /// `yguilib.controls.ui_layers` and `yguilib.controls.tooltip`.
+  /// Main-thread only.
   final Widget layerWidget(C)() {
     return layerWidgetFromType(typeid(C));
   }
@@ -192,6 +160,25 @@ interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
     import yguilib.widget.tooltip_comp : TooltipLayerComponent;
     return layerWidget!TooltipLayerComponent();
   }
+
+protected:
+  /// May return null if no system matching `type` is registered.
+  WidgetSystem findWidgetSystemByType(TypeInfo_Class type);
+
+  /// Returns the live shared layer widget registered for the layer
+  /// component type `comp`, or null when none is registered (or it was
+  /// released). Use `layerWidget!C`. Main-thread only.
+  Widget layerWidgetFromType(TypeInfo_Class comp);
+
+  /**
+   * Registers `w` as the shared per-window layer for the layer component
+   * type `comp` (e.g. `DialogLayerComponent`), which `w` must carry. A
+   * widget registered as a layer is the single live layer for that
+   * component type: asserts that no other live widget holds it. The entry
+   * is dropped when `w` is released. Use `registerLayerWidget!C`.
+   * Main-thread only.
+   */
+  void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp);
 }
 
 /// Creates a headless `UiSystem` instance (with no main window) for

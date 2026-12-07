@@ -350,18 +350,18 @@ version (unittest) {
       return inner.dumpInfo();
     }
 
+  protected:
+    override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
+      // No systems run in this harness.
+      return null;
+    }
+
     override Widget layerWidgetFromType(TypeInfo_Class comp) {
       return inner.layerWidgetFromType(comp);
     }
 
     override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
       inner.registerLayerWidgetWithType(w, comp);
-    }
-
-  protected:
-    override WidgetSystem findWidgetSystemByType(TypeInfo_Class type) {
-      // No systems run in this harness.
-      return null;
     }
 
   private:

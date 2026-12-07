@@ -9,33 +9,51 @@ alias Keycode = yguilib_sdl3_Keycode;
 alias Keymod = yguilib_sdl3_Keymod;
 
 /**
- * Keyboard shortcut: a key (matched by keycode or scancode) plus an exact
- * set of ctrl/shift/alt/gui modifiers.
+ * A key and modifiers (keyboard shortcut). It matches an event when its
+ * keycode OR its scancode equals the event's (a zero/unknown member is
+ * ignored) and its ctrl/alt/shift/gui groups (either side) equal `mods`
+ * exactly; lock keys are ignored.
  */
-struct KeyShortcut {
-  /// Layout-dependent key; matches if equal to the event keycode.
+struct KeyChord {
+  /// Layout-dependent key; `Keycode.unknown` to match by scancode only.
   Keycode key;
-  /// Layout-independent key; matches if equal to the event scancode.
+  /// Layout-independent key; `Scancode.unknown` to match by keycode only.
   Scancode scancode;
   /// `Keymod` bitmask. Left/right sides are interchangeable; num, caps,
   /// scroll, mode and level5 bits are ignored.
   ushort mods;
 
-  /**
-   * Returns true if `ev` is a non-repeat `keyDown` of this key whose
-   * ctrl/shift/alt/gui modifiers (either side) equal `mods`.
-   */
-  bool matches(in AppEvent ev) const {
+  /// True when the key event `k` matches this chord: keycode OR scancode
+  /// equal (an unknown member of the chord is ignored), and exactly equal
+  /// ctrl/alt/shift/gui modifiers.
+  bool matches(in AppEvent.KeyData k) const nothrow @safe @nogc {
+    const bool keyEq = key != Keycode.unknown && key == k.key;
+    const bool scanEq = scancode != Scancode.unknown &&
+      scancode == k.scancode;
+    return (keyEq || scanEq) && modGroupsEqual(mods, k.mod);
+  }
+
+  /// True when `ev` is a non-repeat `keyDown` that `matches` this chord.
+  bool matchesKeyDown(in AppEvent ev) const {
     if (ev.kind != AppEvent.Kind.keyDown || ev.keyData.repeat) {
       return false;
     }
-    if (ev.keyData.key != key && ev.keyData.scancode != scancode) {
-      return false;
-    }
-    return modGroupsFromMods(ev.keyData.mod) == modGroupsFromMods(mods);
+    return matches(ev.keyData);
   }
 }
 
+/// True when any chord of `chords` `matchesKeyDown` `ev`.
+bool matchesAnyChord(in KeyChord[] chords, in AppEvent ev) {
+  foreach (ref const KeyChord c; chords) {
+    if (c.matchesKeyDown(ev)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// KeyChord.matchesKeyDown: key down only, by keycode or scancode, exact
+// modifier groups.
 unittest {
   AppEvent keyEvent(
     AppEvent.Kind kind, Keycode kc, Scancode sc, ushort mod, bool repeat
@@ -44,61 +62,138 @@ unittest {
   }
 
   enum AppEvent.Kind down = AppEvent.Kind.keyDown;
-  const KeyShortcut f12 = KeyShortcut(Keycode.f12, Scancode.f12, Keymod.none);
-  const KeyShortcut altF12 =
-    KeyShortcut(Keycode.f12, Scancode.f12, Keymod.lalt);
+  const KeyChord f12 = KeyChord(Keycode.f12, Scancode.f12, Keymod.none);
+  const KeyChord altF12 =
+    KeyChord(Keycode.f12, Scancode.f12, Keymod.lalt);
 
   // Plain key, by keycode or by scancode alone.
-  assert(f12.matches(keyEvent(down, Keycode.f12, Scancode.f12, 0, false)));
-  assert(f12.matches(keyEvent(down, Keycode.f12, Scancode.a, 0, false)));
-  assert(f12.matches(keyEvent(down, Keycode.a, Scancode.f12, 0, false)));
-  assert(!f12.matches(keyEvent(down, Keycode.a, Scancode.a, 0, false)));
+  assert(f12.matchesKeyDown(
+    keyEvent(down, Keycode.f12, Scancode.f12, 0, false)
+  ));
+  assert(f12.matchesKeyDown(
+    keyEvent(down, Keycode.f12, Scancode.a, 0, false)
+  ));
+  assert(f12.matchesKeyDown(
+    keyEvent(down, Keycode.a, Scancode.f12, 0, false)
+  ));
+  assert(!f12.matchesKeyDown(
+    keyEvent(down, Keycode.a, Scancode.a, 0, false)
+  ));
 
   // Repeat and keyUp never match.
-  assert(!f12.matches(keyEvent(down, Keycode.f12, Scancode.f12, 0, true)));
-  assert(!f12.matches(keyEvent(
+  assert(!f12.matchesKeyDown(
+    keyEvent(down, Keycode.f12, Scancode.f12, 0, true)
+  ));
+  assert(!f12.matchesKeyDown(keyEvent(
     AppEvent.Kind.keyUp, Keycode.f12, Scancode.f12, 0, false
   )));
 
   // Non-key events never match.
-  assert(!f12.matches(AppEvent(AppEvent.Kind.update)));
+  assert(!f12.matchesKeyDown(AppEvent(AppEvent.Kind.update)));
 
   // Extra or missing modifiers do not match.
-  assert(!f12.matches(
+  assert(!f12.matchesKeyDown(
     keyEvent(down, Keycode.f12, Scancode.f12, Keymod.lalt, false)
   ));
-  assert(!altF12.matches(keyEvent(down, Keycode.f12, Scancode.f12, 0, false)));
-  assert(!altF12.matches(keyEvent(
+  assert(!altF12.matchesKeyDown(
+    keyEvent(down, Keycode.f12, Scancode.f12, 0, false)
+  ));
+  assert(!altF12.matchesKeyDown(keyEvent(
     down, Keycode.f12, Scancode.f12, Keymod.lalt | Keymod.lctrl, false
   )));
 
   // Either side matches; lock and mode bits are ignored.
-  assert(altF12.matches(
+  assert(altF12.matchesKeyDown(
     keyEvent(down, Keycode.f12, Scancode.f12, Keymod.ralt, false)
   ));
-  assert(altF12.matches(
+  assert(altF12.matchesKeyDown(
     keyEvent(down, Keycode.f12, Scancode.f12, Keymod.alt, false)
   ));
   const ushort locks = Keymod.num | Keymod.caps | Keymod.scroll | Keymod.mode;
-  assert(altF12.matches(
+  assert(altF12.matchesKeyDown(
     keyEvent(down, Keycode.f12, Scancode.f12, Keymod.lalt | locks, false)
   ));
-  assert(f12.matches(keyEvent(down, Keycode.f12, Scancode.f12, locks, false)));
+  assert(f12.matchesKeyDown(
+    keyEvent(down, Keycode.f12, Scancode.f12, locks, false)
+  ));
 
   // Combined modifiers, each from a different side.
-  const KeyShortcut ctrlShiftS = KeyShortcut(
+  const KeyChord ctrlShiftS = KeyChord(
     Keycode.s, Scancode.s, Keymod.ctrl | Keymod.shift
   );
-  assert(ctrlShiftS.matches(keyEvent(
+  assert(ctrlShiftS.matchesKeyDown(keyEvent(
     down, Keycode.s, Scancode.s, Keymod.lctrl | Keymod.rshift, false
   )));
-  assert(!ctrlShiftS.matches(
+  assert(!ctrlShiftS.matchesKeyDown(
     keyEvent(down, Keycode.s, Scancode.s, Keymod.lctrl, false)
   ));
-  const KeyShortcut guiQ = KeyShortcut(Keycode.q, Scancode.q, Keymod.rgui);
-  assert(guiQ.matches(
+  const KeyChord guiQ = KeyChord(Keycode.q, Scancode.q, Keymod.rgui);
+  assert(guiQ.matchesKeyDown(
     keyEvent(down, Keycode.q, Scancode.q, Keymod.lgui, false)
   ));
+
+  // matchesAnyChord: any chord of the list.
+  const KeyChord[] chords = [f12, ctrlShiftS];
+  assert(matchesAnyChord(chords, keyEvent(
+    down, Keycode.s, Scancode.s, Keymod.ctrl | Keymod.shift, false
+  )));
+  assert(matchesAnyChord(chords,
+    keyEvent(down, Keycode.f12, Scancode.f12, 0, false)
+  ));
+  assert(!matchesAnyChord(chords,
+    keyEvent(down, Keycode.q, Scancode.q, 0, false)
+  ));
+  assert(!matchesAnyChord([], keyEvent(
+    down, Keycode.f12, Scancode.f12, 0, false
+  )));
+}
+
+// KeyChord.matches: unknown members ignored, exact modifier groups.
+unittest {
+  alias KeyData = AppEvent.KeyData;
+  KeyData kd(Keycode key, Scancode sc, ushort mod) {
+    return KeyData(1, key, sc, mod, false);
+  }
+
+  // Key-only, scancode-only and both.
+  const keyOnly = KeyChord(Keycode.k, Scancode.unknown, 0);
+  assert(keyOnly.matches(kd(Keycode.k, Scancode.a, 0)));
+  assert(!keyOnly.matches(kd(Keycode.j, Scancode.k, 0)));
+  const scanOnly = KeyChord(Keycode.unknown, Scancode.k, 0);
+  assert(scanOnly.matches(kd(Keycode.j, Scancode.k, 0)));
+  // A zero member never matches a zero event member.
+  assert(!scanOnly.matches(kd(Keycode.unknown, Scancode.unknown, 0)));
+  assert(!keyOnly.matches(kd(Keycode.unknown, Scancode.unknown, 0)));
+  const both = KeyChord(Keycode.k, Scancode.k, 0);
+  assert(both.matches(kd(Keycode.x, Scancode.k, 0)));
+  assert(both.matches(kd(Keycode.k, Scancode.x, 0)));
+
+  // Exact modifiers; sides and lock keys are ignored.
+  assert(!keyOnly.matches(kd(Keycode.k, Scancode.k, Keymod.lshift)));
+  assert(!keyOnly.matches(kd(Keycode.k, Scancode.k, Keymod.lctrl)));
+  assert(keyOnly.matches(kd(
+    Keycode.k, Scancode.k, Keymod.num | Keymod.caps
+  )));
+  const shiftLeft = KeyChord(Keycode.left, Scancode.left, Keymod.shift);
+  assert(shiftLeft.matches(kd(Keycode.left, Scancode.left, Keymod.rshift)));
+  assert(shiftLeft.matches(kd(Keycode.left, Scancode.left,
+    Keymod.lshift | Keymod.caps)));
+  assert(!shiftLeft.matches(kd(Keycode.left, Scancode.left, 0)));
+  assert(!shiftLeft.matches(kd(Keycode.left, Scancode.left,
+    Keymod.shift | Keymod.ctrl)));
+  const plainLeft = KeyChord(Keycode.left, Scancode.left, 0);
+  assert(!plainLeft.matches(kd(Keycode.left, Scancode.left, Keymod.lshift)));
+
+  // "?" as a keycode and as Shift+slash on the scancode.
+  const questionKey = KeyChord(Keycode.question, Scancode.unknown, 0);
+  const questionScan = KeyChord(
+    Keycode.unknown, Scancode.slash, Keymod.shift
+  );
+  const typed = kd(Keycode.question, Scancode.slash, Keymod.lshift);
+  assert(questionKey.matches(kd(Keycode.question, Scancode.slash, 0)));
+  assert(!questionKey.matches(typed));
+  assert(questionScan.matches(typed));
+  assert(!questionScan.matches(kd(Keycode.slash, Scancode.slash, 0)));
 }
 
 /// True when `a` and `b` have equal ctrl/shift/alt/gui groups (either side;

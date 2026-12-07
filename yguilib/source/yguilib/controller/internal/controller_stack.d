@@ -5,8 +5,8 @@ package(yguilib):
 import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.controller : Controller;
 
-/// Storage of the ordered controller list (`ControllerList`): oldest at
-/// index 0, newest (active) last.
+/// Storage of the ordered controller list (`UiSystem.pushController`):
+/// oldest at index 0, newest (active) last.
 struct ControllerStackStorage {
   void push(Controller c) {
     assert(c !is null, "Controller must not be null");
@@ -137,9 +137,6 @@ unittest {
 
     @property override bool inputUnderModal() const {
       return false;
-    }
-
-    override void sendAppEvent(AppEvent ev) {
     }
 
     override void onWidgetReleased(Widget w) {

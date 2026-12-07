@@ -11,7 +11,7 @@
  * - No manual button registration: the system automatically processes any
  *   visible widget with the component during its pipeline phases.
  * - Integrated into WidgetSystemPipeline across event and postLayout phases,
- *   driving 60 FPS animations via TimerControl when active and 0% CPU when
+ *   driving 60 FPS animations via system timers when active and 0% CPU when
  *   idle.
  */
 module yguilib.controls.hover_button_system;

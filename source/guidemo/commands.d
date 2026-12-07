@@ -4,9 +4,9 @@
  */
 module guidemo.commands;
 
-import yguilib.commands : CommandDef, CommandInfo, KeyBinding, KeyChord;
+import yguilib.commands : CommandDef, CommandInfo, KeyBinding;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
 
 /// Number of `goPageN` commands (the keys 1 to 9 and 0).

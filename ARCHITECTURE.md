@@ -125,7 +125,7 @@ clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`): scope = last
 visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
 unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
-`FocusControl` focuses widgets/groups; `ClipboardControl` text (null if empty).
+`FocusControl` focuses widgets/groups; `clipboardText` (null if empty).
 Enter (Space only after keyboard focus: `focusVisible`) presses a focused
 `ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
 **Commands**: `CommandKeySystem` fires bindings as `CommandPayload` view events

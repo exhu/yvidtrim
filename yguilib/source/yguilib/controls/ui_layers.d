@@ -386,7 +386,7 @@ unittest {
   assert(layer.parent is root);
   assert(layer.name == "dialogLayer");
   assert(ui.dialogLayer() is layer);
-  assert(ui.layerWidgetFromType(typeid(DialogLayerComponent)) is layer);
+  assert(ui.layerWidget!DialogLayerComponent() is layer);
   assert(ui.popupMenuLayer() is null);
   assertFullWindowLayer!DialogLayerComponent(ui, layer);
 

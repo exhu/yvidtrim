@@ -151,8 +151,6 @@ interface Controller {
    */
   @property bool inputUnderModal() const;
 
-  void sendAppEvent(AppEvent ev);
-
   /// Called when a widget is released so controllers can clean up references.
   void onWidgetReleased(Widget w);
 }
@@ -203,7 +201,8 @@ class DefaultController : Controller {
   override void onWidgetReleased(Widget w) {
   }
 
-  override void sendAppEvent(AppEvent ev) {
+  /// Posts `ev` to the UI system's event queue (thread-safe).
+  void sendAppEvent(AppEvent ev) {
     fUiSystem.sendAppEvent(ev);
   }
 
