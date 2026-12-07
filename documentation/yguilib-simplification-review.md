@@ -1,5 +1,9 @@
 # `yguilib` Simplification, Structure & Deduplication Review
 
+> **Status: implemented** by `plans/yguilib-simplify.md` (phases 01-07). The
+> paths, line numbers, and module names below describe the code before that
+> refactor; see `ARCHITECTURE.md` for the current structure.
+
 Scope: `yguilib/source/yguilib/` (137 D modules) and its external usage across
 `source/yvidtrim/`, `source/guidemo/`, `yguilib/examples/`, and
 `yguilib/benchmarks/`.

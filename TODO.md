@@ -1,5 +1,3 @@
-- review and implement plans/yguilib-simplify.md
-
 - input modes on top of the command registry: UiSystem must know the input
   state (normal, widget focus, modal dialog, captured viewport) and route
   bindings accordingly.
@@ -19,8 +17,9 @@
 
 - check serve-d false warnings on property overloads: IDE reports "cannot
   overload both property and non-property functions" at
-  yguilib/source/yguilib/controller/package.d:155 (`inputUnderModal`
-  getter/setter, both `@property`), while the Meson build compiles fine.
+  yguilib/source/yguilib/controller/package.d:152 (`inputUnderModal`
+  getter/setter, both `@property`; `DefaultController` getter at :197,
+  setter at :240), while the Meson build compiles fine.
 
 - yvidtrim: add options modal popup (add a gui button and a shortcut to show it) with checkbox "keep audio" (default is ON), use new OptionsModel versioned model class for options, when this setting is off export video without audio tracks (-an ffmpeg option).
 
@@ -30,7 +29,9 @@ and codec selection, crop, scale etc.
 - build widget library
 -- checkbox
 -- combobox
--- edit field, including multiline edit, edit field focus escape support
+-- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
+  optional context menu); still missing multiline edit and edit field focus
+  escape support
 -- yes/no dialog
 -- file selection dialog
 - styles

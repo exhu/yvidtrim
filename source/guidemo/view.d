@@ -212,7 +212,7 @@ private:
       .autoSize()
       .text(
         "Verification for widget_painter.d, layout_system.d & " ~
-          "input_components.d"
+          "input_comp.d"
       )
       .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
       .build();

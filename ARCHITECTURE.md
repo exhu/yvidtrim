@@ -32,7 +32,7 @@ yvidtrim/
 │   │   ├── app.d, window.d # App event loop; Window (destroy(), GL, scaling)
 │   │   ├── uisystem.d, model.d, timers.d # UiSystem; ModelTracker; TimerId
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
-│   │   ├── commands/, controller/ # CommandRegistry+KeyBinding; Controllers
+│   │   ├── commands/, controller/ # final CommandRegistry; Controllers
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # ButtonBuilder/ButtonConfig, createButton
 │   │   │   ├── internal/             # common (arrows, view events),
@@ -40,11 +40,11 @@ yvidtrim/
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
-│   │   │   ├── popup_menu.d, text_input.d # Menus; text input (+ctx menu)
+│   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
-│   │   ├── events/        # AppEvent, ViewAppEventBuilder, event_id, MessageBus
+│   │   ├── events/        # AppEvent, event_id, keyboard (KeyChord), MessageBus
 │   │   ├── render/        # Renderer; render_types (ColorF, palette, ...)
 │   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
@@ -53,7 +53,7 @@ yvidtrim/
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
 │   │   ├── widget/        # Widget entity, components, builder, test_fixture
-│   │   │   ├── *_comp.d   # components (layout, drawing, input, scroll, ...)
+│   │   │   ├── *_comp.d   # components (layout, drawing, input, button, ...)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
 │   │   │                  # text_edit_state, focus*, scroll_textbox_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
@@ -112,8 +112,9 @@ Phase 1: UiSystemImpl.drainMessageBus()
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
-**Buttons**: `ButtonSystem` drives every `components.button` (`ButtonBuilder`:
-buttons, tabs/arrows); `ButtonTrigger.release`/`.press` picks when `actionEvent`
+**Buttons**: `ButtonSystem` drives every built-in `components.button`
+(`ButtonComponent`; `ButtonBuilder`: buttons, tabs/arrows); `ButtonTrigger`
+`.release`/`.press` picks when `actionEvent`
 fires, or `.command(def)` fires a command and mirrors its enabled state;
 `preLayout` applies disabled colours; `ButtonRepeat` re-sends while held.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
@@ -227,7 +228,7 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 - Zero-CPU Idle Sleep: timers run only while animating; idle wait-event blocks.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
-  user extensions; shared `yguilib` helpers go in `common`/`internal.common`).
+  user extensions; shared internal helpers go in `internal.common`).
 - Widget Release: `releaseWidget` disposes bottom-up (views, caches).
 - Event ids & payloads: `UiSystem.events()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.

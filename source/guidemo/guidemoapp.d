@@ -7,7 +7,7 @@
  * in yguilib (and eventually yvidtrim, such as video playback components).
  *
  * CURRENT FEATURE COVERAGE:
- * 1. widget_painter.d & drawing_components.d:
+ * 1. widget_painter.d & drawing_comp.d:
  *    - Background styles: Style.rect, Style.round, Style.none.
  *    - Border styles: Style.rect, Style.dashed, Style.round, Style.roundDashed,
  *      and Style.none.
@@ -36,12 +36,12 @@
  * 5. render/image.d & render/texture.d:
  *    - Embedded PNG decoded to Image; Texture drawn 1:1, 2x, as a src
  *      sub-rect and tinted (Canvas page slot 7, [I]); F12 screenshots.
- * 6. widget/video_components.d & video/:
+ * 6. widget/video_comp.d & video/:
  *    - VideoSurface fed by a synthetic I420 producer thread; play/pause,
  *      seek, frame step, scrollbar scrubbing (drag events), timecode;
  *      a tinted mirror view (VideoFit.cover) of the same VideoStream.
- * 7. controls/text_edit.d:
- *    - Single-line TextEdit: draft editing, commit on Enter / focus loss,
+ * 7. controls/text_input.d:
+ *    - Single-line TextInput: draft editing, commit on Enter / focus loss,
  *      controller validation (reject, sanitise), selection events.
  * 8. controls/popup_menu.d:
  *    - PopupMenu opened on a right press: shortcut hints, separators,

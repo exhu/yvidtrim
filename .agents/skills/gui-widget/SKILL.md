@@ -115,10 +115,11 @@ without manual controller registration.
   `SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout`
   (plus `SystemPhase.update` for non-timed Phase 2a `update(ctx)` work).
 - For 60 FPS animations, register an owner-bound timer via `startTimer(16,
-  TimerMode.repeat)` (or `host.startTimer(this, 16, TimerMode.repeat)`),
-  step animations in `onTimer(ctx, id, dt)`, stop it with `stopTimer` when
-  idle, and never request inline per-`mouseMotion` renders (latch sub-frame
-  hover pulses if hover-animated).
+  TimerMode.repeat)` (or
+  `host.startSystemTimer(this, 16, TimerMode.repeat)`), step animations
+  in `onTimer(ctx, id, dt)`, stop it with `stopTimer` when idle, and never
+  request inline per-`mouseMotion` renders (latch sub-frame hover pulses if
+  hover-animated).
 
 ---
 

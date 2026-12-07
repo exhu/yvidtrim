@@ -37,7 +37,7 @@ Source review: `documentation/yguilib-simplification-review.md`.
 | 04 | [yguilib-simplify-04.md](yguilib-simplify-04.md) | Core API cleanup (`UiSystem`, `CommandRegistry`, `Controller`, `KeyChord`) | done |
 | 05 | [yguilib-simplify-05.md](yguilib-simplify-05.md) | Button stack refactor & `hover_button_system.d` to `guidemo` | done |
 | 06 | [yguilib-simplify-06.md](yguilib-simplify-06.md) | Unify `TextEdit`/`TextInput`, `WidgetBuilder` & control registration | done |
-| 07 | [yguilib-simplify-07.md](yguilib-simplify-07.md) | Update `ARCHITECTURE.md`, skills, `TODO.md` & full verification | pending |
+| 07 | [yguilib-simplify-07.md](yguilib-simplify-07.md) | Update `ARCHITECTURE.md`, skills, `TODO.md` & full verification | done |
 
 ## Verification Gate (Every Phase)
 Run at the end of every phase:
