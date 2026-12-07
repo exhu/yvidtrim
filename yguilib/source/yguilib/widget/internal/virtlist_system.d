@@ -13,10 +13,10 @@ import yguilib.widget.internal.layout_axis : crossSize, assignCrossSize;
 import yguilib.widget.internal.layout_dimension : clampDimension;
 import yguilib.widget.internal.layout_flex : updateFlexChildTextHeight;
 import yguilib.widget.internal.layout_system : LayoutSystem;
-import yguilib.widget.layout_components : FlexDirection, Size, SizingMode;
+import yguilib.widget.layout_comp : FlexDirection, Size, SizingMode;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.virtlist_components : VirtListActiveItem, VirtListChange,
+import yguilib.widget.virtlist_comp : VirtListActiveItem, VirtListChange,
   VirtListComponent;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.widget.widget_view : passViewEvent;
@@ -1113,9 +1113,9 @@ version (unittest) {
   import yguilib.uisystem : UiSystem;
   import yguilib.widget.builder : WidgetBuilder;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.layout_components : Dimension, FlexContainer, Insets;
+  import yguilib.widget.layout_comp : Dimension, FlexContainer, Insets;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
-  import yguilib.widget.virtlist_components : VirtListProvider;
+  import yguilib.widget.virtlist_comp : VirtListProvider;
 
   private:
   final class TestItemProvider : VirtListProvider {

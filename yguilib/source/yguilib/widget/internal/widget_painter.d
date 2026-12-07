@@ -9,10 +9,10 @@ import yguilib.render.canvas.types : Shadow;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.widget.drawing_components : Background, Border, TextLabel;
+import yguilib.widget.drawing_comp : Background, Border, TextLabel;
 import yguilib.widget : Widget;
 import yguilib.widget.text_edit_comp : TextEditComponent;
-import yguilib.widget.video_components : VideoFit, VideoSurface;
+import yguilib.widget.video_comp : VideoFit, VideoSurface;
 import yguilib.widget.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidgets;
@@ -364,10 +364,10 @@ unittest {
   import yguilib.clibs.sdl3;
   import yguilib.render.font : defaultFontPtSize;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : Background, Border,
+  import yguilib.widget.drawing_comp : Background, Border,
     CustomDraw, TextLabel;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.layout_components : Insets, Size;
+  import yguilib.widget.layout_comp : Insets, Size;
   import yguilib.window : Window;
 
   yguilib_sdl3_init();
@@ -602,9 +602,9 @@ unittest {
 unittest {
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : CustomDraw;
+  import yguilib.widget.drawing_comp : CustomDraw;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.layout_components : Insets, Size;
+  import yguilib.widget.layout_comp : Insets, Size;
 
   auto gw = GlTestWindow("test_widget_painter_border_clip");
   scope(exit) gw.destroy();
@@ -675,7 +675,7 @@ unittest {
   import yguilib.model : ModelTracker;
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.layout_components : Insets, Size;
+  import yguilib.widget.layout_comp : Insets, Size;
   import yguilib.widget.text_edit_comp : TextEditModel, TextEditStyle;
 
   auto gw = GlTestWindow("test_widget_painter_text_edit");

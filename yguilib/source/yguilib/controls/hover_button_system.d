@@ -27,7 +27,7 @@ import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
-import yguilib.widget.drawing_components : applyBgAndBorderColors;
+import yguilib.widget.drawing_comp : applyBgAndBorderColors;
 import yguilib.widget.internal.press_support : ButtonAnimDriver, PressTracker,
   emitButtonAction;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,

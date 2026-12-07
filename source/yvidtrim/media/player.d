@@ -14,7 +14,7 @@ import yguilib.video.frame : VideoFrame, VideoFrameStorage,
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : DecodeStatus, FrameSource, VideoProducer;
 import yguilib.widget : Widget;
-import yguilib.widget.video_components : VideoStream, notifyVideoClockChanged;
+import yguilib.widget.video_comp : VideoStream, notifyVideoClockChanged;
 import yvidtrim.clibs.ffmpeg;
 import yvidtrim.clibs.sdl3;
 import yvidtrim.media.audio_clock : AudioClockParams, AudioMasterClock,
@@ -940,7 +940,7 @@ unittest {
   import std.process : thisProcessID;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.video_components : VideoSurface;
+  import yguilib.widget.video_comp : VideoSurface;
   import yvidtrim.media.probe : ProbeResult, probeMediaFile;
 
   const string wavPath = format("/tmp/yvidtrim_sess_%d.wav", thisProcessID());

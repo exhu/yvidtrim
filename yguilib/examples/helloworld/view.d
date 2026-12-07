@@ -8,8 +8,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 
 /// Event set of the Hello World example (prefix `"helloworld"`), registered
 /// by `HelloView`.
@@ -123,7 +123,7 @@ private:
 unittest {
   import helloworld.model : helloTextPalette;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : FlexDirection, SizingMode;
+  import yguilib.widget.layout_comp : FlexDirection, SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   auto tracker = ModelTracker!HelloModel(new HelloModel());

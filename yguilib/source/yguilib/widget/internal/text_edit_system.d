@@ -869,7 +869,7 @@ version (unittest) {
   import yguilib.model : ModelTracker;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.input_components : CursorCapture;
+  import yguilib.widget.input_comp : CursorCapture;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload,
     TextEditStyle, TextSelection;

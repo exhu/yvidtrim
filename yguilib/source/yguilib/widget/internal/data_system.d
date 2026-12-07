@@ -3,7 +3,7 @@ module yguilib.widget.internal.data_system;
 package(yguilib):
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.system;
-import yguilib.widget.data_components;
+import yguilib.widget.data_comp;
 
 /// Handles WidgetArrayComponent and other from data_components.
 final class DataSystem : WidgetSystem {

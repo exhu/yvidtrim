@@ -1,4 +1,4 @@
-module yguilib.widget.input_components;
+module yguilib.widget.input_comp;
 import yguilib.events.event_id : EventId;
 import yguilib.widget : WidgetComponent;
 

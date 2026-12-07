@@ -14,7 +14,7 @@ import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.widget : WidgetComponent;
 import yguilib.widget.internal.text_edit_state : CaretOffsets,
   TextEditState;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.layout_comp : Insets;
 
 /// Model of a text edit: text, cursor and selection in UTF-8 byte indices.
 final class TextEditModel : VersionedModel {

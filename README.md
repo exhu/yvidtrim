@@ -99,7 +99,7 @@ Features demonstrated:
 * Drawing styles (`widget_painter.d`): solid rect/round backgrounds, dashed
   and rounded borders, dynamic alpha transparency, clipping (`clipChildren`
   and `clipContents`), and visibility culling.
-* TextLabel component (`drawing_components.d`): horizontal alignment (left,
+* TextLabel component (`drawing_comp.d`): horizontal alignment (left,
   center, right), overflow ellipsis (`overflowEllipsis = true/false` on single
   and multiline), multiline word wrapping and newline handling, and interactive
   playground.

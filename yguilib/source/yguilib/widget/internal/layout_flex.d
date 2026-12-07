@@ -6,8 +6,8 @@ import std.math.traits : isFinite;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget;
-import yguilib.widget.layout_components;
-import yguilib.widget.drawing_components : Border;
+import yguilib.widget.layout_comp;
+import yguilib.widget.drawing_comp : Border;
 import yguilib.widget.internal.layout_axis;
 import yguilib.widget.internal.layout_content_size : calcPaddingAndBorder,
   calcTextContentSize;
@@ -517,7 +517,7 @@ unittest {
 // Parent padding and border offset children and shrink content area
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.drawing_components : Border;
+  import yguilib.widget.drawing_comp : Border;
   import yguilib.widget.internal.layout_system : LayoutSystem;
   import yguilib.widget.test_fixture : WidgetFixture;
 

@@ -13,7 +13,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
-import yguilib.widget.layout_components : AlignItems, FlexDirection,
+import yguilib.widget.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
 
 /// Parameters for constructing LayoutPainterPageController.

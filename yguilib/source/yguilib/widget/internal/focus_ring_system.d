@@ -120,7 +120,7 @@ private:
 version (unittest) {
   import yguilib.events : AppEvent;
   import yguilib.events.keyboard : Keycode, Scancode;
-  import yguilib.widget.input_components : Focus;
+  import yguilib.widget.input_comp : Focus;
   import yguilib.widget.system : SystemEventResult;
   import yguilib.widget.test_fixture : MockWidgetSystemHost, WidgetFixture;
 

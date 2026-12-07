@@ -14,7 +14,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
+import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent, Size;
 
 /// Event ids emitted by Page 4 buttons.

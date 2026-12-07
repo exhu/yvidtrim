@@ -6,8 +6,8 @@ import yguilib.render : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
 import yguilib.widget;
-import yguilib.widget.layout_components;
-import yguilib.widget.drawing_components;
+import yguilib.widget.layout_comp;
+import yguilib.widget.drawing_comp;
 import yguilib.widget.internal.layout_axis : crossOuterSize,
   mainOuterSize;
 import yguilib.widget.internal.layout_dimension : clampDimension;
@@ -201,7 +201,7 @@ float availableTextExtent(
 
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.scroll_components : ScrollableArea;
+  import yguilib.widget.scroll_comp : ScrollableArea;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   // borderWidthFromComponent

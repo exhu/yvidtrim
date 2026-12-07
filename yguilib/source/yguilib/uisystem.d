@@ -29,7 +29,7 @@ interface ControllerList {
 
 /**
  * Explicit keyboard focus control. The focus tree comes from the widget
- * tree (`Focus` components); see `yguilib.widget.input_components.Focus`.
+ * tree (`Focus` components); see `yguilib.widget.input_comp.Focus`.
  * Main-thread only.
  */
 interface FocusControl {

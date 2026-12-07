@@ -1,4 +1,4 @@
-module yguilib.widget.data_components;
+module yguilib.widget.data_comp;
 import yguilib.widget;
 import yguilib.widget : Widget;
 

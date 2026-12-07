@@ -14,7 +14,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF;
-import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.input_comp : MouseEvent;
 
 /// Parameters for constructing PopupMenuPageController.
 alias PopupMenuPageControllerParams =

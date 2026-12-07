@@ -28,7 +28,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 
@@ -376,7 +376,7 @@ version (unittest) {
 
 // Verifies building the dialog layer registers it and sets its properties.
 unittest {
-  import yguilib.widget.layout_components : FlexDirection;
+  import yguilib.widget.layout_comp : FlexDirection;
 
   UiSystem ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
@@ -524,7 +524,7 @@ unittest {
 
 // Verifies UiLayersBuilder applies root, content and layer configuration.
 unittest {
-  import yguilib.widget.layout_components : FlexDirection;
+  import yguilib.widget.layout_comp : FlexDirection;
 
   UiSystem ui = makeHeadlessUiSystem();
   const ColorF bg = ColorF(0.1f, 0.2f, 0.3f, 1.0f);

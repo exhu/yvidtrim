@@ -1,9 +1,9 @@
 module yguilib.widget;
-import yguilib.widget.drawing_components;
+import yguilib.widget.drawing_comp;
 import yguilib.render.render_types;
-import yguilib.widget.layout_components;
-import yguilib.widget.input_components;
-import yguilib.widget.data_components;
+import yguilib.widget.layout_comp;
+import yguilib.widget.input_comp;
+import yguilib.widget.data_comp;
 import yguilib.internal.serhelpers : SerIgnore, shortTypeName, toJsonValue;
 import yguilib.events.event_id : EventIdMap;
 import std.array : Appender;
@@ -86,7 +86,7 @@ struct WidgetComponents {
   Border border;
   CustomDraw customDraw;
 
-  import yguilib.widget.scroll_components : ScrollableArea;
+  import yguilib.widget.scroll_comp : ScrollableArea;
   // action/logic
   ScrollableArea scrollableArea;
   ViewComponent view;
@@ -95,13 +95,13 @@ struct WidgetComponents {
   KeyboardEvent keyboardEvent;
   MouseEvent mouseEvent;
 
-  import yguilib.widget.virtlist_components : VirtListComponent;
+  import yguilib.widget.virtlist_comp : VirtListComponent;
 
   // data driven
   WidgetArrayComponent widgetArray;
   VirtListComponent virtList;
 
-  import yguilib.widget.video_components : VideoSurface;
+  import yguilib.widget.video_comp : VideoSurface;
   // media
   VideoSurface videoSurface;
 

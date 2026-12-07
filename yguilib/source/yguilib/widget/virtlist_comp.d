@@ -1,11 +1,11 @@
-module yguilib.widget.virtlist_components;
+module yguilib.widget.virtlist_comp;
 
 import std.math.traits : isFinite;
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.widget : Widget, WidgetComponent;
-import yguilib.widget.layout_components : FlexDirection;
+import yguilib.widget.layout_comp : FlexDirection;
 
 /// Provider interface supplying a single reusable item widget template and
 /// data binding callbacks for a virtualized list (`VirtListComponent`).

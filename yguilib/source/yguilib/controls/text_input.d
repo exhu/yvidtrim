@@ -26,7 +26,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
-import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.input_comp : MouseEvent;
 import yguilib.widget.internal.text_input_key_system : TextInputKeySystem;
 import yguilib.widget.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
@@ -714,7 +714,7 @@ unittest {
 
   // Inside a modal dialog, clipboard shortcuts work on the dialog TextInput
   // and ignore a background TextInput.
-  import yguilib.widget.input_components : Focus;
+  import yguilib.widget.input_comp : Focus;
   Widget dialogLayer = WidgetBuilder.make(ui)
     .name("dialogLayer")
     .rect(RectF(0, 0, 640, 480))

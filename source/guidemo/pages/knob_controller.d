@@ -11,7 +11,7 @@ import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.input_comp : MouseEvent;
 
 /// Value change per pixel of horizontal relative drag motion.
 enum float knobSensitivity = 0.01f;

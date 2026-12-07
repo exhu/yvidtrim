@@ -24,7 +24,7 @@ import yguilib.video.frame : VideoFrame, releaseFrame;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.video_components : VideoPresented, VideoStream,
+import yguilib.widget.video_comp : VideoPresented, VideoStream,
   VideoSurface;
 import yguilib.widget.visible : VisibleWidgets;
 import yguilib.widget.widget_view : passViewEvent;
@@ -435,7 +435,7 @@ version (unittest) {
   import yguilib.video.frame_queue : VideoFrameQueue;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.visible : VisibleWidget;
-  import yguilib.widget.video_components : VideoFit,
+  import yguilib.widget.video_comp : VideoFit,
     notifyVideoClockChanged;
 
   private:

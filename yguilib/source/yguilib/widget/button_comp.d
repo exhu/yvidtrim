@@ -11,8 +11,8 @@ import yguilib.render.render_types : ColorF, WidgetColors;
 import yguilib.events.event_id : EventId;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
 import yguilib.widget : Widget, WidgetComponent, WidgetUpdateScope;
-import yguilib.widget.drawing_components : applyColors, defaultDisabledColors;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.drawing_comp : applyColors, defaultDisabledColors;
+import yguilib.widget.layout_comp : Insets;
 
 /// Press animation and state colours of a `Button`.
 struct ButtonStyle {

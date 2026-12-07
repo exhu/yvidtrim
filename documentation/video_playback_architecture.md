@@ -43,7 +43,7 @@ yguilib/source/yguilib/
   render/internal/yuv_pipeline.d
                          YuvPipeline (yuv.frag.glsl), yuvCoefficients
   render/package.d       Renderer.createVideoTexture, Renderer.drawVideo
-  widget/video_components.d
+  widget/video_comp.d
                          VideoStream (queue consumer: pending, texture,
                          timer), VideoSurface view (fit, letterbox,
                          tint), VideoFit, notifyVideoClockChanged
@@ -368,7 +368,7 @@ All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
   updates both, view release re-points the wake, per-view presented
   events, one hidden view); the debug shared-queue assert; one GL test of
   a pillarboxed main view plus a tinted stretch view of the same upload.
-- `widget/video_components.d`, `widget/builder.d`, `widget_painter.d`
+- `widget/video_comp.d`, `widget/builder.d`, `widget_painter.d`
   (`fitRect`), `controls/scrollbars.d` (drag events).
 - `source/guidemo/pages/video_*.d`: controller protocol, page sync and
   timecodes, mirror view on the same stream, `SyntheticFrameSource`

@@ -25,11 +25,11 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Border, TextLabel;
-import yguilib.widget.input_components : MouseEvent;
-import yguilib.widget.layout_components : AlignItems, Dimension,
+import yguilib.widget.drawing_comp : Border, TextLabel;
+import yguilib.widget.input_comp : MouseEvent;
+import yguilib.widget.layout_comp : AlignItems, Dimension,
   FlexDirection, Insets, JustifyContent, Size, SizingMode;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.internal.scroll_textbox_key_system :
   ScrollableTextBoxKeySystem;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -1644,7 +1644,7 @@ unittest {
   import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.widget.internal.input_system : InputSystem;
-  import yguilib.widget.input_components : Focus;
+  import yguilib.widget.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.events().set!ScrollableTextBoxEvents();
@@ -1746,7 +1746,7 @@ unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.input_components : Focus;
+  import yguilib.widget.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.events().set!ScrollableTextBoxEvents();

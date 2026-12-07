@@ -6,23 +6,23 @@ import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widget : ViewComponent, Widget, WidgetComponent,
   WidgetUpdateScope;
-import yguilib.widget.data_components : WidgetArrayComponent,
+import yguilib.widget.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widget.drawing_components : Background, BoxShadow, Border,
+import yguilib.widget.drawing_comp : Background, BoxShadow, Border,
   CustomDraw, DebugDrawComponent, TextLabel;
-import yguilib.widget.input_components : CursorCapture, DefaultButton, Focus,
+import yguilib.widget.input_comp : CursorCapture, DefaultButton, Focus,
   MouseEvent;
-import yguilib.widget.layout_components : AlignItems, Anchor, Dimension,
+import yguilib.widget.layout_comp : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
 import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.switcher_comp : SwitcherComponent, SwitcherModel;
 import yguilib.widget.text_edit_comp : TextEditComponent;
 import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
-import yguilib.widget.virtlist_components : VirtListComponent, VirtListProvider;
+import yguilib.widget.virtlist_comp : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget.video_components : VideoFit, VideoStream,
+import yguilib.widget.video_comp : VideoFit, VideoStream,
   VideoSurface;
 import yguilib.widget.widget_view : WidgetView;
 

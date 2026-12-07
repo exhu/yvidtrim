@@ -10,7 +10,7 @@
  * documentation/video_playback_architecture_comments.md
  * guidemo: video_page.d
  */
-module yguilib.widget.video_components;
+module yguilib.widget.video_comp;
 
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : black, brightWhite, ColorF;

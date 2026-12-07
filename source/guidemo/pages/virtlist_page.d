@@ -20,9 +20,9 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : AlignItems, FlexDirection,
+import yguilib.widget.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.virtlist_components : VirtListComponent;
+import yguilib.widget.virtlist_comp : VirtListComponent;
 
 /// Event ids emitted by Page 7 VirtLists and action buttons.
 struct VirtListPageEvents {

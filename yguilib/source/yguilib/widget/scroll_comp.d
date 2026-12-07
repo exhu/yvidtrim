@@ -1,4 +1,4 @@
-module yguilib.widget.scroll_components;
+module yguilib.widget.scroll_comp;
 
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;

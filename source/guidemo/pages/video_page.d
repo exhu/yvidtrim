@@ -21,9 +21,9 @@ import yguilib.video.frame : VideoEos;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : AlignItems, FlexDirection,
+import yguilib.widget.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.video_components : VideoFit, VideoPresented,
+import yguilib.widget.video_comp : VideoFit, VideoPresented,
   VideoStream;
 
 /// Event ids of the Page 12 controls, video surface, and producer.

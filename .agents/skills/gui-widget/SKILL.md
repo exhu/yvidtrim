@@ -306,7 +306,7 @@ Always include a `unittest` block verifying layout components and widget names:
 ```d
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const actionEv = ui.events().register("test.myWidgetAction");
@@ -362,8 +362,8 @@ use `makeHeadlessUiSystem()` with `WidgetBuilder`. Migrate `yguilib` hits from
 
 ```d
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.widget.drawing_components : Background;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : Background;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 import yguilib.widget.test_fixture : WidgetFixture;
 
 unittest {

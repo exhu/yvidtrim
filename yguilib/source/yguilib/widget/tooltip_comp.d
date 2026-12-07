@@ -8,8 +8,8 @@ module yguilib.widget.tooltip_comp;
 import yguilib.render.render_types : ColorF, PointF, WidgetColors;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.widget : Widget, WidgetComponent;
-import yguilib.widget.drawing_components : BoxShadow;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.drawing_comp : BoxShadow;
+import yguilib.widget.layout_comp : Insets;
 
 /// Component attached to a Widget to declare tooltip hint text.
 final class Tooltip : WidgetComponent {
@@ -152,7 +152,7 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render : Renderer;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.drawing_components : TextLabel;
+  import yguilib.widget.drawing_comp : TextLabel;
   import yguilib.widget.internal.text_label_cache : layoutLines,
     TextLayoutKey;
   import yguilib.window : Window;

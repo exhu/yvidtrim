@@ -12,13 +12,13 @@ import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 import yguilib.widget.switcher_comp : SwitcherModel;
 import yguilib.widget.text_edit_comp : TextEditPayload;
 import yguilib.widget.tooltip_comp : Tooltip;
 import yguilib.video.frame : VideoEos;
-import yguilib.widget.video_components : VideoFit, VideoPresented,
+import yguilib.widget.video_comp : VideoFit, VideoPresented,
   VideoStream;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
@@ -470,7 +470,7 @@ unittest {
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
 
   auto ui = makeHeadlessUiSystem();

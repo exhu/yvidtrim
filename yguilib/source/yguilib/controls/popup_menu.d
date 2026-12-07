@@ -41,12 +41,12 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.data_components : WidgetArrayComponent,
+import yguilib.widget.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widget.drawing_components : Border, TextLabel;
-import yguilib.widget.input_components : MouseEvent;
+import yguilib.widget.drawing_comp : Border, TextLabel;
+import yguilib.widget.input_comp : MouseEvent;
 import yguilib.widget.internal.switcher_system : selectSwitcherChild;
-import yguilib.widget.layout_components : AlignItems, Dimension, Insets,
+import yguilib.widget.layout_comp : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
 import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widget.popup_menu_comp : PopupMenuInputSink,

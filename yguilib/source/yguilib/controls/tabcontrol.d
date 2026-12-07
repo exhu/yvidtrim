@@ -10,12 +10,12 @@ import std.typecons : Nullable, Rebindable, rebindable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  findArrowComposite, firstPositive, orDefault, registerWidgetViewPair;
+  decArrow, findArrowComposite, firstPositive, incArrow, orDefault,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.controls.internal.axis : Axis;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
@@ -26,12 +26,13 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
   applyButtonRestColors;
-import yguilib.widget.drawing_components : applyBgAndBorderColors,
+import yguilib.widget.drawing_comp : applyBgAndBorderColors,
   defaultDisabledColors;
-import yguilib.widget.data_components : WidgetArrayProvider;
-import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
+import yguilib.widget.data_comp : WidgetArrayProvider;
+import yguilib.widget.internal.layout_axis : Axis;
+import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -1565,7 +1566,7 @@ unittest {
   import yguilib.widget.internal.button_system : ButtonSystem;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
   import yguilib.widget.system : WidgetSystemContext;
   import yguilib.widget.visible : VisibleWidget;
 

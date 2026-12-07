@@ -13,9 +13,9 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : AlignItems, Dimension,
+import yguilib.widget.layout_comp : AlignItems, Dimension,
   JustifyContent, SizingMode;
-import yguilib.widget.virtlist_components : VirtListProvider;
+import yguilib.widget.virtlist_comp : VirtListProvider;
 
 /**
  * Single-template heterogeneous provider for the vertical 10,000-item media

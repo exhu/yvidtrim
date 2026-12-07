@@ -124,7 +124,7 @@ enum string contentFocusGroupName = "content";
  * focusable; its focusable descendants become the group members.
  */
 void markFocusGroup(Widget w, string groupName) {
-  import yguilib.widget.input_components : Focus;
+  import yguilib.widget.input_comp : Focus;
 
   assert(w !is null, "w must not be null");
   if (w.components.focus is null) {

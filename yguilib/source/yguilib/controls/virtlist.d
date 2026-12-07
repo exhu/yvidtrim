@@ -14,7 +14,6 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.controls.internal.axis : Axis;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events : AppEvent;
@@ -25,9 +24,10 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : AlignItems, FlexDirection, Insets,
+import yguilib.widget.internal.layout_axis : Axis;
+import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent;
-import yguilib.widget.virtlist_components : VirtListChange, VirtListComponent,
+import yguilib.widget.virtlist_comp : VirtListChange, VirtListComponent,
   VirtListProvider;
 import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -1104,7 +1104,7 @@ version (unittest) {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.timers : TimerId, invalidTimerId;
   import yguilib.timers : TimerMode;
-  import yguilib.widget.layout_components : Dimension, SizingMode;
+  import yguilib.widget.layout_comp : Dimension, SizingMode;
 
 private:
   final class DemoTestRowProvider : VirtListProvider {

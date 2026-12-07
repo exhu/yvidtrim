@@ -9,7 +9,7 @@ import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget, isEffectivelyVisible;
-import yguilib.widget.input_components : CursorCapture, MouseEvent;
+import yguilib.widget.input_comp : CursorCapture, MouseEvent;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
@@ -1086,7 +1086,7 @@ unittest {
 // Tests 21-25: refreshHover, transparent overlay, and KeyboardEvent-only
 // widget transparency (no handleInput).
 unittest {
-  import yguilib.widget.input_components : KeyboardEvent;
+  import yguilib.widget.input_comp : KeyboardEvent;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();

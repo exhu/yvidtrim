@@ -9,7 +9,7 @@ import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
 import yguilib.events : AppEvent;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
-import yguilib.widget.drawing_components : BoxShadow;
+import yguilib.widget.drawing_comp : BoxShadow;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.tooltip_comp : TooltipLayerComponent, TooltipStyle,
@@ -708,7 +708,7 @@ private:
   import yguilib.controller : Controller;
   import yguilib.uisystem : UiSystem;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.drawing_components : Border, TextLabel;
+  import yguilib.widget.drawing_comp : Border, TextLabel;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.tooltip_comp : Tooltip;
 

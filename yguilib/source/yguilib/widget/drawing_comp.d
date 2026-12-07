@@ -1,4 +1,4 @@
-module yguilib.widget.drawing_components;
+module yguilib.widget.drawing_comp;
 
 import yguilib.render.render_types : ColorF, PointF, WidgetColors;
 import yguilib.render : Renderer;

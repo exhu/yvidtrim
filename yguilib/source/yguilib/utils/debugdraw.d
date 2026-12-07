@@ -14,7 +14,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.keyboard : KeyShortcut, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.drawing_components : DebugDrawComponent;
+import yguilib.widget.drawing_comp : DebugDrawComponent;
 
 /// Current debug draw mode of a `DebugDrawController`.
 struct DebugDrawState {

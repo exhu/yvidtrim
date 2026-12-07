@@ -17,8 +17,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Border;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : Border;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 
 /// Event ids emitted by the Page 14 widgets and menus.
 struct PopupMenuPageEvents {

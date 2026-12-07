@@ -11,9 +11,10 @@ import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Border, TextLabel,
+import yguilib.widget.drawing_comp : Border, TextLabel,
   applyBgAndBorderColors, applyColors, defaultDisabledColors;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.internal.layout_axis : Axis;
+import yguilib.widget.layout_comp : Insets;
 
 package(yguilib):
 
@@ -128,6 +129,16 @@ float firstPositive(float a, float b, float c) nothrow @safe @nogc {
   return 0.0f;
 }
 
+/// Returns the decrement arrow glyph for `ax`.
+string decArrow(Axis ax) nothrow @safe @nogc {
+  return ax.isRow ? "<" : "^";
+}
+
+/// Returns the increment arrow glyph for `ax`.
+string incArrow(Axis ax) nothrow @safe @nogc {
+  return ax.isRow ? ">" : "v";
+}
+
 /// Instantiates `V` and `C(ui)`, links them, and registers both in `ui`.
 C registerWidgetViewPair(V, C)(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
@@ -209,7 +220,7 @@ Nullable!ArrowCompositeParts findArrowComposite(Widget root) {
 
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.drawing_components : Background;
+  import yguilib.widget.drawing_comp : Background;
 
   auto ui = new UiSystemImpl(null);
   const auto onColors = WidgetColors(
@@ -277,6 +288,11 @@ unittest {
   assert(firstPositive(0.0f, 2.0f, 1.0f) == 2.0f);
   assert(firstPositive(-1.0f, 0.0f, 5.0f) == 5.0f);
   assert(firstPositive(0.0f, -2.0f, 0.0f) == 0.0f);
+
+  assert(Axis(true).decArrow() == "<");
+  assert(Axis(true).incArrow() == ">");
+  assert(Axis(false).decArrow() == "^");
+  assert(Axis(false).incArrow() == "v");
 }
 
 unittest {

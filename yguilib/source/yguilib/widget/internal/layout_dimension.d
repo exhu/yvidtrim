@@ -2,7 +2,7 @@ module yguilib.widget.internal.layout_dimension;
 
 package(yguilib):
 import std.math.traits : isFinite;
-import yguilib.widget.layout_components : Dimension, SizingMode;
+import yguilib.widget.layout_comp : Dimension, SizingMode;
 
 /// Parameters for `computeDimension`.
 struct DimensionParams {

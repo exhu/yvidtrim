@@ -6,7 +6,7 @@ import std.math.traits : isFinite;
 import yguilib.events : ViewAppEventBuilder;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.system : SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget;
@@ -156,7 +156,7 @@ private:
 }
 
 unittest {
-  import yguilib.widget.layout_components : Anchor, Insets, Size;
+  import yguilib.widget.layout_comp : Anchor, Insets, Size;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
 
   auto host = new MockWidgetSystemHost();

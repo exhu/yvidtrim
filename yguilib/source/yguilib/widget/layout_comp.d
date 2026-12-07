@@ -6,7 +6,7 @@
 ///   Phase 2 - Direction & Spacing (FlexDirection, gap)
 ///   Phase 3 - Sizing Modes (SizingMode: auto_, fixed, fraction)
 ///   Phase 4 - Alignment (JustifyContent, AlignItems)
-module yguilib.widget.layout_components;
+module yguilib.widget.layout_comp;
 import std.typecons : Nullable;
 import yguilib.widget;
 

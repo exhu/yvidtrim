@@ -11,7 +11,7 @@ import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.widget.drawing_components : TextLabel;
+import yguilib.widget.drawing_comp : TextLabel;
 
 /// Parameters for constructing TextLabelPageController.
 alias TextLabelPageControllerParams =

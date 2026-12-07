@@ -139,8 +139,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 
 /// Visual styling and sizing configuration for __NAME__.
 struct __NAME__Style {
@@ -226,7 +226,7 @@ private:
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const actionEv = ui.events().register("test.__CAMEL__Action");
@@ -268,8 +268,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, JustifyContent;
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 import yguilib.widget.widget_view : WidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -449,7 +449,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
+import yguilib.widget.drawing_comp : TextLabel;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 

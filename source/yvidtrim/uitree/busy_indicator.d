@@ -117,7 +117,7 @@ void drawBusySpinner(
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   auto bi = buildBusyIndicator(ui, null);

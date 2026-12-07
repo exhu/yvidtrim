@@ -1695,7 +1695,7 @@ unittest {
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget : Widget;
-  import yguilib.widget.scroll_components : ScrollableArea;
+  import yguilib.widget.scroll_comp : ScrollableArea;
   import yguilib.widget.system : WidgetSystemContext;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1860,7 +1860,7 @@ unittest {
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
   // Wheel view event over helpBox scrolls (dispatched by InputSystem).
-  import yguilib.widget.input_components : MouseEvent;
+  import yguilib.widget.input_comp : MouseEvent;
 
   assert(dispatch(
     ViewAppEventBuilder(ui.events().set!ScrollableTextBoxEvents().mouseWheel)
@@ -1955,7 +1955,7 @@ unittest {
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_components : VideoPresented;
+  import yguilib.widget.video_comp : VideoPresented;
 
   AppEvent presentedEv(long ptsUs, uint gen) {
     return events.videoPresented.make(null, VideoPresented(ptsUs, gen));

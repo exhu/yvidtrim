@@ -34,7 +34,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.drawing_components : BoxShadow;
+import yguilib.widget.drawing_comp : BoxShadow;
 import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
 
 /// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
@@ -203,7 +203,7 @@ struct DialogCardBuilder {
   }
 
 private:
-  import yguilib.widget.layout_components : AlignItems, JustifyContent;
+  import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 
   string widgetName = null;
   float cardWidth = 480.0f;
@@ -247,8 +247,8 @@ struct DialogHeaderBuilder {
 
   /// Builds the header under `card` (a dialog card) and returns it.
   Widget build(UiSystem ui, Widget card) {
-    import yguilib.widget.drawing_components : TextLabel;
-    import yguilib.widget.layout_components : AlignItems, JustifyContent;
+    import yguilib.widget.drawing_comp : TextLabel;
+    import yguilib.widget.layout_comp : AlignItems, JustifyContent;
 
     assert(ui !is null, "ui must not be null");
     assert(card !is null, "card must not be null");
@@ -410,7 +410,7 @@ private:
  * component and requests a layout update.
  */
 void attachFlexFillSize(Widget w) {
-  import yguilib.widget.layout_components : Dimension, Size, SizingMode;
+  import yguilib.widget.layout_comp : Dimension, Size, SizingMode;
 
   assert(w !is null, "w must not be null");
   auto sz = new Size();
@@ -594,7 +594,7 @@ unittest {
 
 // DialogCardBuilder: fixed size, padding, gap, rounded bg, border, hidden.
 unittest {
-  import yguilib.widget.layout_components : AlignItems, FlexDirection,
+  import yguilib.widget.layout_comp : AlignItems, FlexDirection,
     SizingMode;
 
   auto h = makeHarness();
@@ -670,7 +670,7 @@ unittest {
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.
 unittest {
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto h = makeHarness();
   TextDialogBuilder tb;

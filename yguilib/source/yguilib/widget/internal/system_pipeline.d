@@ -635,7 +635,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : Background;
+  import yguilib.widget.drawing_comp : Background;
   import yguilib.widget.internal.input_system : InputSystem;
   import yguilib.widget.internal.layout_system : LayoutSystem;
   import yguilib.widget.internal.widget_painter : WidgetPainterSystem;
@@ -733,7 +733,7 @@ unittest {
 
   // Toggling a hidden WidgetArray container to visible = true populates its
   // children during preLayout on the very first updateAndRenderTree pass.
-  import yguilib.widget.data_components : WidgetArrayComponent,
+  import yguilib.widget.data_comp : WidgetArrayComponent,
     WidgetArrayProvider;
   import yguilib.widget.internal.data_system : DataSystem;
 
@@ -780,7 +780,7 @@ unittest {
   // Test ScrollSystem in full pipeline with off-screen child
   import yguilib.render.render_types : PointF;
   import yguilib.widget.internal.scroll_system : ScrollSystem;
-  import yguilib.widget.scroll_components : ScrollableArea;
+  import yguilib.widget.scroll_comp : ScrollableArea;
 
   pipeline.registerSystem(new ScrollSystem(host));
   auto scrollContainer = new Widget(5);

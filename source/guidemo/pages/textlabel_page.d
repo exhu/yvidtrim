@@ -10,8 +10,8 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Background, Border, TextLabel;
-import yguilib.widget.layout_components : Dimension, Insets, Size, SizingMode;
+import yguilib.widget.drawing_comp : Background, Border, TextLabel;
+import yguilib.widget.layout_comp : Dimension, Insets, Size, SizingMode;
 
 /// Page 2 container displaying TextLabel multiline, ellipsis, alignment demos.
 final class TextLabelPage {

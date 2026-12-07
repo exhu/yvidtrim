@@ -17,7 +17,7 @@ import yguilib.render.canvas.types : FillStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_components : Anchor, FlexDirection, Size;
+import yguilib.widget.layout_comp : Anchor, FlexDirection, Size;
 
 /// Mutable marker and position state drawn by the timeline `CustomDraw` layer.
 final class TimelineState {
@@ -239,7 +239,7 @@ void drawMarkerTick(
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));

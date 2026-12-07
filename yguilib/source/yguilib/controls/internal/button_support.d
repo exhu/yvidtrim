@@ -16,7 +16,7 @@ import yguilib.widget : Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.internal.press_support : ActiveWidgets, PressTracker,
   emitButtonAction;
-import yguilib.widget.layout_components : Anchor, Insets, Size;
+import yguilib.widget.layout_comp : Anchor, Insets, Size;
 import yguilib.widget.system : WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidget;
 
@@ -37,7 +37,7 @@ mixin template ButtonBuilderCommon() {
   import yguilib.uisystem : UiSystem;
   import yguilib.widget : Widget;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.layout_components : Anchor, Insets, Size;
+  import yguilib.widget.layout_comp : Anchor, Insets, Size;
 
   /// Sets the widget name (a default is used when empty).
   ref typeof(this) name(string buttonName) return {
@@ -265,7 +265,7 @@ unittest {
   assert(active.empty);
 
   // Mixin .size(), .autoSize(), .anchor()
-  import yguilib.widget.layout_components : Anchor, Size;
+  import yguilib.widget.layout_comp : Anchor, Size;
 
   TestBuilder tbSize;
   auto customSz = Size.fixed(77.0f, 25.0f);

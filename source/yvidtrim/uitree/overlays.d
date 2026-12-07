@@ -26,11 +26,11 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : TextLabel;
+import yguilib.widget.drawing_comp : TextLabel;
 import yguilib.widget.text_edit_comp : TextEditModel;
-import yguilib.widget.layout_components : AlignItems, FlexDirection,
+import yguilib.widget.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.virtlist_components : VirtListProvider;
+import yguilib.widget.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.version_info : yvidtrimAboutText;
 
@@ -584,7 +584,7 @@ unittest {
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
 

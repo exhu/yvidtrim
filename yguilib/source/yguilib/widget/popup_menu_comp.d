@@ -8,8 +8,8 @@ import yguilib.events : AppEvent;
 import yguilib.render.render_types : ColorF, PointF;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.widget : WidgetComponent;
-import yguilib.widget.drawing_components : BoxShadow;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.drawing_comp : BoxShadow;
+import yguilib.widget.layout_comp : Insets;
 
 /// Visual styling and placement options of a popup menu.
 struct PopupMenuStyle {

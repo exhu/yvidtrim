@@ -22,9 +22,9 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,
   ButtonTrigger, applyButtonRestColors;
-import yguilib.widget.drawing_components : applyColors;
+import yguilib.widget.drawing_comp : applyColors;
 import yguilib.widget.internal.button_system : ButtonSystem;
-import yguilib.widget.layout_components : Insets;
+import yguilib.widget.layout_comp : Insets;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
   WidgetSystemContext;
 

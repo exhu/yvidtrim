@@ -14,7 +14,7 @@ import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.input_components : CursorCapture;
+import yguilib.widget.input_comp : CursorCapture;
 import yguilib.widget.text_edit_comp : TextEditComponent, TextEditModel,
   TextEditStyle;
 
@@ -112,7 +112,7 @@ unittest {
   import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.internal.text_edit_system : acceptsTextInput;
-  import yguilib.widget.layout_components : SizingMode;
+  import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const selEv = ui.events().register("test.nameSelected");

@@ -9,7 +9,7 @@ import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.input_components : Focus;
+import yguilib.widget.input_comp : Focus;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;

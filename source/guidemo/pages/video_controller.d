@@ -27,7 +27,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : VideoProducer;
-import yguilib.widget.video_components : notifyVideoClockChanged;
+import yguilib.widget.video_comp : notifyVideoClockChanged;
 
 /// Parameters for constructing VideoPageController.
 alias VideoPageControllerParams =
@@ -263,7 +263,7 @@ unittest {
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_components : VideoPresented;
+  import yguilib.widget.video_comp : VideoPresented;
 
   const events = ui.events().set!VideoPageEvents();
   bool sendAction(EventId id) {
@@ -369,7 +369,7 @@ unittest {
   assert(!sendAction(otherEvId));
 
   // [C] cycles the mirror fit only while the page is active.
-  import yguilib.widget.video_components : VideoFit;
+  import yguilib.widget.video_comp : VideoFit;
 
   AppEvent keyC = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
@@ -441,7 +441,7 @@ unittest {
 
   import yguilib.controls.scrollbars : ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_components : VideoPresented;
+  import yguilib.widget.video_comp : VideoPresented;
 
   const events = ui.events().set!VideoPageEvents();
   bool sendAction(EventId id) {

@@ -35,8 +35,8 @@ yvidtrim/
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
 │   │   │   ├── button.d              # Push button component & press-anim sys
 │   │   │   ├── hover_button_system.d # ECS hover button & animation system
-│   │   │   ├── internal/             # axis, button_support, common (button
-│   │   │   │                         # face), composite_view, control_events
+│   │   │   ├── internal/             # button_support, common (button face,
+│   │   │   │                         # arrows), composite_view, control_events
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
@@ -52,10 +52,10 @@ yvidtrim/
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
 │   │   ├── widget/        # Widget entity, components, builder, test_fixture
-│   │   │   ├── {dialog_layer,popup_menu,switcher,tooltip,text_edit}_comp.d
-│   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
-│   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,
-│   │   │                  # {scroll_textbox,text_input}_key, button_system
+│   │   │   ├── *_comp.d   # components (layout, drawing, input, scroll, ...)
+│   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
+│   │   │                  # text_edit_state, focus*, {scroll_textbox,
+│   │   │                  # text_input}_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot; UiSystemImpl, common,
 │   │                          # allochelpers, serhelpers, assets, memstats

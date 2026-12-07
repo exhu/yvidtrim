@@ -10,13 +10,12 @@ import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  emitViewPayloadEvent, findArrowComposite, firstPositive, orDefault,
-  registerWidgetViewPair;
+  decArrow, emitViewPayloadEvent, findArrowComposite, firstPositive,
+  incArrow, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.controls.internal.axis : Axis;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
@@ -28,12 +27,13 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
   applyButtonRestColors;
-import yguilib.widget.drawing_components : applyBgAndBorderColors,
+import yguilib.widget.drawing_comp : applyBgAndBorderColors,
   defaultDisabledColors;
-import yguilib.widget.input_components : CursorCapture, MouseEvent;
-import yguilib.widget.layout_components : AlignItems, Dimension,
+import yguilib.widget.input_comp : CursorCapture, MouseEvent;
+import yguilib.widget.internal.layout_axis : Axis;
+import yguilib.widget.layout_comp : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -1415,7 +1415,7 @@ unittest {
     assert(comp.repeat.enabled);
     assert(comp.repeat == ButtonRepeat(true, 400, 50));
     // A full press sinks the caption by 1 px (top +1, bottom -1).
-    import yguilib.widget.layout_components : Insets;
+    import yguilib.widget.layout_comp : Insets;
     assert(comp.basePadding == Insets.vh(1.0f, 0.0f));
     comp.applySink(arrow, 1);
     assert(arrow.components.size.padding == Insets(2.0f, 0.0f, 0.0f, 0.0f));

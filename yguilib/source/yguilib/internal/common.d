@@ -90,7 +90,7 @@ bool isShownModalRoot(Widget w) {
 }
 
 unittest {
-  import yguilib.widget.layout_components : Insets, Size;
+  import yguilib.widget.layout_comp : Insets, Size;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();

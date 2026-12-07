@@ -175,7 +175,7 @@ Being an interface lets a future audio sink become the master clock.
 
 ## 4. Component and System
 
-### `widget/video_components.d`
+### `widget/video_comp.d`
 
 ```d
 final class VideoSurface : WidgetComponent {

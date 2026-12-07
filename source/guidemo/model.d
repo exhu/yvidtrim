@@ -4,10 +4,10 @@
 module guidemo.model;
 
 import yguilib.model : VersionedModel;
-import yguilib.widget.drawing_components : TextLabel;
-import yguilib.widget.layout_components : AlignItems, FlexDirection,
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.video_components : VideoFit;
+import yguilib.widget.video_comp : VideoFit;
 
 /// Canonical order of demo pages in guidemo.
 enum DemoPage : size_t {

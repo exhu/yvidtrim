@@ -4,7 +4,7 @@ package(yguilib):
 import std.typecons : Nullable;
 import yguilib.render.render_types : RectF;
 import yguilib.widget : Widget;
-import yguilib.widget.layout_components : Anchor, Dimension, Insets, Size,
+import yguilib.widget.layout_comp : Anchor, Dimension, Insets, Size,
   SizingMode;
 import yguilib.widget.internal.layout_dimension : clampDimension;
 
@@ -130,7 +130,7 @@ unittest {
 
 // Anchoring inside parent with padding, border, and child margin
 unittest {
-  import yguilib.widget.drawing_components : Border;
+  import yguilib.widget.drawing_comp : Border;
   import yguilib.render.render_types : ColorF;
   import yguilib.widget.test_fixture : WidgetFixture;
 

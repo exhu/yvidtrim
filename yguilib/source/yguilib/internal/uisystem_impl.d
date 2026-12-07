@@ -1465,7 +1465,7 @@ unittest {
 // Verifies dirty flag optimization gating in updateAndRender.
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.drawing_components : Background;
+  import yguilib.widget.drawing_comp : Background;
 
   yguilib_sdl3_init();
   scope (exit) yguilib_sdl3_quit();
@@ -1994,7 +1994,7 @@ unittest {
   import std.path : buildPath;
   import yguilib.render.image : Image;
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.drawing_components : Background;
+  import yguilib.widget.drawing_comp : Background;
 
   yguilib_sdl3_init();
   scope (exit) yguilib_sdl3_quit();
@@ -2907,9 +2907,9 @@ unittest {
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.layout_components : FlexDirection;
+  import yguilib.widget.layout_comp : FlexDirection;
   import yguilib.widget.text_edit_comp : TextEditModel;
-  import yguilib.widget.virtlist_components : VirtListProvider;
+  import yguilib.widget.virtlist_comp : VirtListProvider;
 
   final class ModalRowProvider : VirtListProvider {
     UiSystem ui;

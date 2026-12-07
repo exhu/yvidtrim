@@ -14,11 +14,11 @@ import yguilib.timers : TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : ViewComponent, Widget, WidgetComponent;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_components : Background, Border, TextLabel;
-import yguilib.widget.input_components : MouseEvent;
-import yguilib.widget.layout_components : AlignItems, FlexContainer,
+import yguilib.widget.drawing_comp : Background, Border, TextLabel;
+import yguilib.widget.input_comp : MouseEvent;
+import yguilib.widget.layout_comp : AlignItems, FlexContainer,
   FlexDirection, Insets, JustifyContent, Size;
-import yguilib.widget.scroll_components : ScrollableArea;
+import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.system : WidgetSystem, WidgetSystemHost;
 import yguilib.widget.widget_view : WidgetView, WidgetViewController;
 

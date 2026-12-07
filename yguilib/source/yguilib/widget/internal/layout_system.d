@@ -5,7 +5,7 @@ import std.array : Appender;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget;
-import yguilib.widget.layout_components;
+import yguilib.widget.layout_comp;
 import yguilib.widget.system : SystemPhase, TwoPassWidgetSystem,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
@@ -347,7 +347,7 @@ unittest {
 // Auto sizing with padding and border
 unittest {
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : Border;
+  import yguilib.widget.drawing_comp : Border;
   import yguilib.widget.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();
@@ -479,7 +479,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : TextLabel;
+  import yguilib.widget.drawing_comp : TextLabel;
   import yguilib.window : Window;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widget.test_fixture : WidgetFixture;
@@ -582,7 +582,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : TextLabel;
+  import yguilib.widget.drawing_comp : TextLabel;
   import yguilib.window : Window;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widget.test_fixture : WidgetFixture;
@@ -656,7 +656,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.render.render_types : ColorF;
-  import yguilib.widget.drawing_components : TextLabel;
+  import yguilib.widget.drawing_comp : TextLabel;
   import yguilib.window : Window;
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widget.test_fixture : WidgetFixture;

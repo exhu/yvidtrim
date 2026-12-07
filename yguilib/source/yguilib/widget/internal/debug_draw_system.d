@@ -6,7 +6,7 @@ import yguilib.render : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.widget : Widget;
-import yguilib.widget.drawing_components : DebugDrawComponent;
+import yguilib.widget.drawing_comp : DebugDrawComponent;
 import yguilib.widget.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
 
