@@ -12,7 +12,7 @@
  */
 module yguilib.render.internal.gl_util;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.internal.memstats : telemetryTextureAlloc,
@@ -134,18 +134,27 @@ void uploadAndDrawDynamic(
   }
   glBindVertexArray(va.vao);
   glBindBuffer(GL_ARRAY_BUFFER, va.vbo);
-  if (bytes > va.capacity) {
-    const size_t cap = vboCapacityFor(bytes);
-    glBufferData(GL_ARRAY_BUFFER, cast(GLsizeiptr)cap, null,
-      GL_DYNAMIC_DRAW);
-    va.capacity = cap;
-  } else {
-    // Orphan so in-flight draws do not stall the upload.
-    glBufferData(GL_ARRAY_BUFFER, cast(GLsizeiptr)va.capacity, null,
-      GL_DYNAMIC_DRAW);
-  }
-  glBufferSubData(GL_ARRAY_BUFFER, 0, cast(GLsizeiptr)bytes, vertices.ptr);
+  uploadDynamicBuffer(va.capacity, vertices);
   glDrawArrays(mode, 0, count);
+}
+
+/**
+ * Uploads `data` to the `GL_ARRAY_BUFFER` currently bound. When `data`
+ * exceeds `capacity` bytes the buffer is reallocated (`GL_DYNAMIC_DRAW`)
+ * to `vboCapacityFor` its size and `capacity` is updated; otherwise the
+ * buffer is orphaned at its current capacity so in-flight draws do not
+ * stall the upload. Then `data` goes in with `glBufferSubData`.
+ */
+void uploadDynamicBuffer(ref size_t capacity, const(void)[] data) {
+  if (data.length > capacity) {
+    capacity = vboCapacityFor(data.length);
+  }
+  glBufferData(
+    GL_ARRAY_BUFFER, cast(GLsizeiptr)capacity, null, GL_DYNAMIC_DRAW
+  );
+  glBufferSubData(
+    GL_ARRAY_BUFFER, 0, cast(GLsizeiptr)data.length, data.ptr
+  );
 }
 
 /**
@@ -245,21 +254,8 @@ void uploadAndDrawIndexedQuads(
 
   glBindVertexArray(qa.vao);
   glBindBuffer(GL_ARRAY_BUFFER, qa.vbo);
-  if (vertexBytes.length > qa.vboCapacity) {
-    const size_t cap = vboCapacityFor(vertexBytes.length);
-    glBufferData(
-      GL_ARRAY_BUFFER, cast(GLsizeiptr)cap, null, GL_DYNAMIC_DRAW
-    );
-    qa.vboCapacity = cap;
-  } else {
-    // Orphan so in-flight draws of earlier flushes do not stall the upload.
-    glBufferData(
-      GL_ARRAY_BUFFER, cast(GLsizeiptr)qa.vboCapacity, null, GL_DYNAMIC_DRAW
-    );
-  }
-  glBufferSubData(
-    GL_ARRAY_BUFFER, 0, cast(GLsizeiptr)vertexBytes.length, vertexBytes.ptr
-  );
+  // Orphans so in-flight draws of earlier flushes do not stall the upload.
+  uploadDynamicBuffer(qa.vboCapacity, vertexBytes);
 
   if (qa.eboQuadCapacity == 0) {
     // Built once at full capacity from a temporary malloc buffer.
@@ -515,10 +511,7 @@ GLuint uploadRgbaTexture(const(void)* pixels, int w, int h, int pitch) {
   GLuint texId;
   glGenTextures(1, &texId);
   glBindTexture(GL_TEXTURE_2D, texId);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  applyLinearClampParams();
   replaceRgbaTextureImage(texId, pixels, w, h, pitch);
   return texId;
 }
@@ -564,6 +557,31 @@ int maxTextureSize() {
 }
 
 /**
+ * Largest render-target width or height: the smaller of
+ * `GL_MAX_TEXTURE_SIZE` and `GL_MAX_RENDERBUFFER_SIZE`, or `int.max` when
+ * the query fails (a failed query must not reject every size forever).
+ */
+int queryMaxTargetSize() {
+  GLint maxTex = 0;
+  GLint maxRb = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
+  glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxRb);
+  const int m = maxTex < maxRb ? maxTex : maxRb;
+  return m > 0 ? m : int.max;
+}
+
+/**
+ * Sets linear min/mag filtering and clamp-to-edge S/T wrapping on the
+ * `GL_TEXTURE_2D` currently bound.
+ */
+void applyLinearClampParams() {
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/**
  * Creates a zero-filled (transparent black) `size` x `size` RGBA8 texture
  * with linear filtering and clamp-to-edge wrapping. Leaves no texture
  * bound. Returns the texture id.
@@ -583,10 +601,7 @@ GLuint allocRgbaTexture(int size) {
   GLuint texId;
   glGenTextures(1, &texId);
   glBindTexture(GL_TEXTURE_2D, texId);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  applyLinearClampParams();
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   glTexImage2D(
@@ -649,10 +664,7 @@ GLuint allocPlaneTexture(int bpp, int w, int h) {
   GLuint texId;
   glGenTextures(1, &texId);
   glBindTexture(GL_TEXTURE_2D, texId);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  applyLinearClampParams();
   glTexImage2D(
     GL_TEXTURE_2D, 0, f.internalFormat, w, h, 0,
     f.format, GL_UNSIGNED_BYTE, null

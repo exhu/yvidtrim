@@ -501,7 +501,7 @@ ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
 }
 
 version (unittest) {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;

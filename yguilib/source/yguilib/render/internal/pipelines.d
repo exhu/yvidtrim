@@ -9,7 +9,7 @@
  */
 module yguilib.render.internal.pipelines;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import std.array : Appender;

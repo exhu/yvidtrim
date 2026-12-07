@@ -616,6 +616,7 @@ package(yguilib.render):
     assert(st.clipCount == fClips[].length);
   }
 
+private:
   /// Asserts that `slot` shares no buffer with the Canvas.
   void assertDistinct(ref FrameState slot) {
     assert(!sameStorage(fStack, slot.stack), "FrameState aliases fStack");
@@ -632,7 +633,6 @@ package(yguilib.render):
     return a[].ptr !is null && a[].ptr is b[].ptr;
   }
 
-private:
   /**
    * One `clip()` call, replayed to rebuild the clip bit on `restore()`:
    * its fan triangles (already flattened and transformed to logic

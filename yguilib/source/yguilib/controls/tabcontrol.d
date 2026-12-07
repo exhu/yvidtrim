@@ -1564,7 +1564,7 @@ unittest {
 unittest {
   import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.widget.internal.button_system : ButtonSystem;
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.layout_components : SizingMode;
   import yguilib.widget.system : WidgetSystemContext;
@@ -1647,7 +1647,7 @@ unittest {
 
   // Headless ButtonSystem: mouseButtonDown over tab 2 sends the renamed
   // event carrying the tab index
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   host.widgetViews.register(tabControlWidgetViewName, view);
   auto sys = new ButtonSystem();
   sys.onRegister(host);

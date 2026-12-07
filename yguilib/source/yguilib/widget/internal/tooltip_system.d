@@ -714,44 +714,6 @@ private:
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.widget.tooltip_comp : Tooltip;
 
-  /// Headless host recording active timers (unlike `MockWidgetSystemHost`,
-  /// which never starts any).
-  final class TimerRecordingHost : MockWidgetSystemHost {
-    override TimerId startControllerTimer(
-      Controller target,
-      uint intervalMs,
-      TimerMode mode
-    ) {
-      return nextActiveTimer();
-    }
-
-    override TimerId startSystemTimer(
-      WidgetSystem target,
-      uint intervalMs,
-      TimerMode mode
-    ) {
-      return nextActiveTimer();
-    }
-
-    override void stopTimer(TimerId id) {
-      activeTimers.remove(id);
-    }
-
-    override bool isTimerActive(TimerId id) const {
-      return (id in activeTimers) !is null;
-    }
-
-  private:
-    TimerId nextActiveTimer() {
-      const TimerId id = nextTimerId++;
-      activeTimers[id] = true;
-      return id;
-    }
-
-    bool[TimerId] activeTimers;
-    TimerId nextTimerId = 1;
-  }
-
   /// Builds a tooltip layer under `parent` (`parent` may be null) like
   /// `yguilib.controls.tooltip.TooltipLayerBuilder`, without importing
   /// `yguilib.controls`.
@@ -899,7 +861,7 @@ unittest {
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto host = new TimerRecordingHost();
+  auto host = new MockWidgetSystemHost();
   auto ui = new UiSystemImpl(null);
   auto root = WidgetBuilder.make(ui)
     .name("root")
@@ -1018,7 +980,7 @@ unittest {
   import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widget.internal.layout_system : LayoutSystem;
 
-  auto host = new TimerRecordingHost();
+  auto host = new MockWidgetSystemHost();
   auto ui = new UiSystemImpl(null);
   auto root = WidgetBuilder.make(ui)
     .name("root")
@@ -1091,7 +1053,7 @@ unittest {
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto host = new TimerRecordingHost();
+  auto host = new MockWidgetSystemHost();
   auto ui = new UiSystemImpl(null);
   auto root = WidgetBuilder.make(ui)
     .name("root")
@@ -1146,8 +1108,8 @@ unittest {
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto host1 = new TimerRecordingHost();
-  auto host2 = new TimerRecordingHost();
+  auto host1 = new MockWidgetSystemHost();
+  auto host2 = new MockWidgetSystemHost();
   auto ui = new UiSystemImpl(null);
   auto root = WidgetBuilder.make(ui)
     .name("root")

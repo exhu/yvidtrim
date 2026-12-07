@@ -1,7 +1,7 @@
 /// Flattens `Path2d` curves into polyline contours (CPU, path-local space).
 module yguilib.render.internal.path_flatten;
 
-package(yguilib):
+package(yguilib.render):
 
 import std.array : Appender;
 import yguilib.render.canvas.path2d : Path2d, PathVerb;

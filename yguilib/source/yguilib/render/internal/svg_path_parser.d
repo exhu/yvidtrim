@@ -8,7 +8,7 @@ import std.typecons : nullable, Nullable;
 import yguilib.render.canvas.path2d : Path2d, SvgArcParams;
 import yguilib.render.render_types : PointF;
 
-package(yguilib):
+package(yguilib.render):
 
 /**
  * Parses W3C SVG path data string `d` and appends its commands into `path`.

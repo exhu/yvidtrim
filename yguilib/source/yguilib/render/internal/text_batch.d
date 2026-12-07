@@ -4,7 +4,7 @@
  */
 module yguilib.render.internal.text_batch;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.render.internal.gl_util : maxIndexedQuads;

@@ -761,10 +761,6 @@ unittest {
         w.release();
       }
     }
-    override @property void eventStatsEnabled(bool enabled) {}
-    override @property bool eventStatsEnabled() const {
-      return false;
-    }
     override bool isFullscreen() const {
       return fFullscreen;
     }

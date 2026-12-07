@@ -1272,7 +1272,7 @@ float positiveOr(float v, float fallback) nothrow @safe @nogc {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.testing : RecordingUiSystem, verifyAllNamed;
+  import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
@@ -1353,7 +1353,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.widget.internal.input_system : InputSystem;
 
@@ -1509,7 +1509,7 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.widget.internal.input_system : InputSystem;
   import yguilib.widget.internal.input_system : InputSystem;
@@ -1641,7 +1641,7 @@ unittest {
 // box ancestor of the focused widget) before the clicked-box fallback.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.widget.internal.input_system : InputSystem;
   import yguilib.widget.input_components : Focus;
@@ -1744,7 +1744,7 @@ unittest {
 // ScrollableTextBox inside the open dialog.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.widget.input_components : Focus;
 
@@ -1842,7 +1842,7 @@ unittest {
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars, ScrollbarEvents,
     ScrollbarWidgetView, scrollbarWidgetViewName;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();

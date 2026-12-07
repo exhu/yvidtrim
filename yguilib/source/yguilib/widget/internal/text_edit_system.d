@@ -877,36 +877,6 @@ version (unittest) {
     TextEditStyle, TextSelection;
   import yguilib.widget.visible : VisibleWidget;
 
-  final class EditTimerHost : MockWidgetSystemHost {
-    struct TimerRecord {
-      uint intervalMs;
-      TimerMode mode;
-    }
-
-    bool[TimerId] activeTimers;
-    TimerRecord[TimerId] timerMeta;
-    TimerId nextTimerId = 1;
-
-    override TimerId startSystemTimer(
-      WidgetSystem target,
-      uint intervalMs,
-      TimerMode mode
-    ) {
-      const TimerId id = nextTimerId++;
-      activeTimers[id] = true;
-      timerMeta[id] = TimerRecord(intervalMs, mode);
-      return id;
-    }
-
-    override void stopTimer(TimerId id) {
-      activeTimers.remove(id);
-    }
-
-    override bool isTimerActive(TimerId id) const {
-      return (id in activeTimers) !is null;
-    }
-  }
-
   AppEvent keyDownEv(Keycode kc, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
       AppEvent.Kind.keyDown,
@@ -943,7 +913,7 @@ version (unittest) {
     Widget edit;
     TextEditComponent comp;
     TextEditSystem sys;
-    EditTimerHost host;
+    MockWidgetSystemHost host;
     WidgetSystemContext ctx;
 
     this(string text) {
@@ -971,7 +941,7 @@ version (unittest) {
         .textEditComponent(comp)
         .build();
       comp.measurer = (string s) => monoWidth(s);
-      host = new EditTimerHost();
+      host = new MockWidgetSystemHost();
       sys = new TextEditSystem(host.registry);
       sys.onRegister(host);
       ctx.host = host;

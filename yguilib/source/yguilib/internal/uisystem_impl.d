@@ -56,7 +56,6 @@ class UiSystemImpl : UiSystem {
     fEvents = new EventRegistry();
     fCommands = new CommandRegistryImpl(fEvents, &sendAppEvent);
     messageBus = MessageBus(this);
-    fEventStatsEnabled = messageBus.statsEnabled;
     pipeline = new WidgetSystemPipeline(this);
     focusSystem = new FocusSystem();
     pipeline.registerSystem(focusSystem);
@@ -141,15 +140,6 @@ class UiSystemImpl : UiSystem {
 
   override bool isTimerActive(TimerId id) const {
     return timerService.isTimerActive(id);
-  }
-
-  override @property void eventStatsEnabled(bool enabled) {
-    fEventStatsEnabled = enabled;
-    messageBus.statsEnabled(enabled);
-  }
-
-  override @property bool eventStatsEnabled() const {
-    return fEventStatsEnabled;
   }
 
   override bool isFullscreen() const {
@@ -806,7 +796,6 @@ private:
   /// entries are nulled on release and pruned on lookup.
   Widget[TypeInfo_Class] layerWidgets;
   uint fNextWidgetId = 1;
-  bool fEventStatsEnabled = false;
   bool fHeadlessFullscreen = false;
   string fHeadlessClipboard;
 }
@@ -1772,20 +1761,6 @@ unittest {
   // Ensure full widget tree fields are not included
   assert("children" !in winJson["rootWidget"].object);
   assert("components" !in winJson["rootWidget"].object);
-}
-
-// Verifies runtime event stats toggling through UiSystem.
-unittest {
-  UiSystem ui = new UiSystemImpl(null);
-  debug {
-    assert(ui.eventStatsEnabled);
-  } else {
-    assert(!ui.eventStatsEnabled);
-  }
-  ui.eventStatsEnabled(false);
-  assert(!ui.eventStatsEnabled);
-  ui.eventStatsEnabled(true);
-  assert(ui.eventStatsEnabled);
 }
 
 // Verifies a Controller with two independent timers (10 ms and 25 ms)
@@ -2925,7 +2900,7 @@ unittest {
     ScrollbarModel, ScrollbarWidgetView, scrollbarWidgetViewName;
   import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
     TabsModel, TabControlWidgetView, tabControlWidgetViewName;
-  import yguilib.controls.testing : calcAbsRect;
+  import yguilib.widget.test_fixture : calcAbsRect;
   import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.controls.virtlist : registerVirtList, VirtListBuilder,

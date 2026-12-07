@@ -50,8 +50,6 @@ struct ColorF {
   float a = 1.0f;
 }
 
-alias Color = ColorF;
-
 /**
  * Returns the intersection of two rectangles.
  * Width/height are clamped to zero if they would be negative (no overlap).
@@ -94,7 +92,7 @@ unittest {
   assert(c.b == 0.6f);
   assert(c.a == 0.8f);
 
-  Color c2 = Color(1.0f, 1.0f, 1.0f, 1.0f);
+  ColorF c2 = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
   assert(c2.r == 1.0f);
 
   // intersectRects tests

@@ -12,7 +12,7 @@
  */
 module yguilib.render.internal.stencil_ops;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.render.canvas.types : FillRule;

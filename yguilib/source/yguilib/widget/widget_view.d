@@ -61,8 +61,8 @@ abstract class WidgetViewControllerBase :
   }
 
   override string controllerName() {
-    const fullName = typeid(this).name;
-    return objectName(fullName);
+    import yguilib.serhelpers : shortTypeName;
+    return shortTypeName(this);
   }
 
   override Effects update() {
@@ -79,13 +79,6 @@ abstract class WidgetViewControllerBase :
   }
 protected:
   WidgetView[] views;
-}
-
-final class DefaultWidgetViewController : WidgetViewControllerBase {
-  this(UiSystem uiSystem) {
-    assert(uiSystem !is null, "uiSystem must not be null");
-    super(uiSystem);
-  }
 }
 
 /// This translates the event for ViewComponent and fetches data from model
@@ -140,8 +133,8 @@ public:
   }
 
   override string widgetViewName() {
-    const fullName = typeid(this).name;
-    return objectName(fullName);
+    import yguilib.serhelpers : shortTypeName;
+    return shortTypeName(this);
   }
 
   override void translateEventForViewWidget(
@@ -232,12 +225,6 @@ void translateRenamed(
   } else {
     renameViewWidgetEvent(event, newId, viewWidget);
   }
-}
-
-string objectName(string fullName) {
-  import std.string : lastIndexOf;
-  const dotIdx = fullName.lastIndexOf('.');
-  return dotIdx >= 0 ? fullName[dotIdx + 1 .. $] : fullName;
 }
 
 unittest {

@@ -1026,7 +1026,7 @@ version (unittest) {
 
 // Tree shape, names and row creation on the first frame after open.
 unittest {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -1147,7 +1147,7 @@ unittest {
 
 // items(...) shrinks and grows: rows are reused, surplus rows hidden.
 unittest {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -1545,7 +1545,7 @@ version (unittest) {
 
     /// Window-space center of row `i`.
     PointF rowCenter(size_t i) {
-      import yguilib.controls.testing : calcAbsRect;
+      import yguilib.widget.test_fixture : calcAbsRect;
 
       const RectF r = calcAbsRect(panel.children[i]);
       return PointF(r.x + r.width / 2, r.y + r.height / 2);
@@ -1776,7 +1776,7 @@ unittest {
   // Separator: same.
   h.click(h.rowCenter(2), leftMouseButton);
   // Panel padding (top edge): swallowed, menu stays open.
-  import yguilib.controls.testing : calcAbsRect;
+  import yguilib.widget.test_fixture : calcAbsRect;
 
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);
@@ -1867,7 +1867,7 @@ unittest {
   h.key(Keycode.down, Scancode.down);
   assert(h.editComp.displayText() == "helloX");
   // A press on the panel padding and hovering keep the focus.
-  import yguilib.controls.testing : calcAbsRect;
+  import yguilib.widget.test_fixture : calcAbsRect;
 
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);

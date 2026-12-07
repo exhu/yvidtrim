@@ -29,9 +29,14 @@ Use the `rename` skill conventions when moving modules and updating
   `events/package.d`; update all imports; delete `events/builder.d`.
 - `widget/component.d` (`WidgetComponent`, 5 lines) -> merge into
   `widget/package.d`; update all imports; delete `widget/component.d`.
-- `video/helpers.d` (`progressMaxMs`, 17 lines) -> replace its single caller
-  (`source/guidemo/pages/video_page.d:55`) with `VideoTransport.lastFramePtsUs`
-  (or inline calculation); delete `video/helpers.d`.
+- `video/helpers.d` (`progressMaxMs`, 17 lines) -> move as a `private`
+  function (with its unittest) into its single caller
+  `source/guidemo/pages/video_page.d` (`VideoPageTrackers.make()` runs before
+  any `VideoTransport` exists, so it cannot use `lastFramePtsUs`); make sure
+  `video_page.d` is in a guidemo Meson test target; delete `video/helpers.d`.
+- Fix the stale "a yguilib `VideoTransport`" doc comment in
+  `source/guidemo/pages/video_controller.d:4` (it now lives in
+  `source/guidemo/pages/video_transport.d`).
 
 ### 2. Relocate Internal-Only & Boundary-Leaking Modules
 - `yguilib/allochelpers.d` -> `yguilib/internal/allochelpers.d`

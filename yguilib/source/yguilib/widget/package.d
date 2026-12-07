@@ -69,7 +69,6 @@ class ViewComponent : WidgetComponent {
   // This is a design parameter; at runtime ModelTracker instances are
   // constructed. Need a named registry of model types and a factory so
   // ModelTracker instances can be constructed at runtime via string params.
-  string[string] trackedModels;
 }
 
 struct WidgetComponents {

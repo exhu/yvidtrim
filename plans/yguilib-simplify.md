@@ -21,11 +21,17 @@ Source review: `documentation/yguilib-simplification-review.md`.
 - Remove verified dead symbols, but **keep** `VideoFrame` DMA-BUF fields and
   `VideoTransport`.
 
+## Review Notes (2026-12-07)
+- `VideoTransport` moved to `source/guidemo/pages/video_transport.d` after
+  this plan was written; phase 02 adjusted accordingly.
+- Line numbers in phase files may have drifted: locate symbols by name and
+  re-verify "dead" symbols with `search-code` before deleting them.
+
 ## Phases
 
 | Phase | File | Goal | Status |
 |---|---|---|---|
-| 01 | [yguilib-simplify-01.md](yguilib-simplify-01.md) | Dead code, visibility, render internal dedup, test host & build cleanup | pending |
+| 01 | [yguilib-simplify-01.md](yguilib-simplify-01.md) | Dead code, visibility, render internal dedup, test host & build cleanup | done |
 | 02 | [yguilib-simplify-02.md](yguilib-simplify-02.md) | Tiny module merges & internal module relocation | pending |
 | 03 | [yguilib-simplify-03.md](yguilib-simplify-03.md) | Standardize `widget/*_comp.d` names & axis geometry dedup | pending |
 | 04 | [yguilib-simplify-04.md](yguilib-simplify-04.md) | Core API cleanup (`UiSystem`, `CommandRegistry`, `Controller`, `KeyChord`) | pending |

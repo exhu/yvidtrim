@@ -41,7 +41,7 @@ yvidtrim/
 │   │   │   ├── internal/             # axis, button_support
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
-│   │   │   ├── testing.d, tooltip.d  # Test mocks; Tooltip (whenTruncated)
+│   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
 │   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
@@ -53,7 +53,7 @@ yvidtrim/
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, gl_util, gl_test_util
-│   │   ├── widget/        # Widget entity, components (button_comp), builder
+│   │   ├── widget/        # Widget entity, components, builder, test_fixture
 │   │   │   ├── {dialog_layer,popup_menu,switcher,tooltip,text_edit}_comp.d
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
 │   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,

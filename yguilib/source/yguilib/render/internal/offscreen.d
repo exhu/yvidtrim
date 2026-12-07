@@ -4,12 +4,13 @@
  */
 module yguilib.render.internal.offscreen;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.internal.memstats : telemetryRenderbufferAlloc,
   telemetryRenderbufferFree, telemetryTextureAlloc;
-import yguilib.render.internal.gl_util : deleteTexture;
+import yguilib.render.internal.gl_util : deleteTexture, queryMaxTargetSize,
+  applyLinearClampParams;
 
 /**
  * FBO with an RGBA8 color texture (linear filtering, clamp to edge) and a
@@ -65,13 +66,7 @@ struct OffscreenTarget {
    */
   int maxSize() {
     if (fMaxSize <= 0) {
-      GLint maxTex = 0;
-      GLint maxRb = 0;
-      glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
-      glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxRb);
-      const int m = maxTex < maxRb ? maxTex : maxRb;
-      // a failed query must not reject every size forever
-      fMaxSize = m > 0 ? m : int.max;
+      fMaxSize = queryMaxTargetSize();
     }
     return fMaxSize;
   }
@@ -192,10 +187,7 @@ void allocateTargetTexture(GLuint tex, int w, int h) {
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
     GL_UNSIGNED_BYTE, null);
   telemetryTextureAlloc(tex, w, h, 4);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  applyLinearClampParams();
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 

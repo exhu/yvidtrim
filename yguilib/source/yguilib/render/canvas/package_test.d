@@ -91,9 +91,9 @@ unittest {
   cv.strokeStyle(FillStyle.solid(ColorF(1, 1, 1, 0.5f)));
   cv.lineWidth(10);
   cv.stroke(cross);
-  const ov = px(125, 125);
+  const ov = readAt(125, 125);
   assert(ov[0] >= 125 && ov[0] <= 131);
-  const single = px(80, 80);
+  const single = readAt(80, 80);
   assert(single[0] >= 125 && single[0] <= 131);
 
   // 5. dashes: [20, 20] along y = 100 from x = 20
@@ -183,7 +183,7 @@ unittest {
   assert(isRgb(100, 100, 255, 255, 255));
   // and the next Renderer draw blends again
   r.drawFillRect(RectF(0, 0, 320, 240), ColorF(1, 1, 1, 0.5f));
-  const half = px(100, 100);
+  const half = readAt(100, 100);
   assert(half[0] == 255);
 
   // clearFrame resets the Canvas state
@@ -360,10 +360,10 @@ unittest {
   cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 0.5f)));
   cv.fill(tri);
   // shadow only: red at 0.5 over black
-  auto halfShadow = px(115, 62);
+  auto halfShadow = readAt(115, 62);
   assert(near(halfShadow[0], 128) && halfShadow[1] == 0);
   // overlap: 0.5 green over the 0.5 red shadow
-  auto overlap = px(65, 65);
+  auto overlap = readAt(65, 65);
   assert(near(overlap[0], 64) && near(overlap[1], 128));
   // gradient paint fading to transparent: the shadow fades the same way
   r.clearFrame(black);
@@ -376,9 +376,9 @@ unittest {
   cv.fillStyle(FillStyle.fromLinear(fade));
   cv.fill(rectPath(RectF(100, 100, 100, 40)));
   // below the shape (y 140..150) only the shadow shows
-  const sLeft = px(112, 145)[0];
-  const sMid = px(160, 145)[0];
-  const sRight = px(205, 145)[0];
+  const sLeft = readAt(112, 145)[0];
+  const sMid = readAt(160, 145)[0];
+  const sRight = readAt(205, 145)[0];
   assert(sLeft > 200 && near(sMid, 128) && sRight < 20);
   cv.shadow(Shadow.init);
 
@@ -396,13 +396,13 @@ unittest {
   cv.shadow(soft);
   cv.fillStyle(green);
   cv.fill(rectPath(RectF(100, 80, 80, 60)));
-  const edge = px(181, 110);
+  const edge = readAt(181, 110);
   assert(edge[0] > 0 && edge[0] < 255 && edge[1] == 0);
   foreach (x; 181 .. 196) {
-    assert(px(x, 110)[0] >= px(x + 1, 110)[0]);
+    assert(readAt(x, 110)[0] >= readAt(x + 1, 110)[0]);
   }
-  assert(px(181, 110)[0] > px(186, 110)[0]);
-  assert(px(196, 110)[0] <= 2);
+  assert(readAt(181, 110)[0] > readAt(186, 110)[0]);
+  assert(readAt(196, 110)[0] <= 2);
   assert(isRgb(178, 110, 0, 255, 0));
 
   // 4. shadow on a stroke
@@ -473,11 +473,11 @@ unittest {
   cv.shadow(Shadow.init);
   assert(isRgb(30, 120, 0, 255, 0));
   // 10 px out: about 0.44 alpha; 64 px (1 sigma) out: about 0.16
-  assert(px(70, 120)[0] > 80 && px(70, 120)[1] == 0);
-  const oneSigma = px(124, 120)[0];
+  assert(readAt(70, 120)[0] > 80 && readAt(70, 120)[1] == 0);
+  const oneSigma = readAt(124, 120)[0];
   assert(oneSigma > 20 && oneSigma < 70);
   foreach (x; 256 .. 320) {
-    assert(px(x, 120)[0] == 0);
+    assert(readAt(x, 120)[0] == 0);
   }
 
   // 7. offscreen targets that cannot hold the box: no shadow, the shape

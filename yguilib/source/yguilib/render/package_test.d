@@ -87,7 +87,6 @@ unittest {
   assert(glGetError() == GL_NO_ERROR);
 
   // 6. Test units scaling and pixel conversions
-  assert(renderer.defaultScaling() == 1.0f);
   assert(renderer.displayScaling() == 1.0f);
   assert(renderer.unitsScaling() == 1.0f);
   assert(renderer.pixelsFromLogicFloat(10.0f) == 10.0f);
@@ -138,7 +137,7 @@ unittest {
   // Case A: 200% display scale, zoom = 1.0 (1:1 window points to logic)
   renderer.displayScaling(2.0f);
   renderer.unitsScaling(1.0f);
-  assert(renderer.defaultScaling() == 2.0f);
+  assert(renderer.displayScaling() == 2.0f);
   assert(renderer.unitsScaling() == 1.0f);
 
   AppEvent evMotion = AppEvent.mouseEvent(

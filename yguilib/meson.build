@@ -40,7 +40,6 @@ yguilib_src = files(
   'source/yguilib/controls/tabcontrol.d',
   'source/yguilib/controls/text_edit.d',
   'source/yguilib/controls/text_input.d',
-  'source/yguilib/controls/testing.d',
   'source/yguilib/controls/tooltip.d',
   'source/yguilib/controls/ui_layers.d',
   'source/yguilib/controls/virtlist.d',
@@ -60,14 +59,12 @@ yguilib_src = files(
   'source/yguilib/model.d',
   'source/yguilib/object_registry.d',
   'source/yguilib/render/canvas/package.d',
-  'source/yguilib/render/canvas/package_test.d',
   'source/yguilib/render/canvas/path2d.d',
   'source/yguilib/render/canvas/types.d',
   'source/yguilib/render/font.d',
   'source/yguilib/render/font_manager.d',
   'source/yguilib/render/image.d',
   'source/yguilib/render/internal/clip_stack.d',
-  'source/yguilib/render/internal/gl_test_util.d',
   'source/yguilib/render/internal/gl_util.d',
   'source/yguilib/render/internal/glyph_atlas.d',
   'source/yguilib/render/internal/offscreen.d',
@@ -80,11 +77,9 @@ yguilib_src = files(
   'source/yguilib/render/internal/text_cache.d',
   'source/yguilib/render/internal/yuv_pipeline.d',
   'source/yguilib/render/package.d',
-  'source/yguilib/render/package_test.d',
   'source/yguilib/render/render_target.d',
   'source/yguilib/render/render_types.d',
   'source/yguilib/render/texture.d',
-  'source/yguilib/render/video_test.d',
   'source/yguilib/render/video_texture.d',
   'source/yguilib/serhelpers.d',
   'source/yguilib/texthelpers.d',
@@ -177,6 +172,10 @@ yguilib_dep = declare_dependency(
 
 yguilib_test_src = yguilib_src + files(
   'source/yguilib/internal/test_main.d',
+  'source/yguilib/render/canvas/package_test.d',
+  'source/yguilib/render/internal/gl_test_util.d',
+  'source/yguilib/render/package_test.d',
+  'source/yguilib/render/video_test.d',
 )
 
 yguilib_test_exe = executable(

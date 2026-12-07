@@ -109,7 +109,7 @@ version (unittest) {
 
 // Builder naming, built-in component wiring (no CustomDraw), and defaults.
 unittest {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.internal.text_edit_system : acceptsTextInput;
   import yguilib.widget.layout_components : SizingMode;
@@ -193,7 +193,7 @@ unittest {
 // GL: a focused edit draws its caret after the text via WidgetPainterSystem;
 // blink hides it.
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
   import yguilib.render.render_types : ColorF;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -218,7 +218,7 @@ unittest {
     .tracker(tracker)
     .build(makeHeadlessUiSystem(), null, RectF(10, 10, 200, 30));
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto sys = new TextEditSystem(host.registry);
   sys.onRegister(host);
   WidgetSystemContext ctx;

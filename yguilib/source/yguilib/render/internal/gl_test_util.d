@@ -94,11 +94,6 @@ private:
   Renderer fRenderer;
 }
 
-/// RGBA at logic (x, y) with y down; delegates to `readAt`.
-ubyte[4] px(int x, int y) {
-  return readAt(x, y);
-}
-
 /// RGBA at logic pixel row `y` (top row 0); GL y = 240 - 1 - y.
 ubyte[4] readAt(int x, int y) {
   ubyte[4] p;
@@ -118,12 +113,12 @@ bool nearPixelRgba(ubyte[4] p, int r, int g, int b, int a, int tol) {
   return nearPixel(p, r, g, b, tol) && abs(p[3] - a) <= tol;
 }
 
-/// `px(x, y)` rgb is within `tol` of (cr, cg, cb).
+/// `readAt(x, y)` rgb is within `tol` of (cr, cg, cb).
 bool near(int x, int y, int cr, int cg, int cb, int tol) {
-  return nearPixel(px(x, y), cr, cg, cb, tol);
+  return nearPixel(readAt(x, y), cr, cg, cb, tol);
 }
 
-/// `px(x, y)` rgb is exactly (cr, cg, cb).
+/// `readAt(x, y)` rgb is exactly (cr, cg, cb).
 bool isRgb(int x, int y, int cr, int cg, int cb) {
   return near(x, y, cr, cg, cb, 0);
 }

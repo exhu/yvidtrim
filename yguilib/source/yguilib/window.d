@@ -98,6 +98,7 @@ class Window {
     }
   }
 
+package(yguilib):
   /**
    * Requests a PNG screenshot of the next rendered frame, saved to `path`
    * on the main thread after rendering and before the buffer swap. A newer
@@ -111,7 +112,6 @@ class Window {
     fPendingScreenshotPath = path;
   }
 
-package(yguilib):
   /// True when a screenshot request is waiting for the next frame.
   bool hasPendingScreenshot() const {
     return fPendingScreenshotPath.length > 0;

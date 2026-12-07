@@ -237,7 +237,7 @@ version (unittest) private AppEvent mouseEv(
 
 // Unit tests for ButtonBuilder, enabled state, and ButtonSystem
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import std.math : isClose;
   import yguilib.widget.visible : VisibleWidget;
@@ -247,7 +247,7 @@ unittest {
       isClose(a.a, b.a);
   }
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
 
@@ -466,12 +466,12 @@ unittest {
 // Unit tests for ButtonTrigger.press, applyButtonRestColors, builder setters
 // and view-event routing through parent ViewComponents
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget : ViewComponent;
   import yguilib.widget.visible : VisibleWidget;
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
 
@@ -614,11 +614,11 @@ unittest {
 // Unit tests for ButtonRepeat: builder, delay/interval timeline, drag-off
 // skip and stop conditions (release, disable, widget release, hide)
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
 
@@ -736,11 +736,11 @@ unittest {
 
 // Edge-case tests: preLayout sync, disable mid-repeat, second press, leave
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
 
@@ -826,13 +826,13 @@ version (unittest) private AppEvent keyEv(
 // Keyboard: focusable default, Enter/Space/keypad Enter act only on the
 // focused enabled button, press/release triggers and key repeat.
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
 
   enum AppEvent.Kind down = AppEvent.Kind.keyDown;
   enum AppEvent.Kind up = AppEvent.Kind.keyUp;
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
   ButtonBuilder b1;
@@ -941,11 +941,11 @@ unittest {
 // Keyboard on press-trigger buttons with ButtonRepeat: fires on keyDown,
 // repeats while held, stops on keyUp.
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
   ButtonBuilder b;
@@ -989,7 +989,7 @@ unittest {
 unittest {
   import yguilib.commands : CommandInfo, CommandPayload, CommandPhase,
     CommandSource, KeyBinding, KeyChord;
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.tooltip_comp : Tooltip;
   import yguilib.widget.visible : VisibleWidget;
@@ -1026,7 +1026,7 @@ unittest {
   assert(stop.components.tooltip.text == "Stop");
   assert(explicit.components.tooltip.text == "Custom");
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto sys = new ButtonSystem();
   sys.onRegister(host);
   WidgetSystemContext ctx;

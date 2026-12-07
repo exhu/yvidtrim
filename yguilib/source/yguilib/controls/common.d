@@ -289,7 +289,7 @@ unittest {
 
 unittest {
   import yguilib.controller : HandleResult;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events : AppEvent;
   import yguilib.widget.widget_view : WidgetViewBase,
     WidgetViewControllerBase;

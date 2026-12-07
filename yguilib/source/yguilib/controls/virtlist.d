@@ -1098,7 +1098,7 @@ version (unittest) {
   import yguilib.controller : DefaultController;
   import yguilib.controls.scrollbars : registerScrollbars,
     ScrollbarWidgetView;
-  import yguilib.controls.testing : calcAbsRect, verifyAllNamed;
+  import yguilib.widget.test_fixture : calcAbsRect, verifyAllNamed;
   import yguilib.events.builder : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.timercontrol : TimerId, invalidTimerId;

@@ -189,7 +189,7 @@ void applyButtonBaseFace(WidgetBuilder b, in ButtonBaseConfig config) {
 
 // Unit tests for button builder mixin and shared tracking helpers
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.events : AppEvent;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
@@ -320,7 +320,7 @@ unittest {
   assert(press.pressed is null);
 
   // emitButtonAction sends one view event; nothing for empty name/no host
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   const click = host.evId("click");
   emitButtonAction(ctx, btn, click);
   ctx.host = host;

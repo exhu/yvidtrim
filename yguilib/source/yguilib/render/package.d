@@ -18,7 +18,8 @@ import yguilib.render.font_manager : FontManager;
 import yguilib.render.image : Image;
 import yguilib.render.internal.offscreen : OffscreenTarget,
   SavedTargetState;
-import yguilib.render.internal.gl_util : ProgramTracker, maxTextureSize;
+import yguilib.render.internal.gl_util : ProgramTracker, maxTextureSize,
+  queryMaxTargetSize;
 import yguilib.render.internal.pipelines : BlurPipeline, ColorPipeline,
   GradientPipeline, PatternPipeline, RoundRectPipeline, RoundRectShape,
   TextPipeline, TextVertex, TextureMode, TexturePipeline, TexturedQuad,
@@ -170,8 +171,6 @@ final class Renderer {
   float displayScaling() const {
     return fDisplayScaling;
   }
-
-  alias defaultScaling = displayScaling;
 
   /**
    * Gets the combined scaling factor (displayScaling * unitsScaling).
@@ -637,22 +636,6 @@ final class Renderer {
    */
   Font createFontFromMemory(const(void)[] fontData, float ptSize) {
     return Font.fromMemory(fontData, ptSize, totalScaling());
-  }
-
-  /**
-   * Creates a font from a file path scaled to the renderer's current display
-   * and units resolution.
-   *
-   * Font point sizes (`ptSize`) in user space are unscaled logical points.
-   * Scaling is automatically applied by the renderer as an internal detail.
-   *
-   * Params:
-   *   filePath = Path to the TTF font file.
-   *   ptSize = Unscaled logical point size in user space.
-   * Returns: A newly allocated Font instance.
-   */
-  Font createFontFromFile(string filePath, float ptSize) {
-    return Font.fromFile(filePath, ptSize, totalScaling());
   }
 
   void clearTextCache() {
@@ -1393,15 +1376,6 @@ private:
       fMaxTargetSize = queryMaxTargetSize();
     }
     return fMaxTargetSize;
-  }
-
-  static int queryMaxTargetSize() {
-    GLint maxTex = 0;
-    GLint maxRb = 0;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
-    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxRb);
-    const int m = maxTex < maxRb ? maxTex : maxRb;
-    return m > 0 ? m : int.max;
   }
 
   static int queryMaxSamples() {

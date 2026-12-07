@@ -5,7 +5,7 @@
  */
 module yguilib.render.internal.yuv_pipeline;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.internal.assets : texVertexShaderSource,

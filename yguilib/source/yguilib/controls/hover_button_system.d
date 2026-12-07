@@ -564,12 +564,12 @@ private:
 
 // Unit tests for AnimatedHoverButtonComponent, Builder, and WidgetSystem
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
 
@@ -775,7 +775,7 @@ unittest {
 
 // Test 6: inputEnabled, press tracking, cleanInactiveButtons, large-dt pulse
 unittest {
-  import yguilib.controls.testing : DummyWidgetSystemHost;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.visible : VisibleWidget;
 
@@ -787,7 +787,7 @@ unittest {
     return ev;
   }
 
-  auto host = new DummyWidgetSystemHost();
+  auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
   host.registry = testUi.events();
   AnimatedHoverButtonBuilder b1;

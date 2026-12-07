@@ -1365,7 +1365,7 @@ unittest {
 unittest {
   import std.math.algebraic : abs;
   import yguilib.widget.button_comp : ButtonComponent;
-  import yguilib.controls.testing : RecordingUiSystem, verifyAllNamed;
+  import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
@@ -1531,7 +1531,7 @@ unittest {
 
 // Drag events: 1 on thumb down, 0 on thumb up, zero range and release.
 unittest {
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
@@ -1638,7 +1638,7 @@ unittest {
 // Report-on-release-only vertical mode, mid-drag sync, and min thumb clamping.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
@@ -1752,7 +1752,7 @@ unittest {
 // Range == 0 disabled state, drag reset on zero range, and bindModel fallback.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
@@ -1844,7 +1844,7 @@ unittest {
 
 // Jump track click: centring, clamping, thumb clicks, scrub drag, page mode.
 unittest {
-  import yguilib.controls.testing : RecordingUiSystem;
+  import yguilib.widget.test_fixture : RecordingUiSystem;
   import yguilib.events.builder : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();

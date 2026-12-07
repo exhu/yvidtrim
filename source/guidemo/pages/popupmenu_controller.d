@@ -327,14 +327,6 @@ version (unittest) {
       inner.releaseWidget(w);
     }
 
-    override @property void eventStatsEnabled(bool enabled) {
-      inner.eventStatsEnabled(enabled);
-    }
-
-    override @property bool eventStatsEnabled() const {
-      return inner.eventStatsEnabled();
-    }
-
     override bool isFullscreen() const {
       return inner.isFullscreen();
     }

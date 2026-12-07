@@ -487,7 +487,7 @@ unittest {
 
 // Verifies createUiLayers builds root, content and the three overlay layers.
 unittest {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.widget.tooltip_comp : TooltipLayerComponent;
 
   UiSystem ui = makeHeadlessUiSystem();

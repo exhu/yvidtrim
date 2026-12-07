@@ -290,6 +290,7 @@ version (unittest) {
   import yguilib.video.clock : frameFromPts, ptsFromFrame;
   import yguilib.video.frame : VideoPixelFormat;
 
+package(yguilib.video):
   /// Fake source: 2x2 rgba8 frames at a fixed rate, counting releases.
   final class ProducerTestSource : FrameSource {
     /// `failAtFrame` < 0 never fails.

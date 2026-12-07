@@ -5,7 +5,7 @@
  */
 module yguilib.render.internal.text_cache;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.allochelpers : ReusableArray;
@@ -82,7 +82,7 @@ struct CompactEntry {
   TextCacheEntry* entry;
 }
 
-package(yguilib):
+package(yguilib.render):
 
 /**
  * LRU cache of text runs keyed by font id, size, outline and text, over

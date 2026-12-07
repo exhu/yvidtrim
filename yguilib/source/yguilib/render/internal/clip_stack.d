@@ -7,7 +7,7 @@
  */
 module yguilib.render.internal.clip_stack;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import std.array : Appender;

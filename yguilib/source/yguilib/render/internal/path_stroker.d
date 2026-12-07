@@ -5,7 +5,7 @@
  */
 module yguilib.render.internal.path_stroker;
 
-package(yguilib):
+package(yguilib.render):
 
 import std.array : Appender;
 import std.math : PI, abs, acos, atan2, ceil, cos, isFinite, sin, sqrt;

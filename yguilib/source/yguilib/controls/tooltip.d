@@ -128,7 +128,7 @@ Widget createTooltipLayer(
 
 // Test 1: TooltipLayerBuilder structure and component configuration.
 unittest {
-  import yguilib.controls.testing : verifyAllNamed;
+  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.drawing_components : Background;
 

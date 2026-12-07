@@ -13,7 +13,7 @@
  */
 module yguilib.render.internal.glyph_atlas;
 
-package(yguilib):
+package(yguilib.render):
 
 import glad2.gles2;
 import yguilib.allochelpers : ReusableArray;

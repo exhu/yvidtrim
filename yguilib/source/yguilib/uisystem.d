@@ -97,8 +97,6 @@ interface UiSystem : ControllerList, WidgetSystemHost, FocusControl,
   uint nextWidgetId();
   Widget makeWidget();
   void releaseWidget(Widget w);
-  @property void eventStatsEnabled(bool enabled);
-  @property bool eventStatsEnabled() const;
   bool isFullscreen() const;
   void fullscreen(bool enabled);
 
