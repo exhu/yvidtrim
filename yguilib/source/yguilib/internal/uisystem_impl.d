@@ -2257,7 +2257,7 @@ unittest {
 // A focused text edit captures a plain `q` key (an app shortcut key)
 // before any controller, both before and during an editing session.
 unittest {
-  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
@@ -2275,8 +2275,10 @@ unittest {
   auto model = new TextEditModel();
   model.text = "abc";
   auto tracker = ModelTracker!TextEditModel(model);
-  TextEditBuilder b;
-  auto edit = b.tracker(tracker).build(ui, root, RectF(10, 10, 100, 28));
+  TextInputBuilder b;
+  auto edit = b.tracker(tracker)
+    .contextMenu(false)
+    .build(ui, root, RectF(10, 10, 100, 28));
   UiSystemImpl.EventStepLists dirty;
 
   const AppEvent qDown = AppEvent.keyEvent(
@@ -2530,7 +2532,7 @@ unittest {
 // capture pass wins) and sends no cancel; the next Esc (no session) does.
 unittest {
   import yguilib.controls.dialog : showDialog;
-  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
   import yguilib.widget.text_edit_comp : TextEditModel;
@@ -2539,8 +2541,10 @@ unittest {
   auto model = new TextEditModel();
   model.text = "abc";
   auto tracker = ModelTracker!TextEditModel(model);
-  TextEditBuilder tb;
-  auto edit = tb.tracker(tracker).build(h.ui, h.a, RectF(10, 10, 100, 28));
+  TextInputBuilder tb;
+  auto edit = tb.tracker(tracker)
+    .contextMenu(false)
+    .build(h.ui, h.a, RectF(10, 10, 100, 28));
   UiSystemImpl.EventStepLists dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
 

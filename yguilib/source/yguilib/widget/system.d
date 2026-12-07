@@ -10,11 +10,18 @@ import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 import yguilib.window : Window;
 
 /// Narrow host interface providing UI-system services needed by WidgetSystems:
-/// `sendAppEvent`, main-thread timers, view registries (`UiRegistry`), and
-/// explicit focus (`FocusControl`).
+/// `sendAppEvent`, main-thread timers, the text clipboard, view registries
+/// (`UiRegistry`), and explicit focus (`FocusControl`).
 interface WidgetSystemHost : UiRegistry, FocusControl {
   /// Posts `ev` to the event queue (callable from any thread).
   void sendAppEvent(AppEvent ev);
+
+  /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
+  /// Headless (no main window) systems use an in-process clipboard.
+  /// Main-thread only.
+  void clipboardText(string text);
+  /// Returns the clipboard text, or null when it is empty or not text.
+  string clipboardText();
 
   /**
    * Starts a timer owned by `target` (must not be null), firing on the main

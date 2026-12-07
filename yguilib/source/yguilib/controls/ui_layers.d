@@ -41,11 +41,6 @@ struct UiLayerEvents {
   EventId popupMenuBackdropDown;
 }
 
-/// Registers `UiLayerEvents` in `registry`.
-void registerUiLayerEvents(EventRegistry registry) {
-  registry.registerSet!UiLayerEvents("yguilib.uilayer");
-}
-
 /// Default dialog backdrop colour: a semitransparent dim.
 enum ColorF defaultDialogBackdropColor = ColorF(0.02f, 0.03f, 0.05f, 0.72f);
 
@@ -102,7 +97,7 @@ struct DialogLayerBuilder {
       .focusGroupName(layerName)
       .switcher(switcherTracker)
       .switcherHideWhenEmpty(true)
-      .dialogLayerComponent(new DialogLayerComponent());
+      .component(new DialogLayerComponent());
     return finishLayer!DialogLayerComponent(ui, b);
   }
 
@@ -151,7 +146,7 @@ struct PopupMenuLayerBuilder {
     auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
       .switcher(switcherTracker)
       .switcherHideWhenEmpty(true)
-      .popupMenuLayerComponent(new PopupMenuLayerComponent());
+      .component(new PopupMenuLayerComponent());
     return finishLayer!PopupMenuLayerComponent(ui, b);
   }
 

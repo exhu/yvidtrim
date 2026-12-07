@@ -246,7 +246,7 @@ struct WidgetComponents {
     custom.clear();
   }
 
-private:
+package(yguilib):
   /// Index into `tupleof` of the built-in field of type `C`.
   template builtinFieldIndex(C) {
     private static size_t index() {
@@ -260,6 +260,7 @@ private:
     enum size_t builtinFieldIndex = index();
   }
 
+private:
   struct CustomComponentEntry {
     WidgetComponent component;
     JSONValue function(const WidgetComponent) serializer;

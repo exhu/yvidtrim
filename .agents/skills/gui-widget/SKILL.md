@@ -100,7 +100,8 @@ Use when behavior or animation applies to single-node widgets automatically
 without manual controller registration.
 - **Built-in `yguilib` components & systems**: put the component in
   `yguilib/source/yguilib/widget/` as a dedicated field on `WidgetComponents`
-  (with a `WidgetBuilder` setter), put its `WidgetSystem` in
+  (set via `WidgetBuilder.component(comp)`, which writes built-in fields, or
+  a dedicated fluent setter), put its `WidgetSystem` in
   `yguilib/source/yguilib/widget/internal/`, and draw it in
   `WidgetPainterSystem` if it needs custom rendering. Keep `yguilib.widget`
   free of `yguilib.controls` imports; place code shared across `yguilib`

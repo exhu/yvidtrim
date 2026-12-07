@@ -141,12 +141,10 @@ import guidemo.pages.video_controller : VideoPageController,
 import guidemo.pages.video_page : VideoPage, VideoPageTrackers;
 import guidemo.pages.virtlist_controller : VirtListPageController;
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
-import yguilib.controls.scrollbars : registerScrollbars;
-import yguilib.controls.tabcontrol : TabsModel, registerTabControl;
-import yguilib.controls.text_input : TextInputMenuLayerBuilder,
-  registerTextInput;
+import yguilib.controls.register : registerStandardControls;
+import yguilib.controls.tabcontrol : TabsModel;
+import yguilib.controls.text_input : TextInputMenuLayerBuilder;
 import guidemo.view : DemoView, createHeaderTabsModel;
-import yguilib.controls.virtlist : registerVirtList;
 
 void main() {
   import std.logger : infof;
@@ -156,10 +154,7 @@ void main() {
   );
   // Register systems and reusable composite widget controllers.
   app.ui.registerWidgetSystem(new AnimatedHoverButtonSystem());
-  app.ui.pushController(registerTabControl(app.ui));
-  app.ui.pushController(registerScrollbars(app.ui));
-  app.ui.pushController(registerVirtList(app.ui));
-  app.ui.pushController(registerTextInput(app.ui));
+  registerStandardControls(app.ui);
   auto hoverBtnController = new HoverButtonController(app.ui);
   app.ui.pushController(hoverBtnController);
 

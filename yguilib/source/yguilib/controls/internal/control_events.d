@@ -1,13 +1,13 @@
 module yguilib.controls.internal.control_events;
 
-import yguilib.controls.dialog : registerDialogEvents;
-import yguilib.controls.popup_menu : registerPopupMenuEvents;
-import yguilib.controls.scrollable_textbox : registerScrollableTextBoxEvents;
-import yguilib.controls.scrollbars : registerScrollbarEvents;
-import yguilib.controls.tabcontrol : registerTabControlEvents;
-import yguilib.controls.text_input : registerTextInputEvents;
-import yguilib.controls.ui_layers : registerUiLayerEvents;
-import yguilib.controls.virtlist : registerVirtListEvents;
+import yguilib.controls.dialog : DialogEvents;
+import yguilib.controls.popup_menu : PopupMenuEvents;
+import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
+import yguilib.controls.scrollbars : ScrollbarEvents;
+import yguilib.controls.tabcontrol : TabControlEvents;
+import yguilib.controls.text_input : TextInputEvents;
+import yguilib.controls.ui_layers : UiLayerEvents;
+import yguilib.controls.virtlist : VirtListEvents;
 import yguilib.events.event_id : EventId, EventRegistry;
 
 package(yguilib):
@@ -21,27 +21,18 @@ package(yguilib):
  */
 void registerControlEvents(EventRegistry registry) {
   assert(registry !is null);
-  registerDialogEvents(registry);
-  registerPopupMenuEvents(registry);
-  registerScrollableTextBoxEvents(registry);
-  registerScrollbarEvents(registry);
-  registerTabControlEvents(registry);
-  registerTextInputEvents(registry);
-  registerUiLayerEvents(registry);
-  registerVirtListEvents(registry);
+  registry.registerSet!DialogEvents("yguilib.dialog");
+  registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
+  registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");
+  registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
+  registry.registerSet!TabControlEvents("yguilib.tabcontrol");
+  registry.registerSet!TextInputEvents("yguilib.textinput");
+  registry.registerSet!UiLayerEvents("yguilib.uilayer");
+  registry.registerSet!VirtListEvents("yguilib.virtlist");
 }
 
 // A fresh registry has every control set registered under its prefix.
 unittest {
-  import yguilib.controls.dialog : DialogEvents;
-  import yguilib.controls.popup_menu : PopupMenuEvents;
-  import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
-  import yguilib.controls.scrollbars : ScrollbarEvents;
-  import yguilib.controls.tabcontrol : TabControlEvents;
-  import yguilib.controls.text_input : TextInputEvents;
-  import yguilib.controls.ui_layers : UiLayerEvents;
-  import yguilib.controls.virtlist : VirtListEvents;
-
   auto registry = new EventRegistry();
   registerControlEvents(registry);
   assert(registry.hasSet!DialogEvents());
@@ -61,14 +52,6 @@ unittest {
 // A fresh UiSystem has every yguilib event set; two UiSystems are
 // independent registries.
 unittest {
-  import yguilib.controls.dialog : DialogEvents;
-  import yguilib.controls.popup_menu : PopupMenuEvents;
-  import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
-  import yguilib.controls.scrollbars : ScrollbarEvents;
-  import yguilib.controls.tabcontrol : TabControlEvents;
-  import yguilib.controls.text_input : TextInputEvents;
-  import yguilib.controls.ui_layers : UiLayerEvents;
-  import yguilib.controls.virtlist : VirtListEvents;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
   import yguilib.widget.text_edit_comp : TextEditEvents;

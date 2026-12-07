@@ -53,11 +53,6 @@ struct ScrollableTextBoxEvents {
   ViewEventDef!ScrollPos scrolled;
 }
 
-/// Registers `ScrollableTextBoxEvents` in `registry`.
-void registerScrollableTextBoxEvents(EventRegistry registry) {
-  registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");
-}
-
 /// Registered name of `ScrollableTextBoxWidgetView` in `UiRegistry`.
 enum scrollableTextBoxWidgetViewName = "ScrollableTextBoxWidgetView";
 
@@ -1234,6 +1229,17 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
       &ctrl.handleFocusedScrollKey, &ctrl.handleUnfocusedScrollKey
     ));
   return ctrl;
+}
+
+/**
+ * Returns the key-dispatch `WidgetSystem` (capture pass: focused box keys;
+ * bubble pass: unfocused box fallback) registered by
+ * `registerScrollableTextBox` in `ui`, or null when none is registered.
+ * Lets tests drive both passes with their own `WidgetSystemContext`.
+ */
+WidgetSystem scrollableTextBoxKeySystem(UiSystem ui) {
+  assert(ui !is null, "ui must not be null");
+  return ui.findWidgetSystem!ScrollableTextBoxKeySystem();
 }
 
 private:

@@ -72,11 +72,6 @@ struct ScrollbarEvents {
   ViewEventDef!ScrollPos changed;
 }
 
-/// Registers `ScrollbarEvents` in `registry`.
-void registerScrollbarEvents(EventRegistry registry) {
-  registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
-}
-
 /// Registered name of ScrollbarWidgetView in UiRegistry.
 enum scrollbarWidgetViewName = "ScrollbarWidgetView";
 
@@ -1246,7 +1241,7 @@ private:
       .parent(root)
       .name(spec.rootName ~ "Track")
       .rect(RectF(0, 0, estTrackW, estTrackH))
-      .sizeComponent(
+      .component(
         spec.ax.isRow ? Size.fraction(1.0f, 0.0f) : Size.fraction(0.0f, 1.0f)
       )
       .minWidth(1.0f)

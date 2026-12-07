@@ -245,12 +245,12 @@ private:
       .rect(rect)
       .padding(config.padding);
     if (customSize !is null) {
-      b.sizeComponent(customSize);
+      b.component(customSize);
     } else {
       b.fixedSize(initW, initH);
     }
     if (customAnchor !is null) {
-      b.anchorComponent(customAnchor);
+      b.component(customAnchor);
     }
     if (config.cornerRadius > 0.0f) {
       b.roundBg(config.normalBg).bgRadius(config.cornerRadius);
@@ -270,7 +270,7 @@ private:
       .fontSize(config.fontSize)
       .textAlign(TextLabel.Alignment.center);
     if (hasTooltip) {
-      b.tooltipComponent(Tooltip.withText(tooltipHint));
+      b.component(Tooltip.withText(tooltipHint));
     }
     // Hittable even without mouse events.
     b.handleInput(true);
@@ -830,6 +830,12 @@ version (unittest) {
 
     override void sendAppEvent(AppEvent ev) {
       sentEvents ~= ev;
+    }
+
+    override void clipboardText(string text) {}
+
+    override string clipboardText() {
+      return null;
     }
 
     override TimerId startControllerTimer(

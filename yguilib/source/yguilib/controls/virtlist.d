@@ -45,11 +45,6 @@ struct VirtListEvents {
   ViewEventDef!ScrollPos changed;
 }
 
-/// Registers `VirtListEvents` in `registry`.
-void registerVirtListEvents(EventRegistry registry) {
-  registry.registerSet!VirtListEvents("yguilib.virtlist");
-}
-
 /// Registered name of `VirtListWidgetView` in `UiRegistry`.
 enum virtListWidgetViewName = "VirtListWidgetView";
 

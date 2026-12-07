@@ -49,13 +49,6 @@ interface UiSystem : WidgetSystemHost {
   /// Adds `c` as the newest controller; `c` must not be in the list.
   void pushController(Controller c);
 
-  /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
-  /// Headless (no main window) systems use an in-process clipboard.
-  /// Main-thread only.
-  void clipboardText(string text);
-  /// Returns the clipboard text, or null when it is empty or not text.
-  string clipboardText();
-
   /// Registers `system` with the widget pipeline.
   void registerWidgetSystem(WidgetSystem system);
   /// Unregisters `system` from the widget pipeline.

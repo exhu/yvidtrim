@@ -1,11 +1,18 @@
 /**
- * text_input.d - Reusable composite single-line text input control combining
- * `TextEditBuilder` / `TextEditSystem` with clipboard shortcuts (`Ctrl+C`,
- * `Ctrl+V`, `Ctrl+X`, `Ctrl+Insert`, `Shift+Insert`, `Shift+Delete`) and a
- * right-click Cut/Copy/Paste `PopupMenu`.
+ * text_input.d - Fluent builder for single-line text input controls, plus
+ * the optional right-click Cut/Copy/Paste `PopupMenu` wiring.
  *
- * Setup:
- * 1. Push `registerTextInput(ui)` once at startup.
+ * `TextEditModel`, `TextEditPayload`, `TextEditStyle`, and
+ * `TextEditComponent` live in `yguilib.widget.text_edit_comp`; the built-in
+ * `TextEditSystem` (`yguilib.widget.internal.text_edit_system`) drives
+ * editing and clipboard shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`,
+ * `Ctrl+Insert`, `Shift+Insert`, `Shift+Delete`) for every text input, and
+ * `WidgetPainterSystem` renders the component directly.
+ *
+ * Context menu setup (only for inputs built with `contextMenu(true)`, the
+ * default):
+ * 1. Push `registerTextInput(ui)` once at startup (or
+ *    `registerStandardControls(ui)`).
  * 2. Build the shared popup menu layer (`createPopupMenuLayer`), then one
  *    shared context menu on it via `TextInputMenuLayerBuilder`.
  * 3. Build each field with `TextInputBuilder`.
@@ -17,23 +24,19 @@ import yguilib.controls.internal.common : orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findOwningView, resolveBuilderRegistry;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
-import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.events : AppEvent;
-import yguilib.events.event_id : EventId, EventRegistry;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.internal.common : scopeRootFromRoot;
+import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
-import yguilib.widget.input_comp : MouseEvent;
-import yguilib.widget.internal.text_input_key_system : TextInputKeySystem;
-import yguilib.widget.internal.text_edit_system : TextEditSystem,
-  acceptsTextInput;
+import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.input_comp : CursorCapture, MouseEvent;
+import yguilib.widget.internal.text_edit_system : ClipboardAction,
+  TextEditSystem, acceptsTextInput;
 import yguilib.widget.popup_menu_comp : PopupMenuStyle;
-import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
-  WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.text_edit_comp : TextEditModel, TextEditStyle;
+import yguilib.widget.text_edit_comp : TextEditComponent, TextEditModel,
+  TextEditStyle;
 import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -59,11 +62,6 @@ struct TextInputEvents {
   EventId menuAction;
   /// Context menu closed handled by `TextInputWidgetViewController`.
   EventId menuClosed;
-}
-
-/// Registers `TextInputEvents` in `registry`.
-void registerTextInputEvents(EventRegistry registry) {
-  registry.registerSet!TextInputEvents("yguilib.textinput");
 }
 
 /// WidgetView tracking registered `TextInput` widgets and their context menu.
@@ -106,31 +104,6 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
       return handleViewEvent(ev);
     }
     return super.handleEvent(ev);
-  }
-
-  /**
-   * Handles clipboard shortcuts (`Ctrl+C/V/X`, `Ctrl+Insert`,
-   * `Shift+Insert`, `Shift+Delete`) for the focused `TextInput` within
-   * `scopeRoot` (null = unscoped); used by `TextInputKeySystem`.
-   */
-  HandleResult handleClipboardKey(in AppEvent.KeyData k, Widget scopeRoot) {
-    Widget focused = uiSystem.focusedWidget();
-    if (!isOwnedTextInput(focused)) {
-      return HandleResult.nothing();
-    }
-    if (scopeRoot !is null &&
-        focused !is scopeRoot && !focused.isChildOf(scopeRoot)) {
-      return HandleResult.nothing();
-    }
-    const ClipboardAction action = clipboardActionFromKey(k);
-    if (action == ClipboardAction.none) {
-      return HandleResult.nothing();
-    }
-    if (k.repeat) {
-      return HandleResult.consumed();
-    }
-    const bool changed = applyClipboardAction(focused, action);
-    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
   override void onWidgetReleased(Widget w) {
@@ -197,7 +170,9 @@ private:
       return HandleResult.consumed();
     }
     const ClipboardAction action = clipboardActionFromItemId(menu.itemId(idx));
-    const bool changed = applyClipboardAction(menuTarget, action);
+    auto sys = uiSystem.findWidgetSystem!TextEditSystem();
+    const bool changed = sys !is null &&
+      sys.applyClipboardAction(menuTarget, action);
     return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
   }
 
@@ -219,39 +194,6 @@ private:
     menu.itemEnabled(cutMenuIndex, hasSel);
     menu.itemEnabled(copyMenuIndex, hasSel);
     menu.itemEnabled(pasteMenuIndex, hasClip);
-  }
-
-  /// Applies `action` on `target` via `uiSystem.clipboardText` and
-  /// `TextEditSystem`. Returns true when the text draft was mutated.
-  bool applyClipboardAction(Widget target, ClipboardAction action) {
-    auto sys = uiSystem.findWidgetSystem!TextEditSystem();
-    if (sys is null || !acceptsTextInput(target)) {
-      return false;
-    }
-    final switch (action) {
-    case ClipboardAction.none:
-      return false;
-    case ClipboardAction.copy:
-      const string selected = sys.selectedTextOf(target);
-      if (selected.length > 0) {
-        uiSystem.clipboardText(selected);
-      }
-      return false;
-    case ClipboardAction.cut:
-      const string removed = sys.cutSelection(target);
-      if (removed.length == 0) {
-        return false;
-      }
-      uiSystem.clipboardText(removed);
-      return true;
-    case ClipboardAction.paste:
-      const string clip = uiSystem.clipboardText();
-      if (clip.length == 0) {
-        return false;
-      }
-      sys.pasteText(target, clip);
-      return true;
-    }
   }
 
   /// True when `w` (allowed to be null) is a live, enabled widget registered
@@ -277,23 +219,16 @@ private:
   Widget menuTarget;
 }
 
-/// Registers `TextInputWidgetView`, `TextInputWidgetViewController`, and
-/// `TextInputKeySystem` in `ui` and returns the controller to push onto the
-/// stack.
+/// Registers `TextInputWidgetView` and `TextInputWidgetViewController` in
+/// `ui` and returns the controller to push onto the stack.
 TextInputWidgetViewController registerTextInput(UiSystem ui) {
-  auto ctrl = registerWidgetViewPair!(
+  return registerWidgetViewPair!(
     TextInputWidgetView,
     TextInputWidgetViewController
   )(ui);
-  if (auto old = ui.findWidgetSystem!TextInputKeySystem()) {
-    ui.unregisterWidgetSystem(old);
-  }
-  ui.registerWidgetSystem(new TextInputKeySystem(&ctrl.handleClipboardKey));
-  return ctrl;
 }
 
-/// Fluent builder for composite single-line text input controls; `tracker` is
-/// required.
+/// Fluent builder for single-line text inputs; `tracker` is required.
 struct TextInputBuilder {
   /// Sets the widget name (default `"textInput"`).
   ref TextInputBuilder name(string widgetName) return {
@@ -309,21 +244,20 @@ struct TextInputBuilder {
 
   /// Sets the tracked model (a new tracker sharing `t`'s model).
   ref TextInputBuilder tracker(ref ModelTracker!TextEditModel t) return {
-    fEditBuilder.tracker(t);
-    fHasTracker = true;
+    fComp = new TextEditComponent(ModelTracker!TextEditModel.from(t));
     return this;
   }
 
   /// Sets the view event sent on commit (null = `TextEditEvents.edited`).
   ref TextInputBuilder editedEvent(EventId id) return {
-    fEditBuilder.editedEvent(id);
+    fEditedEvent = id;
     return this;
   }
 
   /// Sets the view event sent on selection changes (null =
   /// `TextEditEvents.selection`).
   ref TextInputBuilder selectionEvent(EventId id) return {
-    fEditBuilder.selectionEvent(id);
+    fSelectionEvent = id;
     return this;
   }
 
@@ -333,16 +267,68 @@ struct TextInputBuilder {
     return this;
   }
 
-  /// Builds the composite text input widget; `parent` may be null.
+  /**
+   * Sets whether the right-click Cut/Copy/Paste context menu wiring
+   * (`TextInputWidgetView`) is attached (default true). Clipboard
+   * shortcuts work either way.
+   */
+  ref TextInputBuilder contextMenu(bool enabled) return {
+    fContextMenu = enabled;
+    return this;
+  }
+
+  /// Builds the text input widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    assert(fHasTracker, "tracker() is required");
-    const string rootName = orDefault(fName, "textInput");
-    Widget w = fEditBuilder
-      .name(rootName)
-      .style(fStyle)
-      .build(ui, parent, rect);
+    assert(fComp !is null, "tracker() is required");
+    assert(
+      fEditedEvent.isNull || ui.events().isRegistered(fEditedEvent),
+      "text input editedEvent is not registered in this registry"
+    );
+    assert(
+      fSelectionEvent.isNull || ui.events().isRegistered(fSelectionEvent),
+      "text input selectionEvent is not registered in this registry"
+    );
+    TextEditComponent comp = fComp;
+    comp.style = fStyle;
+    comp.editedEvent = fEditedEvent;
+    comp.selectionEvent = fSelectionEvent;
+    comp.tracker.update();
+    comp.resetDraftFromModel();
+    Widget w = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name(orDefault(fName, "textInput"))
+      .rect(rect)
+      .fixedSize(rect.width, rect.height)
+      .roundBg(fStyle.bg)
+      .bgRadius(fStyle.cornerRadius)
+      .roundBorder(fStyle.border)
+      .borderRadius(fStyle.cornerRadius)
+      .borderWidth(fStyle.borderWidth)
+      .padding(fStyle.padding)
+      .clipContents(true)
+      .handleInput(true)
+      .cursorCapture(CursorCapture.capture)
+      .focus(false)
+      .component(comp)
+      .build();
+    if (fContextMenu) {
+      attachContextMenu(ui, w);
+    }
+    return w;
+  }
 
+private:
+  TextEditComponent fComp;
+  TextEditStyle fStyle;
+  string fName = "textInput";
+  EventId fEditedEvent;
+  EventId fSelectionEvent;
+  UiRegistry fRegistry;
+  bool fContextMenu = true;
+
+  /// Routes right mouse presses of `w` to `TextInputWidgetView`.
+  void attachContextMenu(UiSystem ui, Widget w) {
     const ev = ui.events().set!TextInputEvents();
     w.components.mouseEvent.mouseDown = ev.mouseDownInternal;
     auto viewComp = new ViewComponent();
@@ -357,15 +343,7 @@ struct TextInputBuilder {
     )) {
       ensureViewWidgetRegistered(view, w);
     }
-    return w;
   }
-
-private:
-  TextEditBuilder fEditBuilder;
-  TextEditStyle fStyle;
-  string fName = "textInput";
-  UiRegistry fRegistry;
-  bool fHasTracker;
 }
 
 /// Fluent builder for the shared Cut/Copy/Paste context menu used by
@@ -430,63 +408,6 @@ enum size_t cutMenuIndex = 0;
 enum size_t copyMenuIndex = 1;
 enum size_t pasteMenuIndex = 2;
 
-/// Modifier group bitmask (side-independent, ignores lock bits).
-enum ubyte modCtrl = 0x01;
-enum ubyte modShift = 0x02;
-enum ubyte modAlt = 0x04;
-enum ubyte modGui = 0x08;
-
-/// Clipboard operation triggered by a shortcut or context menu item.
-enum ClipboardAction {
-  none,
-  copy,
-  cut,
-  paste,
-}
-
-ubyte modGroupsFromKeyMod(ushort mods) nothrow @safe @nogc {
-  ubyte g = 0;
-  if (mods & Keymod.ctrl) {
-    g |= modCtrl;
-  }
-  if (mods & Keymod.shift) {
-    g |= modShift;
-  }
-  if (mods & Keymod.alt) {
-    g |= modAlt;
-  }
-  if (mods & Keymod.gui) {
-    g |= modGui;
-  }
-  return g;
-}
-
-ClipboardAction clipboardActionFromKey(
-  in AppEvent.KeyData k
-) nothrow @safe @nogc {
-  const ubyte g = modGroupsFromKeyMod(k.mod);
-  if (g == modCtrl) {
-    if (k.key == Keycode.c ||
-        k.key == Keycode.insert || k.scancode == Scancode.insert) {
-      return ClipboardAction.copy;
-    }
-    if (k.key == Keycode.x) {
-      return ClipboardAction.cut;
-    }
-    if (k.key == Keycode.v) {
-      return ClipboardAction.paste;
-    }
-  } else if (g == modShift) {
-    if (k.key == Keycode.insert || k.scancode == Scancode.insert) {
-      return ClipboardAction.paste;
-    }
-    if (k.key == Keycode.delete_ || k.scancode == Scancode.delete_) {
-      return ClipboardAction.cut;
-    }
-  }
-  return ClipboardAction.none;
-}
-
 ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
   switch (id) {
   case textInputCutItemId:
@@ -501,11 +422,11 @@ ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
 }
 
 version (unittest) {
-  import yguilib.widget.test_fixture : verifyAllNamed;
   import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widget.test_fixture : verifyAllNamed;
 
   TextEditModel makeTestModel(string text) {
     auto m = new TextEditModel();
@@ -546,6 +467,162 @@ version (unittest) {
       .payload(val)
       .build();
   }
+}
+
+// Builder naming, built-in component wiring (no CustomDraw), and defaults;
+// contextMenu(false) attaches no view wiring.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widget.layout_comp : SizingMode;
+
+  auto ui = makeHeadlessUiSystem();
+  const selEv = ui.events().register("test.nameSelected");
+  auto m = makeTestModel("hello");
+  auto tracker = ModelTracker!TextEditModel(m);
+  TextEditStyle st;
+  st.fontSize = 18.0f;
+  TextInputBuilder b;
+  auto w = b.name("nameEdit")
+    .style(st)
+    .tracker(tracker)
+    .editedEvent(ui.events().register("test.nameEdited"))
+    .selectionEvent(selEv)
+    .contextMenu(false)
+    .build(ui, null, RectF(5, 6, 120, 28));
+  verifyAllNamed(w);
+  assert(w.name == "nameEdit");
+  assert(w.rect == RectF(5, 6, 120, 28));
+  assert(w.components.size.width.mode == SizingMode.fixed);
+  assert(w.components.size.padding == st.padding);
+  assert(w.components.background !is null && w.components.border !is null);
+  assert(w.components.focus !is null && !w.components.focus.focused);
+  assert(w.components.customDraw is null);
+  assert(w.components.textLabel is null);
+  assert(w.components.view is null);
+  assert(w.handleInput && w.clipContents);
+  auto comp = w.components.textEdit;
+  assert(comp !is null);
+  assert(comp.editedEvent == ui.events().find("test.nameEdited"));
+  assert(comp.selectionEvent == ui.events().find("test.nameSelected"));
+  assert(comp.style.fontSize == 18.0f);
+  assert(comp.displayText() == "hello" && !comp.isEditing());
+  assert(comp.draft.cursor == 5);
+  assert(!comp.tracker.update());
+
+  // Defaults: name; null events select the `TextEditEvents` ids.
+  TextInputBuilder db;
+  auto d = db.tracker(tracker).build(ui, null, RectF(0, 0, 80, 24));
+  assert(d.name == "textInput");
+  auto dc = d.components.textEdit;
+  assert(dc.editedEvent.isNull && dc.selectionEvent.isNull);
+  assert(d.components.view !is null);
+  assert(acceptsTextInput(d));
+  d.inputEnabled = false;
+  assert(!acceptsTextInput(d) && !acceptsTextInput(null));
+}
+
+// UiSystem.textInputActive() follows focus of an enabled text input.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  auto root = WidgetBuilder.make(ui)
+    .name("root")
+    .rect(RectF(0, 0, 320, 240))
+    .build();
+  auto m = makeTestModel("abc");
+  auto tracker = ModelTracker!TextEditModel(m);
+  TextInputBuilder b;
+  auto edit = b.tracker(tracker).build(ui, root, RectF(10, 10, 100, 28));
+  auto other = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("other")
+    .rect(RectF(10, 50, 100, 28))
+    .focus(false)
+    .build();
+
+  assert(!ui.textInputActive());
+  ui.focusWidget(edit);
+  assert(ui.focusedWidget() is edit);
+  assert(ui.textInputActive());
+  edit.inputEnabled = false;
+  assert(!ui.textInputActive());
+  edit.inputEnabled = true;
+  ui.focusWidget(other);
+  assert(!ui.textInputActive());
+  ui.clearFocus();
+  assert(!ui.textInputActive());
+}
+
+// GL: a focused input draws its caret after the text via
+// WidgetPainterSystem; blink hides it.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.render.render_types : ColorF;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widget.internal.widget_painter : WidgetPainterSystem;
+  import yguilib.widget.system : WidgetSystemContext;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+
+  auto gw = GlTestWindow("test_text_input");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  auto r = gw.renderer();
+
+  auto m = makeTestModel("Hi");
+  auto tracker = ModelTracker!TextEditModel(m);
+  TextEditStyle st;
+  st.bg = ColorF(0, 0, 0, 1);
+  st.caret = ColorF(0, 1, 0, 1);
+  st.caretWidth = 2.0f;
+  TextInputBuilder b;
+  auto edit = b.style(st)
+    .tracker(tracker)
+    .contextMenu(false)
+    .build(makeHeadlessUiSystem(), null, RectF(10, 10, 200, 30));
+
+  auto host = new MockWidgetSystemHost();
+  auto sys = new TextEditSystem(host.registry);
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.window = gw.window();
+  ctx.renderer = r;
+  host.focusWidget(edit);
+  sys.preLayout(ctx);
+  auto comp = edit.components.textEdit;
+  assert(comp.isEditing() && comp.caretOn);
+
+  auto collector = new VisibleWidgetsCollector;
+  auto painter = new WidgetPainterSystem;
+  const RectF ca = edit.contentArea();
+  const float hiW = r.measureTextWithFontName("Hi", st.fontSize, null).x;
+  const int cx = cast(int)(10 + ca.x + hiW) + 1;
+  const int cy = cast(int)(10 + ca.y + ca.height * 0.5f);
+
+  void paint() {
+    r.clearFrame(ColorF(0, 0, 0, 1));
+    edit.dirty = true;
+    auto widgets = collector.collectVisibleWithViewport(
+      edit, 320.0f, 240.0f, false
+    );
+    painter.drawTree(widgets, r);
+    r.flush();
+  }
+
+  paint();
+  assert(near(cx, cy, 0, 255, 0, 8));
+  sys.onTimer(ctx, sys.blinkTimer(), 0.53f);
+  assert(!comp.caretOn);
+  paint();
+  assert(near(cx, cy, 0, 0, 0, 8));
+
+  // Focus loss stops text input on the window and commits.
+  host.clearFocus();
+  sys.preLayout(ctx);
+  assert(host.sentEvents.length == 1);
+  sys.onUnregister();
 }
 
 // Builder naming, registration, ViewComponent wiring, and menu layer setup.
@@ -594,10 +671,12 @@ unittest {
   assert(menu.itemId(2) == textInputPasteItemId);
 }
 
-// All 6 keyboard shortcuts: Ctrl+C/V/X, Ctrl+Insert, Shift+Insert,
-// Shift+Delete; edge cases (no selection, empty clipboard, repeat, extra mods,
-// raw TextEdit unaffected).
+// Clipboard shortcuts through the capture pipeline: an input without the
+// context menu has them too; the controller ignores raw key events; inside
+// a modal dialog the dialog input handles Shift+Delete before deletion.
 unittest {
+  import yguilib.widget.input_comp : Focus;
+
   auto ui = new UiSystemImpl(null);
   auto ctrl = registerTextInput(ui);
   ui.pushController(ctrl);
@@ -606,115 +685,25 @@ unittest {
     .name("root")
     .rect(RectF(0, 0, 640, 480))
     .build();
-  auto model = makeTestModel("hello world");
-  auto tracker = ModelTracker!TextEditModel(model);
-  TextInputBuilder b;
-  Widget input = b.name("clipInput")
-    .tracker(tracker)
-    .build(ui, root, RectF(10, 10, 200, 30));
-
-  auto keySys = ui.findWidgetSystem!TextInputKeySystem();
-  assert(keySys !is null);
-  WidgetSystemContext ctx;
-  ctx.host = ui;
-  ctx.root = root;
-
-  SystemEventResult sendKey(Keycode kc, Scancode sc, ushort mod, bool rep) {
-    return keySys.handleCaptureEvent(makeKeyDown(kc, sc, mod, rep), ctx);
-  }
-
-  // Raw TextEdit should NOT be handled by TextInputKeySystem or controller.
   auto rawModel = makeTestModel("raw text");
   auto rawTracker = ModelTracker!TextEditModel(rawModel);
-  TextEditBuilder rb;
-  Widget rawEdit = rb.name("rawEdit")
+  Widget rawEdit = TextInputBuilder()
+    .name("rawEdit")
     .tracker(rawTracker)
+    .contextMenu(false)
     .build(ui, root, RectF(10, 50, 200, 30));
 
-  ui.focusWidget(rawEdit);
+  startFocusSession(ui, rawEdit);
   rawEdit.components.textEdit.draft.selectAll();
-  const hrRaw = sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
-  assert(!hrRaw.consumed && ui.clipboardText() is null);
-
-  // Focus composite TextInput and select "world" (6..11).
-  startFocusSession(ui, input);
-  auto comp = input.components.textEdit;
-  comp.draft.resetWithText("hello world", 11, 6);
-
-  // Controller itself does not handle raw keyDown events.
   assert(!ctrl.handleEvent(
     makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false)
   ).consume);
+  assert(ui.systemPipeline.handleCaptureEvent(
+    makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false),
+    null
+  ).consumed);
+  assert(ui.clipboardText() == "raw text");
 
-  // Ctrl+C copies selection.
-  const hrCopy = sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
-  assert(hrCopy.consumed && !hrCopy.requestUpdateView);
-  assert(ui.clipboardText() == "world");
-  assert(comp.displayText() == "hello world");
-
-  // Extra modifier (Ctrl+Shift+C) does not match.
-  const hrExtra = sendKey(
-    Keycode.c, Scancode.c, Keymod.lctrl | Keymod.lshift, false
-  );
-  assert(!hrExtra.consumed);
-
-  // Ctrl+X cuts selection to clipboard.
-  comp.draft.resetWithText("hello world", 5, 0);
-  const hrCut = sendKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
-  assert(hrCut.consumed && hrCut.requestUpdateView);
-  assert(ui.clipboardText() == "hello");
-  assert(comp.displayText() == " world");
-
-  // Ctrl+V pastes clipboard at caret.
-  const hrPaste = sendKey(
-    Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false
-  );
-  assert(hrPaste.consumed && hrPaste.requestUpdateView);
-  assert(comp.displayText() == "hello world");
-
-  // Repeat Ctrl+V is consumed as a no-op.
-  const hrRepeat = sendKey(Keycode.v, Scancode.v, Keymod.lctrl, true);
-  assert(hrRepeat.consumed && !hrRepeat.requestUpdateView);
-  assert(comp.displayText() == "hello world");
-
-  // Ctrl+Insert copies selection.
-  comp.draft.resetWithText("hello world", 11, 6);
-  assert(
-    sendKey(Keycode.insert, Scancode.insert, Keymod.lctrl, false).consumed
-  );
-  assert(ui.clipboardText() == "world");
-
-  // Shift+Delete cuts selection.
-  comp.draft.resetWithText("hello world", 5, 0);
-  assert(
-    sendKey(Keycode.delete_, Scancode.delete_, Keymod.lshift, false).consumed
-  );
-  assert(ui.clipboardText() == "hello");
-  assert(comp.displayText() == " world");
-
-  // Shift+Delete with no selection is still consumed (never deletes forward).
-  const hrCutEmpty = sendKey(
-    Keycode.delete_, Scancode.delete_, Keymod.rshift, false
-  );
-  assert(hrCutEmpty.consumed && !hrCutEmpty.requestUpdateView);
-  assert(comp.displayText() == " world");
-  assert(ui.clipboardText() == "hello");
-
-  // Shift+Insert pastes clipboard.
-  assert(
-    sendKey(Keycode.insert, Scancode.insert, Keymod.lshift, false).consumed
-  );
-  assert(comp.displayText() == "hello world");
-
-  // Empty clipboard Paste is consumed as a no-op.
-  ui.clipboardText("");
-  const hrPasteEmpty = sendKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
-  assert(hrPasteEmpty.consumed && !hrPasteEmpty.requestUpdateView);
-  assert(comp.displayText() == "hello world");
-
-  // Inside a modal dialog, clipboard shortcuts work on the dialog TextInput
-  // and ignore a background TextInput.
-  import yguilib.widget.input_comp : Focus;
   Widget dialogLayer = WidgetBuilder.make(ui)
     .name("dialogLayer")
     .rect(RectF(0, 0, 640, 480))
@@ -731,13 +720,6 @@ unittest {
     .tracker(dlgTracker)
     .build(ui, dialogLayer, RectF(20, 20, 200, 30));
 
-  // Background input is out of scope while dialogLayer is open.
-  comp.draft.resetWithText("hello world", 5, 0);
-  assert(!sendKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
-  assert(ui.clipboardText() == "");
-
-  // Focused dialog input handles clipboard shortcuts (including Shift+Delete
-  // through full capture pipeline before TextEditSystem).
   startFocusSession(ui, dlgInput);
   auto dlgComp = dlgInput.components.textEdit;
   dlgComp.draft.resetWithText("modal text", 5, 0);

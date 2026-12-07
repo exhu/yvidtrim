@@ -644,15 +644,11 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 }
 
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
@@ -717,17 +713,13 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.video.clock : SystemClock;
   import yguilib.video.frame_queue : VideoFrameQueue;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
@@ -761,18 +753,14 @@ unittest {
 unittest {
   import yguilib.widget.widget_view : findWidgetView;
   import yguilib.controls.dialog : isDialogOpen;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
-    ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,
+    scrollableTextBoxWidgetViewName;
   import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  auto stbCtrl = registerScrollableTextBox(ui);
-  ui.pushController(stbCtrl);
+  auto stbCtrl = registerStandardControls(ui).scrollableTextBox;
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
@@ -856,15 +844,11 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");

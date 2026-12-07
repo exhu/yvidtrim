@@ -263,7 +263,7 @@ struct ButtonBuilder {
     if (!commandId.isNull) {
       comp.bindCommand(ui.commands(), commandId);
     }
-    b.buttonComponent(comp);
+    b.component(comp);
     if (!startEnabled) {
       b.inputEnabled(false);
     }
@@ -309,18 +309,18 @@ private:
       .rect(rect);
 
     if (customSize !is null) {
-      b.sizeComponent(customSize);
+      b.component(customSize);
     } else {
       b.fixedSize(initW, initH);
     }
     if (customAnchor !is null) {
-      b.anchorComponent(customAnchor);
+      b.component(customAnchor);
     }
 
     b.padding(config.padding);
     applyButtonFace(b, config);
     if (hasTooltip) {
-      b.tooltipComponent(Tooltip.withText(tooltipHint));
+      b.component(Tooltip.withText(tooltipHint));
     }
     // Hittable even without mouse events (e.g. a tooltip-only button).
     b.handleInput(true);

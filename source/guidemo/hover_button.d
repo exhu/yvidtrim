@@ -224,10 +224,10 @@ struct HoverButtonBuilder {
       .viewEvents(renameMap);
 
     if (customSize !is null) {
-      rootBuilder.sizeComponent(customSize);
+      rootBuilder.component(customSize);
     }
     if (customAnchor !is null) {
-      rootBuilder.anchorComponent(customAnchor);
+      rootBuilder.component(customAnchor);
     }
 
     rootBuilder.child((WidgetBuilder cb) {
@@ -278,7 +278,7 @@ private:
       .onMouseMove(ev.rawMove);
 
     if (hasTooltip) {
-      cb.tooltipComponent(Tooltip.withText(tooltipHint));
+      cb.component(Tooltip.withText(tooltipHint));
     }
   }
 }

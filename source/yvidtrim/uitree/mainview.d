@@ -339,7 +339,7 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.right)
     .ellipsis(true)
-    .tooltipComponent(Tooltip.captionWhenTruncated())
+    .component(Tooltip.captionWhenTruncated())
     .build();
 }
 
@@ -466,17 +466,13 @@ Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
 
 unittest {
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   registerYvidtrimCommands(ui);
   const events = ui.events().registerSet!MainEvents("yvidtrim.main");
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());

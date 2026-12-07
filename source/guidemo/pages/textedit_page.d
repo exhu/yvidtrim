@@ -1,13 +1,12 @@
 /**
  * textedit_page.d - Page 13 showcase for the single-line text edit control
- * (`yguilib.controls.text_edit`): free text, a validated timecode field and
+ * (`yguilib.controls.text_input`): free text, a validated timecode field and
  * a sanitised file name field.
  */
 module guidemo.pages.textedit_page;
 
 import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
-import yguilib.controls.text_edit : TextEditBuilder;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.widget.text_edit_comp : TextEditModel;
@@ -237,12 +236,13 @@ private:
     makeInfoLabel(
       card, s.baseName ~ "Caption", RectF(16, 38, 570, 20), s.caption
     );
-    TextEditBuilder b;
+    TextInputBuilder b;
     EditWidgets res;
     res.edit = b.name(s.baseName ~ "Edit")
       .tracker(editTracker)
       .editedEvent(editedEvent)
       .selectionEvent(selectionEvent)
+      .contextMenu(false)
       .build(ui, card, RectF(16, 68, 420, 32));
     res.value = makeInfoLabel(
       card,

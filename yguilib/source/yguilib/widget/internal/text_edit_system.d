@@ -1,7 +1,8 @@
 /**
  * text_edit_system.d - Built-in `WidgetSystem` driving single-line text
- * edits (`TextEditComponent`): focus sessions, keys, text input, IME
- * preedit, mouse click/drag selection, model sync, and caret blink.
+ * edits (`TextEditComponent`): focus sessions, keys, clipboard shortcuts,
+ * text input, IME preedit, mouse click/drag selection, model sync, and
+ * caret blink.
  */
 module yguilib.widget.internal.text_edit_system;
 
@@ -9,7 +10,8 @@ import std.math : floor;
 import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.internal.common : absContentRect, hitTestTopmost;
+import yguilib.internal.common : absContentRect, hitTestTopmost,
+  scopeRootFromRoot;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widget : Widget, WidgetUpdateScope;
@@ -50,7 +52,10 @@ final class TextEditSystem : WidgetSystem {
    * IME events and every key down without Ctrl/Alt/Gui (printable keys
    * too: their text arrives as `textInput`), so 1-key app shortcuts never
    * fire while typing. F-keys, and Enter/Esc outside an editing session,
-   * pass through; Ctrl shortcuts pass unless they edit.
+   * pass through; Ctrl shortcuts pass unless they edit. Clipboard
+   * shortcuts (`Ctrl+C/V/X`, `Ctrl+Insert`, `Shift+Insert`,
+   * `Shift+Delete`) are consumed when the focused edit is in the focus
+   * scope (the active modal root, if any).
    */
   override SystemEventResult handleCaptureEvent(
     in AppEvent event,
@@ -64,6 +69,12 @@ final class TextEditSystem : WidgetSystem {
     auto comp = focusedComponent();
     if (comp is null) {
       return SystemEventResult(false, false);
+    }
+    if (event.kind == AppEvent.Kind.keyDown) {
+      const ClipboardAction clip = clipboardActionFromKey(event.keyData);
+      if (clip != ClipboardAction.none && focusedInScope(ctx)) {
+        return handleClipboardKey(event.keyData, clip, ctx);
+      }
     }
     const CaretSnapshot before = caretSnapshot();
     bool consumed = false;
@@ -242,8 +253,75 @@ final class TextEditSystem : WidgetSystem {
     finishExternalEdit(w, comp, before);
   }
 
+  /**
+   * Applies clipboard `action` on `target` (allowed to be null) through the
+   * host clipboard. Returns true when the text draft was mutated; false
+   * when nothing changed, there is no host, or `target` is not a live,
+   * enabled text edit.
+   */
+  bool applyClipboardAction(Widget target, ClipboardAction action) {
+    if (host is null || !acceptsTextInput(target)) {
+      return false;
+    }
+    final switch (action) {
+    case ClipboardAction.none:
+      return false;
+    case ClipboardAction.copy:
+      const string selected = selectedTextOf(target);
+      if (selected.length > 0) {
+        host.clipboardText(selected);
+      }
+      return false;
+    case ClipboardAction.cut:
+      const string removed = cutSelection(target);
+      if (removed.length == 0) {
+        return false;
+      }
+      host.clipboardText(removed);
+      return true;
+    case ClipboardAction.paste:
+      const string clip = host.clipboardText();
+      if (clip.length == 0) {
+        return false;
+      }
+      pasteText(target, clip);
+      return true;
+    }
+  }
+
 private:
   TextEditEvents fEvents;
+
+  /// True when the focused edit lies in the focus scope of `ctx.root` (the
+  /// active modal root, else the root); always true without a root.
+  bool focusedInScope(ref WidgetSystemContext ctx) {
+    if (ctx.root is null) {
+      return true;
+    }
+    Widget scopeRoot = scopeRootFromRoot(ctx.root);
+    return scopeRoot !is null &&
+      (focused is scopeRoot || focused.isChildOf(scopeRoot));
+  }
+
+  /// Applies a clipboard shortcut on the focused edit; a repeat is consumed
+  /// as a no-op. Requests a view update when the draft changed.
+  SystemEventResult handleClipboardKey(
+    in AppEvent.KeyData k,
+    ClipboardAction action,
+    ref WidgetSystemContext ctx
+  ) {
+    if (k.repeat) {
+      return SystemEventResult(true, false);
+    }
+    const bool changed = applyClipboardAction(focused, action);
+    if (changed) {
+      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+      if (h !is null) {
+        h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+      }
+    }
+    return SystemEventResult(true, changed);
+  }
 
   /// Starts or ends sessions when the focused text edit changed.
   void pollFocus(ref WidgetSystemContext ctx) {
@@ -696,7 +774,66 @@ bool acceptsTextInput(Widget w) {
     w.components.textEdit !is null;
 }
 
+/// Clipboard operation triggered by a shortcut or context menu item.
+enum ClipboardAction {
+  none,
+  copy,
+  cut,
+  paste,
+}
+
+/// Maps a clipboard shortcut key (`Ctrl+C/V/X`, `Ctrl+Insert`,
+/// `Shift+Insert`, `Shift+Delete`; no other modifiers) to its action.
+ClipboardAction clipboardActionFromKey(
+  in AppEvent.KeyData k
+) nothrow @safe @nogc {
+  const ubyte g = modGroupsFromKeyMod(k.mod);
+  if (g == modCtrl) {
+    if (k.key == Keycode.c ||
+        k.key == Keycode.insert || k.scancode == Scancode.insert) {
+      return ClipboardAction.copy;
+    }
+    if (k.key == Keycode.x) {
+      return ClipboardAction.cut;
+    }
+    if (k.key == Keycode.v) {
+      return ClipboardAction.paste;
+    }
+  } else if (g == modShift) {
+    if (k.key == Keycode.insert || k.scancode == Scancode.insert) {
+      return ClipboardAction.paste;
+    }
+    if (k.key == Keycode.delete_ || k.scancode == Scancode.delete_) {
+      return ClipboardAction.cut;
+    }
+  }
+  return ClipboardAction.none;
+}
+
 private:
+
+/// Modifier group bitmask (side-independent, ignores lock bits).
+enum ubyte modCtrl = 0x01;
+enum ubyte modShift = 0x02;
+enum ubyte modAlt = 0x04;
+enum ubyte modGui = 0x08;
+
+ubyte modGroupsFromKeyMod(ushort mods) nothrow @safe @nogc {
+  ubyte g = 0;
+  if (mods & Keymod.ctrl) {
+    g |= modCtrl;
+  }
+  if (mods & Keymod.shift) {
+    g |= modShift;
+  }
+  if (mods & Keymod.alt) {
+    g |= modAlt;
+  }
+  if (mods & Keymod.gui) {
+    g |= modGui;
+  }
+  return g;
+}
 
 /// Primary (left) mouse button index and its `MouseData.state` bit.
 enum ubyte primaryButton = 1;
@@ -867,7 +1004,7 @@ RectF absContentRectFromContext(Widget w, ref WidgetSystemContext ctx) {
 
 version (unittest) {
   import yguilib.model : ModelTracker;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
   import yguilib.widget.builder : WidgetBuilder;
   import yguilib.widget.input_comp : CursorCapture;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;
@@ -913,8 +1050,11 @@ version (unittest) {
     TextEditSystem sys;
     MockWidgetSystemHost host;
     WidgetSystemContext ctx;
+    /// Headless UI system the edit was built with.
+    UiSystem ui;
 
     this(string text) {
+      ui = makeHeadlessUiSystem();
       model = modelWithText(text);
       auto tracker = ModelTracker!TextEditModel(model);
       comp = new TextEditComponent(ModelTracker!TextEditModel.from(tracker));
@@ -922,7 +1062,7 @@ version (unittest) {
       comp.style = st;
       comp.tracker.update();
       comp.resetDraftFromModel();
-      edit = WidgetBuilder.make(makeHeadlessUiSystem())
+      edit = WidgetBuilder.make(ui)
         .name("nameEdit")
         .rect(RectF(0, 0, 112, 28))
         .fixedSize(112, 28)
@@ -936,7 +1076,7 @@ version (unittest) {
         .handleInput(true)
         .cursorCapture(CursorCapture.capture)
         .focus(false)
-        .textEditComponent(comp)
+        .component(comp)
         .build();
       comp.measurer = (string s) => monoWidth(s);
       host = new MockWidgetSystemHost();
@@ -1214,7 +1354,7 @@ unittest {
   assert(!f.key(Keycode.tab, Scancode.tab, 0).consumed);
   assert(!f.key(Keycode.tab, Scancode.tab, Keymod.lshift).consumed);
   assert(!f.key(Keycode.f6, Scancode.f6, 0).consumed);
-  assert(!f.key(Keycode.c, Scancode.c, Keymod.lctrl).consumed);
+  assert(!f.key(Keycode.s, Scancode.s, Keymod.lctrl).consumed);
   assert(!f.key(Keycode.left, Scancode.left, Keymod.lalt).consumed);
   assert(!f.key(Keycode.a, Scancode.a, Keymod.lgui).consumed);
   assert(!f.key(Keycode.return_, Scancode.return_, Keymod.lctrl).consumed);
@@ -1567,5 +1707,124 @@ unittest {
   assert(f.sys.cutSelection(f.edit) is null);
   f.sys.pasteText(f.edit, "nope");
   assert(f.comp.displayText() == "ok");
+  f.sys.onUnregister();
+}
+
+// Clipboard shortcuts: Ctrl+C/V/X, Ctrl+Insert, Shift+Insert, Shift+Delete;
+// edge cases (no selection, empty clipboard, repeat, extra modifiers, focus
+// outside the modal scope); applyClipboardAction.
+unittest {
+  import yguilib.widget.input_comp : Focus;
+
+  auto f = new EditFixture("hello world");
+  SystemEventResult clipKey(Keycode kc, Scancode sc, ushort mod, bool rep) {
+    return f.send(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, kc, sc, mod, rep)
+    ));
+  }
+
+  // Nothing focused: not consumed.
+  assert(!clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
+
+  // Ctrl+C copies the selection "world" (6..11).
+  f.focus();
+  f.comp.draft.resetWithText("hello world", 11, 6);
+  const copy = clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
+  assert(copy.consumed && !copy.requestUpdateView);
+  assert(f.host.clipboardText() == "world");
+  assert(f.comp.displayText() == "hello world");
+
+  // Extra modifier (Ctrl+Shift+C) does not match (and is not captured).
+  assert(!clipKey(
+    Keycode.c, Scancode.c, Keymod.lctrl | Keymod.lshift, false
+  ).consumed);
+
+  // Ctrl+X cuts and requests an update.
+  f.comp.draft.resetWithText("hello world", 5, 0);
+  f.host.sentEvents = null;
+  const cut = clipKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
+  assert(cut.consumed && cut.requestUpdateView);
+  assert(f.host.clipboardText() == "hello");
+  assert(f.comp.displayText() == " world");
+
+  // Ctrl+V (lock bits ignored) pastes at the caret.
+  const paste = clipKey(
+    Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false
+  );
+  assert(paste.consumed && paste.requestUpdateView);
+  assert(f.comp.displayText() == "hello world");
+
+  // A repeat is consumed as a no-op.
+  const rep = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, true);
+  assert(rep.consumed && !rep.requestUpdateView);
+  assert(f.comp.displayText() == "hello world");
+
+  // Ctrl+Insert copies; Shift+Delete cuts.
+  f.comp.draft.resetWithText("hello world", 11, 6);
+  assert(clipKey(
+    Keycode.insert, Scancode.insert, Keymod.lctrl, false
+  ).consumed);
+  assert(f.host.clipboardText() == "world");
+  f.comp.draft.resetWithText("hello world", 5, 0);
+  assert(clipKey(
+    Keycode.delete_, Scancode.delete_, Keymod.lshift, false
+  ).consumed);
+  assert(f.host.clipboardText() == "hello");
+  assert(f.comp.displayText() == " world");
+
+  // Shift+Delete without a selection is consumed but never deletes forward.
+  const cutEmpty = clipKey(
+    Keycode.delete_, Scancode.delete_, Keymod.rshift, false
+  );
+  assert(cutEmpty.consumed && !cutEmpty.requestUpdateView);
+  assert(f.comp.displayText() == " world");
+
+  // Shift+Insert pastes.
+  assert(clipKey(
+    Keycode.insert, Scancode.insert, Keymod.lshift, false
+  ).consumed);
+  assert(f.comp.displayText() == "hello world");
+
+  // An empty clipboard paste is consumed as a no-op.
+  f.host.clipboardText("");
+  const pasteEmpty = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
+  assert(pasteEmpty.consumed && !pasteEmpty.requestUpdateView);
+  assert(f.comp.displayText() == "hello world");
+
+  // An edit outside the active modal root ignores clipboard shortcuts.
+  auto root = WidgetBuilder.make(f.ui)
+    .name("root")
+    .rect(RectF(0, 0, 640, 480))
+    .build();
+  auto modal = WidgetBuilder.make(f.ui)
+    .name("modal")
+    .rect(RectF(0, 0, 640, 480))
+    .build();
+  root.addChild(f.edit);
+  root.addChild(modal);
+  modal.components.focus = new Focus();
+  modal.components.focus.modalRoot = true;
+  f.ctx.root = root;
+  f.comp.draft.resetWithText("hello world", 5, 0);
+  assert(!clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
+  assert(f.host.clipboardText() is null);
+  modal.components.focus.modalRoot = false;
+  assert(clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
+  assert(f.host.clipboardText() == "hello");
+  f.ctx.root = null;
+
+  // applyClipboardAction: copy, cut, paste, none; null and disabled targets.
+  f.comp.draft.resetWithText("hello world", 11, 6);
+  assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.copy));
+  assert(f.host.clipboardText() == "world");
+  assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.cut));
+  assert(f.comp.displayText() == "hello ");
+  assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.paste));
+  assert(f.comp.displayText() == "hello world");
+  assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.none));
+  assert(!f.sys.applyClipboardAction(null, ClipboardAction.paste));
+  f.edit.inputEnabled = false;
+  assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.paste));
   f.sys.onUnregister();
 }

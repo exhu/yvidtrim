@@ -4,9 +4,8 @@ module yvidtrim.app;
 import std.path : baseName;
 import std.stdio : stderr, stdout, write, writeln;
 import yguilib.app : App;
-import yguilib.controls.scrollbars : registerScrollbars, ScrollbarModel;
-import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-import yguilib.controls.virtlist : registerVirtList;
+import yguilib.controls.register : registerStandardControls;
+import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
@@ -120,9 +119,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 }
 
 void registerUiSystems(App app) {
-  app.ui.pushController(registerScrollbars(app.ui));
-  app.ui.pushController(registerVirtList(app.ui));
-  app.ui.pushController(registerScrollableTextBox(app.ui));
+  registerStandardControls(app.ui);
 }
 
 ShuttleController makeShuttle(

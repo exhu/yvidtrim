@@ -102,6 +102,14 @@ class MockWidgetSystemHost : WidgetSystemHost {
     sentEvents ~= ev;
   }
 
+  override void clipboardText(string text) {
+    clipboard = text.length > 0 ? text : null;
+  }
+
+  override string clipboardText() {
+    return clipboard;
+  }
+
   override TimerId startControllerTimer(
     Controller target,
     uint intervalMs,
@@ -159,6 +167,8 @@ class MockWidgetSystemHost : WidgetSystemHost {
 
   /// Widget recorded by `focusWidget`; null when none.
   Widget focused;
+  /// In-process clipboard text; null when empty.
+  string clipboard;
   /// Ids of the started, not yet stopped timers.
   bool[TimerId] activeTimers;
   /// Interval and mode of every timer started so far.

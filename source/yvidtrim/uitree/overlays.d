@@ -13,7 +13,7 @@ import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   dialogCardPadding, DialogHeaderBuilder, TextDialogBuilder,
   TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
-import yguilib.controls.text_edit : TextEditBuilder;
+import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
 import yguilib.events.event_id : EventId;
@@ -340,10 +340,11 @@ void buildJumpOverlay(
 
   auto tracker = ModelTracker!TextEditModel(new TextEditModel());
   ow.fJumpEditTracker = ModelTracker!TextEditModel.from(tracker);
-  TextEditBuilder eb;
+  TextInputBuilder eb;
   ow.jumpEdit = eb.name("jumpEdit")
     .tracker(ow.jumpEditTracker())
     .editedEvent(jumpEditedEvent)
+    .contextMenu(false)
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
 
   ow.jumpErrorLabel = WidgetBuilder.make(ui)
@@ -577,11 +578,10 @@ unittest {
   import std.algorithm.searching : canFind;
   import yguilib.widget.widget_view : findWidgetView;
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
-    ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,
+    scrollableTextBoxWidgetViewName;
   import yguilib.controls.ui_layers : createDialogLayer;
-  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widget.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
@@ -605,9 +605,7 @@ unittest {
   assert(help.canFind(yvidtrimAboutText()));
   assert(help.canFind(yvidtrimRepoUrl));
 
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
 
   auto root = WidgetBuilder.make(ui)
     .name("testRoot")

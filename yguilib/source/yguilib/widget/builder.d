@@ -5,8 +5,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widget : ViewComponent, Widget, WidgetComponent,
-  WidgetUpdateScope;
-import yguilib.widget.button_comp : ButtonComponent;
+  WidgetComponents, WidgetUpdateScope;
 import yguilib.widget.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widget.drawing_comp : Background, BoxShadow, Border,
@@ -15,12 +14,8 @@ import yguilib.widget.input_comp : CursorCapture, DefaultButton, Focus,
   MouseEvent;
 import yguilib.widget.layout_comp : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
-import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
 import yguilib.widget.scroll_comp : ScrollableArea;
 import yguilib.widget.switcher_comp : SwitcherComponent, SwitcherModel;
-import yguilib.widget.text_edit_comp : TextEditComponent;
-import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
 import yguilib.widget.virtlist_comp : VirtListComponent, VirtListProvider;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget.video_comp : VideoFit, VideoStream,
@@ -113,13 +108,6 @@ final class WidgetBuilder {
   /// Sets the widget's initial rectangle from a RectF.
   WidgetBuilder rect(RectF r) {
     fWidget.rect = r;
-    return this;
-  }
-
-  /// Attaches a pre-configured Size component.
-  WidgetBuilder sizeComponent(Size sz) {
-    assert(sz !is null, "Size component must not be null");
-    fWidget.components.size = sz;
     return this;
   }
 
@@ -387,13 +375,6 @@ final class WidgetBuilder {
   WidgetBuilder anchorBottom(float bottom) {
     import std.typecons : nullable;
     ensureAnchor().bottom = nullable(bottom);
-    return this;
-  }
-
-  /// Attaches a pre-configured Anchor component.
-  WidgetBuilder anchorComponent(Anchor a) {
-    assert(a !is null, "Anchor must not be null");
-    fWidget.components.anchor = a;
     return this;
   }
 
@@ -759,14 +740,6 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Attaches a pre-configured VirtListComponent and enables child clipping.
-  WidgetBuilder virtListComponent(VirtListComponent comp) {
-    assert(comp !is null, "VirtListComponent must not be null");
-    fWidget.clipChildren = true;
-    fWidget.components.virtList = comp;
-    return this;
-  }
-
   /// Attaches a VideoSurface view of `stream` (non-null); several
   /// widgets may show the same stream.
   WidgetBuilder videoSurface(VideoStream stream) {
@@ -856,22 +829,6 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Attaches a `DialogLayerComponent` to the widget (`comp` must not be
-  /// null).
-  WidgetBuilder dialogLayerComponent(DialogLayerComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.dialogLayer = comp;
-    return this;
-  }
-
-  /// Attaches a `PopupMenuLayerComponent` to the widget (`comp` must not be
-  /// null).
-  WidgetBuilder popupMenuLayerComponent(PopupMenuLayerComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.popupMenuLayer = comp;
-    return this;
-  }
-
   /// Attaches a `SwitcherComponent` tracking `tracker`'s `SwitcherModel`.
   WidgetBuilder switcher(ref ModelTracker!SwitcherModel tracker) {
     fWidget.components.switcher = new SwitcherComponent(
@@ -881,54 +838,28 @@ final class WidgetBuilder {
   }
 
   /// Sets whether `SwitcherComponent` hides the container when no valid
-  /// child is selected; call `switcher` or `switcherComponent` first.
+  /// child is selected; call `switcher` or `component` first.
   WidgetBuilder switcherHideWhenEmpty(bool hide) {
     assert(fWidget.components.switcher !is null, "call switcher first");
     fWidget.components.switcher.hideWhenEmpty = hide;
     return this;
   }
 
-  /// Attaches a pre-configured `SwitcherComponent` (`comp` must not be null).
-  WidgetBuilder switcherComponent(SwitcherComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.switcher = comp;
-    return this;
-  }
-
-  /// Attaches a `TooltipLayerComponent` to the widget (`comp` must not be
-  /// null).
-  WidgetBuilder tooltipLayerComponent(TooltipLayerComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.tooltipLayer = comp;
-    return this;
-  }
-
-  /// Attaches a `Tooltip` hint component to the widget (`comp` must not be
-  /// null).
-  WidgetBuilder tooltipComponent(Tooltip comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.tooltip = comp;
-    return this;
-  }
-
-  /// Attaches a `ButtonComponent` to the widget (`comp` must not be null).
-  WidgetBuilder buttonComponent(ButtonComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.button = comp;
-    return this;
-  }
-
-  /// Attaches a `TextEditComponent` to the widget (`comp` must not be null).
-  WidgetBuilder textEditComponent(TextEditComponent comp) {
-    assert(comp !is null, "comp must not be null");
-    fWidget.components.textEdit = comp;
-    return this;
-  }
-
-  /// Attaches or replaces a custom WidgetComponent of type `C`.
-  /// `comp` is allowed to be null (removes the component).
+  /**
+   * Attaches or replaces the component `comp` of type `C`: a built-in type
+   * (`WidgetComponents.isBuiltinComponent!C`, e.g. `Size`, `Anchor`,
+   * `Tooltip`, `TextEditComponent`) is written to its `WidgetComponents`
+   * field and must not be null; any other type is a user custom component
+   * (`WidgetComponents.set`) and is allowed to be null (removes it).
+   */
   WidgetBuilder component(C : WidgetComponent)(C comp) {
-    fWidget.components.set!C(comp);
+    static if (WidgetComponents.isBuiltinComponent!C) {
+      assert(comp !is null, "built-in component must not be null");
+      enum size_t index = WidgetComponents.builtinFieldIndex!C;
+      fWidget.components.tupleof[index] = comp;
+    } else {
+      fWidget.components.set!C(comp);
+    }
     return this;
   }
 

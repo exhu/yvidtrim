@@ -36,7 +36,7 @@ Source review: `documentation/yguilib-simplification-review.md`.
 | 03 | [yguilib-simplify-03.md](yguilib-simplify-03.md) | Standardize `widget/*_comp.d` names & axis geometry dedup | done |
 | 04 | [yguilib-simplify-04.md](yguilib-simplify-04.md) | Core API cleanup (`UiSystem`, `CommandRegistry`, `Controller`, `KeyChord`) | done |
 | 05 | [yguilib-simplify-05.md](yguilib-simplify-05.md) | Button stack refactor & `hover_button_system.d` to `guidemo` | done |
-| 06 | [yguilib-simplify-06.md](yguilib-simplify-06.md) | Unify `TextEdit`/`TextInput`, `WidgetBuilder` & control registration | pending |
+| 06 | [yguilib-simplify-06.md](yguilib-simplify-06.md) | Unify `TextEdit`/`TextInput`, `WidgetBuilder` & control registration | done |
 | 07 | [yguilib-simplify-07.md](yguilib-simplify-07.md) | Update `ARCHITECTURE.md`, skills, `TODO.md` & full verification | pending |
 
 ## Verification Gate (Every Phase)

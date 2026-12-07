@@ -913,9 +913,7 @@ MediaInfo cloneMediaInfo(in MediaInfo src) {
 
 unittest {
   import std.string : indexOf;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -923,9 +921,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1140,9 +1136,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -1150,9 +1144,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1219,9 +1211,7 @@ unittest {
 
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.widget.text_edit_comp : TextEditPayload;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -1230,9 +1220,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1442,18 +1430,14 @@ unittest {
 
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1518,9 +1502,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -1528,9 +1510,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1684,13 +1664,10 @@ unittest {
 // modal barrier (no shuttle), while j/k drive shuttle once Help is closed.
 unittest {
   import yguilib.widget.widget_view : findWidgetView;
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.scrollable_textbox : scrollableTextBoxKeySystem,
     ScrollableTextBoxEvents,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
-  import yguilib.widget.internal.scroll_textbox_key_system :
-    ScrollableTextBoxKeySystem;
-  import yguilib.controls.virtlist : registerVirtList;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
@@ -1702,10 +1679,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  auto stbCtrl = registerScrollableTextBox(ui);
-  ui.pushController(stbCtrl);
+  auto stbCtrl = registerStandardControls(ui).scrollableTextBox;
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -1778,7 +1752,7 @@ unittest {
     );
   }
 
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
+  auto keySys = scrollableTextBoxKeySystem(ui);
   assert(keySys !is null);
 
   // Capture -> controllers (with modal barrier) -> bubble (keySys).
@@ -1890,9 +1864,7 @@ unittest {
 
 // Seek busy indicator debounce, animation timer, and presentation/EOS cleanup.
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -1900,9 +1872,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
-  ui.pushController(registerScrollbars(ui));
-  ui.pushController(registerVirtList(ui));
-  ui.pushController(registerScrollableTextBox(ui));
+  registerStandardControls(ui);
   auto host = new FakeTransportHost();
 
   MediaInfo info;
@@ -2034,9 +2004,7 @@ unittest {
 // ScrollbarModel from MainController so ScrollbarWidgetViewController moves
 // the thumb on every timer tick, not only on videoPresented/keyframe events.
 unittest {
-  import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
-  import yguilib.controls.virtlist : registerVirtList;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
@@ -2046,10 +2014,7 @@ unittest {
   // 1. Audio-only playback advances ScrollbarModel on every audio UI tick.
   {
     auto ui = makeHeadlessUiSystem();
-    auto sbCtrl = registerScrollbars(ui);
-    ui.pushController(sbCtrl);
-    ui.pushController(registerVirtList(ui));
-    ui.pushController(registerScrollableTextBox(ui));
+    auto sbCtrl = registerStandardControls(ui).scrollbars;
     auto host = new FakeTransportHost();
 
     MediaInfo info;
@@ -2133,10 +2098,7 @@ unittest {
   //    when no new keyframe seek or videoPresented event occurs.
   {
     auto ui = makeHeadlessUiSystem();
-    auto sbCtrl = registerScrollbars(ui);
-    ui.pushController(sbCtrl);
-    ui.pushController(registerVirtList(ui));
-    ui.pushController(registerScrollableTextBox(ui));
+    auto sbCtrl = registerStandardControls(ui).scrollbars;
     auto host = new FakeTransportHost();
 
     MediaInfo info;

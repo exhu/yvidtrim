@@ -796,7 +796,7 @@ unittest {
     .rect(RectF(20, 20, 100, 40))
     .handleInput(true)
     .text("Save")
-    .tooltipComponent(Tooltip.withText("Save document"))
+    .component(Tooltip.withText("Save document"))
     .build();
 
   auto passThrough = WidgetBuilder.make(ui)
@@ -871,7 +871,7 @@ unittest {
     .rect(RectF(20, 20, 100, 40))
     .handleInput(true)
     .text("Play")
-    .tooltipComponent(Tooltip.withText("Start playback"))
+    .component(Tooltip.withText("Start playback"))
     .build();
   auto layer = makeTestTooltipLayer(ui, root, TooltipStyle.init, "ttLayer");
   auto popup = layer.components.tooltipLayer.popupWidget;
@@ -989,7 +989,7 @@ unittest {
     .name("cornerBtn")
     .rect(RectF(250, 160, 40, 30))
     .handleInput(true)
-    .tooltipComponent(Tooltip.withText("Tooltip near bottom-right corner"))
+    .component(Tooltip.withText("Tooltip near bottom-right corner"))
     .build();
 
   TooltipStyle style;
@@ -1062,7 +1062,7 @@ unittest {
     .name("btn")
     .rect(RectF(10, 10, 80, 30))
     .handleInput(true)
-    .tooltipComponent(Tooltip.withText("Release me"))
+    .component(Tooltip.withText("Release me"))
     .build();
   auto layer = makeTestTooltipLayer(ui, root, TooltipStyle.init, "ttLayer");
   auto popup = layer.components.tooltipLayer.popupWidget;
@@ -1118,14 +1118,14 @@ unittest {
     .name("btnA")
     .rect(RectF(10, 10, 80, 30))
     .handleInput(true)
-    .tooltipComponent(Tooltip.withText("Hint A"))
+    .component(Tooltip.withText("Hint A"))
     .build();
   auto btnB = WidgetBuilder.make(ui)
     .parent(root)
     .name("btnB")
     .rect(RectF(120, 10, 80, 30))
     .handleInput(true)
-    .tooltipComponent(Tooltip.withText("Hint B"))
+    .component(Tooltip.withText("Hint B"))
     .build();
   auto blocker = WidgetBuilder.make(ui)
     .parent(root)

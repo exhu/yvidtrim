@@ -40,8 +40,9 @@ yvidtrim/
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
-│   │   │   ├── popup_menu.d, text_edit.d, text_input.d # Menus & text inputs
+│   │   │   ├── popup_menu.d, text_input.d # Menus; text input (+ctx menu)
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
+│   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
 │   │   ├── events/        # AppEvent, ViewAppEventBuilder, event_id, MessageBus
 │   │   ├── render/        # Renderer; render_types (ColorF, palette, ...)
@@ -54,8 +55,7 @@ yvidtrim/
 │   │   ├── widget/        # Widget entity, components, builder, test_fixture
 │   │   │   ├── *_comp.d   # components (layout, drawing, input, scroll, ...)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
-│   │   │                  # text_edit_state, focus*, {scroll_textbox,
-│   │   │                  # text_input}_key
+│   │   │                  # text_edit_state, focus*, scroll_textbox_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot; UiSystemImpl, common,
 │   │                          # allochelpers, serhelpers, assets, memstats
@@ -100,8 +100,7 @@ Phase 1: UiSystemImpl.drainMessageBus()
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6
-           ├─► TextInputKeySystem (-10) ──► focused TextInput clipboard
-           ├─► Button/TextEdit ──► Enter/Space; text/IME, keys w/o Ctrl/Alt
+           ├─► Button/TextEdit ──► Enter/Space; text/IME, clipboard, plain keys
            ├─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
            └─► CommandKeySystem (100) ──► key bindings fire commands
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
@@ -125,7 +124,7 @@ clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`): scope = last
 visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
 unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
-`FocusControl` focuses widgets/groups; `clipboardText` (null if empty).
+`FocusControl` focuses widgets/groups; `WidgetSystemHost.clipboardText`.
 Enter (Space only after keyboard focus: `focusVisible`) presses a focused
 `ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
 **Commands**: `CommandKeySystem` fires bindings as `CommandPayload` view events

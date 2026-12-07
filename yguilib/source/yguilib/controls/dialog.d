@@ -45,11 +45,6 @@ struct DialogEvents {
   EventId close;
 }
 
-/// Registers `DialogEvents` in `registry`.
-void registerDialogEvents(EventRegistry registry) {
-  registry.registerSet!DialogEvents("yguilib.dialog");
-}
-
 /// Inner padding of a dialog card on every side.
 enum float dialogCardPadding = 16.0f;
 

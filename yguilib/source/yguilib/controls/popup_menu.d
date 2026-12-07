@@ -75,11 +75,6 @@ struct PopupMenuEvents {
   EventId itemUp;
 }
 
-/// Registers `PopupMenuEvents` in `registry`.
-void registerPopupMenuEvents(EventRegistry registry) {
-  registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
-}
-
 /// One menu entry: an activatable item or a separator line.
 struct PopupMenuItem {
   /// Client identifier returned by `PopupMenu.itemId`.
@@ -1230,7 +1225,7 @@ unittest {
 
 version (unittest) {
   import yguilib.controller : Controller;
-  import yguilib.controls.text_edit : TextEditBuilder;
+  import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.widget.internal.focus_system : FocusSystem;
   import yguilib.widget.internal.input_system : InputSystem;
@@ -1410,9 +1405,10 @@ version (unittest) {
       model.selStart = 5;
       model.selEnd = 5;
       auto tracker = ModelTracker!TextEditModel(model);
-      TextEditBuilder b;
+      TextInputBuilder b;
       edit = b.name("edit")
         .tracker(tracker)
+        .contextMenu(false)
         .build(ui, root, RectF(20, 250, 120, 28));
       editComp = edit.components.textEdit;
       editComp.measurer = (string s) => 10.0f * s.length;

@@ -57,11 +57,6 @@ struct TabControlEvents {
   ViewEventDef!TabIndex switched;
 }
 
-/// Registers `TabControlEvents` in `registry`.
-void registerTabControlEvents(EventRegistry registry) {
-  registry.registerSet!TabControlEvents("yguilib.tabcontrol");
-}
-
 /// Registered name of TabControlWidgetView in UiRegistry.
 enum tabControlWidgetViewName = "TabControlWidgetView";
 
@@ -1204,7 +1199,7 @@ private:
       .parent(root)
       .name(rootName ~ "Viewport")
       .rect(RectF(0, 0, rect.width, rect.height))
-      .sizeComponent(ax.fillMainFixedCross(crossSize))
+      .component(ax.fillMainFixedCross(crossSize))
       .minWidth(1.0f)
       .minHeight(1.0f)
       .scrollableArea()
