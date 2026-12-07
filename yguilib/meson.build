@@ -98,7 +98,6 @@ yguilib_src = files(
   'source/yguilib/video/frame_queue.d',
   'source/yguilib/video/helpers.d',
   'source/yguilib/video/producer.d',
-  'source/yguilib/video/transport.d',
   'source/yguilib/widget/builder.d',
   'source/yguilib/widget/button_comp.d',
   'source/yguilib/widget/component.d',

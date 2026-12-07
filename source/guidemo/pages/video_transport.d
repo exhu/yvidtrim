@@ -11,7 +11,7 @@
  * `state` into its model; widgets are notified through the
  * `onClockChanged` delegate, so this module imports no widget code.
  */
-module yguilib.video.transport;
+module guidemo.pages.video_transport;
 import yguilib.video.clock : PlaybackClock;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : VideoProducer;
@@ -390,11 +390,14 @@ unittest {
   // seekTo makes the next queued frame carry the new generation.
   import yguilib.video.clock : SystemClock;
   import yguilib.video.frame : releaseFrame, VideoFrame;
-  import yguilib.video.producer : ProducerTestSource, waitForCondition;
+  import guidemo.pages.video_producer : SyntheticFrameSource,
+    SyntheticVideoFormat, videoPoolSize, waitForSynthetic;
 
   auto queue = new VideoFrameQueue(4);
   auto clock = new SystemClock();
-  auto src = new ProducerTestSource(25, 10_000_000, -1);
+  SyntheticVideoFormat fmt;
+  fmt.withFps(25).withDurationUs(10_000_000);
+  auto src = new SyntheticFrameSource(fmt);
   auto p = new VideoProducer(queue, src, null);
   VideoTransportParams params;
   params.withQueue(queue).withClock(clock).withDurationUs(10_000_000)
@@ -404,11 +407,11 @@ unittest {
   assert(t.producer() is p);
   scope (exit) t.close();
   p.start(0);
-  assert(waitForCondition(() => queue.length() == 4));
+  assert(waitForSynthetic(() => queue.length() == 4));
   t.seekTo(2_000_000);
   const uint g = t.state().pendingGeneration;
   assert(g == queue.generation());
-  assert(waitForCondition(() => queue.length() > 0));
+  assert(waitForSynthetic(() => queue.length() > 0));
   auto first = queue.popFirst();
   assert(!first.isNull);
   VideoFrame head = first.get;
@@ -417,5 +420,5 @@ unittest {
   releaseFrame(head);
   t.close();
   assert(!p.running() && queue.isClosed());
-  assert(src.releasedCount() == src.producedCount());
+  assert(src.freeBufferCount() == videoPoolSize);
 }

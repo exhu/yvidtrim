@@ -117,6 +117,7 @@ guidemo_lib_src = files(
   'source/guidemo/pages/video_controller.d',
   'source/guidemo/pages/video_page.d',
   'source/guidemo/pages/video_producer.d',
+  'source/guidemo/pages/video_transport.d',
   'source/guidemo/pages/virtlist_controller.d',
   'source/guidemo/pages/virtlist_items.d',
   'source/guidemo/pages/virtlist_page.d',

@@ -16,6 +16,8 @@ import guidemo.pages.video_page : VideoPage, VideoPageEvents,
   VideoPageTrackers, nextVideoFit;
 import guidemo.pages.video_producer : SyntheticFrameSource,
   SyntheticVideoFormat;
+import guidemo.pages.video_transport : TransportState, VideoTransport,
+  VideoTransportParams;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent;
@@ -24,8 +26,6 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : VideoProducer;
-import yguilib.video.transport : TransportState, VideoTransport,
-  VideoTransportParams;
 import yguilib.widget.video_components : notifyVideoClockChanged;
 
 /// Parameters for constructing VideoPageController.

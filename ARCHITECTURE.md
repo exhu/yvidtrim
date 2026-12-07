@@ -58,7 +58,7 @@ yvidtrim/
 │   │   │   └── internal/  # virtlist, video, text_edit_{state,system}, focus*,
 │   │   │                  # {dialog_layer,popup_menu,switcher,tooltip}_system,
 │   │   │                  # {scroll_textbox,text_input}_key, button_system
-│   │   ├── video/         # frame_queue, clock (rate), producer, transport
+│   │   ├── video/         # frame_queue, clock (rate), producer
 │   │   └── utils/, internal/  # debugdraw, screenshot; common, UiSystemImpl
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
@@ -220,7 +220,7 @@ on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 **Video**: `VideoProducer` (thread) pulls frames from a client `FrameSource`
 into a `VideoFrameQueue` (wake via `sendAppEvent`); its consumer `VideoStream`
 is driven by `VideoSystem` (pop due at `MediaClock` on timers, one upload) for
-N `VideoSurface` views; main-thread `VideoTransport` runs play/seek/EOS over
+N `VideoSurface` views; `guidemo`'s `VideoTransport` runs play/seek/EOS over
 a `PlaybackClock`. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns

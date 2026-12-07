@@ -36,7 +36,7 @@ yguilib/source/yguilib/
                          ptsFromFrame/frameFromPts
   video/producer.d       FrameSource (client decoder), DecodeStatus,
                          VideoProducer (worker thread, mailbox, onEnd)
-  video/transport.d      VideoTransport + VideoTransportParams,
+  (guidemo) pages/video_transport.d  VideoTransport + VideoTransportParams,
                          TransportState (main-thread playback logic)
   render/video_texture.d VideoTexture: one GL texture per plane of the
                          last presented frame; explicit destroy()
@@ -355,8 +355,9 @@ All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
   pts/frame conversions, `PlaybackClock`.
 - `video/producer.d`: fake source (fill, prompt stop, seek generation,
   one `onEnd` per generation, failure, closed queue, all released).
-- `video/transport.d`: play/pause, seek clamp, frame steps, drag, stale
-  presented/EOS, pause at end, close; a seek with a real producer.
+- guidemo `pages/video_transport.d`: play/pause, seek clamp, frame steps,
+  drag, stale presented/EOS, pause at end, close; a seek with a real
+  producer.
 - `render/video_test.d`: GL tests of `VideoTexture` and `drawVideo`
   (all formats, odd sizes, padded pitch, orientation, reallocation,
   release, no-ops) in a hidden `GlTestWindow`.
