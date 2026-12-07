@@ -1,5 +1,5 @@
 /**
- * common.d - Shared color, button face, registry, event, and composite tree
+ * common.d - Shared input-state, registry, event, and composite tree
  * helpers for `yguilib.controls`.
  */
 module yguilib.controls.internal.common;
@@ -11,10 +11,9 @@ import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Border, TextLabel,
-  applyBgAndBorderColors, applyColors, defaultDisabledColors;
+import yguilib.widget.drawing_comp : applyBgAndBorderColors, applyColors,
+  defaultDisabledColors;
 import yguilib.widget.internal.layout_axis : Axis;
-import yguilib.widget.layout_comp : Insets;
 
 package(yguilib):
 
@@ -26,31 +25,6 @@ void applyWidgetInputEnabled(Widget w, bool enabled) {
   }
   w.inputEnabled = enabled;
   w.update(WidgetUpdateScope.visuals);
-}
-
-/// Styling and sizing parameters for a label-bearing button widget.
-struct ButtonFace {
-  WidgetColors colors;
-  float width = 0.0f;
-  float height = 0.0f;
-  float cornerRadius = 4.0f;
-  float borderWidth = 1.0f;
-  float fontSize = 13.0f;
-  Insets padding;
-}
-
-/// Widget construction styling options shared by button builders.
-struct ButtonBaseConfig {
-  string text = "Button";
-  ColorF normalBg = ColorF(0.20f, 0.22f, 0.28f, 1.0f);
-  ColorF borderColor = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
-  ColorF textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-  float cornerRadius = 6.0f;
-  float borderWidth = 1.0f;
-  float fontSize = 13.0f;
-  Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
-  /// View event id sent on click (null = none).
-  EventId actionEvent;
 }
 
 /**
@@ -79,35 +53,6 @@ struct EventChoice {
 private:
   bool custom;
   EventId id;
-}
-
-/// Applies background, optional border, and centered text styling from `face`
-/// to `b`. `label` is allowed to be null/empty.
-void applyButtonFaceStyle(
-  WidgetBuilder b,
-  string label,
-  in ButtonFace face
-) {
-  assert(b !is null, "b must not be null");
-  if (face.cornerRadius > 0.0f) {
-    b.roundBg(face.colors.bg).bgRadius(face.cornerRadius);
-  } else {
-    b.bg(face.colors.bg);
-  }
-
-  if (face.borderWidth > 0.0f) {
-    b.border(face.colors.border)
-      .borderWidth(face.borderWidth)
-      .borderStyle(
-        face.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
-      )
-      .borderRadius(face.cornerRadius);
-  }
-
-  b.text(label)
-    .textColor(face.colors.text)
-    .fontSize(face.fontSize)
-    .textAlign(TextLabel.Alignment.center);
 }
 
 /// Returns `value` when non-empty, or `fallback` otherwise.
@@ -220,7 +165,6 @@ Nullable!ArrowCompositeParts findArrowComposite(Widget root) {
 
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.drawing_comp : Background;
 
   auto ui = new UiSystemImpl(null);
   const auto onColors = WidgetColors(
@@ -234,35 +178,8 @@ unittest {
   applyColors(null, onColors);
   applyBgAndBorderColors(null, onColors.bg, onColors.border);
 
-  auto face = ButtonFace(
-    onColors, 120.0f, 32.0f, 5.0f, 1.5f, 14.0f, Insets(4, 6, 4, 6)
-  );
-  auto bb = WidgetBuilder.make(ui).name("testBtn");
-  applyButtonFaceStyle(bb, "Click", face);
-  auto btn = bb.build();
-  assert(btn.name == "testBtn");
-  assert(btn.components.background.style == Background.Style.round);
-  assert(btn.components.background.cornerRadius == 5.0f);
-  assert(btn.components.background.color == onColors.bg);
-  assert(btn.components.border !is null);
-  assert(btn.components.border.style == Border.Style.round);
-  assert(btn.components.border.width == 1.5f);
-  assert(btn.components.border.color == onColors.border);
-  assert(btn.components.textLabel.caption == "Click");
-  assert(btn.components.textLabel.color == onColors.text);
-  assert(btn.components.textLabel.fontSize == 14.0f);
-  assert(btn.components.textLabel.alignment == TextLabel.Alignment.center);
-
-  // Rect background and no border when cornerRadius == 0 and borderWidth == 0
-  auto flatFace = ButtonFace(
-    offColors, 80.0f, 24.0f, 0.0f, 0.0f, 11.0f, Insets.init
-  );
-  auto fb = WidgetBuilder.make(ui).name("flatBtn");
-  applyButtonFaceStyle(fb, "Flat", flatFace);
-  auto flatBtn = fb.build();
-  assert(flatBtn.components.background.style == Background.Style.rect);
-  assert(flatBtn.components.border is null);
-
+  auto btn = WidgetBuilder.make(ui).name("testBtn")
+    .bg(offColors.bg).border(offColors.border).text("Click").build();
   applyColors(btn, onColors);
   assert(btn.components.background.color == onColors.bg);
   assert(btn.components.border.color == onColors.border);

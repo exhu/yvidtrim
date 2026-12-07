@@ -3,38 +3,46 @@
  *
  * ARCHITECTURE OVERVIEW: WIDGET SYSTEM & COMPONENT (ECS-STYLE)
  * -------------------------------------------------------------
- * An extensible WidgetSystem (AnimatedHoverButtonSystem) processing widgets
- * that carry an attached AnimatedHoverButtonComponent.
+ * An application-defined WidgetSystem (AnimatedHoverButtonSystem) processing
+ * widgets that carry an attached custom AnimatedHoverButtonComponent. It is
+ * built only on public `yguilib` APIs, as a showcase of user extensions:
  *
  * - Single widget tree node: background, border, text label, and
- *   AnimatedHoverButtonComponent attached directly.
+ *   AnimatedHoverButtonComponent attached directly as a custom component
+ *   (`WidgetComponents.set`/`get`/`has`).
  * - No manual button registration: the system automatically processes any
  *   visible widget with the component during its pipeline phases.
  * - Integrated into WidgetSystemPipeline across event and postLayout phases,
  *   driving 60 FPS animations via system timers when active and 0% CPU when
  *   idle.
+ * - Action events are sent with `passViewEvent`, so parent ViewComponents
+ *   can rename or suppress them.
  */
-module yguilib.controls.hover_button_system;
+module guidemo.hover_button_system;
 
 import std.math : PI, sin;
-import yguilib.controls.internal.common : ButtonBaseConfig;
-import yguilib.controls.internal.button_support : ButtonBuilderCommon;
-import yguilib.events : AppEvent;
-import yguilib.events.event_id : EventId, nullEventId;
+import std.typecons : Nullable;
+import yguilib.controls.button : ButtonConfig;
+import yguilib.events : AppEvent, ViewAppEventBuilder;
+import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor,
   normalizedIn;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
-  TimerId;
+  TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors;
-import yguilib.widget.internal.press_support : ButtonAnimDriver, PressTracker,
-  emitButtonAction;
+import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.drawing_comp : applyBgAndBorderColors, Border,
+  TextLabel;
+import yguilib.widget.layout_comp : Anchor, Insets, Size;
 import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
+import yguilib.widget.tooltip_comp : Tooltip;
+import yguilib.widget.visible : VisibleWidget;
+import yguilib.widget.widget_view : passViewEvent;
 
-/// Widget construction styling options.
-alias HoverButtonConfig = ButtonBaseConfig;
+/// Widget construction styling options (same fields as a plain button).
+alias HoverButtonConfig = ButtonConfig;
 
 /// System-side animation and interactive options.
 struct HoverAnimConfig {
@@ -106,8 +114,93 @@ final class AnimatedHoverButtonComponent : WidgetComponent {
 
 /// Fluent builder for constructing animated hover buttons using components.
 struct AnimatedHoverButtonBuilder {
-  mixin ButtonBuilderCommon;
   HoverAnimConfig animConfig;
+
+  /// Sets the widget name (a default is used when empty).
+  ref AnimatedHoverButtonBuilder name(string buttonName) return {
+    widgetName = buttonName;
+    return this;
+  }
+
+  /// Sets the caption text.
+  ref AnimatedHoverButtonBuilder text(string caption) return {
+    config.text = caption;
+    return this;
+  }
+
+  /// Sets the normal background colour.
+  ref AnimatedHoverButtonBuilder bg(ColorF color) return {
+    config.normalBg = color;
+    return this;
+  }
+
+  /// Sets the border colour and width.
+  ref AnimatedHoverButtonBuilder border(ColorF color, float width) return {
+    config.borderColor = color;
+    config.borderWidth = width;
+    return this;
+  }
+
+  /// Sets the corner radius.
+  ref AnimatedHoverButtonBuilder radius(float r) return {
+    config.cornerRadius = r;
+    return this;
+  }
+
+  /// Sets vertical and horizontal caption padding.
+  ref AnimatedHoverButtonBuilder padding(
+    float vertical,
+    float horizontal
+  ) return {
+    config.padding = Insets.vh(vertical, horizontal);
+    return this;
+  }
+
+  /// Sets the caption font size in points.
+  ref AnimatedHoverButtonBuilder fontSize(float pt) return {
+    config.fontSize = pt;
+    return this;
+  }
+
+  /// Sets a custom `Size` component (`sz` must not be null).
+  ref AnimatedHoverButtonBuilder size(Size sz) return {
+    assert(sz !is null, "sz must not be null");
+    customSize = sz;
+    return this;
+  }
+
+  /// Sets a fixed `w` x `h` size.
+  ref AnimatedHoverButtonBuilder fixedSize(float w, float h) return {
+    customSize = Size.fixed(w, h);
+    return this;
+  }
+
+  /// Sizes the button to its content.
+  ref AnimatedHoverButtonBuilder autoSize() return {
+    customSize = Size.autoSize();
+    return this;
+  }
+
+  /// Sets a custom `Anchor` component (`a` must not be null).
+  ref AnimatedHoverButtonBuilder anchor(Anchor a) return {
+    assert(a !is null, "a must not be null");
+    customAnchor = a;
+    return this;
+  }
+
+  /// Attaches a tooltip whose text is taken from the caption.
+  ref AnimatedHoverButtonBuilder captionTooltip() return {
+    hasTooltip = true;
+    tooltipHint = null;
+    return this;
+  }
+
+  /// Attaches a tooltip showing `hintText`.
+  ref AnimatedHoverButtonBuilder tooltipText(string hintText) return {
+    hasTooltip = true;
+    tooltipHint = hintText;
+    return this;
+  }
 
   /// Sets the view event id sent on action (registered in the build `ui`).
   ref AnimatedHoverButtonBuilder action(EventId id) return {
@@ -115,6 +208,7 @@ struct AnimatedHoverButtonBuilder {
     return this;
   }
 
+  /// Sets the hover/press animation options.
   ref AnimatedHoverButtonBuilder anim(in HoverAnimConfig anim) return {
     animConfig = anim;
     return this;
@@ -122,7 +216,7 @@ struct AnimatedHoverButtonBuilder {
 
   /// Builds the animated hover button widget; `parent` is allowed to be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
-    auto b = makeButtonBase(ui, parent, rect, "animatedHoverButton");
+    auto b = makeBase(ui, parent, rect);
     auto comp = new AnimatedHoverButtonComponent(animConfig);
     comp.actionEvent = resolveActionEvent(ui, config, animConfig);
     comp.normalBg = config.normalBg;
@@ -131,13 +225,64 @@ struct AnimatedHoverButtonBuilder {
     b.component(comp);
     return b.build();
   }
+
+private:
+  HoverButtonConfig config;
+  Size customSize = null;
+  Anchor customAnchor = null;
+  string widgetName = null;
+  bool hasTooltip = false;
+  string tooltipHint = null;
+
+  /// Creates a `WidgetBuilder` with name, rect, size, anchor, padding, face
+  /// style, optional tooltip and `handleInput`. `parent` may be null.
+  WidgetBuilder makeBase(UiSystem ui, Widget parent, RectF rect) {
+    const float initW = rect.width > 0.0f ? rect.width : 100.0f;
+    const float initH = rect.height > 0.0f ? rect.height : 36.0f;
+    auto b = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name(widgetName.length > 0 ? widgetName : "animatedHoverButton")
+      .rect(rect)
+      .padding(config.padding);
+    if (customSize !is null) {
+      b.sizeComponent(customSize);
+    } else {
+      b.fixedSize(initW, initH);
+    }
+    if (customAnchor !is null) {
+      b.anchorComponent(customAnchor);
+    }
+    if (config.cornerRadius > 0.0f) {
+      b.roundBg(config.normalBg).bgRadius(config.cornerRadius);
+    } else {
+      b.bg(config.normalBg);
+    }
+    if (config.borderWidth > 0.0f) {
+      b.border(config.borderColor)
+        .borderWidth(config.borderWidth)
+        .borderStyle(
+          config.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
+        )
+        .borderRadius(config.cornerRadius);
+    }
+    b.text(config.text)
+      .textColor(config.textColor)
+      .fontSize(config.fontSize)
+      .textAlign(TextLabel.Alignment.center);
+    if (hasTooltip) {
+      b.tooltipComponent(Tooltip.withText(tooltipHint));
+    }
+    // Hittable even without mouse events.
+    b.handleInput(true);
+    return b;
+  }
 }
 
 /// Resolves the action event id: the button config first, then the
 /// animation config.
 EventId resolveActionEvent(
   UiSystem ui,
-  in ButtonBaseConfig config,
+  in HoverButtonConfig config,
   in HoverAnimConfig animConfig
 ) {
   const EventId res = !config.actionEvent.isNull
@@ -178,16 +323,16 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
 
   override void onRegister(WidgetSystemHost newHost) {
     if (host !is null && host !is newHost) {
-      anim.stopTimer(host);
+      stopAnimTimer();
     }
     super.onRegister(newHost);
     if (newHost !is null) {
-      anim.ensureTimer(this, newHost);
+      ensureAnimTimer(newHost);
     }
   }
 
   override void onUnregister() {
-    anim.stopTimer(host);
+    stopAnimTimer();
     super.onUnregister();
   }
 
@@ -211,11 +356,11 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
   }
 
   override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
-    if (id == invalidTimerId || id != anim.animTimerId) {
+    if (id == invalidTimerId || id != fAnimTimerId) {
       return;
     }
     if (!isAnyAnimating()) {
-      anim.stopTimer(host);
+      stopAnimTimer();
       return;
     }
     stepActiveButtons(dt);
@@ -232,24 +377,115 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
     if (hoveredWidget is w) {
       hoveredWidget = null;
     }
-    press.forget(w);
-    anim.remove(w, host);
+    if (pressedWidget is w) {
+      pressedWidget = null;
+    }
+    untrack(w);
+    stopIfIdle();
   }
 
   bool isAnyAnimating() const nothrow @safe {
-    return !anim.empty;
+    return activeButtons.length > 0;
   }
 
   @property TimerId animTimerId() const nothrow @safe {
-    return anim.animTimerId;
+    return fAnimTimerId;
   }
 
 private:
+  /// Returns the topmost visible `handleInput` widget at `p` if it carries
+  /// an AnimatedHoverButtonComponent, or a null `Nullable` if none or
+  /// occluded by another input widget.
+  static Nullable!VisibleWidget hitButton(
+    ref WidgetSystemContext ctx,
+    PointF p
+  ) {
+    foreach_reverse (ref vw; ctx.visibleWidgets) {
+      if (vw.widget is null || vw.widget.released ||
+          !vw.widget.visible || !vw.widget.handleInput) {
+        continue;
+      }
+      if (vw.containsPoint(p)) {
+        if (vw.widget.components.has!AnimatedHoverButtonComponent()) {
+          return Nullable!VisibleWidget(vw);
+        }
+        break;
+      }
+    }
+    return Nullable!VisibleWidget.init;
+  }
+
+  /// Sends view event `id` targeting `target` through `ctx.host` (no-op
+  /// without a host or with a null id).
+  static void emitAction(
+    ref WidgetSystemContext ctx,
+    Widget target,
+    EventId id
+  ) {
+    if (ctx.host is null || id.isNull) {
+      return;
+    }
+    auto ev = ViewAppEventBuilder(id).widget(target).build();
+    passViewEvent(ctx.host, target, ev);
+  }
+
+  /// Adds `w` to the animating set once.
+  void track(Widget w) {
+    foreach (a; activeButtons) {
+      if (a is w) {
+        return;
+      }
+    }
+    activeButtons ~= w;
+  }
+
+  /// Removes `w` from the animating set if present.
+  void untrack(Widget w) {
+    foreach (i, a; activeButtons) {
+      if (a is w) {
+        removeActiveAt(i);
+        return;
+      }
+    }
+  }
+
+  void removeActiveAt(size_t idx) {
+    import std.algorithm.mutation : remove;
+
+    activeButtons = activeButtons.remove(idx);
+  }
+
+  /// Starts the 60 FPS timer while buttons animate (adopting
+  /// `fallbackHost` when no host is registered yet).
   void ensureAnimTimer(WidgetSystemHost fallbackHost) {
     if (host is null && fallbackHost !is null) {
       host = fallbackHost;
     }
-    anim.ensureTimer(this, host);
+    if (fAnimTimerId == invalidTimerId && activeButtons.length > 0 &&
+        host !is null) {
+      fAnimTimerId = host.startSystemTimer(
+        this, TimerIntervalMs.fps60, TimerMode.repeat
+      );
+    }
+  }
+
+  void stopAnimTimer() {
+    if (fAnimTimerId != invalidTimerId && host !is null) {
+      host.stopTimer(fAnimTimerId);
+    }
+    fAnimTimerId = invalidTimerId;
+  }
+
+  void stopIfIdle() {
+    if (activeButtons.length == 0) {
+      stopAnimTimer();
+    }
+  }
+
+  /// Returns the widget of `hitVw` when it is input-enabled, else null.
+  static Widget enabledHit(Nullable!VisibleWidget hitVw) {
+    Widget hit = hitVw.isNull ? null : hitVw.get().widget;
+    return (hit !is null && hit.inputEnabled) ? hit : null;
   }
 
   SystemEventResult handleMouseMotion(
@@ -257,11 +493,8 @@ private:
     ref WidgetSystemContext ctx
   ) {
     const p = PointF(event.mouse.x, event.mouse.y);
-    auto hitVw = press.hitTest(ctx, p);
-    Widget hitWidget = hitVw.isNull ? null : hitVw.get().widget;
-    if (hitWidget !is null && !hitWidget.inputEnabled) {
-      hitWidget = null;
-    }
+    auto hitVw = hitButton(ctx, p);
+    Widget hitWidget = enabledHit(hitVw);
 
     if (hitWidget !is hoveredWidget) {
       if (hoveredWidget !is null) {
@@ -269,29 +502,25 @@ private:
           hoveredWidget.components.get!AnimatedHoverButtonComponent();
         if (prevComp !is null) {
           prevComp.releaseInteraction();
-          anim.track(hoveredWidget);
+          track(hoveredWidget);
         }
       }
       hoveredWidget = hitWidget;
       if (hoveredWidget !is null) {
         auto comp = hoveredWidget.components.get!AnimatedHoverButtonComponent();
-        if (comp !is null) {
-          initColorsIfNeeded(hoveredWidget, comp);
-          comp.isHovered = true;
-          comp.isPressed = (hoveredWidget is press.pressed);
-          comp.hoverPulsePending = true;
-          updateCursorNorm(comp, hitVw.get().absRect, p);
-          anim.track(hoveredWidget);
-        }
+        initColorsIfNeeded(hoveredWidget, comp);
+        comp.isHovered = true;
+        comp.isPressed = (hoveredWidget is pressedWidget);
+        comp.hoverPulsePending = true;
+        updateCursorNorm(comp, hitVw.get().absRect, p);
+        track(hoveredWidget);
       }
     } else if (hoveredWidget !is null) {
       auto comp = hoveredWidget.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        updateCursorNorm(comp, hitVw.get().absRect, p);
-        if (comp.animConfig.style == HoverAnimConfig.AnimStyle.gradientPlay &&
-            comp.hoverProgress > 0.01f) {
-          applyVisualState(hoveredWidget, comp);
-        }
+      updateCursorNorm(comp, hitVw.get().absRect, p);
+      if (comp.animConfig.style == HoverAnimConfig.AnimStyle.gradientPlay &&
+          comp.hoverProgress > 0.01f) {
+        applyVisualState(hoveredWidget, comp);
       }
     }
 
@@ -307,25 +536,20 @@ private:
       return SystemEventResult(false, false);
     }
     const p = PointF(event.mouse.x, event.mouse.y);
-    auto hitVw = press.hitTest(ctx, p);
-    Widget hitWidget = hitVw.isNull ? null : hitVw.get().widget;
-    if (hitWidget !is null && !hitWidget.inputEnabled) {
-      hitWidget = null;
-    }
-    if (press.pressed !is null && press.pressed !is hitWidget) {
-      Widget prev = press.end();
+    Widget hitWidget = enabledHit(hitButton(ctx, p));
+    if (pressedWidget !is null && pressedWidget !is hitWidget) {
+      Widget prev = pressedWidget;
+      pressedWidget = null;
       if (auto prevComp = prev.components.get!AnimatedHoverButtonComponent()) {
         prevComp.isPressed = false;
-        anim.track(prev);
+        track(prev);
       }
     }
     if (hitWidget !is null) {
       auto comp = hitWidget.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        comp.isPressed = true;
-        press.begin(hitWidget);
-        anim.track(hitWidget);
-      }
+      comp.isPressed = true;
+      pressedWidget = hitWidget;
+      track(hitWidget);
     }
     ensureAnimTimer(ctx.host);
     return SystemEventResult(false, false);
@@ -335,51 +559,44 @@ private:
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.mouse.button != 1 || press.pressed is null) {
+    if (event.mouse.button != 1 || pressedWidget is null) {
       return SystemEventResult(false, false);
     }
 
-    Widget target = press.end();
+    Widget target = pressedWidget;
+    pressedWidget = null;
     auto comp = target.components.get!AnimatedHoverButtonComponent();
-    if (comp !is null) {
-      if (!target.inputEnabled) {
-        comp.resetToNormal(target);
-        anim.remove(target, host);
-        return SystemEventResult(false, false);
-      }
-      comp.isPressed = false;
-      anim.track(target);
-      ensureAnimTimer(ctx.host);
-
-      const p = PointF(event.mouse.x, event.mouse.y);
-      auto hitVw = press.hitTest(ctx, p);
-      if (!hitVw.isNull && hitVw.get().widget is target &&
-          !comp.actionEvent.isNull) {
-        emitButtonAction(ctx, target, comp.actionEvent);
-      }
+    if (comp is null) {
+      return SystemEventResult(false, false);
     }
+    if (!target.inputEnabled) {
+      comp.resetToNormal(target);
+      untrack(target);
+      stopIfIdle();
+      return SystemEventResult(false, false);
+    }
+    comp.isPressed = false;
+    track(target);
+    ensureAnimTimer(ctx.host);
 
+    const p = PointF(event.mouse.x, event.mouse.y);
+    auto hitVw = hitButton(ctx, p);
+    if (!hitVw.isNull && hitVw.get().widget is target) {
+      emitAction(ctx, target, comp.actionEvent);
+    }
     return SystemEventResult(false, false);
   }
 
   SystemEventResult handleWindowMouseLeave(ref WidgetSystemContext ctx) {
     bool changed = false;
     if (hoveredWidget !is null) {
-      auto comp = hoveredWidget.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        comp.releaseInteraction();
-        anim.track(hoveredWidget);
-      }
+      releaseAndTrack(hoveredWidget);
       hoveredWidget = null;
       changed = true;
     }
-    if (press.pressed !is null) {
-      Widget prev = press.end();
-      auto prevComp = prev.components.get!AnimatedHoverButtonComponent();
-      if (prevComp !is null) {
-        prevComp.releaseInteraction();
-        anim.track(prev);
-      }
+    if (pressedWidget !is null) {
+      releaseAndTrack(pressedWidget);
+      pressedWidget = null;
       changed = true;
     }
     if (changed) {
@@ -388,51 +605,77 @@ private:
     return SystemEventResult(false, false);
   }
 
+  /// Clears hover/press flags of `w` and animates it back to rest.
+  void releaseAndTrack(Widget w) {
+    auto comp = w.components.get!AnimatedHoverButtonComponent();
+    if (comp !is null) {
+      comp.releaseInteraction();
+      track(w);
+    }
+  }
+
+  /// Resets `w` (if it carries the component) and stops animating it.
+  void resetAndUntrack(Widget w) {
+    auto comp = w.components.get!AnimatedHoverButtonComponent();
+    if (comp !is null) {
+      comp.resetToNormal(w);
+    }
+    untrack(w);
+  }
+
+  /// Returns true if `w` can no longer be hovered or pressed.
+  static bool isInactive(Widget w) {
+    return !isEffectivelyVisible(w) || !w.inputEnabled;
+  }
+
   void cleanInactiveButtons() {
-    anim.activeButtons.removeInvisible((Widget w) {
-      auto comp = w.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        comp.resetToNormal(w);
+    for (ptrdiff_t i = cast(ptrdiff_t) activeButtons.length - 1; i >= 0; --i) {
+      Widget w = activeButtons[i];
+      if (!isEffectivelyVisible(w)) {
+        removeActiveAt(cast(size_t) i);
+        if (auto comp = w.components.get!AnimatedHoverButtonComponent()) {
+          comp.resetToNormal(w);
+        }
       }
-    });
-    if (hoveredWidget !is null &&
-        (!isEffectivelyVisible(hoveredWidget) || !hoveredWidget.inputEnabled)) {
-      auto comp = hoveredWidget.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        comp.resetToNormal(hoveredWidget);
-      }
-      anim.activeButtons.remove(hoveredWidget);
+    }
+    if (hoveredWidget !is null && isInactive(hoveredWidget)) {
+      resetAndUntrack(hoveredWidget);
       hoveredWidget = null;
     }
-    if (press.pressed !is null &&
-        (!isEffectivelyVisible(press.pressed) || !press.pressed.inputEnabled)) {
-      auto comp = press.pressed.components.get!AnimatedHoverButtonComponent();
-      if (comp !is null) {
-        comp.resetToNormal(press.pressed);
-      }
-      anim.activeButtons.remove(press.pressed);
-      press.end();
+    if (pressedWidget !is null && isInactive(pressedWidget)) {
+      resetAndUntrack(pressedWidget);
+      pressedWidget = null;
     }
-    anim.stopIfIdle(host);
+    stopIfIdle();
   }
 
   void stepActiveButtons(float dt) {
-    anim.step(host, (Widget w) {
-      auto comp = w.components.get!AnimatedHoverButtonComponent();
-      if (comp is null) {
-        return false;
+    for (ptrdiff_t i = cast(ptrdiff_t) activeButtons.length - 1; i >= 0; --i) {
+      if (!stepButton(activeButtons[i], dt)) {
+        removeActiveAt(cast(size_t) i);
       }
-      initColorsIfNeeded(w, comp);
-      if (!w.inputEnabled) {
-        comp.resetToNormal(w);
-        if (hoveredWidget is w) {
-          hoveredWidget = null;
-        }
-        press.forget(w);
-        return false;
+    }
+    stopIfIdle();
+  }
+
+  /// Steps button `w`; returns true while it still animates.
+  bool stepButton(Widget w, float dt) {
+    auto comp = w.components.get!AnimatedHoverButtonComponent();
+    if (comp is null) {
+      return false;
+    }
+    initColorsIfNeeded(w, comp);
+    if (!w.inputEnabled) {
+      comp.resetToNormal(w);
+      if (hoveredWidget is w) {
+        hoveredWidget = null;
       }
-      return stepComponent(w, comp, dt);
-    });
+      if (pressedWidget is w) {
+        pressedWidget = null;
+      }
+      return false;
+    }
+    return stepComponent(w, comp, dt);
   }
 
   bool stepComponent(
@@ -557,19 +800,117 @@ private:
   }
 
   Widget hoveredWidget = null;
-  PressTracker!AnimatedHoverButtonComponent press;
-  ButtonAnimDriver anim;
+  /// Widget pressed by the primary mouse button until release, or null.
+  Widget pressedWidget = null;
+  /// Widgets with a running hover/press animation.
+  Widget[] activeButtons;
+  TimerId fAnimTimerId = invalidTimerId;
+}
+
+version (unittest) {
+  import yguilib.controller : Controller;
+  import yguilib.events.event_id : EventRegistry;
+  import yguilib.object_registry : ObjectRegistry;
+  import yguilib.widget.widget_view : WidgetView, WidgetViewController;
+
+  /// Headless `WidgetSystemHost` recording sent events and active timers.
+  private final class TestHost : WidgetSystemHost {
+    AppEvent[] sentEvents;
+    EventRegistry registry;
+
+    this() {
+      controllers = new ObjectRegistry!WidgetViewController();
+      views = new ObjectRegistry!WidgetView();
+    }
+
+    /// Returns the id of the test event `name`, registering it on first use.
+    EventId evId(string name) {
+      return registry.register(name);
+    }
+
+    override void sendAppEvent(AppEvent ev) {
+      sentEvents ~= ev;
+    }
+
+    override TimerId startControllerTimer(
+      Controller target,
+      uint intervalMs,
+      TimerMode mode
+    ) {
+      return nextActiveTimer();
+    }
+
+    override TimerId startSystemTimer(
+      WidgetSystem target,
+      uint intervalMs,
+      TimerMode mode
+    ) {
+      return nextActiveTimer();
+    }
+
+    override void stopTimer(TimerId id) {
+      activeTimers.remove(id);
+    }
+
+    override bool isTimerActive(TimerId id) const {
+      return (id in activeTimers) !is null;
+    }
+
+    override @property
+    ObjectRegistry!WidgetViewController widgetViewControllers() {
+      return controllers;
+    }
+
+    override @property ObjectRegistry!WidgetView widgetViews() {
+      return views;
+    }
+
+    override void focusWidget(Widget w) {
+    }
+
+    override bool focusGroupWithName(string name) {
+      return false;
+    }
+
+    override Widget focusedWidget() {
+      return null;
+    }
+
+    override bool focusVisible() {
+      return false;
+    }
+
+    override void clearFocus() {
+    }
+
+  private:
+    ObjectRegistry!WidgetViewController controllers;
+    ObjectRegistry!WidgetView views;
+    bool[TimerId] activeTimers;
+    TimerId nextTimerId = 1;
+
+    TimerId nextActiveTimer() {
+      const TimerId id = nextTimerId++;
+      activeTimers[id] = true;
+      return id;
+    }
+  }
+
+  private AppEvent mouseEv(AppEvent.Kind kind, float x, float y) {
+    auto ev = AppEvent(kind);
+    ev.mouse.x = x;
+    ev.mouse.y = y;
+    ev.mouse.button = 1;
+    return ev;
+  }
 }
 
 // Unit tests for AnimatedHoverButtonComponent, Builder, and WidgetSystem
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.uisystem : makeHeadlessUiSystem;
 
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
+  auto host = new TestHost();
+  auto testUi = makeHeadlessUiSystem();
   host.registry = testUi.events();
 
   // Test 1: AnimatedHoverButtonBuilder single-widget tree structure
@@ -585,6 +926,7 @@ unittest {
 
   assert(btn !is null);
   assert(btn.inputEnabled);
+  assert(btn.handleInput);
   assert(btn.components.background !is null);
   assert(btn.components.border !is null);
   assert(btn.components.textLabel !is null);
@@ -611,20 +953,18 @@ unittest {
   ];
 
   // Mouse motion outside button
-  auto motionOut = AppEvent(AppEvent.Kind.mouseMotion);
-  motionOut.mouse.x = 0.0f;
-  motionOut.mouse.y = 0.0f;
-  auto resOut = sys.handleEvent(motionOut, ctx);
+  auto resOut = sys.handleEvent(
+    mouseEv(AppEvent.Kind.mouseMotion, 0.0f, 0.0f), ctx
+  );
   assert(!resOut.consumed);
   assert(!resOut.requestUpdateView);
   assert(!comp.isHovered);
   assert(!sys.isAnyAnimating());
 
   // Mouse motion inside button (btn is at x:10..130, y:10..42)
-  auto motionIn = AppEvent(AppEvent.Kind.mouseMotion);
-  motionIn.mouse.x = 50.0f;
-  motionIn.mouse.y = 20.0f;
-  auto resIn = sys.handleEvent(motionIn, ctx);
+  auto resIn = sys.handleEvent(
+    mouseEv(AppEvent.Kind.mouseMotion, 50.0f, 20.0f), ctx
+  );
   assert(!resIn.requestUpdateView);
   assert(comp.isHovered);
   assert(sys.isAnyAnimating());
@@ -635,30 +975,26 @@ unittest {
   assert(comp.hoverProgress > 0.0f);
 
   // Mouse button down
-  auto mouseDown = AppEvent(AppEvent.Kind.mouseButtonDown);
-  mouseDown.mouse.x = 50.0f;
-  mouseDown.mouse.y = 20.0f;
-  mouseDown.mouse.button = 1;
-  auto resDown = sys.handleEvent(mouseDown, ctx);
+  auto resDown = sys.handleEvent(
+    mouseEv(AppEvent.Kind.mouseButtonDown, 50.0f, 20.0f), ctx
+  );
   assert(!resDown.requestUpdateView);
   assert(comp.isPressed);
 
   // Mouse button up inside button (should trigger actionEvent)
   host.sentEvents = null;
-  auto mouseUp = AppEvent(AppEvent.Kind.mouseButtonUp);
-  mouseUp.mouse.x = 50.0f;
-  mouseUp.mouse.y = 20.0f;
-  mouseUp.mouse.button = 1;
-  auto resUp = sys.handleEvent(mouseUp, ctx);
+  auto resUp = sys.handleEvent(
+    mouseEv(AppEvent.Kind.mouseButtonUp, 50.0f, 20.0f), ctx
+  );
   assert(!resUp.requestUpdateView);
   assert(!comp.isPressed);
   assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
   assert(host.sentEvents[0].view.id == host.evId("customAction"));
   assert(host.sentEvents[0].view.widget is btn);
 
   // Mouse leave window
-  auto mouseLeave = AppEvent(AppEvent.Kind.windowMouseLeave);
-  sys.handleEvent(mouseLeave, ctx);
+  sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
   assert(!comp.isHovered);
 
   // Step until animation settles
@@ -690,10 +1026,7 @@ unittest {
     VisibleWidget(gradBtn, RectF(0, 0, 120, 32), false, RectF.init),
   ];
 
-  auto gradMotion = AppEvent(AppEvent.Kind.mouseMotion);
-  gradMotion.mouse.x = 60.0f;
-  gradMotion.mouse.y = 16.0f;
-  sys.handleEvent(gradMotion, ctx);
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 60.0f, 16.0f), ctx);
   assert(gradComp.isHovered);
   assert(sys.isAnyAnimating());
   assert(host.isTimerActive(sys.animTimerId));
@@ -724,10 +1057,7 @@ unittest {
   // Sweep across all 3 buttons and exit before any update() tick runs
   float[4] sweepXs = [40.0f, 140.0f, 240.0f, 400.0f];
   foreach (sx; sweepXs) {
-    auto ev = AppEvent(AppEvent.Kind.mouseMotion);
-    ev.mouse.x = sx;
-    ev.mouse.y = 16.0f;
-    sys.handleEvent(ev, ctx);
+    sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, sx, 16.0f), ctx);
   }
   assert(host.isTimerActive(sys.animTimerId));
 
@@ -754,6 +1084,7 @@ unittest {
     .text("Fallback Caption")
     .captionTooltip()
     .build(testUi, null, RectF(0, 0, 100, 32));
+  assert(tipBtn.name == "tipBtn");
   assert(tipBtn.components.tooltip !is null);
   assert(
     tipBtn.components.tooltip.resolveText(tipBtn) == "Fallback Caption"
@@ -770,24 +1101,26 @@ unittest {
     tipBtnCustom.components.tooltip.resolveText(tipBtnCustom) ==
       "Explicit Tooltip Hint"
   );
+
+  // Test 6: anim-config action id fallback and default name
+  HoverAnimConfig withAction;
+  withAction.actionEventId = host.evId("animAction");
+  auto fallback = createAnimatedHoverButton(
+    testUi, null, RectF(0, 0, 80, 30), HoverButtonConfig.init, withAction
+  );
+  assert(fallback.name == "animatedHoverButton");
+  assert(
+    fallback.components.get!AnimatedHoverButtonComponent().actionEvent ==
+      host.evId("animAction")
+  );
 }
 
-// Test 6: inputEnabled, press tracking, cleanInactiveButtons, large-dt pulse
+// Test 7: inputEnabled, press tracking, cleanInactiveButtons, large-dt pulse
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.uisystem : makeHeadlessUiSystem;
 
-  AppEvent mouseEv(AppEvent.Kind kind, float x, float y) {
-    auto ev = AppEvent(kind);
-    ev.mouse.x = x;
-    ev.mouse.y = y;
-    ev.mouse.button = 1;
-    return ev;
-  }
-
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
+  auto host = new TestHost();
+  auto testUi = makeHeadlessUiSystem();
   host.registry = testUi.events();
   AnimatedHoverButtonBuilder b1;
   auto btn1 = b1.name("h1").action(testUi.events().register("h1Click"))
@@ -842,11 +1175,11 @@ unittest {
   // Second mouseButtonDown on btn2 clears btn1 press
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 140, 15), ctx);
   assert(!comp1.isPressed && comp2.isPressed);
-  assert(sys.press.pressed is btn2);
+  assert(sys.pressedWidget is btn2);
 
   // windowMouseLeave clears press and hover
   sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
-  assert(sys.press.pressed is null);
+  assert(sys.pressedWidget is null);
   assert(!comp2.isPressed && !comp2.isHovered);
 
   // Settled hovered button reset on hide in postLayout
@@ -862,4 +1195,15 @@ unittest {
   sys.postLayout(ctx);
   assert(comp1.hoverProgress == 0.0f);
   assert(!comp1.isHovered);
+
+  // A non-button input widget on top occludes the button below
+  btn1.visible = true;
+  auto overlay = testUi.makeWidget();
+  overlay.handleInput = true;
+  ctx.visibleWidgets ~= VisibleWidget(
+    overlay, RectF(0, 0, 80, 30), false, RectF.init
+  );
+  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 40, 15), ctx);
+  assert(!comp1.isHovered);
+  sys.onUnregister();
 }

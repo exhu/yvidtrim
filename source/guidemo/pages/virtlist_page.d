@@ -5,7 +5,7 @@
 module guidemo.pages.virtlist_page;
 
 import guidemo.common : makeSectionCard;
-import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
+import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,

@@ -35,7 +35,7 @@ Source review: `documentation/yguilib-simplification-review.md`.
 | 02 | [yguilib-simplify-02.md](yguilib-simplify-02.md) | Tiny module merges & internal module relocation | done |
 | 03 | [yguilib-simplify-03.md](yguilib-simplify-03.md) | Standardize `widget/*_comp.d` names & axis geometry dedup | done |
 | 04 | [yguilib-simplify-04.md](yguilib-simplify-04.md) | Core API cleanup (`UiSystem`, `CommandRegistry`, `Controller`, `KeyChord`) | done |
-| 05 | [yguilib-simplify-05.md](yguilib-simplify-05.md) | Button stack refactor & `hover_button_system.d` to `guidemo` | pending |
+| 05 | [yguilib-simplify-05.md](yguilib-simplify-05.md) | Button stack refactor & `hover_button_system.d` to `guidemo` | done |
 | 06 | [yguilib-simplify-06.md](yguilib-simplify-06.md) | Unify `TextEdit`/`TextInput`, `WidgetBuilder` & control registration | pending |
 | 07 | [yguilib-simplify-07.md](yguilib-simplify-07.md) | Update `ARCHITECTURE.md`, skills, `TODO.md` & full verification | pending |
 

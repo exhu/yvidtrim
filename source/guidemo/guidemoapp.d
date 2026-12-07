@@ -101,7 +101,7 @@ import yguilib.widget : Widget;
 import guidemo.commands : registerGuidemoCommands;
 import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
-import yguilib.controls.hover_button_system : AnimatedHoverButtonSystem;
+import guidemo.hover_button_system : AnimatedHoverButtonSystem;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
   CanvasPageModel, DemoModel, DemoPage, DialogsPageModel, GamepadPageModel,
   KnobPageModel,

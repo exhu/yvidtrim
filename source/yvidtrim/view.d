@@ -644,7 +644,6 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 }
 
 unittest {
-  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
@@ -676,7 +675,7 @@ unittest {
   assert(view.fWidgets.playButton.components.textLabel.caption == "Play");
   assert(view.fWidgets.loopButton.components.textLabel.caption == "Loop");
 
-  auto loopComp = view.fWidgets.loopButton.components.get!ButtonComponent();
+  auto loopComp = view.fWidgets.loopButton.components.button;
   assert(loopComp !is null);
   assert(loopComp.style.normal == loopOffColors);
 
@@ -857,7 +856,6 @@ unittest {
 }
 
 unittest {
-  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox;
   import yguilib.controls.virtlist : registerVirtList;
@@ -880,9 +878,9 @@ unittest {
     .withEvents(events);
   auto view = new MainView(vp);
 
-  auto muteComp = view.fWidgets.muteButton.components.get!ButtonComponent();
+  auto muteComp = view.fWidgets.muteButton.components.button;
   auto fullComp =
-    view.fWidgets.fullscreenButton.components.get!ButtonComponent();
+    view.fWidgets.fullscreenButton.components.button;
   assert(muteComp !is null && fullComp !is null);
   assert(view.fWidgets.muteButton.components.textLabel.caption == "Mute");
   assert(view.fWidgets.fullscreenButton.components.textLabel.caption == "Full");

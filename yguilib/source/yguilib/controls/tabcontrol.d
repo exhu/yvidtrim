@@ -1605,7 +1605,7 @@ unittest {
     assert(tab.components.tooltip !is null);
     assert(tab.components.tooltip.resolveText(tab) ==
       model.tabNames[i]);
-    auto comp = tab.components.get!ButtonComponent();
+    auto comp = tab.components.button;
     assert(comp !is null);
     assert(comp.trigger == ButtonTrigger.press);
     assert(!comp.repeat.enabled);
@@ -1622,12 +1622,12 @@ unittest {
   assert(inactiveTab.components.background.color == tabInactiveBg);
   assert(inactiveTab.components.border.color == tabInactiveBorder);
   assert(inactiveTab.components.textLabel.color == tabInactiveText);
-  assert(activeTab.components.get!ButtonComponent().style.normal ==
+  assert(activeTab.components.button.style.normal ==
     tabActiveColors);
 
   // Arrow buttons: press trigger with auto-repeat, built disabled and hidden
   foreach (arrow; [view.leftButton(tabRoot), view.rightButton(tabRoot)]) {
-    auto comp = arrow.components.get!ButtonComponent();
+    auto comp = arrow.components.button;
     assert(comp !is null);
     assert(comp.trigger == ButtonTrigger.press);
     assert(comp.repeat.enabled);
@@ -1640,9 +1640,9 @@ unittest {
     assert(arrow.components.background.color ==
       TabControlStyle.init.disabled.bg);
   }
-  assert(view.leftButton(tabRoot).components.get!ButtonComponent()
+  assert(view.leftButton(tabRoot).components.button
     .actionEvent == tcEv.scrollLeft);
-  assert(view.rightButton(tabRoot).components.get!ButtonComponent()
+  assert(view.rightButton(tabRoot).components.button
     .actionEvent == tcEv.scrollRight);
 
   // Headless ButtonSystem: mouseButtonDown over tab 2 sends the renamed

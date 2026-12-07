@@ -168,7 +168,7 @@ final class ButtonSystem : WidgetSystem {
   override void postLayout(ref WidgetSystemContext ctx) {
     syncEnabledStates(ctx);
     anim.removeInvisible(host, (Widget w) {
-      auto comp = w.components.get!ButtonComponent();
+      auto comp = w.components.button;
       if (comp !is null) {
         comp.resetPress(w);
       }
@@ -272,7 +272,7 @@ private:
       if (vw.widget is null) {
         continue;
       }
-      auto comp = vw.widget.components.get!ButtonComponent();
+      auto comp = vw.widget.components.button;
       if (comp !is null) {
         comp.syncCommandEnabled(vw.widget);
       }
@@ -295,7 +295,7 @@ private:
     if (prev is null) {
       return;
     }
-    auto prevComp = prev.components.get!ButtonComponent();
+    auto prevComp = prev.components.button;
     if (prevComp !is null && prevComp.isPressed) {
       prevComp.isPressed = false;
       trackActiveButton(prev, fallbackHost);
@@ -308,7 +308,7 @@ private:
     if (press.pressed is null) {
       return null;
     }
-    auto comp = press.pressed.components.get!ButtonComponent();
+    auto comp = press.pressed.components.button;
     if (comp is null || !press.pressed.inputEnabled) {
       press.end();
       stopRepeat();
@@ -330,7 +330,7 @@ private:
     if (hit is null) {
       return;
     }
-    auto comp = hit.components.get!ButtonComponent();
+    auto comp = hit.components.button;
     if (comp is null || !hit.inputEnabled) {
       return;
     }
@@ -382,7 +382,7 @@ private:
     }
     Widget w = h.focusedWidget();
     if (w is null || w.released || !w.inputEnabled ||
-        w.components.get!ButtonComponent() is null) {
+        w.components.button is null) {
       return null;
     }
     return w;
@@ -418,7 +418,7 @@ private:
     if (press.pressed !is null) {
       cancelActivePress(ctx.host);
     }
-    beginPress(w, w.components.get!ButtonComponent(), ctx);
+    beginPress(w, w.components.button, ctx);
     pressedByKey = true;
     pressScancode = event.keyData.scancode;
     return true;
@@ -499,7 +499,7 @@ private:
 
   void stepActiveButtons(float dt) {
     anim.step(host, (Widget w) {
-      auto comp = w.components.get!ButtonComponent();
+      auto comp = w.components.button;
       return comp !is null && w.inputEnabled && stepComponent(w, comp, dt);
     });
   }
@@ -532,7 +532,7 @@ private:
   }
 
 package(yguilib):
-  PressTracker!ButtonComponent press;
+  PressTracker press;
   ButtonAnimDriver anim;
   TimerId repeatTimerId = invalidTimerId;
   bool repeatInDelay = false;

@@ -6,6 +6,7 @@ import yguilib.render : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widget : ViewComponent, Widget, WidgetComponent,
   WidgetUpdateScope;
+import yguilib.widget.button_comp : ButtonComponent;
 import yguilib.widget.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widget.drawing_comp : Background, BoxShadow, Border,
@@ -907,6 +908,13 @@ final class WidgetBuilder {
   WidgetBuilder tooltipComponent(Tooltip comp) {
     assert(comp !is null, "comp must not be null");
     fWidget.components.tooltip = comp;
+    return this;
+  }
+
+  /// Attaches a `ButtonComponent` to the widget (`comp` must not be null).
+  WidgetBuilder buttonComponent(ButtonComponent comp) {
+    assert(comp !is null, "comp must not be null");
+    fWidget.components.button = comp;
     return this;
   }
 

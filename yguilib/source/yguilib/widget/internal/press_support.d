@@ -1,8 +1,7 @@
 /**
- * press_support.d - Shared press/animation tracking helpers for button
- * `WidgetSystem`s (`ButtonSystem`, `AnimatedHoverButtonSystem`): active
- * widget set, 60 FPS animation-timer driver, primary-press hit tracking and
- * view-event emission.
+ * press_support.d - Press/animation tracking helpers for `ButtonSystem`:
+ * active widget set, 60 FPS animation-timer driver, primary-press hit
+ * tracking and view-event emission.
  */
 module yguilib.widget.internal.press_support;
 
@@ -13,7 +12,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
-import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
+import yguilib.widget : isEffectivelyVisible, Widget;
 import yguilib.widget.system : WidgetSystem, WidgetSystemContext,
   WidgetSystemHost;
 import yguilib.widget.visible : VisibleWidget;
@@ -153,19 +152,20 @@ struct ButtonAnimDriver {
   }
 }
 
-/// Tracks the widget pressed by the primary mouse button until release.
-struct PressTracker(C : WidgetComponent) {
+/// Tracks the button pressed by the primary mouse button until release.
+struct PressTracker {
   /// Currently pressed widget, or null.
   Widget pressed = null;
 
   /// Returns the topmost visible `handleInput` widget at `p` if it carries
-  /// component `C`, or a null `Nullable!VisibleWidget` if none or occluded.
+  /// a `ButtonComponent`, or a null `Nullable!VisibleWidget` if none or
+  /// occluded.
   static Nullable!VisibleWidget hitTest(
     ref WidgetSystemContext ctx,
     PointF p
   ) {
     auto hit = hitTestTopmost(ctx, p);
-    if (!hit.isNull && hit.get().widget.components.has!C()) {
+    if (!hit.isNull && hit.get().widget.components.button !is null) {
       return hit;
     }
     return Nullable!VisibleWidget.init;
@@ -216,4 +216,95 @@ void emitButtonAction(
     .widget(target)
     .build();
   passViewEvent(ctx.host, target, ev);
+}
+
+// Unit tests for ActiveWidgets, PressTracker and emitButtonAction
+unittest {
+  import yguilib.events : AppEvent;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widget.button_comp : ButtonComponent;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+
+  auto testUi = new UiSystemImpl(null);
+  auto btn = testUi.makeWidget();
+  btn.handleInput = true;
+  btn.components.button = new ButtonComponent();
+  auto named = testUi.makeWidget();
+  named.handleInput = true;
+  named.components.button = new ButtonComponent();
+
+  // ActiveWidgets track/remove/removeInvisible
+  ActiveWidgets active;
+  assert(active.empty);
+  active.track(null);
+  assert(active.empty);
+  active.track(btn);
+  active.track(btn);
+  active.track(named);
+  assert(active.length == 2);
+  assert(active[0] is btn);
+  active.remove(btn);
+  assert(active.length == 1);
+  assert(active[0] is named);
+  active.track(btn);
+  named.visible = false;
+  Widget[] dropped;
+  active.removeInvisible((Widget w) { dropped ~= w; });
+  assert(dropped.length == 1 && dropped[0] is named);
+  assert(active.length == 1 && active[0] is btn);
+  active.removeAt(0);
+  assert(active.empty);
+
+  // PressTracker begin/end/forget/forgetInvisible/hitTest + occlusion
+  auto plain = testUi.makeWidget();
+  plain.handleInput = true;
+  auto glassOverlay = testUi.makeWidget();
+  glassOverlay.handleInput = false;
+  auto modalOverlay = testUi.makeWidget();
+  modalOverlay.handleInput = true;
+
+  WidgetSystemContext ctx;
+  ctx.visibleWidgets = [
+    VisibleWidget(btn, RectF(5, 5, 90, 30), false, RectF.init),
+    VisibleWidget(glassOverlay, RectF(5, 5, 90, 30), false, RectF.init),
+    VisibleWidget(plain, RectF(200, 5, 90, 30), false, RectF.init),
+  ];
+  PressTracker press;
+  auto hit = press.hitTest(ctx, PointF(10, 10));
+  assert(!hit.isNull && hit.get().widget is btn);
+  assert(press.hitTest(ctx, PointF(0, 0)).isNull);
+  // A hit widget without a ButtonComponent is not a button hit.
+  assert(press.hitTest(ctx, PointF(210, 10)).isNull);
+
+  ctx.visibleWidgets ~= VisibleWidget(
+    modalOverlay, RectF(5, 5, 90, 30), false, RectF.init
+  );
+  assert(press.hitTest(ctx, PointF(10, 10)).isNull);
+  press.begin(btn);
+  assert(press.pressed is btn);
+  assert(press.end() is btn);
+  assert(press.pressed is null);
+  assert(press.end() is null);
+  press.begin(btn);
+  press.forget(named);
+  assert(press.pressed is btn);
+  press.forget(btn);
+  assert(press.pressed is null);
+  press.begin(named);
+  press.forgetInvisible();
+  assert(press.pressed is null);
+
+  // emitButtonAction sends one view event; nothing for empty name/no host
+  auto host = new MockWidgetSystemHost();
+  const click = host.evId("click");
+  emitButtonAction(ctx, btn, click);
+  ctx.host = host;
+  emitButtonAction(ctx, btn, EventId.init);
+  assert(host.sentEvents.length == 0);
+  emitButtonAction(ctx, btn, click);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
+  assert(host.sentEvents[0].view.id == click);
+  assert(host.sentEvents[0].view.widget is btn);
 }

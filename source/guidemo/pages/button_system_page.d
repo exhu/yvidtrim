@@ -5,7 +5,7 @@
 module guidemo.pages.button_system_page;
 
 import guidemo.common : makeSectionCard;
-import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
+import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig, HoverButtonConfig;
 import guidemo.model : ButtonSystemPageModel;
 import yguilib.events.event_id : EventId;
@@ -540,7 +540,7 @@ private:
 }
 
 unittest {
-  import yguilib.controls.hover_button_system : AnimatedHoverButtonComponent;
+  import guidemo.hover_button_system : AnimatedHoverButtonComponent;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   void checkButtons(Widget node, ref size_t count, ref bool foundLong) {

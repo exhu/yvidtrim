@@ -12,28 +12,42 @@ module yguilib.controls.button;
 
 import yguilib.commands : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF, WidgetColors;
-import yguilib.controls.internal.common : ButtonBaseConfig;
-import yguilib.controls.internal.button_support : ButtonBuilderCommon;
+import yguilib.controls.internal.common : orDefault;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,
   ButtonTrigger, applyButtonRestColors;
-import yguilib.widget.drawing_comp : applyColors;
+import yguilib.widget.drawing_comp : Border, TextLabel, applyColors;
 import yguilib.widget.internal.button_system : ButtonSystem;
-import yguilib.widget.layout_comp : Insets;
+import yguilib.widget.layout_comp : Anchor, Insets, Size;
 import yguilib.widget.system : SystemEventResult, SystemPhase,
   WidgetSystemContext;
+import yguilib.widget.tooltip_comp : Tooltip;
 
-/// Widget construction styling options (caption, colours, padding, action).
-alias ButtonConfig = ButtonBaseConfig;
+/// Widget construction styling options (caption, colours, shape, padding,
+/// action).
+struct ButtonConfig {
+  string text = "Button";
+  ColorF normalBg = ColorF(0.20f, 0.22f, 0.28f, 1.0f);
+  ColorF borderColor = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
+  ColorF textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  /// Corner radius; 0 gives a rectangular background and border.
+  float cornerRadius = 6.0f;
+  /// Border width; 0 omits the border.
+  float borderWidth = 1.0f;
+  float fontSize = 13.0f;
+  Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
+  /// View event id sent on click (null = none).
+  EventId actionEvent;
+}
 
 /// Fluent builder for push buttons.
 struct ButtonBuilder {
-  mixin ButtonBuilderCommon;
   ButtonStyle buttonStyle;
   bool isEnabled = true;
   bool isVisible = true;
@@ -41,6 +55,89 @@ struct ButtonBuilder {
   ButtonTrigger buttonTrigger = ButtonTrigger.release;
   ButtonRepeat buttonRepeat;
   EventId commandId;
+
+  /// Sets the widget name (a default is used when empty).
+  ref ButtonBuilder name(string buttonName) return {
+    widgetName = buttonName;
+    return this;
+  }
+
+  /// Sets the caption text.
+  ref ButtonBuilder text(string caption) return {
+    config.text = caption;
+    return this;
+  }
+
+  /// Sets the normal background colour.
+  ref ButtonBuilder bg(ColorF color) return {
+    config.normalBg = color;
+    return this;
+  }
+
+  /// Sets the border colour and width.
+  ref ButtonBuilder border(ColorF color, float width) return {
+    config.borderColor = color;
+    config.borderWidth = width;
+    return this;
+  }
+
+  /// Sets the corner radius.
+  ref ButtonBuilder radius(float r) return {
+    config.cornerRadius = r;
+    return this;
+  }
+
+  /// Sets vertical and horizontal caption padding.
+  ref ButtonBuilder padding(float vertical, float horizontal) return {
+    config.padding = Insets.vh(vertical, horizontal);
+    return this;
+  }
+
+  /// Sets the caption font size in points.
+  ref ButtonBuilder fontSize(float pt) return {
+    config.fontSize = pt;
+    return this;
+  }
+
+  /// Sets a custom `Size` component (`sz` must not be null).
+  ref ButtonBuilder size(Size sz) return {
+    assert(sz !is null, "sz must not be null");
+    customSize = sz;
+    return this;
+  }
+
+  /// Sets a fixed `w` x `h` size.
+  ref ButtonBuilder fixedSize(float w, float h) return {
+    customSize = Size.fixed(w, h);
+    return this;
+  }
+
+  /// Sizes the button to its content.
+  ref ButtonBuilder autoSize() return {
+    customSize = Size.autoSize();
+    return this;
+  }
+
+  /// Sets a custom `Anchor` component (`a` must not be null).
+  ref ButtonBuilder anchor(Anchor a) return {
+    assert(a !is null, "a must not be null");
+    customAnchor = a;
+    return this;
+  }
+
+  /// Attaches a tooltip whose text is taken from the caption.
+  ref ButtonBuilder captionTooltip() return {
+    hasTooltip = true;
+    tooltipHint = null;
+    return this;
+  }
+
+  /// Attaches a tooltip showing `hintText`.
+  ref ButtonBuilder tooltipText(string hintText) return {
+    hasTooltip = true;
+    tooltipHint = hintText;
+    return this;
+  }
 
   /// Sets the view event id sent on click (registered in the build `ui`).
   ref ButtonBuilder action(EventId id) return {
@@ -166,7 +263,7 @@ struct ButtonBuilder {
     if (!commandId.isNull) {
       comp.bindCommand(ui.commands(), commandId);
     }
-    b.component(comp);
+    b.buttonComponent(comp);
     if (!startEnabled) {
       b.inputEnabled(false);
     }
@@ -184,6 +281,52 @@ struct ButtonBuilder {
   }
 
 private:
+  ButtonConfig config;
+  Size customSize = null;
+  Anchor customAnchor = null;
+  string widgetName = null;
+  bool hasTooltip = false;
+  string tooltipHint = null;
+
+  /**
+   * Creates a `WidgetBuilder` with name, rect, size, anchor, padding, face
+   * style, optional tooltip and `handleInput` (hittable, so even a button
+   * with no mouse events blocks the pointer). `parent` may be null.
+   */
+  WidgetBuilder makeButtonBase(
+    UiSystem ui,
+    Widget parent,
+    RectF rect,
+    string defaultName
+  ) {
+    const float initW = rect.width > 0.0f ? rect.width : 100.0f;
+    const float initH = rect.height > 0.0f ? rect.height : 36.0f;
+    const string btnName = orDefault(widgetName, defaultName);
+
+    auto b = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name(btnName)
+      .rect(rect);
+
+    if (customSize !is null) {
+      b.sizeComponent(customSize);
+    } else {
+      b.fixedSize(initW, initH);
+    }
+    if (customAnchor !is null) {
+      b.anchorComponent(customAnchor);
+    }
+
+    b.padding(config.padding);
+    applyButtonFace(b, config);
+    if (hasTooltip) {
+      b.tooltipComponent(Tooltip.withText(tooltipHint));
+    }
+    // Hittable even without mouse events (e.g. a tooltip-only button).
+    b.handleInput(true);
+    return b;
+  }
+
   /// Checks the command (registered, exclusive with an action event),
   /// derives the default tooltip and returns the command's enabled state
   /// (true without a command).
@@ -220,6 +363,96 @@ Widget createButton(
   b.buttonStyle = style;
   b.config = config;
   return b.build(ui, parent, rect);
+}
+
+private:
+
+/// Applies background, optional border, and centered caption styling from
+/// `config` to `b`.
+void applyButtonFace(WidgetBuilder b, in ButtonConfig config) {
+  assert(b !is null, "b must not be null");
+  if (config.cornerRadius > 0.0f) {
+    b.roundBg(config.normalBg).bgRadius(config.cornerRadius);
+  } else {
+    b.bg(config.normalBg);
+  }
+
+  if (config.borderWidth > 0.0f) {
+    b.border(config.borderColor)
+      .borderWidth(config.borderWidth)
+      .borderStyle(
+        config.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
+      )
+      .borderRadius(config.cornerRadius);
+  }
+
+  b.text(config.text)
+    .textColor(config.textColor)
+    .fontSize(config.fontSize)
+    .textAlign(TextLabel.Alignment.center);
+}
+
+// Unit tests for the common builder setters and the button face style
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widget.drawing_comp : Background;
+
+  auto testUi = new UiSystemImpl(null);
+
+  // Setters + widget tree
+  ButtonBuilder tb;
+  auto btn = tb
+    .text("Caption")
+    .bg(ColorF(0.1f, 0.2f, 0.3f, 1.0f))
+    .border(ColorF(0.4f, 0.5f, 0.6f, 1.0f), 1.5f)
+    .radius(3.0f)
+    .fontSize(15.0f)
+    .padding(2.0f, 4.0f)
+    .fixedSize(90.0f, 30.0f)
+    .tooltipText("Hint")
+    .build(testUi, null, RectF(5, 5, 90, 30));
+  assert(btn.name == "button");
+  assert(btn.inputEnabled);
+  assert(btn.handleInput);
+  assert(btn.components.background.style == Background.Style.round);
+  assert(btn.components.background.cornerRadius == 3.0f);
+  assert(btn.components.background.color == ColorF(0.1f, 0.2f, 0.3f, 1.0f));
+  assert(btn.components.border.style == Border.Style.round);
+  assert(btn.components.border.width == 1.5f);
+  assert(btn.components.border.color == ColorF(0.4f, 0.5f, 0.6f, 1.0f));
+  assert(btn.components.textLabel.caption == "Caption");
+  assert(btn.components.textLabel.fontSize == 15.0f);
+  assert(btn.components.textLabel.alignment == TextLabel.Alignment.center);
+  assert(btn.components.size.padding == Insets.vh(2.0f, 4.0f));
+  assert(btn.components.button !is null);
+  assert(btn.components.tooltip.resolveText(btn) == "Hint");
+
+  // Rect background and no border when radius and border width are 0
+  ButtonBuilder fb;
+  auto flat = fb.radius(0.0f).border(ColorF(1, 1, 1, 1), 0.0f)
+    .build(testUi, null, RectF(0, 0, 80, 24));
+  assert(flat.components.background.style == Background.Style.rect);
+  assert(flat.components.border is null);
+
+  // Name override and default size fallback with caption tooltip
+  ButtonBuilder nb;
+  auto named = nb.name("custom").captionTooltip()
+    .build(testUi, null, RectF.init);
+  assert(named.name == "custom");
+  assert(named.components.size !is null);
+  assert(named.components.tooltip.resolveText(named) == "Button");
+
+  // .size(), .autoSize(), .anchor()
+  ButtonBuilder sb;
+  auto customSz = Size.fixed(77.0f, 25.0f);
+  auto customAnchor = new Anchor();
+  auto sized = sb.size(customSz).anchor(customAnchor)
+    .build(testUi, null, RectF.init);
+  assert(sized.components.size is customSz);
+  assert(sized.components.anchor is customAnchor);
+  ButtonBuilder ab;
+  auto autoBtn = ab.autoSize().build(testUi, null, RectF.init);
+  assert(autoBtn.components.size !is null);
 }
 
 version (unittest) private AppEvent mouseEv(
@@ -262,7 +495,7 @@ unittest {
   assert(btn.name == "button");
   assert(btn.inputEnabled);
   assert(btn.components.textLabel.caption == "OK");
-  auto comp = btn.components.get!ButtonComponent();
+  auto comp = btn.components.button;
   assert(comp !is null);
   assert(comp.appliedEnabled);
   assert(comp.actionEvent == host.evId("okClicked"));
@@ -405,7 +638,7 @@ unittest {
   ButtonBuilder db;
   auto dis = db.enabled(false).action(host.evId("never"))
     .build(testUi, null, RectF(200, 10, 100, 30));
-  auto disComp = dis.components.get!ButtonComponent();
+  auto disComp = dis.components.button;
   assert(!dis.inputEnabled && !disComp.appliedEnabled);
   assert(dis.components.background.color == disComp.style.disabled.bg);
   assert(dis.components.textLabel.color == disComp.style.disabled.text);
@@ -426,14 +659,14 @@ unittest {
   auto styled = sb.style(st)
     .pressedColors(ColorF(0.1f, 0.1f, 0.1f, 1.0f), ColorF(1, 1, 1, 1))
     .build(testUi, null, RectF(0, 0, 80, 30));
-  auto stComp = styled.components.get!ButtonComponent();
+  auto stComp = styled.components.button;
   assert(stComp.style.normal.bg == ColorF(0.5f, 0.1f, 0.1f, 1.0f));
   assert(stComp.style.pressed.bg == ColorF(0.1f, 0.1f, 0.1f, 1.0f));
   ButtonConfig cfg;
   cfg.text = "Created";
   cfg.actionEvent = host.evId("created");
   auto created = createButton(testUi, null, RectF(0, 0, 80, 30), cfg, st);
-  auto crComp = created.components.get!ButtonComponent();
+  auto crComp = created.components.button;
   assert(created.components.textLabel.caption == "Created");
   assert(crComp.actionEvent == host.evId("created"));
   assert(crComp.style.normal.bg == cfg.normalBg);
@@ -496,7 +729,7 @@ unittest {
     .sink(1.0f)
     .disabledColors(dimmed)
     .build(testUi, null, RectF(0, 0, 80, 30));
-  auto comp = btn.components.get!ButtonComponent();
+  auto comp = btn.components.button;
   assert(comp.trigger == ButtonTrigger.press);
   assert(comp.style.sinkPx == 1.0f);
   assert(comp.style.disabled == dimmed);
@@ -506,7 +739,7 @@ unittest {
   assert(!hidden.visible);
   ButtonBuilder rb;
   auto relBtn = rb.build(testUi, null, RectF(0, 0, 80, 30));
-  assert(relBtn.components.get!ButtonComponent().trigger ==
+  assert(relBtn.components.button.trigger ==
     ButtonTrigger.release);
 
   auto sys = new ButtonSystem();
@@ -625,13 +858,13 @@ unittest {
   ButtonBuilder db;
   auto plain = db.trigger(ButtonTrigger.press).action(host.evId("plain"))
     .build(testUi, null, RectF(200, 0, 80, 30));
-  auto plainComp = plain.components.get!ButtonComponent();
+  auto plainComp = plain.components.button;
   assert(!plainComp.repeat.enabled);
   ButtonBuilder sb;
   auto viaStruct = sb.trigger(ButtonTrigger.press)
     .repeat(ButtonRepeat(true))
     .build(testUi, null, RectF(0, 0, 80, 30));
-  auto vsComp = viaStruct.components.get!ButtonComponent();
+  auto vsComp = viaStruct.components.button;
   assert(vsComp.repeat == ButtonRepeat(true, 400, 80));
   ButtonBuilder b;
   auto btn = b
@@ -639,7 +872,7 @@ unittest {
     .trigger(ButtonTrigger.press)
     .repeatWithTiming(300, 50)
     .build(testUi, null, RectF(0, 0, 80, 30));
-  auto comp = btn.components.get!ButtonComponent();
+  auto comp = btn.components.button;
   assert(comp.repeat == ButtonRepeat(true, 300, 50));
 
   auto sys = new ButtonSystem();
@@ -760,7 +993,7 @@ unittest {
     .build(testUi, null, RectF(100, 0, 80, 30));
 
   // applySink must not increase total vertical padding when bottom < sinkPx
-  auto comp1 = btn1.components.get!ButtonComponent();
+  auto comp1 = btn1.components.button;
   comp1.applySink(btn1, 4);
   const auto p = btn1.components.size.padding;
   assert(p.top + p.bottom <= 2.0f + 0.001f);
@@ -844,7 +1077,7 @@ unittest {
   auto plain = b3.focusable(false).build(testUi, null, RectF(0, 0, 80, 30));
   assert(ok.components.focus !is null && !ok.components.focus.focused);
   assert(plain.components.focus is null);
-  auto okComp = ok.components.get!ButtonComponent();
+  auto okComp = ok.components.button;
 
   auto sys = new ButtonSystem();
   sys.onRegister(host);
@@ -1048,7 +1281,7 @@ unittest {
   assert(got.phase == CommandPhase.press && !got.repeat);
 
   // Disabling the command disables the button; re-enabling restores it.
-  const comp = play.components.get!ButtonComponent();
+  const comp = play.components.button;
   ui.commands().enabled(cmds.play.id, false);
   sys.preLayout(ctx);
   assert(!play.inputEnabled && stop.inputEnabled);

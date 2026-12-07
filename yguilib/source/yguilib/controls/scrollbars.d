@@ -1362,7 +1362,6 @@ unittest {
 // Horizontal scrollbar interaction: arrow steps, track paging, and live drag.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
   import yguilib.events : ViewAppEventBuilder;
 
@@ -1408,7 +1407,7 @@ unittest {
   assert(!decBtn.inputEnabled);
   assert(incBtn.inputEnabled);
   foreach (arrow; [decBtn, incBtn]) {
-    auto comp = arrow.components.get!ButtonComponent();
+    auto comp = arrow.components.button;
     assert(comp !is null);
     // Arrow buttons opt out of keyboard focus.
     assert(arrow.components.focus is null);

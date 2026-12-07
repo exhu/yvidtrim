@@ -168,10 +168,12 @@ V findWidgetView(V)(UiRegistry registry, string name) {
   return cast(V) registry.widgetViews.findByName(name);
 }
 
-package(yguilib):
-
-/// Bubbles a view event through the widget hierarchy, renaming or suppressing
-/// it when passing through ViewComponents, and finally delivering it to host.
+/**
+ * Bubbles a view event through the widget hierarchy, renaming or suppressing
+ * it when passing through ViewComponents, and finally delivering it to host.
+ * Custom `WidgetSystem`s use it to send widget-originated view events.
+ * `w` is allowed to be null (the event goes straight to `host`).
+ */
 void passViewEvent(WidgetSystemHost host, Widget w, AppEvent event) {
   assert(host !is null);
   if (w !is null && w.components.view !is null) {
@@ -190,6 +192,8 @@ void passViewEvent(WidgetSystemHost host, Widget w, AppEvent event) {
 
   host.sendAppEvent(event);
 }
+
+package(yguilib):
 
 /// Returns true if the event should be suppressed (skipped).
 bool applyViewRenaming(

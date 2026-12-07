@@ -638,8 +638,6 @@ unittest {
 
 // DialogHeaderBuilder: title and Close button emitting the given event.
 unittest {
-  import yguilib.widget.button_comp : ButtonComponent;
-
   auto h = makeHarness();
   const settingsClose = h.ui.events().register("test.settingsClose");
   DialogHeaderBuilder hb;
@@ -655,7 +653,7 @@ unittest {
   assert(titleLabel.components.textLabel.caption == "Settings");
   auto btn = header.children[1];
   assert(btn.name == "hdrCloseBtn");
-  assert(btn.components.get!ButtonComponent().actionEvent == settingsClose);
+  assert(btn.components.button.actionEvent == settingsClose);
 
   DialogHeaderBuilder noCloseId;
   auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
@@ -664,7 +662,7 @@ unittest {
   // Default: `DialogEvents.close`.
   DialogHeaderBuilder dflt;
   auto withDefault = dflt.name("dflt").build(h.ui, h.b);
-  assert(withDefault.children[1].components.get!ButtonComponent()
+  assert(withDefault.children[1].components.button
     .actionEvent == h.ui.events().set!DialogEvents().close);
 }
 

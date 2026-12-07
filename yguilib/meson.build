@@ -24,8 +24,6 @@ yguilib_src = files(
   'source/yguilib/controller/package.d',
   'source/yguilib/controls/button.d',
   'source/yguilib/controls/dialog.d',
-  'source/yguilib/controls/hover_button_system.d',
-  'source/yguilib/controls/internal/button_support.d',
   'source/yguilib/controls/internal/common.d',
   'source/yguilib/controls/internal/composite_view.d',
   'source/yguilib/controls/internal/control_events.d',

@@ -5,7 +5,7 @@
 module guidemo.pages.scrollbars_page;
 
 import guidemo.common : makeSectionCard;
-import yguilib.controls.hover_button_system : AnimatedHoverButtonBuilder,
+import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : ScrollbarsPageModel;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,

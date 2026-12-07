@@ -173,7 +173,7 @@ final class ButtonComponent : WidgetComponent {
 /// a running press animation lerps from the new colours.
 void applyButtonRestColors(Widget w, in WidgetColors c) {
   assert(w !is null, "w must not be null");
-  auto comp = w.components.get!ButtonComponent();
+  auto comp = w.components.button;
   assert(comp !is null, "w must carry a ButtonComponent");
   comp.style.normal = c;
   if (!w.inputEnabled) {

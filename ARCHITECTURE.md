@@ -23,6 +23,7 @@ yvidtrim/
 │       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
+│       ├── hover_button_system.d # user-extension WidgetSystem showcase
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
 │           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)
@@ -33,10 +34,9 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/, controller/ # CommandRegistry+KeyBinding; Controllers
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
-│   │   │   ├── button.d              # Push button component & press-anim sys
-│   │   │   ├── hover_button_system.d # ECS hover button & animation system
-│   │   │   ├── internal/             # button_support, common (button face,
-│   │   │   │                         # arrows), composite_view, control_events
+│   │   │   ├── button.d              # ButtonBuilder/ButtonConfig, createButton
+│   │   │   ├── internal/             # common (arrows, view events),
+│   │   │   │                         # composite_view, control_events
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
@@ -113,7 +113,7 @@ Phase 1: UiSystemImpl.drainMessageBus()
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
-**Buttons**: `ButtonSystem` drives every `ButtonComponent` (`ButtonBuilder`:
+**Buttons**: `ButtonSystem` drives every `components.button` (`ButtonBuilder`:
 buttons, tabs/arrows); `ButtonTrigger.release`/`.press` picks when `actionEvent`
 fires, or `.command(def)` fires a command and mirrors its enabled state;
 `preLayout` applies disabled colours; `ButtonRepeat` re-sends while held.

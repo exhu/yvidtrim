@@ -575,7 +575,6 @@ ColorF progressFillColor(const ExportProgressState state) {
 
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.widget.button_comp : ButtonComponent;
   import yguilib.widget.widget_view : findWidgetView;
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.scrollbars : registerScrollbars;
@@ -639,7 +638,7 @@ unittest {
   }
   Widget helpCloseBtn = ow.helpCard.children[0].children[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
-  assert(helpCloseBtn.components.get!ButtonComponent().actionEvent == closeEv);
+  assert(helpCloseBtn.components.button.actionEvent == closeEv);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);
