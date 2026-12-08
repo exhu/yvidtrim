@@ -34,7 +34,13 @@ and codec selection, crop, scale etc.
   escape support
 -- yes/no dialog
 -- file selection dialog
-- styles
+- styles: move `WidgetColors` (now in `render/render_types.d`) and all
+  styling constants used to draw yguilib widgets (e.g. `defaultDisabledColors`,
+  `ButtonStyle`/tab/scrollbar/tooltip default colors, the CGA palette enums,
+  default sizes/radii/paddings) into a new styling module (e.g.
+  `yguilib/style.d`) as the single source of widget look, so reskinning can
+  be implemented later; update the `yguilib.common` rule in `AGENTS.md` and
+  `gui-widget/SKILL.md` accordingly.
 
 
 - assets management (transparent mapping to embedded import string and file stream data)
