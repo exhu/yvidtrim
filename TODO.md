@@ -1,3 +1,9 @@
+- add a rule: all changing ui-related state that necessary to be monitored must use
+VersionedModel and ModelTracker if updated in pull mode.
+
+- simplify yguilib further: try to keep only yguilib.some_module structure,
+without long yguilib.widget.internal etc.
+
 - command state as a `VersionedModel`: move runtime command state
   (`enabled`, later `checked`) out of `CommandRegistry` entries into a
   `CommandStateModel : VersionedModel` (labels and key bindings stay in
