@@ -1,7 +1,7 @@
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
 I don't like package.d at all. yguilib.internal feels ok, yguilib.render.internal
-also ok.
+also ok. Need to fix: controller, events and widget still use package.d
 
 - input modes on top of the command registry: UiSystem must know the input
   state (normal, widget focus, modal dialog, captured viewport) and route
