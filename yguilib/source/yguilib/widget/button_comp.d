@@ -6,9 +6,11 @@
  */
 module yguilib.widget.button_comp;
 
-import yguilib.commands : CommandRegistry;
+import std.typecons : Nullable;
+import yguilib.commands : CommandRegistry, CommandStateModel;
 import yguilib.render.render_types : ColorF, WidgetColors;
 import yguilib.events.event_id : EventId;
+import yguilib.model : ModelTracker;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
 import yguilib.widget : Widget, WidgetComponent, WidgetUpdateScope;
 import yguilib.widget.drawing_comp : applyColors, defaultDisabledColors;
@@ -61,8 +63,8 @@ final class ButtonComponent : WidgetComponent {
   EventId command;
   /// Registry `command` belongs to; set together with `command`.
   CommandRegistry commandRegistry;
-  /// `CommandRegistry.enabledRevision` the enabled state was synced at.
-  uint commandRevision;
+  /// Watches the state of `command`; null without a command.
+  Nullable!(ModelTracker!CommandStateModel) commandTracker;
   /// Whether `actionEvent` is sent on release (default) or on press.
   ButtonTrigger trigger = ButtonTrigger.release;
   /// Auto-repeat of `actionEvent` while held (press trigger only).
@@ -92,29 +94,8 @@ final class ButtonComponent : WidgetComponent {
     assert(actionEvent.isNull, "a button has either a command or an action");
     command = id;
     commandRegistry = registry;
-    commandRevision = registry.getEnabledRevision();
-  }
-
-  /// Sets `w.inputEnabled` from the enabled state of `command` when the
-  /// registry's revision changed since the last sync. Returns true if the
-  /// flag changed (visuals of `w` are then invalidated).
-  bool syncCommandEnabled(Widget w) {
-    assert(w !is null, "w must not be null");
-    if (command.isNull) {
-      return false;
-    }
-    const uint revision = commandRegistry.getEnabledRevision();
-    if (revision == commandRevision) {
-      return false;
-    }
-    commandRevision = revision;
-    const bool on = commandRegistry.getEnabled(command);
-    if (w.inputEnabled == on) {
-      return false;
-    }
-    w.inputEnabled = on;
-    w.update(WidgetUpdateScope.visuals);
-    return true;
+    commandTracker =
+      ModelTracker!CommandStateModel(registry.getStateModel());
   }
 
   /// Returns the resting colours for enabled state `enabled`.

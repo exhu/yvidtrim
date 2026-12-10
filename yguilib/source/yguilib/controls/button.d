@@ -263,6 +263,9 @@ struct ButtonBuilder {
     comp.appliedEnabled = startEnabled;
     if (!commandId.isNull) {
       comp.bindCommand(ui.getCommands(), commandId);
+      // The current state is applied below; syncing it again would override
+      // `enabled(false)`.
+      comp.commandTracker.get.update();
     }
     b.component(comp);
     if (!startEnabled) {
@@ -347,7 +350,7 @@ private:
         ? label
         : label ~ " (" ~ shortcut ~ ")";
     }
-    return cmds.getEnabled(commandId);
+    return cmds.getStateModel().getEnabled(commandId);
   }
 }
 
@@ -1283,7 +1286,8 @@ unittest {
 
   // Disabling the command disables the button; re-enabling restores it.
   const comp = play.components.button;
-  ui.getCommands().setEnabled(cmds.play.id, false);
+  auto state = ui.getCommands().getStateModel();
+  state.setEnabled(cmds.play.id, false);
   sys.preLayout(ctx);
   assert(!play.inputEnabled && stop.inputEnabled);
   sys.postLayout(ctx);
@@ -1291,7 +1295,7 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
   assert(ui.takeQueuedForTest().length == 0);
-  ui.getCommands().setEnabled(cmds.play.id, true);
+  state.setEnabled(cmds.play.id, true);
   sys.preLayout(ctx);
   sys.postLayout(ctx);
   assert(play.inputEnabled);
@@ -1301,13 +1305,28 @@ unittest {
   assert(ui.takeQueuedForTest().length == 1);
 
   // A button built while its command is disabled starts disabled.
-  ui.getCommands().setEnabled(cmds.stop.id, false);
+  state.setEnabled(cmds.stop.id, false);
   ButtonBuilder lb;
   auto late = lb.command(cmds.stop).build(ui, null, RectF(0, 0, 80, 30));
   assert(!late.inputEnabled);
 
+  // Binding directly to a disabled command syncs on the first pass, while
+  // a builder's `enabled(false)` survives it.
+  ButtonBuilder db;
+  auto direct = db.build(ui, null, RectF(0, 0, 80, 30));
+  direct.components.button.bindCommand(ui.getCommands(), cmds.stop.id);
+  ButtonBuilder ob;
+  auto off = ob.command(cmds.play).enabled(false)
+    .build(ui, null, RectF(100, 0, 80, 30));
+  ctx.visibleWidgets = [
+    VisibleWidget(direct, RectF(0, 0, 80, 30), false, RectF.init),
+    VisibleWidget(off, RectF(100, 0, 80, 30), false, RectF.init),
+  ];
+  sys.preLayout(ctx);
+  assert(!direct.inputEnabled && !off.inputEnabled);
+
   // Auto-repeat re-fires with repeat set.
-  ui.getCommands().setEnabled(cmds.stop.id, true);
+  state.setEnabled(cmds.stop.id, true);
   ButtonBuilder rb;
   auto rep = rb.command(cmds.stop).trigger(ButtonTrigger.press)
     .repeatWithTiming(300, 50).build(ui, null, RectF(300, 0, 80, 30));

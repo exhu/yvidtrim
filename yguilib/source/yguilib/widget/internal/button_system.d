@@ -30,8 +30,8 @@
  *   (`CommandSource.button`, press phase, `repeat` set on auto-repeats)
  *   where it would send `actionEvent`; the event is global (no
  *   `passViewEvent`). Its `inputEnabled` follows the command's enabled
- *   state, synced in `preLayout`/`postLayout` when the registry's
- *   `enabledRevision` changed.
+ *   state, synced in `preLayout`/`postLayout` when
+ *   `ButtonComponent.commandTracker` sees a new `CommandStateModel` version.
  * - Rest colours: `applyButtonRestColors` replaces `ButtonStyle.normal` at
  *   runtime (e.g. active/inactive tab), applying it at once when idle.
  * - Disabled state: `Widget.inputEnabled` is the enabled flag; change it
@@ -71,7 +71,7 @@ import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF, lerpColor;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
-import yguilib.widget : Widget;
+import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.button_comp : ButtonComponent, ButtonTrigger;
 import yguilib.widget.drawing_comp : applyBgAndBorderColors;
 import yguilib.widget.internal.press_support : ButtonAnimDriver, PressTracker,
@@ -274,7 +274,7 @@ private:
       }
       auto comp = vw.widget.components.button;
       if (comp !is null) {
-        comp.syncCommandEnabled(vw.widget);
+        syncCommandState(vw.widget, comp);
       }
       if (comp !is null && comp.syncEnabled(vw.widget)) {
         if (!vw.widget.inputEnabled) {
@@ -285,6 +285,20 @@ private:
           anim.remove(vw.widget, host);
         }
       }
+    }
+  }
+
+  /// Sets `w.inputEnabled` from the state of `comp.command` when the state
+  /// model has a version the button has not seen.
+  void syncCommandState(Widget w, ButtonComponent comp) {
+    if (comp.commandTracker.isNull || !comp.commandTracker.get.update()) {
+      return;
+    }
+    const bool on =
+      comp.commandTracker.get.getModel().getEnabled(comp.command);
+    if (w.inputEnabled != on) {
+      w.inputEnabled = on;
+      w.update(WidgetUpdateScope.visuals);
     }
   }
 

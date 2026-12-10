@@ -115,7 +115,7 @@ Phase 1: UiSystemImpl.drainMessageBus()
 **Buttons**: `ButtonSystem` drives every built-in `components.button`
 (`ButtonComponent`; `ButtonBuilder`: buttons, tabs/arrows); `ButtonTrigger`
 `.release`/`.press` picks when `actionEvent`
-fires, or `.command(def)` fires a command and mirrors its enabled state;
+fires, or `.command(def)` fires one and tracks `CommandStateModel` (enabled);
 `preLayout` applies disabled colours; `ButtonRepeat` re-sends while held.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).

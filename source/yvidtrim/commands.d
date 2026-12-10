@@ -213,7 +213,8 @@ version (unittest) {
     assert(key.isKeyboardEvent(), "key event expected");
     const bool down = key.getKind() == AppEvent.Kind.keyDown;
     const b = ui.getCommands().findKeyBinding(key.getKeyData(), !down);
-    const bool fires = b !is null && ui.getCommands().getEnabled(b.command)
+    const bool fires = b !is null
+      && ui.getCommands().getStateModel().getEnabled(b.command)
       && (b.underModal || !ui.getModalActive());
     if (!fires) {
       const bool blocked = ui.getModalActive() && !ctrl.getInputUnderModal();

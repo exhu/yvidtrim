@@ -1,25 +1,5 @@
-- add a rule: all changing ui-related state that necessary to be monitored must use
-VersionedModel and ModelTracker if updated in pull mode.
-
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
-
-- command state as a `VersionedModel`: move runtime command state
-  (`enabled`, later `checked`) out of `CommandRegistry` entries into a
-  `CommandStateModel : VersionedModel` (labels and key bindings stay in
-  the registry); replace `CommandRegistry.getEnabledRevision` and
-  `ButtonComponent.commandRevision`/`syncCommandEnabled` with a
-  `ModelTracker!CommandStateModel` per command-bound control.
-  -- setters must skip edit()/commit() when the value is unchanged, so
-  no-op sets do not bump the version.
-  -- `ModelTracker` has `@disable this()` and a non-null model: a button
-  without a command needs a nullable tracker.
-  -- fixes a bug: `bindCommand` (yguilib/source/yguilib/widget/
-  button_comp.d) records the current revision, so a button built for an
-  already disabled command stays enabled until another command's state
-  changes; `ModelTracker` starts at version 0, so the first `update()`
-  syncs it.
-  -- prerequisite for checkable commands (see below).
 
 - input modes on top of the command registry: UiSystem must know the input
   state (normal, widget focus, modal dialog, captured viewport) and route

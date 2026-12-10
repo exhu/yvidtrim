@@ -74,6 +74,7 @@ Page class (see `source/guidemo/view.d`).
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
 - Synchronize state in `View.update()` using `ModelTracker!M.update()`.
+  Observed state lives in a `VersionedModel` (see `AGENTS.md`).
 - Wire the View to its Controller as described in
   [Controllers](#controllers-wiring-events--timers).
 

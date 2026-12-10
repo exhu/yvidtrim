@@ -38,6 +38,10 @@ ninja -C _build && timeout 300 meson test -C _build # verify every change
   not `yguilib`-provided widgets. Shared code needed across `yguilib`
   packages goes in `yguilib.common` (public API) or `yguilib.internal.common`
   (internal-only) rather than being duplicated.
+- **Observed UI state**: changing UI-related state that others monitor by
+  pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
+  a `ModelTracker`; no hand-rolled revision counters. Setters skip
+  `edit()`/`commit()` when the value is unchanged.
 - **Threads**: GUI and graphics API on main thread only; cross-thread
   communication only via `sendAppEvent`.
 - **Pointer motion**: never coalesce `mouseMotion` events; hit-test every

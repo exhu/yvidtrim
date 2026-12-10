@@ -11,6 +11,7 @@ import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, modGroupsEqual,
   Scancode;
 import yguilib.events.payload : ViewEventDef;
+import yguilib.model : VersionedModel;
 
 /// Sends a queued event; `UiSystem.sendAppEvent` in production.
 alias CommandSender = void delegate(AppEvent ev);
@@ -61,10 +62,62 @@ struct KeyBinding {
 }
 
 /**
+ * Runtime state of the registered commands, owned by `CommandRegistry`
+ * (`CommandRegistry.getStateModel()`); observe it with a `ModelTracker`.
+ * Setters edit and commit on their own (do not wrap them in `edit()`) and
+ * leave the version unchanged when the value is. Main-thread only.
+ */
+final class CommandStateModel : VersionedModel {
+  /// True when `command` is enabled; commands start enabled.
+  bool getEnabled(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.enabled;
+  }
+
+  /// Enables or disables `command`.
+  void setEnabled(EventId command, bool value) {
+    auto e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    if (e.enabled == value) {
+      return;
+    }
+    edit();
+    e.enabled = value;
+    commit();
+  }
+
+package(yguilib):
+  /// Adds the state of `command`; keeps it when already added.
+  void addCommand(EventId command) {
+    if (entryOf(command) is null) {
+      fEntries ~= Entry(command);
+    }
+  }
+
+private:
+  struct Entry {
+    EventId id;
+    bool enabled = true;
+  }
+
+  inout(Entry)* entryOf(EventId id) inout {
+    foreach (ref inout e; fEntries) {
+      if (e.id == id) {
+        return &e;
+      }
+    }
+    return null;
+  }
+
+  Entry[] fEntries;
+}
+
+/**
  * Registry of commands and their key bindings, owned by one `UiSystem`
  * (`UiSystem.getCommands()`). A command may have several bindings; the same
- * chord (with the same `release` flag) cannot be bound twice. Commands are
- * enabled until disabled. A small table scanned linearly.
+ * chord (with the same `release` flag) cannot be bound twice. Runtime state
+ * is in `getStateModel()`. A small table scanned linearly.
  */
 final class CommandRegistry {
   /// `events` and `send` must not be null; `send` queues an event
@@ -74,6 +127,12 @@ final class CommandRegistry {
     assert(send !is null, "send must not be null");
     fEvents = events;
     fSend = send;
+    fState = new CommandStateModel();
+  }
+
+  /// Returns the runtime state of the registered commands.
+  CommandStateModel getStateModel() {
+    return fState;
   }
 
   /// Returns the event registry that command ids come from.
@@ -82,7 +141,7 @@ final class CommandRegistry {
   }
 
   /// Registers `id` as a command with `label`. Re-registering keeps its
-  /// bindings and enabled state and replaces the label. Prefer
+  /// bindings and state and replaces the label. Prefer
   /// `registerSet`.
   void addCommand(EventId id, string label) {
     assert(fEvents.isRegistered(id), "command id is not registered");
@@ -91,6 +150,7 @@ final class CommandRegistry {
       return;
     }
     fEntries ~= Entry(id, label);
+    fState.addCommand(id);
   }
 
   /// Binds `b.chord` to the registered command `b.command`. Asserts that
@@ -124,8 +184,8 @@ final class CommandRegistry {
   }
 
   /// Returns the first binding of the key press or release `k` (matched
-  /// with `KeyChord.matches`), or null. Ignores `enabled`, repeat and modal
-  /// state: the caller applies them.
+  /// with `KeyChord.matches`), or null. Ignores the enabled, repeat and
+  /// modal state: the caller applies them.
   const(KeyBinding)* findKeyBinding(
     in AppEvent.KeyData k, bool release
   ) const {
@@ -137,29 +197,6 @@ final class CommandRegistry {
       }
     }
     return null;
-  }
-
-  /// True when `command` is enabled.
-  bool getEnabled(EventId command) const {
-    const e = entryOf(command);
-    assert(e !is null, "command is not registered");
-    return e.enabled;
-  }
-
-  /// Enables or disables `command`.
-  void setEnabled(EventId command, bool value) {
-    auto e = entryOf(command);
-    assert(e !is null, "command is not registered");
-    if (e.enabled != value) {
-      e.enabled = value;
-      ++fEnabledRevision;
-    }
-  }
-
-  /// Counter that changes whenever any command's enabled state changes, so
-  /// observers can skip their per-command check while it is unchanged.
-  uint getEnabledRevision() const {
-    return fEnabledRevision;
   }
 
   /// Returns the label given at registration.
@@ -236,7 +273,6 @@ private:
   struct Entry {
     EventId id;
     string label;
-    bool enabled = true;
     KeyBinding[] bindings;
   }
 
@@ -257,12 +293,13 @@ private:
   invariant {
     assert(fEvents !is null);
     assert(fSend !is null);
+    assert(fState !is null);
   }
 
   EventRegistry fEvents;
   CommandSender fSend;
+  CommandStateModel fState;
   Entry[] fEntries;
-  uint fEnabledRevision;
 }
 
 /// Returns the display name of `c`, for example `"Shift+Left"`, `"?"` or
@@ -405,6 +442,7 @@ unittest {
 
 version (unittest) {
   import core.exception : AssertError;
+  import yguilib.model : ModelTracker;
 
   struct TestCommands {
     CommandDef play;
@@ -446,7 +484,7 @@ unittest {
   assert(reg.getEventRegistry().name(set.play.id) == "test.cmd.play");
   assert(reg.label(set.play.id) == "Play / Pause");
   assert(reg.label(set.markIn.id) == "Mark in");
-  assert(reg.getEnabled(set.play.id));
+  assert(reg.getStateModel().getEnabled(set.play.id));
   assert(reg.shortcutText(set.play.id) == "");
 
   assert(asserts({
@@ -474,17 +512,22 @@ unittest {
 unittest {
   auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
   const set = reg.registerSet!TestCommands("test.cmd", testInfos);
-  reg.setEnabled(set.play.id, false);
-  assert(!reg.getEnabled(set.play.id) && reg.getEnabled(set.markIn.id));
-  reg.setEnabled(set.play.id, true);
-  assert(reg.getEnabled(set.play.id));
-  // The revision changes only on a real state change.
-  const uint rev = reg.getEnabledRevision();
-  reg.setEnabled(set.play.id, true);
-  assert(reg.getEnabledRevision() == rev);
-  reg.setEnabled(set.play.id, false);
-  assert(reg.getEnabledRevision() != rev);
-  reg.setEnabled(set.play.id, true);
+  auto state = reg.getStateModel();
+  state.setEnabled(set.play.id, false);
+  assert(!state.getEnabled(set.play.id) && state.getEnabled(set.markIn.id));
+  state.setEnabled(set.play.id, true);
+  assert(state.getEnabled(set.play.id));
+  // The version changes only on a real state change.
+  auto tracker = ModelTracker!CommandStateModel(state);
+  assert(tracker.update());
+  state.setEnabled(set.play.id, true);
+  assert(!tracker.update());
+  state.setEnabled(set.play.id, false);
+  assert(tracker.update());
+  // Re-registering keeps the state.
+  reg.addCommand(set.play.id, "Play");
+  assert(!state.getEnabled(set.play.id) && !tracker.update());
+  state.setEnabled(set.play.id, true);
 
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
   reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));
