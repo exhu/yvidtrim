@@ -6,7 +6,7 @@ import std.array : Appender;
 import yguilib.events.event_id : EventId;
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events : AppEvent;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : RectF;
 import yguilib.timers : TimerId;
 import yguilib.widget : Widget, WidgetUpdateScope;

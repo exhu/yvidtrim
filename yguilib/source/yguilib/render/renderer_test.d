@@ -2,14 +2,14 @@
  * Renderer GL tests: primitives, scaling, clipping, fonts, text batching,
  * textures and edge cases, drawn in a hidden `GlTestWindow`.
  */
-module yguilib.render.package_test;
+module yguilib.render.renderer_test;
 
 version (unittest):
 
 import glad2.gles2;
 import yguilib.internal.assets : defaultTtfFontData;
 import yguilib.events : AppEvent;
-import yguilib.render;
+import yguilib.render.renderer;
 import yguilib.render.font : Font, defaultFontPtSize;
 import yguilib.render.internal.font_manager : FontManager;
 import yguilib.render.image : Image;

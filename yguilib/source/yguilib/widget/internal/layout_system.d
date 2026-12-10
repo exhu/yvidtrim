@@ -2,7 +2,7 @@ module yguilib.widget.internal.layout_system;
 
 package(yguilib):
 import std.array : Appender;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget;
 import yguilib.widget.layout_comp;

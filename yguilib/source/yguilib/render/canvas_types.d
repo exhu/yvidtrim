@@ -1,7 +1,7 @@
 /**
  * Value types, enums, paints, and shadow configuration for `Canvas`.
  */
-module yguilib.render.canvas.types;
+module yguilib.render.canvas_types;
 
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : ColorF, colorFromString, PointF;

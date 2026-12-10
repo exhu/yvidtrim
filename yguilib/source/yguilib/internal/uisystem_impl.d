@@ -6,7 +6,7 @@ import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
-import yguilib.commands : CommandRegistry;
+import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widget.internal.button_system : ButtonSystem;

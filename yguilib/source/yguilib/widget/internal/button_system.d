@@ -66,7 +66,7 @@
 module yguilib.widget.internal.button_system;
 
 import std.math : round;
-import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
+import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.events : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF, lerpColor;

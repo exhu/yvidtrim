@@ -5,10 +5,10 @@
 module yvidtrim.uitree.busy_indicator;
 
 import std.math : fmod, isFinite, PI;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types : LineCap, StrokeStyle;
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types : LineCap, StrokeStyle;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget;

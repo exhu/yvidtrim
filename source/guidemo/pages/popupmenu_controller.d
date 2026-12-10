@@ -169,7 +169,7 @@ private:
 
 version (unittest) {
   import yguilib.controller : Controller;
-  import yguilib.commands : CommandRegistry;
+  import yguilib.commands.registry : CommandRegistry;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timers : TimerId;
@@ -395,7 +395,8 @@ unittest {
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, createHeaderTabsModel;
-  import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
+  import yguilib.commands.registry : CommandPayload, CommandPhase,
+    CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events : ViewAppEventBuilder;
 

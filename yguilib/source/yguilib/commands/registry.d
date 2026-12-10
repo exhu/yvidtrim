@@ -4,7 +4,7 @@
  * (`CommandDef`) with a `CommandPayload` to the queue, so a controller
  * handles each action in one branch whatever triggered it. Main-thread only.
  */
-module yguilib.commands;
+module yguilib.commands.registry;
 
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;

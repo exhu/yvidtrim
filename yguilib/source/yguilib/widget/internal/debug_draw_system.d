@@ -2,7 +2,7 @@ module yguilib.widget.internal.debug_draw_system;
 
 package(yguilib):
 
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.widget : Widget;

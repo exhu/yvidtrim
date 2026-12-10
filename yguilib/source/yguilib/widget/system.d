@@ -2,7 +2,7 @@ module yguilib.widget.system;
 
 import yguilib.controller : Controller;
 import yguilib.events : AppEvent;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : FocusControl, UiRegistry;
 import yguilib.widget : Widget;

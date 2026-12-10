@@ -1,14 +1,14 @@
 /** Canvas GL tests: fills, strokes, clips, gradients, shadows, images,
     patterns and text, drawn in a hidden `GlTestWindow`.
 */
-module yguilib.render.canvas.package_test;
+module yguilib.render.canvas_test;
 
 version (unittest):
 
 import glad2.gles2;
 import yguilib.render.canvas;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types;
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.internal.gl_test_util;
 import yguilib.render.render_types;
@@ -2415,7 +2415,7 @@ unittest {
 // batched fillText, and headless Canvas.
 unittest {
   import yguilib.render.image : Image;
-  import yguilib.render : Renderer;
+  import yguilib.render.renderer : Renderer;
 
   auto w = GlTestWindow("test_canvas_regressions");
   scope(exit) w.destroy();

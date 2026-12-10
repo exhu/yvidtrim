@@ -2,7 +2,7 @@ module yguilib.widget.internal.collect_visible;
 
 package(yguilib):
 import yguilib.internal.allochelpers : ReusableArray;
-import yguilib.render;
+import yguilib.render.renderer;
 import yguilib.render.render_types;
 import yguilib.widget;
 import yguilib.widget.visible : VisibleWidget, VisibleWidgets;

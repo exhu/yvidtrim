@@ -25,10 +25,10 @@ import guidemo.assets : sampleImagePng;
 import guidemo.common : makeSectionCard;
 import guidemo.model : CanvasPageModel, CanvasSlot7;
 import yguilib.model : ModelTracker;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types : FillRule, FillStyle, FontSpec, LineCap,
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types : FillRule, FillStyle, FontSpec, LineCap,
   LineDash, LineJoin, LinearGradient, Pattern, PatternRepeat, RadialGradient,
   Shadow, TextAlign, TextBaseline, TextDirection, Transform2d;
 import yguilib.render.image : Image;

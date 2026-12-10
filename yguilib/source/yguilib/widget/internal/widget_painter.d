@@ -3,9 +3,9 @@ module yguilib.widget.internal.widget_painter;
 package(yguilib):
 
 import std.math : floor;
-import yguilib.render : Renderer;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types : Shadow;
+import yguilib.render.renderer : Renderer;
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types : Shadow;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;

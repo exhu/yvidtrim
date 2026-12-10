@@ -8,7 +8,7 @@ module yguilib.render.video_test;
 version (unittest):
 
 import glad2.gles2;
-import yguilib.render;
+import yguilib.render.renderer;
 import yguilib.render.internal.gl_test_util : GlTestWindow, nearPixel,
   readAt;
 import yguilib.render.render_types;

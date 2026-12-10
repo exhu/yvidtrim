@@ -6,7 +6,7 @@ import std.math : abs;
 import std.math.traits : isFinite;
 import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.events : AppEvent, ViewAppEventBuilder;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.internal.layout_axis : crossSize, assignCrossSize;

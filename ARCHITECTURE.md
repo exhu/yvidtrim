@@ -45,8 +45,8 @@ yvidtrim/
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
 │   │   ├── events/        # AppEvent, event_id, keyboard (KeyChord), MessageBus
-│   │   ├── render/        # Renderer; render_types (ColorF, palette, ...)
-│   │   │   ├── canvas/    # Canvas, path2d, types, package_test (GL tests)
+│   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
+│   │   │   ├── canvas.d, canvas_types.d, path2d.d # Canvas; *_test.d (GL)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
 │   │   │   ├── video_texture.d # VideoTexture (plane textures); video_test.d
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
@@ -245,5 +245,5 @@ prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
 ### Adding a Custom GUI Widget System & Component
 `MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
 phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.
-### Adding a Subsystem with Package Facade
-`<pkg>/<sub>/package.d` API; `internal/*.d` (`package(<pkg>):`).
+### Adding a Subsystem with Internal Modules
+`<pkg>/<category>/<name>.d`; `internal/*.d` (`package(<pkg>):`).

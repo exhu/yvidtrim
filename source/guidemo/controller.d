@@ -197,7 +197,7 @@ private:
 unittest {
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.view : createHeaderTabsModel;
-  import yguilib.commands : CommandDef, CommandPayload, CommandPhase,
+  import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.events : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;

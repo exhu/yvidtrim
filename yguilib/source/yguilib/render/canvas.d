@@ -18,11 +18,11 @@ module yguilib.render.canvas;
 
 import glad2.gles2 : GLuint;
 import std.array : Appender;
-import yguilib.render : Renderer;
-import yguilib.render.canvas.path2d : Path2d;
+import yguilib.render.renderer : Renderer;
+import yguilib.render.path2d : Path2d;
 import yguilib.render.font : Font;
 import yguilib.render.internal.text_cache : RunGlyph, TextRun;
-import yguilib.render.canvas.types;
+import yguilib.render.canvas_types;
 import yguilib.render.internal.offscreen : SavedTargetState;
 import yguilib.render.internal.path_flatten : Contours;
 import yguilib.render.internal.pipelines : GradientUniforms, PatternUniforms,
@@ -1065,7 +1065,7 @@ private:
    */
   auto beginShadowPass() {
     import std.typecons : Nullable;
-    import yguilib.render.canvas.types : ShadowBlur, shadowBlurFromSigmaPx;
+    import yguilib.render.canvas_types : ShadowBlur, shadowBlurFromSigmaPx;
     import yguilib.render.internal.offscreen : OffscreenTarget;
 
     const float total = fRenderer.getTotalScaling();

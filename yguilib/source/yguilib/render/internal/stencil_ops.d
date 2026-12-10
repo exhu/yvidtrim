@@ -15,7 +15,7 @@ module yguilib.render.internal.stencil_ops;
 package(yguilib.render):
 
 import glad2.gles2;
-import yguilib.render.canvas.types : FillRule;
+import yguilib.render.canvas_types : FillRule;
 
 /// Stencil bit 7: inside the current Canvas clip.
 enum uint clipBit = 0x80;

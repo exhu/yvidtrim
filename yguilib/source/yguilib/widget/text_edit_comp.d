@@ -7,7 +7,7 @@ module yguilib.widget.text_edit_comp;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : ColorF;
 import yguilib.internal.serhelpers : SerIgnore;

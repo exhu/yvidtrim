@@ -1,6 +1,6 @@
 /**
  * command_key_system.d - `CommandKeySystem`: capture-pass `WidgetSystem` that
- * fires the commands of key bindings (see `yguilib.commands`).
+ * fires the commands of key bindings (see `yguilib.commands.registry`).
  *
  * It runs after every widget-local key system (`commandKeyCapturePriority`),
  * so an open popup menu, focus keys, a focused text edit, a focused button's
@@ -22,8 +22,8 @@ module yguilib.commands.internal.command_key_system;
 
 package(yguilib):
 
-import yguilib.commands : CommandPayload, CommandPhase, CommandRegistry,
-  CommandSource, KeyBinding;
+import yguilib.commands.registry : CommandPayload, CommandPhase,
+  CommandRegistry, CommandSource, KeyBinding;
 import yguilib.events : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Scancode;
@@ -146,7 +146,7 @@ private:
 }
 
 version (unittest) {
-  import yguilib.commands : CommandDef, CommandInfo;
+  import yguilib.commands.registry : CommandDef, CommandInfo;
   import yguilib.controller : DefaultController, HandleResult;
   import yguilib.events.keyboard : Keycode, Keymod;
   import yguilib.internal.uisystem_impl : UiSystemImpl;

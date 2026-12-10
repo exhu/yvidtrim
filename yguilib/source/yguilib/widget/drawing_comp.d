@@ -1,7 +1,7 @@
 module yguilib.widget.drawing_comp;
 
 import yguilib.render.render_types : ColorF, PointF, WidgetColors;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget;
@@ -14,7 +14,7 @@ package(yguilib) import yguilib.widget.internal.layout_text :
 struct BoxShadow {
   /// Shadow offset from the widget rect, logic units.
   PointF offset;
-  /// Blur amount, logic units (see `render.canvas.types.Shadow.blur`).
+  /// Blur amount, logic units (see `render.canvas_types.Shadow.blur`).
   float blur = 0;
   /// Shadow colour; alpha 0 disables the shadow.
   ColorF color = ColorF(0, 0, 0, 0);

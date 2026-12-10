@@ -6,7 +6,7 @@
  */
 module yvidtrim.commands;
 
-import yguilib.commands : CommandDef, CommandInfo, KeyBinding;
+import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
@@ -191,7 +191,8 @@ void bindYvidtrimKeys(UiSystem ui, in YvidtrimCommands cmds) {
 version (unittest) {
   package(yvidtrim):
 
-  import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
+  import yguilib.commands.registry : CommandPayload, CommandPhase,
+    CommandSource;
   import yguilib.controller : Controller, HandleResult;
   import yguilib.events : AppEvent;
 

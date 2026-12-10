@@ -2,7 +2,7 @@ module yguilib.widget.builder;
 
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widget : ViewComponent, Widget, WidgetComponent,
   WidgetComponents, WidgetUpdateScope;

@@ -127,15 +127,16 @@
 
 ## 5. D Modules, Architecture & Assets
 - **No umbrella root `package.d`:** Consumers must import subsystems or
-  modules explicitly (e.g., `import yguilib.render;`,
+  modules explicitly (e.g., `import yguilib.render.renderer;`,
   `import yguilib.controls.scrollbars;`).
 - **No `public import` re-exports:** Never use `public import` (in
   `package.d` or any other module) to re-export symbols from other modules.
-- **Package directories & `package.d`:** Keep a single-module subsystem as a
-  single `.d` file rather than `<pkg>/package.d` (unless it encapsulates an
-  `internal/` directory). Multi-module packages (e.g., `yguilib.controls`) do
-  not require `package.d`; only create `<pkg>/package.d` when `<pkg>` itself
-  defines shared top-level types or functions for that subsystem.
+- **Refrain from `package.d`:** A subsystem is a named `.d` module. When
+  splitting one into smaller or private parts, either add a private module to
+  `yguilib/internal/`, or create a category directory and move the module to
+  `yguilib/<category>/<name>.d`, with its internals in
+  `yguilib/<category>/internal/` (e.g., `yguilib.render.renderer` and
+  `yguilib.render.internal`).
 - **Internal boundaries:** Place volatile logic, wire formats, OS bindings,
   and concrete drivers in `internal/`. Never mark internal symbols `public`;
   use `package(<root_pkg>)` or file-level `private`.

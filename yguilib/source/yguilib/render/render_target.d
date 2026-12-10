@@ -286,9 +286,9 @@ unittest {
 // blitting onto the window and resizing (needs a GL window).
 unittest {
   import std.math : abs;
-  import yguilib.render : Renderer;
-  import yguilib.render.canvas.path2d : Path2d;
-  import yguilib.render.canvas.types : FillStyle;
+  import yguilib.render.renderer : Renderer;
+  import yguilib.render.path2d : Path2d;
+  import yguilib.render.canvas_types : FillStyle;
   import yguilib.render.internal.clip_stack : ClipStack;
   import yguilib.render.internal.gl_test_util : GlTestWindow, readAt,
     rectPath;

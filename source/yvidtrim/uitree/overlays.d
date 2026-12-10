@@ -8,7 +8,7 @@ module yvidtrim.uitree.overlays;
 
 import std.string : leftJustify;
 import std.typecons : Nullable;
-import yguilib.commands : CommandDef;
+import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   dialogCardPadding, DialogHeaderBuilder, TextDialogBuilder,
@@ -19,10 +19,10 @@ import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListStyle;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types : FillStyle;
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;

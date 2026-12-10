@@ -4,7 +4,7 @@
 module yvidtrim.uitree.mainview;
 
 import yguilib.render.render_types : ColorF, RectF, WidgetColors;
-import yguilib.commands : CommandDef;
+import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;

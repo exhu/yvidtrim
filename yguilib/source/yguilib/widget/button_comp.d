@@ -7,7 +7,7 @@
 module yguilib.widget.button_comp;
 
 import std.typecons : Nullable;
-import yguilib.commands : CommandRegistry, CommandStateModel;
+import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.render.render_types : ColorF, WidgetColors;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;

@@ -18,7 +18,7 @@ package(yguilib):
 import std.typecons : Nullable;
 import yguilib.events : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : nullEventId;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.video.frame : VideoFrame, releaseFrame;
 import yguilib.widget : Widget, WidgetUpdateScope;

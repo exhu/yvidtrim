@@ -10,7 +10,7 @@
  */
 module yguilib.controls.button;
 
-import yguilib.commands : CommandDef, CommandRegistry;
+import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.events : AppEvent;
@@ -1223,7 +1223,7 @@ unittest {
 
 // Command buttons: fire on click, enabled sync, tooltip text.
 unittest {
-  import yguilib.commands : CommandInfo, CommandPayload, CommandPhase,
+  import yguilib.commands.registry : CommandInfo, CommandPayload, CommandPhase,
     CommandSource, KeyBinding;
   import yguilib.events.keyboard : KeyChord;
   import yguilib.widget.test_fixture : MockWidgetSystemHost;

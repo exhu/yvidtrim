@@ -1,7 +1,7 @@
 module yguilib.widget.internal.text_label_cache;
 
 package(yguilib):
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
 import yguilib.widget.internal.layout_text : FormattedTextLine,

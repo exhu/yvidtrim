@@ -150,7 +150,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.render : Renderer;
+  import yguilib.render.renderer : Renderer;
   import yguilib.widget.builder : WidgetBuilder;
   import yguilib.widget.drawing_comp : TextLabel;
   import yguilib.widget.internal.text_label_cache : layoutLines,

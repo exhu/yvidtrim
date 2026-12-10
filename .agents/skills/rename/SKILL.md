@@ -136,4 +136,6 @@ All modes:
 
 `module` only:
 - `--no-move`: Update code only; do not move the file or edit `meson.build`.
+- `--exact`: Rename only the module itself, leaving its submodules and
+  `package(...)` attributes; a `package.d` source moves to `<new>.d`.
 - `--as-package`: Map `NewModule` to `<path>/package.d`.

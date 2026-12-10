@@ -1,10 +1,10 @@
 /**
  * 2D vector path geometry (`Path2d` and `PathVerb`) for `Canvas`.
  */
-module yguilib.render.canvas.path2d;
+module yguilib.render.path2d;
 
 import std.array : Appender;
-import yguilib.render.canvas.types : Transform2d;
+import yguilib.render.canvas_types : Transform2d;
 import yguilib.render.render_types : PointF, RectF, boundsOfPoints,
   isFinitePoint, isFiniteRect;
 

@@ -3,7 +3,7 @@ module yguilib.widget.internal.layout_flex;
 package(yguilib):
 import std.math : round;
 import std.math.traits : isFinite;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widget : Widget;
 import yguilib.widget.layout_comp;

@@ -655,7 +655,7 @@ private:
 
 // Unit tests verifying HoverButtonBuilder, View event renaming, and controller.
 unittest {
-  import yguilib.commands : CommandRegistry;
+  import yguilib.commands.registry : CommandRegistry;
   import yguilib.controller : Controller;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widget.widget_view : WidgetViewController, WidgetView;

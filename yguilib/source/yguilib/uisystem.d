@@ -1,6 +1,6 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
-import yguilib.commands : CommandRegistry;
+import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.widget : Widget;
 import yguilib.widget.widget_view : WidgetViewController, WidgetView;

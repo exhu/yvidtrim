@@ -5,7 +5,7 @@ import std.array : replace;
 import std.string : indexOfAny, splitLines, stripRight;
 import std.utf : stride;
 
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
 

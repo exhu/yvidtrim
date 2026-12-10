@@ -10,10 +10,10 @@ import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   scrollbarWidgetViewName;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
-import yguilib.render.canvas.path2d : Path2d;
-import yguilib.render.canvas.types : FillStyle;
+import yguilib.render.path2d : Path2d;
+import yguilib.render.canvas_types : FillStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;

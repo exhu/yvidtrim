@@ -8,7 +8,7 @@
  * `Canvas`. The framebuffer, viewport, clear color, scissor and current
  * program are tracked, never queried from GL (debug builds check).
  */
-module yguilib.render;
+module yguilib.render.renderer;
 
 import glad2.gles2;
 import yguilib.events : AppEvent;

@@ -2,7 +2,7 @@
  * Plain value types shared by the Renderer, Canvas and widgets: points,
  * rects, colors (with a named CGA-like palette and `WidgetColors`), dash
  * patterns and finite/bounds/color helpers (the 2D
- * transform is `yguilib.render.canvas.types.Transform2d`). No GL, no
+ * transform is `yguilib.render.canvas_types.Transform2d`). No GL, no
  * allocation.
  */
 module yguilib.render.render_types;

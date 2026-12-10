@@ -16,7 +16,7 @@ import std.format : format;
 import std.stdio : File, stdout, writefln, writeln;
 import std.string : startsWith;
 import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, PointF;
 import yguilib.window : Window;
 

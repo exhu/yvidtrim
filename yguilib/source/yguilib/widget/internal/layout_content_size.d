@@ -2,7 +2,7 @@ module yguilib.widget.internal.layout_content_size;
 
 package(yguilib):
 import std.typecons : Nullable;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
 import yguilib.widget;

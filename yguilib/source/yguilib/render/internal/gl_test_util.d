@@ -14,9 +14,9 @@ package(yguilib):
 import glad2.gles2;
 import std.math : abs;
 import yguilib.clibs.sdl3;
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
-import yguilib.render.canvas.path2d : Path2d;
+import yguilib.render.path2d : Path2d;
 import yguilib.render.render_types : RectF;
 import yguilib.window : Window;
 

@@ -42,7 +42,7 @@ yguilib/source/yguilib/
                          last presented frame; explicit destroy()
   render/internal/yuv_pipeline.d
                          YuvPipeline (yuv.frag.glsl), yuvCoefficients
-  render/package.d       Renderer.createVideoTexture, Renderer.drawVideo
+  render/renderer.d      Renderer.createVideoTexture, Renderer.drawVideo
   widget/video_comp.d
                          VideoStream (queue consumer: pending, texture,
                          timer), VideoSurface view (fit, letterbox,

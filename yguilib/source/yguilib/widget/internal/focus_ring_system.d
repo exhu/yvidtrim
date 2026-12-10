@@ -2,7 +2,7 @@ module yguilib.widget.internal.focus_ring_system;
 
 package(yguilib):
 
-import yguilib.render : Renderer;
+import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.widget : Widget;
 import yguilib.widget.internal.focus_system : FocusSystem;

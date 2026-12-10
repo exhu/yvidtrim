@@ -5,7 +5,7 @@ module yguilib.render.internal.svg_path_parser;
 
 import std.math : abs, atan2, cos, isFinite, PI, sin, sqrt;
 import std.typecons : nullable, Nullable;
-import yguilib.render.canvas.path2d : Path2d, SvgArcParams;
+import yguilib.render.path2d : Path2d, SvgArcParams;
 import yguilib.render.render_types : PointF;
 
 package(yguilib.render):
@@ -692,7 +692,7 @@ bool parseArcCmd(
 
 // Empty, whitespace-only, and basic M/L/H/V/Z commands
 unittest {
-  import yguilib.render.canvas.path2d : PathVerb;
+  import yguilib.render.path2d : PathVerb;
 
   auto p = Path2d.fromSvgPath("");
   assert(p.isEmpty());
@@ -731,7 +731,7 @@ unittest {
 
 // Curves C/c/S/s/Q/q/T/t and smooth reflections
 unittest {
-  import yguilib.render.canvas.path2d : PathVerb;
+  import yguilib.render.path2d : PathVerb;
 
   auto p = new Path2d();
   assert(p.addSvgPath("M 0 0 C 10 20 30 40 50 60 S 70 80 90 100"));
@@ -774,7 +774,7 @@ unittest {
 // Compact syntax, scientific notation, commas, and error handling
 unittest {
   import std.math : isClose;
-  import yguilib.render.canvas.path2d : PathVerb;
+  import yguilib.render.path2d : PathVerb;
 
   auto p = new Path2d();
   assert(p.addSvgPath("M10-20L.5.5l1.2.3M1e-2-3e+1l+1.5E2-.25"));
@@ -816,7 +816,7 @@ unittest {
 // Arc parameterization: all 4 (largeArc, sweep) cases, rotation, degenerates
 unittest {
   import std.math : isClose;
-  import yguilib.render.canvas.path2d : PathVerb;
+  import yguilib.render.path2d : PathVerb;
 
   bool near(PointF a, PointF b) {
     return isClose(a.x, b.x, 1e-3, 1e-3) && isClose(a.y, b.y, 1e-3, 1e-3);
@@ -864,7 +864,7 @@ unittest {
 
 // Gamepad bumper and body SVG strings from gamepad-canvas-by-gemini.html
 unittest {
-  import yguilib.render.canvas.path2d : PathVerb;
+  import yguilib.render.path2d : PathVerb;
 
   auto leftBumper = Path2d.fromSvgPath(
     "M 155 112 C 165 88, 225 88, 235 106 Z"

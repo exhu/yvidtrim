@@ -5,7 +5,7 @@
 module yvidtrim.controller;
 
 import std.path : baseName;
-import yguilib.commands : CommandPayload, CommandPhase, CommandSource;
+import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events : AppEvent, ViewAppEventBuilder;
@@ -32,7 +32,7 @@ import yvidtrim.view : MainView;
 
 version (unittest) {
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-  import yguilib.commands : CommandDef;
+  import yguilib.commands.registry : CommandDef;
   import yvidtrim.commands : dispatchKeyForTest, fireForTest,
     registerYvidtrimCommands;
 }

@@ -4,7 +4,7 @@
  */
 module guidemo.commands;
 
-import yguilib.commands : CommandDef, CommandInfo, KeyBinding;
+import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;

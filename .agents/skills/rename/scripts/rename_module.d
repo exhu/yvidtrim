@@ -18,6 +18,7 @@ struct Options {
   bool apply = false;
   bool noMove = false;
   bool asPackage = false;
+  bool exact = false;
   bool includeDocs = false;
   bool includeSkills = false;
   bool skipComments = false;
@@ -75,7 +76,8 @@ MovePlan resolveMovePlan(
   string oldMod,
   string newMod,
   const string[] tracked,
-  bool asPackage
+  bool asPackage,
+  bool exact
 ) {
   MovePlan plan;
   string oldSlash = oldMod.replace(".", "/");
@@ -89,7 +91,7 @@ MovePlan resolveMovePlan(
       if (f == candMod || f == candPkg) {
         plan.found = true;
         plan.srcFile = f;
-        plan.isPackage = (f == candPkg) || asPackage;
+        plan.isPackage = asPackage || (f == candPkg && !exact);
         plan.mesonDir = r;
         plan.srcRel = f[r.length .. $];
         string tail = plan.isPackage
@@ -108,6 +110,16 @@ MovePlan resolveMovePlan(
     }
   }
   return plan;
+}
+
+/**
+ * Keeps only the matches of the module itself: drops submodule names and
+ * `package(...)` attributes, which name the package of the same path.
+ */
+bool isExactModuleSpan(string content, Span sp) {
+  const bool submodule = sp.end + 1 < content.length &&
+    content[sp.end] == '.' && isIdentStart(content[sp.end + 1]);
+  return !submodule && !content[0 .. sp.start].endsWith("package(");
 }
 
 /** Consumes a dotted name and records it if `target` is its prefix. */
@@ -170,6 +182,7 @@ void processTextFile(
   Span[] spans = findDotted(file, content, oldMod)
     .filter!(sp => isKindEnabled(
       sp.kind, opts.skipComments, opts.skipStrings))
+    .filter!(sp => !opts.exact || isExactModuleSpan(content, sp))
     .array;
   if (spans.length == 0) {
     return;
@@ -319,6 +332,8 @@ int runModuleRename(string[] args) {
       "apply|a", "Apply edits and move file (default is dry-run)", &opts.apply,
       "no-move", "Update code only; do not move .d file or edit meson.build",
         &opts.noMove,
+      "exact", "Skip submodules and package(...); package.d moves to <new>.d",
+        &opts.exact,
       "as-package", "Map NewModule to <path>/package.d", &opts.asPackage,
       "include-docs", "Also scan and rename in .md files", &opts.includeDocs,
       "include-skills", "Also scan .agents/skills/ files", &opts.includeSkills,
@@ -356,7 +371,8 @@ int runModuleRename(string[] args) {
 
   string[] tracked = gitTrackedFiles();
   ScanSummary summary;
-  summary.movePlan = resolveMovePlan(oldMod, newMod, tracked, opts.asPackage);
+  summary.movePlan = resolveMovePlan(
+    oldMod, newMod, tracked, opts.asPackage, opts.exact);
 
   if (opts.apply && summary.movePlan.found && !opts.noMove &&
       summary.movePlan.collision) {
