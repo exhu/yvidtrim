@@ -81,7 +81,7 @@ package(yguilib):
     const Widget excluded
   ) const {
     assert(container !is null, "container must not be null");
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     if (m.selectNone) {
       return null;
     }
@@ -176,19 +176,19 @@ unittest {
   m = tracker.edit();
   m.selectName("");
   tracker.commit(m);
-  assert(tracker.model.selectNone);
+  assert(tracker.getModel().selectNone);
   assert(comp.activeChild(root) is null);
 
   // selectName with valid name clears selectNone; clearSelection restores it.
   m = tracker.edit();
   m.selectName("first");
   tracker.commit(m);
-  assert(!tracker.model.selectNone);
+  assert(!tracker.getModel().selectNone);
   assert(comp.activeChild(root) is a);
 
   m = tracker.edit();
   m.clearSelection();
   tracker.commit(m);
-  assert(tracker.model.selectNone);
+  assert(tracker.getModel().selectNone);
   assert(comp.activeChild(root) is null);
 }

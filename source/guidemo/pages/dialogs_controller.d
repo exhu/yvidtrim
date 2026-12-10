@@ -32,10 +32,10 @@ final class DialogsPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!DialogsPageEvents();
-    fDialogCancelEvent = params.ui.events().set!DialogLayerEvents().cancel;
+    fEvents = params.ui.getEvents().set!DialogsPageEvents();
+    fDialogCancelEvent = params.ui.getEvents().set!DialogLayerEvents().cancel;
     fBackdropDownEvent =
-      params.ui.events().set!UiLayerEvents().dialogBackdropDown;
+      params.ui.getEvents().set!UiLayerEvents().dialogBackdropDown;
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!DialogsPageModel.from(params.trackers);
     this.page = params.page;
@@ -49,10 +49,10 @@ final class DialogsPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
-    if (!isPageActive(demoTracker.model, DemoPage.dialogs)) {
+    if (!isPageActive(demoTracker.getModel(), DemoPage.dialogs)) {
       // The dialog layer is shared: close this page's dialogs with it.
-      closeDialog(uiSystem(), page.fileDialog());
-      closeDialog(uiSystem(), page.exportDialog());
+      closeDialog(getUiSystem(), page.fileDialog());
+      closeDialog(getUiSystem(), page.exportDialog());
     }
     const bool statusChanged = syncPageStatus(
       demoTracker,
@@ -74,10 +74,10 @@ final class DialogsPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.openExport) {
       return openDialog(page.exportDialog(), "A: opened");
     }
@@ -106,7 +106,7 @@ private:
   /// Dialog cancel (Esc) from one of this page's dialogs closes the top
   /// dialog; other owners' cancels pass through.
   HandleResult cancelDialog(AppEvent ev) {
-    Widget from = ev.view.widget;
+    Widget from = ev.getView().widget;
     if (from is null ||
         (from !is page.exportDialog() && from !is page.fileDialog())) {
       return super.handleEvent(ev);
@@ -116,13 +116,13 @@ private:
 
   /// Returns true if the visible dialog is one of this page's dialogs.
   bool ownsTopDialog() {
-    Widget top = activeDialog(uiSystem());
+    Widget top = activeDialog(getUiSystem());
     return top !is null &&
       (top is page.exportDialog() || top is page.fileDialog());
   }
 
   HandleResult openDialog(Widget dialog, string description) {
-    showDialog(uiSystem(), dialog);
+    showDialog(getUiSystem(), dialog);
     logEvent(description);
     return updated();
   }
@@ -132,8 +132,8 @@ private:
     if (!ownsTopDialog()) {
       return HandleResult.consumed();
     }
-    Widget top = activeDialog(uiSystem());
-    closeDialog(uiSystem(), top);
+    Widget top = activeDialog(getUiSystem());
+    closeDialog(getUiSystem(), top);
     logEvent(dialogLetter(top) ~ ": closed by " ~ how ~ shownSuffix());
     return updated();
   }
@@ -144,16 +144,16 @@ private:
     if (!ownsTopDialog()) {
       return super.handleEvent(ev);
     }
-    if (tracker.model.backdropCloses) {
+    if (tracker.getModel().backdropCloses) {
       return closeTop("backdrop");
     }
-    logEvent(dialogLetter(activeDialog(uiSystem())) ~ ": backdrop ignored");
+    logEvent(dialogLetter(activeDialog(getUiSystem())) ~ ": backdrop ignored");
     return updated();
   }
 
   /// Stores the sample file name and closes dialog B, showing A again.
   HandleResult chooseFile() {
-    closeDialog(uiSystem(), page.fileDialog());
+    closeDialog(getUiSystem(), page.fileDialog());
     auto m = tracker.edit();
     m.fileName = dialogsSampleFileName;
     m.lastEvent = "B: chose " ~ dialogsSampleFileName ~ shownSuffix();
@@ -178,7 +178,8 @@ private:
 
   /// Returns ", A shown" when dialog A became visible again, else "".
   string shownSuffix() {
-    return activeDialog(uiSystem()) is page.exportDialog() ? ", A shown" : "";
+    return activeDialog(getUiSystem())
+      is page.exportDialog() ? ", A shown" : "";
   }
 
   void logEvent(string description) {
@@ -229,7 +230,7 @@ unittest {
     .withTabsTracker(tabsTracker);
   auto demoCtrl = new DemoController(demoParams);
 
-  auto layer = ui.dialogLayer();
+  auto layer = ui.getDialogLayer();
   auto pageTracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
   auto page = new DialogsPage(ui, demoView.contentWidget(), pageTracker);
   DialogsPageControllerParams params;
@@ -244,16 +245,16 @@ unittest {
   // Dispatches like the event loop: the page controller first; while a
   // dialog is shown the modal barrier keeps input from both controllers.
   HandleResult dispatch(AppEvent ev) {
-    if ((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive()) {
+    if ((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive()) {
       return HandleResult.nothing();
     }
     const HandleResult r = ctrl.handleEvent(ev);
     return r.consume ? r : demoCtrl.handleEvent(ev);
   }
 
-  const events = ui.events().set!DialogsPageEvents();
-  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
-  const backdropDownEv = ui.events().set!UiLayerEvents().dialogBackdropDown;
+  const events = ui.getEvents().set!DialogsPageEvents();
+  const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
+  const backdropDownEv = ui.getEvents().set!UiLayerEvents().dialogBackdropDown;
 
   HandleResult view(EventId id) {
     return dispatch(ViewAppEventBuilder(id).build());
@@ -269,7 +270,7 @@ unittest {
   // dialog instead.
   HandleResult pressEsc() {
     const HandleResult r = dispatch(esc);
-    if (!ui.modalActive()) {
+    if (!ui.getModalActive()) {
       return r;
     }
     assert(!r.consume);
@@ -291,34 +292,34 @@ unittest {
   // A -> B (A hidden) -> Close shows A again -> Close hides the layer.
   view(events.openExport);
   assertTop(a);
-  assert(pageTracker.model.lastEvent == "A: opened");
+  assert(pageTracker.getModel().lastEvent == "A: opened");
   view(events.openFile);
   assertTop(b);
-  assert(pageTracker.model.lastEvent == "B: opened (A hidden)");
+  assert(pageTracker.getModel().lastEvent == "B: opened (A hidden)");
   view(events.close);
   assertTop(a);
-  assert(pageTracker.model.lastEvent == "B: closed by Close, A shown");
+  assert(pageTracker.getModel().lastEvent == "B: closed by Close, A shown");
   view(events.close);
   assertTop(null);
-  assert(pageTracker.model.lastEvent == "A: closed by Close");
+  assert(pageTracker.getModel().lastEvent == "A: closed by Close");
 
   // Esc closes the top dialog only, without quitting.
   view(events.openExport);
   view(events.openFile);
   assert(pressEsc().consume);
   assertTop(a);
-  assert(pageTracker.model.lastEvent == "B: closed by Esc, A shown");
+  assert(pageTracker.getModel().lastEvent == "B: closed by Esc, A shown");
   // A cancel that is not from this page's dialogs is left alone.
   assert(!view(dialogCancelEv).consume);
   assertTop(a);
-  assert(!demoTracker.model.quitRequested);
+  assert(!demoTracker.getModel().quitRequested);
 
   // "Use" stores the file name and returns to A, which shows it.
   view(events.openFile);
   view(events.chooseFile);
   assertTop(a);
-  assert(pageTracker.model.fileName == dialogsSampleFileName);
-  assert(pageTracker.model.lastEvent == "B: chose clip-001.mp4, A shown");
+  assert(pageTracker.getModel().fileName == dialogsSampleFileName);
+  assert(pageTracker.getModel().lastEvent == "B: chose clip-001.mp4, A shown");
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(page.exportFileLabelWidget().components.textLabel.caption ==
@@ -328,12 +329,12 @@ unittest {
   view(events.openFile);
   view(backdropDownEv);
   assertTop(a);
-  assert(pageTracker.model.lastEvent == "B: closed by backdrop, A shown");
+  assert(pageTracker.getModel().lastEvent == "B: closed by backdrop, A shown");
   view(events.backdropToggle);
-  assert(!pageTracker.model.backdropCloses);
+  assert(!pageTracker.getModel().backdropCloses);
   view(backdropDownEv);
   assertTop(a);
-  assert(pageTracker.model.lastEvent == "A: backdrop ignored");
+  assert(pageTracker.getModel().lastEvent == "A: backdrop ignored");
   assert(pressEsc().consume);
   assertTop(null);
 
@@ -342,18 +343,18 @@ unittest {
   assert(page.logLabelWidget().components.textLabel.caption ==
     "Last event: A: closed by Esc\nBackdrop click: ignored\n" ~
     "File name: clip-001.mp4");
-  assert(demoTracker.model.statusText ==
+  assert(demoTracker.getModel().statusText ==
     "Page 15: Dialogs | Last: A: closed by Esc | Backdrop click: ignored");
 
   // Without an open dialog Esc (bound to quit) quits via DemoController.
-  assert(!ui.modalActive());
-  assert(ui.commands().findKeyBinding(
+  assert(!ui.getModalActive());
+  assert(ui.getCommands().findKeyBinding(
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false), false
   ).command == cmds.quit.id);
   assert(dispatch(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
   ))).isQuit());
-  assert(demoTracker.model.quitRequested);
+  assert(demoTracker.getModel().quitRequested);
 
   // Switching pages closes the page's open dialogs.
   view(events.openExport);

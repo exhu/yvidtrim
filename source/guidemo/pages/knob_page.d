@@ -35,7 +35,7 @@ final class KnobPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!KnobPageEvents("guidemo.knob");
+    fEvents = ui.getEvents().registerSet!KnobPageEvents("guidemo.knob");
     tracker = ModelTracker!KnobPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "knobPage";
@@ -66,7 +66,7 @@ final class KnobPage {
   string formatValue() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format("%.2f%s", m.value, m.dragging ? "  (dragging)" : "");
   }
 
@@ -74,7 +74,7 @@ final class KnobPage {
   string formatStatus() {
     import std.format : format;
 
-    return format("Value: %.2f", tracker.model.value);
+    return format("Value: %.2f", tracker.getModel().value);
   }
 
   /// Returns the page root widget.

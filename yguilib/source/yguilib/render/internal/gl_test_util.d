@@ -48,24 +48,24 @@ struct GlTestWindow {
     yguilib_sdl3_init();
     fWindow = new Window(testWidth, testHeight, title);
     fWindow.create();
-    fWindow.displayScaling(1.0f);
+    fWindow.setDisplayScaling(1.0f);
     fRenderer = fWindow.renderer;
     fRenderer.viewport(testWidth, testHeight);
   }
 
   /// The window (for its id in synthesized events).
-  Window window() {
+  Window getWindow() {
     return fWindow;
   }
 
   /// The window's renderer.
-  Renderer renderer() {
+  Renderer getRenderer() {
     return fRenderer;
   }
 
   /// The renderer's canvas.
-  Canvas canvas() {
-    return fRenderer.canvas();
+  Canvas getCanvas() {
+    return fRenderer.getCanvas();
   }
 
   /// Ends every open render target; safe to call more than once.

@@ -23,7 +23,7 @@ struct TimerService {
     clockFn = clock;
   }
 
-  long nowNs() const {
+  long getNowNs() const {
     if (clockFn !is null) {
       return clockFn();
     }
@@ -138,7 +138,7 @@ struct TimerService {
     }
   }
 
-  size_t activeCount() const {
+  size_t getActiveCount() const {
     size_t count = 0;
     foreach (const ref e; entries[]) {
       if (e.active) {
@@ -154,7 +154,7 @@ private:
     const uint effectiveMs = (mode == TimerMode.repeat)
       ? max(1u, intervalMs)
       : intervalMs;
-    const long now = nowNs();
+    const long now = getNowNs();
     const long periodNs = cast(long) effectiveMs * 1_000_000L;
 
     entry.id = allocateId();
@@ -348,7 +348,7 @@ unittest {
     override Effects onTimer(TimerId id, float dt) { return Effects(); }
     override void onPush() {}
     override void onPop() {}
-    @property override bool inputUnderModal() const { return false; }
+    override bool getInputUnderModal() const { return false; }
     override void onWidgetReleased(Widget w) {}
   }
   final class DummySys : WidgetSystem {
@@ -387,7 +387,7 @@ unittest {
 
   svc.stopTimersForOwner(sys);
   assert(!svc.isTimerActive(sId));
-  assert(svc.activeCount() == 0);
+  assert(svc.getActiveCount() == 0);
 }
 
 // Verifies >32 simultaneous due timers trigger the SmallBuffer heap-spill path.
@@ -403,7 +403,7 @@ unittest {
   foreach (i; 0 .. timerCount) {
     ids[i] = svc.startTimer(owner, 10, TimerMode.oneShot);
   }
-  assert(svc.activeCount() == timerCount);
+  assert(svc.getActiveCount() == timerCount);
 
   fakeNowNs += 10_000_000L;
   TimerId[] firedOrder;
@@ -416,7 +416,7 @@ unittest {
 
   assert(firedCount == timerCount);
   assert(firedOrder == ids[]);
-  assert(svc.activeCount() == 0);
+  assert(svc.getActiveCount() == 0);
   assert(svc.nextWaitTimeoutMs(fakeNowNs) == -1);
 }
 

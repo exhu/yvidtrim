@@ -224,10 +224,10 @@ final class FontManager {
    * Params:
    *   totalScale = New raster scaling multiplier.
    */
-  void scaling(float totalScale) {
+  void setScaling(float totalScale) {
     foreach (entry; cache) {
       if (entry.font !is null) {
-        entry.font.scale(totalScale);
+        entry.font.setScale(totalScale);
       }
     }
   }
@@ -246,7 +246,7 @@ final class FontManager {
     }
 
     /// Number of fonts in the scaled cache.
-    size_t scaledCount() const {
+    size_t getScaledCount() const {
       return scaledCache.length;
     }
   }
@@ -324,8 +324,8 @@ private:
     if (font is null) {
       return;
     }
-    if (fOnFontDestroyed !is null && font.id != invalidFontId) {
-      fOnFontDestroyed(font.id);
+    if (fOnFontDestroyed !is null && font.getId() != invalidFontId) {
+      fOnFontDestroyed(font.getId());
     }
     font.destroy();
   }
@@ -401,7 +401,7 @@ unittest {
   // Verify default font lookup
   Font f11 = fm.fontWithSize(11.0f, null, 1.0f);
   assert(f11 !is null);
-  assert(f11.size == 11.0f);
+  assert(f11.getSize() == 11.0f);
 
   // Requesting the exact same font size reuses the cached instance
   Font f11Again = fm.fontWithSize(11.0f, null, 1.0f);
@@ -410,26 +410,26 @@ unittest {
   // Requesting a different size returns a distinct Font instance
   Font f24 = fm.fontWithSize(24.0f, null, 1.0f);
   assert(f24 !is null);
-  assert(f24.size == 24.0f);
+  assert(f24.getSize() == 24.0f);
   assert(f24 !is f11);
 
   // Fallbacks for invalid sizes
   foreach (const float bad; [0.0f, -5.0f, float.nan, float.infinity]) {
-    assert(fm.fontWithSize(bad, null, 1.0f).size == defaultFontPtSize);
+    assert(fm.fontWithSize(bad, null, 1.0f).getSize() == defaultFontPtSize);
   }
 
   // Scaling update
-  fm.scaling(2.0f);
-  assert(f11.scaledSize == 22.0f);
-  assert(f24.scaledSize == 48.0f);
+  fm.setScaling(2.0f);
+  assert(f11.getScaledSize() == 22.0f);
+  assert(f24.getScaledSize() == 48.0f);
 
   // Scaled fonts: quantized, cached separately, untouched by scaling()
   Font s15 = fm.fontAtScale(10.0f, null, 1.51f);
-  assert(s15.scaledSize == 15.0f);
+  assert(s15.getScaledSize() == 15.0f);
   assert(fm.fontAtScale(10.0f, null, 1.49f) is s15);
   assert(fm.fontAtScale(10.0f, null, 2.0f) !is s15);
-  fm.scaling(3.0f);
-  assert(s15.scaledSize == 15.0f);
+  fm.setScaling(3.0f);
+  assert(s15.getScaledSize() == 15.0f);
   assert(FontManager.quantizeScaleEighths(float.nan, 10.0f) == 8);
   assert(FontManager.quantizeScaleEighths(0.0f, 10.0f) == 8);
   assert(FontManager.quantizeScaleEighths(100.0f, 10.0f) == 128);
@@ -437,7 +437,7 @@ unittest {
   // 1024 px cap: 512 * 2 = 1024 (16 eighths); 2048 * 0.5 = 1024 (4 eighths).
   assert(FontManager.quantizeScaleEighths(10.0f, 512.0f) == 16);
   assert(FontManager.quantizeScaleEighths(10.0f, 2048.0f) == 4);
-  assert(fm.fontWithSize(1e10f, null, 1.0f).size == 4096.0f);
+  assert(fm.fontWithSize(1e10f, null, 1.0f).getSize() == 4096.0f);
 
   // hasFont checks default, registered, and unregistered names.
   assert(fm.hasFont(""));
@@ -465,16 +465,16 @@ unittest {
   foreach (i; 1 .. 64) {
     assert(fm.fontAtScale(8.0f + i * 0.5f, null, 1.0f) !is null);
   }
-  assert(fm.scaledCount() == 64);
+  assert(fm.getScaledCount() == 64);
   assert(destroyed.length == 0);
 
   // Adding a 65th scaled font evicts an oldest subset (16), not all 64.
   Font newest = fm.fontAtScale(50.0f, null, 1.0f);
   assert(newest !is null);
   assert(destroyed.length == 16);
-  assert(fm.scaledCount() == 64 - 16 + 1);
-  assert(first.id == invalidFontId);
-  assert(newest.id != invalidFontId);
+  assert(fm.getScaledCount() == 64 - 16 + 1);
+  assert(first.getId() == invalidFontId);
+  assert(newest.getId() != invalidFontId);
 }
 
 // Registration invalidates cached fonts of that face (review 2.2).
@@ -496,7 +496,7 @@ unittest {
   Font scaledBefore = fm.fontAtScale(12.0f, "Foo", 2.0f);
   assert(scaledBefore is fm.fontAtScale(12.0f, null, 2.0f));
   assert(fm.countForFace("Foo") == 0);
-  const ulong beforeId = before.id;
+  const ulong beforeId = before.getId();
 
   // After registration "Foo" opens the new source (a missing file throws).
   fm.registerFontFromFile("Foo", "/nonexistent/yguilib-test-foo.ttf");
@@ -513,30 +513,30 @@ unittest {
   const(void)[] dataA = (cast(const(ubyte)[])defaultTtfFontData).dup;
   fm.registerFontFromMemory("Foo", dataA);
   Font fooA = fm.fontWithSize(12.0f, "Foo", 1.0f);
-  assert(fooA !is before && fooA.id != beforeId);
+  assert(fooA !is before && fooA.getId() != beforeId);
   assert(fm.fontWithSize(12.0f, "Foo", 1.0f) is fooA);
   Font fooAScaled = fm.fontAtScale(12.0f, "Foo", 2.0f);
   assert(fooAScaled !is scaledBefore);
   assert(fm.countForFace("Foo") == 2);
-  const ulong idA = fooA.id;
-  const ulong idAScaled = fooAScaled.id;
+  const ulong idA = fooA.getId();
+  const ulong idAScaled = fooAScaled.getId();
 
   // Re-registering destroys the cached fonts and reports their ids.
   const(void)[] dataB = (cast(const(ubyte)[])defaultTtfFontData).dup;
   fm.registerFontFromMemory("Foo", dataB);
-  assert(fooA.id == invalidFontId && fooAScaled.id == invalidFontId);
+  assert(fooA.getId() == invalidFontId && fooAScaled.getId() == invalidFontId);
   assert(destroyed.length == 2);
   assert(destroyed.canFind(idA) && destroyed.canFind(idAScaled));
   assert(fm.countForFace("Foo") == 0);
   Font fooB = fm.fontWithSize(12.0f, "Foo", 1.0f);
-  assert(fooB.id != idA && fooB.id != beforeId);
+  assert(fooB.getId() != idA && fooB.getId() != beforeId);
   // The default face is untouched.
-  assert(before.id == beforeId);
+  assert(before.getId() == beforeId);
   assert(fm.fontWithSize(12.0f, null, 1.0f) is before);
 
   // destroy() reports every remaining font.
-  const ulong idB = fooB.id;
-  const ulong idScaledBefore = scaledBefore.id;
+  const ulong idB = fooB.getId();
+  const ulong idScaledBefore = scaledBefore.getId();
   destroyed = null;
   fm.destroy();
   assert(destroyed.length == 3);

@@ -162,7 +162,7 @@ struct PopupMenuBuilder {
   /// `ui.popupMenuLayer()`, which must exist (see `createPopupMenuLayer`).
   PopupMenu build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
-    Widget layer = ui.popupMenuLayer();
+    Widget layer = ui.getPopupMenuLayer();
     assert(layer !is null,
       "build the popup menu layer (createPopupMenuLayer) before menus");
     assert(layer.components.popupMenuLayer !is null,
@@ -173,15 +173,15 @@ struct PopupMenuBuilder {
     auto state = new MenuState();
     state.items = menuItems.dup;
 
-    const ev = ui.events().set!PopupMenuEvents();
+    const ev = ui.getEvents().set!PopupMenuEvents();
     auto provider = new PopupMenuRowsProvider(ui, state, rootName, config);
     auto panel = buildPanel(ui, layer, rootName, provider);
     panel.components.widgetArray.itemsCount = state.items.length;
 
     auto menu = new PopupMenu(ui, state, panel);
     menu.style = config;
-    menu.actionEvent = actionChoice.resolve(ui.events(), ev.action.id);
-    menu.closedEvent = closedChoice.resolve(ui.events(), ev.closed.id);
+    menu.actionEvent = actionChoice.resolve(ui.getEvents(), ev.action.id);
+    menu.closedEvent = closedChoice.resolve(ui.getEvents(), ev.closed.id);
     return menu;
   }
 
@@ -198,7 +198,7 @@ private:
     string panelName,
     PopupMenuRowsProvider provider
   ) {
-    const closedMap = suppressedEventMap(ui.events().set!PopupMenuEvents());
+    const closedMap = suppressedEventMap(ui.getEvents().set!PopupMenuEvents());
     auto b = WidgetBuilder.make(ui)
       .parent(layer)
       .name(panelName)
@@ -373,7 +373,7 @@ private:
     this.state = state;
     this.panel = panel;
     this.layer = panel.parent;
-    events = ui.events().set!PopupMenuEvents();
+    events = ui.getEvents().set!PopupMenuEvents();
     openEventMap = internalEventMap(events);
     closedEventMap = suppressedEventMap(events);
     actionEvent = events.action.id;
@@ -502,7 +502,7 @@ private:
     import yguilib.internal.uisystem_impl : UiSystemImpl;
 
     auto impl = cast(UiSystemImpl) ui;
-    return impl is null || impl.activeControllerOrNull() is menuController;
+    return impl is null || impl.getActiveControllerOrNull() is menuController;
   }
 
   /// Called when the panel widget is released (also first when its layer
@@ -521,12 +521,12 @@ private:
   /// press outside the panel). A layer without a mouse-down event emits
   /// none, so outside presses are swallowed without closing.
   bool isBackdropEvent(in AppEvent ev) {
-    if (ev.view.widget !is layer) {
+    if (ev.getView().widget !is layer) {
       return false;
     }
     auto mouse = layer.components.mouseEvent;
     return mouse !is null && !mouse.mouseDown.isNull &&
-      ev.view.id == mouse.mouseDown;
+      ev.getView().id == mouse.mouseDown;
   }
 
   /// Highlights item `index`, or clears the highlight when null.
@@ -634,7 +634,7 @@ final class PopupMenuController : DefaultController {
     if (handleInputEvent(ev)) {
       return consumedResult();
     }
-    if (ev.kind == AppEvent.Kind.view && isOwnEvent(ev)) {
+    if (ev.getKind() == AppEvent.Kind.view && isOwnEvent(ev)) {
       handleOwnEvent(ev);
       return consumedResult();
     }
@@ -647,9 +647,9 @@ final class PopupMenuController : DefaultController {
    * the rest is eaten. Returns true for those event kinds (consumed).
    */
   bool handleInputEvent(in AppEvent ev) {
-    switch (ev.kind) {
+    switch (ev.getKind()) {
     case AppEvent.Kind.keyDown:
-      handleKeyDown(ev.keyData);
+      handleKeyDown(ev.getKeyData());
       return true;
     case AppEvent.Kind.keyUp:
     case AppEvent.Kind.textInput:
@@ -691,10 +691,10 @@ private:
     if (menu.isBackdropEvent(ev)) {
       return true;
     }
-    if (ev.view.viewWidget !is menu.panel) {
+    if (ev.getView().viewWidget !is menu.panel) {
       return false;
     }
-    const id = ev.view.id;
+    const id = ev.getView().id;
     const e = menu.events;
     return id == e.itemEnter || id == e.itemLeave || id == e.itemDown ||
       id == e.itemUp;
@@ -729,13 +729,13 @@ private:
       menu.close();
       return;
     }
-    const id = ev.view.id;
+    const id = ev.getView().id;
     const e = menu.events;
-    const Nullable!size_t row = menu.rowIndexOf(ev.view.widget);
+    const Nullable!size_t row = menu.rowIndexOf(ev.getView().widget);
     if (row.isNull) {
       return;
     }
-    const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+    const auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (id == e.itemEnter) {
       hoveredRow = row;
       // Disabled items and separators show no highlight.
@@ -812,7 +812,7 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     this.state = state;
     this.rootName = rootName;
     this.style = style;
-    events = ui.events().set!PopupMenuEvents();
+    events = ui.getEvents().set!PopupMenuEvents();
   }
 
   invariant {
@@ -1006,7 +1006,7 @@ version (unittest) {
   PopupMenu makeTestMenu(UiSystem ui, Widget root) {
     import yguilib.controls.ui_layers : createPopupMenuLayer;
 
-    if (ui.popupMenuLayer() is null) {
+    if (ui.getPopupMenuLayer() is null) {
       createPopupMenuLayer(ui, root);
     }
     PopupMenuBuilder b;
@@ -1027,7 +1027,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget layer = ui.popupMenuLayer();
+  Widget layer = ui.getPopupMenuLayer();
   Widget panel = menu.rootWidget();
   assert(layer.parent is root && panel.parent is layer);
   assert(panel.name == "menu");
@@ -1038,7 +1038,7 @@ unittest {
   assert(layer.handleInput && panel.handleInput);
   assert(panel.components.view !is null);
   // Internal events are suppressed while closed.
-  const pev = ui.events().set!PopupMenuEvents();
+  const pev = ui.getEvents().set!PopupMenuEvents();
   assert(panel.components.view.renameIds.lookup(pev.itemDown).isNull);
   auto comp = layer.components.popupMenuLayer;
   auto sw = layer.components.switcher;
@@ -1266,12 +1266,12 @@ version (unittest) {
       focusSys.focusWidget(w);
     }
 
-    override Widget focusedWidget() {
-      return focusSys.focusedWidget();
+    override Widget getFocusedWidget() {
+      return focusSys.getFocusedWidget();
     }
 
-    override bool focusVisible() {
-      return focusSys.focusVisible();
+    override bool getFocusVisible() {
+      return focusSys.getFocusVisible();
     }
 
     override void clearFocus() {
@@ -1289,14 +1289,15 @@ version (unittest) {
     this(UiSystem ui) {
       assert(ui !is null);
       super(ui);
-      reg = ui.events();
+      reg = ui.getEvents();
     }
 
     override HandleResult handleEvent(AppEvent ev) {
       seen ~= ev;
-      if (ev.kind == AppEvent.Kind.view &&
-          ev.view.id == reg.find("targetDown") && menu !is null) {
-        const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+      if (ev.getKind() == AppEvent.Kind.view &&
+          ev.getView().id == reg.find("targetDown") && menu !is null) {
+        const auto val =
+          ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
         if (val.buttons == rightMouseButton) {
           menu.open(PointF(val.windowX, val.windowY));
         }
@@ -1308,8 +1309,8 @@ version (unittest) {
     string[] viewNames() {
       string[] names;
       foreach (ref ev; seen) {
-        if (ev.kind == AppEvent.Kind.view) {
-          names ~= reg.name(ev.view.id);
+        if (ev.getKind() == AppEvent.Kind.view) {
+          names ~= reg.name(ev.getView().id);
         }
       }
       return names;
@@ -1319,7 +1320,8 @@ version (unittest) {
     AppEvent[] viewEventsNamed(string name) {
       AppEvent[] res;
       foreach (ref ev; seen) {
-        if (ev.kind == AppEvent.Kind.view && ev.view.id == reg.find(name)) {
+        if (ev.getKind() == AppEvent.Kind.view
+            && ev.getView().id == reg.find(name)) {
           res ~= ev;
         }
       }
@@ -1330,7 +1332,7 @@ version (unittest) {
     size_t countKind(AppEvent.Kind kind) {
       size_t n = 0;
       foreach (ref ev; seen) {
-        if (ev.kind == kind) {
+        if (ev.getKind() == kind) {
           n++;
         }
       }
@@ -1374,19 +1376,19 @@ version (unittest) {
         .name("target")
         .rect(RectF(0, 0, 400, 240))
         .handleInput(true)
-        .onMouseDown(ui.events().register("targetDown"))
-        .onMouseUp(ui.events().register("targetUp"))
+        .onMouseDown(ui.getEvents().register("targetDown"))
+        .onMouseUp(ui.getEvents().register("targetUp"))
         .build();
       buildEdit();
       // The shared layer is the last root child (built by makeTestMenu).
       menu = makeTestMenu(ui, root);
-      layer = ui.popupMenuLayer();
+      layer = ui.getPopupMenuLayer();
       panel = menu.rootWidget();
       below = new BelowController(ui);
       below.menu = menu;
       ui.pushController(below);
       input = new InputSystem(ui);
-      textSys = new TextEditSystem(ui.events());
+      textSys = new TextEditSystem(ui.getEvents());
       textSys.onRegister(ui);
       dataSys = new DataSystem();
       layoutSys = new LayoutSystem();
@@ -1433,9 +1435,9 @@ version (unittest) {
         }
       }
       const bool modalBarrier = (ev.isKeyboardEvent() ||
-        ev.isMouseEvent()) && ui.modalActive();
+        ev.isMouseEvent()) && ui.getModalActive();
       foreach_reverse (c; ui.stack.dup) {
-        if (modalBarrier && !c.inputUnderModal) {
+        if (modalBarrier && !c.getInputUnderModal()) {
           continue;
         }
         if (c.handleEvent(ev).consume) {
@@ -1662,9 +1664,9 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   AppEvent act = h.below.viewEventsNamed("yguilib.popupmenu.action")[0];
-  assert(act.view.payload.get!MenuItem().index == 1);
-  assert(act.view.viewWidget is h.menu.rootWidget());
-  assert(h.menu.itemId(act.view.payload.get!MenuItem().index) == "copy");
+  assert(act.getView().payload.get!MenuItem().index == 1);
+  assert(act.getView().viewWidget is h.menu.rootWidget());
+  assert(h.menu.itemId(act.getView().payload.get!MenuItem().index) == "copy");
   assert(h.menu.highlighted().isNull);
 }
 
@@ -1692,7 +1694,7 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.payload.get!MenuItem().index == 3);
+    .getView().payload.get!MenuItem().index == 3);
   // The hover leave after hiding is suppressed at the source.
   h.motion(PointF(300, 280));
   foreach (name; h.below.viewNames()) {
@@ -1707,7 +1709,7 @@ unittest {
   assert(h.below.viewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.payload.get!MenuItem().index == 0);
+    .getView().payload.get!MenuItem().index == 0);
 
   // Press on one row, release over another: the hovered one activates.
   h.open(PointF(50, 60));
@@ -1717,7 +1719,7 @@ unittest {
   h.motion(h.rowCenter(1));
   h.button(h.rowCenter(1), leftMouseButton, false);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
-    .view.payload.get!MenuItem().index == 1);
+    .getView().payload.get!MenuItem().index == 1);
 }
 
 // The release of the right click that opened the menu never activates,
@@ -1855,7 +1857,7 @@ unittest {
   h.button(PointF(60, 70), rightMouseButton, true);
   h.button(PointF(60, 70), rightMouseButton, false);
   assert(h.menu.isOpen());
-  assert(h.ui.focusedWidget() is h.edit && h.editComp.isEditing());
+  assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
 
   // Keys and text go to the menu, not the edit (Esc would cancel it).
   h.text("Z");
@@ -1868,18 +1870,18 @@ unittest {
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);
   h.motion(h.rowCenter(1));
-  assert(h.ui.focusedWidget() is h.edit && h.editComp.isEditing());
+  assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
   // Activate by mouse.
   h.click(h.rowCenter(1), leftMouseButton);
   assert(!h.menu.isOpen());
-  assert(h.ui.focusedWidget() is h.edit && h.editComp.isEditing());
+  assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
   assert(h.editComp.displayText() == "helloX");
 
   // Outside close (over the text edit itself) keeps the session too.
   h.open(PointF(60, 70));
   h.click(PointF(30, 260), leftMouseButton);
   assert(!h.menu.isOpen());
-  assert(h.ui.focusedWidget() is h.edit && h.editComp.isEditing());
+  assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
   assert(h.editComp.displayText() == "helloX");
 
   // Esc closes the menu only; typing continues the same draft.
@@ -1899,8 +1901,8 @@ unittest {
   PopupMenu other = b.name("other")
     .item("one", "One", "")
     .item("two", "Two", "")
-    .actionEvent(h.ui.events().register("otherAction"))
-    .closedEvent(h.ui.events().register("otherClosed"))
+    .actionEvent(h.ui.getEvents().register("otherAction"))
+    .closedEvent(h.ui.getEvents().register("otherClosed"))
     .build(h.ui);
   Widget otherPanel = other.rootWidget();
   assert(otherPanel.parent is h.layer && !otherPanel.visible);
@@ -1918,7 +1920,7 @@ unittest {
   assert(h.ui.stack.length == 2 && h.ui.stack[$ - 1] is other.menuController);
   assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed")[0]
-    .view.viewWidget is h.panel);
+    .getView().viewWidget is h.panel);
   // PopupMenuSystem places the open panel only.
   assert(otherPanel.rect.x == 201.0f && otherPanel.rect.y == 101.0f);
 
@@ -1934,7 +1936,7 @@ unittest {
     comp.activeOwner is null);
   assert(h.ui.stack.length == 1);
   assert(h.below.viewNames() == ["otherClosed"]);
-  assert(h.below.viewEventsNamed("otherClosed")[0].view.viewWidget is
+  assert(h.below.viewEventsNamed("otherClosed")[0].getView().viewWidget is
     otherPanel);
 
   // Reopening A (via the target) after B works as before.
@@ -1957,17 +1959,17 @@ unittest {
     if (name.length == 0) {
       return ViewAppEventBuilder().widget(layer).build();
     }
-    return ViewAppEventBuilder(ui.events().register(name))
+    return ViewAppEventBuilder(ui.getEvents().register(name))
       .widget(layer).build();
   }
 
   auto root = makeTestRoot(ui);
   PopupMenuLayerBuilder lb;
   Widget layer = lb.backdropMouseDownEvent(
-    ui.events().register("menuBackdrop")
+    ui.getEvents().register("menuBackdrop")
   ).build(ui, root);
   auto menu = makeTestMenu(ui, root);
-  assert(ui.popupMenuLayer() is layer);
+  assert(ui.getPopupMenuLayer() is layer);
 
   menu.open(PointF(20, 20));
   auto ctrl = menu.menuController;
@@ -1978,7 +1980,7 @@ unittest {
   assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
   assert(!menu.isOpen() && !layer.visible);
   assert(ui.queue.length == 1 &&
-    ui.queue[0].view.id == ui.events().set!PopupMenuEvents().closed.id);
+    ui.queue[0].getView().id == ui.getEvents().set!PopupMenuEvents().closed.id);
 
   // No backdrop event: the layer emits nothing, the menu stays open.
   ui.releaseWidget(layer);
@@ -2011,7 +2013,7 @@ unittest {
     .build(h.ui, dialogLayer);
   h.step();
 
-  assert(!h.menu.menuController.inputUnderModal);
+  assert(!h.menu.menuController.getInputUnderModal());
 
   // 1. Open menu, then show a modal dialog: menu closes and stops capturing.
   h.open(PointF(20, 20));
@@ -2020,7 +2022,7 @@ unittest {
 
   showDialog(h.ui, card);
   h.step();
-  assert(h.ui.modalActive());
+  assert(h.ui.getModalActive());
   assert(!h.menu.isOpen());
   assert(!h.menuControllerOnStack());
   assert(h.ui.findWidgetSystem!PopupMenuSystem().openMenu() is null);
@@ -2039,7 +2041,7 @@ unittest {
   assert(!h.menu.isOpen());
   auto actions = h.below.viewEventsNamed("yguilib.popupmenu.action");
   assert(actions.length == 1);
-  assert(actions[0].view.payload.get!MenuItem().index == 0);
+  assert(actions[0].getView().payload.get!MenuItem().index == 0);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
 
   h.clearSeen();
@@ -2048,9 +2050,9 @@ unittest {
   assert(!h.menu.isOpen());
   actions = h.below.viewEventsNamed("yguilib.popupmenu.action");
   assert(actions.length == 1);
-  assert(actions[0].view.payload.get!MenuItem().index == 3);
+  assert(actions[0].getView().payload.get!MenuItem().index == 3);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
 
   closeDialog(h.ui, card);
-  assert(!h.ui.modalActive());
+  assert(!h.ui.getModalActive());
 }

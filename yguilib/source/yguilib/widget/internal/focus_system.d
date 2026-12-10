@@ -78,7 +78,7 @@ final class FocusSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind != AppEvent.Kind.mouseButtonDown) {
+    if (event.getKind() != AppEvent.Kind.mouseButtonDown) {
       return SystemEventResult(false, false);
     }
     rememberRoot(ctx.root);
@@ -151,7 +151,7 @@ final class FocusSystem : WidgetSystem {
   }
 
   /// Returns the focused widget, or null when none is focused.
-  Widget focusedWidget() {
+  Widget getFocusedWidget() {
     return fFocused;
   }
 
@@ -162,7 +162,7 @@ final class FocusSystem : WidgetSystem {
 
   /// True after keyboard or API focus, false after mouse focus or when
   /// nothing is focused.
-  bool focusVisible() const nothrow @safe {
+  bool getFocusVisible() const nothrow @safe {
     return fFocusVisible;
   }
 
@@ -233,7 +233,7 @@ private:
   }
 
   bool focusFromPointer(in AppEvent event, VisibleWidgets widgets) {
-    const PointF p = PointF(event.mouse.x, event.mouse.y);
+    const PointF p = PointF(event.getMouse().x, event.getMouse().y);
     for (Widget w = topmostHitWidget(widgets, p); w !is null; w = w.parent) {
       const ptrdiff_t idx = tree.memberIndexOf(w);
       if (idx >= 0) {
@@ -362,10 +362,10 @@ enum FocusKeyAction {
 
 /// Returns the action of a Tab/F6 key down (with optional Shift only).
 FocusKeyAction focusKeyActionFromEvent(in AppEvent event) {
-  if (event.kind != AppEvent.Kind.keyDown) {
+  if (event.getKind() != AppEvent.Kind.keyDown) {
     return FocusKeyAction.none;
   }
-  const AppEvent.KeyData k = event.keyData;
+  const AppEvent.KeyData k = event.getKeyData();
   if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
     return FocusKeyAction.none;
   }
@@ -587,7 +587,7 @@ version (unittest) {
         AppEvent.Kind.keyDown, AppEvent.KeyData(1, kc, sc, mod, false)
       ));
       assert(res.consumed);
-      return fs.focusedWidget();
+      return fs.getFocusedWidget();
     }
 
     Widget tab() {
@@ -613,7 +613,7 @@ version (unittest) {
         AppEvent.MouseData(1, x, y, 0, 0, 0, 1, true, 1)
       ));
       assert(!res.consumed);
-      return fs.focusedWidget();
+      return fs.getFocusedWidget();
     }
 
     void runPreLayout() {
@@ -624,7 +624,7 @@ version (unittest) {
     EventId[] sentEventIds() {
       EventId[] ids;
       foreach (ref ev; host.sentEvents) {
-        ids ~= ev.view.id;
+        ids ~= ev.getView().id;
       }
       return ids;
     }
@@ -649,8 +649,8 @@ unittest {
   auto res = fs.handleEvent(ev, ctx);
   assert(!res.consumed);
   assert(!res.requestUpdateView);
-  assert(fs.focusedWidget() is null);
-  assert(!fs.focusVisible());
+  assert(fs.getFocusedWidget() is null);
+  assert(!fs.getFocusVisible());
 }
 
 // Key mapping: Tab/F6 with optional Shift; other modifiers are ignored.
@@ -785,9 +785,9 @@ unittest {
   assert(a.components.focus.focused);
   assert(!b.components.focus.focused);
   tb.fs.clearFocus();
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
   assert(!a.components.focus.focused);
-  assert(!tb.fs.focusVisible());
+  assert(!tb.fs.getFocusVisible());
 }
 
 // Modal scope: showing/hiding or disabling a modalRoot switches the scope.
@@ -804,14 +804,14 @@ unittest {
   assert(tb.tab() is a);
   dlg.visible = true;
   tb.runPreLayout();
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
   assert(tb.tab() is d1);
   assert(tb.tab() is d2);
   assert(tb.tab() is d1);
   assert(tb.f6() is d1);
   // Focusing outside the modal scope is refused.
   tb.fs.focusWidget(a);
-  assert(tb.fs.focusedWidget() is d1);
+  assert(tb.fs.getFocusedWidget() is d1);
 
   // A disabled modal root is inactive.
   dlg.inputEnabled = false;
@@ -865,7 +865,7 @@ unittest {
 
   // `a` and `panel` lack handleInput: only `inner` and `plain` are hit.
   assert(tb.click(115, 15) is panel);
-  assert(!tb.fs.focusVisible());
+  assert(!tb.fs.getFocusVisible());
   assert(tb.click(310, 10) is panel);
   assert(tb.click(10, 10) is panel);
   a.handleInput = true;
@@ -877,7 +877,7 @@ unittest {
     AppEvent.MouseData(1, 115, 15, 0, 0, 0, 0, false, 0)
   ));
   assert(!res.consumed && !res.requestUpdateView);
-  assert(tb.fs.focusedWidget() is a);
+  assert(tb.fs.getFocusedWidget() is a);
 }
 
 // focusGroupWithName with a known and an unknown name, and group memory.
@@ -898,15 +898,15 @@ unittest {
   assert(!tb.fs.focusGroupWithName("unknown"));
   assert(!tb.fs.focusGroupWithName("empty"));
   assert(!tb.fs.focusGroupWithName(""));
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
   assert(tb.fs.focusGroupWithName("tools"));
-  assert(tb.fs.focusedWidget() is t1);
-  assert(tb.fs.focusVisible());
+  assert(tb.fs.getFocusedWidget() is t1);
+  assert(tb.fs.getFocusVisible());
   assert(tb.tab() is t2);
   tb.fs.focusWidget(a);
-  assert(tb.fs.focusedWidget() is a);
+  assert(tb.fs.getFocusedWidget() is a);
   assert(tb.fs.focusGroupWithName("tools"));
-  assert(tb.fs.focusedWidget() is t2);
+  assert(tb.fs.getFocusedWidget() is t2);
 }
 
 // Release and disable clear focus.
@@ -918,22 +918,22 @@ unittest {
   a.components.focus.focusOut = tb.host.evId("aOut");
 
   tb.fs.focusWidget(a);
-  assert(tb.fs.focusedWidget() is a);
+  assert(tb.fs.getFocusedWidget() is a);
   a.inputEnabled = false;
   tb.runPreLayout();
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
   assert(!a.components.focus.focused);
   assert(tb.sentEventIds() == [tb.host.evId("aOut")]);
 
   // A disabled widget cannot be focused through the API.
   tb.fs.focusWidget(a);
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
 
   tb.fs.focusWidget(b);
-  assert(tb.fs.focusedWidget() is b);
+  assert(tb.fs.getFocusedWidget() is b);
   tb.fs.onWidgetReleased(b);
-  assert(tb.fs.focusedWidget() is null);
-  assert(!tb.fs.focusVisible());
+  assert(tb.fs.getFocusedWidget() is null);
+  assert(!tb.fs.getFocusVisible());
 
   // Hiding the focused widget is noticed on the next event too.
   a.inputEnabled = true;
@@ -944,7 +944,7 @@ unittest {
     AppEvent.KeyData(1, Keycode.a, Scancode.a, 0, false)
   ));
   assert(!res.consumed && res.requestUpdateView);
-  assert(tb.fs.focusedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is null);
 }
 
 // focusIn/focusOut view events and redraw marking.
@@ -959,7 +959,7 @@ unittest {
 
   assert(tb.tab() is a);
   assert(tb.sentEventIds() == [tb.host.evId("aIn")]);
-  assert(tb.host.sentEvents[0].view.widget is a);
+  assert(tb.host.sentEvents[0].getView().widget is a);
   a.dirty = false;
   b.dirty = false;
   assert(tb.tab() is b);
@@ -983,17 +983,17 @@ unittest {
   ];
 
   assert(tb.tab() is a);
-  assert(tb.fs.focusVisible());
+  assert(tb.fs.getFocusVisible());
   a.dirty = false;
   const SystemEventResult res = tb.send(AppEvent.mouseEvent(
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 10, 10, 0, 0, 0, 1, true, 1)
   ));
   assert(res.requestUpdateView);
-  assert(!tb.fs.focusVisible());
+  assert(!tb.fs.getFocusVisible());
   assert(a.dirty);
   tb.fs.focusWidget(a);
-  assert(tb.fs.focusVisible());
+  assert(tb.fs.getFocusVisible());
 }
 
 // UiSystem delegates FocusControl to its FocusSystem.
@@ -1008,16 +1008,16 @@ unittest {
   Widget plain = ui.makeWidget();
   root.addChild(plain);
 
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
   ui.focusWidget(plain);
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
   ui.focusWidget(a);
-  assert(ui.focusedWidget() is a);
+  assert(ui.getFocusedWidget() is a);
   assert(!ui.focusGroupWithName("none"));
   ui.releaseWidget(a);
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
   ui.focusWidget(root);
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
   ui.clearFocus();
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
 }

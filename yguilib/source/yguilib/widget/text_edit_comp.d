@@ -129,7 +129,7 @@ package(yguilib):
   /// Resets the draft from the model; a non-empty model selection keeps
   /// the cursor at the edge equal to `cursor` (at `selEnd` otherwise).
   void resetDraftFromModel() {
-    const m = tracker.model;
+    const m = tracker.getModel();
     syncedText = m.text;
     size_t cursor = m.cursor;
     size_t anchor = m.cursor;

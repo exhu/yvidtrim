@@ -149,7 +149,7 @@ interface Controller {
    * every controller regardless. Used by global tools such as screenshot
    * and debug-draw shortcuts.
    */
-  @property bool inputUnderModal() const;
+  bool getInputUnderModal() const;
 
   /// Called when a widget is released so controllers can clean up references.
   void onWidgetReleased(Widget w);
@@ -194,7 +194,7 @@ class DefaultController : Controller {
   }
 
   /// False by default; see `inputUnderModal(bool)`.
-  @property override bool inputUnderModal() const {
+  override bool getInputUnderModal() const {
     return fInputUnderModal;
   }
 
@@ -217,7 +217,7 @@ class DefaultController : Controller {
   }
 
 protected:
-  UiSystem uiSystem() {
+  UiSystem getUiSystem() {
     return fUiSystem;
   }
 
@@ -237,7 +237,7 @@ protected:
 
   /// Opts this controller in (`true`) or out of input events while a modal
   /// scope is active (see `Controller.inputUnderModal`).
-  @property void inputUnderModal(bool enabled) {
+  void setInputUnderModal(bool enabled) {
     fInputUnderModal = enabled;
   }
 
@@ -289,24 +289,24 @@ unittest {
       stopTimer(id);
     }
 
-    UiSystem host() {
-      return uiSystem();
+    UiSystem getHost() {
+      return getUiSystem();
     }
 
     void optInModalInput() {
-      inputUnderModal = true;
+      setInputUnderModal(true);
     }
   }
 
   auto ui = new UiSystemImpl(null);
   auto ctrl = new TestCtrl(ui);
-  assert(ctrl.host() is ui);
+  assert(ctrl.getHost() is ui);
   assert(ctrl.update() == Effects());
   assert(ctrl.onTimer(invalidTimerId, 0.016f) == Effects());
   assert(ctrl.updateView());
-  assert(!ctrl.inputUnderModal);
+  assert(!ctrl.getInputUnderModal());
   ctrl.optInModalInput();
-  assert(ctrl.inputUnderModal);
+  assert(ctrl.getInputUnderModal());
 
   // Quit is the dispatcher's default, not the controller's.
   const HandleResult closeRes = ctrl.handleEvent(

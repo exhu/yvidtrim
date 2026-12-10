@@ -614,7 +614,7 @@ final class WidgetBuilder {
   }
 
   /// Attaches a ViewComponent marking this widget as a view boundary.
-  WidgetBuilder view() {
+  WidgetBuilder getView() {
     ensureView();
     return this;
   }
@@ -887,8 +887,8 @@ final class WidgetBuilder {
   /// updates `parentView` scope, and returns the constructed `Widget`.
   Widget build() {
     if (ViewComponent v = fWidget.components.view) {
-      if (v.widgetViewName.length > 0 && fUi.widgetViews !is null) {
-        if (WidgetView wv = fUi.widgetViews.findByName(v.widgetViewName)) {
+      if (v.widgetViewName.length > 0 && fUi.getWidgetViews() !is null) {
+        if (WidgetView wv = fUi.getWidgetViews().findByName(v.widgetViewName)) {
           wv.registerViewWidget(fWidget);
         }
       }
@@ -965,7 +965,7 @@ private:
   // Returns `id` after asserting it is null or registered in `fUi`.
   EventId checkedId(EventId id) {
     assert(
-      id.isNull || fUi.events().isRegistered(id),
+      id.isNull || fUi.getEvents().isRegistered(id),
       "event id is not registered in this UiSystem"
     );
     return id;
@@ -1049,7 +1049,7 @@ unittest {
         .textAlign(TextLabel.Alignment.center)
         .multiline(true)
         .ellipsis(false)
-        .onMouseDown(ui.events().register("test.child1Click"));
+        .onMouseDown(ui.getEvents().register("test.child1Click"));
     })
     .children(
       WidgetBuilder.make(ui)
@@ -1093,7 +1093,7 @@ unittest {
   assert(c1.inputEnabled);
   assert(c1.handleInput);
   assert(c1.components.mouseEvent.mouseDown ==
-    ui.events().find("test.child1Click"));
+    ui.getEvents().find("test.child1Click"));
 
   auto c2 = root.children[1];
   assert(c2.name == "child2");
@@ -1151,10 +1151,10 @@ unittest {
     }
   }
   auto testView = new TestWidgetView();
-  ui.widgetViews.register(testView.widgetViewName(), testView);
+  ui.getWidgetViews().register(testView.widgetViewName(), testView);
 
-  const btnEv = ui.events().register("test.btn");
-  const pressEv = ui.events().register("test.press");
+  const btnEv = ui.getEvents().register("test.btn");
+  const pressEv = ui.getEvents().register("test.press");
   EventIdMap viewRenameMap;
   viewRenameMap.set(btnEv, pressEv);
   auto viewRoot = WidgetBuilder.make(ui)
@@ -1195,9 +1195,9 @@ unittest {
     }
   }
 
-  const scrolledEv = ui.events().register("test.scrolled");
-  const focusInEv = ui.events().register("test.featureFocusIn");
-  const focusOutEv = ui.events().register("test.featureFocusOut");
+  const scrolledEv = ui.getEvents().register("test.scrolled");
+  const focusInEv = ui.getEvents().register("test.featureFocusIn");
+  const focusOutEv = ui.getEvents().register("test.featureFocusOut");
   auto arrProvider = new DummyArrayProvider();
   auto extra = new ExtraDataComponent(42);
   auto featureWidget = WidgetBuilder.make(ui)
@@ -1249,7 +1249,7 @@ unittest {
   auto queue = new VideoFrameQueue(2);
   auto clock = new SystemClock();
   auto stream = new VideoStream(queue, clock);
-  const presentedEv = ui.events().register("test.framePresented");
+  const presentedEv = ui.getEvents().register("test.framePresented");
   auto w = WidgetBuilder.make(ui)
     .name("video")
     .fixedSize(160, 90)

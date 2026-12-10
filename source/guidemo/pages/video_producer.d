@@ -393,7 +393,7 @@ unittest {
   assert(head.ptsUs == 520_000);
   releaseFrame(head);
   p.stop();
-  assert(!p.running());
+  assert(!p.getRunning());
   queue.close();
   assert(src.freeBufferCount() == videoPoolSize);
 }
@@ -420,7 +420,7 @@ unittest {
   });
   scope (exit) queue.close();
   scope (exit) p.stop();
-  const uint g0 = queue.generation();
+  const uint g0 = queue.getGeneration();
   p.start(0);
   assert(waitForSynthetic(() => atomicLoad(calls) == 1));
   assert(atomicLoad(lastGeneration) == g0);

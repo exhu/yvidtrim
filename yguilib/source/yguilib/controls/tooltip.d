@@ -176,7 +176,7 @@ unittest {
   auto standalone =
     createTooltipLayer(standaloneUi, null, TooltipStyle.init, null);
   assert(standalone.name == "tooltipLayer");
-  assert(standaloneUi.tooltipLayer() is standalone);
+  assert(standaloneUi.getTooltipLayer() is standalone);
   verifyAllNamed(standalone);
 }
 
@@ -208,17 +208,17 @@ unittest {
     .name("root")
     .rect(RectF(0, 0, 800, 600))
     .build();
-  assert(ui.tooltipLayer() is null);
+  assert(ui.getTooltipLayer() is null);
 
   auto layer = createTooltipLayer(ui, root, TooltipStyle.init, null);
-  assert(ui.tooltipLayer() is layer);
+  assert(ui.getTooltipLayer() is layer);
   assert(ui.layerWidget!TooltipLayerComponent() is layer);
-  assert(ui.dialogLayer() is null);
-  assert(ui.popupMenuLayer() is null);
+  assert(ui.getDialogLayer() is null);
+  assert(ui.getPopupMenuLayer() is null);
 
   ui.releaseWidget(layer);
-  assert(ui.tooltipLayer() is null);
+  assert(ui.getTooltipLayer() is null);
 
   auto again = createTooltipLayer(ui, root, TooltipStyle.init, "tips");
-  assert(ui.tooltipLayer() is again);
+  assert(ui.getTooltipLayer() is again);
 }

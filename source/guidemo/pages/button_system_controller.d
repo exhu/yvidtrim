@@ -25,7 +25,7 @@ final class ButtonSystemPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!ButtonSystemPageEvents();
+    fEvents = params.ui.getEvents().set!ButtonSystemPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!ButtonSystemPageModel.from(params.trackers);
@@ -63,11 +63,11 @@ final class ButtonSystemPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
 
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.countAction) {
       auto model = tracker.edit();
       model.buttonClickCount += 1;
@@ -109,20 +109,20 @@ unittest {
     .withPage(page);
   auto ctrl = new ButtonSystemPageController(params);
 
-  const events = ui.events().set!ButtonSystemPageEvents();
+  const events = ui.getEvents().set!ButtonSystemPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
   assert(hrInc.effects.update);
   assert(hrInc.consume);
-  assert(pageTracker.model.buttonClickCount == 1);
+  assert(pageTracker.getModel().buttonClickCount == 1);
 
   auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
   assert(hrReset.consume);
-  assert(pageTracker.model.buttonClickCount == 0);
+  assert(pageTracker.getModel().buttonClickCount == 0);
 
   // Page 3 event is not consumed
-  const otherEv = ui.events().register("test.buttonSystem.other");
+  const otherEv = ui.getEvents().register("test.buttonSystem.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther == HandleResult.nothing());

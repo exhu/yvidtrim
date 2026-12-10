@@ -29,12 +29,12 @@ import yguilib.render.internal.gl_util : deleteTexture,
  */
 final class Texture {
   /// Width in pixels (0 after `destroy()`).
-  int width() const {
+  int getWidth() const {
     return fWidth;
   }
 
   /// Height in pixels (0 after `destroy()`).
-  int height() const {
+  int getHeight() const {
     return fHeight;
   }
 
@@ -53,15 +53,15 @@ final class Texture {
     assert(!img.isEmpty(), "img must not be empty");
     if (fId == 0) {
       fId = uploadRgbaTexture(
-        img.pixels.ptr, img.width(), img.height(), img.pitch()
+        img.pixels.ptr, img.getWidth(), img.getHeight(), img.getPitch()
       );
     } else {
       replaceRgbaTextureImage(
-        fId, img.pixels.ptr, img.width(), img.height(), img.pitch()
+        fId, img.pixels.ptr, img.getWidth(), img.getHeight(), img.getPitch()
       );
     }
-    fWidth = img.width();
-    fHeight = img.height();
+    fWidth = img.getWidth();
+    fHeight = img.getHeight();
   }
 
   /// Deletes the GL texture. Idempotent. Main thread only.
@@ -101,22 +101,22 @@ package(yguilib):
   }
 
   /// GL texture name (0 after `destroy()`).
-  GLuint id() const {
+  GLuint getId() const {
     return fId;
   }
 
   /// True if the texels hold premultiplied alpha (false for Image uploads).
-  bool premultiplied() const {
+  bool getPremultiplied() const {
     return fPremultiplied;
   }
 
   /// True if the first row is at the bottom (false for Image uploads).
-  bool bottomUp() const {
+  bool getBottomUp() const {
     return fBottomUp;
   }
 
   /// True if the GL object is owned by someone else (render target).
-  bool borrowed() const {
+  bool getBorrowed() const {
     return fBorrowed;
   }
 
@@ -156,8 +156,9 @@ package(yguilib) struct BorrowedTextureInfo {
 // Flag defaults and the borrowed-texture contract (no GL calls).
 unittest {
   auto owned = new Texture();
-  assert(!owned.isValid() && owned.width() == 0);
-  assert(!owned.premultiplied() && !owned.bottomUp() && !owned.borrowed());
+  assert(!owned.isValid() && owned.getWidth() == 0);
+  assert(!owned.getPremultiplied() && !owned.getBottomUp()
+    && !owned.getBorrowed());
 
   BorrowedTextureInfo info;
   info.id = 1234; // never passed to GL here
@@ -166,9 +167,9 @@ unittest {
   info.premultiplied = true;
   info.bottomUp = true;
   auto b = Texture.borrowedFromInfo(info);
-  assert(b.isValid() && b.id() == 1234);
-  assert(b.width() == 8 && b.height() == 4);
-  assert(b.premultiplied() && b.bottomUp() && b.borrowed());
+  assert(b.isValid() && b.getId() == 1234);
+  assert(b.getWidth() == 8 && b.getHeight() == 4);
+  assert(b.getPremultiplied() && b.getBottomUp() && b.getBorrowed());
 
   version (assert) {
     import core.exception : AssertError;
@@ -178,8 +179,8 @@ unittest {
     assertThrown!AssertError(b.update(new Image(1, 1)));
     assertThrown!AssertError(owned.releaseBorrowed());
   }
-  assert(b.id() == 1234);
+  assert(b.getId() == 1234);
   b.releaseBorrowed();
-  assert(!b.isValid() && b.width() == 0 && b.height() == 0);
-  assert(b.borrowed());
+  assert(!b.isValid() && b.getWidth() == 0 && b.getHeight() == 0);
+  assert(b.getBorrowed());
 }

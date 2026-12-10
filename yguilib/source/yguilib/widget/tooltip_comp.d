@@ -167,7 +167,7 @@ unittest {
   auto r = new Renderer(320, 240, 1.0f);
   scope(exit) r.destroy();
 
-  auto font = r.defaultFont();
+  auto font = r.getDefaultFont();
   assert(font !is null);
 
   auto ui = new UiSystemImpl(null);

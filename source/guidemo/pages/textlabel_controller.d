@@ -63,8 +63,8 @@ final class TextLabelPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.keyDown &&
-        isPageActive(demoTracker.model, DemoPage.textLabel)) {
+    if (ev.getKind() == AppEvent.Kind.keyDown &&
+        isPageActive(demoTracker.getModel(), DemoPage.textLabel)) {
       if (handlePageKey(ev)) {
         return HandleResult.consumedUpdate();
       }
@@ -128,7 +128,7 @@ unittest {
   auto hrIgnored = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
   assert(hrIgnored == HandleResult.nothing());
   assert(!hrIgnored.consume);
-  assert(pageTracker.model.labelMultiline);
+  assert(pageTracker.getModel().labelMultiline);
 
   // Switch to Page 2 (activePage == DemoPage.textLabel)
   auto dm = demoTracker.edit();
@@ -142,11 +142,11 @@ unittest {
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
   assert(hrM.effects.update);
   assert(hrM.consume);
-  assert(!pageTracker.model.labelMultiline);
+  assert(!pageTracker.getModel().labelMultiline);
 
   auto hrL = ctrl.handleEvent(makeKeyDown(Keycode.l, Scancode.l));
   assert(hrL.consume);
-  assert(pageTracker.model.labelAlignment == TextLabel.Alignment.center);
+  assert(pageTracker.getModel().labelAlignment == TextLabel.Alignment.center);
 
   // Unrelated key [D] is not consumed
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));

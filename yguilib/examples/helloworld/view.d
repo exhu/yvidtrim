@@ -27,7 +27,7 @@ public:
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
     tracker = ModelTracker!HelloModel.from(otherTracker);
-    fEvents = ui.events().registerSet!HelloEvents("helloworld");
+    fEvents = ui.getEvents().registerSet!HelloEvents("helloworld");
     buildTree();
   }
 
@@ -43,7 +43,7 @@ public:
     if (!tracker.update()) {
       return;
     }
-    const ColorF color = tracker.model.currentColor();
+    const ColorF color = tracker.getModel().currentColor();
     if (helloLabel.components.textLabel !is null &&
         helloLabel.components.textLabel.color != color) {
       helloLabel.components.textLabel.color = color;
@@ -89,7 +89,7 @@ private:
       .rect(RectF(0, 0, 0, 0))
       .autoSize()
       .text("Hello, World!")
-      .textColor(tracker.model.currentColor())
+      .textColor(tracker.getModel().currentColor())
       .fontSize(32.0f)
       .textAlign(TextLabel.Alignment.center)
       .build();
@@ -135,9 +135,9 @@ unittest {
   assert(content !is null);
   assert(root.children.length == 4);
   assert(root.children[0] is content);
-  assert(root.children[1] is ui.dialogLayer());
-  assert(root.children[2] is ui.popupMenuLayer());
-  assert(root.children[3] is ui.tooltipLayer());
+  assert(root.children[1] is ui.getDialogLayer());
+  assert(root.children[2] is ui.getPopupMenuLayer());
+  assert(root.children[3] is ui.getTooltipLayer());
   assert(content.children.length == 2);
 
   void verifyAllNamed(Widget w) {
@@ -172,7 +172,7 @@ unittest {
   assert(btn.components.size.height.mode == SizingMode.fixed);
   assert(btn.components.mouseEvent !is null);
   assert(btn.components.mouseEvent.mouseDown ==
-    ui.events().set!HelloEvents().cycleColor);
+    ui.getEvents().set!HelloEvents().cycleColor);
 
   auto m = tracker.edit();
   m.colorIndex = 1;

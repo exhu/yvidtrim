@@ -271,12 +271,12 @@ struct AppEvent {
   }
 
   /// Event type discriminator. Valid for all events.
-  @property Kind kind() const nothrow @safe {
+  Kind getKind() const nothrow @safe {
     return fKind;
   }
 
   /// Do not push event if there's already the same in the queue
-  @property bool noRepeat() inout {
+  bool getNoRepeat() inout {
     return fnoRepeat;
   }
 
@@ -285,7 +285,7 @@ struct AppEvent {
   /// Kind.windowDisplayScaleChanged, Kind.windowMouseEnter,
   /// Kind.windowMouseLeave, Kind.windowEnterFullscreen,
   /// Kind.windowLeaveFullscreen, Kind.windowFocusLost, or Kind.windowRedraw.
-  @property ref inout(WindowData) window() inout {
+  ref inout(WindowData) getWindow() inout {
     assert(isWindowEvent(), "AppEvent.window accessed for wrong Kind");
     return payload.window;
   }
@@ -293,7 +293,7 @@ struct AppEvent {
   /// Mouse event details.
   /// Valid when: Kind.mouseMotion, Kind.mouseButtonDown,
   /// or Kind.mouseButtonUp.
-  @property ref inout(MouseData) mouse() inout {
+  ref inout(MouseData) getMouse() inout {
     assert(
       isMousePointerKind(fKind),
       "AppEvent.mouse accessed for wrong Kind"
@@ -303,9 +303,9 @@ struct AppEvent {
 
   /// Mouse wheel event details.
   /// Valid when: Kind.mouseWheel.
-  @property ref inout(WheelData) wheel() inout {
+  ref inout(WheelData) getWheel() inout {
     assert(
-      kind == Kind.mouseWheel,
+      getKind() == Kind.mouseWheel,
       "AppEvent.wheel accessed for wrong Kind"
     );
     return payload.wheel;
@@ -313,9 +313,9 @@ struct AppEvent {
 
   /// Keyboard event details.
   /// Valid when: Kind.keyDown or Kind.keyUp.
-  @property ref inout(KeyData) keyData() inout {
+  ref inout(KeyData) getKeyData() inout {
     assert(
-      kind == Kind.keyDown || kind == Kind.keyUp,
+      getKind() == Kind.keyDown || getKind() == Kind.keyUp,
       "AppEvent.keyData accessed for wrong Kind"
     );
     return payload.keyData;
@@ -323,9 +323,9 @@ struct AppEvent {
 
   /// Text editing and input details.
   /// Valid when: Kind.textEditing or Kind.textInput.
-  @property ref inout(TextData) textData() inout {
+  ref inout(TextData) getTextData() inout {
     assert(
-      kind == Kind.textEditing || kind == Kind.textInput,
+      getKind() == Kind.textEditing || getKind() == Kind.textInput,
       "AppEvent.textData accessed for wrong Kind"
     );
     return payload.textData;
@@ -333,17 +333,17 @@ struct AppEvent {
 
   /// User event details.
   /// Valid when: Kind.user.
-  @property ref inout(UserData) user() inout {
+  ref inout(UserData) getUser() inout {
     assert(
-      kind == Kind.user,
+      getKind() == Kind.user,
       "AppEvent.user accessed for wrong Kind"
     );
     return payload.user;
   }
 
-  @property ref inout(ViewData) view() inout {
+  ref inout(ViewData) getView() inout {
     assert(
-      kind == Kind.view,
+      getKind() == Kind.view,
       "AppEvent.view accessed for wrong Kind"
     );
     return payload.view;
@@ -351,9 +351,9 @@ struct AppEvent {
 
   /// WidgetSystem event details.
   /// Valid when: Kind.widgetSystem.
-  @property ref inout(SystemData) system() inout {
+  ref inout(SystemData) getSystem() inout {
     assert(
-      kind == Kind.widgetSystem,
+      getKind() == Kind.widgetSystem,
       "AppEvent.system accessed for wrong Kind"
     );
     return payload.system;
@@ -437,10 +437,10 @@ struct AppEvent {
 
 package(yguilib):
   bool equalsContent(in AppEvent other) const {
-    if (kind != other.kind) {
+    if (getKind() != other.getKind()) {
       return false;
     }
-    final switch (kind) {
+    final switch (getKind()) {
     case Kind.update:
     case Kind.appQuit:
       return true;
@@ -569,97 +569,97 @@ unittest {
     AppEvent.Kind.windowDisplayScaleChanged,
     AppEvent.WindowData(1, 640, 480, 2.0f)
   );
-  assert(ev.kind == AppEvent.Kind.windowDisplayScaleChanged);
-  assert(ev.window.windowId == 1);
-  assert(ev.window.scale == 2.0f);
-  assert(ev.window.width == 640);
-  assert(ev.window.height == 480);
+  assert(ev.getKind() == AppEvent.Kind.windowDisplayScaleChanged);
+  assert(ev.getWindow().windowId == 1);
+  assert(ev.getWindow().scale == 2.0f);
+  assert(ev.getWindow().width == 640);
+  assert(ev.getWindow().height == 480);
 
   AppEvent mouseEv = AppEvent.mouseEvent(
     AppEvent.Kind.mouseMotion,
     AppEvent.MouseData(1, 150.5f, 250.0f, 0x01, -2.5f, 3.5f, 1, true, 2)
   );
-  assert(mouseEv.kind == AppEvent.Kind.mouseMotion);
-  assert(mouseEv.mouse.windowId == 1);
-  assert(mouseEv.mouse.x == 150.5f);
-  assert(mouseEv.mouse.y == 250.0f);
-  assert(mouseEv.mouse.state == 0x01);
-  assert(mouseEv.mouse.xrel == -2.5f);
-  assert(mouseEv.mouse.yrel == 3.5f);
-  assert(mouseEv.mouse.button == 1);
-  assert(mouseEv.mouse.down);
-  assert(mouseEv.mouse.clicks == 2);
+  assert(mouseEv.getKind() == AppEvent.Kind.mouseMotion);
+  assert(mouseEv.getMouse().windowId == 1);
+  assert(mouseEv.getMouse().x == 150.5f);
+  assert(mouseEv.getMouse().y == 250.0f);
+  assert(mouseEv.getMouse().state == 0x01);
+  assert(mouseEv.getMouse().xrel == -2.5f);
+  assert(mouseEv.getMouse().yrel == 3.5f);
+  assert(mouseEv.getMouse().button == 1);
+  assert(mouseEv.getMouse().down);
+  assert(mouseEv.getMouse().clicks == 2);
 
   AppEvent wheelEv = AppEvent.wheelEvent(
     AppEvent.WheelData(1, 0.0f, 1.5f, 100.0f, 200.0f, 1, 0, 1)
   );
-  assert(wheelEv.kind == AppEvent.Kind.mouseWheel);
-  assert(wheelEv.wheel.windowId == 1);
-  assert(wheelEv.wheel.x == 0.0f);
-  assert(wheelEv.wheel.y == 1.5f);
-  assert(wheelEv.wheel.mouseX == 100.0f);
-  assert(wheelEv.wheel.mouseY == 200.0f);
-  assert(wheelEv.wheel.direction == 1);
-  assert(wheelEv.wheel.integerX == 0);
-  assert(wheelEv.wheel.integerY == 1);
+  assert(wheelEv.getKind() == AppEvent.Kind.mouseWheel);
+  assert(wheelEv.getWheel().windowId == 1);
+  assert(wheelEv.getWheel().x == 0.0f);
+  assert(wheelEv.getWheel().y == 1.5f);
+  assert(wheelEv.getWheel().mouseX == 100.0f);
+  assert(wheelEv.getWheel().mouseY == 200.0f);
+  assert(wheelEv.getWheel().direction == 1);
+  assert(wheelEv.getWheel().integerX == 0);
+  assert(wheelEv.getWheel().integerY == 1);
 
   AppEvent keyEv = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0x0001, true)
   );
-  assert(keyEv.kind == AppEvent.Kind.keyDown);
-  assert(keyEv.keyData.windowId == 1);
-  assert((cast(uint)keyEv.keyData.key) == 13);
-  assert((cast(uint)keyEv.keyData.scancode) == 40);
-  assert(keyEv.keyData.mod == 1);
-  assert(keyEv.keyData.repeat);
+  assert(keyEv.getKind() == AppEvent.Kind.keyDown);
+  assert(keyEv.getKeyData().windowId == 1);
+  assert((cast(uint)keyEv.getKeyData().key) == 13);
+  assert((cast(uint)keyEv.getKeyData().scancode) == 40);
+  assert(keyEv.getKeyData().mod == 1);
+  assert(keyEv.getKeyData().repeat);
 
   AppEvent textEv = AppEvent.textEvent(
     AppEvent.Kind.textInput,
     AppEvent.TextData(1, "hello")
   );
-  assert(textEv.kind == AppEvent.Kind.textInput);
-  assert(textEv.textData.windowId == 1);
-  assert(textEv.textData.text == "hello");
+  assert(textEv.getKind() == AppEvent.Kind.textInput);
+  assert(textEv.getTextData().windowId == 1);
+  assert(textEv.getTextData().text == "hello");
 
   AppEvent editEv = AppEvent.textEvent(
     AppEvent.Kind.textEditing,
     AppEvent.TextData(1, "comp", 2, 1)
   );
-  assert(editEv.kind == AppEvent.Kind.textEditing);
-  assert(editEv.textData.windowId == 1);
-  assert(editEv.textData.text == "comp");
-  assert(editEv.textData.editStart == 2);
-  assert(editEv.textData.editLength == 1);
+  assert(editEv.getKind() == AppEvent.Kind.textEditing);
+  assert(editEv.getTextData().windowId == 1);
+  assert(editEv.getTextData().text == "comp");
+  assert(editEv.getTextData().editStart == 2);
+  assert(editEv.getTextData().editLength == 1);
 
   AppEvent userEv = AppEvent.userEvent(AppEvent.UserData(EventId(42)));
-  assert(userEv.kind == AppEvent.Kind.user);
-  assert(userEv.user.id == EventId(42));
-  assert(userEv.user.payload.empty());
+  assert(userEv.getKind() == AppEvent.Kind.user);
+  assert(userEv.getUser().id == EventId(42));
+  assert(userEv.getUser().payload.empty());
 
   AppEvent quitEv = AppEvent(AppEvent.Kind.appQuit);
-  assert(quitEv.kind == AppEvent.Kind.appQuit);
+  assert(quitEv.getKind() == AppEvent.Kind.appQuit);
 
   AppEvent updateEv = AppEvent(AppEvent.Kind.update);
-  assert(updateEv.kind == AppEvent.Kind.update);
+  assert(updateEv.getKind() == AppEvent.Kind.update);
 
   AppEvent enterEv = AppEvent.windowEvent(
     AppEvent.Kind.windowMouseEnter,
     AppEvent.WindowData(7)
   );
-  assert(enterEv.kind == AppEvent.Kind.windowMouseEnter);
+  assert(enterEv.getKind() == AppEvent.Kind.windowMouseEnter);
   assert(enterEv.isWindowEvent());
   assert(!enterEv.isWindowRedrawEvent());
-  assert(enterEv.window.windowId == 7);
+  assert(enterEv.getWindow().windowId == 7);
 
   AppEvent leaveEv = AppEvent.windowEvent(
     AppEvent.Kind.windowMouseLeave,
     AppEvent.WindowData(7)
   );
-  assert(leaveEv.kind == AppEvent.Kind.windowMouseLeave);
+  assert(leaveEv.getKind() == AppEvent.Kind.windowMouseLeave);
   assert(leaveEv.isWindowEvent());
   assert(!leaveEv.isWindowRedrawEvent());
-  assert(leaveEv.window.windowId == 7);
+  assert(leaveEv.getWindow().windowId == 7);
 
   foreach (fsKind; [
     AppEvent.Kind.windowEnterFullscreen,
@@ -669,13 +669,13 @@ unittest {
       fsKind,
       AppEvent.WindowData(9, 1920, 1080, 1.5f)
     );
-    assert(fsEv.kind == fsKind);
+    assert(fsEv.getKind() == fsKind);
     assert(fsEv.isWindowEvent());
     assert(fsEv.isWindowRedrawEvent());
-    assert(fsEv.window.windowId == 9);
-    assert(fsEv.window.width == 1920);
-    assert(fsEv.window.height == 1080);
-    assert(fsEv.window.scale == 1.5f);
+    assert(fsEv.getWindow().windowId == 9);
+    assert(fsEv.getWindow().width == 1920);
+    assert(fsEv.getWindow().height == 1080);
+    assert(fsEv.getWindow().scale == 1.5f);
     assert(fsEv.equalsContent(AppEvent.windowEvent(
       fsKind,
       AppEvent.WindowData(9, 1920, 1080, 1.5f)
@@ -685,9 +685,9 @@ unittest {
 
   // makeNoRepeat sets noRepeat flag
   AppEvent nrUpdate = AppEvent.makeNoRepeat(AppEvent.Kind.update);
-  assert(nrUpdate.kind == AppEvent.Kind.update);
-  assert(nrUpdate.noRepeat);
-  assert(!updateEv.noRepeat);
+  assert(nrUpdate.getKind() == AppEvent.Kind.update);
+  assert(nrUpdate.getNoRepeat());
+  assert(!updateEv.getNoRepeat());
 
   // equalsContent compares kind, value payloads, and object identity
   assert(quitEv.equalsContent(AppEvent(AppEvent.Kind.appQuit)));
@@ -739,10 +739,10 @@ unittest {
   alias SystemData = AppEvent.SystemData;
 
   const AppEvent ev = AppEvent.widgetSystemEvent(SystemData(sysA, w, 3));
-  assert(ev.kind == AppEvent.Kind.widgetSystem);
-  assert(ev.system.target is sysA);
-  assert(ev.system.widget is w);
-  assert(ev.system.code == 3);
+  assert(ev.getKind() == AppEvent.Kind.widgetSystem);
+  assert(ev.getSystem().target is sysA);
+  assert(ev.getSystem().widget is w);
+  assert(ev.getSystem().code == 3);
   assert(!ev.isWindowEvent() && !ev.isMouseEvent());
 
   assert(ev.equalsContent(
@@ -763,7 +763,7 @@ unittest {
   const AppEvent noWidget = AppEvent.widgetSystemEvent(
     SystemData(sysA, null, 0)
   );
-  assert(noWidget.system.widget is null);
+  assert(noWidget.getSystem().widget is null);
 }
 
 unittest {
@@ -787,11 +787,11 @@ unittest {
     .payload(SampleVal(42))
     .build();
 
-  assert(ev1.kind == AppEvent.Kind.view);
-  assert(ev1.view.id == EventId(1));
-  assert(ev1.view.widget is child);
-  assert(ev1.view.viewWidget is parent);
-  assert(ev1.view.payload.get!SampleVal().v == 42);
+  assert(ev1.getKind() == AppEvent.Kind.view);
+  assert(ev1.getView().id == EventId(1));
+  assert(ev1.getView().widget is child);
+  assert(ev1.getView().viewWidget is parent);
+  assert(ev1.getView().payload.get!SampleVal().v == 42);
 
   // Test 2: Parameterized constructor (id only)
   auto ev2 = ViewAppEventBuilder(EventId(2))
@@ -799,19 +799,19 @@ unittest {
     .payload(SampleVal(1))
     .build();
 
-  assert(ev2.kind == AppEvent.Kind.view);
-  assert(ev2.view.id == EventId(2));
-  assert(ev2.view.widget is child);
-  assert(ev2.view.viewWidget is null);
-  assert(ev2.view.payload.get!SampleVal().v == 1);
+  assert(ev2.getKind() == AppEvent.Kind.view);
+  assert(ev2.getView().id == EventId(2));
+  assert(ev2.getView().widget is child);
+  assert(ev2.getView().viewWidget is null);
+  assert(ev2.getView().payload.get!SampleVal().v == 1);
 
   // Test 3: Parameterized constructor with chained widget
   auto ev3 = ViewAppEventBuilder(EventId(3)).widget(child).build();
-  assert(ev3.kind == AppEvent.Kind.view);
-  assert(ev3.view.id == EventId(3));
-  assert(ev3.view.widget is child);
-  assert(ev3.view.viewWidget is null);
-  assert(ev3.view.payload.empty());
+  assert(ev3.getKind() == AppEvent.Kind.view);
+  assert(ev3.getView().id == EventId(3));
+  assert(ev3.getView().widget is child);
+  assert(ev3.getView().viewWidget is null);
+  assert(ev3.getView().payload.empty());
 
   // Test 4: Class reference inside a struct payload
   static class TestPayload {
@@ -828,6 +828,6 @@ unittest {
     .payload(ClassRefPayload(new TestPayload(777)))
     .build();
 
-  assert(ev4.view.payload.get!ClassRefPayload().obj !is null);
-  assert(ev4.view.payload.get!ClassRefPayload().obj.id == 777);
+  assert(ev4.getView().payload.get!ClassRefPayload().obj !is null);
+  assert(ev4.getView().payload.get!ClassRefPayload().obj.id == 777);
 }

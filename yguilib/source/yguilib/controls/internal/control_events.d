@@ -59,7 +59,7 @@ unittest {
   auto one = new UiSystemImpl(null);
   auto two = new UiSystemImpl(null);
   foreach (ui; [one, two]) {
-    auto reg = ui.events();
+    auto reg = ui.getEvents();
     assert(reg.hasSet!DialogEvents() && reg.hasSet!PopupMenuEvents());
     assert(reg.hasSet!ScrollableTextBoxEvents());
     assert(reg.hasSet!ScrollbarEvents() && reg.hasSet!TabControlEvents());
@@ -67,9 +67,9 @@ unittest {
     assert(reg.hasSet!VirtListEvents());
     assert(reg.hasSet!DialogLayerEvents() && reg.hasSet!TextEditEvents());
   }
-  const extra = one.events().register("only.one");
-  assert(two.events().find("only.one").isNull);
-  assert(!two.events().isRegistered(EventId(extra.index + 1000)));
+  const extra = one.getEvents().register("only.one");
+  assert(two.getEvents().find("only.one").isNull);
+  assert(!two.getEvents().isRegistered(EventId(extra.index + 1000)));
 }
 
 // A builder given an unregistered id asserts.

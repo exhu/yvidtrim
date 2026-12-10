@@ -62,32 +62,32 @@ final class TextEditSystem : WidgetSystem {
     ref WidgetSystemContext ctx
   ) {
     pollFocus(ctx);
-    if (event.kind == AppEvent.Kind.keyDown ||
-        event.kind == AppEvent.Kind.keyUp) {
-      keyMods = event.keyData.mod;
+    if (event.getKind() == AppEvent.Kind.keyDown ||
+        event.getKind() == AppEvent.Kind.keyUp) {
+      keyMods = event.getKeyData().mod;
     }
     auto comp = focusedComponent();
     if (comp is null) {
       return SystemEventResult(false, false);
     }
-    if (event.kind == AppEvent.Kind.keyDown) {
-      const ClipboardAction clip = clipboardActionFromKey(event.keyData);
+    if (event.getKind() == AppEvent.Kind.keyDown) {
+      const ClipboardAction clip = clipboardActionFromKey(event.getKeyData());
       if (clip != ClipboardAction.none && focusedInScope(ctx)) {
-        return handleClipboardKey(event.keyData, clip, ctx);
+        return handleClipboardKey(event.getKeyData(), clip, ctx);
       }
     }
     const CaretSnapshot before = caretSnapshot();
     bool consumed = false;
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.keyDown:
-      consumed = handleKeyDown(event.keyData, ctx) ||
-        capturesKey(event.keyData, comp.editing);
+      consumed = handleKeyDown(event.getKeyData(), ctx) ||
+        capturesKey(event.getKeyData(), comp.editing);
       break;
     case AppEvent.Kind.textInput:
-      consumed = handleTextInput(event.textData.text, ctx);
+      consumed = handleTextInput(event.getTextData().text, ctx);
       break;
     case AppEvent.Kind.textEditing:
-      consumed = handleTextEditing(event.textData.text, ctx);
+      consumed = handleTextEditing(event.getTextData().text, ctx);
       break;
     default:
       break;
@@ -105,20 +105,20 @@ final class TextEditSystem : WidgetSystem {
   ) {
     pollFocus(ctx);
     Widget pressed = null;
-    if (event.kind == AppEvent.Kind.mouseButtonDown) {
+    if (event.getKind() == AppEvent.Kind.mouseButtonDown) {
       pressed = focusPressedEdit(event, ctx);
     }
     const CaretSnapshot before = caretSnapshot();
     bool consumed = false;
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.mouseButtonDown:
-      consumed = pressed !is null && handleMouseDown(event.mouse, ctx);
+      consumed = pressed !is null && handleMouseDown(event.getMouse(), ctx);
       break;
     case AppEvent.Kind.mouseMotion:
-      consumed = handleMouseMotion(event.mouse, ctx);
+      consumed = handleMouseMotion(event.getMouse(), ctx);
       break;
     case AppEvent.Kind.mouseButtonUp:
-      consumed = handleMouseUp(event.mouse);
+      consumed = handleMouseUp(event.getMouse());
       break;
     default:
       break;
@@ -269,7 +269,7 @@ final class TextEditSystem : WidgetSystem {
     case ClipboardAction.copy:
       const string selected = selectedTextOf(target);
       if (selected.length > 0) {
-        host.clipboardText(selected);
+        host.setClipboardText(selected);
       }
       return false;
     case ClipboardAction.cut:
@@ -277,10 +277,10 @@ final class TextEditSystem : WidgetSystem {
       if (removed.length == 0) {
         return false;
       }
-      host.clipboardText(removed);
+      host.setClipboardText(removed);
       return true;
     case ClipboardAction.paste:
-      const string clip = host.clipboardText();
+      const string clip = host.getClipboardText();
       if (clip.length == 0) {
         return false;
       }
@@ -326,7 +326,7 @@ private:
   /// Starts or ends sessions when the focused text edit changed.
   void pollFocus(ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    Widget cur = h !is null ? h.focusedWidget() : null;
+    Widget cur = h !is null ? h.getFocusedWidget() : null;
     if (cur !is null && !acceptsTextInput(cur)) {
       cur = null;
     }
@@ -479,7 +479,7 @@ private:
     if (comp is null || !comp.tracker.update()) {
       return;
     }
-    if (comp.editing && comp.tracker.model.text == comp.syncedText) {
+    if (comp.editing && comp.tracker.getModel().text == comp.syncedText) {
       return;
     }
     comp.resetDraftFromModel();
@@ -559,10 +559,10 @@ private:
    * session runs; null for other presses or when it cannot be focused.
    */
   Widget focusPressedEdit(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (event.mouse.button != primaryButton) {
+    if (event.getMouse().button != primaryButton) {
       return null;
     }
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hit = hitTestTopmost(ctx, p);
     if (hit.isNull || !acceptsTextInput(hit.get().widget)) {
       return null;
@@ -705,7 +705,7 @@ private:
       return;
     }
     const CaretSnapshot after = caretSnapshot();
-    if (comp.tracker.model.cursor != after.cursor) {
+    if (comp.tracker.getModel().cursor != after.cursor) {
       auto m = comp.tracker.edit();
       m.cursor = after.cursor;
       comp.tracker.commit(m);
@@ -1141,8 +1141,8 @@ version (unittest) {
     AppEvent[] eventsNamed(string name) {
       AppEvent[] res;
       foreach (ref ev; host.sentEvents) {
-        assert(ev.kind == AppEvent.Kind.view);
-        if (ev.view.id == host.registry.find(name)) {
+        assert(ev.getKind() == AppEvent.Kind.view);
+        if (ev.getView().id == host.registry.find(name)) {
           res ~= ev;
         }
       }
@@ -1158,8 +1158,8 @@ version (unittest) {
     TextEditPayload onlyPayload(string name) {
       auto evs = eventsNamed(name);
       assert(evs.length == 1);
-      assert(evs[0].view.widget is edit);
-      return evs[0].view.payload.get!TextEditPayload();
+      assert(evs[0].getView().widget is edit);
+      return evs[0].getView().payload.get!TextEditPayload();
     }
 
     /// `[cursor, selStart, selEnd]` of the only `textSelection` event; clears
@@ -1167,8 +1167,8 @@ version (unittest) {
     size_t[3] onlySelection() {
       auto evs = eventsNamed("yguilib.textedit.selection");
       assert(evs.length == 1);
-      assert(evs[0].view.widget is edit);
-      const s = evs[0].view.payload.get!TextSelection();
+      assert(evs[0].getView().widget is edit);
+      const s = evs[0].getView().payload.get!TextSelection();
       host.sentEvents = null;
       return [s.cursor, s.selStart, s.selEnd];
     }
@@ -1520,7 +1520,7 @@ unittest {
 
   // Without FocusSystem the system focuses through the host.
   assert(f.press(xAt(3) + 2, 40, 1).consumed);
-  assert(f.host.focusedWidget() is f.edit && f.comp.isEditing());
+  assert(f.host.getFocusedWidget() is f.edit && f.comp.isEditing());
   assert(f.comp.draft.cursor == 3 && !f.comp.draft.hasSelection());
   // A caret move without a selection: model cursor only, no event.
   assert(f.countNamed("yguilib.textedit.selection") == 0);
@@ -1732,7 +1732,7 @@ unittest {
   f.comp.draft.resetWithText("hello world", 11, 6);
   const copy = clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
   assert(copy.consumed && !copy.requestUpdateView);
-  assert(f.host.clipboardText() == "world");
+  assert(f.host.getClipboardText() == "world");
   assert(f.comp.displayText() == "hello world");
 
   // Extra modifier (Ctrl+Shift+C) does not match (and is not captured).
@@ -1745,7 +1745,7 @@ unittest {
   f.host.sentEvents = null;
   const cut = clipKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
   assert(cut.consumed && cut.requestUpdateView);
-  assert(f.host.clipboardText() == "hello");
+  assert(f.host.getClipboardText() == "hello");
   assert(f.comp.displayText() == " world");
 
   // Ctrl+V (lock bits ignored) pastes at the caret.
@@ -1765,12 +1765,12 @@ unittest {
   assert(clipKey(
     Keycode.insert, Scancode.insert, Keymod.lctrl, false
   ).consumed);
-  assert(f.host.clipboardText() == "world");
+  assert(f.host.getClipboardText() == "world");
   f.comp.draft.resetWithText("hello world", 5, 0);
   assert(clipKey(
     Keycode.delete_, Scancode.delete_, Keymod.lshift, false
   ).consumed);
-  assert(f.host.clipboardText() == "hello");
+  assert(f.host.getClipboardText() == "hello");
   assert(f.comp.displayText() == " world");
 
   // Shift+Delete without a selection is consumed but never deletes forward.
@@ -1787,7 +1787,7 @@ unittest {
   assert(f.comp.displayText() == "hello world");
 
   // An empty clipboard paste is consumed as a no-op.
-  f.host.clipboardText("");
+  f.host.setClipboardText("");
   const pasteEmpty = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
   assert(pasteEmpty.consumed && !pasteEmpty.requestUpdateView);
   assert(f.comp.displayText() == "hello world");
@@ -1808,16 +1808,16 @@ unittest {
   f.ctx.root = root;
   f.comp.draft.resetWithText("hello world", 5, 0);
   assert(!clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
-  assert(f.host.clipboardText() is null);
+  assert(f.host.getClipboardText() is null);
   modal.components.focus.modalRoot = false;
   assert(clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false).consumed);
-  assert(f.host.clipboardText() == "hello");
+  assert(f.host.getClipboardText() == "hello");
   f.ctx.root = null;
 
   // applyClipboardAction: copy, cut, paste, none; null and disabled targets.
   f.comp.draft.resetWithText("hello world", 11, 6);
   assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.copy));
-  assert(f.host.clipboardText() == "world");
+  assert(f.host.getClipboardText() == "world");
   assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.cut));
   assert(f.comp.displayText() == "hello ");
   assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.paste));

@@ -73,7 +73,7 @@ final class ScrollbarsPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!ScrollbarsPageEvents(
+    fEvents = ui.getEvents().registerSet!ScrollbarsPageEvents(
       "guidemo.scrollbars"
     );
     tracker = ModelTracker!ScrollbarsPageModel.from(trackers.page);
@@ -123,7 +123,7 @@ final class ScrollbarsPage {
       return;
     }
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     updateViewport(m.hScroll, m.vScroll);
     updateReportingLabels();
     applyPlaygroundWidth(m.playgroundBarWidth);
@@ -136,7 +136,7 @@ final class ScrollbarsPage {
   void updatePlaygroundStatus(long playgroundValue) {
     import std.format : format;
 
-    const auto pm = playgroundTracker.model;
+    const auto pm = playgroundTracker.getModel();
     const double ratio = cast(double) pm.visibleSize /
       cast(double) ((pm.max - pm.min) + pm.visibleSize);
     updateCaption(
@@ -148,7 +148,7 @@ final class ScrollbarsPage {
         pm.min,
         pm.max,
         pm.visibleSize,
-        tracker.model.playgroundBarWidth,
+        tracker.getModel().playgroundBarWidth,
         ratio * 100.0
       )
     );
@@ -158,7 +158,7 @@ final class ScrollbarsPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Viewport: (%d,%d) | Live: %d (%d) | Rel: %d (%d)",
       m.hScroll,
@@ -224,7 +224,7 @@ private:
   void updateReportingLabels() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     updateCaption(
       liveStatusLabel,
       format(

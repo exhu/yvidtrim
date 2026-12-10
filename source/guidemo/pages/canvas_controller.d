@@ -106,8 +106,8 @@ final class CanvasPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.keyDown
-        && isPageActive(demoTracker.model, DemoPage.canvas)
+    if (ev.getKind() == AppEvent.Kind.keyDown
+        && isPageActive(demoTracker.getModel(), DemoPage.canvas)
         && isKey(ev, Keycode.space, Scancode.space)) {
       auto m = tracker.edit();
       m.animating = !m.animating;
@@ -115,22 +115,22 @@ final class CanvasPageController : DefaultController {
       syncAnimTimer();
       return HandleResult.consumedUpdate();
     }
-    if (ev.kind == AppEvent.Kind.keyDown
-        && isPageActive(demoTracker.model, DemoPage.canvas)
+    if (ev.getKind() == AppEvent.Kind.keyDown
+        && isPageActive(demoTracker.getModel(), DemoPage.canvas)
         && isKey(ev, Keycode.i, Scancode.i)) {
       auto m = tracker.edit();
       m.slot7 = nextSlot7(m.slot7);
       tracker.commit(m);
       return HandleResult.consumedUpdate();
     }
-    if (ev.kind == AppEvent.Kind.keyDown
-        && isPageActive(demoTracker.model, DemoPage.canvas)
+    if (ev.getKind() == AppEvent.Kind.keyDown
+        && isPageActive(demoTracker.getModel(), DemoPage.canvas)
         && isKey(ev, Keycode.p, Scancode.p)) {
       requestOffscreenSave();
       return HandleResult.consumedUpdate();
     }
-    if (ev.kind == AppEvent.Kind.keyDown
-        && isPageActive(demoTracker.model, DemoPage.canvas)
+    if (ev.getKind() == AppEvent.Kind.keyDown
+        && isPageActive(demoTracker.getModel(), DemoPage.canvas)
         && isKey(ev, Keycode.s, Scancode.s)) {
       auto m = tracker.edit();
       m.hardShadowBlur = nextShadowBlur(m.hardShadowBlur);
@@ -166,8 +166,8 @@ private:
   }
 
   bool wantsAnimation() {
-    return tracker.model.animating
-      && isPageActive(demoTracker.model, DemoPage.canvas);
+    return tracker.getModel().animating
+      && isPageActive(demoTracker.getModel(), DemoPage.canvas);
   }
 
   /// Starts the timer when animation is wanted, stops it otherwise.
@@ -215,7 +215,7 @@ unittest {
   assert(!ui.isTimerActive(ctrl.animTimerId));
   auto hrHidden = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
   assert(!hrHidden.consume);
-  assert(pageTracker.model.animating);
+  assert(pageTracker.getModel().animating);
 
   // Page active: timer starts and ticks advance the model
   auto dm = demoTracker.edit();
@@ -225,42 +225,42 @@ unittest {
   ctrl.updateView();
   assert(ui.isTimerActive(ctrl.animTimerId));
   assert(ctrl.onTimer(ctrl.animTimerId, 0.5f).view);
-  assert(pageTracker.model.dashOffset > 0);
-  assert(pageTracker.model.rotation > 0);
+  assert(pageTracker.getModel().dashOffset > 0);
+  assert(pageTracker.getModel().rotation > 0);
   assert(page.update());
 
   // [Space] pauses: timer stops, ticks are ignored
   auto hrSpace = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
   assert(hrSpace.consume);
   assert(hrSpace.effects.update);
-  assert(!pageTracker.model.animating);
+  assert(!pageTracker.getModel().animating);
   assert(!ui.isTimerActive(ctrl.animTimerId));
-  const float rot = pageTracker.model.rotation;
+  const float rot = pageTracker.getModel().rotation;
   assert(ctrl.onTimer(ctrl.animTimerId, 0.5f) == Effects());
-  assert(pageTracker.model.rotation == rot);
+  assert(pageTracker.getModel().rotation == rot);
   assert(ctrl.update() == Effects.withView());
-  assert(demoTracker.model.statusText.length > 0);
+  assert(demoTracker.getModel().statusText.length > 0);
 
   // [Space] resumes
   ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
-  assert(pageTracker.model.animating);
+  assert(pageTracker.getModel().animating);
   assert(ui.isTimerActive(ctrl.animTimerId));
 
   // [I] cycles images -> offscreen -> patterns -> text -> interop -> images
-  assert(pageTracker.model.slot7 == CanvasSlot7.images);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.images);
   auto hrI = ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
   assert(hrI.consume);
-  assert(pageTracker.model.slot7 == CanvasSlot7.offscreen);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.offscreen);
   assert(ctrl.update() == Effects.withView());
-  assert(demoTracker.model.statusText.length > 0);
+  assert(demoTracker.getModel().statusText.length > 0);
   ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
-  assert(pageTracker.model.slot7 == CanvasSlot7.patterns);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.patterns);
   ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
-  assert(pageTracker.model.slot7 == CanvasSlot7.text);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.text);
   ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
-  assert(pageTracker.model.slot7 == CanvasSlot7.interop);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.interop);
   ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
-  assert(pageTracker.model.slot7 == CanvasSlot7.images);
+  assert(pageTracker.getModel().slot7 == CanvasSlot7.images);
 
   // [P] shows the offscreen section and requests a timestamped PNG save
   {
@@ -268,26 +268,26 @@ unittest {
 
     auto hrP = ctrl.handleEvent(makeKeyDown(Keycode.p, Scancode.p));
     assert(hrP.consume);
-    assert(pageTracker.model.slot7 == CanvasSlot7.offscreen);
-    assert(pageTracker.model.offscreenSaveSerial == 1);
-    const string p = pageTracker.model.offscreenSavePath;
+    assert(pageTracker.getModel().slot7 == CanvasSlot7.offscreen);
+    assert(pageTracker.getModel().offscreenSaveSerial == 1);
+    const string p = pageTracker.getModel().offscreenSavePath;
     assert(p.length == "offscreen-YYYYMMDD-HHMMSS.png".length);
     assert(p.startsWith("offscreen-") && p.endsWith(".png"));
     ctrl.handleEvent(makeKeyDown(Keycode.p, Scancode.p));
-    assert(pageTracker.model.offscreenSaveSerial == 2);
+    assert(pageTracker.getModel().offscreenSaveSerial == 2);
   }
 
   // [S] cycles the hard shadow blur 0, 2, .., 16 and wraps to 0
-  assert(pageTracker.model.hardShadowBlur == 0);
+  assert(pageTracker.getModel().hardShadowBlur == 0);
   auto hrS = ctrl.handleEvent(makeKeyDown(Keycode.s, Scancode.s));
   assert(hrS.consume);
-  assert(pageTracker.model.hardShadowBlur == 2);
+  assert(pageTracker.getModel().hardShadowBlur == 2);
   foreach (_; 0 .. 7) {
     ctrl.handleEvent(makeKeyDown(Keycode.s, Scancode.s));
   }
-  assert(pageTracker.model.hardShadowBlur == 16);
+  assert(pageTracker.getModel().hardShadowBlur == 16);
   ctrl.handleEvent(makeKeyDown(Keycode.s, Scancode.s));
-  assert(pageTracker.model.hardShadowBlur == 0);
+  assert(pageTracker.getModel().hardShadowBlur == 0);
 
   // Switching away stops the timer
   dm = demoTracker.edit();
@@ -297,7 +297,7 @@ unittest {
   assert(!ui.isTimerActive(ctrl.animTimerId));
 
   // Unrelated event is not consumed
-  const otherEvId = ui.events().register("test.canvas.other");
+  const otherEvId = ui.getEvents().register("test.canvas.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
   assert(!ctrl.handleEvent(otherEv).consume);
 

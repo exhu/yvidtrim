@@ -949,7 +949,7 @@ unittest {
     .border(ColorF(1.0f, 1.0f, 1.0f, 1.0f))
     .borderWidth(1.5f)
     .text("Button")
-    .onMouseDown(ui.events().register("btnClick"))
+    .onMouseDown(ui.getEvents().register("btnClick"))
     .clipContents(true)
     .clipChildren(false)
     .build();
@@ -965,7 +965,8 @@ unittest {
   assert(item.inputEnabled);
   assert(item.handleInput);
   assert(item.components.mouseEvent !is null);
-  assert(item.components.mouseEvent.mouseDown == ui.events().find("btnClick"));
+  assert(item.components.mouseEvent.mouseDown
+    == ui.getEvents().find("btnClick"));
   assert(item.clipContents);
   assert(!item.clipChildren);
 

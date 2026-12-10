@@ -158,13 +158,14 @@ struct ViewEventDef(T) {
     /// `matches(ev)` and that `ev.view.payload` holds `T`.
     ref inout(T) payload(return ref inout AppEvent ev) const {
       assert(matches(ev), "AppEvent does not match ViewEventDef");
-      return ev.view.payload.get!T();
+      return ev.getView().payload.get!T();
     }
   }
 
   /// True when `ev` is a view event with this definition's registered id.
   bool matches(in AppEvent ev) const {
-    return !id.isNull && ev.kind == AppEvent.Kind.view && ev.view.id == id;
+    return !id.isNull && ev.getKind() == AppEvent.Kind.view
+      && ev.getView().id == id;
   }
 }
 
@@ -317,7 +318,7 @@ unittest {
   assert(s1.item.payload(evItem).x == 77);
   auto evPing = s1.ping.make(null);
   assert(s1.ping.matches(evPing));
-  assert(evPing.view.payload.empty());
+  assert(evPing.getView().payload.empty());
 
   // 8. Cross-thread send and noRepeat coalescing through MessageBus.
   auto bus = MessageBus(new Object());
@@ -334,11 +335,11 @@ unittest {
 
   // noRepeat coalesces identical padded payloads despite prior dirty bytes.
   auto nr1 = AppEvent.makeNoRepeat(AppEvent.Kind.view);
-  nr1.view.id = s1.item.id;
-  nr1.view.payload = p1;
+  nr1.getView().id = s1.item.id;
+  nr1.getView().payload = p1;
   auto nr2 = AppEvent.makeNoRepeat(AppEvent.Kind.view);
-  nr2.view.id = s1.item.id;
-  nr2.view.payload = p2;
+  nr2.getView().id = s1.item.id;
+  nr2.getView().payload = p2;
   bus.send(nr1);
   bus.send(nr2);
   assert(bus.length == 1);

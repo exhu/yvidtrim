@@ -60,7 +60,7 @@ final class Renderer {
     initialize();
   }
 
-  Canvas canvas() {
+  Canvas getCanvas() {
     return fCanvas;
   }
 
@@ -121,7 +121,7 @@ final class Renderer {
     if (!initialized) {
       return;
     }
-    fTextBatch.flush(textPipeline, logicViewport());
+    fTextBatch.flush(textPipeline, getLogicViewport());
   }
 
   void viewport(int pixelWidth, int pixelHeight) {
@@ -134,7 +134,7 @@ final class Renderer {
     fPrograms.invalidate();
     if (initialized && !clipStack.isEmpty()) {
       clipStack.reapply(
-        viewportPixelWidth, viewportPixelHeight, totalScaling()
+        viewportPixelWidth, viewportPixelHeight, getTotalScaling()
       );
     }
   }
@@ -143,7 +143,7 @@ final class Renderer {
    * Sets the additional scaling factor above displayScaling (e.g. to support
    * zooming in/out UI for user preferences). Defaults to 1.0.
    */
-  void unitsScaling(float scaling) {
+  void setUnitsScaling(float scaling) {
     const float newScale = scaling > 0.0f ? scaling : 1.0f;
     if (newScale != fUnitsScaling) {
       flush();
@@ -155,11 +155,11 @@ final class Renderer {
   /**
    * Gets the additional scaling factor above displayScaling (defaults to 1.0).
    */
-  float unitsScaling() const {
+  float getUnitsScaling() const {
     return fUnitsScaling;
   }
 
-  void displayScaling(float scaling) {
+  void setDisplayScaling(float scaling) {
     const float newScale = scaling > 0.0f ? scaling : 1.0f;
     if (newScale != fDisplayScaling) {
       flush();
@@ -168,14 +168,14 @@ final class Renderer {
     }
   }
 
-  float displayScaling() const {
+  float getDisplayScaling() const {
     return fDisplayScaling;
   }
 
   /**
    * Gets the combined scaling factor (displayScaling * unitsScaling).
    */
-  float totalScaling() const {
+  float getTotalScaling() const {
     return fDisplayScaling * fUnitsScaling;
   }
 
@@ -220,32 +220,32 @@ final class Renderer {
     );
   }
 
-  int pixelWidth() const {
+  int getPixelWidth() const {
     return viewportPixelWidth;
   }
 
-  int pixelHeight() const {
+  int getPixelHeight() const {
     return viewportPixelHeight;
   }
 
-  float logicWidth() const {
+  float getLogicWidth() const {
     return logicFromPixelsFloat(cast(float)viewportPixelWidth);
   }
 
-  float logicHeight() const {
+  float getLogicHeight() const {
     return logicFromPixelsFloat(cast(float)viewportPixelHeight);
   }
 
-  int viewportWidth() const {
-    return cast(int)logicWidth();
+  int getViewportWidth() const {
+    return cast(int)getLogicWidth();
   }
 
-  int viewportHeight() const {
-    return cast(int)logicHeight();
+  int getViewportHeight() const {
+    return cast(int)getLogicHeight();
   }
 
   bool isOnScreen(in RectF rect) const {
-    return isOnScreenWithViewport(rect, logicWidth(), logicHeight());
+    return isOnScreenWithViewport(rect, getLogicWidth(), getLogicHeight());
   }
 
   /**
@@ -266,7 +266,7 @@ final class Renderer {
 
   /// Converts mouse coordinates in `event` (window points) to logic units.
   PointF coordinatesFromEvent(in AppEvent event) const {
-    return coordinatesFromCoords(event.mouse.x, event.mouse.y);
+    return coordinatesFromCoords(event.getMouse().x, event.getMouse().y);
   }
 
   /// Converts (`x`, `y`) in window points to logic units.
@@ -310,7 +310,7 @@ final class Renderer {
       return;
     }
     flush();
-    colorPipeline.drawFillRect(rect, color, logicViewport());
+    colorPipeline.drawFillRect(rect, color, getLogicViewport());
   }
 
   /**
@@ -327,7 +327,7 @@ final class Renderer {
     }
     flush();
     colorPipeline.drawThinLineWithPoints(
-      point1, point2, color, logicViewport()
+      point1, point2, color, getLogicViewport()
     );
   }
 
@@ -371,7 +371,7 @@ final class Renderer {
     }
     flush();
     colorPipeline.drawDashedLine(
-      ThickLine(point1, point2, lineWidth), dash, color, logicViewport()
+      ThickLine(point1, point2, lineWidth), dash, color, getLogicViewport()
     );
   }
 
@@ -389,7 +389,7 @@ final class Renderer {
       return;
     }
     flush();
-    colorPipeline.drawRectWithWidth(rect, lineWidth, color, logicViewport());
+    colorPipeline.drawRectWithWidth(rect, lineWidth, color, getLogicViewport());
   }
 
   /**
@@ -478,12 +478,12 @@ final class Renderer {
     }
     flush();
     rrPipeline.draw(
-      RoundRectShape(rect, radius, lineWidth, dash), color, logicViewport()
+      RoundRectShape(rect, radius, lineWidth, dash), color, getLogicViewport()
     );
   }
 
   void pushClipRect(RectF rect) {
-    const float scale = totalScaling();
+    const float scale = getTotalScaling();
     if (clipStack.wouldPushChangeScissor(
         rect, viewportPixelWidth, viewportPixelHeight, scale)) {
       flush();
@@ -497,7 +497,7 @@ final class Renderer {
   }
 
   void popClipRect() {
-    const float scale = totalScaling();
+    const float scale = getTotalScaling();
     if (clipStack.wouldPopChangeScissor(
         viewportPixelWidth, viewportPixelHeight, scale)) {
       flush();
@@ -509,8 +509,8 @@ final class Renderer {
     );
   }
 
-  void clipRect(RectF rect) {
-    const float scale = totalScaling();
+  void setClipRect(RectF rect) {
+    const float scale = getTotalScaling();
     if (clipStack.wouldSetChangeScissor(
         rect, viewportPixelWidth, viewportPixelHeight, scale)) {
       flush();
@@ -549,7 +549,7 @@ final class Renderer {
    */
   Font font(float ptSize, string fontName) {
     if (fontManager !is null) {
-      return fontManager.fontWithSize(ptSize, fontName, totalScaling());
+      return fontManager.fontWithSize(ptSize, fontName, getTotalScaling());
     }
     return null;
   }
@@ -563,7 +563,7 @@ final class Renderer {
    *
    * Returns: The default Font instance.
    */
-  Font defaultFont() {
+  Font getDefaultFont() {
     if (fDefaultFont !is null) {
       return fDefaultFont;
     }
@@ -575,7 +575,7 @@ final class Renderer {
    * stays caller owned; on a display or units scaling change the renderer
    * resizes it in place (`Font.scale`) to the new total scaling.
    */
-  void defaultFont(Font font) {
+  void setDefaultFont(Font font) {
     fDefaultFont = font;
   }
 
@@ -635,7 +635,7 @@ final class Renderer {
    * Returns: A newly allocated Font instance.
    */
   Font createFontFromMemory(const(void)[] fontData, float ptSize) {
-    return Font.fromMemory(fontData, ptSize, totalScaling());
+    return Font.fromMemory(fontData, ptSize, getTotalScaling());
   }
 
   void clearTextCache() {
@@ -671,7 +671,7 @@ final class Renderer {
       return;
     }
     drawImageRegion(
-      t, dest, RectF(0, 0, t.width(), t.height()), tint
+      t, dest, RectF(0, 0, t.getWidth(), t.getHeight()), tint
     );
   }
 
@@ -692,9 +692,9 @@ final class Renderer {
     }
     flush();
     texPipeline.drawTexturedQuad(
-      t.id(),
+      t.getId(),
       TexturedQuad(dest, textureUv(t, srcPx), tint),
-      logicViewport(),
+      getLogicViewport(),
       textureModeFor(t)
     );
   }
@@ -726,16 +726,17 @@ final class Renderer {
       return;
     }
     flush();
-    const float tw = cast(float)vt.width();
-    const float th = cast(float)vt.height();
+    const float tw = cast(float)vt.getWidth();
+    const float th = cast(float)vt.getHeight();
     const RectF uv = RectF(
       srcPx.x / tw, srcPx.y / th, srcPx.width / tw, srcPx.height / th
     );
     const YuvPlanes planes = YuvPlanes(
-      vt.planeIds(), vt.format(), vt.matrix(), vt.range(), vt.width(),
-      vt.height()
+      vt.getPlaneIds(), vt.getFormat(), vt.getMatrix(), vt.getRange(),
+      vt.getWidth(),
+      vt.getHeight()
     );
-    yuvPipeline.draw(planes, TexturedQuad(dest, uv, tint), logicViewport());
+    yuvPipeline.draw(planes, TexturedQuad(dest, uv, tint), getLogicViewport());
   }
 
   /**
@@ -804,7 +805,7 @@ final class Renderer {
     if (pw <= 0 || ph <= 0) {
       return null;
     }
-    const int samples = msaa ? targetSampleCount() : 0;
+    const int samples = msaa ? getTargetSampleCount() : 0;
     auto rt = new RenderTarget(samples);
     if (rt.allocate(pw, ph, fFramebuffer)) {
       return rt;
@@ -838,7 +839,7 @@ final class Renderer {
     if (pw <= 0 || ph <= 0) {
       return false;
     }
-    if (rt.isValid() && rt.pixelWidth() == pw && rt.pixelHeight() == ph) {
+    if (rt.isValid() && rt.getPixelWidth() == pw && rt.getPixelHeight() == ph) {
       return true;
     }
     return rt.allocate(pw, ph, fFramebuffer);
@@ -864,7 +865,7 @@ final class Renderer {
     }
     TargetFrame* f = &targetFrames[fTargetDepth];
     f.target = rt;
-    f.saved = targetState();
+    f.saved = getTargetState();
     f.pixelWidth = viewportPixelWidth;
     f.pixelHeight = viewportPixelHeight;
     debug assert(!clipStack.sharesStorage(f.clips),
@@ -878,9 +879,9 @@ final class Renderer {
     ++fTargetDepth;
     rt.active++;
 
-    viewportPixelWidth = rt.pixelWidth();
-    viewportPixelHeight = rt.pixelHeight();
-    fFramebuffer = rt.drawFbo();
+    viewportPixelWidth = rt.getPixelWidth();
+    viewportPixelHeight = rt.getPixelHeight();
+    fFramebuffer = rt.getDrawFbo();
     fViewport = [0, 0, viewportPixelWidth, viewportPixelHeight];
     fPrograms.invalidate();
     glBindFramebuffer(GL_FRAMEBUFFER, fFramebuffer);
@@ -931,7 +932,7 @@ final class Renderer {
     // the slot keeps the target's (cleared) buffer for the next pass
     f.clips.clear();
     clipStack.reapply(
-      viewportPixelWidth, viewportPixelHeight, totalScaling()
+      viewportPixelWidth, viewportPixelHeight, getTotalScaling()
     );
     if (fCanvas !is null) {
       fCanvas.restoreFrameState(f.canvasState);
@@ -962,7 +963,7 @@ final class Renderer {
     ColorF color,
     Font font
   ) {
-    Font f = font !is null ? font : defaultFont();
+    Font f = font !is null ? font : getDefaultFont();
     if (f is null || text.length == 0 || textCache is null) {
       return;
     }
@@ -1005,7 +1006,7 @@ final class Renderer {
    * Returns: Dimensions of the measured text in logical units.
    */
   PointF measureTextWithFont(string text, Font font) {
-    Font f = font !is null ? font : defaultFont();
+    Font f = font !is null ? font : getDefaultFont();
     if (f is null || text.length == 0) {
       return PointF(0.0f, 0.0f);
     }
@@ -1050,8 +1051,8 @@ package(yguilib):
   }
 
   version (unittest) {
-    TextBatchStats textBatchStats() const {
-      return fTextBatch.stats();
+    TextBatchStats getTextBatchStats() const {
+      return fTextBatch.getStats();
     }
 
     void resetTextBatchStats() {
@@ -1061,7 +1062,7 @@ package(yguilib):
 
 package(yguilib.render):
   /// Tracked GL framebuffer currently bound for rendering.
-  GLuint currentFramebuffer() const {
+  GLuint getCurrentFramebuffer() const {
     return fFramebuffer;
   }
 
@@ -1073,21 +1074,21 @@ package(yguilib.render):
     // a whole straight-alpha texture stretched to destRect
     texPipeline.drawTexturedQuad(
       texId, TexturedQuad(destRect, RectF(0, 0, 1, 1), color),
-      logicViewport(), TextureMode.straight
+      getLogicViewport(), TextureMode.straight
     );
   }
 
   version (unittest) {
-    FontManager fontManagerRef() {
+    FontManager getFontManagerRef() {
       return fontManager;
     }
 
-    TextRunCache textCacheRef() {
+    TextRunCache getTextCacheRef() {
       return textCache;
     }
 
-    int maxTargetSizeForTest() {
-      return maxTargetSize();
+    int getMaxTargetSizeForTest() {
+      return getMaxTargetSize();
     }
   }
 
@@ -1096,12 +1097,12 @@ package(yguilib.render):
    * tracked state (no GL queries; debug builds check it against GL). The
    * scissor is enabled exactly while the clip stack is not empty.
    */
-  SavedTargetState targetState() const {
+  SavedTargetState getTargetState() const {
     SavedTargetState s;
     s.framebuffer = cast(GLint)fFramebuffer;
     s.viewport = fViewport;
     s.scissorEnabled = !clipStack.isEmpty();
-    s.scissorBox = clipStack.appliedBox();
+    s.scissorBox = clipStack.getAppliedBox();
     s.clearColor = fClearColor;
     debug assert(s.sameStateAs(SavedTargetState.capture()),
       "tracked GL target state differs from GL");
@@ -1133,12 +1134,12 @@ package(yguilib.render):
   }
 
   /// Logic viewport size and total scaling for the pipeline draws.
-  Viewport logicViewport() const {
-    return Viewport(logicWidth(), logicHeight(), totalScaling());
+  Viewport getLogicViewport() const {
+    return Viewport(getLogicWidth(), getLogicHeight(), getTotalScaling());
   }
 
   /// True while a clip rect is pushed (the GL scissor test is on).
-  bool scissorEnabled() const {
+  bool getScissorEnabled() const {
     return !clipStack.isEmpty();
   }
 
@@ -1146,16 +1147,16 @@ package(yguilib.render):
    * Visible area in logic units: the innermost clip rect intersected with
    * the viewport, or the whole viewport without a clip rect.
    */
-  RectF scissorLogicRect() const {
-    const RectF vp = RectF(0, 0, logicWidth(), logicHeight());
+  RectF getScissorLogicRect() const {
+    const RectF vp = RectF(0, 0, getLogicWidth(), getLogicHeight());
     if (clipStack.isEmpty()) {
       return vp;
     }
-    return intersectRects(vp, clipStack.top());
+    return intersectRects(vp, clipStack.getTop());
   }
 
   /// Renderer program tracker (tests of the uniform caches).
-  ref ProgramTracker programTrackerRef() return {
+  ref ProgramTracker getProgramTrackerRef() return {
     return fPrograms;
   }
 
@@ -1183,35 +1184,35 @@ package(yguilib.render):
   }
 
   /// The glyph atlas texture (0 before the first glyph).
-  GLuint glyphAtlasTexture() const {
-    return textCache is null ? 0 : textCache.atlasTexture();
+  GLuint getGlyphAtlasTexture() const {
+    return textCache is null ? 0 : textCache.getAtlasTexture();
   }
 
   /// Glyph atlas width and height in pixels (0 before initialization).
-  int glyphAtlasSize() const {
-    return textCache is null ? 0 : textCache.atlasSize();
+  int getGlyphAtlasSize() const {
+    return textCache is null ? 0 : textCache.getAtlasSize();
   }
 
   /// Shared flat color pipeline (used by `Canvas`).
-  ref ColorPipeline colorPipelineRef() return {
+  ref ColorPipeline getColorPipelineRef() return {
     flush();
     return colorPipeline;
   }
 
   /// Shared gradient paint pipeline (used by `Canvas`).
-  ref GradientPipeline gradientPipelineRef() return {
+  ref GradientPipeline getGradientPipelineRef() return {
     flush();
     return gradientPipeline;
   }
 
   /// Shared image pattern paint pipeline (used by `Canvas`).
-  ref PatternPipeline patternPipelineRef() return {
+  ref PatternPipeline getPatternPipelineRef() return {
     flush();
     return patternPipeline;
   }
 
   /// Shared textured quad pipeline (Canvas shadow composite).
-  ref TexturePipeline texturePipelineRef() return {
+  ref TexturePipeline getTexturePipelineRef() return {
     flush();
     return texPipeline;
   }
@@ -1224,20 +1225,20 @@ package(yguilib.render):
    * the bottom and `uv.height` is negative.
    */
   static RectF textureUv(in Texture t, in RectF srcPx) {
-    assert(t !is null && t.width() > 0 && t.height() > 0);
-    const float tw = cast(float)t.width();
-    const float th = cast(float)t.height();
+    assert(t !is null && t.getWidth() > 0 && t.getHeight() > 0);
+    const float tw = cast(float)t.getWidth();
+    const float th = cast(float)t.getHeight();
     const RectF uv = RectF(
       srcPx.x / tw, srcPx.y / th, srcPx.width / tw, srcPx.height / th
     );
-    if (!t.bottomUp()) {
+    if (!t.getBottomUp()) {
       return uv;
     }
     return RectF(uv.x, 1.0f - uv.y, uv.width, -uv.height);
   }
 
   /// Shared separable blur pipeline (Canvas shadows).
-  ref BlurPipeline blurPipelineRef() return {
+  ref BlurPipeline getBlurPipelineRef() return {
     flush();
     return blurPipeline;
   }
@@ -1266,7 +1267,7 @@ package(yguilib.render):
         return false;
       }
       foreach (ref f; targetFrames[0 .. fTargetDepth]) {
-        if (f.target.textureId() == t.id()) {
+        if (f.target.getTextureId() == t.getId()) {
           return true;
         }
       }
@@ -1316,8 +1317,8 @@ private:
     if (run is null || !initialized) {
       return;
     }
-    const GLuint atlasTex = glyphAtlasTexture();
-    const int atlasSz = glyphAtlasSize();
+    const GLuint atlasTex = getGlyphAtlasTexture();
+    const int atlasSz = getGlyphAtlasSize();
     if (atlasTex == 0 || atlasSz <= 0) {
       return;
     }
@@ -1326,11 +1327,11 @@ private:
     const float screenX = round(pixelsFromLogicFloat(pos.x));
     const float screenY = round(pixelsFromLogicFloat(pos.y));
     const float invAtlas = 1.0f / atlasSz;
-    const float scale = totalScaling();
+    const float scale = getTotalScaling();
     const float invScale = scale > 0.0f ? 1.0f / scale : 1.0f;
     const ubyte[4] packed = packTextColor(color);
     if (fTextBatch.needsFlushFor(atlasTex, false)
-        || fTextBatch.remaining() < run.glyphs.length) {
+        || fTextBatch.getRemaining() < run.glyphs.length) {
       flush();
     }
     fTextBatch.beginRun(atlasTex, false);
@@ -1338,7 +1339,7 @@ private:
       if (g.slot.w <= 0) {
         continue;
       }
-      if (fTextBatch.remaining() == 0) {
+      if (fTextBatch.getRemaining() == 0) {
         flush();
         fTextBatch.beginRun(atlasTex, false);
       }
@@ -1371,7 +1372,7 @@ private:
   }
 
   /// Largest render-target dimension supported by the GL context.
-  int maxTargetSize() {
+  int getMaxTargetSize() {
     if (fMaxTargetSize <= 0) {
       fMaxTargetSize = queryMaxTargetSize();
     }
@@ -1394,8 +1395,8 @@ private:
     if (!isFinite(logic) || logic <= 0.0f) {
       return 0;
     }
-    const double px = ceil(cast(double)logic * cast(double)totalScaling());
-    const int limit = maxTargetSize();
+    const double px = ceil(cast(double)logic * cast(double)getTotalScaling());
+    const int limit = getMaxTargetSize();
     if (!isFinite(px) || px > cast(double)limit) {
       return 0;
     }
@@ -1403,7 +1404,7 @@ private:
   }
 
   /// min(4, GL_MAX_SAMPLES), or 0 when fewer than 2 are supported.
-  int targetSampleCount() {
+  int getTargetSampleCount() {
     if (fMaxSamples < 0) {
       fMaxSamples = queryMaxSamples();
     }
@@ -1420,14 +1421,14 @@ private:
    */
   void onScalingChanged() {
     flush();
-    const float totalScale = totalScaling();
+    const float totalScale = getTotalScaling();
     if (fontManager !is null) {
-      fontManager.scaling(totalScale);
+      fontManager.setScaling(totalScale);
     }
     if (fDefaultFont !is null) {
       // a user font has no known source to re-create it from: resize the
       // handle in place, as FontManager.scaling does
-      fDefaultFont.scale(totalScale);
+      fDefaultFont.setScale(totalScale);
     }
     clearTextCache();
     fPrograms.invalidate();

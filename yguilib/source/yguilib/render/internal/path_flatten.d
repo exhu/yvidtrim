@@ -102,7 +102,7 @@ bool isSingleConvex(const ref Contours c) nothrow @safe @nogc {
 /// Path-local flattening tolerance for a device tolerance of 0.25 px.
 float flattenTolerance(float totalScaling, in Transform2d t)
   nothrow @safe @nogc {
-  const float s = totalScaling * t.maxScale();
+  const float s = totalScaling * t.getMaxScale();
   return 0.25f / (s > 1e-6f ? s : 1e-6f);
 }
 
@@ -237,7 +237,7 @@ struct ConvexScan {
     if (!any || !turnOk(prev, first)) {
       return false;
     }
-    return turn != 0 && xs.cyclicFlips() <= 2 && ys.cyclicFlips() <= 2;
+    return turn != 0 && xs.getCyclicFlips() <= 2 && ys.getCyclicFlips() <= 2;
   }
 
   bool turnOk(PointF p, PointF e) nothrow @safe @nogc {
@@ -279,7 +279,7 @@ struct AxisFlips {
   }
 
   /// `flips` plus the change from the last edge back to the first.
-  int cyclicFlips() const nothrow @safe @nogc {
+  int getCyclicFlips() const nothrow @safe @nogc {
     return flips + (lastSign != firstSign ? 1 : 0);
   }
 }

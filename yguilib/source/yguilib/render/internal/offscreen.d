@@ -34,7 +34,7 @@ struct OffscreenTarget {
    * the framebuffer is incomplete.
    */
   bool ensureSize(int w, int h, GLuint currentFbo) {
-    if (w <= 0 || h <= 0 || w > maxSize() || h > maxSize()) {
+    if (w <= 0 || h <= 0 || w > getMaxSize() || h > getMaxSize()) {
       return false;
     }
     if (w <= width && h <= height && fbo != 0) {
@@ -64,7 +64,7 @@ struct OffscreenTarget {
    * `GL_MAX_TEXTURE_SIZE` and `GL_MAX_RENDERBUFFER_SIZE`, queried on
    * first use (and after `destroy()`), possibly lowered by `limitMaxSize`.
    */
-  int maxSize() {
+  int getMaxSize() {
     if (fMaxSize <= 0) {
       fMaxSize = queryMaxTargetSize();
     }
@@ -74,7 +74,7 @@ struct OffscreenTarget {
   version (unittest) {
     /// Lowers `maxSize()` to at most `n` (tests of the size limit).
     void limitMaxSize(int n) {
-      const int m = maxSize();
+      const int m = getMaxSize();
       fMaxSize = n < m ? n : m;
     }
   }

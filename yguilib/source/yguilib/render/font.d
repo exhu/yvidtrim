@@ -47,7 +47,7 @@ final class Font {
       ptSize * effectiveScale
     );
     if (!h) {
-      throw new Exception("Failed to load font from memory: " ~ lastError());
+      throw new Exception("Failed to load font from memory: " ~ getLastError());
     }
     auto font = new Font(h, ptSize, effectiveScale);
     font.fMemoryData = fontData;
@@ -85,7 +85,7 @@ final class Font {
     );
     if (!h) {
       throw new Exception(
-        "Failed to load font from file: " ~ filePath ~ ": " ~ lastError()
+        "Failed to load font from file: " ~ filePath ~ ": " ~ getLastError()
       );
     }
     return new Font(h, ptSize, effectiveScale);
@@ -108,34 +108,34 @@ final class Font {
   /**
    * Gets the unscaled logical point size of the font in user space.
    */
-  @property float size() const {
+  float getSize() const {
     return logicalPtSize;
   }
 
   /**
    * Gets the rasterization point size currently applied to the font handle.
    */
-  @property float scaledSize() const {
+  float getScaledSize() const {
     return logicalPtSize * currentScale;
   }
 
   /// Total font height in raster pixels at `scaledSize`.
-  int height() const {
+  int getHeight() const {
     return fHandle ? yguilib_sdl3_ttf_get_font_height(fHandle) : 0;
   }
 
   /// Font ascent above baseline in raster pixels at `scaledSize`.
-  int ascent() const {
+  int getAscent() const {
     return fHandle ? yguilib_sdl3_ttf_get_font_ascent(fHandle) : 0;
   }
 
   /// Font descent below baseline in raster pixels at `scaledSize`.
-  int descent() const {
+  int getDescent() const {
     return fHandle ? yguilib_sdl3_ttf_get_font_descent(fHandle) : 0;
   }
 
   /// Recommended line spacing in raster pixels at `scaledSize`.
-  int lineSkip() const {
+  int getLineSkip() const {
     return fHandle ? yguilib_sdl3_ttf_get_font_line_skip(fHandle) : 0;
   }
 
@@ -163,7 +163,7 @@ package(yguilib):
    * Gets the unique monotonic identifier of this font instance
    * (`invalidFontId` if destroyed).
    */
-  @property ulong id() const {
+  ulong getId() const {
     return fId;
   }
 
@@ -179,7 +179,7 @@ package(yguilib):
    * Params:
    *   newScale = New scaling multiplier (displayScaling * unitsScaling).
    */
-  void scale(float newScale) {
+  void setScale(float newScale) {
     import std.logger : errorf;
 
     if (!fHandle) {
@@ -193,7 +193,7 @@ package(yguilib):
       errorf(
         "Font.scale(%s) failed: %s",
         targetSize,
-        lastError()
+        getLastError()
       );
       return;
     }
@@ -201,13 +201,13 @@ package(yguilib):
   }
 
   /// Underlying SDL_ttf font handle (null when destroyed).
-  @property inout(yguilib_sdl3_ttf_Font)* handle()
+  inout(yguilib_sdl3_ttf_Font)* getHandle()
     inout nothrow @safe @nogc pure {
     return fHandle;
   }
 
 private:
-  static string lastError() {
+  static string getLastError() {
     import std.string : fromStringz;
 
     return yguilib_sdl3_ttf_get_error().fromStringz().idup;
@@ -258,27 +258,27 @@ unittest {
     cast(const(void)[])defaultTtfFontData, 12.0f, 1.0f
   );
   scope(exit) f1.destroy();
-  assert(f1.id != invalidFontId);
-  assert(f1.size == 12.0f);
-  assert(f1.scaledSize == 12.0f);
+  assert(f1.getId() != invalidFontId);
+  assert(f1.getSize() == 12.0f);
+  assert(f1.getScaledSize() == 12.0f);
 
   // Metrics and measureText at 1x scale.
-  assert(f1.height() > 0);
-  assert(f1.ascent() > 0);
-  assert(f1.lineSkip() > 0);
-  assert(f1.descent() <= 0 || f1.descent() > 0);
+  assert(f1.getHeight() > 0);
+  assert(f1.getAscent() > 0);
+  assert(f1.getLineSkip() > 0);
+  assert(f1.getDescent() <= 0 || f1.getDescent() > 0);
   const PointF m1 = f1.measureText("Hello");
   assert(m1.x > 0.0f && m1.y > 0.0f);
   assert(f1.measureText("") == PointF(0.0f, 0.0f));
 
   // scale() updates scaledSize and falls back to 1.0f for non-finite/<=0.
-  f1.scale(2.0f);
-  assert(f1.scaledSize == 24.0f);
+  f1.setScale(2.0f);
+  assert(f1.getScaledSize() == 24.0f);
   const PointF m2 = f1.measureText("Hello");
   assert(m2.x > m1.x && m2.y > m1.y);
   foreach (const float bad; [0.0f, -1.0f, float.nan, float.infinity]) {
-    f1.scale(bad);
-    assert(f1.scaledSize == 12.0f);
+    f1.setScale(bad);
+    assert(f1.getScaledSize() == 12.0f);
   }
 
   // Non-finite / <= 0 scale in fromMemory falls back to 1.0f.
@@ -286,7 +286,7 @@ unittest {
     cast(const(void)[])defaultTtfFontData, 10.0f, float.infinity
   );
   scope(exit) fBadScale.destroy();
-  assert(fBadScale.scaledSize == 10.0f);
+  assert(fBadScale.getScaledSize() == 10.0f);
 
   // fromFile succeeds for a valid TTF file and throws with error on missing.
   const string tmpPath = buildPath(
@@ -297,9 +297,9 @@ unittest {
   scope(exit) remove(tmpPath);
   Font fFile = Font.fromFile(tmpPath, 16.0f, 1.5f);
   scope(exit) fFile.destroy();
-  assert(fFile.id != invalidFontId);
-  assert(fFile.scaledSize == 24.0f);
-  assert(fFile.height() > 0);
+  assert(fFile.getId() != invalidFontId);
+  assert(fFile.getScaledSize() == 24.0f);
+  assert(fFile.getHeight() > 0);
 
   bool threw = false;
   try {
@@ -313,15 +313,15 @@ unittest {
     cast(const(void)[])defaultTtfFontData, 14.0f, 1.0f
   );
   scope(exit) f2.destroy();
-  assert(f2.id != invalidFontId);
-  assert(f1.id != f2.id);
+  assert(f2.getId() != invalidFontId);
+  assert(f1.getId() != f2.getId());
 
   f2.destroy();
-  assert(f2.id == invalidFontId);
-  assert(f2.handle is null);
-  assert(f2.height() == 0);
-  assert(f2.ascent() == 0);
-  assert(f2.descent() == 0);
-  assert(f2.lineSkip() == 0);
+  assert(f2.getId() == invalidFontId);
+  assert(f2.getHandle() is null);
+  assert(f2.getHeight() == 0);
+  assert(f2.getAscent() == 0);
+  assert(f2.getDescent() == 0);
+  assert(f2.getLineSkip() == 0);
   assert(f2.measureText("Hello") == PointF(0.0f, 0.0f));
 }

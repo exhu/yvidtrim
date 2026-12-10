@@ -158,7 +158,7 @@ final class VideoPage {
     assert(trackers.queue !is null, "queue must not be null");
     assert(trackers.clock !is null, "clock must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!VideoPageEvents("guidemo.video");
+    fEvents = ui.getEvents().registerSet!VideoPageEvents("guidemo.video");
     tracker = ModelTracker!VideoPageModel.from(trackers.page);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -193,7 +193,7 @@ final class VideoPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "%s | %s",
       m.playing ? "Playing" : "Paused",
@@ -223,7 +223,7 @@ final class VideoPage {
 
 private:
   void syncWidgets() {
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     updateCaption(
       timecodeLabel, formatTimecode(m.positionUs, m.durationUs, m.fps)
     );
@@ -357,7 +357,7 @@ private:
   /// default, cycled with [C]), no event.
   void buildMirrorView(Widget infoCard) {
     assert(infoCard !is null, "infoCard must not be null");
-    const VideoFit fit = tracker.model.mirrorFit;
+    const VideoFit fit = tracker.getModel().mirrorFit;
     mirrorLabel = WidgetBuilder.make(ui)
       .parent(infoCard)
       .name("videoMirrorLabel")
@@ -398,12 +398,12 @@ unittest {
   auto parent = WidgetBuilder.make(ui).name("testRoot")
     .rect(RectF(0, 0, 1280, 720)).build();
   auto trackers = VideoPageTrackers.make();
-  assert(trackers.progress.model.max == 59_960);
+  assert(trackers.progress.getModel().max == 59_960);
   auto page = new VideoPage(ui, parent, trackers);
   assert(!page.tracker.update(), "initial model version consumed");
   assert(page.videoWidget().components.videoSurface !is null);
   assert(page.videoWidget().components.videoSurface.presentedEvent ==
-    ui.events().set!VideoPageEvents().presented.id);
+    ui.getEvents().set!VideoPageEvents().presented.id);
   // The mirror is a second view of the same stream, without an event.
   auto mirrorView = page.mirrorWidget().components.videoSurface;
   assert(mirrorView !is null);

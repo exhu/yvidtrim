@@ -28,12 +28,12 @@ import yguilib.render.texture : BorrowedTextureInfo, Texture;
  */
 final class RenderTarget {
   /// Width in pixels (0 when invalid).
-  int pixelWidth() const {
+  int getPixelWidth() const {
     return fPixelWidth;
   }
 
   /// Height in pixels (0 when invalid).
-  int pixelHeight() const {
+  int getPixelHeight() const {
     return fPixelHeight;
   }
 
@@ -55,7 +55,7 @@ final class RenderTarget {
    * target is invalid. With MSAA it holds the content of the last
    * finished `endTarget`.
    */
-  Texture texture() {
+  Texture getTexture() {
     return fTex;
   }
 
@@ -166,12 +166,12 @@ package(yguilib.render):
   }
 
   /// GL name of the color texture (0 when invalid).
-  GLuint textureId() const {
+  GLuint getTextureId() const {
     return colorTex;
   }
 
   /// Framebuffer to draw into: the MSAA FBO or the resolve FBO.
-  GLuint drawFbo() const {
+  GLuint getDrawFbo() const {
     return isMsaa() ? msaaFbo : resolveFbo;
   }
 
@@ -297,7 +297,7 @@ unittest {
   auto w = GlTestWindow("test_render_target");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  Renderer r = w.renderer();
+  Renderer r = w.getRenderer();
 
   bool near4(in ubyte[] px, int cr, int cg, int cb, int ca) {
     return abs(px[0] - cr) <= 3 && abs(px[1] - cg) <= 3
@@ -305,7 +305,7 @@ unittest {
   }
 
   const(ubyte)[] imageAt(in Image img, int x, int y) {
-    const size_t o = (cast(size_t)y * img.width() + x) * 4;
+    const size_t o = (cast(size_t)y * img.getWidth() + x) * 4;
     return img.pixels[o .. o + 4];
   }
 
@@ -321,18 +321,18 @@ unittest {
   scope(exit) ms.destroy();
   // On a failed assert close open targets before destroying them.
   scope(exit) w.endTargets();
-  assert(rt.pixelWidth() == 40 && rt.pixelHeight() == 30);
-  assert(rt.texture().premultiplied() && rt.texture().bottomUp());
-  assert(rt.texture().width() == 40 && rt.texture().height() == 30);
+  assert(rt.getPixelWidth() == 40 && rt.getPixelHeight() == 30);
+  assert(rt.getTexture().getPremultiplied() && rt.getTexture().getBottomUp());
+  assert(rt.getTexture().getWidth() == 40 && rt.getTexture().getHeight() == 30);
   assert(!r.inTarget());
   r.beginTarget(rt, true);
   assert(r.inTarget());
-  assert(r.pixelWidth() == 40 && r.pixelHeight() == 30);
+  assert(r.getPixelWidth() == 40 && r.getPixelHeight() == 30);
   r.drawFillRect(RectF(0, 0, 40, 15), ColorF(1, 0, 0, 0.5f));
   r.endTarget();
   assert(!r.inTarget());
   Image img = rt.toImage();
-  assert(img !is null && img.width() == 40 && img.height() == 30);
+  assert(img !is null && img.getWidth() == 40 && img.getHeight() == 30);
   assert(near4(imageAt(img, 5, 5), 255, 0, 0, 128));
   assert(near4(imageAt(img, 35, 14), 255, 0, 0, 128));
   assert(near4(imageAt(img, 5, 25), 0, 0, 0, 0));
@@ -353,7 +353,7 @@ unittest {
   GLint[4] vp;
   glGetIntegerv(GL_VIEWPORT, vp.ptr);
   assert(vp == [0, 0, 320, 240]);
-  assert(r.pixelWidth() == 320 && r.pixelHeight() == 240);
+  assert(r.getPixelWidth() == 320 && r.getPixelHeight() == 240);
   assert(glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE);
   GLint[4] box;
   glGetIntegerv(GL_SCISSOR_BOX, box.ptr);
@@ -370,19 +370,19 @@ unittest {
   assert(near4(imageAt(img, 39, 29), 0, 255, 0, 255));
 
   // 3. Canvas clip and fill style survive a target pass.
-  auto cv = r.canvas();
+  auto cv = r.getCanvas();
   const blue = FillStyle.solid(ColorF(0, 0, 1, 1));
   const green = FillStyle.solid(ColorF(0, 1, 0, 1));
   r.clearFrame(ColorF(0, 0, 0, 1));
   cv.save();
   cv.clip(rectPath(RectF(0, 0, 20, 20)));
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   r.beginTarget(rt, true);
-  assert(cv.fillStyle().color == FillStyle.init.color);
-  cv.fillStyle(green);
+  assert(cv.getFillStyle().getColor() == FillStyle.init.getColor());
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(0, 0, 40, 30)));
   r.endTarget();
-  assert(cv.fillStyle().color == blue.color);
+  assert(cv.getFillStyle().getColor() == blue.getColor());
   cv.fill(rectPath(RectF(0, 0, 320, 240)));
   assert(near4(readAt(10, 10), 0, 0, 255, 255));
   assert(near4(readAt(100, 100), 0, 0, 0, 255));
@@ -393,7 +393,7 @@ unittest {
   // 4. Nested: B's texture drawn into A.
   r.beginTarget(rt, true);
   r.beginTarget(b, true);
-  assert(r.pixelWidth() == 20);
+  assert(r.getPixelWidth() == 20);
   r.drawFillRect(RectF(0, 0, 20, 10), ColorF(1, 0, 0, 1));
   version (assert) {
     import core.exception : AssertError;
@@ -401,15 +401,15 @@ unittest {
 
     // Feedback loop: drawing an active target's texture.
     assertThrown!AssertError(
-      r.drawImage(b.texture(), RectF(0, 0, 5, 5), ColorF(1, 1, 1, 1))
+      r.drawImage(b.getTexture(), RectF(0, 0, 5, 5), ColorF(1, 1, 1, 1))
     );
     assertThrown!AssertError(
-      r.drawImage(rt.texture(), RectF(0, 0, 5, 5), ColorF(1, 1, 1, 1))
+      r.drawImage(rt.getTexture(), RectF(0, 0, 5, 5), ColorF(1, 1, 1, 1))
     );
   }
   r.endTarget();
-  assert(r.pixelWidth() == 40 && r.inTarget());
-  r.drawImage(b.texture(), RectF(0, 0, 20, 20), ColorF(1, 1, 1, 1));
+  assert(r.getPixelWidth() == 40 && r.inTarget());
+  r.drawImage(b.getTexture(), RectF(0, 0, 20, 20), ColorF(1, 1, 1, 1));
   r.endTarget();
   img = rt.toImage();
   assert(near4(imageAt(img, 5, 5), 255, 0, 0, 255));
@@ -424,7 +424,7 @@ unittest {
   tri.closePath();
   foreach (t; [rt, ms]) {
     r.beginTarget(t, true);
-    cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+    cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
     cv.fill(tri);
     r.endTarget();
     img = t.toImage();
@@ -434,7 +434,7 @@ unittest {
   if (ms.isMsaa()) {
     img = ms.toImage();
     bool partial = false;
-    foreach (i; 0 .. img.width() * img.height()) {
+    foreach (i; 0 .. img.getWidth() * img.getHeight()) {
       const ubyte a = img.pixels[i * 4 + 3];
       partial = partial || (a > 0 && a < 255);
     }
@@ -447,32 +447,32 @@ unittest {
   r.drawFillRect(RectF(20, 0, 20, 30), ColorF(1, 0, 0, 0.5f));
   r.endTarget();
   r.clearFrame(ColorF(0, 0, 0, 1));
-  r.drawImage(rt.texture(), RectF(100, 100, 40, 30), ColorF(1, 1, 1, 1));
+  r.drawImage(rt.getTexture(), RectF(100, 100, 40, 30), ColorF(1, 1, 1, 1));
   assert(near4(readAt(110, 115), 128, 128, 128, 255));
   assert(near4(readAt(130, 115), 128, 0, 0, 255));
   // A half tint halves the premultiplied color.
   r.clearFrame(ColorF(0, 0, 0, 1));
-  r.drawImage(rt.texture(), RectF(100, 100, 40, 30),
+  r.drawImage(rt.getTexture(), RectF(100, 100, 40, 30),
     ColorF(1, 1, 1, 0.5f));
   assert(near4(readAt(110, 115), 64, 64, 64, 255));
 
   // 7. Resize only on a pixel size change; destroy is idempotent.
-  Texture before = rt.texture();
+  Texture before = rt.getTexture();
   assert(r.resizeRenderTarget(rt, 39.5f, 29.2f));
-  assert(rt.texture() is before && rt.pixelWidth() == 40);
+  assert(rt.getTexture() is before && rt.getPixelWidth() == 40);
   assert(r.resizeRenderTarget(rt, 64, 48));
-  assert(rt.pixelWidth() == 64 && rt.pixelHeight() == 48);
-  assert(!before.isValid() && rt.texture().isValid());
-  assert(rt.texture().width() == 64);
+  assert(rt.getPixelWidth() == 64 && rt.getPixelHeight() == 48);
+  assert(!before.isValid() && rt.getTexture().isValid());
+  assert(rt.getTexture().getWidth() == 64);
   assert(!r.resizeRenderTarget(rt, float.nan, 10));
-  assert(rt.pixelWidth() == 64);
+  assert(rt.getPixelWidth() == 64);
   assert(r.createRenderTarget(0, 10, true) is null);
   assert(r.createRenderTarget(float.infinity, 10, true) is null);
   RenderTarget tiny = r.createRenderTarget(0.1f, 0.1f, false);
-  assert(tiny.pixelWidth() == 1 && tiny.pixelHeight() == 1);
+  assert(tiny.getPixelWidth() == 1 && tiny.getPixelHeight() == 1);
   tiny.destroy();
   tiny.destroy();
-  assert(!tiny.isValid() && !tiny.texture().isValid());
+  assert(!tiny.isValid() && !tiny.getTexture().isValid());
   assert(tiny.toImage() is null);
 
   assert(glGetError() == GL_NO_ERROR);

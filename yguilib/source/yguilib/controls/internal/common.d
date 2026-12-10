@@ -90,8 +90,8 @@ C registerWidgetViewPair(V, C)(UiSystem ui) {
   auto view = new V();
   auto ctrl = new C(ui);
   ctrl.registerWidgetView(view);
-  ui.widgetViews.register(view.widgetViewName(), view);
-  ui.widgetViewControllers.register(ctrl.controllerName(), ctrl);
+  ui.getWidgetViews().register(view.widgetViewName(), view);
+  ui.getWidgetViewControllers().register(ctrl.controllerName(), ctrl);
   return ctrl;
 }
 
@@ -244,7 +244,7 @@ unittest {
   assert(foundView !is null);
   assert(findWidgetView!SampleView(null, "SampleView") is null);
   assert(findWidgetView!SampleView(ui, "MissingView") is null);
-  assert(ui.widgetViewControllers.findByName("SampleController") is ctrl);
+  assert(ui.getWidgetViewControllers().findByName("SampleController") is ctrl);
 
   struct TestVal {
     ulong v;
@@ -254,14 +254,14 @@ unittest {
   emitViewPayloadEvent(ui, nullEventId, viewWidget, TestVal(99));
   assert(ui.sentEvents.length == 0);
 
-  const valueChanged = ui.events().register("test.valueChanged");
+  const valueChanged = ui.getEvents().register("test.valueChanged");
   emitViewPayloadEvent(ui, valueChanged, viewWidget, TestVal(42));
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(ui.sentEvents[0].view.id == valueChanged);
-  assert(ui.sentEvents[0].view.widget is viewWidget);
-  assert(ui.sentEvents[0].view.viewWidget is viewWidget);
-  assert(ui.sentEvents[0].view.payload.get!TestVal().v == 42);
+  assert(ui.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(ui.sentEvents[0].getView().id == valueChanged);
+  assert(ui.sentEvents[0].getView().widget is viewWidget);
+  assert(ui.sentEvents[0].getView().viewWidget is viewWidget);
+  assert(ui.sentEvents[0].getView().payload.get!TestVal().v == 42);
 }
 
 unittest {

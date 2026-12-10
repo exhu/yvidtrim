@@ -95,7 +95,7 @@ final class PopupMenuSystem : WidgetSystem {
     if (fOpenMenu is null) {
       return SystemEventResult(false, false);
     }
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.keyDown:
     case AppEvent.Kind.keyUp:
     case AppEvent.Kind.textInput:
@@ -263,7 +263,7 @@ unittest {
     AppEvent.Kind[] kinds;
 
     override void handleCapturedInput(in AppEvent ev) {
-      kinds ~= ev.kind;
+      kinds ~= ev.getKind();
     }
   }
 

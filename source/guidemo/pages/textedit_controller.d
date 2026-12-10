@@ -31,7 +31,7 @@ final class TextEditPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!TextEditPageEvents();
+    fEvents = params.ui.getEvents().set!TextEditPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.trackers = TextEditPageTrackers.from(params.trackers);
     this.page = params.page;
@@ -69,10 +69,10 @@ final class TextEditPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.anyEdited) {
       return handleAnyEdited(payloadFromEvent(ev));
     }
@@ -103,7 +103,7 @@ final class TextEditPageController : DefaultController {
 private:
   /// Returns the edited payload of `ev`.
   static TextEditPayload payloadFromEvent(in AppEvent ev) {
-    return ev.view.payload.get!TextEditPayload();
+    return ev.getView().payload.get!TextEditPayload();
   }
 
   HandleResult handleAnyEdited(TextEditPayload p) {
@@ -147,7 +147,7 @@ private:
     ref ModelTracker!TextEditModel t,
     in AppEvent ev
   ) {
-    const sel = ev.view.payload.get!TextSelection();
+    const sel = ev.getView().payload.get!TextSelection();
     auto m = t.edit();
     m.cursor = sel.cursor;
     m.selStart = sel.selStart;
@@ -248,7 +248,7 @@ unittest {
     .withPage(page);
   auto ctrl = new TextEditPageController(params);
 
-  const events = ui.events().set!TextEditPageEvents();
+  const events = ui.getEvents().set!TextEditPageEvents();
   AppEvent editedEv(EventId id, string text, size_t cursor) {
     auto p = TextEditPayload(text, cursor, cursor, cursor);
     return ViewAppEventBuilder(id).payload(p).build();
@@ -257,50 +257,53 @@ unittest {
   // Any text: accepted and committed with its selection.
   const hr = ctrl.handleEvent(editedEv(events.anyEdited, "abc", 2));
   assert(hr.effects.update && hr.consume);
-  assert(trackers.any.model.text == "abc");
-  assert(trackers.any.model.cursor == 2);
-  assert(trackers.page.model.accepted == 1);
+  assert(trackers.any.getModel().text == "abc");
+  assert(trackers.any.getModel().cursor == 2);
+  assert(trackers.page.getModel().accepted == 1);
 
   // Timecode: valid text accepted, invalid rejected (model unchanged).
   ctrl.handleEvent(editedEv(events.timecodeEdited, "01:02.5", 7));
-  assert(trackers.timecode.model.text == "01:02.5");
-  const tcVersion = trackers.timecode.model.modelVersion;
+  assert(trackers.timecode.getModel().text == "01:02.5");
+  const tcVersion = trackers.timecode.getModel().getModelVersion();
   assert(ctrl.handleEvent(
     editedEv(events.timecodeEdited, "01:x2", 3)
   ).consume);
-  assert(trackers.timecode.model.text == "01:02.5");
-  assert(trackers.timecode.model.modelVersion == tcVersion);
-  assert(trackers.page.model.rejected == 1);
-  assert(trackers.page.model.accepted == 2);
-  assert(trackers.page.model.lastEvent == "timecode: rejected \"01:x2\"");
+  assert(trackers.timecode.getModel().text == "01:02.5");
+  assert(trackers.timecode.getModel().getModelVersion() == tcVersion);
+  assert(trackers.page.getModel().rejected == 1);
+  assert(trackers.page.getModel().accepted == 2);
+  assert(trackers.page.getModel().lastEvent == "timecode: rejected \"01:x2\"");
 
   // File name: forbidden characters stripped, cursor shifted.
   ctrl.handleEvent(editedEv(events.fileNameEdited, "a/b:c*.mp4", 6));
-  assert(trackers.fileName.model.text == "abc.mp4");
-  assert(trackers.fileName.model.cursor == 3);
-  assert(trackers.page.model.lastEvent == "file name: stripped to " ~
+  assert(trackers.fileName.getModel().text == "abc.mp4");
+  assert(trackers.fileName.getModel().cursor == 3);
+  assert(trackers.page.getModel().lastEvent == "file name: stripped to " ~
     "\"abc.mp4\"");
   ctrl.handleEvent(editedEv(events.fileNameEdited, "ok.txt", 2));
-  assert(trackers.page.model.lastEvent == "file name: accepted \"ok.txt\"");
-  assert(trackers.page.model.accepted == 4);
+  assert(trackers.page.getModel().lastEvent
+    == "file name: accepted \"ok.txt\"");
+  assert(trackers.page.getModel().accepted == 4);
 
   // Composite TextInput: accepted and committed.
   assert(ctrl.handleEvent(
     editedEv(events.clipboardEdited, "pasted", 6)
   ).consume);
-  assert(trackers.clipboard.model.text == "pasted");
-  assert(trackers.clipboard.model.cursor == 6);
-  assert(trackers.page.model.lastEvent == "textInput: accepted \"pasted\"");
-  assert(trackers.page.model.accepted == 5);
+  assert(trackers.clipboard.getModel().text == "pasted");
+  assert(trackers.clipboard.getModel().cursor == 6);
+  assert(trackers.page.getModel().lastEvent
+    == "textInput: accepted \"pasted\"");
+  assert(trackers.page.getModel().accepted == 5);
 
   // Selection events store cursor and selection in the matching model.
   auto selEv = ViewAppEventBuilder(events.anySelection)
     .payload(TextSelection(1, 1, 3))
     .build();
   assert(ctrl.handleEvent(selEv).consume);
-  assert(trackers.any.model.cursor == 1);
-  assert(trackers.any.model.selStart == 1 && trackers.any.model.selEnd == 3);
-  assert(trackers.any.model.text == "abc");
+  assert(trackers.any.getModel().cursor == 1);
+  assert(trackers.any.getModel().selStart == 1
+    && trackers.any.getModel().selEnd == 3);
+  assert(trackers.any.getModel().text == "abc");
 
   // Labels sync; the status is synced only for the active page.
   assert(ctrl.update() == Effects.withView());
@@ -309,10 +312,10 @@ unittest {
     "Model text: \"abc\"\ncursor 1 | sel 1..3");
   assert(page.formatStatus() ==
     "Accepted: 5 | Rejected: 1 | Last: textInput: accepted \"pasted\"");
-  assert(demoTracker.model.statusText.length == 0);
+  assert(demoTracker.getModel().statusText.length == 0);
 
   // Unrelated events pass through.
-  const otherEvId = ui.events().register("test.textEdit.other");
+  const otherEvId = ui.getEvents().register("test.textEdit.other");
   auto other = ViewAppEventBuilder(otherEvId).build();
   const hrOther = ctrl.handleEvent(other);
   assert(hrOther == HandleResult.nothing() && !hrOther.consume);
@@ -323,7 +326,7 @@ unittest {
   demoTracker.commit(dm);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
-  assert(demoTracker.model.statusText ==
+  assert(demoTracker.getModel().statusText ==
     "Page 13: Text Edit | " ~ page.formatStatus());
 }
 

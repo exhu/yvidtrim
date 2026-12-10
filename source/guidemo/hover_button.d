@@ -203,7 +203,7 @@ struct HoverButtonBuilder {
    * Returns: The root Widget with attached View component.
    */
   Widget build(UiSystem ui, Widget parent, RectF rect) {
-    const ev = ensureHoverButtonEvents(ui.events());
+    const ev = ensureHoverButtonEvents(ui.getEvents());
     const float initW = rect.width > 0.0f ? rect.width : 100.0f;
     const float initH = rect.height > 0.0f ? rect.height : 36.0f;
     const string rootName = (widgetName.length > 0)
@@ -341,7 +341,7 @@ final class HoverButtonController : DefaultController {
   this(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
     super(ui);
-    fEvents = ensureHoverButtonEvents(ui.events());
+    fEvents = ensureHoverButtonEvents(ui.getEvents());
   }
 
   /// Registers `buttonView` for hover/press animation.
@@ -375,7 +375,7 @@ final class HoverButtonController : DefaultController {
     entry.hoverTimer.start(1.0f / speed, AnimationWrapMode.once);
     entry.pressTimer.start(1.0f / (speed * 3.0f), AnimationWrapMode.once);
     entry.gradTimer.start((2.0f * PI) / 3.5f, AnimationWrapMode.loop);
-    entry.gradTimer.paused(false);
+    entry.gradTimer.setPaused(false);
 
     entries ~= entry;
   }
@@ -418,8 +418,8 @@ final class HoverButtonController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.view) {
-      const ptrdiff_t idx = findEntryIndex(ev.view.viewWidget);
+    if (ev.getKind() == AppEvent.Kind.view) {
+      const ptrdiff_t idx = findEntryIndex(ev.getView().viewWidget);
       if (idx >= 0) {
         return handleButtonEvent(entries[idx], ev);
       }
@@ -488,7 +488,7 @@ private:
   }
 
   void updateCursorNorm(ref ButtonEntry entry, in AppEvent ev) {
-    const val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+    const val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (entry.visualWidget !is null &&
         entry.visualWidget.rect.width > 0.0f &&
         entry.visualWidget.rect.height > 0.0f) {
@@ -504,7 +504,7 @@ private:
 
   HandleResult handleButtonEvent(ref ButtonEntry entry, in AppEvent ev) {
     bool consumed = false;
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
 
     if (id == fEvents.enter) {
       entry.isHovered = true;
@@ -548,7 +548,7 @@ private:
       auto actionEv = ViewAppEventBuilder(entry.animConfig.actionEvent)
         .widget(entry.viewWidget)
         .build();
-      uiSystem.sendAppEvent(actionEv);
+      getUiSystem().sendAppEvent(actionEv);
     }
   }
 
@@ -566,7 +566,7 @@ private:
       // Hover progress transition
       if (!entry.hoverTimer.isAtTarget(hoverForward)) {
         entry.hoverTimer.stepTowards(dt, hoverForward);
-        entry.hoverProgress = entry.hoverTimer.progress();
+        entry.hoverProgress = entry.hoverTimer.getProgress();
         if (entry.hoverPulsePending &&
             entry.hoverProgress >= hoverPulsePeak) {
           entry.hoverPulsePending = false;
@@ -577,7 +577,7 @@ private:
       // Press progress transition
       if (!entry.pressTimer.isAtTarget(entry.isPressed)) {
         entry.pressTimer.stepTowards(dt, entry.isPressed);
-        entry.pressProgress = entry.pressTimer.progress();
+        entry.pressProgress = entry.pressTimer.getProgress();
         buttonVisualDirty = true;
       }
 
@@ -695,10 +695,10 @@ unittest {
       return (id in activeTimers) !is null;
     }
     override @property
-    ObjectRegistry!WidgetViewController widgetViewControllers() {
+    ObjectRegistry!WidgetViewController getWidgetViewControllers() {
       return null;
     }
-    override @property ObjectRegistry!WidgetView widgetViews() {
+    override ObjectRegistry!WidgetView getWidgetViews() {
       return null;
     }
     override void popController() {}
@@ -707,21 +707,21 @@ unittest {
     override bool focusGroupWithName(string name) {
       return false;
     }
-    override Widget focusedWidget() {
+    override Widget getFocusedWidget() {
       return null;
     }
-    override bool focusVisible() {
+    override bool getFocusVisible() {
       return false;
     }
     override void clearFocus() {}
-    override bool textInputActive() {
+    override bool getTextInputActive() {
       return false;
     }
-    override bool modalActive() {
+    override bool getModalActive() {
       return false;
     }
-    override void clipboardText(string text) {}
-    override string clipboardText() {
+    override void setClipboardText(string text) {}
+    override string getClipboardText() {
       return null;
     }
     override void registerWidgetSystem(WidgetSystem system) {}
@@ -731,20 +731,20 @@ unittest {
     ) {
       return null;
     }
-    override @property Window mainWindow() { return null; }
+    override Window getMainWindow() { return null; }
     EventRegistry registry;
-    override EventRegistry events() {
+    override EventRegistry getEvents() {
       if (registry is null) {
         registry = new EventRegistry();
       }
       return registry;
     }
     UiSystem commandHost;
-    override CommandRegistry commands() {
+    override CommandRegistry getCommands() {
       if (commandHost is null) {
         commandHost = makeHeadlessUiSystem();
       }
-      return commandHost.commands();
+      return commandHost.getCommands();
     }
     override void requestScreenshot(string path) {}
     override void mainEventLoop() {}
@@ -762,7 +762,7 @@ unittest {
     override bool isFullscreen() const {
       return fFullscreen;
     }
-    override void fullscreen(bool enabled) {
+    override void setFullscreen(bool enabled) {
       fFullscreen = enabled;
     }
     override string dumpInfo() {
@@ -785,7 +785,8 @@ unittest {
   }
 
   auto testUi = new TestUiSystem();
-  const customActionEv = testUi.events().register("test.hoverBtn.customAction");
+  const customActionEv =
+    testUi.getEvents().register("test.hoverBtn.customAction");
 
   // Test 1: HoverButtonBuilder tree structure
   HoverButtonBuilder builder;
@@ -813,7 +814,7 @@ unittest {
   assert(child.components.mouseEvent !is null);
 
   // Test 2: View component renameIds configuration
-  const hoverEv = testUi.events().set!HoverButtonEvents();
+  const hoverEv = testUi.getEvents().set!HoverButtonEvents();
   const renames = &btnRoot.components.view.renameIds;
   assert(*renames.lookup(hoverEv.rawEnter) == hoverEv.enter);
   assert(*renames.lookup(hoverEv.rawLeave) == hoverEv.leave);
@@ -873,8 +874,8 @@ unittest {
 
   // Verify actionEvent was dispatched via uiSystem
   assert(testUi.sentEvents.length == 1);
-  assert(testUi.sentEvents[0].view.id == customActionEv);
-  assert(testUi.sentEvents[0].view.widget is btnRoot);
+  assert(testUi.sentEvents[0].getView().id == customActionEv);
+  assert(testUi.sentEvents[0].getView().widget is btnRoot);
 
   // Test 4: Gradient play animation and cursor tracking
   HoverAnimConfig gradCfg;

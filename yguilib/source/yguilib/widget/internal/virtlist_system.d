@@ -64,10 +64,10 @@ final class VirtListSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind != AppEvent.Kind.mouseWheel) {
+    if (event.getKind() != AppEvent.Kind.mouseWheel) {
       return SystemEventResult(false, false);
     }
-    const PointF p = PointF(event.wheel.mouseX, event.wheel.mouseY);
+    const PointF p = PointF(event.getWheel().mouseX, event.getWheel().mouseY);
     size_t listIdx = size_t.max;
     Widget listWidget = null;
     foreach_reverse (i, ref vw; ctx.visibleWidgets) {
@@ -173,20 +173,20 @@ private:
     bool changed = false;
 
     if (vc.direction == FlexDirection.column) {
-      if (event.wheel.y != 0.0f) {
-        vc.scrollByMain(-event.wheel.y * step);
+      if (event.getWheel().y != 0.0f) {
+        vc.scrollByMain(-event.getWheel().y * step);
         changed = true;
       }
-      if (event.wheel.x != 0.0f) {
-        vc.requestCrossOffset(vc.crossOffset + event.wheel.x * 24.0f);
+      if (event.getWheel().x != 0.0f) {
+        vc.requestCrossOffset(vc.crossOffset + event.getWheel().x * 24.0f);
         changed = true;
       }
     } else {
-      if (event.wheel.x != 0.0f) {
-        vc.scrollByMain(event.wheel.x * step);
+      if (event.getWheel().x != 0.0f) {
+        vc.scrollByMain(event.getWheel().x * step);
         changed = true;
-      } else if (event.wheel.y != 0.0f) {
-        vc.scrollByMain(-event.wheel.y * step);
+      } else if (event.getWheel().y != 0.0f) {
+        vc.scrollByMain(-event.getWheel().y * step);
         changed = true;
       }
     }
@@ -1259,7 +1259,7 @@ unittest {
     .virtList(provider)
     .virtListCount(1000)
     .virtListGap(4.0f)
-    .onVirtListMetricsChanged(ui.events().register("vlMetrics"))
+    .onVirtListMetricsChanged(ui.getEvents().register("vlMetrics"))
     .build();
 
   runLayoutStep(sys, host, viewport);
@@ -1274,7 +1274,8 @@ unittest {
   assert(vc.visibleItemsCount == 3);
   assert(host.sentEvents.length == 1);
   auto m0 =
-    host.sentEvents[0].view.payload.get!(VirtListComponent.AppEventViewValue)();
+    host.sentEvents[0].getView().payload.get!(
+      VirtListComponent.AppEventViewValue)();
   assert(m0.firstVisibleIndex == 0);
   assert(m0.visibleCount == 3);
 
@@ -1699,7 +1700,7 @@ unittest {
   ctx.visibleWidgets = ctx.unclippedWidgets;
   sys.postLayout(ctx);
   auto m =
-    host.sentEvents[$ - 1].view.payload.get!(
+    host.sentEvents[$ - 1].getView().payload.get!(
       VirtListComponent.AppEventViewValue
     )();
   assert(m.firstVisibleIndex == uint.max);

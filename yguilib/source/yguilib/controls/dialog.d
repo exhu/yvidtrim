@@ -275,9 +275,9 @@ struct DialogHeaderBuilder {
 
     const EventId closeId = fCloseCustom
       ? fCloseEvent
-      : ui.events().set!DialogEvents().close;
+      : ui.getEvents().set!DialogEvents().close;
     assert(
-      closeId.isNull || ui.events().isRegistered(closeId),
+      closeId.isNull || ui.getEvents().isRegistered(closeId),
       "dialog closeEvent is not registered in this registry"
     );
     if (!closeId.isNull) {
@@ -422,7 +422,7 @@ private:
 /// Returns the dialog layer (asserting it exists and has a dialog stack).
 Widget requireDialogLayer(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
-  Widget layer = ui.dialogLayer();
+  Widget layer = ui.getDialogLayer();
   assert(layer !is null, "dialog layer must exist (see createDialogLayer)");
   assert(layer.components.dialogLayer !is null,
     "dialog layer lacks DialogLayerComponent");
@@ -433,7 +433,7 @@ Widget requireDialogLayer(UiSystem ui) {
 
 /// Closes any open popup menu on `ui.popupMenuLayer()`, if one exists.
 void closeOpenPopupMenu(UiSystem ui) {
-  Widget menuLayer = ui.popupMenuLayer();
+  Widget menuLayer = ui.getPopupMenuLayer();
   if (menuLayer is null || menuLayer.released) {
     return;
   }
@@ -449,7 +449,7 @@ void closeOpenPopupMenu(UiSystem ui) {
 /// Returns the dialog stack, or null when no dialog layer exists.
 DialogLayerComponent dialogStackOf(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
-  Widget layer = ui.dialogLayer();
+  Widget layer = ui.getDialogLayer();
   return layer is null ? null : layer.components.dialogLayer;
 }
 
@@ -634,7 +634,7 @@ unittest {
 // DialogHeaderBuilder: title and Close button emitting the given event.
 unittest {
   auto h = makeHarness();
-  const settingsClose = h.ui.events().register("test.settingsClose");
+  const settingsClose = h.ui.getEvents().register("test.settingsClose");
   DialogHeaderBuilder hb;
   auto header = hb.name("hdr")
     .title("Settings")
@@ -658,7 +658,7 @@ unittest {
   DialogHeaderBuilder dflt;
   auto withDefault = dflt.name("dflt").build(h.ui, h.b);
   assert(withDefault.children[1].components.button
-    .actionEvent == h.ui.events().set!DialogEvents().close);
+    .actionEvent == h.ui.getEvents().set!DialogEvents().close);
 }
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.
@@ -670,7 +670,7 @@ unittest {
   auto dw = tb.namePrefix("help")
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
-    .closeEvent(h.ui.events().register("test.helpClose"))
+    .closeEvent(h.ui.getEvents().register("test.helpClose"))
     .text("line 1\nline 2")
     .build(h.ui, h.layer);
   assert(dw.card.name == "helpCard");

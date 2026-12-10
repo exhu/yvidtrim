@@ -199,10 +199,11 @@ unittest {
   // PostLayout phase: verifies view event emission
   scrollSys.postLayout(ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == host.evId("onScroll"));
-  assert(host.sentEvents[0].view.widget is parent);
+  assert(host.sentEvents[0].getView().id == host.evId("onScroll"));
+  assert(host.sentEvents[0].getView().widget is parent);
   auto unpacked =
-    host.sentEvents[0].view.payload.get!(ScrollableArea.AppEventViewValue)();
+    host.sentEvents[0].getView().payload.get!(ScrollableArea.AppEventViewValue)(
+      );
   assert(unpacked.contentSize == PointF(250, 150));
   assert(unpacked.viewportSize == PointF(100, 100));
   assert(unpacked.offset == PointF(10, 20));
@@ -222,7 +223,8 @@ unittest {
   scrollSys.postLayout(ctx);
   assert(host.sentEvents.length == 1);
   unpacked =
-    host.sentEvents[0].view.payload.get!(ScrollableArea.AppEventViewValue)();
+    host.sentEvents[0].getView().payload.get!(ScrollableArea.AppEventViewValue)(
+      );
   assert(unpacked.offset == PointF(150, 50));
 
   // Test negative offset clamped to 0

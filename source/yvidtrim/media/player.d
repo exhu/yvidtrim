@@ -354,7 +354,7 @@ public:
     fSource.audioEnabled(fMediaInfo.hasAudio());
     fStream = new VideoStream(fQueue, fClock);
     fProducer = new VideoProducer(fQueue, fSource, &handleProducerEnd);
-    fPendingGeneration = fQueue.generation();
+    fPendingGeneration = fQueue.getGeneration();
     fProducer.start(0);
   }
 
@@ -462,7 +462,7 @@ public:
     if (fClosed) {
       return;
     }
-    fClock.rate(r);
+    fClock.setRate(r);
     notifyClockChanged();
   }
 
@@ -489,7 +489,7 @@ public:
 
   /// Current media clock timestamp in microseconds.
   long clockNowUs() {
-    return fClock.nowUs();
+    return fClock.getNowUs();
   }
 
   /// Marks the stream clock as changed and schedules a visual update if bound.
@@ -981,9 +981,9 @@ unittest {
   assert(waitUntil(() => atomicLoad(eosCalls) >= 2));
 
   session.play();
-  assert(!session.clock().paused());
+  assert(!session.clock().getPaused());
   session.playbackRate(2.0f);
-  assert(session.clock().rate() == 2.0f);
+  assert(session.clock().getRate() == 2.0f);
   session.audioEnabled(false);
   assert(!session.source().audioEnabled());
   assert(!session.isMuted());
@@ -994,18 +994,18 @@ unittest {
   assert(!session.isMuted());
   assert(!session.clock().isMuted());
   session.pause();
-  assert(session.clock().paused());
+  assert(session.clock().getPaused());
 
   session.close();
   session.muted(true);
   assert(!session.isMuted());
   session.close();
   assert(session.isClosed());
-  assert(!session.producer().running());
+  assert(!session.producer().getRunning());
   assert(session.queue().isClosed());
 
   // Default onEos (null) posts eosEvent via UiSystem.sendAppEvent.
-  const eosEv = ui.events().register("test.player.eos");
+  const eosEv = ui.getEvents().register("test.player.eos");
   PlayerSessionParams defaultParams;
   defaultParams.withUi(ui).withMediaInfo(pr.info).withKeyframes(pr.keyframes)
     .withEosEvent(eosEv);

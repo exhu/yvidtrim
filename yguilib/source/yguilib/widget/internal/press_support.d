@@ -304,7 +304,7 @@ unittest {
   assert(host.sentEvents.length == 0);
   emitButtonAction(ctx, btn, click);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.id == click);
-  assert(host.sentEvents[0].view.widget is btn);
+  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(host.sentEvents[0].getView().id == click);
+  assert(host.sentEvents[0].getView().widget is btn);
 }

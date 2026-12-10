@@ -153,7 +153,7 @@ void attachFillAnchors(Widget scrollbar) {
 
 Widget findScrollbarTrack(UiSystem ui, Widget scrollbar) {
   if (auto sbv = cast(ScrollbarWidgetView)
-      ui.widgetViews.findByName(scrollbarWidgetViewName)) {
+      ui.getWidgetViews().findByName(scrollbarWidgetViewName)) {
     Widget t = sbv.track(scrollbar);
     if (t !is null) {
       return t;
@@ -190,7 +190,7 @@ void drawTimelineMarkers(
   if (r is null || state is null || drawPath is null || state.durationUs <= 0) {
     return;
   }
-  Canvas c = r.canvas();
+  Canvas c = r.getCanvas();
   if (c is null) {
     return;
   }
@@ -208,7 +208,7 @@ void drawTimelineMarkers(
   if (xOut > xIn) {
     drawPath.clear();
     drawPath.rect(RectF(xIn, area.y, xOut - xIn, area.height));
-    c.fillStyle(FillStyle.solid(ColorF(0.22f, 0.65f, 0.85f, 0.28f)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.22f, 0.65f, 0.85f, 0.28f)));
     c.fill(drawPath);
   }
 
@@ -232,7 +232,7 @@ void drawMarkerTick(
 ) {
   drawPath.clear();
   drawPath.rect(RectF(x, y, 2.0f, h));
-  c.fillStyle(FillStyle.solid(color));
+  c.setFillStyle(FillStyle.solid(color));
   c.fill(drawPath);
 }
 
@@ -247,8 +247,8 @@ unittest {
     new ScrollbarModel().withRange(0, 60_000).withValue(0)
   );
 
-  const seekEv = ui.events().register("test.timeline.seek");
-  const dragEv = ui.events().register("test.timeline.drag");
+  const seekEv = ui.getEvents().register("test.timeline.seek");
+  const dragEv = ui.getEvents().register("test.timeline.drag");
   auto tw = buildTimelineBar(ui, null, sbTracker, seekEv, dragEv);
   assert(tw.root !is null);
   assert(tw.scrollbar !is null);

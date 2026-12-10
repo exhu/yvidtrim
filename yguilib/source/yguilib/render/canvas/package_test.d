@@ -21,8 +21,8 @@ unittest {
   auto w = GlTestWindow("test_canvas");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   assert(cv !is null);
 
   GLint stencilBits = 0;
@@ -37,7 +37,7 @@ unittest {
 
   // 1. rect fill
   r.clearFrame(red);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(20, 20, 60, 40)));
   assert(isRgb(50, 40, 0, 255, 0));
   assert(isRgb(150, 150, 255, 0, 0));
@@ -45,34 +45,34 @@ unittest {
   // 2. self-intersecting star: nonZero fills the center, evenOdd not
   auto star = makeStarPath();
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(star);
   assert(isRgb(160, 120, 0, 255, 0));
   assert(isRgb(160, 60, 0, 255, 0));
   r.clearFrame(black);
-  cv.fillStyle(green);
-  cv.fillRule(FillRule.evenOdd);
+  cv.setFillStyle(green);
+  cv.setFillRule(FillRule.evenOdd);
   cv.fill(star);
   assert(isRgb(160, 120, 0, 0, 0));
   assert(isRgb(160, 60, 0, 255, 0));
-  cv.fillRule(FillRule.nonZero);
+  cv.setFillRule(FillRule.nonZero);
 
   // 3. transforms and save/restore
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.save();
   cv.translate(PointF(100, 50));
   cv.rotate(cast(float)(PI / 4));
   cv.fill(rectPath(RectF(-10, -10, 20, 20)));
   cv.restore();
-  assert(cv.transform().isIdentity());
+  assert(cv.getTransform().isIdentity());
   assert(isRgb(100, 50, 0, 255, 0));
   assert(isRgb(112, 50, 0, 255, 0)); // inside the rotated diamond only
   assert(isRgb(108, 42, 0, 0, 0)); // unrotated corner area
   cv.save();
   cv.scale(PointF(2, 3));
   cv.fill(rectPath(RectF(10, 10, 10, 10))); // -> (20, 30, 20, 30)
-  assert(!cv.transform().isIdentity());
+  assert(!cv.getTransform().isIdentity());
   cv.restore();
   assert(isRgb(30, 45, 0, 255, 0));
   assert(isRgb(15, 45, 0, 0, 0));
@@ -88,8 +88,8 @@ unittest {
   cross.lineTo(PointF(200, 200));
   cross.lineTo(PointF(200, 50));
   cross.lineTo(PointF(50, 200));
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 1, 1, 0.5f)));
-  cv.lineWidth(10);
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 1, 1, 0.5f)));
+  cv.setLineWidth(10);
   cv.stroke(cross);
   const ov = readAt(125, 125);
   assert(ov[0] >= 125 && ov[0] <= 131);
@@ -98,10 +98,10 @@ unittest {
 
   // 5. dashes: [20, 20] along y = 100 from x = 20
   r.clearFrame(black);
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
-  cv.lineWidth(6);
-  cv.lineDash(LineDash.fromSegments([20.0f, 20]));
-  assert(cv.lineDash().segments == [20.0f, 20]);
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setLineWidth(6);
+  cv.setLineDash(LineDash.fromSegments([20.0f, 20]));
+  assert(cv.getLineDash().segments == [20.0f, 20]);
   auto line = new Path2d();
   line.moveTo(PointF(20, 100));
   line.lineTo(PointF(220, 100));
@@ -110,14 +110,14 @@ unittest {
   assert(isRgb(50, 100, 0, 0, 0));
   assert(isRgb(70, 100, 255, 255, 255));
   assert(isRgb(30, 110, 0, 0, 0));
-  cv.lineDash(LineDash.init);
-  cv.lineWidth(1);
+  cv.setLineDash(LineDash.init);
+  cv.setLineWidth(1);
 
   // 6. circle clip; restore() removes it
   r.clearFrame(black);
   auto circle = new Path2d();
   circle.arc(PointF(160, 120), 60, 0, cast(float)(2 * PI), false);
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   cv.save();
   cv.clip(circle);
   cv.fill(full);
@@ -126,14 +126,14 @@ unittest {
   assert(isRgb(315, 235, 0, 0, 0));
   assert(isRgb(160, 50, 0, 0, 0));
   cv.restore();
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(5, 5, 0, 255, 0));
   assert(isRgb(160, 120, 0, 255, 0));
 
   // 7. nested clips intersect; restoring one level keeps the outer clip
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.save();
   cv.clip(rectPath(RectF(20, 20, 100, 100)));
   cv.save();
@@ -143,7 +143,7 @@ unittest {
   assert(isRgb(40, 40, 0, 0, 0));
   assert(isRgb(150, 150, 0, 0, 0));
   cv.restore();
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   cv.fill(full);
   assert(isRgb(40, 40, 0, 0, 255));
   assert(isRgb(150, 150, 0, 0, 0));
@@ -156,19 +156,19 @@ unittest {
   // evenOdd clip with the star excludes its center
   r.clearFrame(black);
   cv.save();
-  cv.clipFillRule(FillRule.evenOdd);
+  cv.setClipFillRule(FillRule.evenOdd);
   cv.clip(star);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(160, 120, 0, 0, 0));
   assert(isRgb(160, 60, 0, 255, 0));
   assert(isRgb(5, 5, 0, 0, 0));
   cv.restore();
-  assert(cv.clipFillRule() == FillRule.nonZero);
+  assert(cv.getClipFillRule() == FillRule.nonZero);
 
   // 9. Renderer scissor limits Canvas fills
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   r.pushClipRect(RectF(50, 50, 50, 50));
   cv.fill(full);
   r.popClipRect();
@@ -191,9 +191,9 @@ unittest {
   cv.translate(PointF(5, 5));
   cv.clip(rectPath(RectF(0, 0, 1, 1)));
   r.clearFrame(black);
-  assert(cv.transform().isIdentity());
-  assert(cv.fillStyle().color == ColorF(0, 0, 0, 1));
-  cv.fillStyle(green);
+  assert(cv.getTransform().isIdentity());
+  assert(cv.getFillStyle().getColor() == ColorF(0, 0, 0, 1));
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(100, 100, 0, 255, 0));
 
@@ -205,8 +205,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_gradients");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   const red = ColorF(1, 0, 0, 1);
@@ -220,7 +220,7 @@ unittest {
 
   // 1. linear red -> blue across a 200-wide rect
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromLinear(rb));
+  cv.setFillStyle(FillStyle.fromLinear(rb));
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   assert(near(10, 25, 242, 0, 13, 6));
   assert(near(190, 25, 13, 0, 242, 6));
@@ -233,7 +233,7 @@ unittest {
   rgb.p1 = PointF(200, 0);
   rgb.addColorStop(0, red).addColorStop(0.5f, green).addColorStop(1, blue);
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromLinear(rgb));
+  cv.setFillStyle(FillStyle.fromLinear(rgb));
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   assert(near(100, 25, 0, 255, 0, 3));
   assert(near(50, 25, 128, 128, 0, 4));
@@ -241,7 +241,7 @@ unittest {
   // degenerate linear gradient (p0 == p1) draws nothing
   LinearGradient flat;
   flat.addColorStop(0, red);
-  cv.fillStyle(FillStyle.fromLinear(flat));
+  cv.setFillStyle(FillStyle.fromLinear(flat));
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   assert(near(100, 25, 0, 255, 0, 3));
 
@@ -253,7 +253,7 @@ unittest {
   rad.r1 = 50;
   rad.addColorStop(0, red).addColorStop(1, blue);
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromRadial(rad));
+  cv.setFillStyle(FillStyle.fromRadial(rad));
   cv.fill(rectPath(RectF(0, 0, 320, 240)));
   assert(near(160, 120, 255, 0, 0, 6));
   assert(near(205, 120, 25, 0, 230, 8));
@@ -265,7 +265,7 @@ unittest {
   r.clearFrame(black);
   cv.save();
   cv.translate(PointF(100, 0));
-  cv.fillStyle(FillStyle.fromLinear(rb));
+  cv.setFillStyle(FillStyle.fromLinear(rb));
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   cv.restore();
   assert(near(110, 25, 242, 0, 13, 6));
@@ -279,8 +279,8 @@ unittest {
   sg.p1 = PointF(220, 0);
   sg.addColorStop(0, red).addColorStop(1, blue);
   r.clearFrame(black);
-  cv.strokeStyle(FillStyle.fromLinear(sg));
-  cv.lineWidth(10);
+  cv.setStrokeStyle(FillStyle.fromLinear(sg));
+  cv.setLineWidth(10);
   auto line = new Path2d();
   line.moveTo(PointF(20, 150));
   line.lineTo(PointF(220, 150));
@@ -298,8 +298,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_shadows");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   const green = FillStyle.solid(ColorF(0, 1, 0, 1));
@@ -312,19 +312,19 @@ unittest {
 
   // 1. invisible shadow (alpha 0) takes no FBO path, same pixels
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(tri);
   ubyte[] plain = new ubyte[320 * 240 * 4];
   glReadPixels(0, 0, 320, 240, GL_RGBA, GL_UNSIGNED_BYTE, plain.ptr);
   Shadow hidden;
   hidden.offset = PointF(10, 10);
   hidden.blur = 4;
-  cv.shadow(hidden);
-  assert(!cv.shadow().isVisible());
+  cv.setShadow(hidden);
+  assert(!cv.getShadow().isVisible());
   r.clearFrame(black); // resets the shadow too
-  assert(cv.shadow().blur == 0);
-  cv.shadow(hidden);
-  cv.fillStyle(green);
+  assert(cv.getShadow().blur == 0);
+  cv.setShadow(hidden);
+  cv.setFillStyle(green);
   cv.fill(tri);
   ubyte[] same = new ubyte[320 * 240 * 4];
   glReadPixels(0, 0, 320, 240, GL_RGBA, GL_UNSIGNED_BYTE, same.ptr);
@@ -337,12 +337,12 @@ unittest {
   hard.color = ColorF(1, 0, 0, 1);
   r.clearFrame(black);
   cv.save();
-  cv.shadow(hard);
-  assert(cv.shadow().isVisible());
-  cv.fillStyle(green);
+  cv.setShadow(hard);
+  assert(cv.getShadow().isVisible());
+  cv.setFillStyle(green);
   cv.fill(tri);
   cv.restore();
-  assert(!cv.shadow().isVisible());
+  assert(!cv.getShadow().isVisible());
   assert(r.offscreenTargetRef(0).fbo != 0);
   assert(isRgb(55, 55, 0, 255, 0)); // shape over the shadow
   assert(isRgb(65, 65, 0, 255, 0));
@@ -356,8 +356,8 @@ unittest {
   }
 
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 0.5f)));
+  cv.setShadow(hard);
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 0.5f)));
   cv.fill(tri);
   // shadow only: red at 0.5 over black
   auto halfShadow = readAt(115, 62);
@@ -367,34 +367,34 @@ unittest {
   assert(near(overlap[0], 64) && near(overlap[1], 128));
   // gradient paint fading to transparent: the shadow fades the same way
   r.clearFrame(black);
-  cv.shadow(hard);
+  cv.setShadow(hard);
   LinearGradient fade;
   fade.p0 = PointF(100, 0);
   fade.p1 = PointF(200, 0);
   fade.addColorStop(0, ColorF(0, 1, 0, 1));
   fade.addColorStop(1, ColorF(0, 1, 0, 0));
-  cv.fillStyle(FillStyle.fromLinear(fade));
+  cv.setFillStyle(FillStyle.fromLinear(fade));
   cv.fill(rectPath(RectF(100, 100, 100, 40)));
   // below the shape (y 140..150) only the shadow shows
   const sLeft = readAt(112, 145)[0];
   const sMid = readAt(160, 145)[0];
   const sRight = readAt(205, 145)[0];
   assert(sLeft > 200 && near(sMid, 128) && sRight < 20);
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
 
   // invalid shadows are ignored
   Shadow bad = hard;
   bad.blur = -1;
-  cv.shadow(bad);
-  assert(!cv.shadow().isVisible());
+  cv.setShadow(bad);
+  assert(!cv.getShadow().isVisible());
 
   // 3. blur 8 (sigma 4 px): partial alpha falling off outward
   Shadow soft;
   soft.blur = 8;
   soft.color = ColorF(1, 0, 0, 1);
   r.clearFrame(black);
-  cv.shadow(soft);
-  cv.fillStyle(green);
+  cv.setShadow(soft);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(100, 80, 80, 60)));
   const edge = readAt(181, 110);
   assert(edge[0] > 0 && edge[0] < 255 && edge[1] == 0);
@@ -407,9 +407,9 @@ unittest {
 
   // 4. shadow on a stroke
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.strokeStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
-  cv.lineWidth(6);
+  cv.setShadow(hard);
+  cv.setStrokeStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
+  cv.setLineWidth(6);
   auto line = new Path2d();
   line.moveTo(PointF(20, 200));
   line.lineTo(PointF(120, 200));
@@ -427,8 +427,8 @@ unittest {
   glGetIntegerv(GL_VIEWPORT, vpBefore.ptr);
   cv.save();
   cv.clip(rectPath(RectF(0, 0, 160, 240)));
-  cv.shadow(hard);
-  cv.fillStyle(green);
+  cv.setShadow(hard);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(140, 50, 40, 40)));
   cv.restore();
   assert(isRgb(155, 95, 255, 0, 0)); // shadow inside the clip
@@ -452,8 +452,8 @@ unittest {
   // the shadow is limited by the Renderer scissor too
   r.clearFrame(black);
   r.pushClipRect(RectF(0, 0, 100, 240));
-  cv.shadow(hard);
-  cv.fillStyle(green);
+  cv.setShadow(hard);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(60, 50, 40, 40)));
   r.popClipRect();
   assert(isRgb(95, 95, 255, 0, 0));
@@ -466,11 +466,11 @@ unittest {
   huge.blur = 1000;
   huge.color = ColorF(1, 0, 0, 1);
   r.clearFrame(black);
-  cv.shadow(huge);
-  cv.fillStyle(green);
+  cv.setShadow(huge);
+  cv.setFillStyle(green);
   // a half plane (right edge x = 60) far beyond the viewport elsewhere
   cv.fill(rectPath(RectF(-1000, -1000, 1060, 2240)));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   assert(isRgb(30, 120, 0, 255, 0));
   // 10 px out: about 0.44 alpha; 64 px (1 sigma) out: about 0.16
   assert(readAt(70, 120)[0] > 80 && readAt(70, 120)[1] == 0);
@@ -486,8 +486,8 @@ unittest {
   r.offscreenTargetRef(0).limitMaxSize(8);
   assert(!r.offscreenTargetRef(0).ensureSize(9, 9, 0));
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.fillStyle(green);
+  cv.setShadow(hard);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(100, 80, 40, 40)));
   assert(isRgb(120, 100, 0, 255, 0));
   assert(isRgb(145, 125, 0, 0, 0));
@@ -497,11 +497,11 @@ unittest {
   // destroy() forgets the limit: the shadow is back
   r.offscreenTargetRef(0).destroy();
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.fillStyle(green);
+  cv.setShadow(hard);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(100, 80, 40, 40)));
   assert(isRgb(145, 125, 255, 0, 0));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
 
   assert(glGetError() == GL_NO_ERROR);
 }
@@ -515,8 +515,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_draw_image");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const ColorF black = ColorF(0, 0, 0, 1);
   const ColorF white = ColorF(1, 1, 1, 1);
 
@@ -535,7 +535,7 @@ unittest {
   Texture tex = r.createTexture(twoColor([255, 0, 0, 255],
     [0, 0, 255, 255]));
   scope(exit) tex.destroy();
-  assert(tex !is null && !tex.premultiplied() && !tex.bottomUp());
+  assert(tex !is null && !tex.getPremultiplied() && !tex.getBottomUp());
   const RectF dest = RectF(20, 20, 80, 40);
 
   // 1. untransformed: same pixels as Renderer.drawImage
@@ -611,7 +611,7 @@ unittest {
   hard.offset = PointF(10, 10);
   hard.color = ColorF(1, 0, 0, 1);
   r.clearFrame(black);
-  cv.shadow(hard);
+  cv.setShadow(hard);
   cv.drawImage(half, RectF(100, 100, 80, 40));
   assert(isRgb(105, 105, 0, 255, 0) && isRgb(135, 135, 0, 255, 0));
   assert(isRgb(145, 120, 255, 0, 0) && isRgb(120, 145, 255, 0, 0));
@@ -619,11 +619,11 @@ unittest {
   assert(isRgb(105, 145, 0, 0, 0));
   // shadow alpha = shadow color alpha * image alpha * tint alpha
   r.clearFrame(black); // also resets the Canvas state
-  cv.shadow(hard);
+  cv.setShadow(hard);
   cv.drawImageTinted(half, RectF(100, 100, 80, 40),
     ColorF(1, 1, 1, 0.5f));
   assert(near(145, 120, 128, 0, 0, 3));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
 
   // 7. a render target texture is upright with the drawn colors
   RenderTarget rt = r.createRenderTarget(80, 40, false);
@@ -637,14 +637,14 @@ unittest {
   r.drawFillRect(RectF(0, 20, 80, 20), ColorF(0, 0, 1, 0.5f));
   r.endTarget();
   r.clearFrame(black);
-  cv.drawImage(rt.texture(), RectF(200, 150, 80, 40));
+  cv.drawImage(rt.getTexture(), RectF(200, 150, 80, 40));
   assert(isRgb(240, 160, 255, 0, 0));
   assert(near(240, 180, 0, 0, 128, 2));
   // ... and through a transform + tint
   r.clearFrame(black);
   cv.save();
   cv.translate(PointF(100, 0));
-  cv.drawImageTinted(rt.texture(), RectF(100, 150, 80, 40),
+  cv.drawImageTinted(rt.getTexture(), RectF(100, 150, 80, 40),
     ColorF(1, 1, 1, 0.5f));
   cv.restore();
   assert(near(240, 160, 128, 0, 0, 2));
@@ -662,8 +662,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_patterns");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const ColorF black = ColorF(0, 0, 0, 1);
 
   // 20x20 4-quadrant texture: TL red, TR green, BL blue, BR white
@@ -688,7 +688,7 @@ unittest {
 
   // 1. repeat: tiles across 100x60 rect
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeat)
   ));
   cv.fill(box);
@@ -708,7 +708,7 @@ unittest {
 
   // 2. repeatX: tiles horizontally for y in [0, 20), background for y >= 20
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeatX)
   ));
   cv.fill(box);
@@ -718,7 +718,7 @@ unittest {
 
   // 3. repeatY: tiles vertically for x in [0, 20), background for x >= 20
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeatY)
   ));
   cv.fill(box);
@@ -728,7 +728,7 @@ unittest {
 
   // 4. noRepeat: draws once in [0, 20) x [0, 20); stencil bits stay clean
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.noRepeat)
   ));
   cv.fill(box);
@@ -737,7 +737,7 @@ unittest {
   assert(isRgb(25, 5, 0, 0, 0) && isRgb(5, 25, 0, 0, 0));
   assert(isRgb(65, 45, 0, 0, 0));
   // subsequent fill over the whole area works (stencil low bits zeroed)
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fill(box);
   assert(isRgb(5, 5, 0, 255, 0) && isRgb(25, 5, 0, 255, 0));
   assert(isRgb(65, 45, 0, 255, 0));
@@ -746,7 +746,7 @@ unittest {
   r.clearFrame(black);
   Pattern trPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   trPat.withTransform(Transform2d.translation(PointF(10, 5)));
-  cv.fillStyle(FillStyle.fromPattern(trPat));
+  cv.setFillStyle(FillStyle.fromPattern(trPat));
   cv.fill(box);
   assert(isRgb(15, 10, 255, 0, 0) && isRgb(25, 10, 0, 255, 0));
   assert(isRgb(15, 20, 0, 0, 255) && isRgb(25, 20, 255, 255, 255));
@@ -754,7 +754,7 @@ unittest {
   r.clearFrame(black);
   Pattern rotPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   rotPat.withTransform(Transform2d.rotation(cast(float)(PI / 2)));
-  cv.fillStyle(FillStyle.fromPattern(rotPat));
+  cv.setFillStyle(FillStyle.fromPattern(rotPat));
   cv.fill(box);
   // (u, v) -> pattern (v, -u mod 20)
   assert(isRgb(5, 5, 0, 0, 255) && isRgb(15, 5, 255, 0, 0));
@@ -763,7 +763,7 @@ unittest {
   r.clearFrame(black);
   Pattern scPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   scPat.withTransform(Transform2d.scaling(PointF(2, 2)));
-  cv.fillStyle(FillStyle.fromPattern(scPat));
+  cv.setFillStyle(FillStyle.fromPattern(scPat));
   cv.fill(box);
   assert(isRgb(10, 10, 255, 0, 0) && isRgb(30, 10, 0, 255, 0));
   assert(isRgb(10, 30, 0, 0, 255) && isRgb(30, 30, 255, 255, 255));
@@ -773,7 +773,7 @@ unittest {
   cv.translate(PointF(40, 20));
   Pattern combPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   combPat.withTransform(Transform2d.translation(PointF(10, 0)));
-  cv.fillStyle(FillStyle.fromPattern(combPat));
+  cv.setFillStyle(FillStyle.fromPattern(combPat));
   cv.fill(rectPath(RectF(0, 0, 60, 40)));
   cv.restore();
   assert(isRgb(55, 25, 255, 0, 0) && isRgb(65, 25, 0, 255, 0));
@@ -783,23 +783,23 @@ unittest {
   r.clearFrame(black);
   Pattern halfPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   halfPat.withTint(ColorF(1, 1, 1, 0.5f));
-  cv.fillStyle(FillStyle.fromPattern(halfPat));
+  cv.setFillStyle(FillStyle.fromPattern(halfPat));
   cv.fill(box);
   assert(near(5, 5, 128, 0, 0, 3) && near(15, 15, 128, 128, 128, 3));
 
   r.clearFrame(black);
   Pattern tintPat = Pattern.fromTexture(tex, PatternRepeat.repeat);
   tintPat.withTint(ColorF(1, 0, 0.5f, 1));
-  cv.fillStyle(FillStyle.fromPattern(tintPat));
+  cv.setFillStyle(FillStyle.fromPattern(tintPat));
   cv.fill(box);
   assert(near(15, 15, 255, 0, 128, 3) && near(15, 5, 0, 0, 0, 2));
 
   // 7. Pattern stroke: thick line, self-overlapping cross, dashed stroke
   r.clearFrame(black);
-  cv.strokeStyle(FillStyle.fromPattern(
+  cv.setStrokeStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeat)
   ));
-  cv.lineWidth(10);
+  cv.setLineWidth(10);
   auto hline = new Path2d();
   hline.moveTo(PointF(0, 5));
   hline.lineTo(PointF(60, 5));
@@ -814,19 +814,19 @@ unittest {
   cross.lineTo(PointF(200, 200));
   cross.lineTo(PointF(200, 50));
   cross.lineTo(PointF(50, 200));
-  cv.strokeStyle(FillStyle.fromPattern(halfPat));
-  cv.lineWidth(10);
+  cv.setStrokeStyle(FillStyle.fromPattern(halfPat));
+  cv.setLineWidth(10);
   cv.stroke(cross);
   // (125, 125) and (85, 85) both fall in TL red (5, 5) mod 20
   assert(near(125, 125, 128, 0, 0, 3));
   assert(near(85, 85, 128, 0, 0, 3));
 
   r.clearFrame(black);
-  cv.strokeStyle(FillStyle.fromPattern(
+  cv.setStrokeStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeat)
   ));
-  cv.lineWidth(8);
-  cv.lineDash(LineDash.fromSegments([20.0f, 20]));
+  cv.setLineWidth(8);
+  cv.setLineDash(LineDash.fromSegments([20.0f, 20]));
   auto dline = new Path2d();
   dline.moveTo(PointF(0, 5));
   dline.lineTo(PointF(80, 5));
@@ -834,8 +834,8 @@ unittest {
   assert(isRgb(5, 5, 255, 0, 0) && isRgb(15, 5, 0, 255, 0));
   assert(isRgb(25, 5, 0, 0, 0) && isRgb(35, 5, 0, 0, 0));
   assert(isRgb(45, 5, 255, 0, 0) && isRgb(55, 5, 0, 255, 0));
-  cv.lineDash(LineDash.init);
-  cv.lineWidth(1);
+  cv.setLineDash(LineDash.init);
+  cv.setLineWidth(1);
 
   // 8. clip() limits pattern fill; save()/restore() preserves styles
   r.clearFrame(black);
@@ -843,22 +843,22 @@ unittest {
     Pattern.fromTexture(tex, PatternRepeat.repeat)
   );
   cv.save();
-  cv.fillStyle(patStyle);
-  cv.strokeStyle(patStyle);
+  cv.setFillStyle(patStyle);
+  cv.setStrokeStyle(patStyle);
   cv.clip(rectPath(RectF(0, 0, 30, 30)));
   cv.fill(box);
   assert(isRgb(5, 5, 255, 0, 0) && isRgb(25, 5, 255, 0, 0));
   assert(isRgb(45, 5, 0, 0, 0) && isRgb(5, 45, 0, 0, 0));
   cv.save();
-  cv.fillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
-  cv.strokeStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.restore();
-  assert(cv.fillStyle().kind == FillStyle.Kind.pattern);
-  assert(cv.fillStyle().pattern.texture is tex);
-  assert(cv.strokeStyle().kind == FillStyle.Kind.pattern);
-  assert(cv.strokeStyle().pattern.texture is tex);
+  assert(cv.getFillStyle().getKind() == FillStyle.Kind.pattern);
+  assert(cv.getFillStyle().pattern.getTexture() is tex);
+  assert(cv.getStrokeStyle().getKind() == FillStyle.Kind.pattern);
+  assert(cv.getStrokeStyle().pattern.getTexture() is tex);
   cv.restore();
-  assert(cv.fillStyle().kind == FillStyle.Kind.color);
+  assert(cv.getFillStyle().getKind() == FillStyle.Kind.color);
 
   // 9. Pattern shadow: half-transparent texture, noRepeat, tint.a scaling
   auto halfImg = new Image(20, 20);
@@ -878,8 +878,8 @@ unittest {
   hard.color = ColorF(1, 0, 0, 1);
 
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setShadow(hard);
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(halfTex, PatternRepeat.repeat)
   ));
   cv.fill(rectPath(RectF(20, 20, 40, 20)));
@@ -888,8 +888,8 @@ unittest {
   assert(isRgb(45, 45, 0, 0, 0) && isRgb(55, 45, 255, 0, 0));
 
   r.clearFrame(black);
-  cv.shadow(hard);
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setShadow(hard);
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(halfTex, PatternRepeat.noRepeat)
   ));
   cv.fill(rectPath(RectF(0, 0, 60, 40)));
@@ -898,13 +898,13 @@ unittest {
   assert(isRgb(35, 25, 0, 0, 0));
 
   r.clearFrame(black);
-  cv.shadow(hard);
+  cv.setShadow(hard);
   Pattern halfAlphaPat = Pattern.fromTexture(halfTex, PatternRepeat.noRepeat);
   halfAlphaPat.withTint(ColorF(1, 1, 1, 0.5f));
-  cv.fillStyle(FillStyle.fromPattern(halfAlphaPat));
+  cv.setFillStyle(FillStyle.fromPattern(halfAlphaPat));
   cv.fill(rectPath(RectF(0, 0, 60, 40)));
   assert(near(15, 25, 128, 0, 0, 3));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
 
   // 10. RenderTarget.texture() as a Pattern: upright and tiled cleanly
   RenderTarget rt = r.createRenderTarget(20, 20, false);
@@ -917,8 +917,8 @@ unittest {
   r.endTarget();
 
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromPattern(
-    Pattern.fromTexture(rt.texture(), PatternRepeat.repeat)
+  cv.setFillStyle(FillStyle.fromPattern(
+    Pattern.fromTexture(rt.getTexture(), PatternRepeat.repeat)
   ));
   cv.fill(rectPath(RectF(0, 0, 60, 40)));
   assert(isRgb(10, 5, 255, 0, 0) && near(10, 15, 0, 0, 128, 2));
@@ -926,7 +926,7 @@ unittest {
 
   // 11. Invalid patterns draw nothing
   r.clearFrame(black);
-  cv.fillStyle(
+  cv.setFillStyle(
     FillStyle.fromPattern(Pattern.fromTexture(null, PatternRepeat.repeat))
   );
   cv.fill(box);
@@ -934,24 +934,24 @@ unittest {
   Texture dead = r.createTexture(quadImg);
   assert(dead !is null);
   dead.destroy();
-  cv.fillStyle(
+  cv.setFillStyle(
     FillStyle.fromPattern(Pattern.fromTexture(dead, PatternRepeat.repeat))
   );
   cv.fill(box);
 
   Pattern zeroA = Pattern.fromTexture(tex, PatternRepeat.repeat);
   zeroA.withTint(ColorF(1, 1, 1, 0));
-  cv.fillStyle(FillStyle.fromPattern(zeroA));
+  cv.setFillStyle(FillStyle.fromPattern(zeroA));
   cv.fill(box);
 
   Pattern singular = Pattern.fromTexture(tex, PatternRepeat.repeat);
   singular.withTransform(Transform2d.scaling(PointF(0, 1)));
-  cv.fillStyle(FillStyle.fromPattern(singular));
+  cv.setFillStyle(FillStyle.fromPattern(singular));
   cv.fill(box);
 
   cv.save();
   cv.scale(PointF(0, 1));
-  cv.fillStyle(
+  cv.setFillStyle(
     FillStyle.fromPattern(Pattern.fromTexture(tex, PatternRepeat.repeat))
   );
   cv.fill(box);
@@ -970,41 +970,41 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_state");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto cv = w.canvas();
+  auto cv = w.getCanvas();
 
-  assert(cv.fontSpec().ptSize == defaultFontPtSize);
-  assert(cv.textAlign() == TextAlign.start);
-  assert(cv.textBaseline() == TextBaseline.alphabetic);
-  assert(cv.direction() == TextDirection.ltr);
+  assert(cv.getFontSpec().ptSize == defaultFontPtSize);
+  assert(cv.getTextAlign() == TextAlign.start);
+  assert(cv.getTextBaseline() == TextBaseline.alphabetic);
+  assert(cv.getDirection() == TextDirection.ltr);
 
-  cv.fontSpec(FontSpec(20, null));
-  cv.textAlign(TextAlign.center);
-  cv.textBaseline(TextBaseline.middle);
-  cv.direction(TextDirection.rtl);
+  cv.setFontSpec(FontSpec(20, null));
+  cv.setTextAlign(TextAlign.center);
+  cv.setTextBaseline(TextBaseline.middle);
+  cv.setDirection(TextDirection.rtl);
   cv.save();
-  cv.fontSpec(FontSpec(30, null));
-  cv.textAlign(TextAlign.end);
-  cv.textBaseline(TextBaseline.top);
-  cv.direction(TextDirection.ltr);
-  assert(cv.fontSpec().ptSize == 30);
+  cv.setFontSpec(FontSpec(30, null));
+  cv.setTextAlign(TextAlign.end);
+  cv.setTextBaseline(TextBaseline.top);
+  cv.setDirection(TextDirection.ltr);
+  assert(cv.getFontSpec().ptSize == 30);
   cv.restore();
-  assert(cv.fontSpec().ptSize == 20);
-  assert(cv.textAlign() == TextAlign.center);
-  assert(cv.textBaseline() == TextBaseline.middle);
-  assert(cv.direction() == TextDirection.rtl);
+  assert(cv.getFontSpec().ptSize == 20);
+  assert(cv.getTextAlign() == TextAlign.center);
+  assert(cv.getTextBaseline() == TextBaseline.middle);
+  assert(cv.getDirection() == TextDirection.rtl);
 
   // invalid sizes are ignored
-  cv.fontSpec(FontSpec(0, null));
-  cv.fontSpec(FontSpec(-3, null));
-  cv.fontSpec(FontSpec(float.nan, null));
-  cv.fontSpec(FontSpec(float.infinity, null));
-  assert(cv.fontSpec().ptSize == 20);
+  cv.setFontSpec(FontSpec(0, null));
+  cv.setFontSpec(FontSpec(-3, null));
+  cv.setFontSpec(FontSpec(float.nan, null));
+  cv.setFontSpec(FontSpec(float.infinity, null));
+  assert(cv.getFontSpec().ptSize == 20);
 
   const e = cv.measureText("");
   assert(e.width == 0 && e.fontAscent == 0 && e.fontDescent == 0);
   const m = cv.measureText("Hello");
   assert(m.width > 0 && m.fontAscent > 0 && m.fontDescent >= 0);
-  cv.fontSpec(FontSpec(40, null));
+  cv.setFontSpec(FontSpec(40, null));
   const m2 = cv.measureText("Hello");
   assert(m2.width > m.width && m2.fontAscent > m.fontAscent);
 
@@ -1031,21 +1031,21 @@ unittest {
   auto w = GlTestWindow("test_canvas_fill_text");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   const white = FillStyle.solid(ColorF(1, 1, 1, 1));
   // clearFrame resets the canvas state, so set the font after it
   void clear() {
     r.clearFrame(black);
-    cv.fontSpec(FontSpec(24, null));
-    cv.textBaseline(TextBaseline.top);
+    cv.setFontSpec(FontSpec(24, null));
+    cv.setTextBaseline(TextBaseline.top);
   }
 
   // 1. plain text: box starts at the anchor, width follows measureText
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("Hello", PointF(40, 50));
   r.flush();
   const base = frameBounds(0);
@@ -1060,7 +1060,7 @@ unittest {
 
   // 2. translation moves the box rigidly
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   cv.translate(PointF(100, 60));
   cv.fillText("Hello", PointF(40, 50));
@@ -1072,7 +1072,7 @@ unittest {
 
   // 3. rotation by 90 degrees swaps width and height
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   cv.translate(PointF(160, 40));
   cv.rotate(cast(float)(PI / 2));
@@ -1090,7 +1090,7 @@ unittest {
 
   // 4. a scale transform enlarges the bitmap crisply
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   cv.scale(PointF(2, 2));
   cv.fillText("Hello", PointF(20, 20));
@@ -1102,7 +1102,7 @@ unittest {
 
   // 5. clip limits the text
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   auto clipRc = new Path2d();
   clipRc.rect(RectF(0, 0, 60, 240));
@@ -1115,7 +1115,7 @@ unittest {
 
   // 6. solid color tint
   clear();
-  cv.fillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
   cv.fillText("Hello", PointF(40, 50));
   r.flush();
   assert(frameBounds(0).empty);
@@ -1126,10 +1126,10 @@ unittest {
   Shadow sh;
   sh.offset = PointF(60, 50);
   sh.color = ColorF(1, 0, 0, 1);
-  cv.shadow(sh);
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setShadow(sh);
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("Hello", PointF(40, 50));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   r.flush();
   const sg = frameBounds(1);
   const sr = frameBounds(0);
@@ -1138,7 +1138,7 @@ unittest {
 
   // 8. maxWidth squeezes about the anchor; narrower text is untouched
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), mw * 0.5f);
   r.flush();
   const mx = frameBounds(0);
@@ -1146,7 +1146,7 @@ unittest {
   assert(mx.x0 >= 38 && mx.x0 <= 46);
   assert(mxW >= baseW / 2 - 4 && mxW <= baseW / 2 + 4);
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), 1000);
   r.flush();
   const wide = frameBounds(0);
@@ -1154,7 +1154,7 @@ unittest {
 
   // 9. no-ops
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("", PointF(40, 50));
   cv.fillText("Hello", PointF(float.nan, 50));
   cv.fillText("Hello", PointF(40, float.infinity));
@@ -1162,19 +1162,19 @@ unittest {
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), -5);
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), float.nan);
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), float.infinity);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 0)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 0)));
   cv.fillText("Hello", PointF(40, 50));
   LinearGradient lg;
   lg.p1 = PointF(100, 0);
   lg.stops.add(0, ColorF(1, 1, 1, 0));
   lg.stops.add(1, ColorF(1, 1, 1, 0));
-  cv.fillStyle(FillStyle.fromLinear(lg));
+  cv.setFillStyle(FillStyle.fromLinear(lg));
   cv.fillText("Hello", PointF(40, 50));
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(null, PatternRepeat.repeat)
   ));
   cv.fillText("Hello", PointF(40, 50));
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   cv.scale(PointF(0, 1));
   cv.fillText("Hello", PointF(40, 50));
@@ -1191,18 +1191,18 @@ unittest {
   auto w = GlTestWindow("test_canvas_fill_text_paint");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   void clear() {
     r.clearFrame(black);
-    cv.fontSpec = FontSpec(40, null);
-    cv.textBaseline = TextBaseline.top;
+    cv.setFontSpec(FontSpec(40, null));
+    cv.setTextBaseline(TextBaseline.top);
   }
 
   clear();
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
   cv.fillText("Hello", PointF(40, 50));
   r.flush();
   const base = frameBounds(0);
@@ -1215,7 +1215,7 @@ unittest {
   lg.p1 = PointF(40 + (base.x1 - base.x0), 0);
   lg.stops.add(0, ColorF(1, 0, 0, 1));
   lg.stops.add(1, ColorF(0, 0, 1, 1));
-  cv.fillStyle(FillStyle.fromLinear(lg));
+  cv.setFillStyle(FillStyle.fromLinear(lg));
   cv.fillText("Hello", PointF(40, 50));
   const red = frameBounds(0);
   const blue = frameBounds(2);
@@ -1233,7 +1233,7 @@ unittest {
   rg.r1 = 200;
   rg.stops.add(0, ColorF(0, 1, 0, 1));
   rg.stops.add(1, ColorF(0, 1, 0, 1));
-  cv.fillStyle(FillStyle.fromRadial(rg));
+  cv.setFillStyle(FillStyle.fromRadial(rg));
   cv.fillText("Hello", PointF(40, 50));
   const gr = frameBounds(1);
   assert(!gr.empty && gr.x0 >= base.x0 - 1 && gr.x1 <= base.x1 + 1);
@@ -1249,7 +1249,7 @@ unittest {
   assert(tex !is null);
   scope(exit) tex.destroy();
   clear();
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeatY)
   ));
   cv.fillText("Hello", PointF(40, 50));
@@ -1261,7 +1261,7 @@ unittest {
 
   // 4. pattern under a translate transform moves with it
   clear();
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(tex, PatternRepeat.repeatY)
   ));
   cv.save();
@@ -1276,10 +1276,10 @@ unittest {
   Shadow sh;
   sh.offset = PointF(0, 80);
   sh.color = ColorF(1, 0, 0, 1);
-  cv.shadow(sh);
-  cv.fillStyle(FillStyle.fromRadial(rg));
+  cv.setShadow(sh);
+  cv.setFillStyle(FillStyle.fromRadial(rg));
   cv.fillText("Hello", PointF(40, 50));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   assert(!frameBounds(0).empty && !frameBounds(1).empty);
 
   // 6. invisible styles draw nothing
@@ -1288,13 +1288,13 @@ unittest {
   clear0.p1 = PointF(100, 0);
   clear0.stops.add(0, ColorF(1, 1, 1, 0));
   clear0.stops.add(1, ColorF(1, 1, 1, 0));
-  cv.fillStyle(FillStyle.fromLinear(clear0));
+  cv.setFillStyle(FillStyle.fromLinear(clear0));
   cv.fillText("Hello", PointF(40, 50));
   Pattern ghost = Pattern.fromTexture(tex, PatternRepeat.repeat);
   ghost.tint = ColorF(1, 1, 1, 0);
-  cv.fillStyle(FillStyle.fromPattern(ghost));
+  cv.setFillStyle(FillStyle.fromPattern(ghost));
   cv.fillText("Hello", PointF(40, 50));
-  cv.fillStyle(FillStyle.fromPattern(
+  cv.setFillStyle(FillStyle.fromPattern(
     Pattern.fromTexture(null, PatternRepeat.repeat)
   ));
   cv.fillText("Hello", PointF(40, 50));
@@ -1307,8 +1307,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_stroke_text");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   ubyte[] buf;
   void grab() {
@@ -1322,21 +1322,21 @@ unittest {
   const black = ColorF(0, 0, 0, 1);
   void clear() {
     r.clearFrame(black);
-    cv.fontSpec = FontSpec(100, null);
-    cv.textBaseline = TextBaseline.top;
-    cv.lineWidth(4);
+    cv.setFontSpec(FontSpec(100, null));
+    cv.setTextBaseline(TextBaseline.top);
+    cv.setLineWidth(4);
   }
 
   // 1. ring: glyph "O" has a hole at its center; stroke wider than fill
   clear();
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
   cv.fillText("O", PointF(100, 40));
   grab();
   const fill = litSpan(buf, 0);
   assert(fill.count > 0);
 
   clear();
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.strokeText("O", PointF(100, 40));
   grab();
   const st = litSpan(buf, 0);
@@ -1357,7 +1357,7 @@ unittest {
   assert(ch(cx, 40 + 50, 1) < 30);
 
   // 2. wider lineWidth draws more pixels
-  cv.lineWidth(8);
+  cv.setLineWidth(8);
   cv.strokeText("O", PointF(100, 40));
   grab();
   assert(litSpan(buf, 0).count > st.count);
@@ -1367,7 +1367,7 @@ unittest {
   auto lg = LinearGradient(PointF(0, 0), PointF(320, 0));
   lg.addColorStop(0, ColorF(0, 1, 0, 1));
   lg.addColorStop(1, ColorF(0, 1, 0, 1));
-  cv.strokeStyle(FillStyle.fromLinear(lg));
+  cv.setStrokeStyle(FillStyle.fromLinear(lg));
   cv.strokeText("O", PointF(100, 40));
   grab();
   assert(litSpan(buf, 1).count > 0);
@@ -1375,7 +1375,7 @@ unittest {
 
   // 4. maxWidth squeezes
   clear();
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.strokeTextWithMaxWidth("OOOO", PointF(20, 40), 60);
   grab();
   const mx = litSpan(buf, 0);
@@ -1384,12 +1384,12 @@ unittest {
 
   // 5. no-ops
   clear();
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.strokeText("", PointF(100, 40));
   cv.strokeText("O", PointF(float.nan, 40));
   cv.strokeTextWithMaxWidth("O", PointF(100, 40), 0);
   cv.strokeTextWithMaxWidth("O", PointF(100, 40), float.nan);
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 0)));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 0)));
   cv.strokeText("O", PointF(100, 40));
   grab();
   assert(litSpan(buf, 0).count == 0);
@@ -1401,8 +1401,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_dash_gc");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   auto line = new Path2d();
@@ -1412,17 +1412,17 @@ unittest {
   // translated dashed line with a hard shadow 20 px below: the shadow
   // pass sees the same transformed geometry
   r.clearFrame(black);
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
-  cv.lineWidth(6);
-  cv.lineDash(LineDash.fromSegments([20.0f, 20]));
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setLineWidth(6);
+  cv.setLineDash(LineDash.fromSegments([20.0f, 20]));
   Shadow s;
   s.offset = PointF(0, 20);
   s.color = ColorF(0, 1, 0, 1);
-  cv.shadow(s);
+  cv.setShadow(s);
   cv.translate(PointF(20, 100));
   cv.stroke(line);
   cv.resetTransform();
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   assert(isRgb(30, 100, 255, 255, 255) && isRgb(50, 100, 0, 0, 0));
   assert(isRgb(70, 100, 255, 255, 255));
   assert(isRgb(30, 120, 0, 255, 0) && isRgb(50, 120, 0, 0, 0));
@@ -1430,16 +1430,16 @@ unittest {
 
   const float[3] segs = [7, 3, 2];
   void frame() {
-    cv.lineDash(LineDash.fromSegments(segs[]));
-    const LineDash d = cv.lineDash();
+    cv.setLineDash(LineDash.fromSegments(segs[]));
+    const LineDash d = cv.getLineDash();
     assert(d.segments.length == 6);
-    cv.lineDashOffset(1);
+    cv.setLineDashOffset(1);
     cv.stroke(line);
   }
 
   assertZeroGc(&frame, 100);
-  cv.lineDash(LineDash.init);
-  cv.lineDashOffset(0);
+  cv.setLineDash(LineDash.init);
+  cv.setLineDashOffset(0);
   assert(glGetError() == GL_NO_ERROR);
 }
 
@@ -1450,8 +1450,8 @@ unittest {
 
   auto w = GlTestWindow("test_canvas_clip_state");
   scope(exit) w.destroy();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   RenderTarget rt = r.createRenderTarget(320, 240, false);
   assert(rt !is null);
   scope(exit) rt.destroy();
@@ -1470,7 +1470,7 @@ unittest {
 
   // nested save/clip/clip/restore/restore inside a target pass
   void nested() {
-    cv.fillStyle(green);
+    cv.setFillStyle(green);
     cv.save();
     cv.clip(outer);
     cv.save();
@@ -1479,11 +1479,11 @@ unittest {
     assert(isRgb(90, 90, 0, 255, 0));
     assert(isRgb(40, 40, 0, 0, 0) && isRgb(150, 150, 0, 0, 0));
     cv.restore();
-    cv.fillStyle(blue);
+    cv.setFillStyle(blue);
     cv.fill(full);
     assert(isRgb(40, 40, 0, 0, 255) && isRgb(150, 150, 0, 0, 0));
     cv.restore();
-    cv.fillStyle(green);
+    cv.setFillStyle(green);
     cv.fill(full);
     assert(isRgb(150, 150, 0, 255, 0) && isRgb(5, 5, 0, 255, 0));
   }
@@ -1501,25 +1501,25 @@ unittest {
   cv.save();
   cv.clip(inner);
   r.beginTarget(rt, true);
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   cv.fill(full);
   assert(isRgb(5, 5, 0, 0, 255));
   cv.save();
   cv.clip(small);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(10, 10, 0, 255, 0) && isRgb(100, 100, 0, 0, 255));
   r.endTarget();
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(90, 90, 0, 255, 0));
   assert(isRgb(40, 40, 0, 0, 0) && isRgb(10, 10, 0, 0, 0));
   cv.restore();
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   cv.fill(full);
   assert(isRgb(40, 40, 0, 0, 255) && isRgb(150, 150, 0, 0, 0));
   cv.restore();
-  cv.fillStyle(blue);
+  cv.setFillStyle(blue);
   cv.fill(full);
   assert(isRgb(150, 150, 0, 0, 255) && isRgb(5, 5, 0, 0, 255));
 
@@ -1531,7 +1531,7 @@ unittest {
   r.beginTarget(rt2, true);
   nested();
   r.endTarget();
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(full);
   assert(isRgb(10, 10, 0, 255, 0) && isRgb(100, 100, 0, 0, 0));
   cv.restore();
@@ -1571,8 +1571,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_arcto_text_align");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const black = ColorF(0, 0, 0, 1);
   const white = FillStyle.solid(ColorF(1, 1, 1, 1));
 
@@ -1580,9 +1580,9 @@ unittest {
   r.clearFrame(black);
   auto p = new Path2d();
   p.arcTo(PointF(100, 100), PointF(200, 150), 20);
-  cv.strokeStyle(white);
-  cv.lineWidth(20);
-  cv.lineCap(LineCap.round);
+  cv.setStrokeStyle(white);
+  cv.setLineWidth(20);
+  cv.setLineCap(LineCap.round);
   cv.stroke(p);
   assert(frameBounds(0).empty);
   // a following lineTo strokes from p1
@@ -1598,10 +1598,10 @@ unittest {
   void checkCenter(float scale) {
     auto drawAt(TextAlign a) {
       r.clearFrame(black);
-      cv.fontSpec(FontSpec(24, null));
-      cv.textBaseline(TextBaseline.top);
-      cv.textAlign(a);
-      cv.fillStyle(white);
+      cv.setFontSpec(FontSpec(24, null));
+      cv.setTextBaseline(TextBaseline.top);
+      cv.setTextAlign(a);
+      cv.setFillStyle(white);
       cv.save();
       cv.scale(PointF(scale, scale));
       cv.fillText("Hello", PointF(160 / scale, 60 / scale));
@@ -1616,7 +1616,7 @@ unittest {
     const center = drawAt(TextAlign.center);
     const right = drawAt(TextAlign.right);
     assert(!left.empty && !center.empty && !right.empty);
-    cv.fontSpec = FontSpec(24, null);
+    cv.setFontSpec(FontSpec(24, null));
     cv.save();
     cv.scale(PointF(scale, scale));
     const float measured = cv.measureText("Hello").width * scale;
@@ -1643,8 +1643,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_gl_state_cache");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   const red = ColorF(1, 0, 0, 1);
@@ -1665,18 +1665,18 @@ unittest {
   }
   circle.closePath();
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(circle);
-  const size_t grown = r.colorPipelineRef().mesh.va.capacity;
+  const size_t grown = r.getColorPipelineRef().mesh.va.capacity;
   assert(grown >= segs * 3 * 2 * float.sizeof);
   assert(isRgb(160, 120, 0, 255, 0));
   assert(isRgb(160, 50, 0, 255, 0));
   assert(isRgb(160, 30, 0, 0, 0));
   assert(isRgb(10, 10, 0, 0, 0));
   r.clearFrame(black); // resets the fill style too
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(20, 20, 30, 30)));
-  assert(r.colorPipelineRef().mesh.va.capacity == grown);
+  assert(r.getColorPipelineRef().mesh.va.capacity == grown);
   assert(isRgb(35, 35, 0, 255, 0));
   assert(isRgb(160, 120, 0, 0, 0));
   assert(isRgb(60, 35, 0, 0, 0));
@@ -1684,7 +1684,7 @@ unittest {
   // the tracked program is the GL program
   GLint prog = -1;
   glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
-  assert(cast(GLuint)prog == r.programTrackerRef().current());
+  assert(cast(GLuint)prog == r.getProgramTrackerRef().getCurrent());
 
   // 2. gradient, solid, the same gradient, another one, the first again
   LinearGradient rb;
@@ -1697,37 +1697,37 @@ unittest {
   gr.addColorStop(0, ColorF(0, 1, 0, 1)).addColorStop(1, red);
   void fillRb() {
     r.clearFrame(black);
-    cv.fillStyle(FillStyle.fromLinear(rb));
+    cv.setFillStyle(FillStyle.fromLinear(rb));
     cv.fill(rectPath(RectF(0, 0, 200, 50)));
     assert(near(10, 25, 242, 0, 13, 6));
     assert(near(190, 25, 13, 0, 242, 6));
   }
   fillRb();
   r.clearFrame(black);
-  cv.fillStyle(green);
+  cv.setFillStyle(green);
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   assert(isRgb(100, 25, 0, 255, 0));
   fillRb();
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.fromLinear(gr));
+  cv.setFillStyle(FillStyle.fromLinear(gr));
   cv.fill(rectPath(RectF(0, 0, 200, 50)));
   assert(near(10, 25, 13, 242, 0, 6));
   assert(near(190, 25, 242, 13, 0, 6));
   fillRb();
   // a target pass starts a new epoch: the stops are uploaded again
-  const uint epoch = r.programTrackerRef().epoch();
+  const uint epoch = r.getProgramTrackerRef().getEpoch();
   RenderTarget rt = r.createRenderTarget(40, 30, false);
   assert(rt !is null);
   scope(exit) rt.destroy();
   scope(exit) w.endTargets();
   r.beginTarget(rt, true);
-  cv.fillStyle(FillStyle.fromLinear(gr));
+  cv.setFillStyle(FillStyle.fromLinear(gr));
   cv.fill(rectPath(RectF(0, 0, 40, 30)));
   r.endTarget();
-  assert(r.programTrackerRef().epoch() != epoch);
+  assert(r.getProgramTrackerRef().getEpoch() != epoch);
   fillRb();
-  assert(r.gradientPipelineRef().locs.stopsEpoch()
-    == r.programTrackerRef().epoch());
+  assert(r.getGradientPipelineRef().locs.getStopsEpoch()
+    == r.getProgramTrackerRef().getEpoch());
 
   // 3. a blurred shadow inside a scissor clip: same pixels as unclipped
   // in the visible area, nothing outside, a smaller mask box
@@ -1741,20 +1741,20 @@ unittest {
   r.offscreenTargetRef(1).destroy();
   r.clearFrame(black);
   r.pushClipRect(clip);
-  cv.shadow(soft);
-  cv.fillStyle(green);
+  cv.setShadow(soft);
+  cv.setFillStyle(green);
   cv.fill(rectPath(shape));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   r.popClipRect();
   const int clippedWidth = r.offscreenTargetRef(0).width;
   const ubyte[] clipped = grabFrame();
   r.offscreenTargetRef(0).destroy();
   r.offscreenTargetRef(1).destroy();
   r.clearFrame(black);
-  cv.shadow(soft);
-  cv.fillStyle(green);
+  cv.setShadow(soft);
+  cv.setFillStyle(green);
   cv.fill(rectPath(shape));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   const int fullWidth = r.offscreenTargetRef(0).width;
   const ubyte[] full = grabFrame();
   // box: shape 200 wide + 2 * pad (13) vs visible 60 + 2 * pad
@@ -1778,10 +1778,10 @@ unittest {
   r.offscreenTargetRef(0).destroy();
   r.clearFrame(black);
   r.pushClipRect(RectF(400, 0, 10, 10));
-  cv.shadow(soft);
-  cv.fillStyle(green);
+  cv.setShadow(soft);
+  cv.setFillStyle(green);
   cv.fill(rectPath(shape));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   r.popClipRect();
   assert(r.offscreenTargetRef(0).fbo == 0);
 
@@ -1795,8 +1795,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_convex");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const black = ColorF(0, 0, 0, 1);
   const half = FillStyle.solid(ColorF(1, 1, 1, 0.5f));
 
@@ -1827,11 +1827,11 @@ unittest {
   foreach (rule; [FillRule.nonZero, FillRule.evenOdd]) {
     foreach (i, shape; shapes) {
       r.clearFrame(black);
-      cv.fillRule(rule);
-      cv.fillStyle(half);
-      const before = cv.pathStats();
+      cv.setFillRule(rule);
+      cv.setFillStyle(half);
+      const before = cv.getPathStats();
       cv.fill(shape);
-      const after = cv.pathStats();
+      const after = cv.getPathStats();
       assert(after.convexFills == before.convexFills + 1);
       assert(after.stencilFills == before.stencilFills);
       // the rect has pixel-aligned edges
@@ -1840,43 +1840,43 @@ unittest {
   }
   // a transformed rect stays convex
   r.clearFrame(black);
-  cv.fillStyle(half);
+  cv.setFillStyle(half);
   cv.translate(PointF(160, 120));
   cv.rotate(0.3f);
   cv.scale(PointF(-1.5f, 1));
-  const s0 = cv.pathStats();
+  const s0 = cv.getPathStats();
   cv.fill(rectPath(RectF(-40, -30, 80, 60)));
-  assert(cv.pathStats().convexFills == s0.convexFills + 1);
+  assert(cv.getPathStats().convexFills == s0.convexFills + 1);
   assertSingleBlend(4000, false);
   assert(near(160, 120, 128, 128, 128, 1));
 
   // the concave star uses the stencil path and is still correct
   auto star = makeStarPath();
   r.clearFrame(black);
-  cv.fillStyle(half);
-  const s1 = cv.pathStats();
+  cv.setFillStyle(half);
+  const s1 = cv.getPathStats();
   cv.fill(star);
-  assert(cv.pathStats().stencilFills == s1.stencilFills + 1);
-  assert(cv.pathStats().convexFills == s1.convexFills);
+  assert(cv.getPathStats().stencilFills == s1.stencilFills + 1);
+  assert(cv.getPathStats().convexFills == s1.convexFills);
   assertSingleBlend(1000, false);
   assert(near(160, 120, 128, 128, 128, 1));
   r.clearFrame(black);
-  cv.fillStyle(half);
-  cv.fillRule(FillRule.evenOdd);
+  cv.setFillStyle(half);
+  cv.setFillRule(FillRule.evenOdd);
   cv.fill(star);
   assert(isRgb(160, 120, 0, 0, 0));
   assert(near(160, 60, 128, 128, 128, 1));
-  cv.fillRule(FillRule.nonZero);
+  cv.setFillRule(FillRule.nonZero);
 
   // a Canvas clip forces the stencil path
   r.clearFrame(black);
-  cv.fillStyle(half);
+  cv.setFillStyle(half);
   cv.save();
   cv.clip(rectPath(RectF(0, 0, 100, 240)));
-  const s2 = cv.pathStats();
+  const s2 = cv.getPathStats();
   cv.fill(rectPath(RectF(50, 50, 100, 100)));
   cv.restore();
-  assert(cv.pathStats().stencilFills == s2.stencilFills + 1);
+  assert(cv.getPathStats().stencilFills == s2.stencilFills + 1);
   assert(near(75, 100, 128, 128, 128, 1));
   assert(isRgb(125, 100, 0, 0, 0));
 
@@ -1885,10 +1885,10 @@ unittest {
   Shadow sh;
   sh.offset = PointF(100, 0);
   sh.color = ColorF(0, 0, 1, 1);
-  cv.shadow(sh);
-  cv.fillStyle(half);
+  cv.setShadow(sh);
+  cv.setFillStyle(half);
   cv.fill(rectPath(RectF(20, 20, 60, 60)));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   assert(near(50, 50, 128, 128, 128, 1));
   assert(near(150, 50, 0, 0, 128, 1));
   assert(glGetError() == GL_NO_ERROR);
@@ -1899,8 +1899,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_clear_rect");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const green = ColorF(0, 1, 0, 1);
   auto all = rectPath(RectF(0, 0, 320, 240));
 
@@ -1920,9 +1920,9 @@ unittest {
 
   // fractional edges: rows whose centers are in [27.7, 42.7), cols
   // [20, 60)
-  const s0 = cv.pathStats();
+  const s0 = cv.getPathStats();
   clearScaled(RectF(5, 5, 20, 10), 20.2f, false);
-  const s1 = cv.pathStats();
+  const s1 = cv.getPathStats();
   assert(s1.scissorClears == s0.scissorClears + 1);
   assert(s1.stencilFills == s0.stencilFills);
   assert(nearPixel(readAt(20, 28), 0, 0, 0, 0));
@@ -1940,9 +1940,9 @@ unittest {
   const ubyte[] fast = grabFrame();
   assert(nearPixel(readAt(20, 29), 0, 0, 0, 0));
   assert(nearPixel(readAt(20, 44), 0, 255, 0, 0));
-  const s1b = cv.pathStats();
+  const s1b = cv.getPathStats();
   clearScaled(aligned, 20, true);
-  const s2 = cv.pathStats();
+  const s2 = cv.getPathStats();
   assert(s2.scissorClears == s1b.scissorClears);
   assert(s2.stencilFills == s1b.stencilFills + 1);
   assert(grabFrame() == fast);
@@ -1953,7 +1953,7 @@ unittest {
   cv.scale(PointF(-1, 1));
   cv.clearRect(RectF(10, 10, 20, 20)); // -> x 70..90
   cv.resetTransform();
-  assert(cv.pathStats().scissorClears == s2.scissorClears + 1);
+  assert(cv.getPathStats().scissorClears == s2.scissorClears + 1);
   assert(nearPixel(readAt(70, 10), 0, 0, 0, 0));
   assert(nearPixel(readAt(89, 29), 0, 0, 0, 0));
   assert(nearPixel(readAt(69, 20), 0, 255, 0, 0));
@@ -1963,11 +1963,11 @@ unittest {
   r.clearFrame(green);
   cv.translate(PointF(160, 120));
   cv.rotate(0.5f);
-  const s3 = cv.pathStats();
+  const s3 = cv.getPathStats();
   cv.clearRect(RectF(-20, -20, 40, 40));
   cv.resetTransform();
-  assert(cv.pathStats().stencilFills == s3.stencilFills + 1);
-  assert(cv.pathStats().scissorClears == s3.scissorClears);
+  assert(cv.getPathStats().stencilFills == s3.stencilFills + 1);
+  assert(cv.getPathStats().scissorClears == s3.scissorClears);
   assert(nearPixel(readAt(160, 120), 0, 0, 0, 0));
   assert(nearPixel(readAt(160, 90), 0, 255, 0, 0));
 
@@ -2006,24 +2006,24 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_atlas");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   const white = FillStyle.solid(ColorF(1, 1, 1, 1));
   void clear() {
     r.clearFrame(black);
-    cv.fontSpec(FontSpec(48, null));
-    cv.textBaseline(TextBaseline.top);
+    cv.setFontSpec(FontSpec(48, null));
+    cv.setTextBaseline(TextBaseline.top);
   }
 
   // 1. "W" cached first, then a rotated "I": lit pixels stay near the
   // rotated I box (checked in the glyph's unrotated frame)
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("W", PointF(40, 50));
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("I", PointF(150, 80));
   r.flush();
   const ib = frameBounds(0);
@@ -2032,7 +2032,7 @@ unittest {
   const float cy = 0.5f * (ib.y0 + ib.y1 + 1);
   const float ang = cast(float)(PI / 6);
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.save();
   cv.translate(PointF(cx, cy));
   cv.rotate(ang);
@@ -2080,13 +2080,13 @@ unittest {
   lg.p1 = PointF(140, 0);
   lg.stops.add(0, ColorF(1, 0, 0, 1));
   lg.stops.add(1, ColorF(0, 0, 1, 1));
-  cv.fillStyle(FillStyle.fromLinear(lg));
+  cv.setFillStyle(FillStyle.fromLinear(lg));
   Shadow sh;
   sh.offset = PointF(0, 100);
   sh.color = ColorF(0, 1, 0, 1);
-  cv.shadow(sh);
+  cv.setShadow(sh);
   cv.fillText("I I I", PointF(20, 20));
-  cv.shadow(Shadow.init);
+  cv.setShadow(Shadow.init);
   assert(runs(1) == 3);
   const gs = frameBounds(1);
   const fill = frameBounds(0);
@@ -2097,31 +2097,31 @@ unittest {
 
   // 3. direction: rtl start aligns to the right edge, like end in ltr
   clear();
-  cv.fillStyle(white);
-  cv.textAlign(TextAlign.start);
-  cv.direction(TextDirection.rtl);
+  cv.setFillStyle(white);
+  cv.setTextAlign(TextAlign.start);
+  cv.setDirection(TextDirection.rtl);
   cv.fillText("Hello", PointF(200, 50));
   r.flush();
   const rtl = frameBounds(0);
   clear();
-  cv.fillStyle(white);
-  cv.textAlign(TextAlign.end);
-  cv.direction(TextDirection.ltr);
+  cv.setFillStyle(white);
+  cv.setTextAlign(TextAlign.end);
+  cv.setDirection(TextDirection.ltr);
   cv.fillText("Hello", PointF(200, 50));
   r.flush();
   const ltrEnd = frameBounds(0);
   assert(!rtl.empty && rtl == ltrEnd && rtl.x1 <= 202);
-  cv.direction(TextDirection.ltr);
-  cv.textAlign(TextAlign.start);
+  cv.setDirection(TextDirection.ltr);
+  cv.setTextAlign(TextAlign.start);
 
   // 4. maxWidth squeezes all glyph quads about the anchor
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("Hello", PointF(40, 50));
   r.flush();
   const full = frameBounds(0);
   clear();
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillTextWithMaxWidth("Hello", PointF(40, 50), 40);
   r.flush();
   const sq = frameBounds(0);
@@ -2134,8 +2134,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_svg_path");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   auto shape = Path2d.fromSvgPath(
@@ -2145,9 +2145,9 @@ unittest {
   assert(!shape.isEmpty());
 
   r.clearFrame(black);
-  cv.fillStyle(FillStyle.solidFromString("#2b3140"));
-  cv.strokeStyle(StrokeStyle.solidFromString("#ef4444"));
-  cv.lineWidth(6);
+  cv.setFillStyle(FillStyle.solidFromString("#2b3140"));
+  cv.setStrokeStyle(StrokeStyle.solidFromString("#ef4444"));
+  cv.setLineWidth(6);
   cv.fill(shape);
   cv.stroke(shape);
 
@@ -2174,36 +2174,36 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_batch_multi");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   r.clearFrame(black);
   r.resetTextBatchStats();
 
-  cv.fontSpec(FontSpec(20, null));
-  cv.textBaseline(TextBaseline.top);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setFontSpec(FontSpec(20, null));
+  cv.setTextBaseline(TextBaseline.top);
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.fillText("Red", PointF(10, 10));
 
   cv.save();
   cv.translate(PointF(20, 50));
   cv.rotate(cast(float)(PI / 12));
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("Green", PointF(0, 0));
   cv.restore();
 
   cv.save();
   cv.scale(PointF(1.25f, 1.25f));
-  cv.strokeStyle(StrokeStyle.solid(ColorF(0, 0, 1, 1)));
-  cv.lineWidth(2);
+  cv.setStrokeStyle(StrokeStyle.solid(ColorF(0, 0, 1, 1)));
+  cv.setLineWidth(2);
   cv.strokeText("Blue", PointF(10, 90));
   cv.restore();
 
-  assert(r.textBatchStats().flushes == 0);
+  assert(r.getTextBatchStats().flushes == 0);
   r.flush();
-  assert(r.textBatchStats().flushes == 1);
-  assert(r.textBatchStats().flushedQuads > 0);
+  assert(r.getTextBatchStats().flushes == 1);
+  assert(r.getTextBatchStats().flushedQuads > 0);
 
   const rBox = frameBounds(0);
   const gBox = frameBounds(1);
@@ -2220,44 +2220,44 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_batch_clip");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   r.clearFrame(black);
   r.resetTextBatchStats();
 
-  cv.fontSpec = FontSpec(22, null);
-  cv.textBaseline = TextBaseline.top;
+  cv.setFontSpec(FontSpec(22, null));
+  cv.setTextBaseline(TextBaseline.top);
   cv.save();
   cv.clip(rectPath(RectF(0, 0, 120, 240)));
 
-  cv.fillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.fillText("MMMMM", PointF(80, 10));
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("NNNNN", PointF(10, 50));
-  assert(r.textBatchStats().flushes == 0);
+  assert(r.getTextBatchStats().flushes == 0);
 
   // Unclipped Renderer text flushes the clipped Canvas batch.
   r.drawTextWithFont("OOO", PointF(150, 10), ColorF(0, 0, 1, 1), null);
-  assert(r.textBatchStats().flushes == 1);
+  assert(r.getTextBatchStats().flushes == 1);
 
   // Resuming clipped Canvas text flushes the unclipped Renderer batch.
-  cv.fillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.fillText("PP", PointF(10, 90));
-  assert(r.textBatchStats().flushes == 2);
+  assert(r.getTextBatchStats().flushes == 2);
 
   // Pushing another clip flushes before updating stencil bit 7.
   cv.clip(rectPath(RectF(20, 0, 200, 240)));
-  assert(r.textBatchStats().flushes == 3);
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  assert(r.getTextBatchStats().flushes == 3);
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("QQ", PointF(25, 130));
   cv.fillText("RR", PointF(25, 170));
-  assert(r.textBatchStats().flushes == 3);
+  assert(r.getTextBatchStats().flushes == 3);
 
   // Restoring clip flushes before rebuildClip().
   cv.restore();
-  assert(r.textBatchStats().flushes == 4);
+  assert(r.getTextBatchStats().flushes == 4);
 
   const red = frameBounds(0);
   const green = frameBounds(1);
@@ -2276,8 +2276,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_batch_zorder");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   auto img = new Image(8, 8);
   for (size_t i = 0; i < img.pixels.length; i += 4) {
@@ -2292,68 +2292,68 @@ unittest {
   r.clearFrame(black);
   r.resetTextBatchStats();
 
-  cv.fontSpec = FontSpec(24, null);
-  cv.textBaseline = TextBaseline.top;
+  cv.setFontSpec(FontSpec(24, null));
+  cv.setTextBaseline(TextBaseline.top);
 
   // 1. fill over solid text
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("HHHH", PointF(20, 20));
-  assert(r.textBatchStats().flushes == 0);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  assert(r.getTextBatchStats().flushes == 0);
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.fill(rectPath(RectF(15, 15, 90, 35)));
-  assert(r.textBatchStats().flushes == 1);
+  assert(r.getTextBatchStats().flushes == 1);
 
   // 2. stroke over solid text (under active clip too)
   cv.save();
   cv.clip(rectPath(RectF(0, 0, 320, 240)));
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("IIII", PointF(120, 20));
-  assert(r.textBatchStats().flushes == 1);
-  cv.strokeStyle(StrokeStyle.solid(ColorF(0, 1, 0, 1)));
-  cv.lineWidth(30);
+  assert(r.getTextBatchStats().flushes == 1);
+  cv.setStrokeStyle(StrokeStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setLineWidth(30);
   auto bar = new Path2d();
   bar.moveTo(PointF(115, 32));
   bar.lineTo(PointF(210, 32));
   cv.stroke(bar);
-  assert(r.textBatchStats().flushes == 2);
+  assert(r.getTextBatchStats().flushes == 2);
 
   // 3. drawImage over clipped solid text
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("JJJJ", PointF(220, 20));
-  assert(r.textBatchStats().flushes == 2);
+  assert(r.getTextBatchStats().flushes == 2);
   cv.drawImage(tex, RectF(215, 15, 80, 35));
-  assert(r.textBatchStats().flushes == 3);
+  assert(r.getTextBatchStats().flushes == 3);
   cv.restore();
-  assert(r.textBatchStats().flushes == 3);
+  assert(r.getTextBatchStats().flushes == 3);
 
   // 4. gradient text over solid text (interior pixels become pure red)
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("KKKK", PointF(20, 80));
-  assert(r.textBatchStats().flushes == 3);
+  assert(r.getTextBatchStats().flushes == 3);
   LinearGradient lg;
   lg.p0 = PointF(20, 80);
   lg.p1 = PointF(120, 80);
   lg.stops.add(0, ColorF(1, 0, 0, 1));
   lg.stops.add(1, ColorF(1, 0, 0, 1));
-  cv.fillStyle(FillStyle.fromLinear(lg));
+  cv.setFillStyle(FillStyle.fromLinear(lg));
   cv.fillText("KKKK", PointF(20, 80));
-  assert(r.textBatchStats().flushes == 4);
+  assert(r.getTextBatchStats().flushes == 4);
 
   // 5. shadowed solid text flushes prior batch before shadow pass
-  cv.fillStyle(white);
+  cv.setFillStyle(white);
   cv.fillText("MMMM", PointF(140, 80));
-  assert(r.textBatchStats().flushes == 4);
+  assert(r.getTextBatchStats().flushes == 4);
   Shadow sh;
   sh.offset = PointF(0, 50);
   sh.color = ColorF(1, 0, 0, 1);
-  cv.shadow(sh);
-  cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+  cv.setShadow(sh);
+  cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
   cv.fillText("NNNN", PointF(140, 120));
-  cv.shadow(Shadow.init);
-  assert(r.textBatchStats().flushes == 5);
+  cv.setShadow(Shadow.init);
+  assert(r.getTextBatchStats().flushes == 5);
 
   r.flush();
-  assert(r.textBatchStats().flushes == 6);
+  assert(r.getTextBatchStats().flushes == 6);
 
   // Covered regions preserve z-order.
   assert(bounds(15, 15, 90, 35, 2).empty);
@@ -2386,22 +2386,22 @@ unittest {
   auto w = GlTestWindow("test_canvas_text_batch_gc");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
 
   const black = ColorF(0, 0, 0, 1);
   void frame() {
     r.clearFrame(black);
-    cv.fontSpec(FontSpec(18, null));
-    cv.textBaseline(TextBaseline.top);
-    cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+    cv.setFontSpec(FontSpec(18, null));
+    cv.setTextBaseline(TextBaseline.top);
+    cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
     cv.fillText("Alpha", PointF(10, 10));
     cv.save();
     cv.translate(PointF(20, 40));
-    cv.fillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
+    cv.setFillStyle(FillStyle.solid(ColorF(0, 1, 0, 1)));
     cv.fillText("Beta", PointF(0, 0));
     cv.restore();
-    cv.fillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
+    cv.setFillStyle(FillStyle.solid(ColorF(0, 0, 1, 1)));
     cv.fillText("Gamma", PointF(10, 80));
     r.flush();
   }
@@ -2420,8 +2420,8 @@ unittest {
   auto w = GlTestWindow("test_canvas_regressions");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
-  auto cv = w.canvas();
+  auto r = w.getRenderer();
+  auto cv = w.getCanvas();
   const black = ColorF(0, 0, 0, 1);
 
   // 7. Headless Canvas (!fRenderer.isInitialized()) across draw/clip/text ops
@@ -2429,7 +2429,7 @@ unittest {
     auto hr = new Renderer(320, 240, 1.0f);
     hr.destroy();
     assert(!hr.isInitialized());
-    auto hcv = hr.canvas();
+    auto hcv = hr.getCanvas();
     auto hp = rectPath(RectF(0, 0, 20, 20));
     hcv.save();
     hcv.clip(hp);
@@ -2446,8 +2446,8 @@ unittest {
 
   void setupText(float pt) {
     r.clearFrame(black);
-    cv.fontSpec(FontSpec(pt, null));
-    cv.textBaseline(TextBaseline.top);
+    cv.setFontSpec(FontSpec(pt, null));
+    cv.setTextBaseline(TextBaseline.top);
   }
 
   // 1. Shadowed strokeText and squeezed fillText do not punch holes in
@@ -2456,9 +2456,9 @@ unittest {
   Shadow sh;
   sh.offset = PointF(0, 60);
   sh.color = ColorF(0, 1, 0, 1);
-  cv.shadow(sh);
-  cv.lineWidth(12);
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setShadow(sh);
+  cv.setLineWidth(12);
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.strokeText("O", PointF(40, 20));
   r.flush();
   auto buf = grabFrame();
@@ -2466,9 +2466,9 @@ unittest {
   assert(singleOShadow > 0);
 
   setupText(48);
-  cv.shadow(sh);
-  cv.lineWidth(12);
-  cv.strokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setShadow(sh);
+  cv.setLineWidth(12);
+  cv.setStrokeStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.strokeText("OO", PointF(40, 20));
   r.flush();
   buf = grabFrame();
@@ -2476,8 +2476,8 @@ unittest {
   assert(doubleOShadow > singleOShadow + singleOShadow / 2);
 
   setupText(48);
-  cv.shadow(sh);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
+  cv.setShadow(sh);
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 0, 0, 1)));
   cv.fillTextWithMaxWidth("HHHH", PointF(40, 20), 25);
   r.flush();
   const sqShadow = frameBounds(1);
@@ -2489,8 +2489,8 @@ unittest {
     Shadow s;
     s.offset = PointF(0, 70);
     s.color = ColorF(0, 1, 0, 1);
-    cv.shadow(s);
-    cv.fillStyle(style);
+    cv.setShadow(s);
+    cv.setFillStyle(style);
     cv.fillText("H", PointF(40, 20));
     r.flush();
     auto frame = grabFrame();
@@ -2535,8 +2535,8 @@ unittest {
 
   // 3. Whitespace-only text with shadow draws nothing and has no GL error
   setupText(36);
-  cv.shadow(sh);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setShadow(sh);
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
   cv.fillText("   ", PointF(20, 20));
   r.flush();
   assert(frameBounds(0).empty);
@@ -2553,9 +2553,9 @@ unittest {
   const radFill = FillStyle.fromRadial(rg);
   void gradFrame() {
     r.clearFrame(black);
-    cv.fillStyle(linFill);
+    cv.setFillStyle(linFill);
     cv.fill(rect);
-    cv.fillStyle(radFill);
+    cv.setFillStyle(radFill);
     cv.fill(rect);
     r.flush();
   }
@@ -2565,14 +2565,14 @@ unittest {
   r.clearFrame(black);
   cv.save();
   cv.clip(new Path2d());
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
   cv.fill(rectPath(RectF(0, 0, 320, 240)));
   cv.restore();
   assert(frameBounds(0).empty);
 
   // 6. clearRect after batched fillText flushes text before clearing
   setupText(36);
-  cv.fillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
+  cv.setFillStyle(FillStyle.solid(ColorF(1, 1, 1, 1)));
   cv.fillText("Hello", PointF(40, 40));
   cv.clearRect(RectF(0, 0, 320, 240));
   assert(frameBounds(0).empty);

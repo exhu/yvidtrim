@@ -110,8 +110,8 @@ void renameViewWidgetEvent(
   EventId newId,
   Widget viewWidget
 ) {
-  event.view.id = newId;
-  event.view.viewWidget = viewWidget;
+  event.getView().id = newId;
+  event.getView().viewWidget = viewWidget;
 }
 
 abstract class WidgetViewBase : WidgetView {
@@ -146,7 +146,7 @@ public:
     if (view is null) {
       return;
     }
-    if (auto pNewId = view.renameIds.lookup(sourceEvent.view.id)) {
+    if (auto pNewId = view.renameIds.lookup(sourceEvent.getView().id)) {
       renameViewWidgetEvent(sourceEvent, *pNewId, viewWidget);
     }
   }
@@ -165,7 +165,7 @@ V findWidgetView(V)(UiRegistry registry, string name) {
   if (registry is null) {
     return null;
   }
-  return cast(V) registry.widgetViews.findByName(name);
+  return cast(V) registry.getWidgetViews().findByName(name);
 }
 
 /**
@@ -207,7 +207,7 @@ bool applyViewRenaming(
     return false;
   }
 
-  const pNewId = view.renameIds.lookup(event.view.id);
+  const pNewId = view.renameIds.lookup(event.getView().id);
   if (pNewId is null) {
     return false;
   }
@@ -229,7 +229,7 @@ void translateRenamed(
 ) {
   ViewComponent view = viewWidget.components.view;
   if (view.widgetViewName.length != 0) {
-    if (WidgetView wv = host.widgetViews.findByName(view.widgetViewName)) {
+    if (WidgetView wv = host.getWidgetViews().findByName(view.widgetViewName)) {
       wv.translateEventForViewWidget(event, viewWidget);
     } else {
       import std.logger : error;
@@ -276,7 +276,7 @@ unittest {
 
   auto ui = new UiSystemImpl(null);
   auto ctrl = new TestViewController(ui);
-  assert(!ctrl.inputUnderModal);
+  assert(!ctrl.getInputUnderModal());
   auto view = new TestView();
   assert(ctrl.controllerName() == "TestViewController");
   assert(ctrl.update() == Effects.withView());
@@ -289,10 +289,10 @@ unittest {
 
   auto w1 = ui.makeWidget();
   w1.components.view = new ViewComponent();
-  const rawClick = ui.events().register("test.rawClick");
-  const renamedClick = ui.events().register("test.renamedClick");
-  const suppressed = ui.events().register("test.suppressed");
-  const unknown = ui.events().register("test.unknown");
+  const rawClick = ui.getEvents().register("test.rawClick");
+  const renamedClick = ui.getEvents().register("test.renamedClick");
+  const suppressed = ui.getEvents().register("test.suppressed");
+  const unknown = ui.getEvents().register("test.unknown");
   w1.components.view.renameIds.set(rawClick, renamedClick);
   w1.components.view.renameIds.set(suppressed, nullEventId);
   w1.components.view.widgetViewName = "TestView";
@@ -304,17 +304,17 @@ unittest {
   // translateEventForViewWidget handles missing key and valid key
   auto missingEv = ViewAppEventBuilder(unknown).widget(w1).build();
   view.translateEventForViewWidget(missingEv, w1);
-  assert(missingEv.view.id == unknown);
+  assert(missingEv.getView().id == unknown);
 
   auto validEv = ViewAppEventBuilder(rawClick).widget(w1).build();
   view.translateEventForViewWidget(validEv, w1);
-  assert(validEv.view.id == renamedClick);
-  assert(validEv.view.viewWidget is w1);
+  assert(validEv.getView().id == renamedClick);
+  assert(validEv.getView().viewWidget is w1);
 
   // passViewEvent & applyViewRenaming: bubbles through parentView, suppresses
   // "", and translates via host.widgetViews when widgetViewName is set.
   auto host = new MockWidgetSystemHost();
-  host.widgetViews.register("TestView", view);
+  host.getWidgetViews().register("TestView", view);
 
   auto child = ui.makeWidget();
   w1.addChild(child);
@@ -323,8 +323,8 @@ unittest {
   auto ev1 = ViewAppEventBuilder(rawClick).widget(child).build();
   passViewEvent(host, child, ev1);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == renamedClick);
-  assert(host.sentEvents[0].view.viewWidget is w1);
+  assert(host.sentEvents[0].getView().id == renamedClick);
+  assert(host.sentEvents[0].getView().viewWidget is w1);
 
   auto evSuppressed = ViewAppEventBuilder(suppressed).widget(child).build();
   passViewEvent(host, child, evSuppressed);

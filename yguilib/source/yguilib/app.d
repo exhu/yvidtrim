@@ -42,17 +42,17 @@ final class App {
   /// Sets the main window's root widget and returns `this` for chaining.
   App withRootWidget(Widget root) {
     assert(root !is null, "root must not be null");
-    fUi.mainWindow().rootWidget = root;
+    fUi.getMainWindow().rootWidget = root;
     return this;
   }
 
   /// Runs the application main event loop. Push controllers via
   /// `ui.pushController(...)` before calling `run()`.
   void run() {
-    ui.mainEventLoop();
+    getUi().mainEventLoop();
   }
 
-  @property UiSystem ui() {
+  UiSystem getUi() {
     return fUi;
   }
 
@@ -80,11 +80,11 @@ unittest {
   assertThrown!AssertError(App.makeAppWithTitleWh("bad", 100, -1));
 
   auto app = App.makeAppWithTitleWh("test_app", 320, 240);
-  assert(app.ui !is null);
-  assert(app.ui.mainWindow !is null);
-  assert(app.ui.mainWindow.title == "test_app");
+  assert(app.getUi() !is null);
+  assert(app.getUi().getMainWindow() !is null);
+  assert(app.getUi().getMainWindow().getTitle() == "test_app");
 
-  auto root = app.ui.makeWidget();
+  auto root = app.getUi().makeWidget();
   assert(app.withRootWidget(root) is app);
-  assert(app.ui.mainWindow.rootWidget is root);
+  assert(app.getUi().getMainWindow().rootWidget is root);
 }

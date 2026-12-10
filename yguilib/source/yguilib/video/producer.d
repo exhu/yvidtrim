@@ -99,7 +99,7 @@ final class VideoProducer {
       mail = Mailbox.init;
       mail.hasSeek = true;
       mail.seekPtsUs = ptsUs;
-      mail.seekGeneration = queue.generation();
+      mail.seekGeneration = queue.getGeneration();
     }
     thread = new Thread(&run);
     thread.isDaemon = true;
@@ -135,7 +135,7 @@ final class VideoProducer {
   }
 
   /// True after `start` and before `stop` (even if the worker exited).
-  bool running() const {
+  bool getRunning() const {
     return thread !is null;
   }
 
@@ -327,12 +327,12 @@ package(yguilib.video):
     }
 
     /// Frames handed out so far.
-    int producedCount() const {
+    int getProducedCount() const {
       return atomicLoad(produced);
     }
 
     /// Frames released so far.
-    int releasedCount() const {
+    int getReleasedCount() const {
       return atomicLoad(released);
     }
 
@@ -379,20 +379,20 @@ unittest {
   auto queue = new VideoFrameQueue(4);
   auto src = new ProducerTestSource(25, 10_000_000, -1);
   auto p = new VideoProducer(queue, src, null);
-  assert(!p.running());
+  assert(!p.getRunning());
   scope (exit) queue.close();
   scope (exit) p.stop();
   p.start(0);
-  assert(p.running());
+  assert(p.getRunning());
   assert(waitForCondition(() => queue.length() == 4));
   const MonoTime t0 = MonoTime.currTime;
   p.stop();
   assert(MonoTime.currTime - t0 < 1.seconds, "stop was not prompt");
-  assert(!p.running());
+  assert(!p.getRunning());
   p.stop();
   queue.close();
-  assert(src.producedCount() >= 4);
-  assert(src.releasedCount() == src.producedCount());
+  assert(src.getProducedCount() >= 4);
+  assert(src.getReleasedCount() == src.getProducedCount());
 }
 
 unittest {
@@ -416,7 +416,7 @@ unittest {
   releaseFrame(head);
   p.stop();
   queue.close();
-  assert(src.releasedCount() == src.producedCount());
+  assert(src.getReleasedCount() == src.getProducedCount());
 }
 
 unittest {
@@ -428,7 +428,7 @@ unittest {
   auto p = new VideoProducer(queue, src, &rec.record);
   scope (exit) queue.close();
   scope (exit) p.stop();
-  const uint g0 = queue.generation();
+  const uint g0 = queue.getGeneration();
   p.start(0);
   assert(waitForCondition(() => atomicLoad(rec.calls) == 1));
   assert(atomicLoad(rec.lastGeneration) == g0);
@@ -450,7 +450,7 @@ unittest {
   assert(atomicLoad(rec.calls) == 2);
   p.stop();
   queue.close();
-  assert(src.releasedCount() == src.producedCount());
+  assert(src.getReleasedCount() == src.getProducedCount());
 }
 
 unittest {
@@ -469,7 +469,7 @@ unittest {
   assert(atomicLoad(rec.calls) == 1);
   p.stop();
   queue.close();
-  assert(src.releasedCount() == src.producedCount());
+  assert(src.getReleasedCount() == src.getProducedCount());
 }
 
 unittest {
@@ -484,13 +484,13 @@ unittest {
   queue.close();
   // After the exit nothing is decoded any more.
   Thread.sleep(50.msecs);
-  const int produced = src.producedCount();
+  const int produced = src.getProducedCount();
   Thread.sleep(50.msecs);
-  assert(src.producedCount() == produced, "worker kept decoding");
-  assert(p.running());
+  assert(src.getProducedCount() == produced, "worker kept decoding");
+  assert(p.getRunning());
   const MonoTime t0 = MonoTime.currTime;
   p.stop();
   assert(MonoTime.currTime - t0 < 1.seconds, "stop was not prompt");
-  assert(!p.running());
-  assert(src.releasedCount() == src.producedCount());
+  assert(!p.getRunning());
+  assert(src.getReleasedCount() == src.getProducedCount());
 }

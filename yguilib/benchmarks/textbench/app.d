@@ -231,7 +231,8 @@ enum cjkPath = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
 
 /// Label with CJK text mixed with latin text and digits.
 string mixedLabel(int f, int i) {
-  return format("视频剪辑 Video Trim 第%d段 00:%02d 完成 OK", i, f % 60);
+  return format("视频剪辑 Video Trim 第%d段 00:%02d 完成 OK", i,
+    f % 60);
 }
 
 /// Label of distinct han characters (U+4E00..), which stresses the atlas.
@@ -270,7 +271,7 @@ void main(string[] args) {
   scope(exit) yguilib_sdl3_quit();
   auto w = new Window(viewW, viewH, "textbench");
   w.create();
-  w.displayScaling(1.0f);
+  w.setDisplayScaling(1.0f);
   auto r = w.renderer;
   r.viewport(viewW, viewH);
   scope(exit) w.destroy();

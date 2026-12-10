@@ -110,17 +110,17 @@ final class GlyphAtlas {
   }
 
   /// The atlas texture; 0 until the first `slotFor`.
-  GLuint texture() const {
+  GLuint getTexture() const {
     return fTexture;
   }
 
   /// Current texture width and height in pixels.
-  int size() const {
+  int getSize() const {
     return fSize;
   }
 
   /// Bumped whenever the texture is reallocated or cleared.
-  ulong generation() const {
+  ulong getGeneration() const {
     return fGeneration;
   }
 
@@ -137,8 +137,8 @@ final class GlyphAtlas {
    */
   GlyphLookup slotFor(Font f, int outlinePx, uint glyph) {
     assert(f !is null, "font must not be null");
-    assert(f.id != invalidFontId, "font is destroyed");
-    const key = GlyphKey(f.id, f.scaledSize, outlinePx, glyph);
+    assert(f.getId() != invalidFontId, "font is destroyed");
+    const key = GlyphKey(f.getId(), f.getScaledSize(), outlinePx, glyph);
     if (auto hit = key in fSlots) {
       return GlyphLookup(true, *hit);
     }
@@ -183,7 +183,7 @@ private:
     import std.algorithm.comparison : max;
     import std.logger : errorf;
 
-    auto surf = yguilib_sdl3_ttf_render_glyph(f.handle, key.glyph);
+    auto surf = yguilib_sdl3_ttf_render_glyph(f.getHandle(), key.glyph);
     if (surf is null) {
       // SDL_ttf has no image for blank glyphs (space); store them empty.
       fSlots[key] = GlyphSlot.init;
@@ -270,7 +270,7 @@ version (unittest) {
     yguilib_sdl3_ttf_GlyphQuad[8] quads;
     int w, h;
     const n = yguilib_sdl3_ttf_layout_text(
-      f.handle, text.ptr, text.length, quads.ptr, 8, &w, &h
+      f.getHandle(), text.ptr, text.length, quads.ptr, 8, &w, &h
     );
     assert(n >= 1);
     return quads[0].glyphIndex;
@@ -381,13 +381,13 @@ unittest {
 
   auto atlas = new GlyphAtlas(256, 256);
   scope(exit) atlas.destroy();
-  assert(atlas.texture() == 0);
+  assert(atlas.getTexture() == 0);
 
   const gA = glyphOf(font, "A");
 
   const first = atlas.slotFor(font, 0, gA);
   assert(first.ok && first.slot.w > 0 && first.slot.h > 0);
-  assert(atlas.texture() != 0);
+  assert(atlas.getTexture() != 0);
   const again = atlas.slotFor(font, 0, gA);
   assert(again.ok && again.slot == first.slot);
   assert(atlas.length == 1);
@@ -399,7 +399,7 @@ unittest {
 
   // Pixels were uploaded: white RGB, coverage in alpha.
   const s = first.slot;
-  const px = readAtlas(atlas.texture(), s.x, s.y, s.w, s.h);
+  const px = readAtlas(atlas.getTexture(), s.x, s.y, s.w, s.h);
   int lit = 0;
   foreach (i; 0 .. s.w * s.h) {
     const p = px[i * 4 .. i * 4 + 4];
@@ -410,7 +410,7 @@ unittest {
   }
   assert(lit > 0);
   // The gutter around the slot stays transparent.
-  const gut = readAtlas(atlas.texture(), s.x - 1, s.y - 1, 1, 1);
+  const gut = readAtlas(atlas.getTexture(), s.x - 1, s.y - 1, 1, 1);
   assert(gut[3] == 0);
 
   // Hits do not allocate.
@@ -446,32 +446,32 @@ unittest {
   yguilib_sdl3_ttf_GlyphQuad[64] quads;
   int tw, th;
   const n = yguilib_sdl3_ttf_layout_text(
-    font.handle, text.ptr, text.length, quads.ptr, 64, &tw, &th
+    font.getHandle(), text.ptr, text.length, quads.ptr, 64, &tw, &th
   );
   assert(n == text.length);
 
   assert(atlas.slotFor(font, 0, quads[0].glyphIndex).ok);
-  const gen0 = atlas.generation();
-  assert(atlas.size() == 64);
+  const gen0 = atlas.getGeneration();
+  assert(atlas.getSize() == 64);
   ulong gen = gen0;
   bool grew = false;
   bool cleared = false;
   foreach (round; 0 .. 3) {
     foreach (ref q; quads[0 .. n]) {
       assert(atlas.slotFor(font, 0, q.glyphIndex).ok);
-      if (atlas.generation() != gen) {
-        if (atlas.size() == 128 && !grew) {
+      if (atlas.getGeneration() != gen) {
+        if (atlas.getSize() == 128 && !grew) {
           grew = true;
         } else if (grew) {
           cleared = true;
         }
-        gen = atlas.generation();
+        gen = atlas.getGeneration();
       }
     }
   }
   assert(grew && cleared);
-  assert(atlas.size() == 128);
-  assert(atlas.generation() >= gen0 + 2);
+  assert(atlas.getSize() == 128);
+  assert(atlas.getGeneration() >= gen0 + 2);
 }
 
 unittest {
@@ -499,7 +499,7 @@ unittest {
   assert(atlas.length == 3);
   assert(s1.ok && s2.ok && s1.slot != s2.slot);
 
-  atlas.removeFont(f1.id);
+  atlas.removeFont(f1.getId());
   assert(atlas.length == 1);
   assert(atlas.slotFor(f2, 0, g1).slot == s2.slot);
   assert(atlas.length == 1);
@@ -527,8 +527,8 @@ unittest {
   }
   ResetEvent[] events;
   atlas.onBeforeReset(() {
-    const GLuint t = atlas.texture();
-    events ~= ResetEvent(t, atlas.size(), glIsTexture(t) == GL_TRUE);
+    const GLuint t = atlas.getTexture();
+    events ~= ResetEvent(t, atlas.getSize(), glIsTexture(t) == GL_TRUE);
   });
 
   // Clearing before any texture exists must not fire the callback.
@@ -539,28 +539,28 @@ unittest {
   yguilib_sdl3_ttf_GlyphQuad[64] quads;
   int tw, th;
   const n = yguilib_sdl3_ttf_layout_text(
-    font.handle, text.ptr, text.length, quads.ptr, 64, &tw, &th
+    font.getHandle(), text.ptr, text.length, quads.ptr, 64, &tw, &th
   );
   assert(n == text.length);
 
   assert(atlas.slotFor(font, 0, quads[0].glyphIndex).ok);
-  const GLuint tex64 = atlas.texture();
+  const GLuint tex64 = atlas.getTexture();
   assert(tex64 != 0);
 
   // Fill until growth triggers makeRoom().
   foreach (ref q; quads[1 .. n]) {
     assert(atlas.slotFor(font, 0, q.glyphIndex).ok);
-    if (atlas.size() == 128) {
+    if (atlas.getSize() == 128) {
       break;
     }
   }
-  assert(atlas.size() == 128);
+  assert(atlas.getSize() == 128);
   assert(events.length == 1);
   assert(events[0].tex == tex64);
   assert(events[0].size == 64);
   assert(events[0].validTex);
 
-  const GLuint tex128 = atlas.texture();
+  const GLuint tex128 = atlas.getTexture();
   assert(tex128 != 0);
 
   // Explicit clear fires with current texture and size still valid.
@@ -570,7 +570,7 @@ unittest {
   assert(events[1].size == 128);
   assert(events[1].validTex);
 
-  const GLuint texAfterClear = atlas.texture();
+  const GLuint texAfterClear = atlas.getTexture();
   assert(texAfterClear != 0);
 
   // Destroy fires with current texture still valid before deletion.
@@ -579,7 +579,7 @@ unittest {
   assert(events[2].tex == texAfterClear);
   assert(events[2].size == 128);
   assert(events[2].validTex);
-  assert(atlas.texture() == 0);
+  assert(atlas.getTexture() == 0);
 
   // Clearing callback with null prevents further notifications.
   atlas.onBeforeReset(null);
@@ -607,7 +607,7 @@ unittest {
   const res = atlas.slotFor(font, 0, gW);
   assert(res.ok);
   assert(res.slot.w + 2 > 32);
-  assert(atlas.size() >= res.slot.w + 2);
-  assert(atlas.size() >= res.slot.h + 2);
-  assert(atlas.size() <= 256);
+  assert(atlas.getSize() >= res.slot.w + 2);
+  assert(atlas.getSize() >= res.slot.h + 2);
+  assert(atlas.getSize() <= 256);
 }

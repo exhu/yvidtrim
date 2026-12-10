@@ -77,19 +77,19 @@ struct AnimationTimer {
     elapsed = 0;
   }
 
-  void paused(bool isPaused) nothrow @safe {
+  void setPaused(bool isPaused) nothrow @safe {
     fPaused = isPaused;
   }
 
-  bool paused() const nothrow @safe {
+  bool getPaused() const nothrow @safe {
     return fPaused;
   }
 
-  float duration() const nothrow @safe {
+  float getDuration() const nothrow @safe {
     return fDuration;
   }
 
-  void duration(float newDuration) nothrow @safe {
+  void setDuration(float newDuration) nothrow @safe {
     fDuration = newDuration;
     if (!(fDuration > 0) || !isFinite(fDuration)) {
       elapsed = 0;
@@ -143,7 +143,7 @@ struct AnimationTimer {
   }
 
   /// returns [0..1]
-  float progress() const nothrow @safe {
+  float getProgress() const nothrow @safe {
     import std.algorithm.comparison : clamp;
     if (!(fDuration > 0) || !isFinite(fDuration)) {
       return 0;
@@ -157,7 +157,7 @@ struct AnimationTimer {
 
   /// Linearly maps progress [0..1] into [minVal..maxVal].
   float map(float minVal, float maxVal) const nothrow @safe {
-    return minVal + (maxVal - minVal) * progress();
+    return minVal + (maxVal - minVal) * getProgress();
   }
 
 private:
@@ -173,52 +173,52 @@ unittest {
   // Starts paused with zero progress; updates while paused are ignored.
   AnimationTimer timer;
   timer.start(1.0f, AnimationWrapMode.loopInclusive);
-  timer.paused(true);
-  assert(isClose(timer.progress(), 0.0f));
+  timer.setPaused(true);
+  assert(isClose(timer.getProgress(), 0.0f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.0f));
-  timer.paused(false);
+  assert(isClose(timer.getProgress(), 0.0f));
+  timer.setPaused(false);
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.5f));
+  assert(isClose(timer.getProgress(), 0.5f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 1f));
+  assert(isClose(timer.getProgress(), 1f));
   // loopInclusive wraps on the next update after reaching 1.0.
   timer.update(0.25f);
-  assert(isClose(timer.progress(), 0.25f));
+  assert(isClose(timer.getProgress(), 0.25f));
   timer.update(0.9f);
-  assert(isClose(timer.progress(), 1f));
+  assert(isClose(timer.getProgress(), 1f));
   timer.update(0.2f);
-  assert(isClose(timer.progress(), 0.2f));
+  assert(isClose(timer.getProgress(), 0.2f));
 
   // loop stays in [0, 1) and preserves sub-frame overshoot.
   timer.start(1.0f, AnimationWrapMode.loop);
-  timer.paused(false);
+  timer.setPaused(false);
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.5f));
+  assert(isClose(timer.getProgress(), 0.5f));
   timer.update(0.75f);
-  assert(isClose(timer.progress(), 0.25f));
+  assert(isClose(timer.getProgress(), 0.25f));
 
   // once clamps to 1.0 and pauses.
   timer.start(1.0f, AnimationWrapMode.once);
-  timer.paused(false);
+  timer.setPaused(false);
   timer.update(0.6f);
-  assert(isClose(timer.progress(), 0.6f));
+  assert(isClose(timer.getProgress(), 0.6f));
   timer.update(0.8f);
-  assert(isClose(timer.progress(), 1.0f));
+  assert(isClose(timer.getProgress(), 1.0f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 1.0f));
+  assert(isClose(timer.getProgress(), 1.0f));
 
   // pingPong bounces 0 -> 1 -> 0.
   timer.start(1.0f, AnimationWrapMode.pingPong);
-  timer.paused(false);
+  timer.setPaused(false);
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.5f));
+  assert(isClose(timer.getProgress(), 0.5f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 1.0f));
+  assert(isClose(timer.getProgress(), 1.0f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.5f));
+  assert(isClose(timer.getProgress(), 0.5f));
   timer.update(0.5f);
-  assert(isClose(timer.progress(), 0.0f));
+  assert(isClose(timer.getProgress(), 0.0f));
 }
 
 unittest {
@@ -227,59 +227,59 @@ unittest {
   // AnimationTimer stepTowards, isAtTarget, map, paused, duration, stop, NaN.
   AnimationTimer t;
   t.start(1.0f, AnimationWrapMode.once);
-  assert(t.paused());
+  assert(t.getPaused());
   assert(t.isAtTarget(false));
   assert(!t.isAtTarget(true));
 
   t.stepTowards(0.4f, true);
-  assert(!t.paused());
-  assert(isClose(t.progress(), 0.4f));
+  assert(!t.getPaused());
+  assert(isClose(t.getProgress(), 0.4f));
   assert(isClose(t.map(0.2f, 1.0f), 0.52f));
 
   // NaN step is ignored cleanly.
   t.stepTowards(float.nan, true);
   t.update(float.nan);
-  assert(isClose(t.progress(), 0.4f));
+  assert(isClose(t.getProgress(), 0.4f));
 
   // Reverse mid-way back toward 0.
   t.stepTowards(0.2f, false);
-  assert(!t.paused());
-  assert(isClose(t.progress(), 0.2f));
+  assert(!t.getPaused());
+  assert(isClose(t.getProgress(), 0.2f));
   t.stepTowards(0.5f, false);
-  assert(t.paused());
+  assert(t.getPaused());
   assert(t.isAtTarget(false));
-  assert(isClose(t.progress(), 0.0f));
+  assert(isClose(t.getProgress(), 0.0f));
 
   // Forward to completion.
-  t.duration(0.5f);
-  assert(isClose(t.duration(), 0.5f));
+  t.setDuration(0.5f);
+  assert(isClose(t.getDuration(), 0.5f));
   t.stepTowards(0.5f, true);
-  assert(t.paused());
+  assert(t.getPaused());
   assert(t.isAtTarget(true));
-  assert(isClose(t.progress(), 1.0f));
+  assert(isClose(t.getProgress(), 1.0f));
 
   // stop() resets progress and pauses.
   t.stop();
-  assert(t.paused());
-  assert(isClose(t.progress(), 0.0f));
+  assert(t.getPaused());
+  assert(isClose(t.getProgress(), 0.0f));
 
   // duration(<= 0) and NaN reset progress to 0.
   t.start(1.0f, AnimationWrapMode.once);
-  t.paused(false);
+  t.setPaused(false);
   t.update(0.5f);
-  t.duration(0.0f);
-  assert(isClose(t.progress(), 0.0f));
-  t.duration(float.nan);
-  assert(isClose(t.progress(), 0.0f));
+  t.setDuration(0.0f);
+  assert(isClose(t.getProgress(), 0.0f));
+  t.setDuration(float.nan);
+  assert(isClose(t.getProgress(), 0.0f));
   assert(t.isAtTarget(true));
 
   // pingPong duration() preserves return half up to 2 * duration.
   t.start(1.0f, AnimationWrapMode.pingPong);
-  t.paused(false);
+  t.setPaused(false);
   t.update(1.5f); // return half: progress = 0.5
-  assert(isClose(t.progress(), 0.5f));
-  t.duration(1.0f);
-  assert(isClose(t.progress(), 0.5f));
-  t.duration(0.6f); // clamps elapsed from 1.5 to 1.2 -> progress = 0.0
-  assert(isClose(t.progress(), 0.0f));
+  assert(isClose(t.getProgress(), 0.5f));
+  t.setDuration(1.0f);
+  assert(isClose(t.getProgress(), 0.5f));
+  t.setDuration(0.6f); // clamps elapsed from 1.5 to 1.2 -> progress = 0.0
+  assert(isClose(t.getProgress(), 0.0f));
 }

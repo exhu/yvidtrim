@@ -173,7 +173,7 @@ public:
   /// Clears buffered Export log lines and resets the VirtList scroll position.
   void clearExportLog() {
     const size_t prevCount =
-      fWidgets.overlays.exportListTracker().model.itemsCount;
+      fWidgets.overlays.exportListTracker().getModel().itemsCount;
     fWidgets.overlays.exportLogProvider.clear();
     auto edit = fWidgets.overlays.exportListTracker().edit();
     if (prevCount > 0) {
@@ -189,7 +189,7 @@ public:
       return;
     }
     const size_t prevCount =
-      fWidgets.overlays.exportListTracker().model.itemsCount;
+      fWidgets.overlays.exportListTracker().getModel().itemsCount;
     auto vc = exportVirtListComponent();
     if (vc !is null && vc.itemsCount == prevCount
         && vc.totalMainSize > vc.viewportMainSize) {
@@ -243,7 +243,7 @@ private:
   bool fAppliedFullscreen;
 
   void syncWidgets() {
-    const auto m = fTracker.model;
+    const auto m = fTracker.getModel();
     syncVideoVisibility(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
@@ -348,7 +348,7 @@ private:
   }
 
   VirtListComponent exportVirtListComponent() {
-    if (auto wv = fUi.widgetViews.findByName(virtListWidgetViewName)) {
+    if (auto wv = fUi.getWidgetViews().findByName(virtListWidgetViewName)) {
       if (auto vlv = cast(VirtListWidgetView) wv) {
         Widget vp = vlv.viewport(fWidgets.overlays.exportVirtList);
         if (vp !is null) {
@@ -368,8 +368,8 @@ private:
       ? "videoSurface"
       : (!m.hasVideo ? "noVideoLabel" : null);
     const bool wantNone = (targetName.length == 0);
-    if (sw.tracker.model.selectNone != wantNone ||
-        sw.tracker.model.activeName != targetName) {
+    if (sw.tracker.getModel().selectNone != wantNone ||
+        sw.tracker.getModel().activeName != targetName) {
       auto sm = sw.tracker.edit();
       if (wantNone) {
         sm.clearSelection();
@@ -537,7 +537,7 @@ void updateTextBoxContent(
   ref ModelTracker!ScrollableTextBoxModel tracker,
   string text
 ) {
-  if (tracker.model.text != text) {
+  if (tracker.getModel().text != text) {
     auto edit = tracker.edit();
     edit.text = text;
     tracker.commit(edit);
@@ -651,7 +651,7 @@ unittest {
   registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
@@ -722,7 +722,7 @@ unittest {
   registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
   initModel.hasVideo = true;
@@ -763,7 +763,7 @@ unittest {
   auto stbCtrl = registerStandardControls(ui).scrollableTextBox;
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 
@@ -785,7 +785,7 @@ unittest {
   assert(view.fWidgets.overlays.infoCard.visible);
   assert(!view.fWidgets.overlays.exportCard.visible);
   assert(activeDialog(ui) is view.fWidgets.overlays.infoCard);
-  assert(view.fWidgets.overlays.infoTextBoxTracker().model.text
+  assert(view.fWidgets.overlays.infoTextBoxTracker().getModel().text
     == "Stream #0: h264");
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName
@@ -851,7 +851,7 @@ unittest {
   registerStandardControls(ui);
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
 

@@ -66,7 +66,7 @@ final class VideoFrameQueue {
   }
 
   /// Any thread. Current generation, read atomically.
-  uint generation() const {
+  uint getGeneration() const {
     return atomicLoad(fGeneration);
   }
 
@@ -344,10 +344,10 @@ unittest {
   assert(f.release is null);
   assert(pushTestFrame(q, 2, 0) == R.accepted);
   assert(pushTestFrame(q, 3, 0) == R.accepted);
-  const uint before = q.generation();
+  const uint before = q.getGeneration();
   const uint gen = q.flush();
   assert(gen == before + 1);
-  assert(q.generation() == gen);
+  assert(q.getGeneration() == gen);
   assert(q.length() == 0);
   assert(atomicLoad(testReleaseCount) == 3);
 }
@@ -362,7 +362,7 @@ unittest {
   assert(f.release !is null);
   releaseFrame(f);
   assert(q.length() == 0);
-  assert(pushTestFrame(q, 5, q.generation()) == R.accepted);
+  assert(pushTestFrame(q, 5, q.getGeneration()) == R.accepted);
   q.close();
 }
 

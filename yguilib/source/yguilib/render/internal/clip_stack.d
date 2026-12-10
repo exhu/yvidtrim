@@ -106,7 +106,7 @@ struct ClipStack {
   }
 
   /// Innermost clip rect in logic units; the stack must not be empty.
-  RectF top() const {
+  RectF getTop() const {
     assert(!isEmpty());
     return stack[][$ - 1];
   }
@@ -116,7 +116,7 @@ struct ClipStack {
    * stack; the GL scissor test is enabled exactly while the stack is not
    * empty (as long as the stack owns the scissor, see `Renderer`).
    */
-  int[4] appliedBox() const {
+  int[4] getAppliedBox() const {
     return fAppliedBox;
   }
 
@@ -327,23 +327,23 @@ unittest {
   // Push identical intersected box: pop does not change scissor.
   cs.push(RectF(0, 0, 200, 200), pw, ph, scale);
   assert(!cs.wouldPopChangeScissor(pw, ph, scale));
-  assert(cs.appliedBox() == ClipStack.scissorBox(
+  assert(cs.getAppliedBox() == ClipStack.scissorBox(
     RectF(10, 10, 100, 80), pw, ph, scale
   ));
 
   // Push narrower box: pop does change scissor back to parent.
   cs.push(RectF(20, 20, 50, 40), pw, ph, scale);
   assert(cs.wouldPopChangeScissor(pw, ph, scale));
-  assert(cs.appliedBox() == ClipStack.scissorBox(
+  assert(cs.getAppliedBox() == ClipStack.scissorBox(
     RectF(20, 20, 50, 40), pw, ph, scale
   ));
 
   cs.pop(pw, ph, scale);
-  assert(cs.appliedBox() == ClipStack.scissorBox(
+  assert(cs.getAppliedBox() == ClipStack.scissorBox(
     RectF(10, 10, 100, 80), pw, ph, scale
   ));
   cs.pop(pw, ph, scale);
-  assert(cs.appliedBox() == ClipStack.scissorBox(
+  assert(cs.getAppliedBox() == ClipStack.scissorBox(
     RectF(10, 10, 100, 80), pw, ph, scale
   ));
   assert(cs.wouldPopChangeScissor(pw, ph, scale));

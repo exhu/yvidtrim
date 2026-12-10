@@ -62,7 +62,7 @@ struct Transform2d {
   }
 
   /// Determinant of the linear part (`a * d - b * c`).
-  float determinant() const nothrow @safe @nogc pure {
+  float getDeterminant() const nothrow @safe @nogc pure {
     return a * d - b * c;
   }
 
@@ -71,16 +71,16 @@ struct Transform2d {
   bool isInvertible() const nothrow @safe @nogc pure {
     import std.math : abs, isFinite;
 
-    const float det = determinant();
+    const float det = getDeterminant();
     return isFinite(det) && isFinite(e) && isFinite(f) && abs(det) >= 1e-12f;
   }
 
   /// Inverse transform; returns identity when the matrix is singular.
-  Transform2d inverse() const nothrow @safe @nogc pure {
+  Transform2d getInverse() const nothrow @safe @nogc pure {
     if (!isInvertible()) {
       return Transform2d.identity();
     }
-    const float inv = 1.0f / determinant();
+    const float inv = 1.0f / getDeterminant();
     return Transform2d(
       d * inv,
       -b * inv,
@@ -97,11 +97,11 @@ struct Transform2d {
   }
 
   /// Largest singular value of the linear part (max stretch factor).
-  float maxScale() const nothrow @safe @nogc pure {
+  float getMaxScale() const nothrow @safe @nogc pure {
     import std.math : sqrt;
 
     const float s = a * a + b * b + c * c + d * d;
-    const float det = determinant();
+    const float det = getDeterminant();
     float disc = s * s - 4 * det * det;
     if (disc < 0) {
       disc = 0;
@@ -129,21 +129,21 @@ unittest {
   assert(near(r.apply(PointF(1, 0)), PointF(0, 1)));
 
   const m = t * r * Transform2d.scaling(PointF(3, -0.5f));
-  const id = m.inverse() * m;
+  const id = m.getInverse() * m;
   assert(near(id.apply(PointF(7, -3)), PointF(7, -3)));
   assert(isClose(id.a, 1, 1e-5) && isClose(id.d, 1, 1e-5));
   assert(isClose(id.b + 1, 1, 1e-5) && isClose(id.c + 1, 1, 1e-5));
 
   assert(Transform2d.identity().isIdentity());
   assert(!t.isIdentity());
-  assert(Transform2d.scaling(PointF(0, 0)).inverse().isIdentity());
-  assert(Transform2d.scaling(PointF(2, -3)).determinant() == -6);
+  assert(Transform2d.scaling(PointF(0, 0)).getInverse().isIdentity());
+  assert(Transform2d.scaling(PointF(2, -3)).getDeterminant() == -6);
   assert(m.isInvertible());
   assert(!Transform2d.scaling(PointF(0, 1)).isInvertible());
   assert(!Transform2d(float.nan, 0, 0, 1, 0, 0).isInvertible());
 
-  assert(isClose(Transform2d.scaling(PointF(2, 3)).maxScale(), 3.0f));
-  assert(isClose((r * Transform2d.scaling(PointF(-4, 1))).maxScale(), 4.0f));
+  assert(isClose(Transform2d.scaling(PointF(2, 3)).getMaxScale(), 3.0f));
+  assert(isClose((r * Transform2d.scaling(PointF(-4, 1))).getMaxScale(), 4.0f));
 }
 
 enum LineCap {
@@ -210,7 +210,7 @@ struct LineDash {
   }
 
   /// Sum of all segment lengths.
-  float period() const nothrow @safe @nogc {
+  float getPeriod() const nothrow @safe @nogc {
     return fPeriod;
   }
 
@@ -224,7 +224,7 @@ private:
 unittest {
   const d = LineDash.fromSegments([1.0f, 2, 3]);
   assert(d.segments == [1.0f, 2, 3, 1, 2, 3]);
-  assert(d.period() == 12);
+  assert(d.getPeriod() == 12);
   assert(!d.isSolid());
   assert(LineDash.fromSegments([4.0f, 5]).segments == [4.0f, 5]);
   assert(LineDash.fromSegments([1.0f, -2]).isSolid());
@@ -246,7 +246,7 @@ unittest {
   }
   const LineDash d16 = LineDash.fromSegments(even16[]);
   assert(d16.segments == even16[]);
-  assert(d16.period() == 136);
+  assert(d16.getPeriod() == 136);
 
   const LineDash d3 = LineDash.fromSegments([1.0f, 2, 3]);
   assert(d3.segments.length == 6);
@@ -288,7 +288,7 @@ struct GradientStops {
   }
 
   /// Number of stored stops.
-  size_t count() const nothrow @safe @nogc {
+  size_t getCount() const nothrow @safe @nogc {
     return fCount;
   }
 
@@ -351,7 +351,7 @@ unittest {
   foreach (i; 0 .. maxGradientStops + 3) {
     r.addColorStop(1.0f - i * 0.05f, ColorF(i, 0, 0, 1));
   }
-  assert(r.stops.count() == maxGradientStops);
+  assert(r.stops.getCount() == maxGradientStops);
   assert(r.stops.items()[0].color.r == maxGradientStops - 1);
   assert(r.stops.items()[$ - 1].offset == 1);
 }
@@ -390,12 +390,12 @@ struct Pattern {
   }
 
   /// Pattern texture; null or destroyed texture draws nothing.
-  const(Texture) texture() const nothrow @safe @nogc {
+  const(Texture) getTexture() const nothrow @safe @nogc {
     return fTexture.get;
   }
 
   /// Sets the pattern texture.
-  void texture(const(Texture) tex) nothrow @safe @nogc {
+  void setTexture(const(Texture) tex) nothrow @safe @nogc {
     fTexture = tex;
   }
 
@@ -469,12 +469,12 @@ struct FillStyle {
   }
 
   /// Which paint this is.
-  Kind kind() const nothrow @safe @nogc {
+  Kind getKind() const nothrow @safe @nogc {
     return fKind;
   }
 
   /// Solid color; `kind()` must be `Kind.color`.
-  ColorF color() const nothrow @safe @nogc {
+  ColorF getColor() const nothrow @safe @nogc {
     assert(fKind == Kind.color, "FillStyle is not a solid color");
     return fColor;
   }
@@ -513,19 +513,19 @@ alias StrokeStyle = FillStyle;
 
 // FillStyle
 unittest {
-  assert(FillStyle.init.kind == FillStyle.Kind.color);
-  assert(FillStyle.init.color == ColorF(0, 0, 0, 1));
-  assert(FillStyle.solid(ColorF(1, 0, 0, 1)).color.r == 1);
+  assert(FillStyle.init.getKind() == FillStyle.Kind.color);
+  assert(FillStyle.init.getColor() == ColorF(0, 0, 0, 1));
+  assert(FillStyle.solid(ColorF(1, 0, 0, 1)).getColor().r == 1);
   LinearGradient lg;
   lg.p1 = PointF(10, 0);
   const fl = FillStyle.fromLinear(lg);
-  assert(fl.kind == FillStyle.Kind.linearGradient && fl.linear.p1.x == 10);
+  assert(fl.getKind() == FillStyle.Kind.linearGradient && fl.linear.p1.x == 10);
   RadialGradient rg;
   rg.r1 = 5;
   const fr = FillStyle.fromRadial(rg);
-  assert(fr.kind == FillStyle.Kind.radialGradient && fr.radial.r1 == 5);
+  assert(fr.getKind() == FillStyle.Kind.radialGradient && fr.radial.r1 == 5);
 
-  assert(Pattern.init.texture is null);
+  assert(Pattern.init.getTexture() is null);
   assert(Pattern.init.repeat == PatternRepeat.repeat);
   assert(Pattern.init.transform.isIdentity());
   assert(Pattern.init.tint == ColorF(1, 1, 1, 1));
@@ -533,30 +533,30 @@ unittest {
   const tint = ColorF(1, 0.5f, 0.25f, 0.75f);
   Pattern pat = Pattern.fromTexture(null, PatternRepeat.noRepeat);
   pat.withTransform(xf).withTint(tint);
-  assert(pat.texture is null);
+  assert(pat.getTexture() is null);
   assert(pat.repeat == PatternRepeat.noRepeat);
   assert(pat.transform == xf);
   assert(pat.tint == tint);
   const fp = FillStyle.fromPattern(pat);
-  assert(fp.kind == FillStyle.Kind.pattern);
-  assert(fp.pattern.texture is null);
+  assert(fp.getKind() == FillStyle.Kind.pattern);
+  assert(fp.pattern.getTexture() is null);
   assert(fp.pattern.repeat == PatternRepeat.noRepeat);
   assert(fp.pattern.transform == xf);
   assert(fp.pattern.tint == tint);
 
   // a copy keeps the active member
   FillStyle cp = fl;
-  assert(cp.kind == FillStyle.Kind.linearGradient && cp.linear.p1.x == 10);
+  assert(cp.getKind() == FillStyle.Kind.linearGradient && cp.linear.p1.x == 10);
   cp = FillStyle.solid(ColorF(0, 1, 0, 1));
-  assert(cp.color == ColorF(0, 1, 0, 1));
+  assert(cp.getColor() == ColorF(0, 1, 0, 1));
 
   const fsStr = FillStyle.solidFromString("#2b3140");
-  assert(fsStr.kind == FillStyle.Kind.color);
-  assert(fsStr.color == ColorF(0x2b / 255.0f, 0x31 / 255.0f,
+  assert(fsStr.getKind() == FillStyle.Kind.color);
+  assert(fsStr.getColor() == ColorF(0x2b / 255.0f, 0x31 / 255.0f,
     0x40 / 255.0f, 1.0f));
   const ssStr = StrokeStyle.solidFromString("rgba(75, 85, 107, 0.5)");
-  assert(ssStr.kind == FillStyle.Kind.color);
-  assert(ssStr.color == ColorF(75 / 255.0f, 85 / 255.0f,
+  assert(ssStr.getKind() == FillStyle.Kind.color);
+  assert(ssStr.getColor() == ColorF(75 / 255.0f, 85 / 255.0f,
     107 / 255.0f, 0.5f));
 }
 

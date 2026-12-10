@@ -70,7 +70,7 @@ final class TextEditPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!TextEditPageEvents("guidemo.textEdit");
+    fEvents = ui.getEvents().registerSet!TextEditPageEvents("guidemo.textEdit");
     this.trackers = TextEditPageTrackers.from(trackers);
     root = new Widget(ui.nextWidgetId());
     root.name = "textEditPage";
@@ -139,10 +139,10 @@ final class TextEditPage {
     if (!changed) {
       return;
     }
-    setCaption(anyValue, formatValue(trackers.any.model));
-    setCaption(timecodeValue, formatValue(trackers.timecode.model));
-    setCaption(fileNameValue, formatValue(trackers.fileName.model));
-    setCaption(clipboardValue, formatValue(trackers.clipboard.model));
+    setCaption(anyValue, formatValue(trackers.any.getModel()));
+    setCaption(timecodeValue, formatValue(trackers.timecode.getModel()));
+    setCaption(fileNameValue, formatValue(trackers.fileName.getModel()));
+    setCaption(clipboardValue, formatValue(trackers.clipboard.getModel()));
     setCaption(logLabel, formatLog());
   }
 
@@ -150,7 +150,7 @@ final class TextEditPage {
   string formatLog() {
     import std.format : format;
 
-    const auto m = trackers.page.model;
+    const auto m = trackers.page.getModel();
     return format(
       "Last event: %s\nAccepted: %d | Rejected: %d",
       m.lastEvent,
@@ -163,7 +163,7 @@ final class TextEditPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = trackers.page.model;
+    const auto m = trackers.page.getModel();
     return format(
       "Accepted: %d | Rejected: %d | Last: %s",
       m.accepted,
@@ -248,7 +248,7 @@ private:
       card,
       s.baseName ~ "Value",
       RectF(16, 112, 570, 40),
-      formatValue(editTracker.model)
+      formatValue(editTracker.getModel())
     );
     return res;
   }
@@ -277,7 +277,7 @@ private:
       card,
       s.baseName ~ "Value",
       RectF(16, 112, 570, 40),
-      formatValue(editTracker.model)
+      formatValue(editTracker.getModel())
     );
     return res;
   }

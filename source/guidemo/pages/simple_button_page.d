@@ -46,7 +46,7 @@ final class SimpleButtonPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!SimpleButtonPageEvents(
+    fEvents = ui.getEvents().registerSet!SimpleButtonPageEvents(
       "guidemo.simpleButton"
     );
     tracker = ModelTracker!SimpleButtonPageModel.from(modelTracker);
@@ -81,8 +81,8 @@ final class SimpleButtonPage {
       stateLabel.components.textLabel.caption = state;
       stateLabel.update(WidgetUpdateScope.content);
     }
-    if (targetBtn.inputEnabled != tracker.model.targetEnabled) {
-      targetBtn.inputEnabled = tracker.model.targetEnabled;
+    if (targetBtn.inputEnabled != tracker.getModel().targetEnabled) {
+      targetBtn.inputEnabled = tracker.getModel().targetEnabled;
       targetBtn.update(WidgetUpdateScope.visuals);
     }
   }
@@ -91,13 +91,13 @@ final class SimpleButtonPage {
   string formatStats() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format("Clicks: %d | Last action: %s", m.clickCount, m.lastAction);
   }
 
   /// Returns the target button state text shown in the disabled section.
   string formatTargetState() {
-    return tracker.model.targetEnabled
+    return tracker.getModel().targetEnabled
       ? "Target button: enabled"
       : "Target button: disabled";
   }
@@ -106,7 +106,7 @@ final class SimpleButtonPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Clicks: %d | Last: %s | Target: %s",
       m.clickCount,
@@ -193,7 +193,7 @@ private:
     targetBtn = target.style(primaryStyle()).name("simpleBtnTarget")
       .text("Target").fixedSize(130.0f, 38.0f)
       .action(fEvents.target)
-      .enabled(tracker.model.targetEnabled)
+      .enabled(tracker.getModel().targetEnabled)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder toggle;

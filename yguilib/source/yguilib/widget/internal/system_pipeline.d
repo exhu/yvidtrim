@@ -169,12 +169,12 @@ final class WidgetSystemPipeline {
    * Note: `window` is allowed to be null in headless tests.
    */
   SystemEventResult runSystemEvent(in AppEvent event, Window window) {
-    assert(event.kind == AppEvent.Kind.widgetSystem);
-    const WidgetSystem target = event.system.target;
+    assert(event.getKind() == AppEvent.Kind.widgetSystem);
+    const WidgetSystem target = event.getSystem().target;
     foreach (s; systems[]) {
       if (s is target) {
         WidgetSystemContext ctx = makeContext(window);
-        return s.handleSystemEvent(event.system, ctx);
+        return s.handleSystemEvent(event.getSystem(), ctx);
       }
     }
     return SystemEventResult(false, false);
@@ -214,8 +214,8 @@ private:
 
     const Image frame = renderer.captureFrame();
     if (frame !is null && frame.savePng(path)) {
-      infof("Screenshot saved: %s (%dx%d)", path, frame.width(),
-        frame.height());
+      infof("Screenshot saved: %s (%dx%d)", path, frame.getWidth(),
+        frame.getHeight());
     } else {
       errorf("Screenshot failed: %s", path);
     }

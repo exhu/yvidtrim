@@ -49,9 +49,9 @@ final class DialogsPage {
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
-    assert(ui.dialogLayer() !is null, "the dialog layer must exist");
+    assert(ui.getDialogLayer() !is null, "the dialog layer must exist");
     this.ui = ui;
-    fEvents = ui.events().registerSet!DialogsPageEvents("guidemo.dialogs");
+    fEvents = ui.getEvents().registerSet!DialogsPageEvents("guidemo.dialogs");
     tracker = ModelTracker!DialogsPageModel.from(modelTracker);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -89,7 +89,7 @@ final class DialogsPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Last: %s | Backdrop click: %s",
       m.lastEvent,
@@ -132,7 +132,7 @@ private:
   string logText() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Last event: %s\nBackdrop click: %s\nFile name: %s",
       m.lastEvent,
@@ -142,7 +142,7 @@ private:
   }
 
   string exportFileText() {
-    return "Output file: " ~ fileNameText(tracker.model.fileName);
+    return "Output file: " ~ fileNameText(tracker.getModel().fileName);
   }
 
   static string fileNameText(string fileName) {
@@ -206,7 +206,7 @@ private:
     DialogCardBuilder cb;
     exportCard = cb.name("dialogsExportCard")
       .size(520.0f, 230.0f)
-      .build(ui, ui.dialogLayer());
+      .build(ui, ui.getDialogLayer());
     DialogHeaderBuilder hb;
     hb.name("dialogsExportHeader")
       .title("Export settings")
@@ -235,7 +235,7 @@ private:
     DialogCardBuilder cb;
     fileCard = cb.name("dialogsFileCard")
       .size(520.0f, 200.0f)
-      .build(ui, ui.dialogLayer());
+      .build(ui, ui.getDialogLayer());
     DialogHeaderBuilder hb;
     hb.name("dialogsFileHeader")
       .title("Export: file name")

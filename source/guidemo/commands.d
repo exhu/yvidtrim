@@ -47,7 +47,7 @@ struct GuidemoCommands {
 /// `UiSystem`, before building views; returns the command set.
 GuidemoCommands registerGuidemoCommands(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
-  auto reg = ui.commands();
+  auto reg = ui.getCommands();
   const cmds = reg.registerSet!GuidemoCommands("guidemo.cmd", [
     CommandInfo("quit", "Quit"),
     CommandInfo("nextPage", "Next page"),

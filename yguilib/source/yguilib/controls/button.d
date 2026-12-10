@@ -252,7 +252,8 @@ struct ButtonBuilder {
       config.textColor
     );
     assert(
-      config.actionEvent.isNull || ui.events().isRegistered(config.actionEvent),
+      config.actionEvent.isNull
+        || ui.getEvents().isRegistered(config.actionEvent),
       "button actionEvent is not registered in this registry"
     );
     comp.actionEvent = config.actionEvent;
@@ -261,7 +262,7 @@ struct ButtonBuilder {
     comp.basePadding = config.padding;
     comp.appliedEnabled = startEnabled;
     if (!commandId.isNull) {
-      comp.bindCommand(ui.commands(), commandId);
+      comp.bindCommand(ui.getCommands(), commandId);
     }
     b.component(comp);
     if (!startEnabled) {
@@ -336,7 +337,7 @@ private:
     }
     assert(config.actionEvent.isNull,
       "a button has either a command or an action event");
-    auto cmds = ui.commands();
+    auto cmds = ui.getCommands();
     // `label` asserts that the command is registered.
     const string label = cmds.label(commandId);
     const string shortcut = cmds.shortcutText(commandId);
@@ -461,9 +462,9 @@ version (unittest) private AppEvent mouseEv(
   float y
 ) {
   auto ev = AppEvent(kind);
-  ev.mouse.x = x;
-  ev.mouse.y = y;
-  ev.mouse.button = 1;
+  ev.getMouse().x = x;
+  ev.getMouse().y = y;
+  ev.getMouse().button = 1;
   return ev;
 }
 
@@ -481,7 +482,7 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
 
   // Builder tree and defaults
   ButtonBuilder b;
@@ -549,9 +550,9 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 50, 20), ctx);
   assert(!comp.isPressed);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.id == host.evId("okClicked"));
-  assert(host.sentEvents[0].view.widget is btn);
+  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(host.sentEvents[0].getView().id == host.evId("okClicked"));
+  assert(host.sentEvents[0].getView().widget is btn);
   assert(host.isTimerActive(sys.animTimerId));
   foreach (_; 0 .. 20) {
     sys.onTimer(ctx, sys.animTimerId, 0.016f);
@@ -705,7 +706,7 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
 
   void settle(ButtonSystem sys, ref WidgetSystemContext ctx) {
     foreach (_; 0 .. 30) {
@@ -753,9 +754,9 @@ unittest {
   // Press trigger: one event on mouseDown, none on mouseUp
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.id == host.evId("tabPressed"));
-  assert(host.sentEvents[0].view.widget is btn);
+  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(host.sentEvents[0].getView().id == host.evId("tabPressed"));
+  assert(host.sentEvents[0].getView().widget is btn);
   assert(comp.isPressed);
   assert(host.isTimerActive(sys.animTimerId));
   settle(sys, ctx);
@@ -836,9 +837,9 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == host.evId("renamed"));
-  assert(host.sentEvents[0].view.widget is child);
-  assert(host.sentEvents[0].view.viewWidget is viewRoot);
+  assert(host.sentEvents[0].getView().id == host.evId("renamed"));
+  assert(host.sentEvents[0].getView().widget is child);
+  assert(host.sentEvents[0].getView().viewWidget is viewRoot);
   settle(sys, ctx);
   sys.onUnregister();
 }
@@ -852,7 +853,7 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
 
   // Builder: repeatWithTiming / repeat set comp.repeat; default is off
   ButtonBuilder db;
@@ -897,12 +898,12 @@ unittest {
   host.sentEvents = null;
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == host.evId("step"));
+  assert(host.sentEvents[0].getView().id == host.evId("step"));
   assert(host.isTimerActive(sys.repeatTimerId));
   const TimerId delayId = sys.repeatTimerId;
   sys.onTimer(ctx, delayId, 0.3f);
   assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[1].view.widget is btn);
+  assert(host.sentEvents[1].getView().widget is btn);
   assert(sys.repeatTimerId != delayId);
   assert(host.isTimerActive(sys.repeatTimerId));
   sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
@@ -974,7 +975,7 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
 
   ButtonBuilder b1;
   auto btn1 = b1
@@ -1066,7 +1067,7 @@ unittest {
   enum AppEvent.Kind up = AppEvent.Kind.keyUp;
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
   ButtonBuilder b1;
   auto ok = b1.action(host.evId("ok"))
     .build(testUi, null, RectF(0, 0, 80, 30));
@@ -1122,8 +1123,8 @@ unittest {
     false), ctx).consumed);
   assert(!okComp.isPressed);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].view.id == host.evId("ok"));
-  assert(host.sentEvents[0].view.widget is ok);
+  assert(host.sentEvents[0].getView().id == host.evId("ok"));
+  assert(host.sentEvents[0].getView().widget is ok);
 
   // Space and keypad Enter work too; only the focused button fires.
   host.sentEvents = null;
@@ -1134,8 +1135,8 @@ unittest {
     ctx);
   capture(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
   assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[0].view.id == host.evId("other"));
-  assert(host.sentEvents[1].view.widget is other);
+  assert(host.sentEvents[0].getView().id == host.evId("other"));
+  assert(host.sentEvents[1].getView().widget is other);
 
   // Other keys and Ctrl+Enter are not consumed.
   assert(!capture(keyEv(down, Keycode.a, Scancode.a, false),
@@ -1179,7 +1180,7 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
   ButtonBuilder b;
   auto btn = b.action(host.evId("step"))
     .trigger(ButtonTrigger.press)
@@ -1233,16 +1234,16 @@ unittest {
   }
 
   auto ui = new UiSystemImpl(null);
-  const cmds = ui.commands().registerSet!Cmds("test.btn", [
+  const cmds = ui.getCommands().registerSet!Cmds("test.btn", [
     CommandInfo("play", "Play / Pause"),
     CommandInfo("stop", "Stop"),
   ]);
   KeyBinding kb;
   kb.chord = KeyChord(Keycode.space, Scancode.space, 0);
   kb.command = cmds.play.id;
-  ui.commands().bindKey(kb);
+  ui.getCommands().bindKey(kb);
   kb.chord = KeyChord(Keycode.k, Scancode.k, 0);
-  ui.commands().bindKey(kb);
+  ui.getCommands().bindKey(kb);
 
   ButtonBuilder pb;
   auto play = pb.text("Play").command(cmds.play).fixedSize(80, 30)
@@ -1282,7 +1283,7 @@ unittest {
 
   // Disabling the command disables the button; re-enabling restores it.
   const comp = play.components.button;
-  ui.commands().enabled(cmds.play.id, false);
+  ui.getCommands().enabled(cmds.play.id, false);
   sys.preLayout(ctx);
   assert(!play.inputEnabled && stop.inputEnabled);
   sys.postLayout(ctx);
@@ -1290,7 +1291,7 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
   assert(ui.takeQueuedForTest().length == 0);
-  ui.commands().enabled(cmds.play.id, true);
+  ui.getCommands().enabled(cmds.play.id, true);
   sys.preLayout(ctx);
   sys.postLayout(ctx);
   assert(play.inputEnabled);
@@ -1300,13 +1301,13 @@ unittest {
   assert(ui.takeQueuedForTest().length == 1);
 
   // A button built while its command is disabled starts disabled.
-  ui.commands().enabled(cmds.stop.id, false);
+  ui.getCommands().enabled(cmds.stop.id, false);
   ButtonBuilder lb;
   auto late = lb.command(cmds.stop).build(ui, null, RectF(0, 0, 80, 30));
   assert(!late.inputEnabled);
 
   // Auto-repeat re-fires with repeat set.
-  ui.commands().enabled(cmds.stop.id, true);
+  ui.getCommands().enabled(cmds.stop.id, true);
   ButtonBuilder rb;
   auto rep = rb.command(cmds.stop).trigger(ButtonTrigger.press)
     .repeatWithTiming(300, 50).build(ui, null, RectF(300, 0, 80, 30));

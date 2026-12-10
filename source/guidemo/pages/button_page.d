@@ -36,7 +36,7 @@ final class ButtonPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!ButtonPageEvents("guidemo.button");
+    fEvents = ui.getEvents().registerSet!ButtonPageEvents("guidemo.button");
     tracker = ModelTracker!ButtonPageModel.from(modelTracker);
     root = new Widget(ui.nextWidgetId());
     root.name = "buttonPage";
@@ -64,7 +64,7 @@ final class ButtonPage {
     if (counterLabel !is null && counterLabel.components.textLabel !is null) {
       const string text = format(
         "Button Action Invocations: %d clicks",
-        tracker.model.buttonClickCount
+        tracker.getModel().buttonClickCount
       );
       if (counterLabel.components.textLabel.caption != text) {
         counterLabel.components.textLabel.caption = text;
@@ -77,7 +77,7 @@ final class ButtonPage {
   string formatStatus() {
     import std.format : format;
 
-    return format("Clicks: %d", tracker.model.buttonClickCount);
+    return format("Clicks: %d", tracker.getModel().buttonClickCount);
   }
 
   /// Returns the page root widget.

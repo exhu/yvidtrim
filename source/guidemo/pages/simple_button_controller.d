@@ -26,7 +26,7 @@ final class SimpleButtonPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!SimpleButtonPageEvents();
+    fEvents = params.ui.getEvents().set!SimpleButtonPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!SimpleButtonPageModel.from(params.trackers);
     this.page = params.page;
@@ -64,11 +64,11 @@ final class SimpleButtonPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
 
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.toggle) {
       auto m = tracker.edit();
       m.targetEnabled = !m.targetEnabled;
@@ -141,20 +141,20 @@ unittest {
   assert(page.toggleButton().inputEnabled);
 
   // Style buttons count clicks and record the last action.
-  const events = ui.events().set!SimpleButtonPageEvents();
+  const events = ui.getEvents().set!SimpleButtonPageEvents();
   auto primaryEv = ViewAppEventBuilder(events.primary).build();
   assert(ctrl.handleEvent(primaryEv).consume);
   auto dangerEv = ViewAppEventBuilder(events.danger).build();
   const hrDanger = ctrl.handleEvent(dangerEv);
   assert(hrDanger.effects.update);
   assert(hrDanger.consume);
-  assert(pageTracker.model.clickCount == 2);
-  assert(pageTracker.model.lastAction == "danger");
+  assert(pageTracker.getModel().clickCount == 2);
+  assert(pageTracker.getModel().lastAction == "danger");
 
   // Toggle disables the target button after updateView.
   auto toggleEv = ViewAppEventBuilder(events.toggle).build();
   assert(ctrl.handleEvent(toggleEv).consume);
-  assert(!pageTracker.model.targetEnabled);
+  assert(!pageTracker.getModel().targetEnabled);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(!page.targetButton().inputEnabled);
@@ -169,11 +169,11 @@ unittest {
   assert(page.targetButton().inputEnabled);
   auto targetEv = ViewAppEventBuilder(events.target).build();
   assert(ctrl.handleEvent(targetEv).consume);
-  assert(pageTracker.model.clickCount == 3);
+  assert(pageTracker.getModel().clickCount == 3);
   assert(page.formatStats() == "Clicks: 3 | Last action: target");
 
   // Unrelated event is not consumed.
-  const otherEvId = ui.events().register("test.simpleButton.other");
+  const otherEvId = ui.getEvents().register("test.simpleButton.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(otherEv);
   assert(hrOther == HandleResult.nothing());
@@ -188,12 +188,12 @@ unittest {
 
   // Each section card is a named focus group of its buttons.
   ui.focusWidget(page.primaryButton());
-  assert(ui.focusedWidget() is page.primaryButton());
+  assert(ui.getFocusedWidget() is page.primaryButton());
   assert(ui.focusGroupWithName(simpleBtnDisabledFocusGroup));
-  assert(ui.focusedWidget() is page.targetButton());
+  assert(ui.getFocusedWidget() is page.targetButton());
   assert(ui.focusGroupWithName(simpleBtnSizingFocusGroup));
-  assert(ui.focusedWidget().name == "simpleBtnFixed");
+  assert(ui.getFocusedWidget().name == "simpleBtnFixed");
   assert(ui.focusGroupWithName(simpleBtnStylesFocusGroup));
-  assert(ui.focusedWidget() is page.primaryButton());
+  assert(ui.getFocusedWidget() is page.primaryButton());
   ui.clearFocus();
 }

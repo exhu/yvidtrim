@@ -75,8 +75,9 @@ final class DemoController : DefaultController {
     assert(params.ui !is null, "UiSystem must not be null");
     assert(params.view !is null, "DemoView must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!DemoEvents();
-    fCommands = params.ui.commands().eventRegistry().set!GuidemoCommands();
+    fEvents = params.ui.getEvents().set!DemoEvents();
+    fCommands =
+      params.ui.getCommands().getEventRegistry().set!GuidemoCommands();
     this.view = params.view;
     this.tracker = ModelTracker!DemoModel.from(params.tracker);
     this.tabsTracker = ModelTracker!TabsModel.from(params.tabsTracker);
@@ -92,14 +93,14 @@ final class DemoController : DefaultController {
   }
 
   override Effects update() {
-    if (tracker.model.quitRequested) {
+    if (tracker.getModel().quitRequested) {
       return Effects.withQuit();
     }
     return tracker.update() ? Effects.withView() : Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.view) {
+    if (ev.getKind() == AppEvent.Kind.view) {
       if (handleHeaderTabEvent(ev)) {
         return HandleResult.update();
       }
@@ -178,7 +179,7 @@ private:
   }
 
   void syncActiveTab(size_t pageIdx) {
-    if (tabsTracker.model.activeTab != pageIdx) {
+    if (tabsTracker.getModel().activeTab != pageIdx) {
       auto tabsModel = tabsTracker.edit();
       tabsModel.activeTab = pageIdx;
       tabsTracker.commit(tabsModel);
@@ -233,12 +234,12 @@ unittest {
 
   // Key binding of `k` fires command `def`.
   bool bound(AppEvent k, CommandDef def) {
-    const b = ui.commands().findKeyBinding(k.keyData, false);
+    const b = ui.getCommands().findKeyBinding(k.getKeyData(), false);
     return b !is null && b.command == def.id;
   }
 
   // Page-specific view events must not be consumed by DemoController
-  const otherEv = ui.events().register("test.demo.other");
+  const otherEv = ui.getEvents().register("test.demo.other");
   auto evSub = ViewAppEventBuilder(otherEv).build();
   auto hrSub = demoCtrl.handleEvent(evSub);
   assert(hrSub == HandleResult.nothing());
@@ -256,37 +257,37 @@ unittest {
   // Header TabControl switch event verification
   import yguilib.controls.tabcontrol : TabIndex;
 
-  const headerEv = ui.events().set!DemoEvents().headerTabSwitch;
+  const headerEv = ui.getEvents().set!DemoEvents().headerTabSwitch;
   auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
   assert(hrHeader.effects.update);
   assert(!hrHeader.consume);
-  assert(demoCtrl.tracker.model.activePage == 3);
-  assert(demoCtrl.tabsTracker.model.activeTab == 3);
+  assert(demoCtrl.tracker.getModel().activePage == 3);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == 3);
   assert(demoCtrl.update() == Effects.withView());
   assert(demoCtrl.update() == Effects());
 
   // Page commands (the key 6 selects page 6, [0] page 10)
   assert(bound(makeKeyDown(Keycode.key6, Scancode.key6), cmds.goPage6));
   assert(demoCtrl.handleEvent(fire(cmds.goPage6)).effects.update);
-  assert(demoCtrl.tracker.model.activePage == 5);
-  assert(demoCtrl.tabsTracker.model.activeTab == 5);
+  assert(demoCtrl.tracker.getModel().activePage == 5);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == 5);
   assert(bound(makeKeyDown(Keycode.key7, Scancode.key7), cmds.goPage7));
   demoCtrl.handleEvent(fire(cmds.goPage7));
-  assert(demoCtrl.tracker.model.activePage == 6);
-  assert(demoCtrl.tabsTracker.model.activeTab == 6);
+  assert(demoCtrl.tracker.getModel().activePage == 6);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == 6);
   assert(bound(makeKeyDown(Keycode.key0, Scancode.key0), cmds.goPage10));
   demoCtrl.handleEvent(fire(cmds.goPage10));
-  assert(demoCtrl.tracker.model.activePage == 9);
-  assert(demoCtrl.tabsTracker.model.activeTab == 9);
+  assert(demoCtrl.tracker.getModel().activePage == 9);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == 9);
 
   // Plain Tab / Shift+Tab and F6 are left to the FocusSystem
-  assert(ui.commands().findKeyBinding(
-    makeKeyDown(Keycode.tab, Scancode.tab).keyData, false) is null);
-  assert(ui.commands().findKeyBinding(makeModKeyDown(
-    Keycode.tab, Scancode.tab, Keymod.lshift).keyData, false) is null);
-  assert(ui.commands().findKeyBinding(
-    makeKeyDown(Keycode.f6, Scancode.f6).keyData, false) is null);
+  assert(ui.getCommands().findKeyBinding(
+    makeKeyDown(Keycode.tab, Scancode.tab).getKeyData(), false) is null);
+  assert(ui.getCommands().findKeyBinding(makeModKeyDown(
+    Keycode.tab, Scancode.tab, Keymod.lshift).getKeyData(), false) is null);
+  assert(ui.getCommands().findKeyBinding(
+    makeKeyDown(Keycode.f6, Scancode.f6).getKeyData(), false) is null);
 
   // Ctrl+Tab / Ctrl+Shift+Tab switch pages, wrapping both ways
   assert(bound(
@@ -300,22 +301,22 @@ unittest {
   ));
   const size_t last = pageCount() - 1;
   demoCtrl.handleEvent(fire(cmds.nextPage));
-  assert(demoCtrl.tracker.model.activePage == 10);
-  assert(demoCtrl.tabsTracker.model.activeTab == 10);
+  assert(demoCtrl.tracker.getModel().activePage == 10);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == 10);
   demoCtrl.handleEvent(fire(cmds.prevPage));
-  assert(demoCtrl.tracker.model.activePage == 9);
+  assert(demoCtrl.tracker.getModel().activePage == 9);
   demoCtrl.handleEvent(fire(cmds.goPage1));
-  assert(demoCtrl.tracker.model.activePage == 0);
+  assert(demoCtrl.tracker.getModel().activePage == 0);
   demoCtrl.handleEvent(fire(cmds.prevPage));
-  assert(demoCtrl.tracker.model.activePage == last);
-  assert(demoCtrl.tabsTracker.model.activeTab == last);
+  assert(demoCtrl.tracker.getModel().activePage == last);
+  assert(demoCtrl.tabsTracker.getModel().activeTab == last);
   demoCtrl.handleEvent(fire(cmds.nextPage));
-  assert(demoCtrl.tracker.model.activePage == 0);
+  assert(demoCtrl.tracker.getModel().activePage == 0);
 
   // Quit: Q and Esc are bound; the command quits
   assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));
   assert(bound(makeKeyDown(Keycode.escape, Scancode.escape), cmds.quit));
-  assert(!demoCtrl.tracker.model.quitRequested);
+  assert(!demoCtrl.tracker.getModel().quitRequested);
   assert(demoCtrl.handleEvent(fire(cmds.quit)) == HandleResult.consumedQuit());
-  assert(demoCtrl.tracker.model.quitRequested);
+  assert(demoCtrl.tracker.getModel().quitRequested);
 }

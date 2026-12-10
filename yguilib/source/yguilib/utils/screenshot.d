@@ -83,7 +83,7 @@ final class ScreenshotController : DefaultController {
   this(ref ScreenshotControllerBuilder builder) {
     super(builder.fUiSystem);
     // A global tool: keeps working while a dialog is shown.
-    inputUnderModal = true;
+    setInputUnderModal(true);
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
       : [KeyChord(Keycode.f12, Scancode.f12, Keymod.none)];
@@ -129,7 +129,7 @@ private:
     const string path =
       uniquePathFromDirPrefixTime(fDirectory, fPrefix, Clock.currTime());
     tracef("screenshot: requesting %s", path);
-    uiSystem().requestScreenshot(path);
+    getUiSystem().requestScreenshot(path);
   }
 }
 
@@ -220,7 +220,7 @@ unittest {
 
   auto ui = new ScreenshotRecordingUiSystem();
   auto ctrl = ScreenshotControllerBuilder.make(ui).build();
-  assert(ctrl.inputUnderModal);
+  assert(ctrl.getInputUnderModal());
 
   const HandleResult res =
     ctrl.handleEvent(keyDownEvent(Keycode.f12, Scancode.f12, 0));

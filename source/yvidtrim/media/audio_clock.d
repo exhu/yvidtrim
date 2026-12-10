@@ -151,7 +151,7 @@ final class AudioMasterClock : PlaybackClock {
       : 0;
     fFallback.pause();
     fFallback.seekTo(0);
-    fFallback.rate(1.0f);
+    fFallback.setRate(1.0f);
   }
 
   invariant {
@@ -161,21 +161,21 @@ final class AudioMasterClock : PlaybackClock {
   }
 
   /// Current media time in microseconds.
-  long nowUs() {
+  long getNowUs() {
     synchronized (fMutex) {
       return nowUsLocked();
     }
   }
 
   /// True while media time is frozen.
-  bool paused() {
+  bool getPaused() {
     synchronized (fMutex) {
       return fPaused;
     }
   }
 
   /// Current playback rate (> 0; 1.0f is real time).
-  float rate() {
+  float getRate() {
     synchronized (fMutex) {
       return fRate;
     }
@@ -238,7 +238,7 @@ final class AudioMasterClock : PlaybackClock {
   }
 
   /// Sets playback rate `r` (> 0); mutes and clears sink when `r != 1.0f`.
-  void rate(float r) {
+  void setRate(float r) {
     assert(r > 0.0f, "rate must be positive");
     synchronized (fMutex) {
       if (r == fRate) {
@@ -249,7 +249,7 @@ final class AudioMasterClock : PlaybackClock {
       fPausedAtUs = cur;
       fLastReportedUs = cur;
       fFallback.seekTo(cur);
-      fFallback.rate(r);
+      fFallback.setRate(r);
       fHasAudioAnchor = false;
       fHandedOffToFallback = false;
       if (fSink !is null && !fClosed) {
@@ -413,10 +413,10 @@ private:
       return fPausedAtUs;
     }
     if (fSink is null || fClosed || fRate != 1.0f || !fHasAudioAnchor) {
-      return fFallback.nowUs();
+      return fFallback.getNowUs();
     }
     if (fHandedOffToFallback) {
-      const long fbUs = fFallback.nowUs();
+      const long fbUs = fFallback.getNowUs();
       if (fbUs > fLastReportedUs) {
         fLastReportedUs = fbUs;
       }
@@ -508,34 +508,34 @@ unittest {
   auto clock = new AudioMasterClock(params);
   scope (exit) clock.close();
 
-  assert(clock.paused());
-  assert(clock.rate() == 1.0f);
-  assert(clock.nowUs() == 0);
+  assert(clock.getPaused());
+  assert(clock.getRate() == 1.0f);
+  assert(clock.getNowUs() == 0);
   assert(clock.queuedUs() == 0);
   fakeTime += 50_000;
-  assert(clock.nowUs() == 0);
+  assert(clock.getNowUs() == 0);
 
   clock.resume();
-  assert(!clock.paused());
+  assert(!clock.getPaused());
   fakeTime += 25_000;
-  assert(clock.nowUs() == 25_000);
+  assert(clock.getNowUs() == 25_000);
 
-  clock.rate(2.0f);
-  assert(clock.rate() == 2.0f);
+  clock.setRate(2.0f);
+  assert(clock.getRate() == 2.0f);
   fakeTime += 10_000;
-  assert(clock.nowUs() == 45_000);
+  assert(clock.getNowUs() == 45_000);
 
   clock.pause();
-  assert(clock.paused());
+  assert(clock.getPaused());
   fakeTime += 100_000;
-  assert(clock.nowUs() == 45_000);
+  assert(clock.getNowUs() == 45_000);
 
   clock.seekTo(500_000);
-  assert(clock.paused());
-  assert(clock.nowUs() == 500_000);
+  assert(clock.getPaused());
+  assert(clock.getNowUs() == 500_000);
   clock.resume();
   fakeTime += 10_000;
-  assert(clock.nowUs() == 520_000);
+  assert(clock.getNowUs() == 520_000);
 }
 
 unittest {
@@ -556,30 +556,30 @@ unittest {
   assert(!sink.isPaused);
   // Before first audio anchor, fallback clock drives nowUs.
   fakeTime += 15_000;
-  assert(clock.nowUs() == 15_000);
+  assert(clock.getNowUs() == 15_000);
 
   // Push 100 ms starting at 100_000 us -> submittedEndPtsUs = 200_000.
   clock.pushPcm(100_000, chunk[]);
   assert(sink.queued == 400);
   assert(clock.queuedUs() == 100_000);
-  assert(clock.nowUs() == 100_000);
+  assert(clock.getNowUs() == 100_000);
 
   // Drain 40 ms -> 240 bytes remaining (60 ms queued) -> nowUs = 140_000.
   sink.queued = 240;
   assert(clock.queuedUs() == 60_000);
-  assert(clock.nowUs() == 140_000);
+  assert(clock.getNowUs() == 140_000);
 
   // Backward jitter in queuedBytes is clamped monotonically.
   sink.queued = 320;
-  assert(clock.nowUs() == 140_000);
+  assert(clock.getNowUs() == 140_000);
 
   // seekTo clears sink, resets monotonic clamp and audio anchor.
   clock.seekTo(50_000);
   assert(sink.clearCalls == 1);
   assert(sink.queued == 0);
-  assert(clock.nowUs() == 50_000);
+  assert(clock.getNowUs() == 50_000);
   fakeTime += 10_000;
-  assert(clock.nowUs() == 60_000);
+  assert(clock.getNowUs() == 60_000);
 }
 
 unittest {
@@ -597,41 +597,41 @@ unittest {
   clock.resume();
   clock.pushPcm(0, chunk[]);
   sink.queued = 200; // 50 ms remaining -> nowUs = 50_000.
-  assert(clock.nowUs() == 50_000);
+  assert(clock.getNowUs() == 50_000);
 
   // Switching off 1x pauses & clears sink and drops pushPcm calls.
-  clock.rate(2.0f);
+  clock.setRate(2.0f);
   assert(sink.isPaused);
   assert(sink.queued == 0);
   clock.pushPcm(200_000, chunk[]);
   assert(sink.queued == 0);
   fakeTime += 20_000;
-  assert(clock.nowUs() == 90_000);
+  assert(clock.getNowUs() == 90_000);
 
   // Switching back to 1x resumes sink and uses fallback until audio anchor.
-  clock.rate(1.0f);
+  clock.setRate(1.0f);
   assert(!sink.isPaused);
   fakeTime += 10_000;
-  assert(clock.nowUs() == 100_000);
+  assert(clock.getNowUs() == 100_000);
 
   // Audio-EOF handoff: drains queued audio first, then hands off to fallback.
   clock.seekTo(1_000_000);
   clock.pushPcm(1_000_000, chunk[]); // end = 1_100_000.
   sink.queued = 100; // 25 ms queued -> 1_075_000.
   clock.notifyAudioEof();
-  assert(clock.nowUs() == 1_075_000);
+  assert(clock.getNowUs() == 1_075_000);
 
   // Drain to 0: hands off to fallback rebased at 1_100_000.
   sink.queued = 0;
-  assert(clock.nowUs() == 1_100_000);
+  assert(clock.getNowUs() == 1_100_000);
   fakeTime += 40_000;
-  assert(clock.nowUs() == 1_140_000);
+  assert(clock.getNowUs() == 1_140_000);
 
   // Pause freezes at current handoff position, close is idempotent.
   clock.pause();
   assert(sink.isPaused);
   fakeTime += 50_000;
-  assert(clock.nowUs() == 1_140_000);
+  assert(clock.getNowUs() == 1_140_000);
   clock.close();
   clock.close();
   assert(sink.closed);
@@ -655,7 +655,7 @@ unittest {
   clock.pushPcm(0, chunk[]);
   sink.queued = 300; // 75 ms queued -> 25_000 us.
   assert(!clock.isMuted());
-  assert(clock.nowUs() == 25_000);
+  assert(clock.getNowUs() == 25_000);
 
   clock.muted(true);
   assert(clock.isMuted());
@@ -664,14 +664,14 @@ unittest {
   assert(!sink.isPaused);
   assert(sink.clearCalls == 0);
   sink.queued = 200; // Draining continues smoothly while muted.
-  assert(clock.nowUs() == 50_000);
+  assert(clock.getNowUs() == 50_000);
 
   clock.muted(false);
   assert(!clock.isMuted());
   assert(sink.gainCalls == 2);
   assert(sink.currentGain == 1.0f);
   sink.queued = 100;
-  assert(clock.nowUs() == 75_000);
+  assert(clock.getNowUs() == 75_000);
 
   clock.close();
   // Calling muted after close updates state without touching closed sink.
@@ -718,7 +718,7 @@ unittest {
   clock.pushPcmForGeneration(9_000_000, chunk[], 0);
   assert(sink.queued == 0);
   clock.notifyAudioEofForGeneration(0);
-  assert(clock.nowUs() == 500_000);
+  assert(clock.getNowUs() == 500_000);
 
   // Matching generation writes succeed; stale clear does not wipe them.
   clock.pushPcmForGeneration(500_000, chunk[], gen1);
@@ -735,5 +735,5 @@ unittest {
   clock.pushPcmForGeneration(500_000, chunk[], gen1);
   clock.notifyAudioEofForGeneration(gen1);
   sink.queued = 0;
-  assert(clock.nowUs() == 600_000);
+  assert(clock.getNowUs() == 600_000);
 }

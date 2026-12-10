@@ -9,8 +9,8 @@ import yguilib.window : Window;
 import yguilib.object_registry : ObjectRegistry;
 
 interface UiRegistry {
-  @property ObjectRegistry!WidgetViewController widgetViewControllers();
-  @property ObjectRegistry!WidgetView widgetViews();
+  ObjectRegistry!WidgetViewController getWidgetViewControllers();
+  ObjectRegistry!WidgetView getWidgetViews();
 }
 
 /**
@@ -27,10 +27,10 @@ interface FocusControl {
   /// found in the current scope or it has no focusable members.
   bool focusGroupWithName(string name);
   /// Returns the focused widget, or null when none is focused.
-  Widget focusedWidget();
+  Widget getFocusedWidget();
   /// True when focus was reached by keyboard or API, false after mouse focus
   /// or when nothing is focused.
-  bool focusVisible();
+  bool getFocusVisible();
   /// Removes focus from the focused widget (no-op when none).
   void clearFocus();
 }
@@ -59,23 +59,23 @@ interface UiSystem : WidgetSystemHost {
   }
 
   /// May return null in headless mode.
-  @property Window mainWindow();
+  Window getMainWindow();
 
   /// Returns this instance's event registry (never null). It exists before
   /// any widget system is registered, so systems can register their event
   /// sets in their constructors. Main-thread only.
-  EventRegistry events();
+  EventRegistry getEvents();
 
   /// Returns this instance's command registry (never null): named commands,
   /// key bindings, labels and shortcut text. Main-thread only.
-  CommandRegistry commands();
+  CommandRegistry getCommands();
 
   void mainEventLoop();
   uint nextWidgetId();
   Widget makeWidget();
   void releaseWidget(Widget w);
   bool isFullscreen() const;
-  void fullscreen(bool enabled);
+  void setFullscreen(bool enabled);
 
   /**
    * Requests a PNG screenshot of the main window saved to `path` after the
@@ -92,7 +92,7 @@ interface UiSystem : WidgetSystemHost {
    * (capture pass), so 1-key shortcuts need no check of their own.
    * Main-thread only.
    */
-  bool textInputActive();
+  bool getTextInputActive();
 
   /**
    * True while the modal dialog layer (`dialogLayer()`, an input-enabled
@@ -101,7 +101,7 @@ interface UiSystem : WidgetSystemHost {
    * `Controller.inputUnderModal` is false (the modal barrier). Main-thread
    * only.
    */
-  bool modalActive();
+  bool getModalActive();
 
   /// Returns a JSON string with debugging info (controller stack, registered
   /// views and view controllers, main window and root widget name/uId) in the
@@ -132,7 +132,7 @@ interface UiSystem : WidgetSystemHost {
    * semitransparent dim); a backdrop click may cancel the top dialog. Only
    * one dialog is interactive at a time.
    */
-  final Widget dialogLayer() {
+  final Widget getDialogLayer() {
     import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
     return layerWidget!DialogLayerComponent();
   }
@@ -142,14 +142,14 @@ interface UiSystem : WidgetSystemHost {
    * null when none exists. A click on the layer outside a menu panel closes
    * the menu; its backdrop is usually transparent.
    */
-  final Widget popupMenuLayer() {
+  final Widget getPopupMenuLayer() {
     import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
     return layerWidget!PopupMenuLayerComponent();
   }
 
   /// Returns the shared tooltip layer (`TooltipLayerComponent`), or null
   /// when none exists.
-  final Widget tooltipLayer() {
+  final Widget getTooltipLayer() {
     import yguilib.widget.tooltip_comp : TooltipLayerComponent;
     return layerWidget!TooltipLayerComponent();
   }

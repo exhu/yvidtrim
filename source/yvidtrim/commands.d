@@ -60,7 +60,7 @@ struct YvidtrimCommands {
 /// command set.
 YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
-  auto reg = ui.commands();
+  auto reg = ui.getCommands();
   const cmds = reg.registerSet!YvidtrimCommands("yvidtrim.cmd", [
     CommandInfo("quit", "Quit"),
     CommandInfo("mute", "Toggle sound mute"),
@@ -105,7 +105,7 @@ bool isYvidtrimCommand(in YvidtrimCommands cmds, EventId id) {
 private:
 
 void bindYvidtrimKeys(UiSystem ui, in YvidtrimCommands cmds) {
-  auto reg = ui.commands();
+  auto reg = ui.getCommands();
 
   void bindWith(
     EventId command, Keycode key, Scancode sc, ushort mods, bool repeat
@@ -211,20 +211,20 @@ version (unittest) {
     Controller ctrl, UiSystem ui, in AppEvent key
   ) {
     assert(key.isKeyboardEvent(), "key event expected");
-    const bool down = key.kind == AppEvent.Kind.keyDown;
-    const b = ui.commands().findKeyBinding(key.keyData, !down);
-    const bool fires = b !is null && ui.commands().enabled(b.command)
-      && (b.underModal || !ui.modalActive());
+    const bool down = key.getKind() == AppEvent.Kind.keyDown;
+    const b = ui.getCommands().findKeyBinding(key.getKeyData(), !down);
+    const bool fires = b !is null && ui.getCommands().enabled(b.command)
+      && (b.underModal || !ui.getModalActive());
     if (!fires) {
-      const bool blocked = ui.modalActive() && !ctrl.inputUnderModal;
+      const bool blocked = ui.getModalActive() && !ctrl.getInputUnderModal();
       return blocked ? HandleResult.nothing() : ctrl.handleEvent(key);
     }
-    if (down && key.keyData.repeat && !b.repeat) {
+    if (down && key.getKeyData().repeat && !b.repeat) {
       return HandleResult.consumed();
     }
     const payload = CommandPayload(
       down ? CommandPhase.press : CommandPhase.release,
-      key.keyData.repeat, CommandSource.key
+      key.getKeyData().repeat, CommandSource.key
     );
     CommandDef def;
     def.id = b.command;
@@ -237,7 +237,7 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   const cmds = registerYvidtrimCommands(ui);
-  auto reg = ui.commands();
+  auto reg = ui.getCommands();
   assert(reg.shortcutText(cmds.playPause.id) == "Space");
   assert(reg.shortcutText(cmds.shuttleJ.id) == "J");
   assert(reg.shortcutText(cmds.stepFrameBack.id) == "[ / Left");
@@ -249,7 +249,7 @@ unittest {
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");
   assert(isYvidtrimCommand(cmds, cmds.help.id));
-  assert(!isYvidtrimCommand(cmds, ui.events().register("test.other")));
+  assert(!isYvidtrimCommand(cmds, ui.getEvents().register("test.other")));
 
   AppEvent.KeyData kd(Keycode k, Scancode sc, ushort mod) {
     return AppEvent.KeyData(1, k, sc, mod, false);

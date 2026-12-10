@@ -479,7 +479,7 @@ private:
     if (focus is null) {
       return null;
     }
-    for (Widget w = focus.focusedWidget(); w !is null; w = w.parent) {
+    for (Widget w = focus.getFocusedWidget(); w !is null; w = w.parent) {
       if (findEntry(entries, w) !is null) {
         return isKeyboardEligible(w, scopeRoot) ? w : null;
       }
@@ -581,7 +581,7 @@ private:
 
   bool syncModelToWidgets(ScrollableTextBoxEntry entry) {
     bool updated = false;
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     if (entry.textLabel !is null &&
         entry.textLabel.components.textLabel !is null &&
         entry.textLabel.components.textLabel.caption != m.text) {
@@ -664,7 +664,7 @@ private:
     const long step = max(1L, cast(long) round(lineStep));
     const long curVal = clamp(cast(long) round(offsetY), 0L, maxScroll);
 
-    const auto cur = sbTracker.model;
+    const auto cur = sbTracker.getModel();
     if (cur.min == 0 && cur.max == maxScroll && cur.visibleSize == visSize &&
         cur.stepSize == step && cur.value == curVal) {
       return;
@@ -680,7 +680,7 @@ private:
     float contentH,
     float vpH
   ) {
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const bool offsetChanged = (m.scrollOffsetY != offsetY);
     if (!offsetChanged && m.contentHeight == contentH &&
         m.viewportHeight == vpH) {
@@ -698,7 +698,7 @@ private:
     ScrollableTextBoxEntry entry,
     float offsetY
   ) {
-    if (entry.tracker.model.scrollOffsetY == offsetY) {
+    if (entry.tracker.getModel().scrollOffsetY == offsetY) {
       return;
     }
     auto edit = entry.tracker.edit();
@@ -751,11 +751,12 @@ public:
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
-    fEvents = uiSystem.events().set!ScrollableTextBoxEvents();
+    fEvents = getUiSystem().getEvents().set!ScrollableTextBoxEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.view && ev.view.viewWidget !is null) {
+    if (ev.getKind() == AppEvent.Kind.view
+        && ev.getView().viewWidget !is null) {
       auto viewRes = handleViewEvent(ev);
       if (viewRes.consume || viewRes.effects != Effects()) {
         return viewRes;
@@ -807,31 +808,31 @@ private:
 
   HandleResult handleViewEvent(AppEvent ev) {
     if (auto stbv = findOwningView!ScrollableTextBoxWidgetView(
-        views, ev.view.viewWidget
+        views, ev.getView().viewWidget
       )) {
-      if (ev.view.id == fEvents.areaChanged) {
+      if (ev.getView().id == fEvents.areaChanged) {
         return handleAreaChangedEvent(stbv, ev);
       }
-      if (ev.view.id == fEvents.mouseDown) {
-        stbv.activateWidget(ev.view.viewWidget);
+      if (ev.getView().id == fEvents.mouseDown) {
+        stbv.activateWidget(ev.getView().viewWidget);
         return HandleResult.consumedView();
       }
-      if (ev.view.id == fEvents.mouseWheel) {
+      if (ev.getView().id == fEvents.mouseWheel) {
         return handleMouseWheelViewEvent(stbv, ev);
       }
       return HandleResult.nothing();
     }
 
-    if (ev.view.id != fEvents.scroll) {
+    if (ev.getView().id != fEvents.scroll) {
       return HandleResult.nothing();
     }
     foreach (v; views) {
       if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
-        Widget root = stbv.findRootForScrollbar(ev.view.viewWidget);
+        Widget root = stbv.findRootForScrollbar(ev.getView().viewWidget);
         if (root !is null) {
           if (
             stbv.applyScrollbarOffset(
-              root, ev.view.payload.get!ScrollPos().offset
+              root, ev.getView().payload.get!ScrollPos().offset
             )
           ) {
             emitScrolledEvent(stbv, root);
@@ -847,9 +848,9 @@ private:
     ScrollableTextBoxWidgetView stbv,
     AppEvent ev
   ) {
-    auto val = ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
-    if (stbv.handleScrollChanged(ev.view.viewWidget, val)) {
-      emitScrolledEvent(stbv, ev.view.viewWidget);
+    auto val = ev.getView().payload.get!(ScrollableArea.AppEventViewValue)();
+    if (stbv.handleScrollChanged(ev.getView().viewWidget, val)) {
+      emitScrolledEvent(stbv, ev.getView().viewWidget);
     }
     return HandleResult.consumedUpdate();
   }
@@ -862,11 +863,12 @@ private:
       return;
     }
     Widget area = stbv.scrollArea(root);
-    const float offY = (area !is null && area.components.scrollableArea !is null)
+    const float offY = (area !is null
+      && area.components.scrollableArea !is null)
       ? area.components.scrollableArea.offset.y
       : 0.0f;
     emitViewPayloadEvent(
-      uiSystem, outEv, root, ScrollPos(cast(long) round(offY))
+      getUiSystem(), outEv, root, ScrollPos(cast(long) round(offY))
     );
   }
 
@@ -874,11 +876,11 @@ private:
     ScrollableTextBoxWidgetView stbv,
     AppEvent ev
   ) {
-    auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+    auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.relY == 0.0f) {
       return HandleResult.nothing();
     }
-    Widget root = ev.view.viewWidget;
+    Widget root = ev.getView().viewWidget;
     const bool changed = stbv.scrollByWheel(root, val.relY);
     if (changed) {
       emitScrolledEvent(stbv, root);
@@ -893,7 +895,7 @@ private:
     Widget target,
     in AppEvent ev
   ) {
-    const ushort mods = ev.keyData.mod &
+    const ushort mods = ev.getKeyData().mod &
       (Keymod.ctrl | Keymod.alt | Keymod.gui | Keymod.shift);
     const bool ctrl = (mods & Keymod.ctrl) != 0;
     const bool otherMod =
@@ -1038,8 +1040,8 @@ public:
     );
 
     const string rootName = orDefault(widgetName, "scrollableTextBox");
-    const ev = ui.events().set!ScrollableTextBoxEvents();
-    const targetEv = fEvent.resolve(ui.events(), ev.scrolled.id);
+    const ev = ui.getEvents().set!ScrollableTextBoxEvents();
+    const targetEv = fEvent.resolve(ui.getEvents(), ev.scrolled.id);
     EventIdMap renameMap;
     renameMap.set(ev.areaChanged, ev.areaChanged);
     renameMap.set(ev.mouseDown, ev.mouseDown);
@@ -1091,7 +1093,7 @@ private:
       max(0.0f, cfg.borderWidth) * 2.0f;
     const float initWrapW = max(1.0f, vpW - padW);
     Widget textLabel = buildTextLabel(
-      p.ui, scrollArea, p.rootName, initWrapW, boxTracker.get.model.text
+      p.ui, scrollArea, p.rootName, initWrapW, boxTracker.get.getModel().text
     );
 
     auto sbTracker = makeScrollTracker(max(1L, cast(long) round(cfg.lineStep)));
@@ -1177,7 +1179,7 @@ private:
     Widget bar = sb
       .name(rootName ~ "VScroll")
       .modelTracker(sbTracker)
-      .event(ui.events().set!ScrollableTextBoxEvents().scroll)
+      .event(ui.getEvents().set!ScrollableTextBoxEvents().scroll)
       .direction(FlexDirection.column)
       .thickness(thickness)
       .style(cfg.scrollbarStyle)
@@ -1269,7 +1271,7 @@ final class ScrollableTextBoxEntry {
 }
 
 bool isKeyMatch(in AppEvent ev, Keycode kc, Scancode sc) {
-  return ev.keyData.key == kc || ev.keyData.scancode == sc;
+  return ev.getKeyData().key == kc || ev.getKeyData().scancode == sc;
 }
 
 float positiveOr(float v, float fallback) nothrow @safe @nogc {
@@ -1283,7 +1285,7 @@ unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1364,7 +1366,7 @@ unittest {
   import yguilib.widget.internal.input_system : InputSystem;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1399,8 +1401,8 @@ unittest {
       .payload(initVal)
       .build()
   );
-  assert(tracker.model.contentHeight == 800.0f);
-  assert(tracker.model.viewportHeight == 200.0f);
+  assert(tracker.getModel().contentHeight == 800.0f);
+  assert(tracker.getModel().viewportHeight == 200.0f);
 
   AppEvent keyDown(Keycode kc, Scancode sc, ushort mod, bool rep) {
     return AppEvent.keyEvent(
@@ -1452,7 +1454,7 @@ unittest {
   // Ctrl+End jumps to last page (600); Ctrl+Home jumps to first page (0).
   assert(pressKey(Keycode.end, Scancode.end, Keymod.ctrl, false));
   assert(area.components.scrollableArea.offset.y == 600.0f);
-  assert(tracker.model.scrollOffsetY == 600.0f);
+  assert(tracker.getModel().scrollOffsetY == 600.0f);
   assert(pressKey(Keycode.home, Scancode.home, Keymod.ctrl, false));
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
@@ -1521,7 +1523,7 @@ unittest {
   import yguilib.widget.internal.input_system : InputSystem;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1653,7 +1655,7 @@ unittest {
   import yguilib.widget.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1704,7 +1706,7 @@ unittest {
   // box1 is the clicked (active) box, but focused box2 wins.
   stbv.activateWidget(box1);
   ui.focusWidget(box2);
-  assert(ui.focusedWidget() is box2);
+  assert(ui.getFocusedWidget() is box2);
   assert(stbv.findKeyboardTarget(null, null) is box2);
   pressJ();
   assert(offsetOf(box2) == 24.0f && offsetOf(box1) == 0.0f);
@@ -1713,7 +1715,7 @@ unittest {
   Widget label2 = stbv.textLabel(box2);
   label2.components.focus = new Focus();
   ui.focusWidget(label2);
-  assert(ui.focusedWidget() is label2);
+  assert(ui.getFocusedWidget() is label2);
   assert(stbv.findKeyboardTarget(null, null) is box2);
 
   // Capture pass: the focused box scrolls before any controller; a model
@@ -1726,7 +1728,7 @@ unittest {
   assert(keySys.handleCaptureEvent(jDown, ctx).consumed);
   assert(offsetOf(box2) == 48.0f);
   assert(ui.sentEvents.length > 0);
-  assert(ui.sentEvents[$ - 1].kind == AppEvent.Kind.update);
+  assert(ui.sentEvents[$ - 1].getKind() == AppEvent.Kind.update);
   assert(!keySys.handleCaptureEvent(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
@@ -1755,7 +1757,7 @@ unittest {
   import yguilib.widget.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
   ui.pushController(registerScrollbars(ui));
   auto ctrl = registerScrollableTextBox(ui);
   ui.pushController(ctrl);
@@ -1852,8 +1854,8 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const tbEv = ui.events().set!ScrollableTextBoxEvents();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto sbCtrl = registerScrollbars(ui);
   ui.pushController(sbCtrl);
   auto ctrl = registerScrollableTextBox(ui);

@@ -62,11 +62,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     "yvidtrim - " ~ baseName(info.path), 1280, 720
   );
   registerUiSystems(app);
-  registerYvidtrimCommands(app.ui);
-  const events = app.ui.events().registerSet!MainEvents("yvidtrim.main");
+  registerYvidtrimCommands(app.getUi());
+  const events =
+    app.getUi().getEvents().registerSet!MainEvents("yvidtrim.main");
 
   PlayerSessionParams sessionParams;
-  sessionParams.withUi(app.ui).withMediaInfo(info).withKeyframes(kf)
+  sessionParams.withUi(app.getUi()).withMediaInfo(info).withKeyframes(kf)
     .withEosEvent(events.videoEos.id)
     .withSwDecode(opts.swDecode);
   auto session = new PlayerSession(sessionParams);
@@ -76,7 +77,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
 
   MainViewParams vp;
-  vp.withUi(app.ui)
+  vp.withUi(app.getUi())
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
     .withEvents(events)
@@ -90,7 +91,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 
   auto shuttle = makeShuttle(session, info, kf);
   MainControllerParams cp;
-  cp.withUi(app.ui)
+  cp.withUi(app.getUi())
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
     .withEvents(events)
@@ -103,10 +104,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withOutputDir(opts.outputDir)
     .withOverwrite(opts.overwrite);
   auto controller = new MainController(cp);
-  app.ui.pushController(controller);
+  app.getUi().pushController(controller);
   // F12 screenshots and Alt+F12 debug draw; pushed last to see keys first.
-  app.ui.pushController(ScreenshotControllerBuilder.make(app.ui).build());
-  app.ui.pushController(DebugDrawControllerBuilder.make(app.ui).build());
+  app.getUi().pushController(ScreenshotControllerBuilder.make(app.getUi(
+    )).build());
+  app.getUi().pushController(DebugDrawControllerBuilder.make(app.getUi()).build(
+    ));
   view.update();
 
   app.run();
@@ -119,7 +122,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 }
 
 void registerUiSystems(App app) {
-  registerStandardControls(app.ui);
+  registerStandardControls(app.getUi());
 }
 
 ShuttleController makeShuttle(

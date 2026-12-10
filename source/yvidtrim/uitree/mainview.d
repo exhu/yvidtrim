@@ -123,7 +123,7 @@ MainViewWidgets makeMainViewWidgets(
   );
   buildInfoStrip(ui, widgets);
   buildTransportBar(
-    ui, widgets, ui.commands().eventRegistry().set!YvidtrimCommands()
+    ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands()
   );
   widgets.overlays = buildOverlays(
     ui, events.overlayClose, events.jumpEdited.id,
@@ -474,7 +474,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   auto widgets = makeMainViewWidgets(ui, null, sbTracker, events);
 
@@ -524,9 +524,9 @@ unittest {
   assert(widgets.root.children[1] is widgets.dialogLayer);
   assert(widgets.root.children[2] is widgets.popupMenuLayer);
   assert(widgets.root.children[3] is widgets.tooltipLayer);
-  assert(ui.dialogLayer() is widgets.dialogLayer);
-  assert(ui.popupMenuLayer() is widgets.popupMenuLayer);
-  assert(ui.tooltipLayer() is widgets.tooltipLayer);
+  assert(ui.getDialogLayer() is widgets.dialogLayer);
+  assert(ui.getPopupMenuLayer() is widgets.popupMenuLayer);
+  assert(ui.getTooltipLayer() is widgets.tooltipLayer);
   assert(widgets.dialogLayer.components.mouseEvent.mouseDown
     == events.overlayBackdropClick);
   foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,
@@ -547,13 +547,13 @@ unittest {
   }
   verifyNoFocus(widgets.root);
   ui.focusWidget(widgets.playButton);
-  assert(ui.focusedWidget() is null);
+  assert(ui.getFocusedWidget() is null);
   // The shown dialog layer is the modal focus scope.
   showDialog(ui, widgets.overlays.helpCard);
   ui.focusWidget(widgets.overlays.helpTextBox);
-  assert(ui.focusedWidget() is widgets.overlays.helpTextBox);
+  assert(ui.getFocusedWidget() is widgets.overlays.helpTextBox);
   assert(ui.focusGroupWithName("dialogLayer"));
-  assert(ui.focusedWidget().isChildOf(widgets.overlays.helpCard));
+  assert(ui.getFocusedWidget().isChildOf(widgets.overlays.helpCard));
   closeAllDialogs(ui);
   ui.clearFocus();
 

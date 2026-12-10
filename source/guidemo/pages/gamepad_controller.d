@@ -80,13 +80,13 @@ unittest {
     .withPage(page);
   auto ctrl = new GamepadPageController(params);
 
-  assert(demoTracker.model.statusText == "");
+  assert(demoTracker.getModel().statusText == "");
 
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.gamepad;
   demoTracker.commit(dm);
   assert(ctrl.update() == Effects.withView());
-  assert(demoTracker.model.statusText ==
+  assert(demoTracker.getModel().statusText ==
     "Page 11: Gamepad | Path2d SVG & color helpers (600x400)");
   ctrl.updateView();
 

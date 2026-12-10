@@ -93,7 +93,7 @@ final class VirtListPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!VirtListPageEvents("guidemo.virtList");
+    fEvents = ui.getEvents().registerSet!VirtListPageEvents("guidemo.virtList");
     tracker = ModelTracker!VirtListPageModel.from(trackers.page);
     vListTracker = ModelTracker!VirtListModel.from(trackers.vList);
     hListTracker = ModelTracker!VirtListModel.from(trackers.hList);
@@ -121,15 +121,15 @@ final class VirtListPage {
     if (!tracker.update()) {
       return;
     }
-    applyHorizontalViewportWidth(tracker.model.hViewportWidth);
+    applyHorizontalViewportWidth(tracker.getModel().hViewportWidth);
     updateTelemetryLabels();
   }
 
   /// Synchronizes live VirtList metrics and provider counters into page model.
   /// Returns true if the page model changed.
   bool syncTelemetry() {
-    const auto vm = vListTracker.model;
-    const auto hm = hListTracker.model;
+    const auto vm = vListTracker.getModel();
+    const auto hm = hListTracker.getModel();
     const VirtListComponent vComp = findVirtListComponent(vListRoot);
     const VirtListComponent hComp = findVirtListComponent(hListRoot);
     const size_t vAct = (vComp !is null) ? vComp.activeWidgetsCount : 0;
@@ -139,7 +139,7 @@ final class VirtListPage {
     const size_t stops = vProvider.recycledStopCount();
     const size_t videos = vProvider.activeVideoCount();
 
-    const auto cur = tracker.model;
+    const auto cur = tracker.getModel();
     if (cur.vItemsCount == vm.itemsCount &&
         cur.vFirstVisible == vm.firstVisibleIndex &&
         cur.vVisibleCount == vm.visibleItemsCount &&
@@ -176,7 +176,7 @@ final class VirtListPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Vert: %d (vis %d) | Horiz: %d (vis %d) | Videos: %d | Stops: %d",
       m.vItemsCount,
@@ -246,7 +246,7 @@ private:
   void updateTelemetryLabels() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     updateCaption(
       vTelemetryLabel,
       format(
@@ -283,7 +283,7 @@ private:
     if (listRoot is null) {
       return null;
     }
-    if (auto wv = ui.widgetViews.findByName(virtListWidgetViewName)) {
+    if (auto wv = ui.getWidgetViews().findByName(virtListWidgetViewName)) {
       if (auto vlv = cast(VirtListWidgetView) wv) {
         Widget vp = vlv.viewport(listRoot);
         if (vp !is null) {

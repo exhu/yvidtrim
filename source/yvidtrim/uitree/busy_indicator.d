@@ -87,7 +87,7 @@ void drawBusySpinner(
   if (r is null || state is null || drawPath is null) {
     return;
   }
-  Canvas c = r.canvas();
+  Canvas c = r.getCanvas();
   if (c is null) {
     return;
   }
@@ -99,19 +99,19 @@ void drawBusySpinner(
   }
   const PointF center = PointF(area.width * 0.5f, area.height * 0.5f);
 
-  c.lineWidth(2.2f);
-  c.lineCap(LineCap.round);
+  c.setLineWidth(2.2f);
+  c.setLineCap(LineCap.round);
 
   drawPath.clear();
   drawPath.arc(center, radius, 0.0f, twoPiRad, false);
-  c.strokeStyle(StrokeStyle.solid(ColorF(0.95f, 0.97f, 1.0f, 0.22f)));
+  c.setStrokeStyle(StrokeStyle.solid(ColorF(0.95f, 0.97f, 1.0f, 0.22f)));
   c.stroke(drawPath);
 
   drawPath.clear();
   drawPath.arc(
     center, radius, state.angleRad, state.angleRad + busyArcSweepRad, false
   );
-  c.strokeStyle(StrokeStyle.solid(ColorF(0.95f, 0.97f, 1.0f, 0.95f)));
+  c.setStrokeStyle(StrokeStyle.solid(ColorF(0.95f, 0.97f, 1.0f, 0.95f)));
   c.stroke(drawPath);
 }
 

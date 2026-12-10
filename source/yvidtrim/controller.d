@@ -178,8 +178,9 @@ public:
       params.scrollbarTracker
     );
     fEvents = params.events;
-    fCommands = params.ui.commands().eventRegistry().set!YvidtrimCommands();
-    fDialogEvents = params.ui.events().set!DialogLayerEvents();
+    fCommands =
+      params.ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+    fDialogEvents = params.ui.getEvents().set!DialogLayerEvents();
     fView = params.view;
     fShuttle = params.shuttle;
     fMediaInfo = params.mediaInfo;
@@ -191,7 +192,7 @@ public:
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
-    syncFullscreenModel(uiSystem.isFullscreen());
+    syncFullscreenModel(getUiSystem().isFullscreen());
     syncFromShuttle();
   }
 
@@ -255,18 +256,18 @@ public:
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.windowEnterFullscreen
-        || ev.kind == AppEvent.Kind.windowLeaveFullscreen) {
-      syncFullscreenModel(ev.kind == AppEvent.Kind.windowEnterFullscreen);
+    if (ev.getKind() == AppEvent.Kind.windowEnterFullscreen
+        || ev.getKind() == AppEvent.Kind.windowLeaveFullscreen) {
+      syncFullscreenModel(ev.getKind() == AppEvent.Kind.windowEnterFullscreen);
       return forwardWindowRedrawEvent(ev);
     }
-    if (ev.kind == AppEvent.Kind.windowResized
-        || ev.kind == AppEvent.Kind.windowExposed
-        || ev.kind == AppEvent.Kind.windowDisplayScaleChanged) {
+    if (ev.getKind() == AppEvent.Kind.windowResized
+        || ev.getKind() == AppEvent.Kind.windowExposed
+        || ev.getKind() == AppEvent.Kind.windowDisplayScaleChanged) {
       return forwardWindowRedrawEvent(ev);
     }
-    if (ev.kind == AppEvent.Kind.view) {
-      if (isYvidtrimCommand(fCommands, ev.view.id)) {
+    if (ev.getKind() == AppEvent.Kind.view) {
+      if (isYvidtrimCommand(fCommands, ev.getView().id)) {
         return handleCommand(ev);
       }
       if (handleViewEvent(ev)) {
@@ -322,8 +323,8 @@ private:
 
   /// Handles a command event (fired by a key binding or a button).
   HandleResult handleCommand(AppEvent ev) {
-    const CommandPayload payload = ev.view.payload.get!CommandPayload();
-    const EventId id = ev.view.id;
+    const CommandPayload payload = ev.getView().payload.get!CommandPayload();
+    const EventId id = ev.getView().id;
     if (payload.phase == CommandPhase.release) {
       handleShuttleRelease(id);
     } else if (id == fCommands.quit.id) {
@@ -343,8 +344,8 @@ private:
 
   /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
   HandleResult handleEscapeCommand() {
-    if (fModelTracker.model.activeOverlay == OverlayKind.none
-        && uiSystem.isFullscreen()) {
+    if (fModelTracker.getModel().activeOverlay == OverlayKind.none
+        && getUiSystem().isFullscreen()) {
       applyFullscreen(false);
       return HandleResult.consumedUpdate();
     }
@@ -354,7 +355,7 @@ private:
   /// Dialog cancel (Esc while an overlay is shown): closes Help/Info, and
   /// the Export overlay only once the export finished.
   void handleOverlayCancel() {
-    const auto m = fModelTracker.model;
+    const auto m = fModelTracker.getModel();
     if (m.activeOverlay == OverlayKind.help
         || m.activeOverlay == OverlayKind.info
         || m.activeOverlay == OverlayKind.jumpTo
@@ -467,7 +468,7 @@ private:
   }
 
   bool handleViewEvent(AppEvent ev) {
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (fEvents.videoPresented.matches(ev)) {
       const p = fEvents.videoPresented.payload(ev);
       fShuttle.onPresented(p.ptsUs, p.generation);
@@ -492,7 +493,7 @@ private:
       return true;
     }
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
-      const auto ov = fModelTracker.model.activeOverlay;
+      const auto ov = fModelTracker.getModel().activeOverlay;
       if (ov == OverlayKind.help || ov == OverlayKind.info
           || ov == OverlayKind.jumpTo) {
         closeOverlay();
@@ -574,7 +575,7 @@ private:
   }
 
   void ensureInfoTextPopulated() {
-    if (fModelTracker.model.infoText.length > 0
+    if (fModelTracker.getModel().infoText.length > 0
         || fMediaInfo.path.length == 0) {
       return;
     }
@@ -587,14 +588,14 @@ private:
   }
 
   bool isExportRunning() const {
-    const auto m = fModelTracker.model;
+    const auto m = fModelTracker.getModel();
     return m.activeOverlay == OverlayKind.exportLog && !m.exportFinished;
   }
 
   /// Opens the `kind` overlay; a no-op while it is already open or an
   /// export runs (overlays close via dialog cancel, Close or backdrop).
   void openOverlay(OverlayKind kind) {
-    if (isExportRunning() || fModelTracker.model.activeOverlay == kind) {
+    if (isExportRunning() || fModelTracker.getModel().activeOverlay == kind) {
       return;
     }
     fShuttle.pause();
@@ -606,7 +607,7 @@ private:
 
   /// Opens the jump-to-timecode dialog preset with the current position.
   void openJumpOverlay() {
-    if (isExportRunning() || !fModelTracker.model.hasVideo) {
+    if (isExportRunning() || !fModelTracker.getModel().hasVideo) {
       return;
     }
     fView.presetJumpText(formatTimestampMs(fShuttle.state().positionUs));
@@ -676,7 +677,7 @@ private:
   }
 
   void handleExportActionButton() {
-    const auto m = fModelTracker.model;
+    const auto m = fModelTracker.getModel();
     if (m.activeOverlay != OverlayKind.exportLog) {
       return;
     }
@@ -716,22 +717,23 @@ private:
 
   void postExportWakeEvent() nothrow {
     try {
-      uiSystem.sendAppEvent(ViewAppEventBuilder(fEvents.exportUpdate).build());
+      getUiSystem().sendAppEvent(ViewAppEventBuilder(
+        fEvents.exportUpdate).build());
     } catch (Throwable) {
     }
   }
 
   void toggleFullscreen() {
-    applyFullscreen(!uiSystem.isFullscreen());
+    applyFullscreen(!getUiSystem().isFullscreen());
   }
 
   void applyFullscreen(bool enabled) {
-    uiSystem.fullscreen(enabled);
-    syncFullscreenModel(uiSystem.isFullscreen());
+    getUiSystem().setFullscreen(enabled);
+    syncFullscreenModel(getUiSystem().isFullscreen());
   }
 
   void syncFullscreenModel(bool enabled) {
-    if (fModelTracker.model.fullscreen == enabled) {
+    if (fModelTracker.getModel().fullscreen == enabled) {
       return;
     }
     auto m = fModelTracker.edit();
@@ -741,7 +743,8 @@ private:
 
   void cycleViewportUiMode() {
     auto m = fModelTracker.edit();
-    m.viewportUiMode = nextViewportUiMode(fModelTracker.model.viewportUiMode);
+    m.viewportUiMode =
+      nextViewportUiMode(fModelTracker.getModel().viewportUiMode);
     fModelTracker.commit(m);
   }
 
@@ -764,7 +767,7 @@ private:
     const long visMs = maxMs > 40 ? maxMs / 40 : 1;
     const long stepMs = fdUs >= 1000 ? fdUs / 1000 : 1;
 
-    const auto sb = fScrollbarTracker.model;
+    const auto sb = fScrollbarTracker.getModel();
     if (sb.min == 0 && sb.max == maxMs && sb.visibleSize == visMs
         && sb.stepSize == stepMs && sb.value == posMs) {
       return false;
@@ -777,7 +780,7 @@ private:
 
   void syncModelFromShuttle() {
     const ShuttleState st = fShuttle.state();
-    const auto cur = fModelTracker.model;
+    const auto cur = fModelTracker.getModel();
     const bool hasVid = fShuttle.hasVideo();
     const long durUs = fShuttle.durationUs();
     const long fdUs = fShuttle.frameDurationUs();
@@ -947,7 +950,7 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1169,7 +1172,7 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1249,8 +1252,8 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
-  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1281,14 +1284,14 @@ unittest {
     );
   }
 
-  assert(modelTracker.model.infoText.canFind("overlay_sample.mp4"));
-  assert(modelTracker.model.infoText.canFind(yvidtrimVersionBanner()));
+  assert(modelTracker.getModel().infoText.canFind("overlay_sample.mp4"));
+  assert(modelTracker.getModel().infoText.canFind(yvidtrimVersionBanner()));
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
-    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive())) {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
@@ -1312,32 +1315,32 @@ unittest {
   assert(shuttle.state().playing);
   dispatch(question);
   assert(!shuttle.state().playing);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
-  assert(ui.modalActive());
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(ui.getModalActive());
 
   // The modal barrier blocks player keys and `?` while Help is open.
   assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(!shuttle.state().playing);
   assert(!dispatch(question).consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   // Opening Help again while it is open is a no-op.
   ctrl.handleEvent(fireForTest(cmds.help));
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   // Esc arrives as the dialog layer's cancel event and closes Help.
   dispatchView(dialogCancelEv);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
-  assert(!ui.modalActive());
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(!ui.getModalActive());
 
   // Help button opens Help (a second press keeps it open), backdrop click
   // dismisses it; the backdrop event comes from the shared dialog layer.
-  assert(ui.dialogLayer().components.mouseEvent.mouseDown
+  assert(ui.getDialogLayer().components.mouseEvent.mouseDown
     == events.overlayBackdropClick);
   dispatchCommand(cmds.help);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   ctrl.handleEvent(fireForTest(cmds.help));
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   dispatchView(events.overlayBackdropClick);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
   // the Close button dismisses it.
@@ -1347,11 +1350,11 @@ unittest {
     Keymod.ctrl | Keymod.alt);
   dispatch(ctrlAltI);
   assert(!shuttle.state().playing);
-  assert(modelTracker.model.activeOverlay == OverlayKind.info);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
   assert(!dispatch(ctrlAltI).consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.info);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
   dispatchView(events.overlayClose);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
   // cancel closes.
@@ -1371,31 +1374,31 @@ unittest {
   }
   dispatchView(events.exportUpdate);
   assert(!shuttle.state().playing);
-  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
-  assert(modelTracker.model.exportProgress == 0.5);
-  assert(!modelTracker.model.exportFinished);
-  assert(ui.modalActive());
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.getModel().exportProgress == 0.5);
+  assert(!modelTracker.getModel().exportFinished);
+  assert(ui.getModalActive());
 
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   dispatchView(dialogCancelEv);
   dispatchView(events.overlayBackdropClick);
-  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
 
   // Clicking Cancel transitions to cancelled & finished ("Close" button).
   dispatchView(events.exportAction);
-  assert(modelTracker.model.exportStatus == ExportStatus.cancelled);
-  assert(modelTracker.model.exportFinished);
+  assert(modelTracker.getModel().exportStatus == ExportStatus.cancelled);
+  assert(modelTracker.getModel().exportFinished);
 
   // Cancel (Esc) now dismisses the Export overlay (as does Close).
   dispatchView(dialogCancelEv);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
-  assert(!ui.modalActive());
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(!ui.getModalActive());
 
   // G opens the jump dialog preset with the current time; Esc closes it.
   dispatch(keyEv(Keycode.g, Scancode.g, 0));
-  assert(modelTracker.model.activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
   dispatchView(dialogCancelEv);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // A rejected entry keeps the dialog open with the note; a valid one seeks
   // (clamped to the duration), clears the note and closes the dialog.
@@ -1404,25 +1407,25 @@ unittest {
   }
   dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("60:60"));
-  assert(modelTracker.model.activeOverlay == OverlayKind.jumpTo);
-  assert(modelTracker.model.jumpError.length > 0);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.getModel().jumpError.length > 0);
   dispatch(jumpEdit("1.5"));
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
   const long jumped = shuttle.state().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
   dispatchCommand(cmds.jumpTo);
-  assert(modelTracker.model.jumpError.length == 0);
+  assert(modelTracker.getModel().jumpError.length == 0);
   dispatch(jumpEdit("99:"));
   assert(shuttle.state().positionUs > jumped
     && shuttle.state().positionUs <= shuttle.durationUs());
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
   sendKey(keyEv(Keycode.right, Scancode.right, 0));
   sendKey(keyEv(Keycode.i, Scancode.i, 0));
   assert(ctrl.shouldDumpOnExit());
   sendKey(keyEv(Keycode.return_, Scancode.return_, Keymod.ctrl));
-  assert(modelTracker.model.activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
   assert(!ctrl.shouldDumpOnExit());
 
   ctrl.onPop();
@@ -1463,7 +1466,7 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1536,8 +1539,8 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
-  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1569,18 +1572,18 @@ unittest {
   }
 
   // M key and Mute button toggle mute on shuttle, host, and model.
-  assert(!modelTracker.model.muted && !host.isMuted);
+  assert(!modelTracker.getModel().muted && !host.isMuted);
   assert(sendKey(keyEv(Keycode.m, Scancode.m, 0)).consume);
-  assert(modelTracker.model.muted && host.isMuted);
+  assert(modelTracker.getModel().muted && host.isMuted);
   assert(ctrl.handleEvent(fireForTest(cmds.mute))
     .consume);
-  assert(!modelTracker.model.muted && !host.isMuted);
+  assert(!modelTracker.getModel().muted && !host.isMuted);
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
-    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.modalActive())) {
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive())) {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
@@ -1589,23 +1592,23 @@ unittest {
   }
 
   // F and Full button toggle fullscreen; Esc exits fullscreen after overlays.
-  assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
+  assert(!ui.isFullscreen() && !modelTracker.getModel().fullscreen);
   assert(dispatch(keyEv(Keycode.f, Scancode.f, 0)).consume);
-  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
 
   // Esc (as dialog cancel) dismisses Help first, keeping fullscreen.
   assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
     .consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.none);
-  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
 
   // Esc with no overlay exits fullscreen; next Esc is unhandled.
   assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  assert(!ui.isFullscreen() && !modelTracker.model.fullscreen);
+  assert(!ui.isFullscreen() && !modelTracker.getModel().fullscreen);
   auto escPlain = dispatch(keyEv(Keycode.escape, Scancode.escape, 0));
   assert(escPlain == HandleResult.nothing());
 
@@ -1614,48 +1617,51 @@ unittest {
     ctrl.handleEvent(fireForTest(cmds.fullscreen))
       .consume
   );
-  assert(ui.isFullscreen() && modelTracker.model.fullscreen);
+  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
   auto leaveRes = ctrl.handleEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowLeaveFullscreen, AppEvent.WindowData(1, 1280, 720, 1.0f)
   ));
   assert(leaveRes.effects.view);
-  assert(!modelTracker.model.fullscreen);
+  assert(!modelTracker.getModel().fullscreen);
   auto enterRes = ctrl.handleEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowEnterFullscreen,
     AppEvent.WindowData(1, 1920, 1080, 1.0f)
   ));
   assert(enterRes.effects.view);
-  assert(modelTracker.model.fullscreen);
+  assert(modelTracker.getModel().fullscreen);
 
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
-  assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
+  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.full);
   assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(shuttle.state().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoOnly);
+  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.videoOnly);
   assert(shuttle.state().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeTopLeft);
+  assert(modelTracker.getModel().viewportUiMode
+    == ViewportUiMode.videoTimeTopLeft);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(
-    modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
+    modelTracker.getModel().viewportUiMode
+      == ViewportUiMode.videoTimeBottomRight
   );
 
   // Help overlay blocks V while open; closing restores V cycling back to full.
   assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
     .consume);
-  assert(modelTracker.model.activeOverlay == OverlayKind.help);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   auto blockedV = dispatch(keyEv(Keycode.v, Scancode.v, 0));
   assert(blockedV == HandleResult.nothing());
   assert(
-    modelTracker.model.viewportUiMode == ViewportUiMode.videoTimeBottomRight
+    modelTracker.getModel().viewportUiMode
+      == ViewportUiMode.videoTimeBottomRight
   );
   assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
   assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.model.viewportUiMode == ViewportUiMode.full);
+  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.full);
 
   ctrl.onPop();
 }
@@ -1705,8 +1711,8 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
-  const dialogCancelEv = ui.events().set!DialogLayerEvents().cancel;
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1764,7 +1770,7 @@ unittest {
       return HandleResult.consumed();
     }
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
-      ui.modalActive();
+      ui.getModalActive();
     if (!blocked) {
       auto res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
@@ -1786,7 +1792,7 @@ unittest {
   Widget helpCard = findByName(dialogLayer, "helpCard");
   Widget helpBox = findByName(helpCard, "helpTextBox");
   assert(dialogLayer !is null && helpCard !is null && helpBox !is null);
-  assert(ui.dialogLayer() is dialogLayer);
+  assert(ui.getDialogLayer() is dialogLayer);
   dialogLayer.rect = RectF(0, 0, 1280, 720);
   helpCard.rect = RectF(320, 120, 640, 480);
   helpBox.rect = RectF(16, 56, 608, 408);
@@ -1798,7 +1804,7 @@ unittest {
   assert(area !is null);
   stbCtrl.handleEvent(
     ViewAppEventBuilder(
-      ui.events().set!ScrollableTextBoxEvents().areaChanged
+      ui.getEvents().set!ScrollableTextBoxEvents().areaChanged
     )
       .widget(area)
       .viewWidget(helpBox)
@@ -1837,7 +1843,7 @@ unittest {
   import yguilib.widget.input_comp : MouseEvent;
 
   assert(dispatch(
-    ViewAppEventBuilder(ui.events().set!ScrollableTextBoxEvents().mouseWheel)
+    ViewAppEventBuilder(ui.getEvents().set!ScrollableTextBoxEvents().mouseWheel)
       .widget(helpBox)
       .viewWidget(helpBox)
       .payload(MouseEvent.AppEventViewValue.pack(
@@ -1898,7 +1904,7 @@ unittest {
   auto shuttle = new ShuttleController(sp);
 
   const cmds = registerYvidtrimCommands(ui);
-  const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
   MainViewParams vp;
@@ -1938,12 +1944,12 @@ unittest {
   // Fast seek presented before debounce delay never shows busy indicator.
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
   ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(2_000)));
-  assert(!modelTracker.model.seekBusy);
+  assert(!modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
   const uint genFast = host.lastGeneration;
   ctrl.handleEvent(presentedEv(2_000_000, genFast));
-  assert(!modelTracker.model.seekBusy);
+  assert(!modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
@@ -1956,14 +1962,14 @@ unittest {
   assert(ctrl.fBusyDelayTimerId == delayId);
   assert(ctrl.onTimer(delayId, 0.12f).view);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
-  assert(modelTracker.model.seekBusy);
+  assert(modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyAnimTimerId != invalidTimerId);
   assert(ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f).view);
 
   // Matching presentation hides busy indicator and stops animation timer.
   const uint genSlow = host.lastGeneration;
   ctrl.handleEvent(presentedEv(5_000_000, genSlow));
-  assert(!modelTracker.model.seekBusy);
+  assert(!modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
@@ -1972,9 +1978,9 @@ unittest {
   const TimerId endDelayId = ctrl.fBusyDelayTimerId;
   assert(endDelayId != invalidTimerId);
   assert(ctrl.onTimer(endDelayId, 0.12f).view);
-  assert(modelTracker.model.seekBusy);
+  assert(modelTracker.getModel().seekBusy);
   ctrl.handleEvent(eosEv(host.lastGeneration));
-  assert(!modelTracker.model.seekBusy);
+  assert(!modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // Rewind -1x: presenting a frame resets busy even when deferred seek fires.
@@ -1989,10 +1995,10 @@ unittest {
   // Second tick while pending defers seek; delay timer shows busy.
   assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
   assert(ctrl.onTimer(rewindDelay1, 0.12f).view);
-  assert(modelTracker.model.seekBusy);
+  assert(modelTracker.getModel().seekBusy);
   // Presentation hides busy and starts a fresh delay timer for catch-up seek.
   ctrl.handleEvent(presentedEv(3_940_000, rewindGen1));
-  assert(!modelTracker.model.seekBusy);
+  assert(!modelTracker.getModel().seekBusy);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(host.lastGeneration > rewindGen1);
@@ -2039,7 +2045,7 @@ unittest {
     auto shuttle = new ShuttleController(sp);
 
     const cmds = registerYvidtrimCommands(ui);
-    const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+    const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
     MainViewParams vp;
@@ -2064,8 +2070,8 @@ unittest {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
-    assert(sbTracker.model.max == 10_000);
-    assert(sbTracker.model.value == 0);
+    assert(sbTracker.getModel().max == 10_000);
+    assert(sbTracker.getModel().value == 0);
     sbCtrl.update();
 
     ctrl.handleEvent(fireForTest(cmds.playPause));
@@ -2073,13 +2079,13 @@ unittest {
 
     host.nowUs = 1_500_000;
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
-    assert(sbTracker.model.value == 1_500);
+    assert(sbTracker.getModel().value == 1_500);
     assert(sbCtrl.update().view);
     assert(sbCtrl.updateView());
 
     host.nowUs = 4_250_000;
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
-    assert(sbTracker.model.value == 4_250);
+    assert(sbTracker.getModel().value == 4_250);
     assert(sbCtrl.update().view);
 
     // While dragging, controller does not overwrite ScrollbarModel.
@@ -2087,9 +2093,9 @@ unittest {
 
     ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
     ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(6_000)));
-    assert(sbTracker.model.value == 4_250);
+    assert(sbTracker.getModel().value == 4_250);
     ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
-    assert(sbTracker.model.value == 6_000);
+    assert(sbTracker.getModel().value == 6_000);
 
     ctrl.onPop();
   }
@@ -2124,7 +2130,7 @@ unittest {
     auto shuttle = new ShuttleController(sp);
 
     const cmds = registerYvidtrimCommands(ui);
-    const events = ui.events().registerSet!MainEvents("yvidtrim.main");
+    const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
     auto modelTracker = ModelTracker!MainModel(new MainModel());
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
     MainViewParams vp;
@@ -2159,19 +2165,19 @@ unittest {
     // First tick dispatches keyframe seek to 10s and moves thumb to 17.0s.
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     const size_t seeksAfterFirst = host.seeks.length;
-    assert(sbTracker.model.value == 17_000);
+    assert(sbTracker.getModel().value == 17_000);
     assert(sbCtrl.update().view);
 
     // Subsequent ticks stay within the same 10s..20s GOP (no new seek),
     // yet ScrollbarModel still advances smoothly on every tick.
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
-    assert(sbTracker.model.value == 16_000);
+    assert(sbTracker.getModel().value == 16_000);
     assert(sbCtrl.update().view);
 
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
-    assert(sbTracker.model.value == 15_000);
+    assert(sbTracker.getModel().value == 15_000);
     assert(sbCtrl.update().view);
 
     ctrl.onPop();

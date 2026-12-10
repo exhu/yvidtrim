@@ -82,7 +82,7 @@ final class ButtonComponent : WidgetComponent {
 
   this() {
     pressTimer.start(1.0f, AnimationWrapMode.once);
-    pressTimer.paused(true);
+    pressTimer.setPaused(true);
   }
 
   /// Makes the button fire `id` of `registry` (see `command`).
@@ -92,7 +92,7 @@ final class ButtonComponent : WidgetComponent {
     assert(actionEvent.isNull, "a button has either a command or an action");
     command = id;
     commandRegistry = registry;
-    commandRevision = registry.enabledRevision();
+    commandRevision = registry.getEnabledRevision();
   }
 
   /// Sets `w.inputEnabled` from the enabled state of `command` when the
@@ -103,7 +103,7 @@ final class ButtonComponent : WidgetComponent {
     if (command.isNull) {
       return false;
     }
-    const uint revision = commandRegistry.enabledRevision();
+    const uint revision = commandRegistry.getEnabledRevision();
     if (revision == commandRevision) {
       return false;
     }

@@ -74,12 +74,12 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
     pipeline.registerSystem(new SwitcherSystem());
-    pipeline.registerSystem(new DialogLayerSystem(fEvents, &dialogLayer));
+    pipeline.registerSystem(new DialogLayerSystem(fEvents, &getDialogLayer));
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new VideoSystem());
-    pipeline.registerSystem(new CommandKeySystem(fCommands, &modalActive));
+    pipeline.registerSystem(new CommandKeySystem(fCommands, &getModalActive));
     registerControlEvents(fEvents);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
@@ -94,11 +94,11 @@ class UiSystemImpl : UiSystem {
     assert(fWidgetViews !is null);
   }
 
-  override EventRegistry events() {
+  override EventRegistry getEvents() {
     return fEvents;
   }
 
-  override CommandRegistry commands() {
+  override CommandRegistry getCommands() {
     return fCommands;
   }
 
@@ -147,31 +147,31 @@ class UiSystemImpl : UiSystem {
     return fHeadlessFullscreen;
   }
 
-  override void fullscreen(bool enabled) {
+  override void setFullscreen(bool enabled) {
     if (fMainWindow !is null) {
-      fMainWindow.fullscreen(enabled);
+      fMainWindow.setFullscreen(enabled);
     } else {
       fHeadlessFullscreen = enabled;
     }
   }
 
-  override @property Window mainWindow() {
+  override Window getMainWindow() {
     return fMainWindow;
   }
 
-  override void clipboardText(string text) {
+  override void setClipboardText(string text) {
     if (fMainWindow is null) {
       fHeadlessClipboard = text.length > 0 ? text : null;
       return;
     }
-    fMainWindow.clipboardText(text);
+    fMainWindow.setClipboardText(text);
   }
 
-  override string clipboardText() {
+  override string getClipboardText() {
     if (fMainWindow is null) {
       return fHeadlessClipboard;
     }
-    return fMainWindow.clipboardText();
+    return fMainWindow.getClipboardText();
   }
 
   override void requestScreenshot(string path) {
@@ -218,28 +218,28 @@ class UiSystemImpl : UiSystem {
   }
 
   /// Returns the focused widget, or null when none is focused.
-  override Widget focusedWidget() {
-    return focusSystem.focusedWidget();
+  override Widget getFocusedWidget() {
+    return focusSystem.getFocusedWidget();
   }
 
-  override bool focusVisible() {
-    return focusSystem.focusVisible();
+  override bool getFocusVisible() {
+    return focusSystem.getFocusVisible();
   }
 
   override void clearFocus() {
     focusSystem.clearFocus();
   }
 
-  override bool textInputActive() {
-    return acceptsTextInput(focusSystem.focusedWidget());
+  override bool getTextInputActive() {
+    return acceptsTextInput(focusSystem.getFocusedWidget());
   }
 
   /// O(tree depth): checks only the dialog layer (the one modal root that
   /// yguilib builds), so it is cheap enough for every mouse motion.
-  override bool modalActive() {
+  override bool getModalActive() {
     import yguilib.internal.common : isShownModalRoot;
 
-    return isShownModalRoot(dialogLayer());
+    return isShownModalRoot(getDialogLayer());
   }
 
   override void releaseWidget(Widget w) {
@@ -289,7 +289,7 @@ class UiSystemImpl : UiSystem {
     }
 
     scope (exit) {
-      while (activeControllerOrNull() !is null) {
+      while (getActiveControllerOrNull() !is null) {
         popController();
       }
     }
@@ -308,11 +308,11 @@ class UiSystemImpl : UiSystem {
   }
 
   override @property
-  ObjectRegistry!WidgetViewController widgetViewControllers() {
+  ObjectRegistry!WidgetViewController getWidgetViewControllers() {
     return fWidgetViewControllers;
   }
 
-  override @property ObjectRegistry!WidgetView widgetViews() {
+  override ObjectRegistry!WidgetView getWidgetViews() {
     return fWidgetViews;
   }
 
@@ -328,7 +328,7 @@ class UiSystemImpl : UiSystem {
     foreach (ctrl; controllers) {
       JSONValue[string] ctrlJson;
       ctrlJson["type"] = JSONValue(shortTypeName(ctrl));
-      ctrlJson["inputUnderModal"] = JSONValue(ctrl.inputUnderModal);
+      ctrlJson["inputUnderModal"] = JSONValue(ctrl.getInputUnderModal());
       controllerList ~= JSONValue(ctrlJson);
     }
     fields["controllers"] = JSONValue(controllerList);
@@ -381,7 +381,7 @@ protected:
   }
 
 package(yguilib):
-  @property WidgetSystemPipeline systemPipeline() {
+  WidgetSystemPipeline getSystemPipeline() {
     return pipeline;
   }
 
@@ -389,12 +389,12 @@ package(yguilib):
     timerService.clock(clock);
   }
 
-  int nextWaitTimeoutMs() const {
-    return timerService.nextWaitTimeoutMs(timerService.nowNs());
+  int getNextWaitTimeoutMs() const {
+    return timerService.nextWaitTimeoutMs(timerService.getNowNs());
   }
 
   /// Returns the top (newest) controller, or null when the stack is empty.
-  Controller activeControllerOrNull() {
+  Controller getActiveControllerOrNull() {
     return controllers.activeOrNull();
   }
 
@@ -456,7 +456,7 @@ private:
       return JSONValue(null);
     }
     JSONValue[string] winJson;
-    winJson["title"] = JSONValue(fMainWindow.title);
+    winJson["title"] = JSONValue(fMainWindow.getTitle());
     winJson["width"] = JSONValue(fMainWindow.width);
     winJson["height"] = JSONValue(fMainWindow.height);
 
@@ -494,7 +494,7 @@ private:
     if (!messageBus.prepareToWait()) {
       return;
     }
-    const int waitMs = timerService.nextWaitTimeoutMs(timerService.nowNs());
+    const int waitMs = timerService.nextWaitTimeoutMs(timerService.getNowNs());
     if (waitMs == 0) {
       return;
     }
@@ -535,7 +535,7 @@ private:
     if (fMainWindow is null || !event.isWindowEvent()) {
       return false;
     }
-    if (isMainWindowEvent(event.window.windowId)) {
+    if (isMainWindowEvent(event.getWindow().windowId)) {
       fMainWindow.handleWindowEvent(event);
       if (fMainWindow.rootWidget !is null && event.isWindowRedrawEvent()) {
         fMainWindow.rootWidget.update(WidgetUpdateScope.all);
@@ -561,7 +561,7 @@ private:
     ref EventStepLists lists
   ) {
     assert(
-      event.kind != AppEvent.Kind.widgetSystem,
+      event.getKind() != AppEvent.Kind.widgetSystem,
       "widgetSystem events bypass the controller stack"
     );
     EventBatchResult batch;
@@ -593,8 +593,8 @@ private:
       event,
       fMainWindow
     ).requestUpdateView;
-    if (event.kind == AppEvent.Kind.windowClose ||
-        event.kind == AppEvent.Kind.appQuit) {
+    if (event.getKind() == AppEvent.Kind.windowClose ||
+        event.getKind() == AppEvent.Kind.appQuit) {
       batch.keepRunning = false;
     }
     return batch;
@@ -621,14 +621,14 @@ private:
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
     const bool modalBarrier = (event.isKeyboardEvent() ||
-      event.isMouseEvent()) && modalActive();
+      event.isMouseEvent()) && getModalActive();
 
     bool update = false;
     foreach_reverse (c; activeBuf[]) {
       if (c is null) {
         continue;
       }
-      if (modalBarrier && !c.inputUnderModal) {
+      if (modalBarrier && !c.getInputUnderModal()) {
         continue;
       }
 
@@ -652,7 +652,7 @@ private:
     EventBatchResult batch;
     size_t processed = 0;
     while (processed < maxEventsPerStep) {
-      if (processed > 0 && timerService.hasDueTimers(timerService.nowNs())) {
+      if (processed > 0 && timerService.hasDueTimers(timerService.getNowNs())) {
         break;
       }
       Nullable!AppEvent nullableEvent = nextAppEvent();
@@ -661,11 +661,11 @@ private:
       }
       processed++;
       AppEvent event = nullableEvent.get();
-      if (event.kind == AppEvent.Kind.update) {
+      if (event.getKind() == AppEvent.Kind.update) {
         batch.updateRequested = true;
         continue;
       }
-      if (event.kind == AppEvent.Kind.widgetSystem) {
+      if (event.getKind() == AppEvent.Kind.widgetSystem) {
         // Routed straight to its system; controllers never see it.
         batch.needRender |= pipeline.runSystemEvent(
           event,
@@ -712,7 +712,7 @@ private:
       pipeline.runUpdatePhase(fMainWindow);
     }
 
-    const long tickNowNs = timerService.nowNs();
+    const long tickNowNs = timerService.getNowNs();
     timerService.fireDueTimers(tickNowNs, (TimerEntry entry, float dt) {
       if (auto ctrl = cast(Controller) entry.owner) {
         const Effects eff = ctrl.onTimer(entry.id, dt);
@@ -815,10 +815,10 @@ unittest {
     const(AppEvent)[] received;
 
     override HandleResult handleEvent(in AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user) {
+      if (ev.getKind() == AppEvent.Kind.user) {
         received ~= ev;
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         return HandleResult.quit();
       }
       return HandleResult.nothing();
@@ -827,9 +827,9 @@ unittest {
 
   auto window = new Window(100, 100, "aaa");
   auto ui = new UiSystemImpl(window);
-  const ev101 = ui.events().register("test.thread.101");
-  const ev102 = ui.events().register("test.thread.102");
-  const evQuit = ui.events().register("test.thread.quit");
+  const ev101 = ui.getEvents().register("test.thread.101");
+  const ev102 = ui.getEvents().register("test.thread.102");
+  const evQuit = ui.getEvents().register("test.thread.quit");
   auto ctrl = new ThreadTestController(ui, evQuit);
   ui.pushController(ctrl);
 
@@ -845,10 +845,10 @@ unittest {
   worker.join();
 
   assert(ctrl.received.length == 3);
-  assert(ctrl.received[0].kind == AppEvent.Kind.user);
-  assert(ctrl.received[0].user.id == ev101);
-  assert(ctrl.received[1].user.id == ev102);
-  assert(ctrl.received[2].user.id == evQuit);
+  assert(ctrl.received[0].getKind() == AppEvent.Kind.user);
+  assert(ctrl.received[0].getUser().id == ev101);
+  assert(ctrl.received[1].getUser().id == ev102);
+  assert(ctrl.received[2].getUser().id == evQuit);
 }
 
 // Verifies timer-driven periodic tick and view updates in the main event loop.
@@ -870,7 +870,7 @@ unittest {
     }
 
     override HandleResult handleEvent(in AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.appQuit) {
+      if (ev.getKind() == AppEvent.Kind.appQuit) {
         return HandleResult.quit();
       }
       return HandleResult.nothing();
@@ -912,8 +912,8 @@ unittest {
       assert(window !is null);
       super(ui);
       this.window = window;
-      this.startId = ui.events().register("test.resize.start");
-      this.quitId = ui.events().register("test.resize.quit");
+      this.startId = ui.getEvents().register("test.resize.start");
+      this.quitId = ui.getEvents().register("test.resize.quit");
     }
     Window window;
     const EventId startId;
@@ -928,21 +928,21 @@ unittest {
     int viewportHeight = 0;
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == startId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == startId) {
         return HandleResult.view();
       }
       if (sentResize && !sawResized &&
-          ev.kind == AppEvent.Kind.windowResized &&
-          ev.window.width == 640 && ev.window.height == 480) {
+          ev.getKind() == AppEvent.Kind.windowResized &&
+          ev.getWindow().width == 640 && ev.getWindow().height == 480) {
         sawResized = true;
         received ~= ev;
         if (window.renderer !is null) {
-          viewportWidth = window.renderer.viewportWidth();
-          viewportHeight = window.renderer.viewportHeight();
+          viewportWidth = window.renderer.getViewportWidth();
+          viewportHeight = window.renderer.getViewportHeight();
         }
         return HandleResult.view();
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         received ~= ev;
         return HandleResult.quit();
       }
@@ -977,10 +977,10 @@ unittest {
   ui.mainEventLoop();
 
   assert(ctrl.received.length == 2);
-  assert(ctrl.received[0].kind == AppEvent.Kind.windowResized);
-  assert(ctrl.received[0].window.width == 640);
-  assert(ctrl.received[0].window.height == 480);
-  assert(ctrl.received[1].kind == AppEvent.Kind.user);
+  assert(ctrl.received[0].getKind() == AppEvent.Kind.windowResized);
+  assert(ctrl.received[0].getWindow().width == 640);
+  assert(ctrl.received[0].getWindow().height == 480);
+  assert(ctrl.received[1].getKind() == AppEvent.Kind.user);
   assert(window.width == 640);
   assert(window.height == 480);
   assert(ctrl.viewportWidth == 640);
@@ -994,20 +994,20 @@ unittest {
     this(UiSystemImpl ui) {
       assert(ui !is null);
       super(ui);
-      quitId = ui.events().register("test.expose.quit");
+      quitId = ui.getEvents().register("test.expose.quit");
     }
     const EventId quitId;
     const(AppEvent)[] received;
     int updateCount = 0;
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.windowExposed) {
+      if (ev.getKind() == AppEvent.Kind.windowExposed) {
         if (!sawExposed) {
           received ~= ev;
           sawExposed = true;
         }
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         received ~= ev;
         return HandleResult.quit();
       }
@@ -1038,8 +1038,8 @@ unittest {
   ui.mainEventLoop();
 
   assert(ctrl.received.length == 2);
-  assert(ctrl.received[0].kind == AppEvent.Kind.windowExposed);
-  assert(ctrl.received[1].kind == AppEvent.Kind.user);
+  assert(ctrl.received[0].getKind() == AppEvent.Kind.windowExposed);
+  assert(ctrl.received[1].getKind() == AppEvent.Kind.user);
   assert(ctrl.updateCount >= 1);
 }
 
@@ -1062,11 +1062,11 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
         *log ~= name ~ ":handleEvent";
         return HandleResult(Effects(), shouldConsume);
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         return HandleResult.quit();
       }
       return super.handleEvent(ev);
@@ -1077,8 +1077,8 @@ unittest {
     string[] log;
     auto window = new Window(100, 100, "test_prop");
     auto ui = new UiSystemImpl(window);
-    const pingEv = ui.events().register("test.prop.ping");
-    const quitEv = ui.events().register("test.prop.quit");
+    const pingEv = ui.getEvents().register("test.prop.ping");
+    const quitEv = ui.getEvents().register("test.prop.quit");
 
     auto cOldest = new EventPropTestController(
       ui, "oldest", &log, pingEv, quitEv
@@ -1102,8 +1102,8 @@ unittest {
     string[] log;
     auto window = new Window(100, 100, "test_consume");
     auto ui = new UiSystemImpl(window);
-    const pingEv = ui.events().register("test.consume.ping");
-    const quitEv = ui.events().register("test.consume.quit");
+    const pingEv = ui.getEvents().register("test.consume.ping");
+    const quitEv = ui.getEvents().register("test.consume.quit");
 
     auto cOldest = new EventPropTestController(
       ui, "oldest", &log, pingEv, quitEv
@@ -1144,10 +1144,10 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
         return HandleResult.view();
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         return HandleResult.quit();
       }
       return super.handleEvent(ev);
@@ -1165,8 +1165,8 @@ unittest {
   string[] log;
   auto window = new Window(100, 100, "test_view_order");
   auto ui = new UiSystemImpl(window);
-  const pingEv = ui.events().register("test.viewOrder.ping");
-  const quitEv = ui.events().register("test.viewOrder.quit");
+  const pingEv = ui.getEvents().register("test.viewOrder.ping");
+  const quitEv = ui.getEvents().register("test.viewOrder.quit");
 
   auto cOldest = new ViewOrderTestController(
     ui, "oldest", &log, pingEv, quitEv
@@ -1214,10 +1214,10 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == pingId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
         return HandleResult.update();
       }
-      if (ev.kind == AppEvent.Kind.appQuit) {
+      if (ev.getKind() == AppEvent.Kind.appQuit) {
         return HandleResult.quit();
       }
       return super.handleEvent(ev);
@@ -1227,7 +1227,7 @@ unittest {
   int updateCount = 0;
   auto window = new Window(100, 100, "test_multi_update");
   auto ui = new UiSystemImpl(window);
-  const pingEv = ui.events().register("test.multiUpdate.ping");
+  const pingEv = ui.getEvents().register("test.multiUpdate.ping");
 
   auto cOldest = new MultiUpdateTestController(ui, &updateCount, pingEv);
   auto cNewest = new MultiUpdateTestController(ui, &updateCount, pingEv);
@@ -1278,7 +1278,7 @@ unittest {
   ui.pushController(cOldest);
   ui.pushController(cNewest);
 
-  const ev1 = ui.events().register("test.quit.one");
+  const ev1 = ui.getEvents().register("test.quit.one");
   ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev1)));
   ui.mainEventLoop();
 
@@ -1304,8 +1304,8 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.mouseMotion) {
-        motionPoints ~= PointF(ev.mouse.x, ev.mouse.y);
+      if (ev.getKind() == AppEvent.Kind.mouseMotion) {
+        motionPoints ~= PointF(ev.getMouse().x, ev.getMouse().y);
         return HandleResult.consumed();
       }
       return super.handleEvent(ev);
@@ -1361,7 +1361,7 @@ unittest {
   auto root = new Widget(ui.nextWidgetId());
   root.rect = RectF(0, 0, 200, 200);
   win.rootWidget = root;
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
 
   // Flush any OS window-creation events (e.g. initial Expose) before testing.
   yguilib_sdl3_Event discardEv;
@@ -1374,7 +1374,7 @@ unittest {
   ui.pushController(ctrl);
 
   // Idle when no timers active
-  assert(ui.nextWaitTimeoutMs() == -1);
+  assert(ui.getNextWaitTimeoutMs() == -1);
 
   const TimerId cTimer = ui.startControllerTimer(
     ctrl,
@@ -1388,7 +1388,7 @@ unittest {
   );
   assert(ui.isTimerActive(cTimer));
   assert(ui.isTimerActive(sTimer));
-  assert(ui.nextWaitTimeoutMs() == 16);
+  assert(ui.getNextWaitTimeoutMs() == 16);
 
   // Queue 200 curved mouseMotion waypoints across a 16 ms window
   foreach (i; 0 .. 200) {
@@ -1458,7 +1458,7 @@ unittest {
   assert(!ui.isTimerActive(cTimer));
   ui.unregisterWidgetSystem(sys);
   assert(!ui.isTimerActive(sTimer));
-  assert(ui.nextWaitTimeoutMs() == -1);
+  assert(ui.getNextWaitTimeoutMs() == -1);
 }
 
 // Verifies dirty flag optimization gating in updateAndRender.
@@ -1483,12 +1483,12 @@ unittest {
   assert(root.isTreeDirty());
 
   // First layout and render pass: performs layout and rendering
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(!root.isTreeLayoutDirty());
   assert(!root.isTreeDirty());
 
   // With flags clean, layout and rendering must be skipped
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(!root.isTreeLayoutDirty());
   assert(!root.isTreeDirty());
 
@@ -1498,7 +1498,7 @@ unittest {
   assert(root.isTreeDirty());
 
   // updateAndRender must execute render and clear dirty without layoutDirty
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(!root.isTreeLayoutDirty());
   assert(!root.isTreeDirty());
 }
@@ -1574,14 +1574,14 @@ unittest {
   win.rootWidget = root;
 
   assert(customSys.totalCount == 0);
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(customSys.totalCount == 15);
 
   // Unregister system
   ui.unregisterWidgetSystem(customSys);
   assert(uiSys.findWidgetSystem!CounterSystem() is null);
 
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(customSys.totalCount == 15); // not incremented further
 }
 
@@ -1611,20 +1611,20 @@ unittest {
   }
 
   UiSystem ui = new UiSystemImpl(null);
-  assert(ui.widgetViewControllers !is null);
-  assert(ui.widgetViews !is null);
+  assert(ui.getWidgetViewControllers() !is null);
+  assert(ui.getWidgetViews() !is null);
 
   auto ctrl = new DummyController("mainCtrl");
-  assert(ui.widgetViewControllers.register(ctrl.controllerName(), ctrl));
-  assert(ui.widgetViewControllers.findByName("mainCtrl") is ctrl);
-  assert(ui.widgetViewControllers.unregister("mainCtrl", ctrl));
-  assert(ui.widgetViewControllers.findByName("mainCtrl") is null);
+  assert(ui.getWidgetViewControllers().register(ctrl.controllerName(), ctrl));
+  assert(ui.getWidgetViewControllers().findByName("mainCtrl") is ctrl);
+  assert(ui.getWidgetViewControllers().unregister("mainCtrl", ctrl));
+  assert(ui.getWidgetViewControllers().findByName("mainCtrl") is null);
 
   auto view = new DummyView();
-  assert(ui.widgetViews.register(view.widgetViewName(), view));
-  assert(ui.widgetViews.findByName("DummyView") is view);
-  assert(ui.widgetViews.unregister("DummyView", view));
-  assert(ui.widgetViews.findByName("DummyView") is null);
+  assert(ui.getWidgetViews().register(view.widgetViewName(), view));
+  assert(ui.getWidgetViews().findByName("DummyView") is view);
+  assert(ui.getWidgetViews().unregister("DummyView", view));
+  assert(ui.getWidgetViews().findByName("DummyView") is null);
 }
 
 // Verifies sequential nextWidgetId generation and independent counters.
@@ -1658,7 +1658,7 @@ unittest {
   auto ui = new UiSystemImpl(win);
 
   auto view = new TestView();
-  ui.widgetViews.register("TestView", view);
+  ui.getWidgetViews().register("TestView", view);
 
   auto root = new Widget(ui.nextWidgetId());
   auto child = new Widget(ui.nextWidgetId());
@@ -1718,10 +1718,10 @@ unittest {
   ui.pushController(ctrl);
 
   auto view = new DumpTestView();
-  ui.widgetViews.register("testView", view);
+  ui.getWidgetViews().register("testView", view);
 
   auto viewCtrl = new DumpTestViewController(ui);
-  ui.widgetViewControllers.register("testViewCtrl", viewCtrl);
+  ui.getWidgetViewControllers().register("testViewCtrl", viewCtrl);
 
   string jsonStr = ui.dumpInfo();
   auto doc = parseJSON(jsonStr);
@@ -1848,7 +1848,7 @@ unittest {
   ui.popController();
   assert(!ui.isTimerActive(ctrl.fastId));
   assert(!ui.isTimerActive(ctrl.slowId));
-  assert(ui.nextWaitTimeoutMs() == -1);
+  assert(ui.getNextWaitTimeoutMs() == -1);
 }
 
 // Verifies WidgetSystem multi-timer dispatch, Phase 2a update(ctx) when
@@ -1893,7 +1893,7 @@ unittest {
   ui.registerWidgetSystem(sys);
 
   // No active timers: Phase 2a update(ctx) still runs when needModelUpdate
-  assert(ui.nextWaitTimeoutMs() == -1);
+  assert(ui.getNextWaitTimeoutMs() == -1);
   ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
   assert(ui.runEventLoopStep());
   assert(sys.updateCalls == 1);
@@ -1923,7 +1923,7 @@ unittest {
   ui.unregisterWidgetSystem(sys);
   assert(!ui.isTimerActive(sys.t1));
   assert(!ui.isTimerActive(sys.t2));
-  assert(ui.nextWaitTimeoutMs() == -1);
+  assert(ui.getNextWaitTimeoutMs() == -1);
 }
 
 // Verifies mainEventLoop() pops all remaining controllers in LIFO order on
@@ -1953,7 +1953,7 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitId) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         return HandleResult.quit();
       }
       return super.handleEvent(ev);
@@ -1963,7 +1963,7 @@ unittest {
 
   string[] popLog;
   auto ui = new UiSystemImpl(null);
-  const quitEv = ui.events().register("test.lifo.quit");
+  const quitEv = ui.getEvents().register("test.lifo.quit");
   auto c1 = new LifoPopTestController(ui, "c1", &popLog);
   auto c2 = new LifoPopTestController(ui, "c2", &popLog);
   c1.quitId = quitEv;
@@ -1980,7 +1980,7 @@ unittest {
   ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitEv)));
   ui.mainEventLoop();
 
-  assert(ui.activeControllerOrNull() is null);
+  assert(ui.getActiveControllerOrNull() is null);
   assert(popLog == ["c2:onPop", "c1:onPop"]);
   assert(!ui.isTimerActive(c1.timerId));
   assert(!ui.isTimerActive(c2.timerId));
@@ -2009,7 +2009,7 @@ unittest {
   win.rootWidget = root;
 
   // Render once so the tree is clean before the request.
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(!root.isTreeDirty());
 
   const string path = buildPath(tempDir(), "yguilib_test_screenshot.png");
@@ -2026,14 +2026,14 @@ unittest {
   assert(win.hasPendingScreenshot());
   assert(root.isTreeDirty());
 
-  ui.systemPipeline.updateAndRender(win);
+  ui.getSystemPipeline().updateAndRender(win);
   assert(!win.hasPendingScreenshot());
   assert(exists(path));
 
   Image img = Image.loadFromFile(path);
   assert(img !is null);
-  assert(img.width() == win.renderer.pixelWidth());
-  assert(img.height() == win.renderer.pixelHeight());
+  assert(img.getWidth() == win.renderer.getPixelWidth());
+  assert(img.getHeight() == win.renderer.getPixelHeight());
   assert(img.pixels[0 .. 4] == [255, 0, 0, 255]);
 }
 
@@ -2051,7 +2051,7 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      seen ~= ev.kind;
+      seen ~= ev.getKind();
       return HandleResult.consumed();
     }
   }
@@ -2081,7 +2081,7 @@ unittest {
   auto ctrl = new ConsumeAllController(ui);
   ui.pushController(ctrl);
 
-  const userEv = ui.events().register("test.sysEvent.user");
+  const userEv = ui.getEvents().register("test.sysEvent.user");
   auto w = new Widget(ui.nextWidgetId());
   sys.post(w, 5);
   ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(userEv)));
@@ -2111,18 +2111,18 @@ unittest {
 unittest {
   auto headless = new UiSystemImpl(null);
   assert(!headless.isFullscreen());
-  headless.fullscreen(true);
+  headless.setFullscreen(true);
   assert(headless.isFullscreen());
-  headless.fullscreen(false);
+  headless.setFullscreen(false);
   assert(!headless.isFullscreen());
 
   auto win = new Window(320, 240, "fs_ui_test");
   auto windowed = new UiSystemImpl(win);
   assert(!windowed.isFullscreen());
-  windowed.fullscreen(true);
+  windowed.setFullscreen(true);
   assert(windowed.isFullscreen());
   assert(win.isFullscreen());
-  windowed.fullscreen(false);
+  windowed.setFullscreen(false);
   assert(!windowed.isFullscreen());
   assert(!win.isFullscreen());
 }
@@ -2130,11 +2130,11 @@ unittest {
 // Verifies the in-process clipboard of a headless UiSystemImpl.
 unittest {
   auto ui = new UiSystemImpl(null);
-  assert(ui.clipboardText() is null);
-  ui.clipboardText("abc");
-  assert(ui.clipboardText() == "abc");
-  ui.clipboardText("");
-  assert(ui.clipboardText() is null);
+  assert(ui.getClipboardText() is null);
+  ui.setClipboardText("abc");
+  assert(ui.getClipboardText() == "abc");
+  ui.setClipboardText("");
+  assert(ui.getClipboardText() is null);
 }
 
 version (unittest) {
@@ -2161,11 +2161,11 @@ private:
       in AppEvent event,
       ref WidgetSystemContext ctx
     ) {
-      if (event.kind != AppEvent.Kind.user) {
+      if (event.getKind() != AppEvent.Kind.user) {
         return SystemEventResult(false, false);
       }
       *log ~= "capture";
-      const bool mine = event.user.id == captureId;
+      const bool mine = event.getUser().id == captureId;
       return SystemEventResult(mine, mine);
     }
 
@@ -2173,7 +2173,7 @@ private:
       in AppEvent event,
       ref WidgetSystemContext ctx
     ) {
-      if (event.kind == AppEvent.Kind.user) {
+      if (event.getKind() == AppEvent.Kind.user) {
         *log ~= "bubble";
         return SystemEventResult(false, true);
       }
@@ -2200,17 +2200,17 @@ private:
 
     /// Opts in to input events under the modal barrier.
     void optInModalInput() {
-      inputUnderModal = true;
+      setInputUnderModal(true);
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      seen ~= ev.kind;
-      if (ev.kind == AppEvent.Kind.user) {
+      seen ~= ev.getKind();
+      if (ev.getKind() == AppEvent.Kind.user) {
         *log ~= "controller";
-        return HandleResult(Effects(), ev.user.id == consumeId);
+        return HandleResult(Effects(), ev.getUser().id == consumeId);
       }
-      if (consumeQuit && (ev.kind == AppEvent.Kind.appQuit ||
-          ev.kind == AppEvent.Kind.windowClose)) {
+      if (consumeQuit && (ev.getKind() == AppEvent.Kind.appQuit ||
+          ev.getKind() == AppEvent.Kind.windowClose)) {
         return HandleResult.consumed();
       }
       return super.handleEvent(ev);
@@ -2224,9 +2224,9 @@ private:
 unittest {
   string[] log;
   auto ui = new UiSystemImpl(null);
-  const capEv = ui.events().register("test.order.capture");
-  const ctrlEv = ui.events().register("test.order.controller");
-  const bubEv = ui.events().register("test.order.bubble");
+  const capEv = ui.getEvents().register("test.order.capture");
+  const ctrlEv = ui.getEvents().register("test.order.controller");
+  const bubEv = ui.getEvents().register("test.order.bubble");
   ui.registerWidgetSystem(new OrderLogSystem(&log, capEv));
   auto ctrl = new OrderLogController(ui, &log, ctrlEv);
   ui.pushController(ctrl);
@@ -2291,7 +2291,7 @@ unittest {
 
   // Focus (first seen by the capture pass) starts a session: captured.
   ui.focusWidget(edit);
-  assert(ui.textInputActive());
+  assert(ui.getTextInputActive());
   ctrl.seen = null;
   ui.dispatchDiscreteEvent(qDown, dirty);
   assert(edit.components.textEdit.isEditing());
@@ -2308,7 +2308,7 @@ unittest {
     AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0, false)
   ), dirty);
   assert(!edit.components.textEdit.isEditing());
-  assert(ui.focusedWidget() is edit);
+  assert(ui.getFocusedWidget() is edit);
   ui.dispatchDiscreteEvent(qDown, dirty);
   assert(!edit.components.textEdit.isEditing());
   // The commit's textEdited view event is queued, not dispatched here.
@@ -2394,14 +2394,14 @@ private:
   Widget[] drainCancelSenders(UiSystemImpl ui) {
     import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
 
-    const cancel = ui.events().set!DialogLayerEvents().cancel;
+    const cancel = ui.getEvents().set!DialogLayerEvents().cancel;
     Widget[] senders;
     for (auto next = ui.nextAppEvent(); !next.isNull;
         next = ui.nextAppEvent()) {
       const AppEvent ev = next.get();
-      if (ev.kind == AppEvent.Kind.view &&
-          ev.view.id == cancel) {
-        senders ~= cast(Widget) ev.view.widget;
+      if (ev.getKind() == AppEvent.Kind.view &&
+          ev.getView().id == cancel) {
+        senders ~= cast(Widget) ev.getView().widget;
       }
     }
     return senders;
@@ -2437,8 +2437,8 @@ unittest {
       AppEvent.WheelData(1, 0.0f, -1.0f, 10.0f, 10.0f, 1, 0, -1)
     ),
   ];
-  const someViewEv = h.ui.events().register("test.modal.someView");
-  const someUserEv = h.ui.events().register("test.modal.someUser");
+  const someViewEv = h.ui.getEvents().register("test.modal.someView");
+  const someUserEv = h.ui.getEvents().register("test.modal.someUser");
   AppEvent[] others = [
     ViewAppEventBuilder(someViewEv).build(),
     AppEvent.userEvent(AppEvent.UserData(someUserEv)),
@@ -2448,7 +2448,7 @@ unittest {
   ];
 
   // No dialog: every event reaches both controllers.
-  assert(!h.ui.modalActive());
+  assert(!h.ui.getModalActive());
   foreach (ev; inputs ~ others) {
     h.ui.dispatchDiscreteEvent(ev, dirty);
   }
@@ -2457,7 +2457,7 @@ unittest {
 
   // Dialog shown: input reaches only the opted-in controller.
   showDialog(h.ui, h.a);
-  assert(h.ui.modalActive());
+  assert(h.ui.getModalActive());
   plain.seen = null;
   tool.seen = null;
   foreach (ev; inputs) {
@@ -2473,11 +2473,11 @@ unittest {
 
   // Nested dialogs keep the barrier; closing the last one lifts it.
   showDialog(h.ui, h.b);
-  assert(h.ui.modalActive());
+  assert(h.ui.getModalActive());
   closeDialog(h.ui, h.b);
-  assert(h.ui.modalActive());
+  assert(h.ui.getModalActive());
   closeDialog(h.ui, h.a);
-  assert(!h.ui.modalActive());
+  assert(!h.ui.getModalActive());
   plain.seen = null;
   h.ui.dispatchDiscreteEvent(inputs[0], dirty);
   assert(plain.seen == [AppEvent.Kind.keyDown]);
@@ -2550,7 +2550,7 @@ unittest {
 
   showDialog(h.ui, h.a);
   h.ui.focusWidget(edit);
-  assert(h.ui.focusedWidget() is edit);
+  assert(h.ui.getFocusedWidget() is edit);
   h.ui.dispatchDiscreteEvent(keyDownEvent(Keycode.q, Scancode.q, 0), dirty);
   h.ui.dispatchDiscreteEvent(
     AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
@@ -2613,7 +2613,7 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.view && ev.view.id == expected) {
+      if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == expected) {
         hits++;
         return HandleResult.consumed();
       }
@@ -2635,7 +2635,7 @@ unittest {
     }
   }
   auto ui = new UiSystemImpl(window);
-  const baseEv = ui.events().registerSet!BaseEvents("test.base");
+  const baseEv = ui.getEvents().registerSet!BaseEvents("test.base");
 
   auto root = WidgetBuilder.make(ui)
     .name("dynRoot")
@@ -2678,7 +2678,7 @@ unittest {
   assert(baseCtrl.hits == 1);
 
   // Dynamically register a plugin event set and attach a subtree using it.
-  const pluginEv = ui.events().registerSet!PluginEvents("plugin.extra");
+  const pluginEv = ui.getEvents().registerSet!PluginEvents("plugin.extra");
   EventIdMap renameMap;
   renameMap.set(pluginEv.rawClick, pluginEv.action);
   auto pluginView = WidgetBuilder.make(ui)
@@ -2695,7 +2695,7 @@ unittest {
     .build(ui, pluginView, RectF(0, 0, 100, 30));
 
   auto pluginCtrl = new IdRecorderController(
-    ui, ui.events().set!PluginEvents().action
+    ui, ui.getEvents().set!PluginEvents().action
   );
   ui.pushController(pluginCtrl);
 
@@ -2710,11 +2710,11 @@ unittest {
   auto logger = new CaptureLogger();
   sharedLog = cast(shared) logger;
 
-  const size_t countBefore = ui.events().length;
-  const pluginEvAgain = ui.events().registerSet!PluginEvents("plugin.extra");
+  const size_t countBefore = ui.getEvents().length;
+  const pluginEvAgain = ui.getEvents().registerSet!PluginEvents("plugin.extra");
   assert(pluginEvAgain.rawClick == pluginEv.rawClick);
   assert(pluginEvAgain.action == pluginEv.action);
-  assert(ui.events().length == countBefore);
+  assert(ui.getEvents().length == countBefore);
   assert(logger.messages.length == 2);
   import std.format : format;
 
@@ -2754,7 +2754,7 @@ unittest {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == bothEv) {
+      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == bothEv) {
         return HandleResult(Effects.withUpdate() | Effects.withView(), true);
       }
       return super.handleEvent(ev);
@@ -2775,7 +2775,7 @@ unittest {
   //    once per step.
   {
     auto ui = new UiSystemImpl(null);
-    const ev = ui.events().register("test.effects.both");
+    const ev = ui.getEvents().register("test.effects.both");
     auto cA = new TargetCtrl(ui, ev);
     auto cB = new TargetCtrl(ui, ev);
     ui.pushController(cA);
@@ -2958,11 +2958,11 @@ unittest {
   auto tabCtrl = registerTabControl(ui);
   auto vlCtrl = registerVirtList(ui);
   auto tiCtrl = registerTextInput(ui);
-  assert(!stbCtrl.inputUnderModal);
-  assert(!sbCtrl.inputUnderModal);
-  assert(!tabCtrl.inputUnderModal);
-  assert(!vlCtrl.inputUnderModal);
-  assert(!tiCtrl.inputUnderModal);
+  assert(!stbCtrl.getInputUnderModal());
+  assert(!sbCtrl.getInputUnderModal());
+  assert(!tabCtrl.getInputUnderModal());
+  assert(!vlCtrl.getInputUnderModal());
+  assert(!tiCtrl.getInputUnderModal());
   ui.pushController(stbCtrl);
   ui.pushController(sbCtrl);
   ui.pushController(tabCtrl);
@@ -3127,12 +3127,12 @@ unittest {
 
   showDialog(ui, card);
   step();
-  assert(ui.modalActive());
+  assert(ui.getModalActive());
 
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
   auto tabView = cast(TabControlWidgetView)
-    ui.widgetViews.findByName(tabControlWidgetViewName);
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(sbView !is null && tabView !is null);
 
   // 1. Behind-dialog controls remain blocked.
@@ -3152,7 +3152,7 @@ unittest {
   assert(behindVlModel.firstVisibleIndex == 0);
 
   clickAt(centerOf(behindTi));
-  assert(ui.focusedWidget() !is behindTi);
+  assert(ui.getFocusedWidget() !is behindTi);
   sendEv(keyDownEvent(Keycode.x, Scancode.x, 0));
   sendEv(
     AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "x"))
@@ -3178,7 +3178,7 @@ unittest {
   assert(modalVlModel.firstVisibleIndex > 0);
 
   clickAt(centerOf(modalTi));
-  assert(ui.focusedWidget() is modalTi);
+  assert(ui.getFocusedWidget() is modalTi);
   sendEv(keyDownEvent(Keycode.x, Scancode.x, 0));
   sendEv(
     AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "x"))
@@ -3189,5 +3189,5 @@ unittest {
   assert(modalTi.components.textEdit.displayText().canFind("x"));
 
   closeDialog(ui, card);
-  assert(!ui.modalActive());
+  assert(!ui.getModalActive());
 }

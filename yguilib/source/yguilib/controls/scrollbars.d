@@ -479,7 +479,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const long step = max(1L, m.stepSize);
     return applyModelValue(entry, m.value + cast(long) dir * step);
   }
@@ -514,7 +514,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null || entry.track is null) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     if (m.range() <= 0) {
       return Nullable!long.init;
     }
@@ -554,7 +554,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null) {
       return false;
     }
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     if (m.range() <= 0) {
       return false;
     }
@@ -575,7 +575,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null || !entry.isDragging) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const ThumbMetrics tm = computeThumbMetrics(entry);
     const float draggedOffset = computeDraggedOffset(
       entry, mouseVal, tm.maxTravel
@@ -610,7 +610,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       return Nullable!long.init;
     }
     entry.isDragging = false;
-    const bool reportOnRelease = entry.tracker.model.reportOnReleaseOnly;
+    const bool reportOnRelease = entry.tracker.getModel().reportOnReleaseOnly;
     const long targetVal = entry.pendingValue;
 
     Nullable!long newValue = Nullable!long.init;
@@ -660,7 +660,7 @@ private:
 
   static ThumbMetrics computeThumbMetrics(ScrollbarEntry entry) {
     assert(entry !is null, "entry must not be null");
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const long effMin = m.min;
     const long effMax = m.effMax();
     const long range = m.range();
@@ -683,7 +683,7 @@ private:
     in MouseEvent.AppEventViewValue mouseVal,
     float startOffset
   ) {
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const Axis ax = Axis.of(entry.direction);
     entry.isDragging = true;
     entry.dragStartWindowPos = ax.mainCoord(
@@ -727,7 +727,7 @@ private:
   }
 
   Nullable!long applyModelValue(ScrollbarEntry entry, long candidateVal) {
-    auto m = entry.tracker.model;
+    auto m = entry.tracker.getModel();
     const long clamped = m.clampValue(candidateVal);
     if (clamped == m.value) {
       return Nullable!long.init;
@@ -743,7 +743,7 @@ private:
 
   static void syncEntryVisuals(ScrollbarEntry entry) {
     assert(entry !is null, "entry must not be null");
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const ThumbMetrics tm = computeThumbMetrics(entry);
     const long val = m.clampValue(m.value);
     if (tm.range == 0) {
@@ -922,15 +922,16 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
-    fEvents = uiSystem.events().set!ScrollbarEvents();
+    fEvents = getUiSystem().getEvents().set!ScrollbarEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view || ev.view.viewWidget is null) {
+    if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
       return super.handleEvent(ev);
     }
 
-    auto sbv = findOwningView!ScrollbarWidgetView(views, ev.view.viewWidget);
+    auto sbv =
+      findOwningView!ScrollbarWidgetView(views, ev.getView().viewWidget);
     if (sbv !is null && handleScrollbarViewEvent(sbv, ev)) {
       emitDragChanges();
       return HandleResult.consumedView();
@@ -964,15 +965,15 @@ private:
       }
       foreach (ch; sbv.takeDragChanges()) {
         emitViewPayloadEvent(
-          uiSystem, ch.event, ch.viewWidget, DragState(ch.dragging)
+          getUiSystem(), ch.event, ch.viewWidget, DragState(ch.dragging)
         );
       }
     }
   }
 
   bool handleScrollbarViewEvent(ScrollbarWidgetView sbv, AppEvent ev) {
-    Widget viewWidget = ev.view.viewWidget;
-    const id = ev.view.id;
+    Widget viewWidget = ev.getView().viewWidget;
+    const id = ev.getView().id;
     Nullable!long newValue = Nullable!long.init;
 
     if (id == fEvents.dec) {
@@ -980,23 +981,26 @@ private:
     } else if (id == fEvents.inc) {
       newValue = sbv.stepIncrement(viewWidget);
     } else if (id == fEvents.trackDown) {
-      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+      const mouseVal =
+        ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
       newValue = sbv.handleTrackClick(viewWidget, mouseVal);
       // A jump-mode scrub reports its drag start before the jump value, as
       // a thumb drag does, so listeners treat the jump as part of the drag.
       emitDragChanges();
     } else if (id == fEvents.thumbDown) {
-      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+      const mouseVal =
+        ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
       sbv.beginThumbDrag(viewWidget, mouseVal);
     } else if (id == fEvents.thumbDrag || id == fEvents.trackDrag) {
       // Track drags only act during a jump-mode scrub (no-op otherwise).
-      const mouseVal = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+      const mouseVal =
+        ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
       newValue = sbv.updateThumbDrag(viewWidget, mouseVal);
     } else if (id == fEvents.thumbUp || id == fEvents.trackUp) {
       newValue = sbv.endThumbDrag(viewWidget);
     } else if (id == fEvents.trackChanged) {
       const scrollVal =
-        ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
+        ev.getView().payload.get!(ScrollableArea.AppEventViewValue)();
       sbv.handleTrackChanged(viewWidget, scrollVal);
     } else {
       return false;
@@ -1005,7 +1009,7 @@ private:
     if (!newValue.isNull) {
       const configured = sbv.event(viewWidget);
       emitViewPayloadEvent(
-        uiSystem, configured.isNull ? fEvents.changed.id : configured,
+        getUiSystem(), configured.isNull ? fEvents.changed.id : configured,
         viewWidget, ScrollPos(newValue.get())
       );
     }
@@ -1089,7 +1093,7 @@ struct ScrollbarBuilder {
       customThickness, cfg.thickness, 0.0f
     );
 
-    const ev = ui.events().set!ScrollbarEvents();
+    const ev = ui.getEvents().set!ScrollbarEvents();
     EventIdMap renameMap;
     foreach (id; [
       ev.dec, ev.inc, ev.trackDown, ev.trackDrag, ev.trackUp,
@@ -1179,11 +1183,11 @@ private:
     ));
 
     assert(
-      fEventId.isNull || p.ui.events().isRegistered(fEventId),
+      fEventId.isNull || p.ui.getEvents().isRegistered(fEventId),
       "scrollbar event id is not registered in this registry"
     );
     assert(
-      fDragEventId.isNull || p.ui.events().isRegistered(fDragEventId),
+      fDragEventId.isNull || p.ui.getEvents().isRegistered(fDragEventId),
       "scrollbar dragEvent id is not registered in this registry"
     );
     p.root.update(WidgetUpdateScope.parentView);
@@ -1361,15 +1365,15 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto ctrl = registerScrollbars(ui);
   assert(ctrl !is null);
 
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
   assert(sbView !is null);
   assert(
-    ui.widgetViewControllers.findByName(scrollbarWidgetViewControllerName)
+    ui.getWidgetViewControllers().findByName(scrollbarWidgetViewControllerName)
       is ctrl
   );
 
@@ -1450,9 +1454,9 @@ unittest {
   assert(model.value == 10);
   assert(decBtn.inputEnabled);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.id == ui.evId("hScrollPos"));
-  assert(ui.sentEvents[0].view.viewWidget is sb);
-  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 10);
+  assert(ui.sentEvents[0].getView().id == ui.evId("hScrollPos"));
+  assert(ui.sentEvents[0].getView().viewWidget is sb);
+  assert(ui.sentEvents[0].getView().payload.get!ScrollPos().offset == 10);
 
   // Track click after thumb -> page increment (+25 -> 35)
   ui.sentEvents = null;
@@ -1465,7 +1469,7 @@ unittest {
   );
   ctrl.handleEvent(trackClickRight);
   assert(model.value == 35);
-  assert(ui.sentEvents[$ - 1].view.payload.get!ScrollPos().offset == 35);
+  assert(ui.sentEvents[$ - 1].getView().payload.get!ScrollPos().offset == 35);
 
   // Track click before thumb -> page decrement (-25 -> 10)
   ui.sentEvents = null;
@@ -1503,8 +1507,8 @@ unittest {
   ));
   assert(model.value == 60);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.id == ui.evId("hScrollPos"));
-  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 60);
+  assert(ui.sentEvents[0].getView().id == ui.evId("hScrollPos"));
+  assert(ui.sentEvents[0].getView().payload.get!ScrollPos().offset == 60);
 
   ctrl.handleEvent(translateChildEv(
     sb,
@@ -1527,10 +1531,10 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto ctrl = registerScrollbars(ui);
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {
     sbView.translateEventForViewWidget(ev, root);
@@ -1573,9 +1577,10 @@ unittest {
 
   bool sentDrag(ulong expected) {
     return ui.sentEvents.length == 1 &&
-      ui.sentEvents[0].view.id == ui.evId("dragScrollDrag") &&
-      ui.sentEvents[0].view.viewWidget is sb &&
-      ui.sentEvents[0].view.payload.get!DragState().active == (expected != 0);
+      ui.sentEvents[0].getView().id == ui.evId("dragScrollDrag") &&
+      ui.sentEvents[0].getView().viewWidget is sb &&
+      ui.sentEvents[0].getView().payload.get!DragState().active
+        == (expected != 0);
   }
 
   // Thumb down -> 1, thumb up -> 0, a second up sends nothing.
@@ -1634,10 +1639,10 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto ctrl = registerScrollbars(ui);
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {
     sbView.translateEventForViewWidget(ev, root);
@@ -1715,8 +1720,8 @@ unittest {
   ));
   assert(relModel.value == 50);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.id == ui.evId("relScrollPos"));
-  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 50);
+  assert(ui.sentEvents[0].getView().id == ui.evId("relScrollPos"));
+  assert(ui.sentEvents[0].getView().payload.get!ScrollPos().offset == 50);
 
   // Minimum thumb size clamping when range is huge
   auto hugeModel = new ScrollbarModel()
@@ -1748,10 +1753,10 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto ctrl = registerScrollbars(ui);
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {
     sbView.translateEventForViewWidget(ev, root);
@@ -1840,10 +1845,10 @@ unittest {
   import yguilib.events : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
-  const sbEv = ui.events().set!ScrollbarEvents();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
   auto ctrl = registerScrollbars(ui);
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {
     sbView.translateEventForViewWidget(ev, root);
@@ -1937,22 +1942,22 @@ unittest {
   assert(liveModel.value == 50);
   // Drag start precedes the jump value.
   assert(ui.sentEvents.length == 2);
-  assert(ui.sentEvents[0].view.id == ui.evId("jumpLiveDrag"));
-  assert(ui.sentEvents[0].view.payload.get!DragState().active);
-  assert(ui.sentEvents[1].view.id == ui.evId("jumpLivePos"));
-  assert(ui.sentEvents[1].view.payload.get!ScrollPos().offset == 50);
+  assert(ui.sentEvents[0].getView().id == ui.evId("jumpLiveDrag"));
+  assert(ui.sentEvents[0].getView().payload.get!DragState().active);
+  assert(ui.sentEvents[1].getView().id == ui.evId("jumpLivePos"));
+  assert(ui.sentEvents[1].getView().payload.get!ScrollPos().offset == 50);
   // +32 px -> offset 112 -> value 70.
   ui.sentEvents = null;
   trackEv(live, sbEv.trackDrag, 132.0f);
   assert(liveModel.value == 70);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 70);
+  assert(ui.sentEvents[0].getView().payload.get!ScrollPos().offset == 70);
   ui.sentEvents = null;
   trackEv(live, sbEv.trackUp, 132.0f);
   assert(liveModel.value == 70);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.id == ui.evId("jumpLiveDrag"));
-  assert(!ui.sentEvents[0].view.payload.get!DragState().active);
+  assert(ui.sentEvents[0].getView().id == ui.evId("jumpLiveDrag"));
+  assert(!ui.sentEvents[0].getView().payload.get!DragState().active);
 
   // Jump + reportOnReleaseOnly: no value event until track up.
   auto relModel = new ScrollbarModel()
@@ -1966,16 +1971,16 @@ unittest {
   trackEv(rel, sbEv.trackDrag, 132.0f);
   assert(relModel.value == 0);
   foreach (ev; ui.sentEvents) {
-    assert(ev.view.id != ui.evId("jumpRelPos"));
+    assert(ev.getView().id != ui.evId("jumpRelPos"));
   }
   ui.sentEvents = null;
   trackEv(rel, sbEv.trackUp, 132.0f);
   assert(relModel.value == 70);
   assert(ui.sentEvents.length == 2);
-  assert(ui.sentEvents[0].view.id == ui.evId("jumpRelPos"));
-  assert(ui.sentEvents[0].view.payload.get!ScrollPos().offset == 70);
-  assert(ui.sentEvents[1].view.id == ui.evId("jumpRelDrag"));
-  assert(!ui.sentEvents[1].view.payload.get!DragState().active);
+  assert(ui.sentEvents[0].getView().id == ui.evId("jumpRelPos"));
+  assert(ui.sentEvents[0].getView().payload.get!ScrollPos().offset == 70);
+  assert(ui.sentEvents[1].getView().id == ui.evId("jumpRelDrag"));
+  assert(!ui.sentEvents[1].getView().payload.get!DragState().active);
 
   // Page mode: track drag/up events are no-ops.
   auto pageModel = new ScrollbarModel().withRange(0, 100).withVisibleSize(25);

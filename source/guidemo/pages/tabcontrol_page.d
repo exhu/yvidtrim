@@ -77,7 +77,7 @@ final class TabControlPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!TabControlPageEvents(
+    fEvents = ui.getEvents().registerSet!TabControlPageEvents(
       "guidemo.tabControl"
     );
     tracker = ModelTracker!TabControlPageModel.from(trackers.page);
@@ -118,7 +118,7 @@ final class TabControlPage {
       return;
     }
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     updateSubPanels(m.subTab);
 
     updateCaption(
@@ -139,7 +139,7 @@ final class TabControlPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "SubTab: %d | VertTab: %d | DynTabs: %d | LastEv: %s(%d)",
       m.subTab,
@@ -189,7 +189,7 @@ private:
   void updateDynamicStatus(float viewportWidth) {
     import std.format : format;
 
-    const auto dm = dynamicTabsTracker.model;
+    const auto dm = dynamicTabsTracker.getModel();
     updateCaption(
       dynamicStatusLabel,
       format(
@@ -206,9 +206,9 @@ private:
 
   void updateSubPanels(size_t activeIdx) {
     const size_t targetIdx = activeIdx < 2 ? activeIdx : 2;
-    if (subPanelTracker.model.activeIndex != targetIdx ||
-        subPanelTracker.model.selectNone ||
-        subPanelTracker.model.activeName.length > 0) {
+    if (subPanelTracker.getModel().activeIndex != targetIdx ||
+        subPanelTracker.getModel().selectNone ||
+        subPanelTracker.getModel().activeName.length > 0) {
       auto sm = subPanelTracker.edit();
       sm.selectIndex(targetIdx);
       subPanelTracker.commit(sm);

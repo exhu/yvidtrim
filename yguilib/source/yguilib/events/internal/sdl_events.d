@@ -47,8 +47,8 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
 
         tracef(
           "SDL keyDown: key=0x%x scancode=%d",
-          cast(uint) keyEv.keyData.key,
-          cast(int) keyEv.keyData.scancode
+          cast(uint) keyEv.getKeyData().key,
+          cast(int) keyEv.getKeyData().scancode
         );
       }
       return Nullable!AppEvent(keyEv);
@@ -241,11 +241,11 @@ unittest {
 
   auto scaleApp = appEventFromSdlEvent(scaleSdl);
   assert(!scaleApp.isNull);
-  assert(scaleApp.get().kind == AppEvent.Kind.windowDisplayScaleChanged);
-  assert(scaleApp.get().window.windowId == 42);
-  assert(scaleApp.get().window.width == 640);
-  assert(scaleApp.get().window.height == 480);
-  assert(scaleApp.get().window.scale == 2.0f);
+  assert(scaleApp.get().getKind() == AppEvent.Kind.windowDisplayScaleChanged);
+  assert(scaleApp.get().getWindow().windowId == 42);
+  assert(scaleApp.get().getWindow().width == 640);
+  assert(scaleApp.get().getWindow().height == 480);
+  assert(scaleApp.get().getWindow().scale == 2.0f);
 
   yguilib_sdl3_Event mouseMotionSdl;
   mouseMotionSdl.motion.type = yguilib_sdl3_EventType.mouseMotion;
@@ -258,13 +258,13 @@ unittest {
 
   auto motionApp = appEventFromSdlEvent(mouseMotionSdl);
   assert(!motionApp.isNull);
-  assert(motionApp.get().kind == AppEvent.Kind.mouseMotion);
-  assert(motionApp.get().mouse.windowId == 42);
-  assert(motionApp.get().mouse.x == 123.5f);
-  assert(motionApp.get().mouse.y == 234.5f);
-  assert(motionApp.get().mouse.state == 0x01);
-  assert(motionApp.get().mouse.xrel == 10.0f);
-  assert(motionApp.get().mouse.yrel == -5.0f);
+  assert(motionApp.get().getKind() == AppEvent.Kind.mouseMotion);
+  assert(motionApp.get().getMouse().windowId == 42);
+  assert(motionApp.get().getMouse().x == 123.5f);
+  assert(motionApp.get().getMouse().y == 234.5f);
+  assert(motionApp.get().getMouse().state == 0x01);
+  assert(motionApp.get().getMouse().xrel == 10.0f);
+  assert(motionApp.get().getMouse().yrel == -5.0f);
 
   yguilib_sdl3_Event mouseButtonSdl;
   mouseButtonSdl.button.type = yguilib_sdl3_EventType.mouseButtonDown;
@@ -277,14 +277,14 @@ unittest {
 
   auto buttonApp = appEventFromSdlEvent(mouseButtonSdl);
   assert(!buttonApp.isNull);
-  assert(buttonApp.get().kind == AppEvent.Kind.mouseButtonDown);
-  assert(buttonApp.get().mouse.windowId == 42);
-  assert(buttonApp.get().mouse.x == 100.0f);
-  assert(buttonApp.get().mouse.y == 200.0f);
-  assert(buttonApp.get().mouse.state == 0);
-  assert(buttonApp.get().mouse.button == 3);
-  assert(buttonApp.get().mouse.down);
-  assert(buttonApp.get().mouse.clicks == 2);
+  assert(buttonApp.get().getKind() == AppEvent.Kind.mouseButtonDown);
+  assert(buttonApp.get().getMouse().windowId == 42);
+  assert(buttonApp.get().getMouse().x == 100.0f);
+  assert(buttonApp.get().getMouse().y == 200.0f);
+  assert(buttonApp.get().getMouse().state == 0);
+  assert(buttonApp.get().getMouse().button == 3);
+  assert(buttonApp.get().getMouse().down);
+  assert(buttonApp.get().getMouse().clicks == 2);
 
   yguilib_sdl3_Event wheelSdl;
   wheelSdl.wheel.type = yguilib_sdl3_EventType.mouseWheel;
@@ -299,15 +299,15 @@ unittest {
 
   auto wheelApp = appEventFromSdlEvent(wheelSdl);
   assert(!wheelApp.isNull);
-  assert(wheelApp.get().kind == AppEvent.Kind.mouseWheel);
-  assert(wheelApp.get().wheel.windowId == 42);
-  assert(wheelApp.get().wheel.x == 0.5f);
-  assert(wheelApp.get().wheel.y == -1.0f);
-  assert(wheelApp.get().wheel.mouseX == 150.0f);
-  assert(wheelApp.get().wheel.mouseY == 250.0f);
-  assert(wheelApp.get().wheel.direction == 1);
-  assert(wheelApp.get().wheel.integerX == 0);
-  assert(wheelApp.get().wheel.integerY == -1);
+  assert(wheelApp.get().getKind() == AppEvent.Kind.mouseWheel);
+  assert(wheelApp.get().getWheel().windowId == 42);
+  assert(wheelApp.get().getWheel().x == 0.5f);
+  assert(wheelApp.get().getWheel().y == -1.0f);
+  assert(wheelApp.get().getWheel().mouseX == 150.0f);
+  assert(wheelApp.get().getWheel().mouseY == 250.0f);
+  assert(wheelApp.get().getWheel().direction == 1);
+  assert(wheelApp.get().getWheel().integerX == 0);
+  assert(wheelApp.get().getWheel().integerY == -1);
 
   yguilib_sdl3_Event keySdl;
   keySdl.key.type = yguilib_sdl3_EventType.keyDown;
@@ -319,12 +319,12 @@ unittest {
 
   auto keyApp = appEventFromSdlEvent(keySdl);
   assert(!keyApp.isNull);
-  assert(keyApp.get().kind == AppEvent.Kind.keyDown);
-  assert(keyApp.get().keyData.windowId == 42);
-  assert((cast(uint)keyApp.get().keyData.key) == 13);
-  assert((cast(uint)keyApp.get().keyData.scancode) == 40);
-  assert(keyApp.get().keyData.mod == 1);
-  assert(keyApp.get().keyData.repeat);
+  assert(keyApp.get().getKind() == AppEvent.Kind.keyDown);
+  assert(keyApp.get().getKeyData().windowId == 42);
+  assert((cast(uint)keyApp.get().getKeyData().key) == 13);
+  assert((cast(uint)keyApp.get().getKeyData().scancode) == 40);
+  assert(keyApp.get().getKeyData().mod == 1);
+  assert(keyApp.get().getKeyData().repeat);
 
   yguilib_sdl3_Event textSdl;
   textSdl.textInput.type = yguilib_sdl3_EventType.textInput;
@@ -333,9 +333,9 @@ unittest {
 
   auto textApp = appEventFromSdlEvent(textSdl);
   assert(!textApp.isNull);
-  assert(textApp.get().kind == AppEvent.Kind.textInput);
-  assert(textApp.get().textData.windowId == 42);
-  assert(textApp.get().textData.text == "abc");
+  assert(textApp.get().getKind() == AppEvent.Kind.textInput);
+  assert(textApp.get().getTextData().windowId == 42);
+  assert(textApp.get().getTextData().text == "abc");
 
   yguilib_sdl3_Event editSdl;
   editSdl.textEditing.type = yguilib_sdl3_EventType.textEditing;
@@ -346,27 +346,27 @@ unittest {
 
   auto editApp = appEventFromSdlEvent(editSdl);
   assert(!editApp.isNull);
-  assert(editApp.get().kind == AppEvent.Kind.textEditing);
-  assert(editApp.get().textData.windowId == 42);
-  assert(editApp.get().textData.text == "def");
-  assert(editApp.get().textData.editStart == 1);
-  assert(editApp.get().textData.editLength == 2);
+  assert(editApp.get().getKind() == AppEvent.Kind.textEditing);
+  assert(editApp.get().getTextData().windowId == 42);
+  assert(editApp.get().getTextData().text == "def");
+  assert(editApp.get().getTextData().editStart == 1);
+  assert(editApp.get().getTextData().editLength == 2);
 
   yguilib_sdl3_Event winEnterSdl;
   winEnterSdl.window.type = yguilib_sdl3_EventType.windowMouseEnter;
   winEnterSdl.window.windowId = 42;
   auto winEnterApp = appEventFromSdlEvent(winEnterSdl);
   assert(!winEnterApp.isNull);
-  assert(winEnterApp.get().kind == AppEvent.Kind.windowMouseEnter);
-  assert(winEnterApp.get().window.windowId == 42);
+  assert(winEnterApp.get().getKind() == AppEvent.Kind.windowMouseEnter);
+  assert(winEnterApp.get().getWindow().windowId == 42);
 
   yguilib_sdl3_Event winLeaveSdl;
   winLeaveSdl.window.type = yguilib_sdl3_EventType.windowMouseLeave;
   winLeaveSdl.window.windowId = 42;
   auto winLeaveApp = appEventFromSdlEvent(winLeaveSdl);
   assert(!winLeaveApp.isNull);
-  assert(winLeaveApp.get().kind == AppEvent.Kind.windowMouseLeave);
-  assert(winLeaveApp.get().window.windowId == 42);
+  assert(winLeaveApp.get().getKind() == AppEvent.Kind.windowMouseLeave);
+  assert(winLeaveApp.get().getWindow().windowId == 42);
 
   yguilib_sdl3_Event enterFsSdl;
   enterFsSdl.window.type = yguilib_sdl3_EventType.windowEnterFullscreen;
@@ -376,11 +376,11 @@ unittest {
   enterFsSdl.window.scale = 1.25f;
   auto enterFsApp = appEventFromSdlEvent(enterFsSdl);
   assert(!enterFsApp.isNull);
-  assert(enterFsApp.get().kind == AppEvent.Kind.windowEnterFullscreen);
-  assert(enterFsApp.get().window.windowId == 42);
-  assert(enterFsApp.get().window.width == 1920);
-  assert(enterFsApp.get().window.height == 1080);
-  assert(enterFsApp.get().window.scale == 1.25f);
+  assert(enterFsApp.get().getKind() == AppEvent.Kind.windowEnterFullscreen);
+  assert(enterFsApp.get().getWindow().windowId == 42);
+  assert(enterFsApp.get().getWindow().width == 1920);
+  assert(enterFsApp.get().getWindow().height == 1080);
+  assert(enterFsApp.get().getWindow().scale == 1.25f);
 
   yguilib_sdl3_Event leaveFsSdl;
   leaveFsSdl.window.type = yguilib_sdl3_EventType.windowLeaveFullscreen;
@@ -390,33 +390,33 @@ unittest {
   leaveFsSdl.window.scale = 1.0f;
   auto leaveFsApp = appEventFromSdlEvent(leaveFsSdl);
   assert(!leaveFsApp.isNull);
-  assert(leaveFsApp.get().kind == AppEvent.Kind.windowLeaveFullscreen);
-  assert(leaveFsApp.get().window.windowId == 42);
-  assert(leaveFsApp.get().window.width == 800);
-  assert(leaveFsApp.get().window.height == 600);
-  assert(leaveFsApp.get().window.scale == 1.0f);
+  assert(leaveFsApp.get().getKind() == AppEvent.Kind.windowLeaveFullscreen);
+  assert(leaveFsApp.get().getWindow().windowId == 42);
+  assert(leaveFsApp.get().getWindow().width == 800);
+  assert(leaveFsApp.get().getWindow().height == 600);
+  assert(leaveFsApp.get().getWindow().scale == 1.0f);
 
   yguilib_sdl3_Event focusLostSdl;
   focusLostSdl.window.type = yguilib_sdl3_EventType.windowFocusLost;
   focusLostSdl.window.windowId = 42;
   auto focusLostApp = appEventFromSdlEvent(focusLostSdl);
   assert(!focusLostApp.isNull);
-  assert(focusLostApp.get().kind == AppEvent.Kind.windowFocusLost);
-  assert(focusLostApp.get().window.windowId == 42);
+  assert(focusLostApp.get().getKind() == AppEvent.Kind.windowFocusLost);
+  assert(focusLostApp.get().getWindow().windowId == 42);
 
   yguilib_sdl3_Event quitSdl;
   quitSdl.type = yguilib_sdl3_EventType.quit;
   auto quitApp = appEventFromSdlEvent(quitSdl);
   assert(!quitApp.isNull);
-  assert(quitApp.get().kind == AppEvent.Kind.appQuit);
+  assert(quitApp.get().getKind() == AppEvent.Kind.appQuit);
 
   yguilib_sdl3_Event closeSdl;
   closeSdl.window.type = yguilib_sdl3_EventType.windowClose;
   closeSdl.window.windowId = 7;
   auto closeApp = appEventFromSdlEvent(closeSdl);
   assert(!closeApp.isNull);
-  assert(closeApp.get().kind == AppEvent.Kind.windowClose);
-  assert(closeApp.get().window.windowId == 7);
+  assert(closeApp.get().getKind() == AppEvent.Kind.windowClose);
+  assert(closeApp.get().getWindow().windowId == 7);
 
   yguilib_sdl3_Event resizedSdl;
   resizedSdl.window.type = yguilib_sdl3_EventType.windowResized;
@@ -426,10 +426,10 @@ unittest {
   resizedSdl.window.scale = 1.5f;
   auto resizedApp = appEventFromSdlEvent(resizedSdl);
   assert(!resizedApp.isNull);
-  assert(resizedApp.get().kind == AppEvent.Kind.windowResized);
-  assert(resizedApp.get().window.width == 800);
-  assert(resizedApp.get().window.height == 600);
-  assert(resizedApp.get().window.scale == 1.5f);
+  assert(resizedApp.get().getKind() == AppEvent.Kind.windowResized);
+  assert(resizedApp.get().getWindow().width == 800);
+  assert(resizedApp.get().getWindow().height == 600);
+  assert(resizedApp.get().getWindow().scale == 1.5f);
 
   yguilib_sdl3_Event exposedSdl;
   exposedSdl.window.type = yguilib_sdl3_EventType.windowExposed;
@@ -439,11 +439,11 @@ unittest {
   exposedSdl.window.scale = 2.0f;
   auto exposedApp = appEventFromSdlEvent(exposedSdl);
   assert(!exposedApp.isNull);
-  assert(exposedApp.get().kind == AppEvent.Kind.windowExposed);
-  assert(exposedApp.get().window.windowId == 9);
-  assert(exposedApp.get().window.width == 1024);
-  assert(exposedApp.get().window.height == 768);
-  assert(exposedApp.get().window.scale == 2.0f);
+  assert(exposedApp.get().getKind() == AppEvent.Kind.windowExposed);
+  assert(exposedApp.get().getWindow().windowId == 9);
+  assert(exposedApp.get().getWindow().width == 1024);
+  assert(exposedApp.get().getWindow().height == 768);
+  assert(exposedApp.get().getWindow().scale == 2.0f);
 
   yguilib_sdl3_Event buttonUpSdl;
   buttonUpSdl.button.type = yguilib_sdl3_EventType.mouseButtonUp;
@@ -455,9 +455,9 @@ unittest {
   buttonUpSdl.button.clicks = 1;
   auto buttonUpApp = appEventFromSdlEvent(buttonUpSdl);
   assert(!buttonUpApp.isNull);
-  assert(buttonUpApp.get().kind == AppEvent.Kind.mouseButtonUp);
-  assert(!buttonUpApp.get().mouse.down);
-  assert(buttonUpApp.get().mouse.button == 1);
+  assert(buttonUpApp.get().getKind() == AppEvent.Kind.mouseButtonUp);
+  assert(!buttonUpApp.get().getMouse().down);
+  assert(buttonUpApp.get().getMouse().button == 1);
 
   yguilib_sdl3_Event keyUpSdl;
   keyUpSdl.key.type = yguilib_sdl3_EventType.keyUp;
@@ -468,9 +468,9 @@ unittest {
   keyUpSdl.key.repeat = 0;
   auto keyUpApp = appEventFromSdlEvent(keyUpSdl);
   assert(!keyUpApp.isNull);
-  assert(keyUpApp.get().kind == AppEvent.Kind.keyUp);
-  assert(keyUpApp.get().keyData.mod == 0x0002);
-  assert(!keyUpApp.get().keyData.repeat);
+  assert(keyUpApp.get().getKind() == AppEvent.Kind.keyUp);
+  assert(keyUpApp.get().getKeyData().mod == 0x0002);
+  assert(!keyUpApp.get().getKeyData().repeat);
 
   yguilib_sdl3_Event nullTextSdl;
   nullTextSdl.textInput.type = yguilib_sdl3_EventType.textInput;
@@ -478,7 +478,7 @@ unittest {
   nullTextSdl.textInput.text = null;
   auto nullTextApp = appEventFromSdlEvent(nullTextSdl);
   assert(!nullTextApp.isNull);
-  assert(nullTextApp.get().textData.text is null);
+  assert(nullTextApp.get().getTextData().text is null);
 
   yguilib_sdl3_Event nullEditSdl;
   nullEditSdl.textEditing.type = yguilib_sdl3_EventType.textEditing;
@@ -486,7 +486,7 @@ unittest {
   nullEditSdl.textEditing.text = null;
   auto nullEditApp = appEventFromSdlEvent(nullEditSdl);
   assert(!nullEditApp.isNull);
-  assert(nullEditApp.get().textData.text is null);
+  assert(nullEditApp.get().getTextData().text is null);
 
   foreach (ignored; [
     yguilib_sdl3_EventType.none,

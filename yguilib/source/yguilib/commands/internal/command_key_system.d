@@ -55,11 +55,11 @@ final class CommandKeySystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.keyDown:
-      return SystemEventResult(handleKeyDown(event.keyData), false);
+      return SystemEventResult(handleKeyDown(event.getKeyData()), false);
     case AppEvent.Kind.keyUp:
-      return SystemEventResult(handleKeyUp(event.keyData), false);
+      return SystemEventResult(handleKeyUp(event.getKeyData()), false);
     case AppEvent.Kind.windowFocusLost:
       releaseAllHeld();
       break;
@@ -154,12 +154,14 @@ version (unittest) {
   import yguilib.widget : Widget;
   import yguilib.widget.builder : WidgetBuilder;
 
-  private struct TestCommands {
+private:
+
+  struct TestCommands {
     CommandDef play;
     CommandDef hold;
   }
 
-  private immutable CommandInfo[] testInfos = [
+  immutable CommandInfo[] testInfos = [
     CommandInfo("play", "Play"),
     CommandInfo("hold", "Hold"),
   ];
@@ -172,7 +174,7 @@ version (unittest) {
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.keyDown) {
+      if (ev.getKind() == AppEvent.Kind.keyDown) {
         keys++;
       }
       return super.handleEvent(ev);
@@ -195,14 +197,14 @@ version (unittest) {
       in AppEvent event,
       ref WidgetSystemContext ctx
     ) {
-      return SystemEventResult(event.kind == AppEvent.Kind.keyDown, false);
+      return SystemEventResult(event.getKind() == AppEvent.Kind.keyDown, false);
     }
   }
 
   private final class Harness {
     this() {
       ui = new UiSystemImpl(null);
-      cmds = ui.commands().registerSet!TestCommands("test.key", testInfos);
+      cmds = ui.getCommands().registerSet!TestCommands("test.key", testInfos);
       spy = new KeySpy(ui);
       ui.pushController(spy);
       root = WidgetBuilder.make(ui)
@@ -222,7 +224,7 @@ version (unittest) {
       b.repeat = repeat;
       b.release = release;
       b.underModal = underModal;
-      ui.commands().bindKey(b);
+      ui.getCommands().bindKey(b);
     }
 
     /// Dispatches a key event; returns true when the controller did not
@@ -296,7 +298,7 @@ unittest {
   const got = h.drain(h.cmds.hold);
   assert(got.length == 2 && !got[0].repeat && got[1].repeat);
 
-  h.ui.commands().enabled(h.cmds.play.id, false);
+  h.ui.getCommands().enabled(h.cmds.play.id, false);
   assert(h.spy.keys == 0);
   assert(h.down(Keycode.p, Scancode.p) == false);
   assert(h.spy.keys == 1);
@@ -344,7 +346,7 @@ unittest {
   DialogCardBuilder cb;
   auto card = cb.name("card").size(200.0f, 120.0f).build(h.ui, layer);
   showDialog(h.ui, card);
-  assert(h.ui.modalActive());
+  assert(h.ui.getModalActive());
 
   h.down(Keycode.p, Scancode.p);
   assert(h.drain(h.cmds.play).length == 0);
@@ -384,10 +386,10 @@ unittest {
   auto h = new Harness();
   h.bind(h.cmds.play, Keycode.space, Scancode.space, false, false, false);
   h.bind(h.cmds.hold, Keycode.return_, Scancode.return_, false, false, false);
-  const btnEv = h.ui.events().register("test.key.btn");
+  const btnEv = h.ui.getEvents().register("test.key.btn");
   ButtonBuilder bb;
   auto btn = bb.action(btnEv).build(h.ui, h.root, RectF(0, 0, 80, 30));
-  assert(h.ui.focusedWidget() is null);
+  assert(h.ui.getFocusedWidget() is null);
 
   // Nothing focused: Space and Enter fire their commands.
   assert(h.down(Keycode.space, Scancode.space));
@@ -396,7 +398,7 @@ unittest {
 
   // Keyboard focus: the button takes both keys; no command.
   h.ui.focusWidget(btn);
-  assert(h.ui.focusVisible());
+  assert(h.ui.getFocusVisible());
   foreach (kc; [Keycode.space, Keycode.return_]) {
     const sc = kc == Keycode.space ? Scancode.space : Scancode.return_;
     assert(h.down(kc, sc));
@@ -420,7 +422,7 @@ unittest {
       AppEvent.MouseData(1, 10, 10, 0, 0, 0, 1, true, 1)
     ), ctx
   );
-  assert(h.ui.focusedWidget() is btn && !h.ui.focusVisible());
+  assert(h.ui.getFocusedWidget() is btn && !h.ui.getFocusVisible());
   assert(h.down(Keycode.return_, Scancode.return_));
   h.up(Keycode.return_, Scancode.return_);
   assert(h.drain(h.cmds.hold).length == 0);

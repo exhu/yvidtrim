@@ -88,7 +88,7 @@ final class AnimatedHoverButtonComponent : WidgetComponent {
     hoverTimer.start(1.0f / speed, AnimationWrapMode.once);
     pressTimer.start(1.0f / (speed * 3.0f), AnimationWrapMode.once);
     gradTimer.start((2.0f * PI) / 3.5f, AnimationWrapMode.loop);
-    gradTimer.paused(false);
+    gradTimer.setPaused(false);
   }
 
   /// Clears active hover and press interaction flags without stopping timers.
@@ -289,7 +289,7 @@ EventId resolveActionEvent(
     ? config.actionEvent
     : animConfig.actionEventId;
   assert(
-    res.isNull || ui.events().isRegistered(res),
+    res.isNull || ui.getEvents().isRegistered(res),
     "hover button actionEvent is not registered in this registry"
   );
   return res;
@@ -340,16 +340,16 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind == AppEvent.Kind.mouseMotion) {
+    if (event.getKind() == AppEvent.Kind.mouseMotion) {
       return handleMouseMotion(event, ctx);
     }
-    if (event.kind == AppEvent.Kind.mouseButtonDown) {
+    if (event.getKind() == AppEvent.Kind.mouseButtonDown) {
       return handleMouseButtonDown(event, ctx);
     }
-    if (event.kind == AppEvent.Kind.mouseButtonUp) {
+    if (event.getKind() == AppEvent.Kind.mouseButtonUp) {
       return handleMouseButtonUp(event, ctx);
     }
-    if (event.kind == AppEvent.Kind.windowMouseLeave) {
+    if (event.getKind() == AppEvent.Kind.windowMouseLeave) {
       return handleWindowMouseLeave(ctx);
     }
     return SystemEventResult(false, false);
@@ -492,7 +492,7 @@ private:
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hitVw = hitButton(ctx, p);
     Widget hitWidget = enabledHit(hitVw);
 
@@ -532,10 +532,10 @@ private:
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.mouse.button != 1) {
+    if (event.getMouse().button != 1) {
       return SystemEventResult(false, false);
     }
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     Widget hitWidget = enabledHit(hitButton(ctx, p));
     if (pressedWidget !is null && pressedWidget !is hitWidget) {
       Widget prev = pressedWidget;
@@ -559,7 +559,7 @@ private:
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.mouse.button != 1 || pressedWidget is null) {
+    if (event.getMouse().button != 1 || pressedWidget is null) {
       return SystemEventResult(false, false);
     }
 
@@ -579,7 +579,7 @@ private:
     track(target);
     ensureAnimTimer(ctx.host);
 
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hitVw = hitButton(ctx, p);
     if (!hitVw.isNull && hitVw.get().widget is target) {
       emitAction(ctx, target, comp.actionEvent);
@@ -717,7 +717,7 @@ private:
     const bool hoverForward = comp.isHovered || comp.hoverPulsePending;
     if (!comp.hoverTimer.isAtTarget(hoverForward)) {
       comp.hoverTimer.stepTowards(dt, hoverForward);
-      comp.hoverProgress = comp.hoverTimer.progress();
+      comp.hoverProgress = comp.hoverTimer.getProgress();
       if (comp.hoverPulsePending && comp.hoverProgress >= hoverPulsePeak) {
         comp.hoverPulsePending = false;
       }
@@ -725,7 +725,7 @@ private:
     }
     if (!comp.pressTimer.isAtTarget(comp.isPressed)) {
       comp.pressTimer.stepTowards(dt, comp.isPressed);
-      comp.pressProgress = comp.pressTimer.progress();
+      comp.pressProgress = comp.pressTimer.getProgress();
       visualDirty = true;
     }
     return visualDirty;
@@ -832,9 +832,9 @@ version (unittest) {
       sentEvents ~= ev;
     }
 
-    override void clipboardText(string text) {}
+    override void setClipboardText(string text) {}
 
-    override string clipboardText() {
+    override string getClipboardText() {
       return null;
     }
 
@@ -863,11 +863,11 @@ version (unittest) {
     }
 
     override @property
-    ObjectRegistry!WidgetViewController widgetViewControllers() {
+    ObjectRegistry!WidgetViewController getWidgetViewControllers() {
       return controllers;
     }
 
-    override @property ObjectRegistry!WidgetView widgetViews() {
+    override ObjectRegistry!WidgetView getWidgetViews() {
       return views;
     }
 
@@ -878,11 +878,11 @@ version (unittest) {
       return false;
     }
 
-    override Widget focusedWidget() {
+    override Widget getFocusedWidget() {
       return null;
     }
 
-    override bool focusVisible() {
+    override bool getFocusVisible() {
       return false;
     }
 
@@ -904,9 +904,9 @@ version (unittest) {
 
   private AppEvent mouseEv(AppEvent.Kind kind, float x, float y) {
     auto ev = AppEvent(kind);
-    ev.mouse.x = x;
-    ev.mouse.y = y;
-    ev.mouse.button = 1;
+    ev.getMouse().x = x;
+    ev.getMouse().y = y;
+    ev.getMouse().button = 1;
     return ev;
   }
 }
@@ -917,7 +917,7 @@ unittest {
 
   auto host = new TestHost();
   auto testUi = makeHeadlessUiSystem();
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
 
   // Test 1: AnimatedHoverButtonBuilder single-widget tree structure
   AnimatedHoverButtonBuilder b;
@@ -995,9 +995,9 @@ unittest {
   assert(!resUp.requestUpdateView);
   assert(!comp.isPressed);
   assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].kind == AppEvent.Kind.view);
-  assert(host.sentEvents[0].view.id == host.evId("customAction"));
-  assert(host.sentEvents[0].view.widget is btn);
+  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(host.sentEvents[0].getView().id == host.evId("customAction"));
+  assert(host.sentEvents[0].getView().widget is btn);
 
   // Mouse leave window
   sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
@@ -1127,12 +1127,12 @@ unittest {
 
   auto host = new TestHost();
   auto testUi = makeHeadlessUiSystem();
-  host.registry = testUi.events();
+  host.registry = testUi.getEvents();
   AnimatedHoverButtonBuilder b1;
-  auto btn1 = b1.name("h1").action(testUi.events().register("h1Click"))
+  auto btn1 = b1.name("h1").action(testUi.getEvents().register("h1Click"))
     .build(testUi, null, RectF(0, 0, 80, 30));
   AnimatedHoverButtonBuilder b2;
-  auto btn2 = b2.name("h2").action(testUi.events().register("h2Click"))
+  auto btn2 = b2.name("h2").action(testUi.getEvents().register("h2Click"))
     .build(testUi, null, RectF(100, 0, 80, 30));
   auto comp1 = btn1.components.get!AnimatedHoverButtonComponent();
   auto comp2 = btn2.components.get!AnimatedHoverButtonComponent();

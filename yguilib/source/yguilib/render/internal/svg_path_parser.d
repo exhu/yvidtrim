@@ -830,24 +830,24 @@ unittest {
   auto p01 = Path2d.fromSvgPath("M 10 0 A 10 10 0 0 1 0 10");
   assert(p01.verbs == [PathVerb.moveTo, PathVerb.cubicTo]);
   assert(p01.points[$ - 1] == PointF(0, 10));
-  const b01 = p01.bounds();
+  const b01 = p01.getBounds();
   assert(b01.x >= -0.01f && b01.y >= -0.01f);
 
   auto p11 = Path2d.fromSvgPath("M 10 0 A 10 10 0 1 1 0 10");
   assert(p11.verbs.length == 4); // moveTo + 3 cubics (270 deg)
   assert(p11.points[$ - 1] == PointF(0, 10));
-  assert(p11.bounds().x > -1.0f && p11.bounds().width > 15.0f);
+  assert(p11.getBounds().x > -1.0f && p11.getBounds().width > 15.0f);
 
   auto p00 = Path2d.fromSvgPath("M 10 0 A 10 10 0 0 0 0 10");
   assert(p00.verbs == [PathVerb.moveTo, PathVerb.cubicTo]);
   assert(p00.points[$ - 1] == PointF(0, 10));
   // Center is (10, 10), curve goes near (3, 3) -> bounds inside [0, 10]
-  assert(p00.bounds().x >= -0.01f && p00.bounds().y >= -0.01f);
+  assert(p00.getBounds().x >= -0.01f && p00.getBounds().y >= -0.01f);
 
   auto p10 = Path2d.fromSvgPath("M 10 0 A 10 10 0 1 0 0 10");
   assert(p10.verbs.length == 4);
   assert(p10.points[$ - 1] == PointF(0, 10));
-  assert(p10.bounds().x < -5.0f && p10.bounds().y < -5.0f);
+  assert(p10.getBounds().x < -5.0f && p10.getBounds().y < -5.0f);
 
   // Rotated and upscaled radii (chord length 100, rx=10, ry=5 -> scaled up)
   auto pRot = Path2d.fromSvgPath("M 0 0 a 10 5 35 0 1 100 0");

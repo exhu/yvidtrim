@@ -249,7 +249,7 @@ unittest {
   auto r = new Renderer(320, 240, 1.0f);
   scope(exit) r.destroy();
 
-  auto font = r.defaultFont();
+  auto font = r.getDefaultFont();
   assert(font !is null);
 
   TextLayoutKey keyFromLabel(
@@ -356,7 +356,7 @@ unittest {
 
   // Multiline: vertical truncation with overflowEllipsis == true
   float lineStep = r.logicFromPixelsFloat(
-    font.lineSkip > 0 ? font.lineSkip : font.height
+    font.getLineSkip() > 0 ? font.getLineSkip() : font.getHeight()
   );
   float firstLineH = r.measureTextWithFont("A", font).y;
   // Fit exactly 2 lines

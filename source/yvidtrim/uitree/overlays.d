@@ -41,8 +41,8 @@ import yvidtrim.version_info : yvidtrimAboutText;
  */
 string helpShortcutsText(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
-  auto reg = ui.commands();
-  const c = reg.eventRegistry().set!YvidtrimCommands();
+  auto reg = ui.getCommands();
+  const c = reg.getEventRegistry().set!YvidtrimCommands();
 
   string line(CommandDef cmd, string description) {
     return "  " ~ reg.shortcutText(cmd.id).leftJustify(17)
@@ -254,7 +254,7 @@ OverlayWidgets buildOverlays(
   EventId exportActionEvent
 ) {
   assert(ui !is null, "UiSystem must not be null");
-  Widget layer = ui.dialogLayer();
+  Widget layer = ui.getDialogLayer();
   assert(layer !is null, "dialog layer must exist before the overlays");
 
   OverlayWidgets ow;
@@ -542,7 +542,7 @@ void drawExportProgressBar(
   if (r is null || state is null || drawPath is null) {
     return;
   }
-  Canvas c = r.canvas();
+  Canvas c = r.getCanvas();
   if (c is null) {
     return;
   }
@@ -557,7 +557,7 @@ void drawExportProgressBar(
   }
   drawPath.clear();
   drawPath.rect(RectF(area.x, area.y, fillW, area.height));
-  c.fillStyle(FillStyle.solid(progressFillColor(state)));
+  c.setFillStyle(FillStyle.solid(progressFillColor(state)));
   c.fill(drawPath);
 }
 
@@ -614,10 +614,10 @@ unittest {
     .build();
   auto layer = createDialogLayer(ui, root);
 
-  const closeEv = ui.events().register("test.overlays.close");
-  const logEv = ui.events().register("test.overlays.exportLogChanged");
-  const actionEv = ui.events().register("test.overlays.exportAction");
-  const jumpEv = ui.events().register("test.overlays.jumpEdited");
+  const closeEv = ui.getEvents().register("test.overlays.close");
+  const logEv = ui.getEvents().register("test.overlays.exportLogChanged");
+  const actionEv = ui.getEvents().register("test.overlays.exportAction");
+  const jumpEv = ui.getEvents().register("test.overlays.jumpEdited");
   auto ow = buildOverlays(ui, closeEv, jumpEv, logEv, actionEv);
   assert(layer.children.length == 4);
   assert(layer.children[0] is ow.helpCard);
@@ -642,12 +642,12 @@ unittest {
   showDialog(ui, ow.helpCard);
   assert(layer.visible && ow.helpCard.visible);
   ui.focusWidget(ow.helpTextBox);
-  assert(ui.focusedWidget() is ow.helpTextBox);
+  assert(ui.getFocusedWidget() is ow.helpTextBox);
   assert(ui.focusGroupWithName("dialogLayer"));
-  assert(ui.focusedWidget() is ow.helpTextBox); // remembered member
+  assert(ui.getFocusedWidget() is ow.helpTextBox); // remembered member
   // The info card is hidden, so it is not in the focus scope.
   ui.focusWidget(ow.infoTextBox);
-  assert(ui.focusedWidget() is ow.helpTextBox);
+  assert(ui.getFocusedWidget() is ow.helpTextBox);
   ui.clearFocus();
   closeAllDialogs(ui);
   assert(!layer.visible && !ow.helpCard.visible);

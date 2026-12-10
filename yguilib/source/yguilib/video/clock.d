@@ -13,11 +13,11 @@ import core.time : MonoTime;
  */
 interface MediaClock {
   /// Current media time in microseconds.
-  long nowUs();
+  long getNowUs();
   /// True while media time is frozen.
-  bool paused();
+  bool getPaused();
   /// Playback rate (1 is real time).
-  float rate();
+  float getRate();
 }
 
 /// Media clock the client controls (main thread). SystemClock
@@ -59,7 +59,7 @@ final class SystemClock : PlaybackClock {
   }
 
   /// Current media time in microseconds.
-  long nowUs() {
+  long getNowUs() {
     if (fPaused) {
       return base;
     }
@@ -67,14 +67,14 @@ final class SystemClock : PlaybackClock {
   }
 
   /// True while media time is frozen.
-  bool paused() {
+  bool getPaused() {
     return fPaused;
   }
 
   /// Freezes media time at its current value. No-op when paused.
   void pause() {
     if (!fPaused) {
-      base = nowUs();
+      base = getNowUs();
       fPaused = true;
     }
   }
@@ -94,12 +94,12 @@ final class SystemClock : PlaybackClock {
   }
 
   /// Playback rate (1 is real time).
-  float rate() {
+  float getRate() {
     return fRate;
   }
 
   /// Sets the playback rate `r` (> 0), rebasing so time stays continuous.
-  void rate(float r) {
+  void setRate(float r) {
     assert(r > 0);
     rebase();
     fRate = r;
@@ -112,7 +112,7 @@ final class SystemClock : PlaybackClock {
   void nowUsSource(long delegate() src) {
     assert(src !is null);
     if (!fPaused) {
-      base = nowUs();
+      base = getNowUs();
     }
     source = src;
     anchor = source();
@@ -127,7 +127,7 @@ private:
 
   void rebase() {
     if (!fPaused) {
-      base = nowUs();
+      base = getNowUs();
       anchor = source();
     }
   }
@@ -142,39 +142,39 @@ unittest {
   auto c = new SystemClock();
   c.nowUsSource(() => fake);
   // Starts paused at 0.
-  assert(c.paused());
-  assert(c.nowUs() == 0);
+  assert(c.getPaused());
+  assert(c.getNowUs() == 0);
   fake += 500;
-  assert(c.nowUs() == 0);
+  assert(c.getNowUs() == 0);
   // Resume advances.
   c.resume();
-  assert(!c.paused());
+  assert(!c.getPaused());
   fake += 300;
-  assert(c.nowUs() == 300);
+  assert(c.getNowUs() == 300);
   // Pause freezes.
   c.pause();
   fake += 1_000;
-  assert(c.nowUs() == 300);
+  assert(c.getNowUs() == 300);
   // seekTo while paused keeps the clock paused.
   c.seekTo(5_000);
-  assert(c.paused());
+  assert(c.getPaused());
   fake += 100;
-  assert(c.nowUs() == 5_000);
+  assert(c.getNowUs() == 5_000);
   // seekTo while running continues from the new position.
   c.resume();
   fake += 200;
-  assert(c.nowUs() == 5_200);
+  assert(c.getNowUs() == 5_200);
   c.seekTo(100);
-  assert(!c.paused());
-  assert(c.nowUs() == 100);
+  assert(!c.getPaused());
+  assert(c.getNowUs() == 100);
   fake += 50;
-  assert(c.nowUs() == 150);
+  assert(c.getNowUs() == 150);
   // rate(2) doubles the speed without a jump.
-  c.rate(2);
-  assert(c.rate() == 2);
-  assert(c.nowUs() == 150);
+  c.setRate(2);
+  assert(c.getRate() == 2);
+  assert(c.getNowUs() == 150);
   fake += 100;
-  assert(c.nowUs() == 350);
+  assert(c.getNowUs() == 350);
 }
 
 unittest {
@@ -192,21 +192,21 @@ unittest {
   // SystemClock is usable through PlaybackClock.
   PlaybackClock pc = new SystemClock();
   pc.seekTo(1_000);
-  assert(pc.paused());
-  assert(pc.nowUs() == 1_000);
+  assert(pc.getPaused());
+  assert(pc.getNowUs() == 1_000);
 }
 
 unittest {
   // The default MonoTime source does not advance while paused.
   auto c = new SystemClock();
-  assert(c.paused());
-  assert(c.nowUs() == 0);
+  assert(c.getPaused());
+  assert(c.getNowUs() == 0);
 
   // MediaClock exposes rate() through the interface.
   MediaClock mc = c;
-  assert(mc.rate() == 1.0f);
-  c.rate(0.5f);
-  assert(mc.rate() == 0.5f);
-  c.rate(4.0f);
-  assert(mc.rate() == 4.0f);
+  assert(mc.getRate() == 1.0f);
+  c.setRate(0.5f);
+  assert(mc.getRate() == 0.5f);
+  c.setRate(4.0f);
+  assert(mc.getRate() == 4.0f);
 }

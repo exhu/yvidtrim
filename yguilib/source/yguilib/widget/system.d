@@ -19,9 +19,9 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
   /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
   /// Headless (no main window) systems use an in-process clipboard.
   /// Main-thread only.
-  void clipboardText(string text);
+  void setClipboardText(string text);
   /// Returns the clipboard text, or null when it is empty or not text.
-  string clipboardText();
+  string getClipboardText();
 
   /**
    * Starts a timer owned by `target` (must not be null), firing on the main

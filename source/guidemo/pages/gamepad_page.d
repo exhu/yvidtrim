@@ -1,6 +1,7 @@
 /**
  * gamepad_page.d - Page 11 showcase rendering a 600x400 vector gamepad
- * using `Path2d.fromSvgPath`, `colorFromString`, and `FillStyle.solidFromString`.
+ * using `Path2d.fromSvgPath`, `colorFromString`,
+   and `FillStyle.solidFromString`.
  */
 module guidemo.pages.gamepad_page;
 
@@ -168,31 +169,31 @@ private:
   }
 
   void drawGamepad(Renderer r, in Widget w) {
-    Canvas c = r.canvas();
-    c.lineJoin(LineJoin.round);
-    c.lineCap(LineCap.round);
+    Canvas c = r.getCanvas();
+    c.setLineJoin(LineJoin.round);
+    c.setLineCap(LineCap.round);
 
     // 1. Shoulder bumpers (L1 / R1)
-    c.fillStyle(FillStyle.solidFromString("#1f2430"));
+    c.setFillStyle(FillStyle.solidFromString("#1f2430"));
     c.fill(leftBumper);
     c.fill(rightBumper);
 
     // 2. Main ergonomic body
-    c.fillStyle(FillStyle.solidFromString("#2b3140"));
-    c.strokeStyle(StrokeStyle.solidFromString("#4b556b"));
-    c.lineWidth(4);
+    c.setFillStyle(FillStyle.solidFromString("#2b3140"));
+    c.setStrokeStyle(StrokeStyle.solidFromString("#4b556b"));
+    c.setLineWidth(4);
     c.fill(bodyPath);
     c.stroke(bodyPath);
 
     // 3. D-Pad (left) and center indent
-    c.fillStyle(FillStyle.solidFromString("#151821"));
+    c.setFillStyle(FillStyle.solidFromString("#151821"));
     c.fill(dpad);
-    c.fillStyle(FillStyle.solidFromString("#2b3140"));
+    c.setFillStyle(FillStyle.solidFromString("#2b3140"));
     c.fill(dpadCenter);
 
     // 4. Face buttons (right)
     foreach (ref btn; faceButtons) {
-      c.fillStyle(btn.fill);
+      c.setFillStyle(btn.fill);
       c.fill(btn.path);
     }
 
@@ -201,22 +202,22 @@ private:
     const FillStyle capFill = FillStyle.solidFromString("#3c4457");
     const StrokeStyle capStroke = StrokeStyle.solidFromString("#5a657d");
     foreach (ref stick; sticks) {
-      c.fillStyle(socketFill);
+      c.setFillStyle(socketFill);
       c.fill(stick.socket);
-      c.fillStyle(capFill);
-      c.strokeStyle(capStroke);
-      c.lineWidth(2);
+      c.setFillStyle(capFill);
+      c.setStrokeStyle(capStroke);
+      c.setLineWidth(2);
       c.fill(stick.cap);
       c.stroke(stick.cap);
     }
 
     // 6. Center menu / home buttons
-    c.fillStyle(FillStyle.solidFromString("#64748b"));
+    c.setFillStyle(FillStyle.solidFromString("#64748b"));
     c.fill(menuButtons);
 
-    c.fillStyle(FillStyle.solidFromString("#151821"));
-    c.strokeStyle(StrokeStyle.solidFromString("#64748b"));
-    c.lineWidth(2);
+    c.setFillStyle(FillStyle.solidFromString("#151821"));
+    c.setStrokeStyle(StrokeStyle.solidFromString("#64748b"));
+    c.setLineWidth(2);
     c.fill(homeButton);
     c.stroke(homeButton);
   }
@@ -259,7 +260,7 @@ unittest {
   void checkPathInCanvas(const Path2d p) {
     assert(p !is null);
     assert(!p.isEmpty());
-    const RectF b = p.bounds();
+    const RectF b = p.getBounds();
     assert(b.width > 0 && b.height > 0);
     assert(b.x >= 0 && b.y >= 0);
     assert(b.x + b.width <= 600 && b.y + b.height <= 400);

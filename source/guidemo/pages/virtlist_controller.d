@@ -40,7 +40,7 @@ final class VirtListPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!VirtListPageEvents();
+    fEvents = params.ui.getEvents().set!VirtListPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!VirtListPageModel.from(params.trackers.page);
     this.vListTracker = ModelTracker!VirtListModel.from(
@@ -104,7 +104,7 @@ final class VirtListPageController : DefaultController {
       return Effects();
     }
     syncAnimTimer();
-    if (!isPageActive(demoTracker.model, DemoPage.virtList) ||
+    if (!isPageActive(demoTracker.getModel(), DemoPage.virtList) ||
         !page.hasActiveVideos()) {
       return Effects();
     }
@@ -112,11 +112,11 @@ final class VirtListPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
 
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.vertChanged || id == fEvents.horizChanged) {
       return HandleResult.update();
     }
@@ -157,11 +157,11 @@ private:
       removeHorizontalClip();
     } else if (id == fEvents.horizNarrow) {
       commitHorizontalViewportWidth(
-        narrowedWidth(tracker.model.hViewportWidth)
+        narrowedWidth(tracker.getModel().hViewportWidth)
       );
     } else if (id == fEvents.horizWiden) {
       commitHorizontalViewportWidth(
-        widenedWidth(tracker.model.hViewportWidth)
+        widenedWidth(tracker.getModel().hViewportWidth)
       );
     } else if (id == fEvents.horizReset) {
       resetHorizontalList();
@@ -173,7 +173,7 @@ private:
 
   /// Toggles expanded/oversized dimensions on a visible vertical row.
   void expandVisibleRow() {
-    const auto vm = vListTracker.model;
+    const auto vm = vListTracker.getModel();
     auto items = vItemsTracker.edit();
     const size_t targetIdx = items.toggleExpandNear(
       vm.firstVisibleIndex, vm.visibleItemsCount
@@ -194,7 +194,7 @@ private:
 
   /// Inserts a new video row at the current first visible index.
   void insertAtCurrent() {
-    insertVerticalAt(vListTracker.model.firstVisibleIndex);
+    insertVerticalAt(vListTracker.getModel().firstVisibleIndex);
   }
 
   /// Inserts a new video row at `idx` into the items and list models.
@@ -209,7 +209,7 @@ private:
 
   /// Removes the item at the current first visible index.
   void removeAtCurrent() {
-    const auto vm = vListTracker.model;
+    const auto vm = vListTracker.getModel();
     if (vm.itemsCount == 0) {
       return;
     }
@@ -226,7 +226,7 @@ private:
 
   /// Toggles vertical dataset size between 10,000 and 50 items.
   void toggleVerticalCount() {
-    const size_t target = (vListTracker.model.itemsCount > vListSmallCount)
+    const size_t target = (vListTracker.getModel().itemsCount > vListSmallCount)
       ? vListSmallCount
       : vListDefaultCount;
     auto items = vItemsTracker.edit();
@@ -240,7 +240,7 @@ private:
 
   /// Jumps the vertical list directly to index 5000 (or last item).
   void jumpToMiddle() {
-    const size_t count = vListTracker.model.itemsCount;
+    const size_t count = vListTracker.getModel().itemsCount;
     if (count == 0) {
       return;
     }
@@ -252,7 +252,7 @@ private:
 
   /// Toggles resized/oversized dimensions on a visible horizontal clip card.
   void resizeHorizontalItem() {
-    const auto hm = hListTracker.model;
+    const auto hm = hListTracker.getModel();
     auto items = hItemsTracker.edit();
     const size_t targetIdx = items.toggleResizeNear(
       hm.firstVisibleIndex, hm.visibleItemsCount
@@ -268,7 +268,7 @@ private:
 
   /// Inserts a wide GOP segment card at the first visible horizontal index.
   void insertHorizontalClip() {
-    const size_t idx = hListTracker.model.firstVisibleIndex;
+    const size_t idx = hListTracker.getModel().firstVisibleIndex;
     auto items = hItemsTracker.edit();
     items.insertItemAt(idx);
     hItemsTracker.commit(items);
@@ -279,7 +279,7 @@ private:
 
   /// Removes the card at the first visible horizontal index.
   void removeHorizontalClip() {
-    const auto hm = hListTracker.model;
+    const auto hm = hListTracker.getModel();
     if (hm.itemsCount == 0) {
       return;
     }
@@ -333,7 +333,7 @@ private:
   }
 
   void syncAnimTimer() {
-    const bool onPage = isPageActive(demoTracker.model, DemoPage.virtList);
+    const bool onPage = isPageActive(demoTracker.getModel(), DemoPage.virtList);
     const bool active = onPage && page.hasActiveVideos();
     if (active) {
       if (animTimerId == invalidTimerId) {
@@ -390,28 +390,28 @@ unittest {
 
   // Initially inactive (Page 1 active): timer stopped
   assert(!ui.isTimerActive(ctrl.animTimerId));
-  assert(trackers.page.model.vItemsCount == 10000);
-  assert(trackers.page.model.hItemsCount == 1200);
+  assert(trackers.page.getModel().vItemsCount == 10000);
+  assert(trackers.page.getModel().hItemsCount == 1200);
 
   // Insert, remove, expand, and horizontal mutations update counts
-  const events = ui.events().set!VirtListPageEvents();
+  const events = ui.getEvents().set!VirtListPageEvents();
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.insertAbove).build()).consume
   );
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.vItemsCount == 10001);
+  assert(trackers.page.getModel().vItemsCount == 10001);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.insertHere).build()).consume
   );
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.vItemsCount == 10002);
+  assert(trackers.page.getModel().vItemsCount == 10002);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.removeHere).build()).consume
   );
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.vItemsCount == 10001);
+  assert(trackers.page.getModel().vItemsCount == 10001);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build()).consume
@@ -424,7 +424,7 @@ unittest {
     ).consume
   );
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.hItemsCount == 1201);
+  assert(trackers.page.getModel().hItemsCount == 1201);
 
   assert(
     ctrl.handleEvent(
@@ -432,12 +432,12 @@ unittest {
     ).consume
   );
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.hItemsCount == 1200);
+  assert(trackers.page.getModel().hItemsCount == 1200);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.horizNarrow).build()).consume
   );
-  assert(trackers.page.model.hViewportWidth == 513.0f);
+  assert(trackers.page.getModel().hViewportWidth == 513.0f);
   ctrl.update();
   ctrl.updateView();
   assert(page.horizontalListRoot().rect.width == 513.0f);
@@ -445,7 +445,7 @@ unittest {
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.horizReset).build()).consume
   );
-  assert(trackers.hItems.model.itemsLength == hListDefaultCount);
+  assert(trackers.hItems.getModel().itemsLength == hListDefaultCount);
   ctrl.update();
   ctrl.updateView();
   assert(page.horizontalListRoot().rect.width == hViewportDefaultWidth);
@@ -454,13 +454,13 @@ unittest {
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.toggleCount).build()).consume
   );
-  assert(trackers.vItems.model.itemsLength == vListSmallCount);
-  assert(trackers.vList.model.itemsCount == vListSmallCount);
+  assert(trackers.vItems.getModel().itemsLength == vListSmallCount);
+  assert(trackers.vList.getModel().itemsCount == vListSmallCount);
   assert(ctrl.update() == Effects.withView());
-  assert(trackers.page.model.vItemsCount == vListSmallCount);
+  assert(trackers.page.getModel().vItemsCount == vListSmallCount);
 
   // Unrelated event is not consumed
-  const otherEvId = ui.events().register("test.virtList.other");
+  const otherEvId = ui.getEvents().register("test.virtList.other");
   auto hrOther = ctrl.handleEvent(
     ViewAppEventBuilder(otherEvId).build()
   );
@@ -490,7 +490,7 @@ unittest {
   import yguilib.widget : Widget;
 
   auto app = App.makeAppWithTitleWh("virtlist_page_test", 1280, 720);
-  auto ui = app.ui;
+  auto ui = app.getUi();
   ui.pushController(registerScrollbars(ui));
   ui.pushController(registerVirtList(ui));
 
@@ -547,12 +547,13 @@ unittest {
         return Effects();
       }
       if (step == 1) {
-        const auto m = trackers.page.model;
+        const auto m = trackers.page.getModel();
         if (m.activeVideosCount > 0 &&
-            uiSystem.isTimerActive(target.animTimerId)) {
+            getUiSystem().isTimerActive(target.animTimerId)) {
           assert(target.onTimer(target.animTimerId, 0.05f).view);
-          const jumpEv = uiSystem.events().set!VirtListPageEvents().jump5000;
-          uiSystem.sendAppEvent(
+          const jumpEv =
+            getUiSystem().getEvents().set!VirtListPageEvents().jump5000;
+          getUiSystem().sendAppEvent(
             ViewAppEventBuilder(jumpEv).build()
           );
           step = 2;
@@ -560,7 +561,7 @@ unittest {
         return Effects();
       }
       if (step == 2) {
-        const auto m = trackers.page.model;
+        const auto m = trackers.page.getModel();
         if (m.vFirstVisible >= 4900) {
           assert(m.recycledStopsCount > 0);
           auto dm = target.demoTracker.edit();
@@ -571,7 +572,7 @@ unittest {
         }
         return Effects();
       }
-      if (step == 3 && !uiSystem.isTimerActive(target.animTimerId)) {
+      if (step == 3 && !getUiSystem().isTimerActive(target.animTimerId)) {
         passed = true;
         stopTimer(pollId);
         return Effects.withQuit();

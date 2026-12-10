@@ -143,7 +143,7 @@ private:
     if (cd is null || cd.drawFunc is null) {
       return;
     }
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     if (c is null) {
       // renderer not initialized: nothing can be drawn
       return;
@@ -190,8 +190,8 @@ private:
       return;
     }
     r.drawFillRect(absContentRect, vs.letterbox);
-    const int vw = tex.width();
-    const int vh = tex.height();
+    const int vw = tex.getWidth();
+    const int vh = tex.getHeight();
     const RectF fitted = fitRect(absContentRect, vw, vh, vs.fit);
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
@@ -205,7 +205,7 @@ private:
   static void drawBackgroundShadow(
     in Background comp, in RectF absRect, Renderer r
   ) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     if (c is null || comp.style == Background.Style.none) {
       return;
     }
@@ -224,7 +224,7 @@ private:
     s.offset = comp.shadow.offset;
     s.blur = comp.shadow.blur;
     s.color = comp.shadow.color;
-    c.shadow(s);
+    c.setShadow(s);
     c.fillShadowOnly(shadowPath);
   }
 
@@ -319,7 +319,7 @@ private:
       return;
     }
     comp.layoutCaret(r, absContentRect.width);
-    const float textH = r.logicFromPixelsFloat(font.height);
+    const float textH = r.logicFromPixelsFloat(font.getHeight());
     const float y = floor(
       absContentRect.y + (absContentRect.height - textH) * 0.5f
     );
@@ -408,36 +408,36 @@ unittest {
   w.dirty = true;
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
-  assert(renderer.defaultFont().size == defaultFontPtSize);
-  assert(renderer.font(24.0f, null).size == 24.0f);
+  assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
+  assert(renderer.font(24.0f, null).getSize() == 24.0f);
 
   // Test fallback when fontSize is 0.0f
   w.components.textLabel.fontSize = 0.0f;
   w.dirty = true;
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
-  assert(renderer.defaultFont().size == defaultFontPtSize);
+  assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is negative
   w.components.textLabel.fontSize = -5.0f;
   w.dirty = true;
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
-  assert(renderer.defaultFont().size == defaultFontPtSize);
+  assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is infinity
   w.components.textLabel.fontSize = float.infinity;
   w.dirty = true;
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
-  assert(renderer.defaultFont().size == defaultFontPtSize);
+  assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is NaN
   w.components.textLabel.fontSize = float.nan;
   w.dirty = true;
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
-  assert(renderer.defaultFont().size == defaultFontPtSize);
+  assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test multiple widgets with different font sizes
   auto root = new Widget(2);
@@ -506,7 +506,7 @@ unittest {
   cd.drawFunc = (Renderer rr, in Widget ww) {
     ++calls;
     assert(ww is cdW);
-    const xf = rr.canvas().transform();
+    const xf = rr.getCanvas().getTransform();
     seenE = xf.e;
     seenF = xf.f;
   };
@@ -519,7 +519,7 @@ unittest {
   const RectF ca = cdW.contentArea();
   assert(seenE == 30 + ca.x);
   assert(seenF == 40 + ca.y);
-  assert(renderer.canvas().transform().isIdentity());
+  assert(renderer.getCanvas().getTransform().isIdentity());
 
   // a null drawFunc is skipped
   cd.drawFunc = null;
@@ -544,8 +544,8 @@ unittest {
   );
   renderer.resetTextBatchStats();
   painter.drawTree(clippedWidgets, renderer);
-  assert(renderer.textBatchStats().flushes == 1);
-  assert(renderer.textBatchStats().flushedQuads > 0);
+  assert(renderer.getTextBatchStats().flushes == 1);
+  assert(renderer.getTextBatchStats().flushedQuads > 0);
 
   // Rounded background and border styles (round, dashed, roundDashed)
   auto styledW = new Widget(20);
@@ -594,7 +594,7 @@ unittest {
     caught = true;
   }
   assert(caught);
-  assert(renderer.canvas().transform().isIdentity());
+  assert(renderer.getCanvas().getTransform().isIdentity());
 }
 
 // A padded widget with clipContents draws its border over the full outer
@@ -609,7 +609,7 @@ unittest {
   auto gw = GlTestWindow("test_widget_painter_border_clip");
   scope(exit) gw.destroy();
   scope(exit) gw.endTargets();
-  Renderer r = gw.renderer;
+  Renderer r = gw.getRenderer();
 
   auto w = new Widget(1);
   w.rect = RectF(10, 20, 100, 80);
@@ -681,7 +681,7 @@ unittest {
   auto gw = GlTestWindow("test_widget_painter_text_edit");
   scope(exit) gw.destroy();
   scope(exit) gw.endTargets();
-  Renderer r = gw.renderer;
+  Renderer r = gw.getRenderer();
 
   auto model = new TextEditModel();
   model.text = "Hi";

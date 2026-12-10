@@ -135,7 +135,7 @@ unittest {
       }
     }
 
-    @property override bool inputUnderModal() const {
+    override bool getInputUnderModal() const {
       return false;
     }
 

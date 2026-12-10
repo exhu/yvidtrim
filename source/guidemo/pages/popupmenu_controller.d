@@ -32,7 +32,7 @@ final class PopupMenuPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!PopupMenuPageEvents();
+    fEvents = params.ui.getEvents().set!PopupMenuPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!PopupMenuPageModel.from(params.trackers);
     this.page = params.page;
@@ -46,7 +46,7 @@ final class PopupMenuPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
-    if (!isPageActive(demoTracker.model, DemoPage.popupMenu)) {
+    if (!isPageActive(demoTracker.getModel(), DemoPage.popupMenu)) {
       // An open menu keeps its controller on the stack: close it with the
       // page.
       page.editMenu().close();
@@ -72,10 +72,10 @@ final class PopupMenuPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.editAreaDown) {
       return openOnRightPress(page.editMenu(), "edit", ev);
     }
@@ -108,7 +108,7 @@ private:
     string menuName,
     in AppEvent ev
   ) {
-    const auto val = ev.view.payload.get!(MouseEvent.AppEventViewValue)();
+    const auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != menuMouseButton) {
       return HandleResult.consumed();
     }
@@ -119,7 +119,7 @@ private:
   }
 
   HandleResult logAction(PopupMenu menu, string menuName, in AppEvent ev) {
-    const size_t index = ev.view.payload.get!MenuItem().index;
+    const size_t index = ev.getView().payload.get!MenuItem().index;
     actedSinceOpen = true;
     logEvent(menuName ~ ": " ~ menu.itemId(index), true);
     return updated();
@@ -181,7 +181,7 @@ version (unittest) {
   import std.traits : ReturnType;
 
   /// The main window type, named without importing the window module.
-  alias MainWindowType = ReturnType!(UiSystem.mainWindow);
+  alias MainWindowType = ReturnType!(UiSystem.getMainWindow);
 
   /**
    * Headless `UiSystem` mirroring the controller stack and queueing sent
@@ -256,12 +256,12 @@ version (unittest) {
     }
 
     override @property
-    ObjectRegistry!WidgetViewController widgetViewControllers() {
-      return inner.widgetViewControllers;
+    ObjectRegistry!WidgetViewController getWidgetViewControllers() {
+      return inner.getWidgetViewControllers();
     }
 
-    override @property ObjectRegistry!WidgetView widgetViews() {
-      return inner.widgetViews;
+    override ObjectRegistry!WidgetView getWidgetViews() {
+      return inner.getWidgetViews();
     }
 
     override void focusWidget(Widget w) {
@@ -272,24 +272,24 @@ version (unittest) {
       return inner.focusGroupWithName(name);
     }
 
-    override Widget focusedWidget() {
-      return inner.focusedWidget();
+    override Widget getFocusedWidget() {
+      return inner.getFocusedWidget();
     }
 
-    override bool focusVisible() {
-      return inner.focusVisible();
+    override bool getFocusVisible() {
+      return inner.getFocusVisible();
     }
 
     override void clearFocus() {
       inner.clearFocus();
     }
 
-    override void clipboardText(string text) {
-      inner.clipboardText(text);
+    override void setClipboardText(string text) {
+      inner.setClipboardText(text);
     }
 
-    override string clipboardText() {
-      return inner.clipboardText();
+    override string getClipboardText() {
+      return inner.getClipboardText();
     }
 
     override void registerWidgetSystem(WidgetSystem system) {
@@ -300,16 +300,16 @@ version (unittest) {
       inner.unregisterWidgetSystem(system);
     }
 
-    override @property MainWindowType mainWindow() {
+    override MainWindowType getMainWindow() {
       return null;
     }
 
-    override CommandRegistry commands() {
-      return inner.commands();
+    override CommandRegistry getCommands() {
+      return inner.getCommands();
     }
 
-    override EventRegistry events() {
-      return inner.events();
+    override EventRegistry getEvents() {
+      return inner.getEvents();
     }
 
     override void mainEventLoop() {
@@ -331,19 +331,19 @@ version (unittest) {
       return inner.isFullscreen();
     }
 
-    override void fullscreen(bool enabled) {
-      inner.fullscreen(enabled);
+    override void setFullscreen(bool enabled) {
+      inner.setFullscreen(enabled);
     }
 
     override void requestScreenshot(string path) {
     }
 
-    override bool textInputActive() {
-      return inner.textInputActive();
+    override bool getTextInputActive() {
+      return inner.getTextInputActive();
     }
 
-    override bool modalActive() {
-      return inner.modalActive();
+    override bool getModalActive() {
+      return inner.getModalActive();
     }
 
     override string dumpInfo() {
@@ -416,7 +416,7 @@ unittest {
   auto demoCtrl = new DemoController(demoParams);
   ui.pushController(demoCtrl);
 
-  auto menuLayer = ui.popupMenuLayer();
+  auto menuLayer = ui.getPopupMenuLayer();
   auto pageTracker = ModelTracker!PopupMenuPageModel(new PopupMenuPageModel());
   auto page = new PopupMenuPage(ui, demoView.contentWidget(), pageTracker);
   PopupMenuPageControllerParams params;
@@ -434,24 +434,24 @@ unittest {
   assert(page.fileMenu().rootWidget().parent is menuLayer);
 
   // A left press does not open; a right press opens at the pointer.
-  const events = ui.events().set!PopupMenuPageEvents();
+  const events = ui.getEvents().set!PopupMenuPageEvents();
   ui.send(pressEvent(events.editAreaDown, 1, 100, 150));
   assert(!edit.isOpen() && ui.stack.length == 2);
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 100, 150));
   assert(edit.isOpen() && ui.stack.length == 3);
   assert(!page.fileMenu().isOpen());
-  assert(pageTracker.model.lastEvent == "edit: opened");
+  assert(pageTracker.getModel().lastEvent == "edit: opened");
 
   // Down + Enter activates Cut: logged by id and counted.
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.return_, Scancode.return_));
   assert(!edit.isOpen() && ui.stack.length == 2);
-  assert(pageTracker.model.lastEvent == "edit: cut");
-  assert(pageTracker.model.activations == 1);
+  assert(pageTracker.getModel().lastEvent == "edit: cut");
+  assert(pageTracker.getModel().activations == 1);
 
   // The clipboard toggle disables Paste: Up from End skips it.
   ui.send(ViewAppEventBuilder(events.clipboardToggle).build());
-  assert(!pageTracker.model.clipboardHasText);
+  assert(!pageTracker.getModel().clipboardHasText);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(!edit.itemEnabled(2));
@@ -464,9 +464,9 @@ unittest {
   // Esc while open closes the menu only; guidemo does not quit.
   ui.send(keyDownEvent(Keycode.escape, Scancode.escape));
   assert(!edit.isOpen() && ui.stack.length == 2);
-  assert(!ui.quitSeen && !demoTracker.model.quitRequested);
-  assert(pageTracker.model.lastEvent == "edit: closed");
-  assert(pageTracker.model.activations == 1);
+  assert(!ui.quitSeen && !demoTracker.getModel().quitRequested);
+  assert(pageTracker.getModel().lastEvent == "edit: closed");
+  assert(pageTracker.getModel().activations == 1);
 
   // The File menu logs its item ids; Save is permanently disabled.
   auto file = page.fileMenu();
@@ -477,14 +477,14 @@ unittest {
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.return_, Scancode.return_));
-  assert(pageTracker.model.lastEvent == "file: saveAs");
-  assert(pageTracker.model.activations == 2);
+  assert(pageTracker.getModel().lastEvent == "file: saveAs");
+  assert(pageTracker.getModel().activations == 2);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
   assert(page.logLabelWidget().components.textLabel.caption ==
     "Last event: file: saveAs\nActivations: 2\n" ~
     "Clipboard: empty (Paste disabled)");
-  assert(demoTracker.model.statusText ==
+  assert(demoTracker.getModel().statusText ==
     "Page 14: Popup Menu | Activations: 2 | Last: file: saveAs");
 
   // Switching pages while a menu is open closes it with the page.
@@ -497,14 +497,14 @@ unittest {
   ctrl.updateView();
   assert(!file.isOpen() && ui.stack.length == 2);
   ui.send(AppEvent(AppEvent.Kind.update));
-  assert(pageTracker.model.lastEvent == "file: closed");
+  assert(pageTracker.getModel().lastEvent == "file: closed");
 
   // Without an open menu Esc (bound to quit) quits guidemo.
-  assert(ui.commands().findKeyBinding(
+  assert(ui.getCommands().findKeyBinding(
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false), false
   ).command == cmds.quit.id);
   ui.send(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
   )));
-  assert(ui.quitSeen && demoTracker.model.quitRequested);
+  assert(ui.quitSeen && demoTracker.getModel().quitRequested);
 }

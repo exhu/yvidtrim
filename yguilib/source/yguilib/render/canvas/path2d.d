@@ -349,7 +349,7 @@ final class Path2d {
   }
 
   /// Bounds of all points including control points; empty is all zeros.
-  RectF bounds() const nothrow @safe @nogc {
+  RectF getBounds() const nothrow @safe @nogc {
     return boundsOfPoints(fPoints[]);
   }
 
@@ -517,7 +517,7 @@ unittest {
     PathVerb.close
   ]);
   assert(p.points.length == 4);
-  assert(p.bounds() == RectF(1, 2, 10, 20));
+  assert(p.getBounds() == RectF(1, 2, 10, 20));
 
   // full circle: moveTo + 4 cubics, ends at start
   p.clear();
@@ -530,7 +530,7 @@ unittest {
   }
   assert(p.points[0] == p.points[$ - 1]);
   assert(near(p.points[0], PointF(10, 0)));
-  const b = p.bounds();
+  const b = p.getBounds();
   assert(isClose(b.width, b.height, 1e-4) && b.width > 20);
 
   // ccw half arc from 0 to π passes through the top (y = -r)
@@ -592,13 +592,13 @@ unittest {
   p.clear();
   p.moveTo(PointF(0, 0));
   p.quadraticCurveTo(PointF(5, -10), PointF(10, 0));
-  assert(p.bounds() == RectF(0, -10, 10, 10));
-  assert(new Path2d().bounds() == RectF(0, 0, 0, 0));
+  assert(p.getBounds() == RectF(0, -10, 10, 10));
+  assert(new Path2d().getBounds() == RectF(0, 0, 0, 0));
 
   // roundRect radius clamp: 4 cubics, ends with moveTo(x, y)
   p.clear();
   p.roundRect(RectF(0, 0, 10, 4), 100);
-  assert(p.bounds() == RectF(0, 0, 10, 4));
+  assert(p.getBounds() == RectF(0, 0, 10, 4));
   assert(near(p.points[0], PointF(2, 0)));
   size_t cubics = 0;
   foreach (v; p.verbs) {

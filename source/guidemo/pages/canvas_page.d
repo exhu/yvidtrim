@@ -55,7 +55,7 @@ final class CanvasPage {
     this.ui = ui;
     tracker = ModelTracker!CanvasPageModel.from(modelTracker);
     auto swModel = new SwitcherModel();
-    swModel.activeIndex = cast(size_t) tracker.model.slot7;
+    swModel.activeIndex = cast(size_t) tracker.getModel().slot7;
     slot7Tracker = ModelTracker!SwitcherModel(swModel);
     root = new Widget(ui.nextWidgetId());
     root.name = "canvasPage";
@@ -95,7 +95,7 @@ final class CanvasPage {
 
   /// Returns the status bar text (key hints) for this page.
   string formatStatus() {
-    const string anim = tracker.model.animating
+    const string anim = tracker.getModel().animating
       ? "[Space] Pause animation"
       : "[Space] Resume animation";
     static immutable string[CanvasSlot7.max + 1] next = [
@@ -105,7 +105,7 @@ final class CanvasPage {
       CanvasSlot7.patterns: " | [I] Show text",
       CanvasSlot7.text: " | [I] Show interop",
     ];
-    return anim ~ next[tracker.model.slot7] ~ statusTail;
+    return anim ~ next[tracker.getModel().slot7] ~ statusTail;
   }
 
   /**
@@ -198,10 +198,10 @@ private:
 
   /// Selects the slot 7 card from the model in `slot7Switcher`.
   void syncSlot7() {
-    const size_t targetIdx = cast(size_t) tracker.model.slot7;
-    if (slot7Tracker.model.activeIndex != targetIdx ||
-        slot7Tracker.model.selectNone ||
-        slot7Tracker.model.activeName.length > 0) {
+    const size_t targetIdx = cast(size_t) tracker.getModel().slot7;
+    if (slot7Tracker.getModel().activeIndex != targetIdx ||
+        slot7Tracker.getModel().selectNone ||
+        slot7Tracker.getModel().activeName.length > 0) {
       auto sm = slot7Tracker.edit();
       sm.selectIndex(targetIdx);
       slot7Tracker.commit(sm);
@@ -458,29 +458,29 @@ private:
 
   // Section 1: quadratic/cubic curves, arc, arcTo, ellipse, roundRect.
   void drawPaths(Renderer r, in Widget w) {
-    auto c = r.canvas();
-    c.lineWidth(3);
-    c.strokeStyle(FillStyle.solid(ColorF(0.40f, 0.75f, 1.0f, 1)));
+    auto c = r.getCanvas();
+    c.setLineWidth(3);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.40f, 0.75f, 1.0f, 1)));
     c.stroke(curves);
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.25f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.25f, 1)));
     c.fill(arcs);
-    c.strokeStyle(FillStyle.solid(ColorF(0.55f, 0.95f, 0.55f, 1)));
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.55f, 0.95f, 0.55f, 1)));
     c.stroke(arcToPath);
-    c.fillStyle(FillStyle.solid(ColorF(0.80f, 0.45f, 0.95f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.80f, 0.45f, 0.95f, 1)));
     c.fill(ellipsePath);
-    c.fillStyle(FillStyle.solid(ColorF(0.25f, 0.45f, 0.70f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.25f, 0.45f, 0.70f, 1)));
     c.fill(roundRectPath);
-    c.lineWidth(2);
-    c.strokeStyle(FillStyle.solid(ColorF(0.90f, 0.90f, 0.95f, 1)));
+    c.setLineWidth(2);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.90f, 0.90f, 0.95f, 1)));
     c.stroke(roundRectPath);
   }
 
   // Section 2: the same self-intersecting star with both fill rules.
   void drawFillRules(Renderer r, in Widget w) {
-    auto c = r.canvas();
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
-    c.strokeStyle(FillStyle.solid(ColorF(0.95f, 0.95f, 0.95f, 1)));
-    c.lineWidth(1.5f);
+    auto c = r.getCanvas();
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.95f, 0.95f, 0.95f, 1)));
+    c.setLineWidth(1.5f);
     drawStarWithRule(c, PointF(66, 110), FillRule.nonZero);
     drawStarWithRule(c, PointF(198, 110), FillRule.evenOdd);
     labelAt(r, "nonZero", PointF(40, 190));
@@ -490,7 +490,7 @@ private:
   void drawStarWithRule(Canvas c, PointF center, FillRule rule) {
     c.save();
     c.translate(center);
-    c.fillRule(rule);
+    c.setFillRule(rule);
     c.fill(star);
     c.stroke(star);
     c.restore();
@@ -498,28 +498,28 @@ private:
 
   // Section 3: caps, joins, miter limit and animated dashes.
   void drawStrokes(Renderer r, in Widget w) {
-    auto c = r.canvas();
-    c.strokeStyle(FillStyle.solid(ColorF(0.40f, 0.85f, 0.95f, 1)));
-    c.lineWidth(10);
+    auto c = r.getCanvas();
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.40f, 0.85f, 0.95f, 1)));
+    c.setLineWidth(10);
     static immutable LineCap[3] caps = [
       LineCap.butt, LineCap.round, LineCap.square,
     ];
     foreach (i, cap; caps) {
       c.save();
       c.translate(PointF(14, 12 + i * 24));
-      c.lineCap(cap);
+      c.setLineCap(cap);
       c.stroke(capLine);
       c.restore();
     }
     static immutable LineJoin[3] joins = [
       LineJoin.miter, LineJoin.round, LineJoin.bevel,
     ];
-    c.strokeStyle(FillStyle.solid(ColorF(0.95f, 0.65f, 0.35f, 1)));
-    c.lineWidth(8);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.95f, 0.65f, 0.35f, 1)));
+    c.setLineWidth(8);
     foreach (i, join; joins) {
       c.save();
       c.translate(PointF(160, 2 + i * 26));
-      c.lineJoin(join);
+      c.setLineJoin(join);
       c.stroke(joinPath);
       c.restore();
     }
@@ -528,40 +528,40 @@ private:
   }
 
   void drawMiterSamples(Canvas c) {
-    c.strokeStyle(FillStyle.solid(ColorF(0.75f, 0.90f, 0.45f, 1)));
-    c.lineWidth(6);
-    c.lineJoin(LineJoin.miter);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.75f, 0.90f, 0.45f, 1)));
+    c.setLineWidth(6);
+    c.setLineJoin(LineJoin.miter);
     static immutable float[2] limits = [10.0f, 1.5f];
     foreach (i, limit; limits) {
       c.save();
       c.translate(PointF(20 + i * 130, 90));
-      c.miterLimit(limit);
+      c.setMiterLimit(limit);
       c.stroke(sharpPath);
       c.restore();
     }
   }
 
   void drawDashSamples(Canvas c) {
-    const float offset = tracker.model.dashOffset;
+    const float offset = tracker.getModel().dashOffset;
     static immutable float[2] dash0 = [14.0f, 6.0f];
     static immutable float[4] dash1 = [2.0f, 6.0f, 10.0f, 6.0f];
     c.save();
-    c.lineWidth(4);
-    c.lineCap(LineCap.butt);
-    c.lineDashOffset(offset);
-    c.strokeStyle(FillStyle.solid(ColorF(0.95f, 0.95f, 0.55f, 1)));
-    c.lineDash(LineDash.fromSegments(dash0[]));
+    c.setLineWidth(4);
+    c.setLineCap(LineCap.butt);
+    c.setLineDashOffset(offset);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.95f, 0.95f, 0.55f, 1)));
+    c.setLineDash(LineDash.fromSegments(dash0[]));
     c.translate(PointF(10, 140));
     c.stroke(dashLine);
-    c.lineCap(LineCap.round);
-    c.lineDash(LineDash.fromSegments(dash1[]));
+    c.setLineCap(LineCap.round);
+    c.setLineDash(LineDash.fromSegments(dash1[]));
     c.translate(PointF(0, 24));
     c.stroke(dashLine);
-    c.lineDashOffset(-offset);
-    c.lineWidth(8);
-    c.lineCap(LineCap.butt);
-    c.strokeStyle(FillStyle.solid(ColorF(0.85f, 0.45f, 0.85f, 1)));
-    c.lineDash(LineDash.fromSegments(dash0[]));
+    c.setLineDashOffset(-offset);
+    c.setLineWidth(8);
+    c.setLineCap(LineCap.butt);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.85f, 0.45f, 0.85f, 1)));
+    c.setLineDash(LineDash.fromSegments(dash0[]));
     c.translate(PointF(0, 26));
     c.stroke(dashLine);
     c.restore();
@@ -569,26 +569,26 @@ private:
 
   // Section 4: rotation from the model plus a mirrored copy.
   void drawTransforms(Renderer r, in Widget w) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     c.save();
     c.translate(PointF(70, 85));
-    c.rotate(tracker.model.rotation);
-    c.fillStyle(FillStyle.solid(ColorF(0.35f, 0.75f, 0.95f, 1)));
+    c.rotate(tracker.getModel().rotation);
+    c.setFillStyle(FillStyle.solid(ColorF(0.35f, 0.75f, 0.95f, 1)));
     c.fill(arrow);
     c.restore();
 
     c.save();
     c.translate(PointF(195, 85));
     c.scale(PointF(-1, 1));
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.35f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.35f, 1)));
     c.fill(arrow);
     c.restore();
 
     c.save();
     c.translate(PointF(133, 180));
-    c.rotate(-tracker.model.rotation);
+    c.rotate(-tracker.getModel().rotation);
     c.scale(PointF(1.1f, 0.5f));
-    c.fillStyle(FillStyle.solid(ColorF(0.60f, 0.90f, 0.50f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.60f, 0.90f, 0.50f, 1)));
     c.fill(arrow);
     c.restore();
     labelAt(r, "rotate", PointF(48, 0));
@@ -597,10 +597,10 @@ private:
 
   // Section 5: stripes inside a circle clip, plus a nested clip.
   void drawClip(Renderer r, in Widget w) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     c.save();
     c.clip(clipCircle);
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
     c.translate(PointF(70, 110));
     c.rotate(0.5f);
     c.translate(PointF(-70, -110));
@@ -611,7 +611,7 @@ private:
     c.save();
     c.clip(nestedRect);
     c.clip(nestedCircle);
-    c.fillStyle(FillStyle.solid(ColorF(0.40f, 0.85f, 0.95f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.40f, 0.85f, 0.95f, 1)));
     c.fill(stripes);
     c.restore();
     labelAt(r, "circle", PointF(45, 180));
@@ -620,26 +620,26 @@ private:
 
   // Section 6: linear and two-circle radial fills, gradient stroke.
   void drawGradients(Renderer r, in Widget w) {
-    auto c = r.canvas();
-    c.fillStyle(linearFill);
+    auto c = r.getCanvas();
+    c.setFillStyle(linearFill);
     c.fill(gradRect);
-    c.fillStyle(radialFill);
+    c.setFillStyle(radialFill);
     c.fill(gradCircle);
-    c.strokeStyle(gradientStroke);
-    c.lineWidth(8);
-    c.lineCap(LineCap.round);
+    c.setStrokeStyle(gradientStroke);
+    c.setLineWidth(8);
+    c.setLineCap(LineCap.round);
     c.stroke(wave);
   }
 
   // Section 7: Renderer primitives interleaved with Canvas fills.
   void drawInterop(Renderer r, in Widget w) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     const PointF o = origin(c);
     r.drawFillRoundRect(
       RectF(o.x + 10, o.y + 20, 150, 90), 12,
       ColorF(0.20f, 0.35f, 0.55f, 1)
     );
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.25f, 0.85f)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.25f, 0.85f)));
     c.save();
     c.translate(PointF(150, 95));
     c.scale(PointF(60, 60));
@@ -649,7 +649,7 @@ private:
       "Renderer text over Canvas", PointF(o.x + 20, o.y + 85),
       ColorF(1, 1, 1, 1), r.font(14.0f, null)
     );
-    c.fillStyle(FillStyle.solid(ColorF(0.55f, 0.95f, 0.55f, 0.5f)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.55f, 0.95f, 0.55f, 0.5f)));
     c.save();
     c.translate(PointF(60, 160));
     c.scale(PointF(200, 50));
@@ -663,32 +663,32 @@ private:
 
   // Section 8: blurred, hard (blur 0) and stroke shadows.
   void drawShadows(Renderer r, in Widget w) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     c.save();
     Shadow soft;
     soft.offset = PointF(4, 6);
     soft.blur = 14;
     soft.color = ColorF(0, 0, 0, 0.75f);
-    c.shadow(soft);
-    c.fillStyle(FillStyle.solid(ColorF(0.35f, 0.60f, 0.90f, 1)));
+    c.setShadow(soft);
+    c.setFillStyle(FillStyle.solid(ColorF(0.35f, 0.60f, 0.90f, 1)));
     c.fill(shadowCard);
 
     Shadow hard;
     hard.offset = PointF(8, 8);
-    hard.blur = tracker.model.hardShadowBlur;
+    hard.blur = tracker.getModel().hardShadowBlur;
     hard.color = ColorF(0.95f, 0.45f, 0.25f, 0.9f);
-    c.shadow(hard);
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.85f, 0.35f, 1)));
+    c.setShadow(hard);
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.85f, 0.35f, 1)));
     c.fill(shadowBadge);
 
     Shadow glow;
     glow.offset = PointF(0, 4);
     glow.blur = 8;
     glow.color = ColorF(0.30f, 0.95f, 0.55f, 0.8f);
-    c.shadow(glow);
-    c.strokeStyle(FillStyle.solid(ColorF(0.85f, 1, 0.90f, 1)));
-    c.lineWidth(6);
-    c.lineCap(LineCap.round);
+    c.setShadow(glow);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.85f, 1, 0.90f, 1)));
+    c.setLineWidth(6);
+    c.setLineCap(LineCap.round);
     c.stroke(shadowLine);
     c.restore();
     labelAt(r, "blur 14", PointF(48, 108));
@@ -700,7 +700,7 @@ private:
   string hardBlurLabel() {
     import std.conv : to;
 
-    const int blur = tracker.model.hardShadowBlur;
+    const int blur = tracker.getModel().hardShadowBlur;
     if (hardBlurText is null || hardBlurTextValue != blur) {
       hardBlurText = "blur " ~ blur.to!string;
       hardBlurTextValue = blur;
@@ -718,8 +718,8 @@ private:
       sampleTexture = r.createTexture(sampleImage);
     }
     const ColorF opaque = ColorF(1, 1, 1, 1);
-    const float w1 = sampleImage.width();
-    const float h1 = sampleImage.height();
+    const float w1 = sampleImage.getWidth();
+    const float h1 = sampleImage.getHeight();
     labelAt(r, "1:1", PointF(8, 0));
     r.drawImage(sampleTexture, destAt(r, PointF(8, 16), w1, h1), opaque);
     labelAt(r, "tint 50%", PointF(88, 0));
@@ -736,7 +736,7 @@ private:
     r.drawImage(
       sampleTexture, destAt(r, PointF(8, 104), w1 * 2, h1 * 2), opaque
     );
-    drawCanvasImages(r.canvas(), w1, h1);
+    drawCanvasImages(r.getCanvas(), w1, h1);
     labelAt(r, "Canvas", PointF(150, 84));
     labelAt(r, "shadow+tint", PointF(196, 176));
   }
@@ -761,7 +761,7 @@ private:
     soft.offset = PointF(4, 5);
     soft.blur = 8;
     soft.color = ColorF(0, 0, 0, 0.8f);
-    c.shadow(soft);
+    c.setShadow(soft);
     c.drawImageTinted(
       sampleTexture, RectF(150, 170, 40, 40),
       ColorF(0.55f, 0.85f, 1.0f, 0.9f)
@@ -775,15 +775,15 @@ private:
       labelAt(r, "render target unavailable", PointF(8, 0));
       return;
     }
-    Texture t = offscreen.texture();
-    auto c = r.canvas();
+    Texture t = offscreen.getTexture();
+    auto c = r.getCanvas();
     labelAt(r, "1:1", PointF(8, 0));
     c.drawImage(t, RectF(8, 16, offscreenSize, offscreenSize));
 
     labelAt(r, "rotate", PointF(150, 0));
     c.save();
     c.translate(PointF(186, 70));
-    c.rotate(tracker.model.rotation);
+    c.rotate(tracker.getModel().rotation);
     c.drawImage(t, RectF(-40, -40, offscreenSize, offscreenSize));
     c.restore();
 
@@ -797,7 +797,7 @@ private:
     soft.offset = PointF(5, 6);
     soft.blur = 10;
     soft.color = ColorF(0, 0, 0, 0.8f);
-    c.shadow(soft);
+    c.setShadow(soft);
     c.drawImageRegion(t, pixelRect(offscreen), RectF(150, 140, 96, 96));
     c.restore();
     saveOffscreenIfRequested();
@@ -812,7 +812,7 @@ private:
     if (sampleTexture is null) {
       sampleTexture = r.createTexture(sampleImage);
     }
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     drawPatternRepeats(r, c);
     drawPatternAnimAndStroke(r, c);
     if (syncOffscreen(r)) {
@@ -828,13 +828,13 @@ private:
     soft.offset = PointF(3, 4);
     soft.blur = 8;
     soft.color = ColorF(0, 0, 0, 0.7f);
-    c.shadow(soft);
+    c.setShadow(soft);
     auto repPat = Pattern.fromTexture(sampleTexture, PatternRepeat.repeat)
       .withTransform(
         Transform2d.translation(PointF(8, 16))
           * Transform2d.scaling(PointF(0.4f, 0.4f))
       );
-    c.fillStyle(FillStyle.fromPattern(repPat));
+    c.setFillStyle(FillStyle.fromPattern(repPat));
     c.fill(patternTileRect);
     c.restore();
 
@@ -845,7 +845,7 @@ private:
         Transform2d.translation(PointF(142, 16))
           * Transform2d.scaling(PointF(0.5f, 0.5f))
       );
-    c.fillStyle(FillStyle.fromPattern(stripPat));
+    c.setFillStyle(FillStyle.fromPattern(stripPat));
     c.fill(patternStripX);
 
     labelAt(r, "noRepeat", PointF(142, 56));
@@ -854,10 +854,10 @@ private:
         Transform2d.translation(PointF(142, 72))
           * Transform2d.scaling(PointF(0.5f, 0.5f))
       );
-    c.fillStyle(FillStyle.fromPattern(oncePat));
+    c.setFillStyle(FillStyle.fromPattern(oncePat));
     c.fill(patternOnceRect);
-    c.strokeStyle(FillStyle.solid(ColorF(0.45f, 0.50f, 0.58f, 0.6f)));
-    c.lineWidth(1);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.45f, 0.50f, 0.58f, 0.6f)));
+    c.setLineWidth(1);
     c.stroke(patternOnceRect);
   }
 
@@ -865,12 +865,12 @@ private:
     // 3. animated rotated pattern with a blue-ish tint
     labelAt(r, "rot+tint", PointF(8, 98));
     const Transform2d rotXf = Transform2d.translation(PointF(46, 152))
-      * Transform2d.rotation(tracker.model.rotation)
+      * Transform2d.rotation(tracker.getModel().rotation)
       * Transform2d.scaling(PointF(0.45f, 0.45f));
     auto rotPat = Pattern.fromTexture(sampleTexture, PatternRepeat.repeat)
       .withTransform(rotXf)
       .withTint(ColorF(0.60f, 0.85f, 1.0f, 1.0f));
-    c.fillStyle(FillStyle.fromPattern(rotPat));
+    c.setFillStyle(FillStyle.fromPattern(rotPat));
     c.fill(patternRotCircle);
 
     // 4. pattern stroke along a wave
@@ -878,107 +878,107 @@ private:
     c.save();
     auto strokePat = Pattern.fromTexture(sampleTexture, PatternRepeat.repeat)
       .withTransform(Transform2d.scaling(PointF(0.35f, 0.35f)));
-    c.strokeStyle(FillStyle.fromPattern(strokePat));
-    c.lineWidth(10);
-    c.lineCap(LineCap.round);
+    c.setStrokeStyle(FillStyle.fromPattern(strokePat));
+    c.setLineWidth(10);
+    c.setLineCap(LineCap.round);
     c.stroke(patternStrokeWave);
     c.restore();
   }
 
   void drawRtPattern(Renderer r, Canvas c) {
-    Texture rtTex = offscreen.texture();
-    if (rtTex is null || rtTex.width() <= 0 || rtTex.height() <= 0) {
+    Texture rtTex = offscreen.getTexture();
+    if (rtTex is null || rtTex.getWidth() <= 0 || rtTex.getHeight() <= 0) {
       return;
     }
     labelAt(r, "RT pattern", PointF(168, 118));
-    const float sx = 32.0f / rtTex.width();
-    const float sy = 32.0f / rtTex.height();
+    const float sx = 32.0f / rtTex.getWidth();
+    const float sy = 32.0f / rtTex.getHeight();
     auto rtPat = Pattern.fromTexture(rtTex, PatternRepeat.repeat)
       .withTransform(
         Transform2d.translation(PointF(168, 134))
           * Transform2d.scaling(PointF(sx, sy))
       );
-    c.fillStyle(FillStyle.fromPattern(rtPat));
+    c.setFillStyle(FillStyle.fromPattern(rtPat));
     c.fill(patternRtRect);
   }
 
   // Section 12: alignment/baseline guides, rotation, gradient fill, outline
   // stroke, shadow and maxWidth squeezing.
   void drawText(Renderer r, in Widget w) {
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     drawTextAlignments(c);
     drawTextEffects(c);
   }
 
   void drawTextAlignments(Canvas c) {
     c.save();
-    c.fontSpec(FontSpec(13.0f, null));
+    c.setFontSpec(FontSpec(13.0f, null));
     // guide lines at the anchor
-    c.lineWidth(1);
-    c.strokeStyle(FillStyle.solid(ColorF(0.95f, 0.45f, 0.45f, 0.7f)));
+    c.setLineWidth(1);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.95f, 0.45f, 0.45f, 0.7f)));
     c.stroke(textGuideV);
     c.stroke(textGuideH);
-    c.fillStyle(FillStyle.solid(ColorF(0.90f, 0.92f, 0.98f, 1)));
+    c.setFillStyle(FillStyle.solid(ColorF(0.90f, 0.92f, 0.98f, 1)));
     static immutable TextAlign[3] aligns = [
       TextAlign.left, TextAlign.center, TextAlign.right,
     ];
     foreach (i, a; aligns) {
-      c.textAlign(a);
-      c.textBaseline(TextBaseline.alphabetic);
+      c.setTextAlign(a);
+      c.setTextBaseline(TextBaseline.alphabetic);
       c.fillText(textAlignNames[i], PointF(133, 18 + i * 16));
     }
-    c.textAlign(TextAlign.left);
+    c.setTextAlign(TextAlign.left);
     static immutable TextBaseline[3] bases = [
       TextBaseline.top, TextBaseline.middle, TextBaseline.alphabetic,
     ];
     foreach (i, b; bases) {
-      c.textBaseline(b);
+      c.setTextBaseline(b);
       c.fillText(textBaseNames[i], PointF(8 + i * 40, 80));
     }
-    c.textBaseline(TextBaseline.alphabetic);
-    c.direction(TextDirection.rtl);
-    c.textAlign(TextAlign.start);
+    c.setTextBaseline(TextBaseline.alphabetic);
+    c.setDirection(TextDirection.rtl);
+    c.setTextAlign(TextAlign.start);
     c.fillText("rtl start", PointF(258, 100));
     c.restore();
   }
 
   void drawTextEffects(Canvas c) {
     c.save();
-    c.fontSpec(FontSpec(22.0f, null));
-    c.textBaseline(TextBaseline.middle);
-    c.textAlign(TextAlign.center);
+    c.setFontSpec(FontSpec(22.0f, null));
+    c.setTextBaseline(TextBaseline.middle);
+    c.setTextAlign(TextAlign.center);
 
     // rotated text around its anchor
     c.save();
     c.translate(PointF(60, 160));
-    c.rotate(tracker.model.rotation);
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
+    c.rotate(tracker.getModel().rotation);
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
     c.fillText("Rotate", PointF(0, 0));
     c.restore();
 
     // gradient fill
-    c.fillStyle(textGradient);
-    c.fontSpec(FontSpec(26.0f, null));
+    c.setFillStyle(textGradient);
+    c.setFontSpec(FontSpec(26.0f, null));
     c.fillText("Gradient", PointF(190, 130));
 
     // outline-only stroked text, then filled text with a drop shadow
     c.save();
-    c.fontSpec(FontSpec(26.0f, null));
-    c.lineWidth(1.5f);
-    c.strokeStyle(FillStyle.solid(ColorF(0.55f, 0.90f, 1.0f, 1)));
+    c.setFontSpec(FontSpec(26.0f, null));
+    c.setLineWidth(1.5f);
+    c.setStrokeStyle(FillStyle.solid(ColorF(0.55f, 0.90f, 1.0f, 1)));
     c.strokeText("Stroke", PointF(60, 205));
     Shadow sh;
     sh.offset = PointF(3, 4);
     sh.blur = 5;
     sh.color = ColorF(0, 0, 0, 0.85f);
-    c.shadow(sh);
-    c.fillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.35f, 1)));
+    c.setShadow(sh);
+    c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.55f, 0.35f, 1)));
     c.fillText("Shadow", PointF(190, 170));
     c.restore();
 
     // maxWidth squeezes the text horizontally
-    c.fontSpec(FontSpec(16.0f, null));
-    c.fillStyle(FillStyle.solid(ColorF(0.60f, 0.95f, 0.60f, 1)));
+    c.setFontSpec(FontSpec(16.0f, null));
+    c.setFillStyle(FillStyle.solid(ColorF(0.60f, 0.95f, 0.60f, 1)));
     c.fillTextWithMaxWidth("maxWidth 60 squeezed", PointF(190, 210), 60);
     c.restore();
   }
@@ -997,10 +997,11 @@ private:
       }
       dirty = true;
     } else {
-      const int pw = offscreen.pixelWidth();
-      const int ph = offscreen.pixelHeight();
+      const int pw = offscreen.getPixelWidth();
+      const int ph = offscreen.getPixelHeight();
       r.resizeRenderTarget(offscreen, offscreenSize, offscreenSize);
-      dirty = pw != offscreen.pixelWidth() || ph != offscreen.pixelHeight();
+      dirty = pw != offscreen.getPixelWidth()
+      || ph != offscreen.getPixelHeight();
     }
     if (!offscreen.isValid()) {
       return false;
@@ -1014,15 +1015,15 @@ private:
   /// Draws the gradient star, its stroke and a label into the target.
   void renderOffscreen(Renderer r) {
     r.beginTarget(offscreen, true);
-    auto c = r.canvas();
+    auto c = r.getCanvas();
     c.save();
     c.translate(PointF(40, 42));
     c.scale(PointF(0.62f, 0.62f));
-    c.fillStyle(offscreenFill);
+    c.setFillStyle(offscreenFill);
     c.fill(star);
-    c.lineWidth(4);
-    c.lineJoin(LineJoin.round);
-    c.strokeStyle(FillStyle.solid(ColorF(1, 1, 1, 0.9f)));
+    c.setLineWidth(4);
+    c.setLineJoin(LineJoin.round);
+    c.setStrokeStyle(FillStyle.solid(ColorF(1, 1, 1, 0.9f)));
     c.stroke(star);
     c.restore();
     r.drawTextWithFont(
@@ -1036,40 +1037,40 @@ private:
   void saveOffscreenIfRequested() {
     import std.logger : errorf, infof;
 
-    const uint serial = tracker.model.offscreenSaveSerial;
+    const uint serial = tracker.getModel().offscreenSaveSerial;
     if (serial == savedSerial) {
       return;
     }
     savedSerial = serial;
-    const string path = tracker.model.offscreenSavePath;
+    const string path = tracker.getModel().offscreenSavePath;
     auto img = offscreen.toImage();
     if (img is null || !img.savePng(path)) {
       errorf("offscreen: failed to save %s", path);
       return;
     }
-    infof("offscreen: saved %dx%d image to %s", img.width(), img.height(),
+    infof("offscreen: saved %dx%d image to %s", img.getWidth(), img.getHeight(),
       path);
   }
 
   /// Whole texture of `rt` in pixels.
   static RectF pixelRect(RenderTarget rt) {
-    return RectF(0, 0, rt.pixelWidth(), rt.pixelHeight());
+    return RectF(0, 0, rt.getPixelWidth(), rt.getPixelHeight());
   }
 
   /// Absolute logic rect of size `w` x `h` at canvas-local `pos`.
   static RectF destAt(Renderer r, PointF pos, float w, float h) {
-    const PointF p = r.canvas().transform().apply(pos);
+    const PointF p = r.getCanvas().getTransform().apply(pos);
     return RectF(p.x, p.y, w, h);
   }
 
   /// Absolute logic position of the current canvas origin.
   static PointF origin(Canvas c) {
-    return c.transform().apply(PointF(0, 0));
+    return c.getTransform().apply(PointF(0, 0));
   }
 
   /// Draws `text` with the Renderer at canvas-local `pos`.
   static void labelAt(Renderer r, string text, PointF pos) {
-    const Transform2d xf = r.canvas().transform();
+    const Transform2d xf = r.getCanvas().getTransform();
     r.drawTextWithFont(
       text, xf.apply(pos), ColorF(0.80f, 0.85f, 0.92f, 1),
       r.font(13.0f, null)
@@ -1175,7 +1176,7 @@ unittest {
 
   // the sample PNG decodes once; slot 7 switcher selects images
   assert(page.image() !is null);
-  assert(page.image().width() == 64 && page.image().height() == 64);
+  assert(page.image().getWidth() == 64 && page.image().getHeight() == 64);
   const Widget imagesCard = page.imagesWidget.parent;
   const Widget interopCard = page.interopWidget.parent;
   const Widget offscreenCard = page.offscreenWidget.parent;

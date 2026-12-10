@@ -77,7 +77,7 @@ final class CommandRegistry {
   }
 
   /// Returns the event registry that command ids come from.
-  EventRegistry eventRegistry() {
+  EventRegistry getEventRegistry() {
     return fEvents;
   }
 
@@ -158,7 +158,7 @@ final class CommandRegistry {
 
   /// Counter that changes whenever any command's enabled state changes, so
   /// observers can skip their per-command check while it is unchanged.
-  uint enabledRevision() const {
+  uint getEnabledRevision() const {
     return fEnabledRevision;
   }
 
@@ -222,7 +222,7 @@ final class CommandRegistry {
       assert(known, "CommandInfo names no field of " ~ S.stringof ~
         ": " ~ info.field);
     }
-    S result = eventRegistry().registerSet!S(prefix);
+    S result = getEventRegistry().registerSet!S(prefix);
     static foreach (i, fieldName; FieldNameTuple!S) {
       addCommand(
         result.tupleof[i].id,
@@ -443,7 +443,7 @@ unittest {
   );
   const set = reg.registerSet!TestCommands("test.cmd", testInfos);
   assert(!set.play.id.isNull && set.play.id != set.markIn.id);
-  assert(reg.eventRegistry().name(set.play.id) == "test.cmd.play");
+  assert(reg.getEventRegistry().name(set.play.id) == "test.cmd.play");
   assert(reg.label(set.play.id) == "Play / Pause");
   assert(reg.label(set.markIn.id) == "Mark in");
   assert(reg.enabled(set.play.id));
@@ -479,11 +479,11 @@ unittest {
   reg.enabled(set.play.id, true);
   assert(reg.enabled(set.play.id));
   // The revision changes only on a real state change.
-  const uint rev = reg.enabledRevision();
+  const uint rev = reg.getEnabledRevision();
   reg.enabled(set.play.id, true);
-  assert(reg.enabledRevision() == rev);
+  assert(reg.getEnabledRevision() == rev);
   reg.enabled(set.play.id, false);
-  assert(reg.enabledRevision() != rev);
+  assert(reg.getEnabledRevision() != rev);
   reg.enabled(set.play.id, true);
 
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));

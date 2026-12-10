@@ -48,7 +48,7 @@ final class TextLabelPage {
       return;
     }
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     if (interactiveLabelWidget !is null &&
         interactiveLabelWidget.components.textLabel !is null) {
       auto tl = interactiveLabelWidget.components.textLabel;
@@ -81,7 +81,7 @@ final class TextLabelPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     const string alignStr = alignmentToString(m.labelAlignment);
     return format(
       "[M] Multiline: %s | [E] Ellipsis: %s | [L] Align: %s | " ~

@@ -92,7 +92,7 @@ enum int maxFanSegments = 256;
 
 /// `LineDash` validates its segments; only the period sum can overflow.
 bool isDashed(in LineDash dash) nothrow @safe @nogc {
-  return !dash.isSolid() && isFinite(dash.period());
+  return !dash.isSolid() && isFinite(dash.getPeriod());
 }
 
 float contourLength(const PointF[] pts, bool closed) nothrow @safe @nogc {
@@ -113,7 +113,7 @@ bool tooManyDashes(ref const Contours c, in LineDash dash)
     const PointF[] pts = c.points[][info.start .. info.start + info.count];
     total += contourLength(pts, info.closed);
   }
-  const float n = total / dash.period() * dash.segments.length;
+  const float n = total / dash.getPeriod() * dash.segments.length;
   return !isFinite(n) || n > maxDashes;
 }
 
@@ -129,7 +129,7 @@ struct DashPhase {
 
     dash = d;
     len = d.segments.length;
-    const float period = d.period();
+    const float period = d.getPeriod();
     float phase = isFinite(offset) ? fmod(offset, period) : 0;
     if (phase < 0) {
       phase += period;

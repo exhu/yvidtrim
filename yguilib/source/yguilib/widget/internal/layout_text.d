@@ -227,10 +227,10 @@ float lineStepFromFont(Renderer r, Font font) {
     return 0.0f;
   }
   float step = r.logicFromPixelsFloat(
-    font.lineSkip > 0 ? font.lineSkip : font.height
+    font.getLineSkip() > 0 ? font.getLineSkip() : font.getHeight()
   );
   if (step <= 0.0f) {
-    step = font.size;
+    step = font.getSize();
   }
   return step;
 }
@@ -502,7 +502,7 @@ unittest {
   auto r = new Renderer(320, 240, 1.0f);
   scope(exit) r.destroy();
 
-  auto font = r.defaultFont();
+  auto font = r.getDefaultFont();
   assert(font !is null);
 
   TextLayoutParams makeParams(
@@ -669,7 +669,8 @@ unittest {
   assert(utf8Trunc.length >= 3 && utf8Trunc[$ - 3 .. $] == "...");
   import std.utf : validate;
   validate(utf8Trunc);
-  auto utf8Broken = wrapLine(r, font, "ПриветМирДлинноеСлово", utf8HalfW);
+  auto utf8Broken =
+    wrapLine(r, font, "ПриветМирДлинноеСлово", utf8HalfW);
   assert(utf8Broken.length >= 2);
   foreach (part; utf8Broken) {
     validate(part);

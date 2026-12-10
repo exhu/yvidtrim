@@ -69,15 +69,15 @@ private:
 /// Returns true if `ev` matches `targetKey` (case-insensitive for ASCII
 /// letters) or `targetScan`.
 bool isKey(in AppEvent ev, Keycode targetKey, Scancode targetScan) {
-  if (ev.keyData.scancode == targetScan) {
+  if (ev.getKeyData().scancode == targetScan) {
     return true;
   }
-  if (ev.keyData.key == targetKey) {
+  if (ev.getKeyData().key == targetKey) {
     return true;
   }
   // Handle potential uppercase ASCII keycode
   if (targetKey >= 'a' && targetKey <= 'z') {
-    if (ev.keyData.key == (targetKey - 32)) {
+    if (ev.getKeyData().key == (targetKey - 32)) {
       return true;
     }
   }
@@ -142,7 +142,7 @@ bool syncPageStatus(
   DemoPage page,
   string statusDetails
 ) {
-  const auto m = demoTracker.model;
+  const auto m = demoTracker.getModel();
   if (!isPageActive(m, page)) {
     return false;
   }
@@ -167,7 +167,7 @@ unittest {
 
   // Initially active (layoutPainter): status published
   assert(syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  assert(tracker.model.statusText == expectedStatus);
+  assert(tracker.getModel().statusText == expectedStatus);
 
   // Second call with same statusDetails does not re-dirty
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
@@ -177,7 +177,7 @@ unittest {
   m.activePage = DemoPage.textLabel;
   tracker.commit(m);
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  assert(tracker.model.statusText == expectedStatus);
+  assert(tracker.getModel().statusText == expectedStatus);
 }
 
 // markFocusGroup makes a non-focusable named group root

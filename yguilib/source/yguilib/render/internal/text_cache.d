@@ -120,13 +120,13 @@ final class TextRunCache {
   }
 
   /// The atlas texture (0 until the first glyph is rasterized).
-  GLuint atlasTexture() const {
-    return fAtlas.texture();
+  GLuint getAtlasTexture() const {
+    return fAtlas.getTexture();
   }
 
   /// Atlas width and height in pixels.
-  int atlasSize() const {
-    return fAtlas.size();
+  int getAtlasSize() const {
+    return fAtlas.getSize();
   }
 
   /**
@@ -148,23 +148,23 @@ final class TextRunCache {
     }
 
     /// The atlas (tests).
-    GlyphAtlas atlas() {
+    GlyphAtlas getAtlas() {
       return fAtlas;
     }
 
-    size_t glyphPoolCapacity() const {
+    size_t getGlyphPoolCapacity() const {
       return fGlyphPool.length;
     }
 
-    size_t glyphPoolUsed() const {
+    size_t getGlyphPoolUsed() const {
       return fPoolUsed;
     }
 
-    size_t liveGlyphCount() const {
+    size_t getLiveGlyphCount() const {
       return fLiveGlyphs;
     }
 
-    size_t compactionCount() const {
+    size_t getCompactionCount() const {
       return fCompactionCount;
     }
   }
@@ -197,12 +197,12 @@ final class TextRunCache {
   }
 
   bool contains(const Font font, string text, int outlinePx) const {
-    if (font is null || font.handle is null ||
-        font.id == invalidFontId || text.length == 0) {
+    if (font is null || font.getHandle() is null ||
+        font.getId() == invalidFontId || text.length == 0) {
       return false;
     }
     const TextCacheKey key = TextCacheKey(
-      font.id, font.scaledSize, outlinePx, text
+      font.getId(), font.getScaledSize(), outlinePx, text
     );
     return (key in cache) !is null;
   }
@@ -229,18 +229,18 @@ final class TextRunCache {
    * layout failure. The shared font's outline is reset to 0 afterwards.
    */
   const(TextRun)* runFor(Font font, string text, int outlinePx) {
-    if (font is null || font.handle is null ||
-        font.id == invalidFontId || text.length == 0 || outlinePx < 0) {
+    if (font is null || font.getHandle() is null ||
+        font.getId() == invalidFontId || text.length == 0 || outlinePx < 0) {
       return null;
     }
 
     const TextCacheKey key = TextCacheKey(
-      font.id, font.scaledSize, outlinePx, text
+      font.getId(), font.getScaledSize(), outlinePx, text
     );
     auto p = key in cache;
     if (p !is null) {
       p.lastUse = ++fTick;
-      if (p.run.glyphs.length > 0 && p.run.atlasGen != fAtlas.generation) {
+      if (p.run.glyphs.length > 0 && p.run.atlasGen != fAtlas.getGeneration()) {
         if (!applyOutline(font, outlinePx)) {
           return null;
         }
@@ -282,7 +282,7 @@ private:
       laid.width,
       laid.height,
       glyphs,
-      n > 0 ? unresolvedGen : fAtlas.generation
+      n > 0 ? unresolvedGen : fAtlas.getGeneration()
     );
     if (n > 0) {
       fillRunGlyphs(run.glyphs, outlinePx);
@@ -294,12 +294,12 @@ private:
   }
   static bool applyOutline(Font font, int outlinePx) {
     return outlinePx == 0
-      || yguilib_sdl3_ttf_set_font_outline(font.handle, outlinePx) == 0;
+      || yguilib_sdl3_ttf_set_font_outline(font.getHandle(), outlinePx) == 0;
   }
 
   static void resetOutline(Font font, int outlinePx) {
     if (outlinePx > 0) {
-      yguilib_sdl3_ttf_set_font_outline(font.handle, 0);
+      yguilib_sdl3_ttf_set_font_outline(font.getHandle(), 0);
     }
   }
 
@@ -314,13 +314,13 @@ private:
     int w = 0;
     int h = 0;
     int n = yguilib_sdl3_ttf_layout_text(
-      font.handle, text.ptr, text.length, fQuads.ptr,
+      font.getHandle(), text.ptr, text.length, fQuads.ptr,
       cast(int)fQuads.length, &w, &h
     );
     if (n > cast(int)fQuads.length) {
       fQuads.length = n;
       n = yguilib_sdl3_ttf_layout_text(
-        font.handle, text.ptr, text.length, fQuads.ptr,
+        font.getHandle(), text.ptr, text.length, fQuads.ptr,
         cast(int)fQuads.length, &w, &h
       );
     }
@@ -351,7 +351,7 @@ private:
     }
   }
 
-  size_t initialPoolCap() const {
+  size_t getInitialPoolCap() const {
     import std.algorithm.comparison : max, min;
 
     return max(size_t(64), min(size_t(4096), maxEntries * 16));
@@ -410,7 +410,7 @@ private:
   void growGlyphPool(size_t minNeeded) {
     const size_t targetCap = minNeeded + minNeeded / 3 + 1;
     size_t newCap =
-      fGlyphPool.length == 0 ? initialPoolCap() : fGlyphPool.length * 2;
+      fGlyphPool.length == 0 ? getInitialPoolCap() : fGlyphPool.length * 2;
     while (newCap < targetCap) {
       newCap *= 2;
     }
@@ -439,12 +439,12 @@ private:
   void resolveSlots(Font font, int outlinePx, ref TextRun run) {
     bool retriedAtMax = false;
     while (true) {
-      const ulong gen = fAtlas.generation;
-      const int sizeBefore = fAtlas.size();
+      const ulong gen = fAtlas.getGeneration();
+      const int sizeBefore = fAtlas.getSize();
       size_t changedAt = run.glyphs.length;
       foreach (i, ref g; run.glyphs) {
         const GlyphLookup l = fAtlas.slotFor(font, outlinePx, g.glyph);
-        if (fAtlas.generation != gen) {
+        if (fAtlas.getGeneration() != gen) {
           changedAt = i;
           break;
         }
@@ -454,7 +454,7 @@ private:
         run.atlasGen = gen;
         return;
       }
-      if (fAtlas.size() > sizeBefore) {
+      if (fAtlas.getSize() > sizeBefore) {
         retriedAtMax = false;
         continue;
       }
@@ -477,7 +477,7 @@ private:
   }
 
   /// Hard cap on `length`, reached only within one frame.
-  size_t hardCap() const {
+  size_t getHardCap() const {
     return 2 * maxEntries;
   }
 
@@ -492,7 +492,7 @@ private:
 
     // At the cap every entry is a candidate; stale entries still sort
     // first, since their ticks are below `fFrameStartTick`.
-    const bool atCap = cache.length >= hardCap();
+    const bool atCap = cache.length >= getHardCap();
     if (!atCap && fNoStaleEntries) {
       return;
     }
@@ -597,7 +597,7 @@ unittest {
     cast(const(void)[])defaultTtfFontData, 12.0f, 1.0f
   );
   scope(exit) fontB.destroy();
-  assert(fontB.id != fontA.id);
+  assert(fontB.getId() != fontA.getId());
   assert(!tc.contains(fontB, "item0", 0));
 }
 
@@ -702,7 +702,7 @@ unittest {
   assert(ring.width == fill.width + 6);
   assert(ring.height == fill.height + 6);
   // the shared font is back to its normal outline
-  assert(yguilib_sdl3_ttf_get_font_outline(font.handle) == 0);
+  assert(yguilib_sdl3_ttf_get_font_outline(font.getHandle()) == 0);
   assert(tc.runFor(font, "Hi", 0) is fill);
   assert(tc.runFor(font, "Hi", -1) is null);
   assert(tc.runFor(font, "", 0) is null);
@@ -726,27 +726,27 @@ unittest {
 
   auto tc = new TextRunCache(8, 512, 2048);
   scope(exit) tc.clear();
-  assert(tc.atlasTexture() == 0);
+  assert(tc.getAtlasTexture() == 0);
 
   const run = tc.runFor(font, "Ag g", 0);
   assert(run !is null && run.glyphs.length == 3);
-  assert(tc.atlasTexture() != 0 && tc.atlasSize() == 512);
-  assert(run.atlasGen == tc.atlas.generation);
+  assert(tc.getAtlasTexture() != 0 && tc.getAtlasSize() == 512);
+  assert(run.atlasGen == tc.getAtlas().getGeneration());
   assert(run.glyphs[0].slot.w > 0 && run.glyphs[1].slot.w > 0);
   // the repeated glyph shares one slot
   assert(run.glyphs[1].slot == run.glyphs[2].slot);
-  assert(tc.atlas.length == 2);
+  assert(tc.getAtlas().length == 2);
 
-  tc.atlas.clear();
-  assert(run.atlasGen != tc.atlas.generation);
+  tc.getAtlas().clear();
+  assert(run.atlasGen != tc.getAtlas().getGeneration());
   const again = tc.runFor(font, "Ag g", 0);
   assert(again is run);
-  assert(again.atlasGen == tc.atlas.generation);
+  assert(again.atlasGen == tc.getAtlas().getGeneration());
   assert(again.glyphs[0].slot.w > 0);
-  assert(yguilib_sdl3_ttf_get_font_outline(font.handle) == 0);
+  assert(yguilib_sdl3_ttf_get_font_outline(font.getHandle()) == 0);
 
-  tc.removeFont(font.id);
-  assert(tc.length == 0 && tc.atlas.length == 0);
+  tc.removeFont(font.getId());
+  assert(tc.length == 0 && tc.getAtlas().length == 0);
 }
 
 // Pool compaction preserves surviving RunGlyph data and keeps steady-state
@@ -776,19 +776,19 @@ unittest {
     assert(r !is null);
     snap[key] = r.glyphs.dup;
   }
-  const size_t steadyCap = tc.glyphPoolCapacity();
+  const size_t steadyCap = tc.getGlyphPoolCapacity();
   assert(steadyCap == 128);
-  assert(tc.liveGlyphCount() == 64);
+  assert(tc.getLiveGlyphCount() == 64);
 
   foreach (step; 0 .. 240) {
     tc.beginFrame();
-    const size_t beforeCompactions = tc.compactionCount();
+    const size_t beforeCompactions = tc.getCompactionCount();
     const string nextKey = format("item%04d", 8 + step);
     const inserted = tc.runFor(font, nextKey, 0);
     assert(inserted !is null);
     snap[nextKey] = inserted.glyphs.dup;
-    assert(tc.glyphPoolCapacity() == steadyCap);
-    if (tc.compactionCount() > beforeCompactions) {
+    assert(tc.getGlyphPoolCapacity() == steadyCap);
+    if (tc.getCompactionCount() > beforeCompactions) {
       size_t verified = 0;
       foreach (k, expected; snap) {
         if (tc.contains(font, k, 0)) {
@@ -800,8 +800,8 @@ unittest {
       assert(verified >= 6);
     }
   }
-  assert(tc.compactionCount() >= 20);
-  assert(tc.glyphPoolCapacity() == steadyCap);
+  assert(tc.getCompactionCount() >= 20);
+  assert(tc.getGlyphPoolCapacity() == steadyCap);
 }
 
 // Overlapping in-place pool compaction (dst < src < dst + len) preserves
@@ -830,9 +830,9 @@ unittest {
   const longRun = tc.runFor(font, longStr, 0);
   assert(longRun !is null && longRun.glyphs.length == 24);
   const RunGlyph[] expected = longRun.glyphs.dup;
-  assert(tc.glyphPoolCapacity() == 64);
-  assert(tc.glyphPoolUsed() == 26);
-  assert(tc.liveGlyphCount() == 26);
+  assert(tc.getGlyphPoolCapacity() == 64);
+  assert(tc.getGlyphPoolUsed() == 26);
+  assert(tc.getLiveGlyphCount() == 26);
 
   const string[4] fillers = [
     "aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc", "dddddddddd"
@@ -844,9 +844,9 @@ unittest {
   }
 
   assert(!tc.contains(font, shortStr, 0));
-  assert(tc.compactionCount() == 1);
-  assert(tc.glyphPoolCapacity() == 64);
-  assert(tc.glyphPoolUsed() == tc.liveGlyphCount());
+  assert(tc.getCompactionCount() == 1);
+  assert(tc.getGlyphPoolCapacity() == 64);
+  assert(tc.getGlyphPoolUsed() == tc.getLiveGlyphCount());
   const after = tc.runFor(font, longStr, 0);
   assert(after !is null && after.glyphs.length == expected.length);
   foreach (i, ref g; after.glyphs) {
@@ -878,16 +878,16 @@ unittest {
 
   assert(tc.runFor(fontA, "Hello", 0) !is null);
   assert(tc.runFor(fontB, "World!", 0) !is null);
-  assert(tc.liveGlyphCount() == 11);
-  assert(tc.glyphPoolUsed() == 11);
+  assert(tc.getLiveGlyphCount() == 11);
+  assert(tc.getGlyphPoolUsed() == 11);
 
-  tc.removeFont(fontA.id);
-  assert(tc.liveGlyphCount() == 6);
-  assert(tc.glyphPoolUsed() == 11);
+  tc.removeFont(fontA.getId());
+  assert(tc.getLiveGlyphCount() == 6);
+  assert(tc.getGlyphPoolUsed() == 11);
 
-  tc.removeFont(fontB.id);
-  assert(tc.liveGlyphCount() == 0);
-  assert(tc.glyphPoolUsed() == 0);
+  tc.removeFont(fontB.getId());
+  assert(tc.getLiveGlyphCount() == 0);
+  assert(tc.getGlyphPoolUsed() == 0);
 }
 
 // clear resets pool capacity, used count, and live glyph count to 0.
@@ -908,14 +908,14 @@ unittest {
   scope(exit) tc.clear();
 
   assert(tc.runFor(font, "ClearPool", 0) !is null);
-  assert(tc.glyphPoolCapacity() > 0);
-  assert(tc.glyphPoolUsed() > 0);
-  assert(tc.liveGlyphCount() > 0);
+  assert(tc.getGlyphPoolCapacity() > 0);
+  assert(tc.getGlyphPoolUsed() > 0);
+  assert(tc.getLiveGlyphCount() > 0);
 
   tc.clear();
-  assert(tc.glyphPoolCapacity() == 0);
-  assert(tc.glyphPoolUsed() == 0);
-  assert(tc.liveGlyphCount() == 0);
+  assert(tc.getGlyphPoolCapacity() == 0);
+  assert(tc.getGlyphPoolUsed() == 0);
+  assert(tc.getLiveGlyphCount() == 0);
 }
 
 // Mid-run atlas growth, thrash at fMaxSize, onBeforeAtlasReset, >64 quads,
@@ -944,7 +944,7 @@ unittest {
   );
   assert(growRun !is null && growRun.glyphs.length == 52);
   assert(growRun.atlasGen != unresolvedGen);
-  assert(growTc.atlasSize() >= 256);
+  assert(growTc.getAtlasSize() >= 256);
   assert(resetCount >= 2);
   foreach (ref g; growRun.glyphs) {
     assert(g.slot.w > 0);
@@ -975,7 +975,7 @@ unittest {
   }
   const longRun = poolTc.runFor(smallFont, longText, 0);
   assert(longRun !is null && longRun.glyphs.length == 80);
-  assert(poolTc.glyphPoolCapacity() > 64);
+  assert(poolTc.getGlyphPoolCapacity() > 64);
 
   const utf8Run = poolTc.runFor(smallFont, "Héllo café — αβγ", 0);
   assert(utf8Run !is null && utf8Run.glyphs.length > 0);

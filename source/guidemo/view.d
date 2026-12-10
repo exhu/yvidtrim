@@ -45,11 +45,11 @@ final class DemoView {
   ) {
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!DemoEvents("guidemo.shell");
+    fEvents = ui.getEvents().registerSet!DemoEvents("guidemo.shell");
     tracker = ModelTracker!DemoModel.from(modelTracker);
     tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
     auto swModel = new SwitcherModel();
-    swModel.activeIndex = tracker.model.activePage;
+    swModel.activeIndex = tracker.getModel().activePage;
     pagesTracker = ModelTracker!SwitcherModel(swModel);
 
     // Default root -> content | dialogLayer | popupMenuLayer | tooltipLayer.
@@ -83,7 +83,7 @@ final class DemoView {
   /// Syncs widgets from the demo model when it changed.
   void update() {
     if (tracker.update()) {
-      const auto m = tracker.model;
+      const auto m = tracker.getModel();
       updateStatusBar(m.statusText);
       updateHints(m.debugDrawLabel);
       updateActivePage(m.activePage);
@@ -129,9 +129,9 @@ private:
   }
 
   void updateActivePage(size_t pageIdx) {
-    if (pagesTracker.model.activeIndex != pageIdx ||
-        pagesTracker.model.selectNone ||
-        pagesTracker.model.activeName.length > 0) {
+    if (pagesTracker.getModel().activeIndex != pageIdx ||
+        pagesTracker.getModel().selectNone ||
+        pagesTracker.getModel().activeName.length > 0) {
       auto sm = pagesTracker.edit();
       sm.selectIndex(pageIdx);
       pagesTracker.commit(sm);
@@ -233,7 +233,7 @@ private:
       .parent(footer)
       .name("statusLabel")
       .rect(RectF(14, 6, 1210, 20))
-      .text(tracker.model.statusText)
+      .text(tracker.getModel().statusText)
       .textColor(ColorF(0.95f, 0.95f, 0.40f, 1.0f))
       .build();
 
@@ -242,7 +242,7 @@ private:
       .parent(footer)
       .name("hintLabel")
       .rect(RectF(14, 27, 1210, 20))
-      .text(formatGlobalHints(tracker.model.debugDrawLabel))
+      .text(formatGlobalHints(tracker.getModel().debugDrawLabel))
       .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
       .build();
   }
@@ -278,9 +278,9 @@ unittest {
   assert(content !is null);
   assert(root.children.length == 4);
   assert(root.children[0] is content);
-  assert(root.children[1] is ui.dialogLayer());
-  assert(root.children[2] is ui.popupMenuLayer());
-  assert(root.children[3] is ui.tooltipLayer());
+  assert(root.children[1] is ui.getDialogLayer());
+  assert(root.children[2] is ui.getPopupMenuLayer());
+  assert(root.children[3] is ui.getTooltipLayer());
   assert(content.children.length > 0);
 
   auto header = content.children[0];

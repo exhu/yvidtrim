@@ -92,11 +92,11 @@ struct MessageBus {
     synchronized (lock) {
       const bool isMain = hasMainThread && callerId == mainThreadId;
       bool allowedToSend = true;
-      if (ev.noRepeat && isDuplicateNoRepeat(ev)) {
+      if (ev.getNoRepeat() && isDuplicateNoRepeat(ev)) {
         allowedToSend = false;
       }
       if (allowedToSend) {
-        pendingKindCounts[ev.kind]++;
+        pendingKindCounts[ev.getKind()]++;
         queue.push(move(ev));
         if (!isMain && !wakeSent) {
           wakeSent = true;
@@ -131,7 +131,7 @@ struct MessageBus {
       if (ev.isNull) {
         return ev;
       }
-      const AppEvent.Kind kind = ev.get().kind;
+      const AppEvent.Kind kind = ev.get().getKind();
       assert(pendingKindCounts[kind] > 0);
       pendingKindCounts[kind]--;
       if (queue.empty && queue.capacity > maxIdleCapacity) {
@@ -187,7 +187,7 @@ struct MessageBus {
   void clock(long delegate() fn) {
     synchronized (lock) {
       clockFn = fn;
-      const long now = nowNs();
+      const long now = getNowNs();
       totalStartNs = now;
       totalElapsedNs = 0;
       windowStartNs = now;
@@ -201,13 +201,13 @@ struct MessageBus {
   /**
    * Enables or disables event queue statistics recording at runtime.
    */
-  @property void statsEnabled(bool enabled) {
+  void setStatsEnabled(bool enabled) {
     synchronized (lock) {
       if (enabled == fStatsEnabled) {
         return;
       }
       fStatsEnabled = enabled;
-      const long now = nowNs();
+      const long now = getNowNs();
       if (enabled) {
         totalStartNs = now;
         totalRunning = true;
@@ -226,7 +226,7 @@ struct MessageBus {
   /**
    * Returns $(D true) if event queue statistics recording is active.
    */
-  @property bool statsEnabled() {
+  bool getStatsEnabled() {
     synchronized (lock) {
       return fStatsEnabled;
     }
@@ -235,9 +235,9 @@ struct MessageBus {
   /**
    * Returns a thread-safe snapshot of the recorded event queue statistics.
    */
-  EventQueueStats queueStats() {
+  EventQueueStats getQueueStats() {
     synchronized (lock) {
-      const long now = nowNs();
+      const long now = getNowNs();
       const long totalNs = totalRunning
         ? totalElapsedNs + (now - totalStartNs)
         : totalElapsedNs;
@@ -270,7 +270,7 @@ struct MessageBus {
       return;
     }
     import std.logger : infof;
-    const stats = queueStats();
+    const stats = getQueueStats();
     infof(
       "MessageBus stats: posted=%s, suppressed=%s, avg=%.2f/s, max=%s/s, " ~
       "duration=%.2fs",
@@ -295,7 +295,7 @@ private:
     return false;
   }
 
-  long nowNs() const {
+  long getNowNs() const {
     return clockFn !is null
       ? clockFn()
       : ticksToNSecs(MonoTime.currTime.ticks);
@@ -305,7 +305,7 @@ private:
     if (!fStatsEnabled) {
       return;
     }
-    const long now = nowNs();
+    const long now = getNowNs();
     if (now - windowStartNs >= oneSecondNs) {
       flushWindowMax();
       windowStartNs = now;
@@ -365,11 +365,11 @@ unittest {
   assert(bus.hasPending());
 
   auto ev1 = bus.get();
-  assert(!ev1.isNull && ev1.get().user.id == EventId(1));
+  assert(!ev1.isNull && ev1.get().getUser().id == EventId(1));
   assert(bus.hasPending());
 
   auto ev2 = bus.get();
-  assert(!ev2.isNull && ev2.get().user.id == EventId(2));
+  assert(!ev2.isNull && ev2.get().getUser().id == EventId(2));
   assert(!bus.hasPending());
   assert(bus.get().isNull);
 
@@ -377,7 +377,7 @@ unittest {
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
   assert(bus.hasPending());
   auto ev3 = bus.get();
-  assert(!ev3.isNull && ev3.get().user.id == EventId(3));
+  assert(!ev3.isNull && ev3.get().getUser().id == EventId(3));
   assert(!bus.hasPending());
 }
 
@@ -429,9 +429,9 @@ unittest {
   foreach (i; 4 .. 10_004) {
     auto popped = bus.get();
     assert(!popped.isNull);
-    assert(popped.get().kind == AppEvent.Kind.mouseMotion);
-    assert(popped.get().mouse.x == cast(float) (i - 4));
-    assert(popped.get().mouse.y == cast(float) ((i - 4) * 2));
+    assert(popped.get().getKind() == AppEvent.Kind.mouseMotion);
+    assert(popped.get().getMouse().x == cast(float) (i - 4));
+    assert(popped.get().getMouse().y == cast(float) ((i - 4) * 2));
 
     bus.send(AppEvent.mouseEvent(
       AppEvent.Kind.mouseMotion,
@@ -487,7 +487,7 @@ unittest {
   foreach (i; 1 .. 41) {
     bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(cast(uint) i))));
     auto ev = bus.get();
-    assert(!ev.isNull && ev.get().user.id == EventId(cast(uint) i));
+    assert(!ev.isNull && ev.get().getUser().id == EventId(cast(uint) i));
   }
   foreach (i; 1 .. 101) {
     bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(cast(uint) i))));
@@ -495,7 +495,7 @@ unittest {
   assert(bus.capacity() >= 128);
   foreach (i; 1 .. 101) {
     auto ev = bus.get();
-    assert(!ev.isNull && ev.get().user.id == EventId(cast(uint) i));
+    assert(!ev.isNull && ev.get().getUser().id == EventId(cast(uint) i));
   }
   assert(!bus.hasPending());
 }
@@ -505,27 +505,27 @@ unittest {
   import yguilib.events.event_id : EventId;
 
   MessageBus bus = MessageBus(new Object);
-  bus.statsEnabled(true);
-  assert(bus.statsEnabled);
+  bus.setStatsEnabled(true);
+  assert(bus.getStatsEnabled());
 
   bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
   bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
 
-  auto stats = bus.queueStats();
+  auto stats = bus.getQueueStats();
   assert(stats.postedCount == 2);
   assert(stats.suppressedCount == 1);
   assert(stats.maxEventsPerSecond == 2);
 
-  bus.statsEnabled(false);
-  assert(!bus.statsEnabled);
+  bus.setStatsEnabled(false);
+  assert(!bus.getStatsEnabled());
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
-  stats = bus.queueStats();
+  stats = bus.getQueueStats();
   assert(stats.postedCount == 2);
 
-  bus.statsEnabled(true);
+  bus.setStatsEnabled(true);
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(3))));
-  stats = bus.queueStats();
+  stats = bus.getQueueStats();
   assert(stats.postedCount == 3);
   bus.logStats();
 }
@@ -538,7 +538,7 @@ unittest {
   long fakeNow = 1_000_000_000L;
   MessageBus bus = MessageBus(new Object);
   bus.clock(() => fakeNow);
-  bus.statsEnabled(true);
+  bus.setStatsEnabled(true);
 
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(2))));
@@ -547,7 +547,7 @@ unittest {
   fakeNow += 1_050_000_000L;
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(4))));
 
-  const stats = bus.queueStats();
+  const stats = bus.getQueueStats();
   assert(stats.postedCount == 4);
   assert(stats.maxEventsPerSecond == 3);
   assert(stats.elapsedSeconds >= 1.0);
@@ -564,11 +564,11 @@ unittest {
   // Non-idempotent Kind.user with noRepeat deduplicates matching payloads
   // while preserving distinct payloads.
   auto u1 = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u1.user.id = EventId(10);
+  u1.getUser().id = EventId(10);
   auto u1Dup = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u1Dup.user.id = EventId(10);
+  u1Dup.getUser().id = EventId(10);
   auto u2 = AppEvent.makeNoRepeat(AppEvent.Kind.user);
-  u2.user.id = EventId(20);
+  u2.getUser().id = EventId(20);
 
   bus.send(u1);
   bus.send(u1Dup);
@@ -577,11 +577,11 @@ unittest {
 
   // windowRedraw with different windowId values must not collapse
   auto r1 = AppEvent.makeNoRepeat(AppEvent.Kind.windowRedraw);
-  r1.window.windowId = 1;
+  r1.getWindow().windowId = 1;
   auto r2 = AppEvent.makeNoRepeat(AppEvent.Kind.windowRedraw);
-  r2.window.windowId = 2;
+  r2.getWindow().windowId = 2;
   auto r1Dup = AppEvent.makeNoRepeat(AppEvent.Kind.windowRedraw);
-  r1Dup.window.windowId = 1;
+  r1Dup.getWindow().windowId = 1;
   bus.send(r1);
   bus.send(r2);
   bus.send(r1Dup);
@@ -630,7 +630,7 @@ unittest {
   while (consumed < producerCount * perProducer) {
     auto ev = bus.get();
     if (!ev.isNull) {
-      const uint idx = ev.get().user.id.index - 1;
+      const uint idx = ev.get().getUser().id.index - 1;
       assert(!seen[idx]);
       seen[idx] = true;
       consumed++;

@@ -48,7 +48,8 @@ final class PopupMenuPage {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    fEvents = ui.events().registerSet!PopupMenuPageEvents("guidemo.popupMenu");
+    fEvents =
+      ui.getEvents().registerSet!PopupMenuPageEvents("guidemo.popupMenu");
     tracker = ModelTracker!PopupMenuPageModel.from(modelTracker);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -94,7 +95,7 @@ final class PopupMenuPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Activations: %d | Last: %s",
       m.activations,
@@ -142,7 +143,7 @@ private:
   string logText() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     return format(
       "Last event: %s\nActivations: %d\nClipboard: %s",
       m.lastEvent,
@@ -246,7 +247,8 @@ private:
   }
 
   void syncPasteEnabled() {
-    editPopup.itemEnabled(editMenuPasteIndex, tracker.model.clipboardHasText);
+    editPopup.itemEnabled(editMenuPasteIndex,
+      tracker.getModel().clipboardHasText);
   }
 
   /// Builds a right-clickable area sending `downEvent` on mouse presses.

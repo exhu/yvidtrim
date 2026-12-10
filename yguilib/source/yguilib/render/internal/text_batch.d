@@ -32,17 +32,17 @@ struct TextBatch {
   }
 
   /// Number of queued glyph quads.
-  size_t quadCount() const nothrow @safe {
+  size_t getQuadCount() const nothrow @safe {
     return fQuadCount;
   }
 
   /// Texture id of the active batch (0 when empty).
-  GLuint texture() const nothrow @safe {
+  GLuint getTexture() const nothrow @safe {
     return fQuadCount == 0 ? 0 : fTexture;
   }
 
   /// Stencil clip state of the active batch (`false` when empty).
-  bool stencilClip() const nothrow @safe {
+  bool getStencilClip() const nothrow @safe {
     return fQuadCount == 0 ? false : fStencilClip;
   }
 
@@ -72,7 +72,7 @@ struct TextBatch {
   }
 
   /// Number of quads that still fit before `maxIndexedQuads`.
-  size_t remaining() const nothrow @safe {
+  size_t getRemaining() const nothrow @safe {
     return maxIndexedQuads - fQuadCount;
   }
 
@@ -145,7 +145,7 @@ struct TextBatch {
   }
 
   version (unittest) {
-    TextBatchStats stats() const nothrow @safe {
+    TextBatchStats getStats() const nothrow @safe {
       return fStats;
     }
 
@@ -167,9 +167,9 @@ private:
 unittest {
   TextBatch batch;
   assert(batch.empty());
-  assert(batch.quadCount() == 0);
-  assert(batch.texture() == 0);
-  assert(!batch.stencilClip());
+  assert(batch.getQuadCount() == 0);
+  assert(batch.getTexture() == 0);
+  assert(!batch.getStencilClip());
   assert(!batch.needsFlushFor(1, false));
   assert(!batch.needsFlushFor(1, true));
 
@@ -182,9 +182,9 @@ unittest {
 
   batch.pushQuad(7, true, q);
   assert(!batch.empty());
-  assert(batch.quadCount() == 1);
-  assert(batch.texture() == 7);
-  assert(batch.stencilClip());
+  assert(batch.getQuadCount() == 1);
+  assert(batch.getTexture() == 7);
+  assert(batch.getStencilClip());
 
   // Same state fits; texture or clip mismatch requires flush.
   assert(!batch.needsFlushFor(7, true));
@@ -193,9 +193,9 @@ unittest {
 
   batch.clear();
   assert(batch.empty());
-  assert(batch.quadCount() == 0);
-  assert(batch.texture() == 0);
-  assert(!batch.stencilClip());
+  assert(batch.getQuadCount() == 0);
+  assert(batch.getTexture() == 0);
+  assert(!batch.getStencilClip());
   assert(!batch.needsFlushFor(8, false));
 
   // Boundary at maxIndexedQuads.
@@ -204,15 +204,15 @@ unittest {
     assert(!batch.needsFlushFor(5, false));
   }
   batch.pushQuad(5, false, q);
-  assert(batch.quadCount() == maxIndexedQuads);
+  assert(batch.getQuadCount() == maxIndexedQuads);
   assert(batch.needsFlushFor(5, false));
 
   batch.releaseMemory();
   assert(batch.empty());
-  assert(batch.quadCount() == 0);
-  assert(batch.texture() == 0);
-  assert(!batch.stencilClip());
-  assert(batch.remaining() == maxIndexedQuads);
+  assert(batch.getQuadCount() == 0);
+  assert(batch.getTexture() == 0);
+  assert(!batch.getStencilClip());
+  assert(batch.getRemaining() == maxIndexedQuads);
 }
 
 unittest {
@@ -233,19 +233,19 @@ unittest {
   TextBatch batch;
   batch.beginRun(42, true);
   assert(batch.empty());
-  assert(batch.quadCount() == 0);
-  assert(batch.texture() == 0);
-  assert(!batch.stencilClip());
-  assert(batch.remaining() == maxIndexedQuads);
+  assert(batch.getQuadCount() == 0);
+  assert(batch.getTexture() == 0);
+  assert(!batch.getStencilClip());
+  assert(batch.getRemaining() == maxIndexedQuads);
 
   // appendQuad decrements remaining() and exposes run state.
   batch.appendQuad(q);
   batch.appendQuad(q);
   assert(!batch.empty());
-  assert(batch.quadCount() == 2);
-  assert(batch.texture() == 42);
-  assert(batch.stencilClip());
-  assert(batch.remaining() == maxIndexedQuads - 2);
+  assert(batch.getQuadCount() == 2);
+  assert(batch.getTexture() == 42);
+  assert(batch.getStencilClip());
+  assert(batch.getRemaining() == maxIndexedQuads - 2);
 
   // flush draws queued quads, resets state, and records stats.
   auto w = GlTestWindow("test_text_batch_flush");
@@ -263,20 +263,20 @@ unittest {
   const Viewport vp = Viewport(testWidth, testHeight);
   TextBatch glBatch;
   glBatch.flush(pipeline, vp);
-  assert(glBatch.stats().flushes == 0);
-  assert(glBatch.stats().flushedQuads == 0);
+  assert(glBatch.getStats().flushes == 0);
+  assert(glBatch.getStats().flushedQuads == 0);
 
   glBatch.beginRun(tex, false);
   glBatch.appendQuad(q);
   glBatch.appendQuad(q);
   glBatch.flush(pipeline, vp);
   assert(glBatch.empty());
-  assert(glBatch.quadCount() == 0);
-  assert(glBatch.texture() == 0);
-  assert(!glBatch.stencilClip());
-  assert(glBatch.remaining() == maxIndexedQuads);
-  assert(glBatch.stats().flushes == 1);
-  assert(glBatch.stats().flushedQuads == 2);
+  assert(glBatch.getQuadCount() == 0);
+  assert(glBatch.getTexture() == 0);
+  assert(!glBatch.getStencilClip());
+  assert(glBatch.getRemaining() == maxIndexedQuads);
+  assert(glBatch.getStats().flushes == 1);
+  assert(glBatch.getStats().flushedQuads == 2);
   glBatch.releaseMemory();
 }
 

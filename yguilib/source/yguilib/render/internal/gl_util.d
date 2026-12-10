@@ -342,12 +342,12 @@ struct ProgramTracker {
   }
 
   /// Uniform cache epoch (never 0, so `.init` caches are stale).
-  uint epoch() const {
+  uint getEpoch() const {
     return fEpoch;
   }
 
   /// The program bound by the last `use` (0 when unknown).
-  GLuint current() const {
+  GLuint getCurrent() const {
     return fCurrent;
   }
 

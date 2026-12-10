@@ -51,7 +51,7 @@ final class LayoutPainterPage {
       return;
     }
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     // 1. Update animated alpha chip (only visual dirty, no flex re-layout!)
     if (alphaChip !is null && alphaChip.components.background !is null &&
         alphaChip.components.background.color.a != m.alphaValue) {
@@ -97,7 +97,7 @@ final class LayoutPainterPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.model;
+    const auto m = tracker.getModel();
     const string dirStr = m.direction == FlexDirection.row ? "row" : "col";
     string justStr;
     final switch (m.justify) {

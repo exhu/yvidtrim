@@ -29,7 +29,7 @@ struct DebugDrawState {
   string targetName;
 
   /// Returns `"off"`, the target name, or the name with `"+hidden"`.
-  string label() const {
+  string getLabel() const {
     if (!active) {
       return "off";
     }
@@ -113,13 +113,13 @@ final class DebugDrawController : DefaultController {
   this(ref DebugDrawControllerBuilder builder) {
     super(builder.fUiSystem);
     // A global tool: keeps working while a dialog is shown.
-    inputUnderModal = true;
+    setInputUnderModal(true);
     fShortcuts = builder.fShortcuts.length > 0
       ? builder.fShortcuts.dup
       : [KeyChord(Keycode.f12, Scancode.f12, Keymod.lalt)];
     fTargets = builder.fTargets.length > 0
       ? builder.fTargets.dup
-      : [DebugDrawTarget("all", &mainRootWidget)];
+      : [DebugDrawTarget("all", &getMainRootWidget)];
     fOnChange = builder.fOnChange;
     fComponent = new DebugDrawComponent();
     fComponent.enabled = true;
@@ -133,7 +133,7 @@ final class DebugDrawController : DefaultController {
   }
 
   /// Returns the current mode.
-  DebugDrawState state() const {
+  DebugDrawState getState() const {
     if (fMode == 0) {
       return DebugDrawState(false, 0, false, "");
     }
@@ -174,8 +174,8 @@ private:
     import std.logger : tracef, warningf;
 
     fMode = (fMode + 1) % (fTargets.length * 2 + 1);
-    const DebugDrawState s = state();
-    tracef("debugdraw: mode %s", s.label());
+    const DebugDrawState s = getState();
+    tracef("debugdraw: mode %s", s.getLabel());
     debug {
     } else {
       warningf("debug draw is not available in release builds "
@@ -191,7 +191,7 @@ private:
   bool syncTarget() {
     import std.logger : tracef;
 
-    const DebugDrawState s = state();
+    const DebugDrawState s = getState();
     Widget target = s.active ? fTargets[s.targetIndex].resolver() : null;
     if (target !is null && target.released) {
       target = null;
@@ -207,7 +207,7 @@ private:
       target.update(WidgetUpdateScope.visuals);
       fApplied = target;
     }
-    tracef("debugdraw: applied %s (target=%s)", s.label(), target !is null);
+    tracef("debugdraw: applied %s (target=%s)", s.getLabel(), target !is null);
     return true;
   }
 
@@ -226,8 +226,8 @@ private:
 
   /// Returns the main window root widget, or null without a main window or
   /// root widget.
-  Widget mainRootWidget() {
-    auto window = uiSystem().mainWindow;
+  Widget getMainRootWidget() {
+    auto window = getUiSystem().getMainWindow();
     return window is null ? null : window.rootWidget;
   }
 }
@@ -262,18 +262,18 @@ version (unittest) {
 
 // Labels of DebugDrawState.
 unittest {
-  assert(DebugDrawState(false, 0, false, "").label() == "off");
-  assert(DebugDrawState(true, 0, false, "all").label() == "all");
-  assert(DebugDrawState(true, 0, true, "all").label() == "all+hidden");
-  assert(DebugDrawState(true, 1, false, "pages").label() == "pages");
+  assert(DebugDrawState(false, 0, false, "").getLabel() == "off");
+  assert(DebugDrawState(true, 0, false, "all").getLabel() == "all");
+  assert(DebugDrawState(true, 0, true, "all").getLabel() == "all+hidden");
+  assert(DebugDrawState(true, 1, false, "pages").getLabel() == "pages");
 }
 
 // Default: Alt+F12, headless target "all" is null-safe; others pass through.
 unittest {
   auto ui = makeHeadlessUiSystem();
   auto ctrl = DebugDrawControllerBuilder.make(ui).build();
-  assert(ctrl.inputUnderModal);
-  assert(ctrl.state().label() == "off");
+  assert(ctrl.getInputUnderModal());
+  assert(ctrl.getState().getLabel() == "off");
 
   const HandleResult plain = ctrl.handleEvent(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
@@ -286,11 +286,11 @@ unittest {
   assert(!closeRes.isQuit());
 
   pressAndUpdate(ctrl);
-  assert(ctrl.state().label() == "all");
+  assert(ctrl.getState().getLabel() == "all");
   pressAndUpdate(ctrl);
-  assert(ctrl.state().label() == "all+hidden");
+  assert(ctrl.getState().getLabel() == "all+hidden");
   pressAndUpdate(ctrl);
-  assert(ctrl.state().label() == "off");
+  assert(ctrl.getState().getLabel() == "off");
 }
 
 // Full cycle over two targets moves one component; callback fires.
@@ -303,7 +303,7 @@ unittest {
     .withShortcut(KeyChord(Keycode.f1, Scancode.f1, Keymod.none))
     .withTarget("all", () => a)
     .withTarget("pages", () => b)
-    .withChangeCallback((DebugDrawState s) { labels ~= s.label(); })
+    .withChangeCallback((DebugDrawState s) { labels ~= s.getLabel(); })
     .build();
 
   // Custom shortcuts replace Alt+F12.
@@ -329,7 +329,7 @@ unittest {
   ctrl.update();
   assert(a.components.debugDraw is null);
   assert(b.components.debugDraw is comp && !comp.drawHidden);
-  assert(ctrl.state().targetIndex == 1);
+  assert(ctrl.getState().targetIndex == 1);
 
   ctrl.handleEvent(f1);
   ctrl.update();

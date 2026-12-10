@@ -59,7 +59,7 @@ final class VerticalMediaProvider : VirtListProvider {
 
   override void updateWidgetAt(Widget w, size_t index) {
     dropStaleAnimations();
-    const auto items = itemsTracker.model.items;
+    const auto items = itemsTracker.getModel().items;
     if (w is null || index >= items.length) {
       return;
     }
@@ -156,7 +156,7 @@ final class VerticalMediaProvider : VirtListProvider {
 private:
   /// Clears video animation state after the items model was reset.
   void dropStaleAnimations() {
-    const size_t gen = itemsTracker.model.resetGeneration;
+    const size_t gen = itemsTracker.getModel().resetGeneration;
     if (gen == seenResetGeneration) {
       return;
     }
@@ -638,7 +638,7 @@ final class HorizontalStripProvider : VirtListProvider {
   }
 
   override void updateWidgetAt(Widget w, size_t index) {
-    const auto items = itemsTracker.model.items;
+    const auto items = itemsTracker.getModel().items;
     if (w is null || index >= items.length) {
       return;
     }

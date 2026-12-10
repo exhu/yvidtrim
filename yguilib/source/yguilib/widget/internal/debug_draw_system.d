@@ -124,7 +124,7 @@ private:
       r.drawRectDashed(absRect, 1.0f, DashPattern(4.0f, 3.0f), fgColor);
     }
 
-    Font font = r.defaultFont();
+    Font font = r.getDefaultFont();
     if (font is null) {
       return;
     }

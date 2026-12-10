@@ -171,7 +171,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .disabledColors(style.disabled)
       .captionTooltip()
       .trigger(ButtonTrigger.press)
-      .action(ui.events().set!TabControlEvents().buttonPress)
+      .action(ui.getEvents().set!TabControlEvents().buttonPress)
       .build(ui, parent, RectF(0, 0, bs.width, bs.height));
   }
 
@@ -333,7 +333,7 @@ final class TabControlWidgetView : WidgetViewBase {
     entry.style = reg.style;
     entry.direction = reg.direction;
     entry.event = reg.event;
-    entry.lastActiveTab = entry.tracker.model.activeTab;
+    entry.lastActiveTab = entry.tracker.getModel().activeTab;
     entry.revealPending = true;
     tabEntries[viewWidget] = entry;
     syncTabsCount(entry);
@@ -357,7 +357,7 @@ final class TabControlWidgetView : WidgetViewBase {
     ensureViewWidgetRegistered(this, viewWidget);
     if (auto entry = findEntry(tabEntries, viewWidget)) {
       entry.tracker = ModelTracker!TabsModel.from(tracker);
-      entry.lastActiveTab = entry.tracker.model.activeTab;
+      entry.lastActiveTab = entry.tracker.getModel().activeTab;
       entry.revealPending = true;
       syncTabsCount(entry);
       return;
@@ -432,7 +432,7 @@ final class TabControlWidgetView : WidgetViewBase {
     if (isTabPress(sourceEvent, viewWidget)) {
       bool found = false;
       size_t tabIndex = 0;
-      const Widget clickedBtn = sourceEvent.view.widget;
+      const Widget clickedBtn = sourceEvent.getView().widget;
       auto entry = findEntry(tabEntries, viewWidget);
       Widget container = (entry !is null && entry.tabsContainer !is null)
         ? entry.tabsContainer
@@ -450,7 +450,7 @@ final class TabControlWidgetView : WidgetViewBase {
         return;
       }
       super.translateEventForViewWidget(sourceEvent, viewWidget);
-      sourceEvent.view.payload.set(TabIndex(tabIndex));
+      sourceEvent.getView().payload.set(TabIndex(tabIndex));
       return;
     }
 
@@ -467,10 +467,10 @@ final class TabControlWidgetView : WidgetViewBase {
     if (entry is null) {
       return false;
     }
-    if (tabIndex >= entry.tracker.model.tabNames.length) {
+    if (tabIndex >= entry.tracker.getModel().tabNames.length) {
       return false;
     }
-    if (entry.tracker.model.activeTab == tabIndex) {
+    if (entry.tracker.getModel().activeTab == tabIndex) {
       return false;
     }
 
@@ -553,7 +553,7 @@ final class TabControlWidgetView : WidgetViewBase {
   override bool update() {
     return updateCompositeEntries(tabEntries, (TabControlEntry entry) {
       const bool synced = syncTabsCount(entry);
-      const size_t active = entry.tracker.model.activeTab;
+      const size_t active = entry.tracker.getModel().activeTab;
       if (active != entry.lastActiveTab) {
         entry.lastActiveTab = active;
         entry.revealPending = true;
@@ -638,9 +638,9 @@ private:
     if (entry.tabsContainer is null) {
       return TabSpan.init;
     }
-    const size_t idx = entry.tracker.model.activeTab;
+    const size_t idx = entry.tracker.getModel().activeTab;
     auto children = entry.tabsContainer.children;
-    if (children.length != entry.tracker.model.tabNames.length ||
+    if (children.length != entry.tracker.getModel().tabNames.length ||
         idx >= children.length) {
       return TabSpan.init;
     }
@@ -724,9 +724,9 @@ private:
     }
     auto wa = entry.tabsContainer.components.widgetArray;
     if (auto prov = cast(TabButtonsProvider) wa.provider) {
-      prov.bindModel(entry.tracker.model);
+      prov.bindModel(entry.tracker.getModel());
     }
-    wa.itemsCount = entry.tracker.model.tabNames.length;
+    wa.itemsCount = entry.tracker.getModel().tabNames.length;
     wa.modelChanged = true;
     return true;
   }
@@ -739,7 +739,7 @@ private:
     if (entry is null || entry.event.isNull || view is null) {
       return false;
     }
-    const target = view.renameIds.lookup(ev.view.id);
+    const target = view.renameIds.lookup(ev.getView().id);
     return target !is null && *target == entry.event;
   }
 
@@ -950,37 +950,38 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
-    fEvents = uiSystem.events().set!TabControlEvents();
+    fEvents = getUiSystem().getEvents().set!TabControlEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view || ev.view.viewWidget is null) {
+    if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
       return super.handleEvent(ev);
     }
 
-    auto tcv = findOwningView!TabControlWidgetView(views, ev.view.viewWidget);
+    auto tcv =
+      findOwningView!TabControlWidgetView(views, ev.getView().viewWidget);
     if (tcv is null) {
       return super.handleEvent(ev);
     }
 
-    const id = ev.view.id;
+    const id = ev.getView().id;
     if (id == fEvents.scrollLeft) {
-      tcv.scrollPrev(ev.view.viewWidget);
+      tcv.scrollPrev(ev.getView().viewWidget);
       return HandleResult.consumedView();
     }
     if (id == fEvents.scrollRight) {
-      tcv.scrollNext(ev.view.viewWidget);
+      tcv.scrollNext(ev.getView().viewWidget);
       return HandleResult.consumedView();
     }
     if (id == fEvents.scrollChanged) {
-      const val = ev.view.payload.get!(ScrollableArea.AppEventViewValue)();
-      tcv.handleScrollChanged(ev.view.viewWidget, val);
+      const val = ev.getView().payload.get!(ScrollableArea.AppEventViewValue)();
+      tcv.handleScrollChanged(ev.getView().viewWidget, val);
       return HandleResult.consumedView();
     }
-    const configured = tcv.event(ev.view.viewWidget);
+    const configured = tcv.event(ev.getView().viewWidget);
     if (id == (configured.isNull ? fEvents.switched.id : configured)) {
-      const size_t tabIdx = ev.view.payload.get!TabIndex().index;
-      tcv.selectTab(ev.view.viewWidget, tabIdx);
+      const size_t tabIdx = ev.getView().payload.get!TabIndex().index;
+      tcv.selectTab(ev.getView().viewWidget, tabIdx);
       return HandleResult.view();
     }
 
@@ -1070,10 +1071,10 @@ struct TabControlBuilder {
     registry = resolveBuilderRegistry(ui, registry);
     ensureDefaultModelTracker(tabsTracker, () => new TabsModel(null, 0));
 
-    const ev = ui.events().set!TabControlEvents();
+    const ev = ui.getEvents().set!TabControlEvents();
     const targetEvent = fEventId.isNull ? ev.switched.id : fEventId;
     assert(
-      ui.events().isRegistered(targetEvent),
+      ui.getEvents().isRegistered(targetEvent),
       "tab control event id is not registered in this registry"
     );
     EventIdMap renameMap;
@@ -1208,7 +1209,8 @@ private:
       .clipChildren(true)
       .build();
 
-    auto provider = new TabButtonsProvider(ui, tabsTracker.get.model, btnStyle);
+    auto provider =
+      new TabButtonsProvider(ui, tabsTracker.get.getModel(), btnStyle);
     auto tabsContainer = WidgetBuilder.make(ui)
       .parent(scrollViewport)
       .name(rootName ~ "Tabs")
@@ -1221,7 +1223,7 @@ private:
       .justify(flexJustify)
       .alignItems(flexAlign)
       .widgetArray(provider)
-      .widgetArrayCount(tabsTracker.get.model.tabNames.length)
+      .widgetArrayCount(tabsTracker.get.getModel().tabNames.length)
       .build();
     return ViewportBuildResult(scrollViewport, tabsContainer);
   }
@@ -1265,15 +1267,15 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
-  const tcEv = ui.events().set!TabControlEvents();
+  const tcEv = ui.getEvents().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   assert(ctrl !is null);
 
   auto registeredView = cast(TabControlWidgetView)
-    ui.widgetViews.findByName(tabControlWidgetViewName);
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(registeredView !is null);
   assert(
-    ui.widgetViewControllers.findByName(tabControlWidgetViewControllerName)
+    ui.getWidgetViewControllers().findByName(tabControlWidgetViewControllerName)
       is ctrl
   );
 
@@ -1283,7 +1285,7 @@ unittest {
   TabControlBuilder builder;
   Widget tabRoot = builder
     .modelTracker(tracker)
-    .event(ui.events().register("customTabSwitch"))
+    .event(ui.getEvents().register("customTabSwitch"))
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
     .build(ui, null, RectF(0, 0, 400, 32), null);
@@ -1294,7 +1296,7 @@ unittest {
   assert(tabRoot.components.view.widgetViewName == tabControlWidgetViewName);
   assert(
     *tabRoot.components.view.renameIds.lookup(tcEv.buttonPress) ==
-      ui.events().find("customTabSwitch")
+      ui.getEvents().find("customTabSwitch")
   );
   assert(
     *tabRoot.components.view.renameIds.lookup(tcEv.scrollLeft) ==
@@ -1363,9 +1365,9 @@ unittest {
     .widget(tabsContainer.children[2])
     .build();
   registeredView.translateEventForViewWidget(rawEv, tabRoot);
-  assert(rawEv.view.id == ui.events().find("customTabSwitch"));
-  assert(rawEv.view.viewWidget is tabRoot);
-  assert(rawEv.view.payload.get!TabIndex().index == 2);
+  assert(rawEv.getView().id == ui.getEvents().find("customTabSwitch"));
+  assert(rawEv.getView().viewWidget is tabRoot);
+  assert(rawEv.getView().payload.get!TabIndex().index == 2);
 
   // Controller handles translated event without consuming it, updates model,
   // and requests updateView
@@ -1405,7 +1407,7 @@ unittest {
     .widget(rightBtn)
     .build();
   registeredView.translateEventForViewWidget(rightEv, tabRoot);
-  assert(rightEv.view.id == tcEv.scrollRight);
+  assert(rightEv.getView().id == tcEv.scrollRight);
   HandleResult hrRight = ctrl.handleEvent(rightEv);
   assert(hrRight.effects.view);
   assert(hrRight.consume);
@@ -1474,10 +1476,10 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
-  const tcEv = ui.events().set!TabControlEvents();
+  const tcEv = ui.getEvents().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
-    ui.widgetViews.findByName(tabControlWidgetViewName);
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(view !is null);
 
   auto model = new TabsModel(["A", "B", "C", "D", "E"], 0);
@@ -1566,10 +1568,10 @@ unittest {
   import yguilib.widget.visible : VisibleWidget;
 
   auto ui = new UiSystemImpl(null);
-  const tcEv = ui.events().set!TabControlEvents();
+  const tcEv = ui.getEvents().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
-    ui.widgetViews.findByName(tabControlWidgetViewName);
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(view !is null);
 
   auto model = new TabsModel(["One", "Two", "Three"], 1);
@@ -1577,7 +1579,7 @@ unittest {
   TabControlBuilder builder;
   Widget tabRoot = builder
     .modelTracker(tracker)
-    .event(ui.events().register("pressTabSwitch"))
+    .event(ui.getEvents().register("pressTabSwitch"))
     .build(ui, null, RectF(0, 0, 600, 40), null);
   Widget tabsContainer = view.tabsContainer(tabRoot);
   auto provider = tabsContainer.components.widgetArray.provider;
@@ -1643,7 +1645,7 @@ unittest {
   // Headless ButtonSystem: mouseButtonDown over tab 2 sends the renamed
   // event carrying the tab index
   auto host = new MockWidgetSystemHost();
-  host.widgetViews.register(tabControlWidgetViewName, view);
+  host.getWidgetViews().register(tabControlWidgetViewName, view);
   auto sys = new ButtonSystem();
   sys.onRegister(host);
   // Dynamically added tabs get their parentView on the next update pass.
@@ -1656,17 +1658,17 @@ unittest {
     VisibleWidget(tab2, tab2.rect, false, RectF.init),
   ];
   auto down = AppEvent(AppEvent.Kind.mouseButtonDown);
-  down.mouse.x = 350;
-  down.mouse.y = 15;
-  down.mouse.button = 1;
+  down.getMouse().x = 350;
+  down.getMouse().y = 15;
+  down.getMouse().button = 1;
   sys.handleEvent(down, ctx);
   assert(host.sentEvents.length == 1);
   AppEvent sent = host.sentEvents[0];
-  assert(sent.kind == AppEvent.Kind.view);
-  assert(sent.view.id == ui.events().find("pressTabSwitch"));
-  assert(sent.view.widget is tab2);
-  assert(sent.view.viewWidget is tabRoot);
-  assert(sent.view.payload.get!TabIndex().index == 2);
+  assert(sent.getKind() == AppEvent.Kind.view);
+  assert(sent.getView().id == ui.getEvents().find("pressTabSwitch"));
+  assert(sent.getView().widget is tab2);
+  assert(sent.getView().viewWidget is tabRoot);
+  assert(sent.getView().payload.get!TabIndex().index == 2);
   sys.onWidgetReleased(tab2);
   sys.onUnregister();
 
@@ -1689,10 +1691,10 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
-  const tcEv = ui.events().set!TabControlEvents();
+  const tcEv = ui.getEvents().set!TabControlEvents();
   auto ctrl = registerTabControl(ui);
   auto view = cast(TabControlWidgetView)
-    ui.widgetViews.findByName(tabControlWidgetViewName);
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(view !is null);
 
   // 1. Rebinding a model with more tabs updates TabButtonsProvider
@@ -1700,7 +1702,7 @@ unittest {
   TabControlBuilder b1;
   Widget root1 = b1
     .model(m1)
-    .event(ui.events().register("tabPicked"))
+    .event(ui.getEvents().register("tabPicked"))
     .build(ui, null, RectF(0, 0, 500, 32), null);
   Widget tc1 = view.tabsContainer(root1);
   auto prov1 = tc1.components.widgetArray.provider;
@@ -1725,7 +1727,7 @@ unittest {
   assert(tc1.children[2].components.background.color == tabActiveBg);
 
   // 2. Unrecognized view event falls through to super.handleEvent
-  const unrelatedEv = ui.events().register("test.tabControl.unrelated");
+  const unrelatedEv = ui.getEvents().register("test.tabControl.unrelated");
   AppEvent otherEv = ViewAppEventBuilder(unrelatedEv)
     .widget(root1)
     .viewWidget(root1)
@@ -1741,7 +1743,7 @@ unittest {
     .widget(stranger)
     .build();
   view.translateEventForViewWidget(unknownChildEv, root1);
-  assert(unknownChildEv.view.id == tcEv.buttonPress);
+  assert(unknownChildEv.getView().id == tcEv.buttonPress);
   HandleResult hrUnknown = ctrl.handleEvent(unknownChildEv);
   assert(!hrUnknown.consume);
   assert(m2.activeTab == 2);

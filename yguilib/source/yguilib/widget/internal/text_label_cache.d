@@ -30,8 +30,8 @@ struct TextLayoutKey {
   }
 
   ref TextLayoutKey withFont(const Font f) return {
-    fontId = f !is null ? f.id : 0;
-    fontScaledSize = f !is null ? f.scaledSize : -1.0f;
+    fontId = f !is null ? f.getId() : 0;
+    fontScaledSize = f !is null ? f.getScaledSize() : -1.0f;
     return this;
   }
 
@@ -200,7 +200,7 @@ unittest {
 
   // Changing font.id invalidates cache
   auto font2 = r.font(18.0f, null);
-  assert(font2 !is null && font2.id != font1.id);
+  assert(font2 !is null && font2.getId() != font1.getId());
   TextLayoutKey keyFont2 = emptyKey;
   keyFont2.withFont(font2);
   assert(!layoutCache.isValid(keyFont2));

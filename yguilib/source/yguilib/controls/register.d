@@ -70,8 +70,8 @@ unittest {
     virtListWidgetViewName, scrollableTextBoxWidgetViewName,
     textInputWidgetViewName,
   ]) {
-    assert(ui.widgetViews.findByName(name) !is null);
+    assert(ui.getWidgetViews().findByName(name) !is null);
   }
-  assert(ui.activeControllerOrNull() is c.textInput);
+  assert(ui.getActiveControllerOrNull() is c.textInput);
   assert(scrollableTextBoxKeySystem(ui) !is null);
 }

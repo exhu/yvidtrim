@@ -20,7 +20,7 @@ class Window {
     this.fTitle = title;
   }
 
-  float defaultScaling() const {
+  float getDefaultScaling() const {
     if (handle !is null) {
       float scale = yguilib_sdl3_get_window_display_scale(handle);
       if (scale > 0.0f) {
@@ -34,16 +34,16 @@ class Window {
    * Sets the additional scaling factor above displayScaling (e.g. to support
    * zooming in/out UI for user preferences). Defaults to 1.0.
    */
-  void unitsScaling(float scaling) {
+  void setUnitsScaling(float scaling) {
     assert(
       scaling > 0.0f && isFinite(scaling),
       "scaling must be finite and > 0"
     );
     fUnitsScaling = scaling;
     if (renderer !is null) {
-      renderer.unitsScaling(scaling);
-      this.width = renderer.viewportWidth();
-      this.height = renderer.viewportHeight();
+      renderer.setUnitsScaling(scaling);
+      this.width = renderer.getViewportWidth();
+      this.height = renderer.getViewportHeight();
       updateViewRect();
     }
   }
@@ -51,18 +51,18 @@ class Window {
   /**
    * Gets the additional scaling factor above displayScaling (defaults to 1.0).
    */
-  float unitsScaling() const {
+  float getUnitsScaling() const {
     if (renderer !is null) {
-      return renderer.unitsScaling();
+      return renderer.getUnitsScaling();
     }
     return fUnitsScaling;
   }
 
-  float displayScaling() const {
+  float getDisplayScaling() const {
     if (renderer !is null) {
-      return renderer.displayScaling();
+      return renderer.getDisplayScaling();
     }
-    return defaultScaling();
+    return getDefaultScaling();
   }
 
   void resize(int newWidth, int newHeight) {
@@ -81,7 +81,7 @@ class Window {
   /// The view widget must have a non-null View component.
   Widget rootWidget;
 
-  @property string title() const {
+  string getTitle() const {
     return fTitle;
   }
 
@@ -91,7 +91,7 @@ class Window {
   }
 
   /// Sets whether the window is in fullscreen mode.
-  void fullscreen(bool enabled) {
+  void setFullscreen(bool enabled) {
     fFullscreen = enabled;
     if (handle !is null) {
       yguilib_sdl3_set_window_fullscreen(handle, enabled ? 1 : 0);
@@ -147,7 +147,7 @@ package(yguilib):
     glContext = yguilib_sdl3_gl_create_context(handle);
     if (glContext is null) {
       throw new Exception(
-        "Failed to create OpenGL ES 3.0 context for window: " ~ title
+        "Failed to create OpenGL ES 3.0 context for window: " ~ getTitle()
       );
     }
     // queried after the context: a no-MSAA fallback may recreate the window
@@ -158,7 +158,7 @@ package(yguilib):
     makeCurrent();
     if (!gladLoadGLES2(&yguilib_sdl3_gl_get_proc_address)) {
       throw new Exception(
-        "Failed to load OpenGL ES functions via glad for window: " ~ title
+        "Failed to load OpenGL ES functions via glad for window: " ~ getTitle()
       );
     }
     clearWithColor(0.15f, 0.15f, 0.18f, 1.0f);
@@ -170,13 +170,13 @@ package(yguilib):
     pixelWidth = pw;
     pixelHeight = ph;
 
-    float defaultScale = defaultScaling();
+    float defaultScale = getDefaultScaling();
     renderer = new Renderer(pw, ph, defaultScale);
     if (fUnitsScaling != 1.0f) {
-      renderer.unitsScaling(fUnitsScaling);
+      renderer.setUnitsScaling(fUnitsScaling);
     }
-    this.width = renderer.viewportWidth();
-    this.height = renderer.viewportHeight();
+    this.width = renderer.getViewportWidth();
+    this.height = renderer.getViewportHeight();
     updateViewRect();
   }
 
@@ -197,30 +197,30 @@ package(yguilib):
   }
 
   void handleWindowEvent(in AppEvent event) {
-    if (event.kind == AppEvent.Kind.windowResized) {
-      if (event.window.scale > 0.0f &&
-          event.window.scale != displayScaling()) {
-        onDisplayScaleChanged(event.window.scale);
+    if (event.getKind() == AppEvent.Kind.windowResized) {
+      if (event.getWindow().scale > 0.0f &&
+          event.getWindow().scale != getDisplayScaling()) {
+        onDisplayScaleChanged(event.getWindow().scale);
       }
-      onResize(event.window.width, event.window.height);
-    } else if (event.kind == AppEvent.Kind.windowExposed) {
-      if (event.window.width > 0 && event.window.height > 0 &&
-        (event.window.width != pixelWidth ||
-          event.window.height != pixelHeight)) {
-        onResize(event.window.width, event.window.height);
+      onResize(event.getWindow().width, event.getWindow().height);
+    } else if (event.getKind() == AppEvent.Kind.windowExposed) {
+      if (event.getWindow().width > 0 && event.getWindow().height > 0 &&
+        (event.getWindow().width != pixelWidth ||
+          event.getWindow().height != pixelHeight)) {
+        onResize(event.getWindow().width, event.getWindow().height);
       }
-    } else if (event.kind == AppEvent.Kind.windowDisplayScaleChanged) {
-      onDisplayScaleChanged(event.window.scale);
-      if (event.window.width > 0 && event.window.height > 0) {
-        onResize(event.window.width, event.window.height);
+    } else if (event.getKind() == AppEvent.Kind.windowDisplayScaleChanged) {
+      onDisplayScaleChanged(event.getWindow().scale);
+      if (event.getWindow().width > 0 && event.getWindow().height > 0) {
+        onResize(event.getWindow().width, event.getWindow().height);
       }
-    } else if (event.kind == AppEvent.Kind.windowEnterFullscreen ||
-        event.kind == AppEvent.Kind.windowLeaveFullscreen) {
-      fFullscreen = (event.kind == AppEvent.Kind.windowEnterFullscreen);
-      if (event.window.width > 0 && event.window.height > 0 &&
-          (event.window.width != pixelWidth ||
-            event.window.height != pixelHeight)) {
-        onResize(event.window.width, event.window.height);
+    } else if (event.getKind() == AppEvent.Kind.windowEnterFullscreen ||
+        event.getKind() == AppEvent.Kind.windowLeaveFullscreen) {
+      fFullscreen = (event.getKind() == AppEvent.Kind.windowEnterFullscreen);
+      if (event.getWindow().width > 0 && event.getWindow().height > 0 &&
+          (event.getWindow().width != pixelWidth ||
+            event.getWindow().height != pixelHeight)) {
+        onResize(event.getWindow().width, event.getWindow().height);
       }
     }
   }
@@ -232,7 +232,7 @@ package(yguilib):
   }
 
   /// Puts UTF-8 text on the system clipboard. Logs a warning on failure.
-  void clipboardText(string text) {
+  void setClipboardText(string text) {
     import std.logger : warningf;
     import std.string : toStringz;
 
@@ -242,7 +242,7 @@ package(yguilib):
   }
 
   /// Returns clipboard text, or null when empty or not text.
-  string clipboardText() {
+  string getClipboardText() {
     import std.string : fromStringz;
 
     char* p = yguilib_sdl3_get_clipboard_text();
@@ -274,7 +274,7 @@ package(yguilib):
     }
   }
 
-  void displayScaling(float scaling) {
+  void setDisplayScaling(float scaling) {
     assert(
       scaling > 0.0f && isFinite(scaling),
       "scaling must be finite and > 0"
@@ -306,8 +306,8 @@ private:
       const RectF newRect = RectF(
         0,
         0,
-        renderer.logicWidth(),
-        renderer.logicHeight()
+        renderer.getLogicWidth(),
+        renderer.getLogicHeight()
       );
       if (rootWidget.rect != newRect) {
         rootWidget.rect = newRect;
@@ -321,8 +321,8 @@ private:
     this.pixelHeight = newPixelHeight;
     if (renderer !is null) {
       renderer.viewport(newPixelWidth, newPixelHeight);
-      this.width = renderer.viewportWidth();
-      this.height = renderer.viewportHeight();
+      this.width = renderer.getViewportWidth();
+      this.height = renderer.getViewportHeight();
     } else {
       this.width = newPixelWidth;
       this.height = newPixelHeight;
@@ -341,9 +341,9 @@ private:
       return;
     }
     if (renderer !is null) {
-      renderer.displayScaling(newScale);
-      this.width = renderer.viewportWidth();
-      this.height = renderer.viewportHeight();
+      renderer.setDisplayScaling(newScale);
+      this.width = renderer.getViewportWidth();
+      this.height = renderer.getViewportHeight();
       updateViewRect();
     }
   }
@@ -367,7 +367,7 @@ unittest {
   auto window = new Window(320, 240, "test_gl_window");
   assert(window.width == 320);
   assert(window.height == 240);
-  assert(window.title == "test_gl_window");
+  assert(window.getTitle() == "test_gl_window");
   assert(window.handle is null);
 
   window.create();
@@ -377,36 +377,36 @@ unittest {
   assert(window.glContext !is null);
   assert(window.id > 0);
   assert(window.renderer !is null);
-  assert(window.renderer.viewportWidth() == 320);
-  assert(window.renderer.viewportHeight() == 240);
+  assert(window.renderer.getViewportWidth() == 320);
+  assert(window.renderer.getViewportHeight() == 240);
 
   window.startTextInput();
   window.updateTextInputArea(10, 10, 100, 20, 2);
   window.clearTextInputArea();
   window.stopTextInput();
 
-  const float scale = window.displayScaling();
+  const float scale = window.getDisplayScaling();
   window.onResize(640, 480);
   assert(window.width == cast(int)(640.0f / scale));
   assert(window.height == cast(int)(480.0f / scale));
-  assert(window.renderer.viewportWidth() == window.width);
-  assert(window.renderer.viewportHeight() == window.height);
+  assert(window.renderer.getViewportWidth() == window.width);
+  assert(window.renderer.getViewportHeight() == window.height);
 
   window.makeCurrent();
   window.swapBuffers();
 
-  assert(window.defaultScaling() >= 1.0f);
-  assert(window.unitsScaling() == 1.0f);
+  assert(window.getDefaultScaling() >= 1.0f);
+  assert(window.getUnitsScaling() == 1.0f);
 
-  window.unitsScaling(2.0f);
-  assert(window.unitsScaling() == 2.0f);
+  window.setUnitsScaling(2.0f);
+  assert(window.getUnitsScaling() == 2.0f);
   assert(window.width == cast(int)(640.0f / (scale * 2.0f)));
   assert(window.height == cast(int)(480.0f / (scale * 2.0f)));
 
   window.onDisplayScaleChanged(1.5f);
   // Custom scaling was set to 2.0f, so it retains custom scaling
-  assert(window.unitsScaling() == 2.0f);
-  assert(window.displayScaling() == 1.5f);
+  assert(window.getUnitsScaling() == 2.0f);
+  assert(window.getDisplayScaling() == 1.5f);
   assert(window.width == cast(int)(640.0f / (1.5f * 2.0f)));
   assert(window.height == cast(int)(480.0f / (1.5f * 2.0f)));
 
@@ -422,15 +422,15 @@ unittest {
   auto root = new Widget(1);
   window.rootWidget = root;
   window.resize(400, 300);
-  assert(root.rect.width == window.renderer.logicWidth());
-  assert(root.rect.height == window.renderer.logicHeight());
+  assert(root.rect.width == window.renderer.getLogicWidth());
+  assert(root.rect.height == window.renderer.getLogicHeight());
 
   // handleWindowEvent covers windowResized, windowExposed, and scale change.
   window.handleWindowEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowResized,
     AppEvent.WindowData(window.id, 800, 600, 2.0f)
   ));
-  assert(window.displayScaling() == 2.0f);
+  assert(window.getDisplayScaling() == 2.0f);
   assert(window.pixelWidth == 800);
   assert(window.pixelHeight == 600);
 
@@ -445,13 +445,13 @@ unittest {
     AppEvent.Kind.windowDisplayScaleChanged,
     AppEvent.WindowData(window.id, 900, 700, 1.0f)
   ));
-  assert(window.displayScaling() == 1.0f);
+  assert(window.getDisplayScaling() == 1.0f);
 
   // Fullscreen state updates via fullscreen() and window fullscreen events.
   assert(!window.isFullscreen());
-  window.fullscreen(true);
+  window.setFullscreen(true);
   assert(window.isFullscreen());
-  window.fullscreen(false);
+  window.setFullscreen(false);
   assert(!window.isFullscreen());
 
   window.handleWindowEvent(AppEvent.windowEvent(
@@ -471,7 +471,7 @@ unittest {
   assert(window.pixelHeight == 600);
 
   auto preFsWin = new Window(320, 240, "pre_fs_window");
-  preFsWin.fullscreen(true);
+  preFsWin.setFullscreen(true);
   assert(preFsWin.isFullscreen());
   preFsWin.create();
   scope(exit) preFsWin.destroy();
@@ -484,6 +484,6 @@ unittest {
   assertThrown!AssertError(new Window(0, 100, "bad"));
   assertThrown!AssertError(new Window(100, -5, "bad"));
   assertThrown!AssertError(window.resize(0, 100));
-  assertThrown!AssertError(window.unitsScaling(0.0f));
-  assertThrown!AssertError(window.unitsScaling(float.nan));
+  assertThrown!AssertError(window.setUnitsScaling(0.0f));
+  assertThrown!AssertError(window.setUnitsScaling(float.nan));
 }

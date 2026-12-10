@@ -509,7 +509,7 @@ private:
     const long newStep = max(1L, cast(long) round(stepFloat));
     const long newVal = clamp(cast(long) round(offset), 0L, newMax);
 
-    const auto m = sbTracker.model;
+    const auto m = sbTracker.getModel();
     if (m.min == 0 && m.max == newMax && m.visibleSize == newVis &&
         m.stepSize == newStep && m.value == newVal) {
       return;
@@ -527,7 +527,7 @@ private:
     const size_t newVisCount = cast(size_t) val.visibleCount;
     const float newMainOff = val.mainOffset;
     const float newCrossOff = val.crossOffset;
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const bool visibleChanged = (
       m.firstVisibleIndex != newFirst ||
       m.visibleItemsCount != newVisCount
@@ -551,7 +551,7 @@ private:
       return false;
     }
     auto vc = entry.viewport.components.virtList;
-    const auto m = entry.tracker.model;
+    const auto m = entry.tracker.getModel();
     const bool hasChanges = m.hasPendingChanges();
     const bool hasScroll = m.hasPendingScrollIndex();
     const size_t targetCount = m.itemsCount;
@@ -644,16 +644,16 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
-    fEvents = uiSystem.events().set!VirtListEvents();
+    fEvents = getUiSystem().getEvents().set!VirtListEvents();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view || ev.view.viewWidget is null) {
+    if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
       return super.handleEvent(ev);
     }
 
     if (auto vlv = findOwningView!VirtListWidgetView(
-        views, ev.view.viewWidget
+        views, ev.getView().viewWidget
       )) {
       const RootEventResult rootRes = handleRootEvent(vlv, ev);
       if (rootRes.handled) {
@@ -687,14 +687,15 @@ private:
     Widget root,
     AppEvent ev
   ) {
-    const id = ev.view.id;
+    const id = ev.getView().id;
     if (id == fEvents.mainScroll) {
-      vlv.applyMainScrollOffset(root, ev.view.payload.get!ScrollPos().offset);
+      vlv.applyMainScrollOffset(root,
+        ev.getView().payload.get!ScrollPos().offset);
       return true;
     }
     if (id == fEvents.crossScroll) {
       vlv.applyCrossScrollOffset(
-        root, ev.view.payload.get!ScrollPos().offset
+        root, ev.getView().payload.get!ScrollPos().offset
       );
       return true;
     }
@@ -702,27 +703,27 @@ private:
   }
 
   RootEventResult handleRootEvent(VirtListWidgetView vlv, AppEvent ev) {
-    if (ev.view.id == fEvents.metricsChanged) {
+    if (ev.getView().id == fEvents.metricsChanged) {
       const val =
-        ev.view.payload.get!(VirtListComponent.AppEventViewValue)();
-      if (vlv.handleMetricsChanged(ev.view.viewWidget, val)) {
-        const configured = vlv.event(ev.view.viewWidget);
+        ev.getView().payload.get!(VirtListComponent.AppEventViewValue)();
+      if (vlv.handleMetricsChanged(ev.getView().viewWidget, val)) {
+        const configured = vlv.event(ev.getView().viewWidget);
         emitViewPayloadEvent(
-          uiSystem,
+          getUiSystem(),
           configured.isNull ? fEvents.changed.id : configured,
-          ev.view.viewWidget,
+          ev.getView().viewWidget,
           ScrollPos(cast(long) val.firstVisibleIndex)
         );
       }
       return RootEventResult(true, true);
     }
     return RootEventResult(
-      routeScrollEvent(vlv, ev.view.viewWidget, ev), false
+      routeScrollEvent(vlv, ev.getView().viewWidget, ev), false
     );
   }
 
   bool handleOwnedScrollbarEvent(VirtListWidgetView vlv, AppEvent ev) {
-    Widget vlRoot = vlv.findRootForScrollbar(ev.view.viewWidget);
+    Widget vlRoot = vlv.findRootForScrollbar(ev.getView().viewWidget);
     if (vlRoot is null) {
       return false;
     }
@@ -820,10 +821,10 @@ struct VirtListBuilder {
     ensureDefaultModelTracker(listTracker, () => new VirtListModel());
 
     const string rootName = orDefault(widgetName, "virtList");
-    const ev = ui.events().set!VirtListEvents();
+    const ev = ui.getEvents().set!VirtListEvents();
     const targetEvent = fEventId.isNull ? ev.changed.id : fEventId;
     assert(
-      ui.events().isRegistered(targetEvent),
+      ui.getEvents().isRegistered(targetEvent),
       "virtlist event id is not registered in this registry"
     );
     EventIdMap renameMap;
@@ -978,12 +979,12 @@ private:
       .border(cfg.viewportBorder)
       .borderWidth(1.0f)
       .virtList(listProvider)
-      .virtListCount(listTracker.get.model.itemsCount)
+      .virtListCount(listTracker.get.getModel().itemsCount)
       .virtListDirection(listDirection)
       .virtListGap(effGap)
       .virtListStretchCross(stretchCross)
       .onVirtListMetricsChanged(
-        ui.events().set!VirtListEvents().metricsChanged
+        ui.getEvents().set!VirtListEvents().metricsChanged
       )
       .build();
     vp.components.virtList.defaultItemMainSize = effItemSize();
@@ -1162,14 +1163,14 @@ private:
 
   void runVirtListPipelineTest() {
     auto app = App.makeAppWithTitleWh("virtlist_test", 400, 300);
-    auto ui = app.ui;
+    auto ui = app.getUi();
     ui.pushController(registerScrollbars(ui));
     ui.pushController(registerVirtList(ui));
 
     auto vlView = cast(VirtListWidgetView)
-      ui.widgetViews.findByName(virtListWidgetViewName);
+      ui.getWidgetViews().findByName(virtListWidgetViewName);
     auto sbView = cast(ScrollbarWidgetView)
-      ui.widgetViews.findByName("ScrollbarWidgetView");
+      ui.getWidgetViews().findByName("ScrollbarWidgetView");
     assert(vlView !is null && sbView !is null);
 
     auto model = VirtListModel.withCount(10000);
@@ -1182,7 +1183,7 @@ private:
       .name("pipelineList")
       .modelTracker(tracker)
       .provider(provider)
-      .event(ui.events().register("myListChanged"))
+      .event(ui.getEvents().register("myListChanged"))
       .direction(FlexDirection.column)
       .gap(4.0f)
       .defaultItemSize(40.0f)
@@ -1196,7 +1197,7 @@ private:
     assert(vp !is null && mainSb !is null && crossSb !is null);
 
     auto testCtrl = new PipelineTestController(ui, tracker);
-    testCtrl.quitEventId = ui.events().register("test.virtlist.quit");
+    testCtrl.quitEventId = ui.getEvents().register("test.virtlist.quit");
     testCtrl.vlView = vlView;
     testCtrl.sbView = sbView;
     testCtrl.vlRoot = vlRoot;
@@ -1233,13 +1234,14 @@ private:
     }
 
     override HandleResult handleEvent(AppEvent ev) {
-      if (ev.kind == AppEvent.Kind.view &&
-          ev.view.id == uiSystem.events().find("myListChanged")) {
+      if (ev.getKind() == AppEvent.Kind.view &&
+          ev.getView().id == getUiSystem().getEvents().find("myListChanged")) {
         externalEvents++;
         advanceStage();
         return HandleResult.nothing();
       }
-      if (ev.kind == AppEvent.Kind.user && ev.user.id == quitEventId) {
+      if (ev.getKind() == AppEvent.Kind.user
+          && ev.getUser().id == quitEventId) {
         return HandleResult.consumedQuit();
       }
       return super.handleEvent(ev);
@@ -1252,7 +1254,7 @@ private:
         return Effects();
       }
       if (stage == 2) {
-        if (tracker.model.scrollOffsetCross <= 0.0f) {
+        if (tracker.getModel().scrollOffsetCross <= 0.0f) {
           retries++;
           assert(retries < 30, "Timed out waiting for cross scroll offset");
           return Effects();
@@ -1276,11 +1278,11 @@ private:
           assert(retries < 30, "Timed out waiting for VirtList layout update");
           return Effects();
         }
-        assert(tracker.model.itemsCount == 10003);
+        assert(tracker.getModel().itemsCount == 10003);
         assert(vc.anchorIndex >= 50);
         completed = true;
         stopTimer(timerId);
-        uiSystem.sendAppEvent(
+        getUiSystem().sendAppEvent(
           AppEvent.userEvent(AppEvent.UserData(quitEventId))
         );
       }
@@ -1289,14 +1291,14 @@ private:
 
     void advanceStage() {
       if (stage == 0) {
-        assert(tracker.model.firstVisibleIndex == 0);
-        assert(tracker.model.visibleItemsCount > 0);
+        assert(tracker.getModel().firstVisibleIndex == 0);
+        assert(tracker.getModel().visibleItemsCount > 0);
         assert(vp.components.virtList.activeWidgetsCount <= 10);
         assert(provider.createCount <= 10);
         stage = 1;
         dragMainThumb();
       } else if (stage == 1) {
-        assert(tracker.model.firstVisibleIndex > 50);
+        assert(tracker.getModel().firstVisibleIndex > 50);
         assert(provider.recycleCount > 0);
         assert(provider.createCount <= 12);
         stage = 2;
@@ -1309,15 +1311,15 @@ private:
       const RectF tr = calcAbsRect(thumb);
       const float sx = tr.x + tr.width * 0.5f;
       const float sy = tr.y + tr.height * 0.5f;
-      uiSystem.sendAppEvent(AppEvent.mouseEvent(
+      getUiSystem().sendAppEvent(AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonDown,
         AppEvent.MouseData(1, sx, sy, 1, 0.0f, 0.0f, 1, true, 1)
       ));
-      uiSystem.sendAppEvent(AppEvent.mouseEvent(
+      getUiSystem().sendAppEvent(AppEvent.mouseEvent(
         AppEvent.Kind.mouseMotion,
         AppEvent.MouseData(1, sx, sy + 40.0f, 1, 0.0f, 40.0f, 0, false, 0)
       ));
-      uiSystem.sendAppEvent(AppEvent.mouseEvent(
+      getUiSystem().sendAppEvent(AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonUp,
         AppEvent.MouseData(1, sx, sy + 40.0f, 0, 0.0f, 0.0f, 1, false, 1)
       ));
@@ -1328,11 +1330,11 @@ private:
       const RectF cr = calcAbsRect(crossInc);
       const float cx = cr.x + cr.width * 0.5f;
       const float cy = cr.y + cr.height * 0.5f;
-      uiSystem.sendAppEvent(AppEvent.mouseEvent(
+      getUiSystem().sendAppEvent(AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonDown,
         AppEvent.MouseData(1, cx, cy, 1, 0.0f, 0.0f, 1, true, 1)
       ));
-      uiSystem.sendAppEvent(AppEvent.mouseEvent(
+      getUiSystem().sendAppEvent(AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonUp,
         AppEvent.MouseData(1, cx, cy, 0, 0.0f, 0.0f, 1, false, 1)
       ));
@@ -1349,10 +1351,10 @@ unittest {
   auto ctrl = registerVirtList(ui);
 
   auto vlView = cast(VirtListWidgetView)
-    ui.widgetViews.findByName(virtListWidgetViewName);
+    ui.getWidgetViews().findByName(virtListWidgetViewName);
   assert(vlView !is null);
   assert(
-    ui.widgetViewControllers.findByName(virtListWidgetViewControllerName)
+    ui.getWidgetViewControllers().findByName(virtListWidgetViewControllerName)
       is ctrl
   );
 
@@ -1395,7 +1397,8 @@ unittest {
   assert(hCrossSb.components.flexContainer.direction == FlexDirection.column);
 
   // Scrollbar-emitted scroll event routes to owning VirtList viewport
-  auto sbEv = ViewAppEventBuilder(ui.events().set!VirtListEvents().mainScroll)
+  auto sbEv =
+    ViewAppEventBuilder(ui.getEvents().set!VirtListEvents().mainScroll)
     .widget(hMainSb)
     .viewWidget(hMainSb)
     .payload(ScrollPos(240))
@@ -1433,9 +1436,9 @@ unittest {
   auto sbCtrl = registerScrollbars(ui);
   auto vlCtrl = registerVirtList(ui);
   auto vlView = cast(VirtListWidgetView)
-    ui.widgetViews.findByName(virtListWidgetViewName);
+    ui.getWidgetViews().findByName(virtListWidgetViewName);
   auto sbView = cast(ScrollbarWidgetView)
-    ui.widgetViews.findByName(scrollbarWidgetViewName);
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
   assert(vlView !is null && sbView !is null);
 
   // 1. VirtListModel boundary mutations
@@ -1458,7 +1461,7 @@ unittest {
     .name("boundList")
     .model(VirtListModel.withCount(10))
     .build(ui, null, RectF(0, 0, 320, 240), null);
-  const unrelatedEv = ui.events().register("test.virtList.unrelated");
+  const unrelatedEv = ui.getEvents().register("test.virtList.unrelated");
   auto unknownEv = ViewAppEventBuilder(unrelatedEv)
     .widget(listRoot)
     .viewWidget(listRoot)
@@ -1486,7 +1489,7 @@ unittest {
   assert(mainSb !is null);
   // Metrics feedback updates the newly bound main scrollbar model & arrow state
   auto metricsEv = ViewAppEventBuilder(
-    ui.events().set!VirtListEvents().metricsChanged)
+    ui.getEvents().set!VirtListEvents().metricsChanged)
     .widget(listRoot)
     .viewWidget(listRoot)
     .payload(VirtListComponent.AppEventViewValue.pack(

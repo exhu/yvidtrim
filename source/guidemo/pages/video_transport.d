@@ -96,8 +96,8 @@ final class VideoTransport {
     this.durationUs = params.durationUs;
     this.frameUs = params.frameDurationUs;
     this.onClockChanged = params.onClockChanged;
-    fState.playing = !clock.paused();
-    fState.pendingGeneration = queue.generation();
+    fState.playing = !clock.getPaused();
+    fState.pendingGeneration = queue.getGeneration();
   }
 
   invariant {
@@ -282,21 +282,21 @@ unittest {
   const auto s = &t.state();
   assert(t.producer() is null);
   assert(t.lastFramePtsUs() == 59_960_000);
-  assert(s.pendingGeneration == queue.generation());
+  assert(s.pendingGeneration == queue.getGeneration());
 
   // Play/Pause toggles the clock and `playing`.
-  assert(clock.paused() && !s.playing);
+  assert(clock.getPaused() && !s.playing);
   t.togglePlay();
-  assert(!clock.paused() && s.playing);
+  assert(!clock.getPaused() && s.playing);
   t.togglePlay();
-  assert(clock.paused() && !s.playing);
+  assert(clock.getPaused() && !s.playing);
   assert(notified == 2);
 
   // +5 s seeks: position, clock and a new pending generation.
-  const uint g0 = queue.generation();
+  const uint g0 = queue.getGeneration();
   t.seekBy(5_000_000);
   assert(s.positionUs == 5_000_000);
-  assert(clock.nowUs() == 5_000_000);
+  assert(clock.getNowUs() == 5_000_000);
   assert(s.pendingGeneration == g0 + 1);
   assert(notified == 3);
   t.seekBy(-5_000_000);
@@ -310,26 +310,26 @@ unittest {
   // A frame step pauses and moves by one frame (40 ms at 25 fps).
   t.play();
   t.stepFrames(1);
-  assert(clock.paused() && !s.playing);
+  assert(clock.getPaused() && !s.playing);
   assert(s.positionUs == 40_000);
-  assert(clock.nowUs() == 40_000);
+  assert(clock.getNowUs() == 40_000);
   t.stepFrames(-1);
   assert(s.positionUs == 0);
-  assert(s.pendingGeneration == queue.generation());
+  assert(s.pendingGeneration == queue.getGeneration());
   t.seekTo(12_000_000);
 
   // Drag start pauses a playing clock; drag end resumes it.
   t.play();
   t.beginDrag();
-  assert(clock.paused() && s.dragging && s.resumeAfterDrag);
+  assert(clock.getPaused() && s.dragging && s.resumeAfterDrag);
   t.endDrag();
-  assert(!clock.paused() && s.playing && !s.dragging);
+  assert(!clock.getPaused() && s.playing && !s.dragging);
   // A drag while paused stays paused.
   t.pause();
   t.beginDrag();
   assert(s.dragging && !s.resumeAfterDrag);
   t.endDrag();
-  assert(clock.paused() && !s.playing && !s.dragging);
+  assert(clock.getPaused() && !s.playing && !s.dragging);
 
   // Presented reports of an old generation are ignored.
   const uint g = s.pendingGeneration;
@@ -347,7 +347,7 @@ unittest {
   assert(t.onEnd(s.pendingGeneration));
   assert(s.playing && s.endOfStream, "queued frames are still shown");
   assert(t.onPresented(59_960_000, s.pendingGeneration));
-  assert(clock.paused() && !s.playing);
+  assert(clock.getPaused() && !s.playing);
   // A seek clears the end-of-stream flag.
   t.stepFrames(-1);
   assert(!s.endOfStream && s.positionUs == 59_920_000);
@@ -357,7 +357,7 @@ unittest {
   const int before = notified;
   t.togglePlay();
   assert(s.positionUs == 0 && s.playing);
-  assert(clock.nowUs() == 0);
+  assert(clock.getNowUs() == 0);
   assert(notified == before + 2, "seek and play notify");
 
   // close is idempotent and closes the queue.
@@ -383,7 +383,7 @@ unittest {
   assert(t.state().playing);
   t.seekTo(500_000);
   t.pause();
-  assert(!t.state().playing && clock.paused());
+  assert(!t.state().playing && clock.getPaused());
 }
 
 unittest {
@@ -410,7 +410,7 @@ unittest {
   assert(waitForSynthetic(() => queue.length() == 4));
   t.seekTo(2_000_000);
   const uint g = t.state().pendingGeneration;
-  assert(g == queue.generation());
+  assert(g == queue.getGeneration());
   assert(waitForSynthetic(() => queue.length() > 0));
   auto first = queue.popFirst();
   assert(!first.isNull);
@@ -419,6 +419,6 @@ unittest {
   assert(head.ptsUs == 2_000_000);
   releaseFrame(head);
   t.close();
-  assert(!p.running() && queue.isClosed());
+  assert(!p.getRunning() && queue.isClosed());
   assert(src.freeBufferCount() == videoPoolSize);
 }

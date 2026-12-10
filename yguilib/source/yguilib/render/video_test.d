@@ -127,7 +127,7 @@ unittest {
   auto w = GlTestWindow("test_video_yuv");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
+  auto r = w.getRenderer();
   auto vt = r.createVideoTexture();
   assert(vt !is null);
   scope(exit) vt.destroy();
@@ -157,7 +157,7 @@ unittest {
       }
     }
   }
-  assert(vt.ptsUs() == 1000 && vt.format() == VideoPixelFormat.nv12);
+  assert(vt.getPtsUs() == 1000 && vt.getFormat() == VideoPixelFormat.nv12);
   assert(glGetError() == GL_NO_ERROR);
 }
 
@@ -166,7 +166,7 @@ unittest {
   auto w = GlTestWindow("test_video_rgba");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
+  auto r = w.getRenderer();
   auto vt = r.createVideoTexture();
   scope(exit) vt.destroy();
   scope(exit) w.endTargets();
@@ -239,13 +239,13 @@ unittest {
   auto w = GlTestWindow("test_video_lifecycle");
   scope(exit) w.destroy();
   scope(exit) w.endTargets();
-  auto r = w.renderer();
+  auto r = w.getRenderer();
   auto vt = r.createVideoTexture();
   scope(exit) vt.destroy();
   scope(exit) w.endTargets();
 
   // An empty video texture and null are no-ops.
-  assert(!vt.hasFrame() && vt.width() == 0 && vt.planeIds() == [0, 0, 0]);
+  assert(!vt.hasFrame() && vt.getWidth() == 0 && vt.getPlaneIds() == [0, 0, 0]);
   r.clearFrame(ColorF(0, 0, 1, 1));
   r.drawVideo(vt, RectF(10, 10, 6, 4), RectF(0, 0, 6, 4),
     ColorF(1, 1, 1, 1));
@@ -257,36 +257,37 @@ unittest {
   const int before = releaseCount;
   presentAndDraw(r, vt, FrameSpec(VideoPixelFormat.i420, 6, 4, white,
     white, 0));
-  assert(vt.hasFrame() && vt.width() == 6 && vt.height() == 4);
-  const GLuint[3] ids = vt.planeIds();
+  assert(vt.hasFrame() && vt.getWidth() == 6 && vt.getHeight() == 4);
+  const GLuint[3] ids = vt.getPlaneIds();
   assert(ids[0] != 0 && ids[1] != 0 && ids[2] != 0);
-  assert(vt.matrix() == YuvMatrix.bt709 && vt.range() == YuvRange.limited);
+  assert(vt.getMatrix() == YuvMatrix.bt709
+    && vt.getRange() == YuvRange.limited);
 
   // Same format and size: the plane textures are kept.
   presentAndDraw(r, vt, FrameSpec(VideoPixelFormat.i420, 6, 4, white,
     white, 8));
-  assert(vt.planeIds() == ids);
+  assert(vt.getPlaneIds() == ids);
 
   // Size change: reallocated with the new size.
   presentAndDraw(r, vt, FrameSpec(VideoPixelFormat.i420, 5, 3, white,
     white, 0));
-  assert(vt.width() == 5 && vt.height() == 3);
+  assert(vt.getWidth() == 5 && vt.getHeight() == 3);
   assert(rectIs(5, 3, 255, 255, 255));
 
   // Format change: nv12 has two planes.
   presentAndDraw(r, vt, FrameSpec(VideoPixelFormat.nv12, 5, 3, white,
     white, 0));
-  const GLuint[3] nvIds = vt.planeIds();
+  const GLuint[3] nvIds = vt.getPlaneIds();
   assert(nvIds[0] != 0 && nvIds[1] != 0 && nvIds[2] == 0);
-  assert(vt.format() == VideoPixelFormat.nv12);
+  assert(vt.getFormat() == VideoPixelFormat.nv12);
   assert(rectIs(5, 3, 255, 255, 255));
   assert(releaseCount == before + 4);
 
   // destroy() is idempotent; drawing afterwards is a no-op.
   vt.destroy();
   vt.destroy();
-  assert(!vt.hasFrame() && vt.width() == 0 && vt.height() == 0);
-  assert(vt.planeIds() == [0, 0, 0]);
+  assert(!vt.hasFrame() && vt.getWidth() == 0 && vt.getHeight() == 0);
+  assert(vt.getPlaneIds() == [0, 0, 0]);
   r.clearFrame(ColorF(0, 0, 1, 1));
   r.drawVideo(vt, RectF(10, 10, 5, 3), RectF(0, 0, 5, 3),
     ColorF(1, 1, 1, 1));

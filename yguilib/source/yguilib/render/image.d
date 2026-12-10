@@ -23,12 +23,12 @@ final class Image {
   }
 
   /// Width in pixels.
-  int width() const {
+  int getWidth() const {
     return fWidth;
   }
 
   /// Height in pixels.
-  int height() const {
+  int getHeight() const {
     return fHeight;
   }
 
@@ -38,7 +38,7 @@ final class Image {
   }
 
   /// Row pitch in bytes (always `width * 4`).
-  int pitch() const {
+  int getPitch() const {
     return fWidth * 4;
   }
 
@@ -57,7 +57,7 @@ final class Image {
     }
     auto surf = yguilib_sdl3_image_load_file(path.toStringz());
     if (surf is null) {
-      errorf("Image.loadFromFile(%s) failed: %s", path, lastError());
+      errorf("Image.loadFromFile(%s) failed: %s", path, getLastError());
       return null;
     }
     scope(exit) yguilib_sdl3_image_destroy_surface(surf);
@@ -79,7 +79,7 @@ final class Image {
     }
     auto surf = yguilib_sdl3_image_load_mem(data.ptr, data.length);
     if (surf is null) {
-      errorf("Image.loadFromMemory failed: %s", lastError());
+      errorf("Image.loadFromMemory failed: %s", getLastError());
       return null;
     }
     scope(exit) yguilib_sdl3_image_destroy_surface(surf);
@@ -101,10 +101,10 @@ final class Image {
       return false;
     }
     const int rc = yguilib_sdl3_image_save_png(
-      pixels.ptr, fWidth, fHeight, pitch(), path.toStringz()
+      pixels.ptr, fWidth, fHeight, getPitch(), path.toStringz()
     );
     if (rc != 0) {
-      errorf("Image.savePng(%s) failed: %s", path, lastError());
+      errorf("Image.savePng(%s) failed: %s", path, getLastError());
       return false;
     }
     return true;
@@ -114,7 +114,7 @@ final class Image {
   void flipVertical() {
     import std.algorithm.mutation : swapRanges;
 
-    const size_t rowBytes = cast(size_t)pitch();
+    const size_t rowBytes = cast(size_t)getPitch();
     foreach (y; 0 .. fHeight / 2) {
       const size_t top = y * rowBytes;
       const size_t bottom = (fHeight - 1 - y) * rowBytes;
@@ -141,7 +141,7 @@ private:
     int w = 0;
     int h = 0;
     if (yguilib_sdl3_image_get_surface_size(surf, &w, &h) != 0) {
-      errorf("Image: cannot query surface size: %s", lastError());
+      errorf("Image: cannot query surface size: %s", getLastError());
       return null;
     }
     const int srcPitch = yguilib_sdl3_image_get_surface_pitch(surf);
@@ -161,7 +161,7 @@ private:
     return img;
   }
 
-  static string lastError() {
+  static string getLastError() {
     import std.string : fromStringz;
 
     return yguilib_sdl3_image_get_error().fromStringz().idup;
@@ -174,7 +174,7 @@ private:
 // Zeroed construction and flipVertical row order.
 unittest {
   auto img = new Image(2, 3);
-  assert(img.width() == 2 && img.height() == 3);
+  assert(img.getWidth() == 2 && img.getHeight() == 3);
   assert(img.pixels.length == 24);
   foreach (b; img.pixels) {
     assert(b == 0);
@@ -216,7 +216,7 @@ unittest {
 
   auto loaded = Image.loadFromFile(path);
   assert(loaded !is null);
-  assert(loaded.width() == 3 && loaded.height() == 2);
+  assert(loaded.getWidth() == 3 && loaded.getHeight() == 2);
   assert(loaded.pixels == img.pixels);
 
   auto fromMem = Image.loadFromMemory(read(path));

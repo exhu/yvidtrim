@@ -10,11 +10,11 @@ void main() {
   auto app = App.makeAppWithTitleWh("yguilib Hello World", 640, 480);
 
   auto tracker = ModelTracker!HelloModel(new HelloModel());
-  auto view = new HelloView(app.ui, tracker);
+  auto view = new HelloView(app.getUi(), tracker);
   app.withRootWidget(view.rootWidget());
 
-  auto controller = new HelloController(app.ui, tracker, view);
-  app.ui.pushController(controller);
+  auto controller = new HelloController(app.getUi(), tracker, view);
+  app.getUi().pushController(controller);
   view.update();
   app.run();
 }

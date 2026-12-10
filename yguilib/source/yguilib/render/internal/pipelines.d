@@ -65,7 +65,7 @@ struct ColorPipeline {
     in Viewport vp
   ) {
     fPrograms.use(mesh.program);
-    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.getEpoch());
     glUniform4f(uColorLoc, color.r, color.g, color.b, color.a);
     uploadAndDrawDynamic(
       mode,
@@ -389,7 +389,7 @@ struct TexturePipeline {
       return;
     }
     fPrograms.use(mesh.program);
-    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.getEpoch());
     glUniform4f(uColorLoc, color.r, color.g, color.b, color.a);
     glUniform1i(uModeLoc, cast(GLint)mode);
 
@@ -441,7 +441,8 @@ float[12] rectTriangles(in RectF r) nothrow @safe @nogc pure {
 /// `TextureMode` sampling texture `t` as an image (not as a mask).
 TextureMode textureModeFor(const Texture t) {
   assert(t !is null);
-  return t.premultiplied() ? TextureMode.premultiplied : TextureMode.straight;
+  return t.getPremultiplied()
+    ? TextureMode.premultiplied : TextureMode.straight;
 }
 
 /**
@@ -555,7 +556,7 @@ struct BlurPipeline {
     const float h = p.height;
     const float tw = p.textureWidth;
     const float th = p.textureHeight;
-    fResolution.upload(uResolutionLoc, w, h, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, w, h, fPrograms.getEpoch());
     if (p.vertical) {
       glUniform2f(uDirectionLoc, 0, 1.0f / th);
     } else {
@@ -655,7 +656,7 @@ struct RoundRectPipeline {
 
     setupAlphaBlendState();
     fPrograms.use(mesh.program);
-    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.getEpoch());
     glUniform4f(uColorLoc, color.r, color.g, color.b, color.a);
     glUniform2f(uHalfSizeLoc, halfW, halfH);
     glUniform1f(uRadiusLoc, r);
@@ -755,7 +756,7 @@ struct GradientLocs {
 
   version (unittest) {
     /// Epoch of the last stop upload (0: none yet); tests of the cache.
-    uint stopsEpoch() const {
+    uint getStopsEpoch() const {
       return fStopsEpoch;
     }
   }
@@ -821,7 +822,7 @@ struct GradientPipeline {
     in Viewport vp
   ) {
     fPrograms.use(mesh.program);
-    locs.set(u, vp, fPrograms.epoch());
+    locs.set(u, vp, fPrograms.getEpoch());
     uploadAndDrawDynamic(
       GL_TRIANGLES,
       mesh.va,
@@ -846,7 +847,7 @@ struct GradientPipeline {
     }
     setupAlphaBlendState();
     fPrograms.use(maskMesh.program);
-    maskLocs.set(u, vp, fPrograms.epoch());
+    maskLocs.set(u, vp, fPrograms.getEpoch());
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, maskTexId);
     uploadAndDrawDynamic(
@@ -986,7 +987,7 @@ struct PatternPipeline {
     }
     TexturePipeline.setupBlendForMode(u.mode);
     fPrograms.use(maskMesh.program);
-    maskLocs.set(u, vp, fPrograms.epoch());
+    maskLocs.set(u, vp, fPrograms.getEpoch());
 
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, maskTexId);
@@ -1030,7 +1031,7 @@ struct PatternPipeline {
       return;
     }
     fPrograms.use(mesh.program);
-    locs.set(u, vp, fPrograms.epoch());
+    locs.set(u, vp, fPrograms.getEpoch());
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, u.textureId);
@@ -1122,7 +1123,7 @@ struct TextPipeline {
     assert(vertices.length == quadCount * 4);
     setupAlphaBlendState();
     fPrograms.use(program);
-    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.getEpoch());
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texId);
     uploadAndDrawIndexedQuads(

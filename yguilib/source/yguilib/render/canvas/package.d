@@ -74,7 +74,7 @@ final class Canvas {
    * skew or a Canvas clip use the antialiased stencil path).
    */
   void clearRect(RectF rect) {
-    if (fRenderer.isInitialized() && !clipActive()) {
+    if (fRenderer.isInitialized() && !getClipActive()) {
       const box = clearBoxOf(rect);
       if (!box.isNull) {
         version (unittest) {
@@ -92,24 +92,24 @@ final class Canvas {
     );
   }
 
-  void fillStyle(FillStyle style) {
+  void setFillStyle(FillStyle style) {
     st.fill = style;
   }
 
-  FillStyle fillStyle() const {
+  FillStyle getFillStyle() const {
     return st.fill;
   }
 
-  void strokeStyle(StrokeStyle style) {
+  void setStrokeStyle(StrokeStyle style) {
     st.stroke = style;
   }
 
-  StrokeStyle strokeStyle() const {
+  StrokeStyle getStrokeStyle() const {
     return st.stroke;
   }
 
   /// Ignores zero, negative and non-finite widths.
-  void lineWidth(float w) {
+  void setLineWidth(float w) {
     import std.math : isFinite;
 
     if (isFinite(w) && w > 0) {
@@ -117,28 +117,28 @@ final class Canvas {
     }
   }
 
-  float lineWidth() const {
+  float getLineWidth() const {
     return st.lineWidth;
   }
 
-  void lineCap(LineCap cap) {
+  void setLineCap(LineCap cap) {
     st.cap = cap;
   }
 
-  LineCap lineCap() const {
+  LineCap getLineCap() const {
     return st.cap;
   }
 
-  void lineJoin(LineJoin join) {
+  void setLineJoin(LineJoin join) {
     st.join = join;
   }
 
-  LineJoin lineJoin() const {
+  LineJoin getLineJoin() const {
     return st.join;
   }
 
   /// Ignores zero, negative and non-finite limits.
-  void miterLimit(float miter) {
+  void setMiterLimit(float miter) {
     import std.math : isFinite;
 
     if (isFinite(miter) && miter > 0) {
@@ -146,7 +146,7 @@ final class Canvas {
     }
   }
 
-  float miterLimit() const {
+  float getMiterLimit() const {
     return st.miterLimit;
   }
 
@@ -154,17 +154,17 @@ final class Canvas {
    * Stores a copy of `dash` (already normalized by
    * `LineDash.fromSegments`); does not allocate.
    */
-  void lineDash(in LineDash dash) {
+  void setLineDash(in LineDash dash) {
     st.dash = dash;
   }
 
   /// A copy of the current dash; does not allocate.
-  LineDash lineDash() const {
+  LineDash getLineDash() const {
     return st.dash;
   }
 
   /// Ignores non-finite offsets.
-  void lineDashOffset(float offset) {
+  void setLineDashOffset(float offset) {
     import std.math : isFinite;
 
     if (isFinite(offset)) {
@@ -172,15 +172,15 @@ final class Canvas {
     }
   }
 
-  float lineDashOffset() const {
+  float getLineDashOffset() const {
     return st.dashOffset;
   }
 
-  void fillRule(FillRule rule) {
+  void setFillRule(FillRule rule) {
     st.fillRule = rule;
   }
 
-  FillRule fillRule() const {
+  FillRule getFillRule() const {
     return st.fillRule;
   }
 
@@ -188,7 +188,7 @@ final class Canvas {
    * Sets the shadow of later fills and strokes; ignored when `s` has a
    * non-finite offset or blur, or a negative blur.
    */
-  void shadow(Shadow s) {
+  void setShadow(Shadow s) {
     import std.math : isFinite;
 
     if (isFinitePoint(s.offset) && isFinite(s.blur) && s.blur >= 0) {
@@ -196,7 +196,7 @@ final class Canvas {
     }
   }
 
-  Shadow shadow() const {
+  Shadow getShadow() const {
     return st.shadow;
   }
 
@@ -263,7 +263,7 @@ final class Canvas {
       drawShadow(ShadowShape.stroke, FillRule.nonZero, st.stroke);
     }
     fRenderer.flush();
-    beginStrokeOnce(clipActive());
+    beginStrokeOnce(getClipActive());
     drawPaint(fVerts[], st.stroke);
     beginResetLow();
     drawVerts(fVerts[], ColorF(0, 0, 0, 0));
@@ -289,7 +289,7 @@ final class Canvas {
       return;
     }
     drawImageRegionTinted(
-      t, RectF(0, 0, t.width(), t.height()), dest, tint
+      t, RectF(0, 0, t.getWidth(), t.getHeight()), dest, tint
     );
   }
 
@@ -331,13 +331,13 @@ final class Canvas {
     }
     buildImageVerts(t, srcPx, dest);
     if (st.shadow.isVisible()) {
-      drawImageShadow(t.id(), tint.a);
+      drawImageShadow(t.getId(), tint.a);
     }
     fRenderer.flush();
-    beginClipTest(clipActive());
-    fRenderer.texturePipelineRef().drawTexturedTriangles(
-      t.id(), fImageVerts[], tint, textureModeFor(t),
-      fRenderer.logicViewport()
+    beginClipTest(getClipActive());
+    fRenderer.getTexturePipelineRef().drawTexturedTriangles(
+      t.getId(), fImageVerts[], tint, textureModeFor(t),
+      fRenderer.getLogicViewport()
     );
     endStencil();
   }
@@ -391,7 +391,7 @@ final class Canvas {
   }
 
   /// Current transform (local to logic coordinates).
-  Transform2d transform() const {
+  Transform2d getTransform() const {
     return st.xf;
   }
 
@@ -424,16 +424,16 @@ final class Canvas {
     restoreScissor(scissor);
   }
 
-  void clipFillRule(FillRule rule) {
+  void setClipFillRule(FillRule rule) {
     st.clipRule = rule;
   }
 
-  FillRule clipFillRule() const {
+  FillRule getClipFillRule() const {
     return st.clipRule;
   }
 
   /// Font used by text calls; invalid sizes (non-finite, <= 0) are ignored.
-  void fontSpec(FontSpec spec) {
+  void setFontSpec(FontSpec spec) {
     import std.math : isFinite;
 
     if (isFinite(spec.ptSize) && spec.ptSize > 0) {
@@ -441,31 +441,31 @@ final class Canvas {
     }
   }
 
-  FontSpec fontSpec() const {
+  FontSpec getFontSpec() const {
     return st.fontSpec;
   }
 
-  void textAlign(TextAlign a) {
+  void setTextAlign(TextAlign a) {
     st.textAlign = a;
   }
 
-  TextAlign textAlign() const {
+  TextAlign getTextAlign() const {
     return st.textAlign;
   }
 
-  void textBaseline(TextBaseline b) {
+  void setTextBaseline(TextBaseline b) {
     st.textBaseline = b;
   }
 
-  TextBaseline textBaseline() const {
+  TextBaseline getTextBaseline() const {
     return st.textBaseline;
   }
 
-  void direction(TextDirection d) {
+  void setDirection(TextDirection d) {
     st.direction = d;
   }
 
-  TextDirection direction() const {
+  TextDirection getDirection() const {
     return st.direction;
   }
 
@@ -480,7 +480,7 @@ final class Canvas {
       return TextMetrics.init;
     }
     // one font lookup for the width and the metrics
-    Font f = textFont();
+    Font f = getTextFont();
     if (f is null) {
       return TextMetrics.init;
     }
@@ -524,7 +524,7 @@ final class Canvas {
    * dash are ignored. Same no-ops as `fillText`.
    */
   void strokeText(string text, PointF pos) {
-    drawTextBitmap(text, pos, float.infinity, strokeOutlinePx());
+    drawTextBitmap(text, pos, float.infinity, getStrokeOutlinePx());
   }
 
   /// Like `strokeText` with the `fillTextWithMaxWidth` squeeze.
@@ -534,7 +534,7 @@ final class Canvas {
     if (!isFinite(maxWidth) || !(maxWidth > 0)) {
       return;
     }
-    drawTextBitmap(text, pos, maxWidth, strokeOutlinePx());
+    drawTextBitmap(text, pos, maxWidth, getStrokeOutlinePx());
   }
 
 package(yguilib):
@@ -549,7 +549,7 @@ package(yguilib):
       size_t scissorClears;
     }
 
-    PathStats pathStats() const {
+    PathStats getPathStats() const {
       return fPathStats;
     }
   }
@@ -711,7 +711,7 @@ private:
     PathStats fPathStats;
   }
 
-  bool clipActive() const {
+  bool getClipActive() const {
     return st.clipCount > 0;
   }
 
@@ -722,7 +722,7 @@ private:
   float tolerance(in Transform2d xf) const {
     import yguilib.render.internal.path_flatten : flattenTolerance;
 
-    return flattenTolerance(fRenderer.totalScaling(), xf);
+    return flattenTolerance(fRenderer.getTotalScaling(), xf);
   }
 
   /// True when `r` is finite with a positive width and height.
@@ -746,7 +746,7 @@ private:
     if (m.b != 0 || m.c != 0 || !isFiniteRect(rect)) {
       return res;
     }
-    const float s = fRenderer.totalScaling();
+    const float s = fRenderer.getTotalScaling();
     const float ax = (m.a * rect.x + m.e) * s;
     const float bx = (m.a * (rect.x + rect.width) + m.e) * s;
     const float ay = (m.d * rect.y + m.f) * s;
@@ -754,8 +754,8 @@ private:
     if (!isFinite(ax) || !isFinite(bx) || !isFinite(ay) || !isFinite(by)) {
       return res;
     }
-    const float pw = fRenderer.pixelWidth();
-    const float ph = fRenderer.pixelHeight();
+    const float pw = fRenderer.getPixelWidth();
+    const float ph = fRenderer.getPixelHeight();
     // pixel i is covered when its center i + 0.5 is in [lo, hi)
     const float left = min(max(ceil(min(ax, bx) - 0.5f), 0.0f), pw);
     const float right = min(max(ceil(max(ax, bx) - 0.5f), left), pw);
@@ -773,24 +773,25 @@ private:
    * invalid/transparent pattern.
    */
   static bool paintVisible(in FillStyle s) {
-    final switch (s.kind) {
+    final switch (s.getKind()) {
     case FillStyle.Kind.color:
-      return s.color.a > 0;
+      return s.getColor().a > 0;
     case FillStyle.Kind.linearGradient:
       return stopsVisible(s.linear.stops);
     case FillStyle.Kind.radialGradient:
       return s.radial.r0 >= 0 && s.radial.r1 >= 0
         && stopsVisible(s.radial.stops);
     case FillStyle.Kind.pattern:
-      return s.pattern.texture !is null && s.pattern.texture.isValid()
-        && s.pattern.texture.width() > 0 && s.pattern.texture.height() > 0
+      return s.pattern.getTexture() !is null && s.pattern.getTexture().isValid()
+        && s.pattern.getTexture().getWidth() > 0
+        && s.pattern.getTexture().getHeight() > 0
         && s.pattern.tint.a > 0 && s.pattern.transform.isInvertible();
     }
   }
 
   /// False when `s` is a pattern whose combined transform is singular.
   bool patternDrawable(in FillStyle s) const {
-    if (s.kind != FillStyle.Kind.pattern) {
+    if (s.getKind() != FillStyle.Kind.pattern) {
       return true;
     }
     return (st.xf * s.pattern.transform).isInvertible();
@@ -813,7 +814,7 @@ private:
     in FillStyle s,
     in Transform2d invXf
   ) nothrow @safe @nogc {
-    const bool linear = s.kind == FillStyle.Kind.linearGradient;
+    const bool linear = s.getKind() == FillStyle.Kind.linearGradient;
     GradientUniforms u;
     u.invXf = [invXf.a, invXf.b, 0, invXf.c, invXf.d, 0, invXf.e,
       invXf.f, 1];
@@ -853,17 +854,17 @@ private:
     in Transform2d logicToPattern,
     TextureMode mode
   ) {
-    const float tw = p.texture.width();
-    const float th = p.texture.height();
+    const float tw = p.getTexture().getWidth();
+    const float th = p.getTexture().getHeight();
     const Transform2d uvXf =
       Transform2d.scaling(PointF(1.0f / tw, 1.0f / th)) * logicToPattern;
     PatternUniforms u;
-    u.textureId = p.texture.id();
+    u.textureId = p.getTexture().getId();
     u.invXf = [uvXf.a, uvXf.b, 0, uvXf.c, uvXf.d, 0, uvXf.e, uvXf.f, 1];
     u.tint = p.tint;
     u.repeat = cast(int)p.repeat;
     u.mode = mode;
-    u.bottomUp = p.texture.bottomUp();
+    u.bottomUp = p.getTexture().getBottomUp();
     return u;
   }
 
@@ -880,11 +881,11 @@ private:
     TextureMode mode
   ) {
     version (assert) {
-      assert(!fRenderer.isActiveTargetTexture(s.pattern.texture),
+      assert(!fRenderer.isActiveTargetTexture(s.pattern.getTexture()),
         "drawing the texture of an active render target (feedback loop)");
     }
     const Transform2d logicToPat =
-      (st.xf * s.pattern.transform).inverse() * extra;
+      (st.xf * s.pattern.transform).getInverse() * extra;
     return patternUniforms(s.pattern, logicToPat, mode);
   }
 
@@ -898,23 +899,24 @@ private:
     if (verts.length == 0) {
       return;
     }
-    final switch (style.kind) {
+    final switch (style.getKind()) {
     case FillStyle.Kind.color:
-      drawVerts(verts, style.color);
+      drawVerts(verts, style.getColor());
       return;
     case FillStyle.Kind.linearGradient:
     case FillStyle.Kind.radialGradient:
-      const GradientUniforms u = gradientUniforms(style, st.xf.inverse());
-      fRenderer.gradientPipelineRef().drawTriangles(
-        verts, u, fRenderer.logicViewport()
+      const GradientUniforms u = gradientUniforms(style, st.xf.getInverse());
+      fRenderer.getGradientPipelineRef().drawTriangles(
+        verts, u, fRenderer.getLogicViewport()
       );
       return;
     case FillStyle.Kind.pattern:
       const PatternUniforms u = patternUniformsFor(
-        style, Transform2d.identity(), textureModeFor(style.pattern.texture)
+        style, Transform2d.identity(),
+        textureModeFor(style.pattern.getTexture())
       );
-      fRenderer.patternPipelineRef().drawTriangles(
-        verts, u, fRenderer.logicViewport()
+      fRenderer.getPatternPipelineRef().drawTriangles(
+        verts, u, fRenderer.getLogicViewport()
       );
       return;
     }
@@ -954,7 +956,7 @@ private:
       drawShadow(ShadowShape.fill, rule, style);
     }
     fRenderer.flush();
-    if (blend && !clipActive() && isSingleConvex(fContours)) {
+    if (blend && !getClipActive() && isSingleConvex(fContours)) {
       version (unittest) {
         ++fPathStats.convexFills;
       }
@@ -968,13 +970,13 @@ private:
     const float[12] cover = rectTriangles(boundsOfVerts(fVerts[]));
     beginWinding(rule);
     drawVerts(fVerts[], ColorF(0, 0, 0, 0));
-    beginCover(rule, clipActive());
+    beginCover(rule, getClipActive());
     if (blend) {
       drawPaint(cover[], style);
     } else {
       glDisable(GL_BLEND);
-      fRenderer.colorPipelineRef().drawArraysWithCurrentState(
-        GL_TRIANGLES, cover[], style.color, fRenderer.logicViewport()
+      fRenderer.getColorPipelineRef().drawArraysWithCurrentState(
+        GL_TRIANGLES, cover[], style.getColor(), fRenderer.getLogicViewport()
       );
       // the next draw re-enables blending via setupAlphaBlendState
     }
@@ -1023,8 +1025,8 @@ private:
     }
     const PixelBox b = pass.get.box;
     const float scale = pass.get.scale;
-    if (paint.kind == FillStyle.Kind.color) {
-      drawImageShadowMask(atlasTex, paint.color.a, b, scale);
+    if (paint.getKind() == FillStyle.Kind.color) {
+      drawImageShadowMask(atlasTex, paint.getColor().a, b, scale);
     } else {
       drawMaskedShadowMask(atlasTex, paint, b, scale);
     }
@@ -1066,7 +1068,7 @@ private:
     import yguilib.render.canvas.types : ShadowBlur, shadowBlurFromSigmaPx;
     import yguilib.render.internal.offscreen : OffscreenTarget;
 
-    const float total = fRenderer.totalScaling();
+    const float total = fRenderer.getTotalScaling();
     const ShadowBlur blur =
       shadowBlurFromSigmaPx(st.shadow.blur * 0.5f * total);
     const float scale = total / blur.downsample;
@@ -1078,13 +1080,13 @@ private:
     const PixelBox b = box.get;
     OffscreenTarget* a = &fRenderer.offscreenTargetRef(0);
     OffscreenTarget* t = &fRenderer.offscreenTargetRef(1);
-    const GLuint curFbo = fRenderer.currentFramebuffer();
+    const GLuint curFbo = fRenderer.getCurrentFramebuffer();
     if (!a.ensureSize(b.width, b.height, curFbo)
       || (blur.sigma > 0 && !t.ensureSize(b.width, b.height, curFbo))) {
       return res;
     }
     fRenderer.flush();
-    res = ShadowPass(b, scale, blur.sigma, fRenderer.targetState());
+    res = ShadowPass(b, scale, blur.sigma, fRenderer.getTargetState());
     a.bindRegion(b.width, b.height, true);
     return res;
   }
@@ -1113,7 +1115,7 @@ private:
     import std.typecons : Nullable;
 
     Nullable!PixelBox res;
-    const RectF vis = fRenderer.scissorLogicRect();
+    const RectF vis = fRenderer.getScissorLogicRect();
     if (!(vis.width > 0) || !(vis.height > 0)) {
       return res;
     }
@@ -1171,7 +1173,7 @@ private:
       fShadowVerts.put(verts[i] - ox);
       fShadowVerts.put(verts[i + 1] - oy);
     }
-    ColorPipeline* color = &fRenderer.colorPipelineRef();
+    ColorPipeline* color = &fRenderer.getColorPipelineRef();
     final switch (shape) {
     case ShadowShape.fill:
       beginWinding(rule);
@@ -1210,22 +1212,22 @@ private:
 
     glDisable(GL_BLEND);
     // the next draw re-enables blending via setupAlphaBlendState
-    final switch (style.kind) {
+    final switch (style.getKind()) {
     case FillStyle.Kind.color:
-      fRenderer.colorPipelineRef().drawArraysWithCurrentState(
-        GL_TRIANGLES, verts, ColorF(1, 1, 1, style.color.a), mask
+      fRenderer.getColorPipelineRef().drawArraysWithCurrentState(
+        GL_TRIANGLES, verts, ColorF(1, 1, 1, style.getColor().a), mask
       );
       return;
     case FillStyle.Kind.linearGradient:
     case FillStyle.Kind.radialGradient:
       const Transform2d inv =
-        st.xf.inverse() * Transform2d.translation(origin);
+        st.xf.getInverse() * Transform2d.translation(origin);
       GradientUniforms u = gradientUniforms(style, inv);
       // the composite tints the mask RGB too: keep only the stop alphas
       foreach (i; 0 .. u.stopCount) {
         u.stopColors[i * 4 .. i * 4 + 3] = 1.0f;
       }
-      fRenderer.gradientPipelineRef().drawTrianglesWithCurrentState(
+      fRenderer.getGradientPipelineRef().drawTrianglesWithCurrentState(
         verts, u, mask
       );
       return;
@@ -1233,7 +1235,7 @@ private:
       const PatternUniforms u = patternUniformsFor(
         style, Transform2d.translation(origin), TextureMode.alphaMask
       );
-      fRenderer.patternPipelineRef().drawTrianglesWithCurrentState(
+      fRenderer.getPatternPipelineRef().drawTrianglesWithCurrentState(
         verts, u, mask
       );
       return;
@@ -1271,7 +1273,7 @@ private:
     fillShadowVertsFromImageVerts(b, scale);
     glEnable(GL_BLEND);
     glBlendEquation(GL_MAX);
-    fRenderer.texturePipelineRef().drawTexturedTrianglesWithCurrentState(
+    fRenderer.getTexturePipelineRef().drawTexturedTrianglesWithCurrentState(
       texId, fShadowVerts[], ColorF(1, 1, 1, alpha), TextureMode.alphaMask,
       maskViewport(b, scale)
     );
@@ -1295,19 +1297,19 @@ private:
     const PointF origin = PointF(b.x / scale, b.y / scale);
     const Viewport mask = maskViewport(b, scale);
     glBlendEquation(GL_MAX);
-    final switch (style.kind) {
+    final switch (style.getKind()) {
     case FillStyle.Kind.color:
       assert(false);
     case FillStyle.Kind.linearGradient:
     case FillStyle.Kind.radialGradient:
       const Transform2d inv =
-        st.xf.inverse() * Transform2d.translation(origin);
+        st.xf.getInverse() * Transform2d.translation(origin);
       GradientUniforms u = gradientUniforms(style, inv);
       // the composite tints the mask RGB too: keep only the stop alphas
       foreach (i; 0 .. u.stopCount) {
         u.stopColors[i * 4 .. i * 4 + 3] = 1.0f;
       }
-      fRenderer.gradientPipelineRef().drawMasked(
+      fRenderer.getGradientPipelineRef().drawMasked(
         fShadowVerts[], maskTex, u, mask
       );
       break;
@@ -1315,7 +1317,7 @@ private:
       const PatternUniforms u = patternUniformsFor(
         style, Transform2d.translation(origin), TextureMode.alphaMask
       );
-      fRenderer.patternPipelineRef().drawMasked(
+      fRenderer.getPatternPipelineRef().drawMasked(
         fShadowVerts[], maskTex, u, mask
       );
       break;
@@ -1359,22 +1361,23 @@ private:
     GLuint maskTex,
     in FillStyle style
   ) {
-    final switch (style.kind) {
+    final switch (style.getKind()) {
     case FillStyle.Kind.color:
       return;
     case FillStyle.Kind.linearGradient:
     case FillStyle.Kind.radialGradient:
-      const GradientUniforms u = gradientUniforms(style, st.xf.inverse());
-      fRenderer.gradientPipelineRef().drawMasked(
-        xyuv, maskTex, u, fRenderer.logicViewport()
+      const GradientUniforms u = gradientUniforms(style, st.xf.getInverse());
+      fRenderer.getGradientPipelineRef().drawMasked(
+        xyuv, maskTex, u, fRenderer.getLogicViewport()
       );
       return;
     case FillStyle.Kind.pattern:
       const PatternUniforms u = patternUniformsFor(
-        style, Transform2d.identity(), textureModeFor(style.pattern.texture)
+        style, Transform2d.identity(),
+        textureModeFor(style.pattern.getTexture())
       );
-      fRenderer.patternPipelineRef().drawMasked(
-        xyuv, maskTex, u, fRenderer.logicViewport()
+      fRenderer.getPatternPipelineRef().drawMasked(
+        xyuv, maskTex, u, fRenderer.getLogicViewport()
       );
       return;
     }
@@ -1387,21 +1390,21 @@ private:
    * Text raster scale: display scaling times the transform scale
    * (`sqrt(|det|)`), before the font manager quantizes it.
    */
-  float textRasterScale() const {
+  float getTextRasterScale() const {
     import std.math : abs, sqrt;
 
-    return fRenderer.totalScaling() * sqrt(abs(st.xf.determinant()));
+    return fRenderer.getTotalScaling() * sqrt(abs(st.xf.getDeterminant()));
   }
 
   /**
    * Current font rasterized at `textRasterScale` (display scaling alone
    * for a degenerate transform); null when it cannot be opened.
    */
-  Font textFont() {
+  Font getTextFont() {
     const spec = st.fontSpec;
-    const float s = textRasterScale();
+    const float s = getTextRasterScale();
     return fRenderer.fontAtScale(
-      spec.ptSize, spec.name, s > 0 ? s : fRenderer.totalScaling()
+      spec.ptSize, spec.name, s > 0 ? s : fRenderer.getTotalScaling()
     );
   }
 
@@ -1413,9 +1416,9 @@ private:
     import std.math : abs;
 
     // bitmap pixels per user unit (the quantized font scale)
-    const float q = f.scaledSize / f.size;
+    const float q = f.getScaledSize() / f.getSize();
     return TextMetrics(
-      f.measureText(text).x / q, f.ascent / q, abs(f.descent) / q
+      f.measureText(text).x / q, f.getAscent() / q, abs(f.getDescent()) / q
     );
   }
 
@@ -1423,11 +1426,11 @@ private:
    * Outline ring width (bitmap px) of `strokeText`: `lineWidth / 2` at
    * the text raster scale, rounded, clamped to [1, `maxTextOutlinePx`].
    */
-  int strokeOutlinePx() const {
+  int getStrokeOutlinePx() const {
     import std.math : isFinite, lrint;
 
     // SDL_ttf outline is centered on the contour: radius = lineWidth / 2
-    const float px = 0.5f * st.lineWidth * textRasterScale();
+    const float px = 0.5f * st.lineWidth * getTextRasterScale();
     const int op = isFinite(px) ? cast(int)lrint(px) : 1;
     return op < 1 ? 1 : (op > maxTextOutlinePx ? maxTextOutlinePx : op);
   }
@@ -1449,7 +1452,7 @@ private:
     PointF pos,
     float maxWidth
   ) const {
-    const float q = f.scaledSize / f.size;
+    const float q = f.getScaledSize() / f.getSize();
     const TextMetrics m = textMetricsOf(f, text);
     const PointF off = textAnchorOffset(
       m, st.textAlign, st.textBaseline, st.direction
@@ -1462,7 +1465,7 @@ private:
       pos.x + off.x * sx - margin * sx,
       pos.y + off.y - margin,
       sx,
-      1.0f / fRenderer.glyphAtlasSize()
+      1.0f / fRenderer.getGlyphAtlasSize()
     );
   }
 
@@ -1503,7 +1506,7 @@ private:
     in TextPlacement p,
     in ColorF color
   ) {
-    const bool stencil = clipActive();
+    const bool stencil = getClipActive();
     const ubyte[4] packed = packTextColor(color);
     foreach (ref g; run.glyphs) {
       if (g.slot.w <= 0) {
@@ -1550,7 +1553,7 @@ private:
       || !patternDrawable(paint) || !st.xf.isInvertible()) {
       return;
     }
-    Font f = textFont();
+    Font f = getTextFont();
     if (f is null) {
       return;
     }
@@ -1558,17 +1561,17 @@ private:
     if (run is null) {
       return;
     }
-    const GLuint atlasTex = fRenderer.glyphAtlasTexture();
-    const int atlasSz = fRenderer.glyphAtlasSize();
+    const GLuint atlasTex = fRenderer.getGlyphAtlasTexture();
+    const int atlasSz = fRenderer.getGlyphAtlasSize();
     if (atlasTex == 0 || atlasSz <= 0) {
       return;
     }
     const TextPlacement p = computeTextPlacement(
       f, text, outlinePx, pos, maxWidth
     );
-    const bool solid = paint.kind == FillStyle.Kind.color;
+    const bool solid = paint.getKind() == FillStyle.Kind.color;
     if (solid && !st.shadow.isVisible()) {
-      queueTransformedTextRun(atlasTex, *run, p, paint.color);
+      queueTransformedTextRun(atlasTex, *run, p, paint.getColor());
       return;
     }
     buildTextVerts(*run, p);
@@ -1579,10 +1582,10 @@ private:
       drawTextShadow(atlasTex, paint);
     }
     if (solid) {
-      queueTransformedTextRun(atlasTex, *run, p, paint.color);
+      queueTransformedTextRun(atlasTex, *run, p, paint.getColor());
     } else {
       fRenderer.flush();
-      beginClipTest(clipActive());
+      beginClipTest(getClipActive());
       drawMaskedPaint(fImageVerts[], atlasTex, paint);
       endStencil();
     }
@@ -1622,13 +1625,13 @@ private:
     p.textureHeight = a.height;
     p.vertical = false;
     t.bindRegion(b.width, b.height, false);
-    fRenderer.blurPipelineRef().draw(p);
+    fRenderer.getBlurPipelineRef().draw(p);
     p.source = t.texture;
     p.textureWidth = t.width;
     p.textureHeight = t.height;
     p.vertical = true;
     a.bindRegion(b.width, b.height, false);
-    fRenderer.blurPipelineRef().draw(p);
+    fRenderer.getBlurPipelineRef().draw(p);
   }
 
   /**
@@ -1656,9 +1659,9 @@ private:
     // GL rows grow upward while logic y grows downward: flip v
     q.uv = RectF(0.5f / tw, (b.height - 0.5f) / th, w / tw, -h / th);
     q.color = st.shadow.color;
-    beginClipTest(clipActive());
-    fRenderer.texturePipelineRef().drawTexturedQuad(
-      a.texture, q, fRenderer.logicViewport(), TextureMode.straight
+    beginClipTest(getClipActive());
+    fRenderer.getTexturePipelineRef().drawTexturedQuad(
+      a.texture, q, fRenderer.getLogicViewport(), TextureMode.straight
     );
     endStencil();
   }
@@ -1678,8 +1681,8 @@ private:
     drawVerts(verts, none);
     beginClipIntersect(e.rule);
     const float[12] all = rectTriangles(RectF(
-      -1, -1, fRenderer.logicWidth() + 2,
-      fRenderer.logicHeight() + 2
+      -1, -1, fRenderer.getLogicWidth() + 2,
+      fRenderer.getLogicHeight() + 2
     ));
     drawVerts(all[], none);
     if (verts.length > 0) {
@@ -1725,7 +1728,7 @@ private:
     import glad2.gles2 : GL_SCISSOR_TEST, glDisable;
 
     // tracked by the Renderer (no glIsEnabled query)
-    const bool was = fRenderer.scissorEnabled();
+    const bool was = fRenderer.getScissorEnabled();
     if (was) {
       glDisable(GL_SCISSOR_TEST);
     }
@@ -1746,8 +1749,8 @@ private:
     if (verts.length == 0) {
       return;
     }
-    fRenderer.colorPipelineRef().drawArrays(
-      GL_TRIANGLES, verts, color, fRenderer.logicViewport()
+    fRenderer.getColorPipelineRef().drawArrays(
+      GL_TRIANGLES, verts, color, fRenderer.getLogicViewport()
     );
   }
 

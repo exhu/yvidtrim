@@ -132,7 +132,7 @@ void assignBuilderTracker(M : VersionedModel)(
   ref Nullable!(ModelTracker!M) tracker,
   ref ModelTracker!M src
 ) {
-  assert(src.model !is null, "src must be initialized");
+  assert(src.getModel() !is null, "src must be initialized");
   tracker = ModelTracker!M.from(src);
 }
 
@@ -269,7 +269,7 @@ unittest {
   assert(view.bindCalls == 2);
   assert(findEntry(view.entries, w1) is e1);
   assert(e1.part is part1);
-  assert(e1.tracker.model is model2);
+  assert(e1.tracker.getModel() is model2);
   assert(view.update());
   assert(!view.update());
 
@@ -319,11 +319,11 @@ unittest {
     }
 
     override @property ObjectRegistry!WidgetViewController
-    widgetViewControllers() {
+    getWidgetViewControllers() {
       return ctrls;
     }
 
-    override @property ObjectRegistry!WidgetView widgetViews() {
+    override ObjectRegistry!WidgetView getWidgetViews() {
       return views;
     }
   }
@@ -345,16 +345,16 @@ unittest {
     m.id = 99;
     return m;
   });
-  assert(!tracker.isNull && tracker.get.model.id == 99);
+  assert(!tracker.isNull && tracker.get.getModel().id == 99);
 
   // Calling again when already initialized must not invoke delegate
   ensureDefaultModelTracker(tracker, null);
-  assert(tracker.get.model.id == 99);
+  assert(tracker.get.getModel().id == 99);
 
   auto m2 = new SampleModel();
   m2.id = 123;
   assignBuilderModel(tracker, m2);
-  assert(tracker.get.model is m2);
+  assert(tracker.get.getModel() is m2);
 
   auto m3 = new SampleModel();
   m3.id = 456;
@@ -362,7 +362,7 @@ unittest {
   assert(srcTracker.update());
   assert(!srcTracker.update());
   assignBuilderTracker(tracker, srcTracker);
-  assert(tracker.get.model is m3);
+  assert(tracker.get.getModel() is m3);
   assert(tracker.get.update());
   assert(!tracker.get.update());
 }

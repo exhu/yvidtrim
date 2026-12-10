@@ -53,7 +53,7 @@ final class ScrollableTextBoxKeySystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind != AppEvent.Kind.keyDown) {
+    if (event.getKind() != AppEvent.Kind.keyDown) {
       return SystemEventResult(false, false);
     }
     Widget scopeRoot = scopeRootFromRoot(ctx.root);
@@ -67,7 +67,7 @@ final class ScrollableTextBoxKeySystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind != AppEvent.Kind.keyDown) {
+    if (event.getKind() != AppEvent.Kind.keyDown) {
       return SystemEventResult(false, false);
     }
     Widget scopeRoot = scopeRootFromRoot(ctx.root);

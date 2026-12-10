@@ -56,10 +56,10 @@ final class FocusRingSystem : WidgetSystem {
   /// nothing is focused, focus is not visible (mouse focus) or the focused
   /// widget is not in `widgets`.
   ptrdiff_t ringTargetIndex(VisibleWidgets widgets) {
-    if (!fFocus.focusVisible()) {
+    if (!fFocus.getFocusVisible()) {
       return -1;
     }
-    const Widget focused = fFocus.focusedWidget();
+    const Widget focused = fFocus.getFocusedWidget();
     if (focused is null) {
       return -1;
     }
@@ -204,15 +204,15 @@ unittest {
   assert(tb.ring.ringTargetIndex(tb.visible) == -1);
 
   tb.tab();
-  assert(tb.focus.focusedWidget() is tb.a);
+  assert(tb.focus.getFocusedWidget() is tb.a);
   assert(tb.ring.ringTargetIndex(tb.visible) == 1);
   tb.tab();
   assert(tb.ring.ringTargetIndex(tb.visible) == 2);
 
   // Mouse focus hides the ring; keyboard focus shows it again.
   tb.clickA();
-  assert(tb.focus.focusedWidget() is tb.a);
-  assert(!tb.focus.focusVisible());
+  assert(tb.focus.getFocusedWidget() is tb.a);
+  assert(!tb.focus.getFocusVisible());
   assert(tb.ring.ringTargetIndex(tb.visible) == -1);
   tb.tab();
   assert(tb.ring.ringTargetIndex(tb.visible) == 2);
@@ -244,13 +244,13 @@ unittest {
 
   // Releasing the focused widget repaints the root (ring erased).
   tb.tab();
-  assert(tb.focus.focusedWidget() is tb.b);
+  assert(tb.focus.getFocusedWidget() is tb.b);
   tb.root.dirty = false;
   tb.root.removeChild(tb.b);
   tb.root.dirty = false;
   tb.root.subtreeDirty = false;
   tb.focus.onWidgetReleased(tb.b);
-  assert(tb.focus.focusedWidget() is null);
+  assert(tb.focus.getFocusedWidget() is null);
   assert(tb.root.dirty);
 }
 

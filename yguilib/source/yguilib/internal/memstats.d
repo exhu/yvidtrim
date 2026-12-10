@@ -98,7 +98,7 @@ version (MemTelemetry) {
       if (s.usedSize + s.freeSize > maxGcTotal) {
         maxGcTotal = s.usedSize + s.freeSize;
       }
-      const c = cHeapUsed();
+      const c = getCHeapUsed();
       if (c > maxCUsed) {
         maxCUsed = c;
       }
@@ -183,12 +183,12 @@ private:
       MallInfo2 mallinfo2() nothrow @nogc;
     }
 
-    ulong cHeapUsed() {
+    ulong getCHeapUsed() {
       const m = mallinfo2();
       return m.uordblks + m.hblkhd;
     }
   } else {
-    ulong cHeapUsed() {
+    ulong getCHeapUsed() {
       return 0;
     }
   }

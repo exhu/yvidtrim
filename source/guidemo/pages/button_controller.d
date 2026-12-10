@@ -25,7 +25,7 @@ final class ButtonPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!ButtonPageEvents();
+    fEvents = params.ui.getEvents().set!ButtonPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.page = params.page;
     this.tracker = ModelTracker!ButtonPageModel.from(params.trackers);
@@ -63,11 +63,11 @@ final class ButtonPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
 
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     if (id == fEvents.countAction) {
       auto model = tracker.edit();
       model.buttonClickCount += 1;
@@ -107,20 +107,20 @@ unittest {
     .withPage(page);
   auto ctrl = new ButtonPageController(params);
 
-  const events = ui.events().set!ButtonPageEvents();
+  const events = ui.getEvents().set!ButtonPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
   assert(hrInc.effects.update);
   assert(hrInc.consume);
-  assert(pageTracker.model.buttonClickCount == 1);
+  assert(pageTracker.getModel().buttonClickCount == 1);
 
   auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
   assert(hrReset.consume);
-  assert(pageTracker.model.buttonClickCount == 0);
+  assert(pageTracker.getModel().buttonClickCount == 0);
 
   // Unrelated event is not consumed
-  const otherEv = ui.events().register("test.button.other");
+  const otherEv = ui.getEvents().register("test.button.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther == HandleResult.nothing());
@@ -175,7 +175,7 @@ unittest {
   }
 
   auto app = App.makeAppWithTitleWh("button_controller_test", 640, 480);
-  auto ui = app.ui;
+  auto ui = app.getUi();
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto dmInit = demoTracker.edit();
   dmInit.activePage = DemoPage.button;
@@ -216,7 +216,8 @@ unittest {
     }
 
     override void onPush() {
-      const actionEv = uiSystem.events().set!ButtonPageEvents().countAction;
+      const actionEv =
+        getUiSystem().getEvents().set!ButtonPageEvents().countAction;
       sendAppEvent(ViewAppEventBuilder(actionEv).build());
       checkTimer = startTimer(20, TimerMode.repeat);
     }

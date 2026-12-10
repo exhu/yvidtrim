@@ -5,7 +5,7 @@ alias ModelVersion = size_t;
 /// helps with versioning changes. Put code which updates fields between calls
 /// to edit() and commit().
 abstract class VersionedModel {
-  @property ModelVersion modelVersion() const {
+  ModelVersion getModelVersion() const {
     return fModelVersion;
   }
 
@@ -51,7 +51,7 @@ struct ModelTracker(T : VersionedModel) {
     return ModelTracker!T(other.m);
   }
 
-  @property const(T) model() const {
+  const(T) getModel() const {
     return m;
   }
 
@@ -68,9 +68,9 @@ struct ModelTracker(T : VersionedModel) {
 
   /// true if new version
   bool update() {
-    bool changed = model.modelVersion != lastSeenVersion;
+    bool changed = getModel().getModelVersion() != lastSeenVersion;
     if (changed)
-      lastSeenVersion = model.modelVersion;
+      lastSeenVersion = getModel().getModelVersion();
 
     return changed;
   }
@@ -97,14 +97,14 @@ unittest {
 
   // Test from, edit, and commit on tracker
   auto t2 = ModelTracker!MyModel.from(t);
-  assert(t2.model is m);
+  assert(t2.getModel() is m);
   assert(t2.update());
   assert(!t2.update());
   auto editable = t2.edit();
   editable.value = 42;
   t2.commit(editable);
   assert(editable is null);
-  assert(t2.model.value == 42);
+  assert(t2.getModel().value == 42);
   assert(m.fModelVersion == 3);
   assert(t2.update());
   assert(t.update());

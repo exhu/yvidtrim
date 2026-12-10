@@ -35,10 +35,10 @@ struct KeyChord {
 
   /// True when `ev` is a non-repeat `keyDown` that `matches` this chord.
   bool matchesKeyDown(in AppEvent ev) const {
-    if (ev.kind != AppEvent.Kind.keyDown || ev.keyData.repeat) {
+    if (ev.getKind() != AppEvent.Kind.keyDown || ev.getKeyData().repeat) {
       return false;
     }
-    return matches(ev.keyData);
+    return matches(ev.getKeyData());
   }
 }
 

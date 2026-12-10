@@ -31,7 +31,7 @@ final class ScrollbarsPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    fEvents = params.ui.events().set!ScrollbarsPageEvents();
+    fEvents = params.ui.getEvents().set!ScrollbarsPageEvents();
     this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
     this.tracker = ModelTracker!ScrollbarsPageModel.from(
       params.trackers.page
@@ -75,11 +75,11 @@ final class ScrollbarsPageController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind != AppEvent.Kind.view) {
+    if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
 
-    if (handleScrollEvent(ev) || handleMutation(ev.view.id)) {
+    if (handleScrollEvent(ev) || handleMutation(ev.getView().id)) {
       requestUpdate();
       return HandleResult.consumedUpdate();
     }
@@ -90,24 +90,24 @@ private:
   bool handleScrollEvent(in AppEvent ev) {
     import yguilib.controls.scrollbars : ScrollPos;
 
-    const EventId id = ev.view.id;
+    const EventId id = ev.getView().id;
     auto model = tracker.edit();
     bool handled = true;
     if (id == fEvents.horizScroll) {
-      model.hScroll = ev.view.payload.get!ScrollPos().offset;
+      model.hScroll = ev.getView().payload.get!ScrollPos().offset;
     } else if (id == fEvents.vertScroll) {
-      model.vScroll = ev.view.payload.get!ScrollPos().offset;
+      model.vScroll = ev.getView().payload.get!ScrollPos().offset;
     } else if (id == fEvents.liveScroll) {
-      model.liveValue = ev.view.payload.get!ScrollPos().offset;
+      model.liveValue = ev.getView().payload.get!ScrollPos().offset;
       model.liveEventCount += 1;
     } else if (id == fEvents.releaseScroll) {
-      model.releaseValue = ev.view.payload.get!ScrollPos().offset;
+      model.releaseValue = ev.getView().payload.get!ScrollPos().offset;
       model.releaseEventCount += 1;
     } else if (id == fEvents.jumpScroll) {
-      model.jumpValue = ev.view.payload.get!ScrollPos().offset;
+      model.jumpValue = ev.getView().payload.get!ScrollPos().offset;
       model.jumpEventCount += 1;
     } else if (id == fEvents.playgroundScroll) {
-      model.playgroundValue = ev.view.payload.get!ScrollPos().offset;
+      model.playgroundValue = ev.getView().payload.get!ScrollPos().offset;
     } else {
       handled = false;
     }
@@ -123,9 +123,9 @@ private:
     } else if (id == fEvents.rangeToggle) {
       togglePlaygroundRange();
     } else if (id == fEvents.narrowBar) {
-      commitBarWidth(narrowedWidth(tracker.model.playgroundBarWidth));
+      commitBarWidth(narrowedWidth(tracker.getModel().playgroundBarWidth));
     } else if (id == fEvents.widenBar) {
-      commitBarWidth(widenedWidth(tracker.model.playgroundBarWidth));
+      commitBarWidth(widenedWidth(tracker.getModel().playgroundBarWidth));
     } else if (id == fEvents.resetBar) {
       resetPlayground();
     } else {
@@ -179,7 +179,7 @@ private:
   /// Copies the playground scrollbar value into the page model.
   void syncPlaygroundValue() {
     auto model = tracker.edit();
-    model.playgroundValue = playgroundTracker.model.value;
+    model.playgroundValue = playgroundTracker.getModel().value;
     tracker.commit(model);
   }
 
@@ -243,45 +243,45 @@ unittest {
 
   import yguilib.controls.scrollbars : ScrollPos;
 
-  const events = ui.events().set!ScrollbarsPageEvents();
+  const events = ui.getEvents().set!ScrollbarsPageEvents();
   auto evHScroll = ViewAppEventBuilder(events.horizScroll)
     .payload(ScrollPos(120))
     .build();
   assert(ctrl.handleEvent(evHScroll).consume);
-  assert(trackers.page.model.hScroll == 120);
+  assert(trackers.page.getModel().hScroll == 120);
 
   auto evLive = ViewAppEventBuilder(events.liveScroll)
     .payload(ScrollPos(480))
     .build();
   assert(ctrl.handleEvent(evLive).consume);
-  assert(trackers.page.model.liveValue == 480);
-  assert(trackers.page.model.liveEventCount == 1);
+  assert(trackers.page.getModel().liveValue == 480);
+  assert(trackers.page.getModel().liveEventCount == 1);
   auto evJump = ViewAppEventBuilder(events.jumpScroll)
     .payload(ScrollPos(610))
     .build();
   assert(ctrl.handleEvent(evJump).consume);
-  assert(trackers.page.model.jumpValue == 610);
-  assert(trackers.page.model.jumpEventCount == 1);
+  assert(trackers.page.getModel().jumpValue == 610);
+  assert(trackers.page.getModel().jumpEventCount == 1);
 
   // Playground mutations edit the shared trackers
   auto evVisDec = ViewAppEventBuilder(events.visDec).build();
   assert(ctrl.handleEvent(evVisDec).consume);
-  assert(trackers.playground.model.visibleSize == 100);
+  assert(trackers.playground.getModel().visibleSize == 100);
   auto evRange = ViewAppEventBuilder(events.rangeToggle).build();
   assert(ctrl.handleEvent(evRange).consume);
-  assert(trackers.playground.model.max == 10000);
+  assert(trackers.playground.getModel().max == 10000);
   auto evNarrow = ViewAppEventBuilder(events.narrowBar).build();
   assert(ctrl.handleEvent(evNarrow).consume);
-  assert(trackers.page.model.playgroundBarWidth == 495.0f);
+  assert(trackers.page.getModel().playgroundBarWidth == 495.0f);
   auto evReset = ViewAppEventBuilder(events.resetBar).build();
   assert(ctrl.handleEvent(evReset).consume);
-  assert(trackers.playground.model.max == 1000);
-  assert(trackers.playground.model.visibleSize == 200);
-  assert(trackers.page.model.playgroundBarWidth == playgroundDefaultWidth);
-  assert(trackers.page.model.playgroundValue == 200);
+  assert(trackers.playground.getModel().max == 1000);
+  assert(trackers.playground.getModel().visibleSize == 200);
+  assert(trackers.page.getModel().playgroundBarWidth == playgroundDefaultWidth);
+  assert(trackers.page.getModel().playgroundValue == 200);
 
   // Unrelated event is not consumed
-  const otherEvId = ui.events().register("test.scrollbars.other");
+  const otherEvId = ui.getEvents().register("test.scrollbars.other");
   auto evOther = ViewAppEventBuilder(otherEvId).build();
   auto hrOther = ctrl.handleEvent(evOther);
   assert(hrOther == HandleResult.nothing());

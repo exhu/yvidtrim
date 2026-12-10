@@ -153,13 +153,13 @@ void main() {
     "yguilib feature demo - guidemo", 1280, 720
   );
   // Register systems and reusable composite widget controllers.
-  app.ui.registerWidgetSystem(new AnimatedHoverButtonSystem());
-  registerStandardControls(app.ui);
-  auto hoverBtnController = new HoverButtonController(app.ui);
-  app.ui.pushController(hoverBtnController);
+  app.getUi().registerWidgetSystem(new AnimatedHoverButtonSystem());
+  registerStandardControls(app.getUi());
+  auto hoverBtnController = new HoverButtonController(app.getUi());
+  app.getUi().pushController(hoverBtnController);
 
   // Commands and their keys come before the views that show them.
-  registerGuidemoCommands(app.ui);
+  registerGuidemoCommands(app.getUi());
 
   // Create models and shell view before DemoController.
   // guidemo opens on the video playback page.
@@ -169,32 +169,32 @@ void main() {
   auto tabsTracker = ModelTracker!TabsModel(
     createHeaderTabsModel(DemoPage.video)
   );
-  auto demoView = new DemoView(app.ui, demoTracker, tabsTracker);
+  auto demoView = new DemoView(app.getUi(), demoTracker, tabsTracker);
   auto rootWidget = demoView.rootWidget();
   app.withRootWidget(rootWidget);
 
   DemoControllerParams params;
-  params.withUi(app.ui)
+  params.withUi(app.getUi())
     .withTracker(demoTracker)
     .withView(demoView)
     .withTabsTracker(tabsTracker);
   auto demoController = new DemoController(params);
-  app.ui.pushController(demoController);
+  app.getUi().pushController(demoController);
 
   Widget[] pageRoots = registerDemoPages(
-    app.ui, demoTracker, demoView.pagesWidget(), hoverBtnController
+    app.getUi(), demoTracker, demoView.pagesWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
-  textInputMenuBuilder.name("demoTextInputMenu").build(app.ui);
+  textInputMenuBuilder.name("demoTextInputMenu").build(app.getUi());
   // Pushed last, so they see keys before the page controllers.
-  pushDebugControllers(app.ui, demoTracker, rootWidget, pageRoots);
+  pushDebugControllers(app.getUi(), demoTracker, rootWidget, pageRoots);
   demoView.update();
 
-  infof("ui = %s", app.ui.dumpInfo());
-  infof("root = %s", app.ui.mainWindow.rootWidget.dumpTree(true));
+  infof("ui = %s", app.getUi().dumpInfo());
+  infof("root = %s", app.getUi().getMainWindow().rootWidget.dumpTree(true));
   infof(
     "root simple = %s",
-    app.ui.mainWindow.rootWidget.dumpSimpleTree(true)
+    app.getUi().getMainWindow().rootWidget.dumpSimpleTree(true)
   );
   app.run();
 }
@@ -218,13 +218,13 @@ void pushDebugControllers(
   auto tracker = ModelTracker!DemoModel.from(demoTracker);
 
   Widget activePageRoot() {
-    const size_t idx = tracker.model.activePage;
+    const size_t idx = tracker.getModel().activePage;
     return idx < pageRoots.length ? pageRoots[idx] : null;
   }
 
   void storeLabel(DebugDrawState s) {
     auto m = tracker.edit();
-    m.debugDrawLabel = s.label();
+    m.debugDrawLabel = s.getLabel();
     tracker.commit(m);
   }
 

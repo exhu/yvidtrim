@@ -170,13 +170,13 @@ private:
   }
 
   static bool takeFrame(VideoStream s) {
-    const uint gen = s.queue().generation();
+    const uint gen = s.queue().getGeneration();
     const bool seekTaken = s.hasPending && s.pending.generation == gen;
     Nullable!VideoFrame f;
     if (gen != s.seenGeneration && !seekTaken) {
       f = s.queue().popFirst();
-    } else if (!s.clock().paused()) {
-      f = s.queue().popDue(s.clock().nowUs());
+    } else if (!s.clock().getPaused()) {
+      f = s.queue().popDue(s.clock().getNowUs());
     }
     if (f.isNull) {
       return false;
@@ -193,15 +193,15 @@ private:
   /// empty (the queue's wake reschedules).
   void rearmTimer(VideoStream s) {
     stopTimer(s.timer);
-    if (s.clock().paused()) {
+    if (s.clock().getPaused()) {
       return;
     }
     const Nullable!long next = s.queue().peekNextPts();
     if (next.isNull) {
       return;
     }
-    const long mediaDeltaUs = next.get - s.clock().nowUs();
-    const float r = s.clock().rate();
+    const long mediaDeltaUs = next.get - s.clock().getNowUs();
+    const float r = s.clock().getRate();
     const float effRate = r > 0.01f ? r : 0.01f;
     const long wallDeltaUs = cast(long)(cast(double)mediaDeltaUs / effRate);
     s.timer = startTimer(timerIntervalMs(wallDeltaUs), TimerMode.oneShot);
@@ -445,15 +445,15 @@ version (unittest) {
     bool frozen = true;
     float fRate = 1.0f;
 
-    override long nowUs() {
+    override long getNowUs() {
       return now;
     }
 
-    override bool paused() {
+    override bool getPaused() {
       return frozen;
     }
 
-    override float rate() {
+    override float getRate() {
       return fRate;
     }
   }
@@ -490,7 +490,7 @@ version (unittest) {
   void pushFrame(VideoFrameQueue q, long ptsUs) {
     VideoFrame f;
     f.ptsUs = ptsUs;
-    f.generation = q.generation();
+    f.generation = q.getGeneration();
     f.width = 4;
     f.height = 2;
     f.release = &countRelease;
@@ -579,13 +579,13 @@ version (unittest) {
     void deliverWake() {
       assert(host.sentEvents.length > 0);
       const AppEvent ev = host.sentEvents[$ - 1];
-      assert(ev.kind == AppEvent.Kind.widgetSystem);
-      assert(ev.system.target is sys);
-      assert(ev.system.widget is wakeWidget);
-      assert(ev.system.code == VideoSystem.wakeCode);
+      assert(ev.getKind() == AppEvent.Kind.widgetSystem);
+      assert(ev.getSystem().target is sys);
+      assert(ev.getSystem().widget is wakeWidget);
+      assert(ev.getSystem().code == VideoSystem.wakeCode);
       host.sentEvents = host.sentEvents[0 .. $ - 1];
       auto ctx = context();
-      assert(sys.handleSystemEvent(ev.system, ctx).consumed);
+      assert(sys.handleSystemEvent(ev.getSystem(), ctx).consumed);
     }
   }
 }
@@ -595,7 +595,7 @@ unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
-  assert(ui.systemPipeline.findSystem!VideoSystem() !is null);
+  assert(ui.getSystemPipeline().findSystem!VideoSystem() !is null);
   auto sys = new VideoSystem();
   assert(sys.priority == WidgetSystem.videoSystemPriority);
   assert(sys.phases == (SystemPhase.preLayout | SystemPhase.render));
@@ -743,9 +743,9 @@ unittest {
   rig.render();
   assert(rig.host.sentEvents.length == 1);
   const AppEvent ev = rig.host.sentEvents[0];
-  assert(ev.view.id == rig.host.evId("framePresented"));
-  assert(ev.view.widget is rig.w);
-  const p = ev.view.payload.get!VideoPresented();
+  assert(ev.getView().id == rig.host.evId("framePresented"));
+  assert(ev.getView().widget is rig.w);
+  const p = ev.getView().payload.get!VideoPresented();
   assert(p.ptsUs == 777_000);
   assert(p.generation == gen);
 }
@@ -775,8 +775,8 @@ unittest {
   const AppEvent wake = AppEvent.widgetSystemEvent(
     AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
   );
-  assert(wake.system.target is rig.sys);
-  assert(rig.sys.handleSystemEvent(wake.system, ctx).consumed);
+  assert(wake.getSystem().target is rig.sys);
+  assert(rig.sys.handleSystemEvent(wake.getSystem(), ctx).consumed);
   assert(!s.hasPending);
 }
 
@@ -867,7 +867,7 @@ unittest {
   const AppEvent stale = AppEvent.widgetSystemEvent(
     AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
   );
-  assert(rig.sys.handleSystemEvent(stale.system, ctx).consumed);
+  assert(rig.sys.handleSystemEvent(stale.getSystem(), ctx).consumed);
 
   // The last view goes: everything is released.
   const TimerId active = s.timer;
@@ -910,12 +910,14 @@ unittest {
   rig.deliverWake();
   rig.render();
   assert(rig.host.sentEvents.length == 2);
-  assert(rig.host.sentEvents[0].view.id == rig.host.evId("framePresented"));
-  assert(rig.host.sentEvents[0].view.widget is rig.w);
-  assert(rig.host.sentEvents[1].view.id == rig.host.evId("mirrorPresented"));
-  assert(rig.host.sentEvents[1].view.widget is rig.mirror);
+  assert(rig.host.sentEvents[0].getView().id
+    == rig.host.evId("framePresented"));
+  assert(rig.host.sentEvents[0].getView().widget is rig.w);
+  assert(rig.host.sentEvents[1].getView().id
+    == rig.host.evId("mirrorPresented"));
+  assert(rig.host.sentEvents[1].getView().widget is rig.mirror);
   assert(
-    rig.host.sentEvents[1].view.payload.get!VideoPresented().ptsUs == 100
+    rig.host.sentEvents[1].getView().payload.get!VideoPresented().ptsUs == 100
   );
   rig.host.sentEvents = null;
 
@@ -926,9 +928,10 @@ unittest {
   rig.deliverWake();
   rig.render();
   assert(rig.host.sentEvents.length == 1);
-  assert(rig.host.sentEvents[0].view.widget is rig.w);
+  assert(rig.host.sentEvents[0].getView().widget is rig.w);
   assert(
-    rig.host.sentEvents[0].view.payload.get!VideoPresented().generation == gen
+    rig.host.sentEvents[0].getView().payload.get!VideoPresented().generation
+      == gen
   );
   rig.host.sentEvents = null;
 
@@ -940,7 +943,7 @@ unittest {
   rig.deliverWake();
   rig.render();
   assert(rig.host.sentEvents.length == 1);
-  assert(rig.host.sentEvents[0].view.widget is rig.mirror);
+  assert(rig.host.sentEvents[0].getView().widget is rig.mirror);
 }
 
 // One view hidden, the other visible: the frame is still presented.
@@ -988,7 +991,7 @@ unittest {
   auto win = GlTestWindow("test_video_system");
   scope(exit) win.destroy();
   scope(exit) win.endTargets();
-  auto r = win.renderer();
+  auto r = win.getRenderer();
 
   auto rig = new VideoRig();
   rig.w.rect = RectF(20, 20, 100, 50);

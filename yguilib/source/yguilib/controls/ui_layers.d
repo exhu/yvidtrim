@@ -85,7 +85,7 @@ struct DialogLayerBuilder {
     switcherModel.selectNone = true;
     auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
     const clickEvent = mouseDownEvent.resolve(
-      ui.events(), ui.events().set!UiLayerEvents().dialogBackdropDown
+      ui.getEvents(), ui.getEvents().set!UiLayerEvents().dialogBackdropDown
     );
     auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
       .flexColumn()
@@ -141,7 +141,7 @@ struct PopupMenuLayerBuilder {
     switcherModel.selectNone = true;
     auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
     const clickEvent = mouseDownEvent.resolve(
-      ui.events(), ui.events().set!UiLayerEvents().popupMenuBackdropDown
+      ui.getEvents(), ui.getEvents().set!UiLayerEvents().popupMenuBackdropDown
     );
     auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
       .switcher(switcherTracker)
@@ -375,14 +375,14 @@ unittest {
 
   UiSystem ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
-  assert(ui.dialogLayer() is null);
+  assert(ui.getDialogLayer() is null);
 
   auto layer = createDialogLayer(ui, root);
   assert(layer.parent is root);
   assert(layer.name == "dialogLayer");
-  assert(ui.dialogLayer() is layer);
+  assert(ui.getDialogLayer() is layer);
   assert(ui.layerWidget!DialogLayerComponent() is layer);
-  assert(ui.popupMenuLayer() is null);
+  assert(ui.getPopupMenuLayer() is null);
   assertFullWindowLayer!DialogLayerComponent(ui, layer);
 
   auto flex = layer.components.flexContainer;
@@ -403,7 +403,7 @@ unittest {
   assert(layer.components.background !is null);
   assert(layer.components.background.color == defaultDialogBackdropColor);
   assert(layer.components.mouseEvent.mouseDown ==
-    ui.events().set!UiLayerEvents().dialogBackdropDown);
+    ui.getEvents().set!UiLayerEvents().dialogBackdropDown);
 }
 
 // Verifies the popup menu layer defaults: no backdrop, registered, hidden.
@@ -413,8 +413,8 @@ unittest {
 
   auto layer = createPopupMenuLayer(ui, root);
   assert(layer.name == "popupMenuLayer");
-  assert(ui.popupMenuLayer() is layer);
-  assert(ui.dialogLayer() is null);
+  assert(ui.getPopupMenuLayer() is layer);
+  assert(ui.getDialogLayer() is null);
   assertFullWindowLayer!PopupMenuLayerComponent(ui, layer);
   assert(layer.components.background is null);
   assert(layer.components.flexContainer is null);
@@ -425,7 +425,7 @@ unittest {
   assert(layer.components.switcher.activeChild(layer) is null);
   assert(createDialogLayer(ui, root).components.popupMenuLayer is null);
   assert(layer.components.mouseEvent.mouseDown ==
-    ui.events().set!UiLayerEvents().popupMenuBackdropDown);
+    ui.getEvents().set!UiLayerEvents().popupMenuBackdropDown);
 }
 
 // Verifies releasing a layer clears its registry entry and allows a new one.
@@ -436,16 +436,16 @@ unittest {
   auto menus = createPopupMenuLayer(ui, root);
 
   ui.releaseWidget(dialogs);
-  assert(ui.dialogLayer() is null);
-  assert(ui.popupMenuLayer() is menus);
+  assert(ui.getDialogLayer() is null);
+  assert(ui.getPopupMenuLayer() is menus);
 
   // Releasing an ancestor clears layers in its subtree.
   ui.releaseWidget(root);
-  assert(ui.popupMenuLayer() is null);
+  assert(ui.getPopupMenuLayer() is null);
 
   auto root2 = makeTestRoot(ui);
   auto dialogs2 = createDialogLayer(ui, root2);
-  assert(ui.dialogLayer() is dialogs2);
+  assert(ui.getDialogLayer() is dialogs2);
 }
 
 // Verifies custom name, backdrop colour and event, and an empty event.
@@ -453,7 +453,7 @@ unittest {
   UiSystem ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   const ColorF dim = ColorF(0.0f, 0.0f, 0.0f, 0.5f);
-  const menuBackdropDown = ui.events().register("test.menuBackdropDown");
+  const menuBackdropDown = ui.getEvents().register("test.menuBackdropDown");
 
   import yguilib.events.event_id : nullEventId;
 
@@ -467,7 +467,7 @@ unittest {
   assert(dialogs.components.background is null);
   assert(dialogs.components.mouseEvent is null);
   assert(dialogs.handleInput);
-  assert(ui.dialogLayer() is dialogs);
+  assert(ui.getDialogLayer() is dialogs);
 
   PopupMenuLayerBuilder pb;
   auto menus = pb.name("menuHost")
@@ -477,7 +477,7 @@ unittest {
   assert(menus.name == "menuHost");
   assert(menus.components.background.color == dim);
   assert(menus.components.mouseEvent.mouseDown == menuBackdropDown);
-  assert(ui.popupMenuLayer() is menus);
+  assert(ui.getPopupMenuLayer() is menus);
 }
 
 // Verifies createUiLayers builds root, content and the three overlay layers.
@@ -507,9 +507,9 @@ unittest {
   assert(layers.dialogLayer.name == "dialogLayer");
   assert(layers.popupMenuLayer.name == "popupMenuLayer");
   assert(layers.tooltipLayer.name == "tooltipLayer");
-  assert(ui.dialogLayer() is layers.dialogLayer);
-  assert(ui.popupMenuLayer() is layers.popupMenuLayer);
-  assert(ui.tooltipLayer() is layers.tooltipLayer);
+  assert(ui.getDialogLayer() is layers.dialogLayer);
+  assert(ui.getPopupMenuLayer() is layers.popupMenuLayer);
+  assert(ui.getTooltipLayer() is layers.tooltipLayer);
   assertFullWindowLayer!DialogLayerComponent(ui, layers.dialogLayer);
   assertFullWindowLayer!PopupMenuLayerComponent(ui, layers.popupMenuLayer);
   assert(layers.tooltipLayer.components.find!TooltipLayerComponent()
@@ -532,7 +532,7 @@ unittest {
     .configure((WidgetBuilder wb) {
       wb.flexColumn().gap(8.0f);
     });
-  const backdropDown = ui.events().register("test.backdropDown");
+  const backdropDown = ui.getEvents().register("test.backdropDown");
   b.dialog.name("modalHost").backdropMouseDownEvent(backdropDown);
   b.popupMenu.name("menuHost");
   b.tooltip.name("tipHost");
@@ -551,9 +551,9 @@ unittest {
   assert(layers.dialogLayer.components.mouseEvent.mouseDown == backdropDown);
   assert(layers.popupMenuLayer.name == "menuHost");
   assert(layers.tooltipLayer.name == "tipHost");
-  assert(ui.dialogLayer() is layers.dialogLayer);
-  assert(ui.popupMenuLayer() is layers.popupMenuLayer);
-  assert(ui.tooltipLayer() is layers.tooltipLayer);
+  assert(ui.getDialogLayer() is layers.dialogLayer);
+  assert(ui.getPopupMenuLayer() is layers.popupMenuLayer);
+  assert(ui.getTooltipLayer() is layers.tooltipLayer);
 }
 
 // Verifies content stays anchored to root size on resize and below overlays.

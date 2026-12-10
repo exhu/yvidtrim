@@ -58,7 +58,7 @@ final class RecordingUiSystem : UiSystemImpl {
 
   /// Returns the id of the test event `name`, registering it on first use.
   EventId evId(string name) {
-    return events().register(name);
+    return getEvents().register(name);
   }
 
   override void sendAppEvent(AppEvent ev) {
@@ -102,11 +102,11 @@ class MockWidgetSystemHost : WidgetSystemHost {
     sentEvents ~= ev;
   }
 
-  override void clipboardText(string text) {
+  override void setClipboardText(string text) {
     clipboard = text.length > 0 ? text : null;
   }
 
-  override string clipboardText() {
+  override string getClipboardText() {
     return clipboard;
   }
 
@@ -135,11 +135,11 @@ class MockWidgetSystemHost : WidgetSystemHost {
   }
 
   override @property
-  ObjectRegistry!WidgetViewController widgetViewControllers() {
+  ObjectRegistry!WidgetViewController getWidgetViewControllers() {
     return controllers;
   }
 
-  override @property ObjectRegistry!WidgetView widgetViews() {
+  override ObjectRegistry!WidgetView getWidgetViews() {
     return views;
   }
 
@@ -152,12 +152,12 @@ class MockWidgetSystemHost : WidgetSystemHost {
   }
 
   /// Returns the widget last passed to `focusWidget` (null when none).
-  override Widget focusedWidget() {
+  override Widget getFocusedWidget() {
     return focused;
   }
 
   /// True while a widget is focused (`focusWidget` focuses visibly).
-  override bool focusVisible() {
+  override bool getFocusVisible() {
     return focused !is null;
   }
 
@@ -212,7 +212,7 @@ class WidgetFixture {
   }
 
   /// Gets the underlying UiSystem, creating a headless instance if null.
-  @property UiSystem ui() {
+  UiSystem getUi() {
     if (fUi is null) {
       fUi = new UiSystemImpl(null);
     }
@@ -280,12 +280,12 @@ class WidgetFixture {
 
   /// Creates a WidgetBuilder for a root or standalone widget.
   WidgetBuilder builder(RectF rect) {
-    return WidgetBuilder.make(ui).rect(rect);
+    return WidgetBuilder.make(getUi()).rect(rect);
   }
 
   /// Creates a WidgetBuilder attached to `parent` (`parent` may be null).
   WidgetBuilder childBuilder(Widget parent, RectF rect) {
-    return WidgetBuilder.make(ui).parent(parent).rect(rect);
+    return WidgetBuilder.make(getUi()).parent(parent).rect(rect);
   }
 
   /// Attaches a background component to widget and returns the widget.
@@ -405,7 +405,7 @@ class WidgetFixture {
   Widget withMouseEvent(Widget w, string onClick) {
     assert(w !is null);
     auto me = new MouseEvent();
-    me.mouseDown = ui.events().register(onClick);
+    me.mouseDown = getUi().getEvents().register(onClick);
     w.components.mouseEvent = me;
     w.handleInput = true;
     return w;
@@ -568,11 +568,11 @@ unittest {
   fix.withMouseEvent(child2, "customClick");
   assert(child2.components.mouseEvent !is null);
   assert(child2.components.mouseEvent.mouseDown ==
-    fix.ui.events().find("customClick"));
+    fix.getUi().getEvents().find("customClick"));
   assert(child2.handleInput);
 
-  const btnEv = fix.ui.events().register("btn");
-  const actionEv = fix.ui.events().register("action");
+  const btnEv = fix.getUi().getEvents().register("btn");
+  const actionEv = fix.getUi().getEvents().register("action");
   EventIdMap viewRenames;
   viewRenames.set(btnEv, actionEv);
   fix.withView(root, viewRenames);
@@ -590,8 +590,8 @@ unittest {
   assert(built.uId >= 1);
 
   // UiSystem binding test
-  auto uiFix = new WidgetFixture().withUi(fix.ui);
-  assert(uiFix.ui !is null);
+  auto uiFix = new WidgetFixture().withUi(fix.getUi());
+  assert(uiFix.getUi() !is null);
   auto uiWidget = uiFix.makeStandaloneWidget(RectF(0, 0, 10, 10));
   assert(uiWidget !is null);
   assert(uiWidget.uId >= 1);
@@ -617,11 +617,11 @@ unittest {
   auto ev = ViewAppEventBuilder(ui.evId("ping")).widget(child).build();
   ui.sendAppEvent(ev);
   assert(ui.sentEvents.length == 1);
-  assert(ui.sentEvents[0].view.id == ui.evId("ping"));
+  assert(ui.sentEvents[0].getView().id == ui.evId("ping"));
 
   auto host = new MockWidgetSystemHost();
-  assert(host.widgetViewControllers !is null);
-  assert(host.widgetViews !is null);
+  assert(host.getWidgetViewControllers() !is null);
+  assert(host.getWidgetViews() !is null);
   host.sendAppEvent(ev);
   assert(host.sentEvents.length == 1);
 

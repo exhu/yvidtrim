@@ -58,12 +58,12 @@ final class VideoTexture {
   }
 
   /// Luma width in pixels of the presented frame (0 before or destroyed).
-  int width() const {
+  int getWidth() const {
     return fWidth;
   }
 
   /// Luma height in pixels of the presented frame (0 before or destroyed).
-  int height() const {
+  int getHeight() const {
     return fHeight;
   }
 
@@ -73,12 +73,12 @@ final class VideoTexture {
   }
 
   /// Presentation time of the presented frame in microseconds.
-  long ptsUs() const {
+  long getPtsUs() const {
     return fPtsUs;
   }
 
   /// Pixel format of the presented frame.
-  VideoPixelFormat format() const {
+  VideoPixelFormat getFormat() const {
     return fFormat;
   }
 
@@ -96,17 +96,17 @@ package(yguilib):
   }
 
   /// Plane texture ids (unused planes and before `present`: 0).
-  GLuint[3] planeIds() const {
+  GLuint[3] getPlaneIds() const {
     return fIds;
   }
 
   /// YUV matrix of the presented frame.
-  YuvMatrix matrix() const {
+  YuvMatrix getMatrix() const {
     return fMatrix;
   }
 
   /// YUV range of the presented frame.
-  YuvRange range() const {
+  YuvRange getRange() const {
     return fRange;
   }
 

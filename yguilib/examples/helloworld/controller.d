@@ -38,8 +38,8 @@ public:
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.view &&
-        ev.view.id == view.events().cycleColor) {
+    if (ev.getKind() == AppEvent.Kind.view &&
+        ev.getView().id == view.events.cycleColor) {
       auto m = tracker.edit();
       m.colorIndex = (m.colorIndex + 1) % helloTextPalette.length;
       tracker.commit(m);
@@ -67,7 +67,7 @@ unittest {
   assert(label.components.textLabel.color == helloTextPalette[0]);
 
   foreach (i; 1 .. helloTextPalette.length + 1) {
-    auto ev = ViewAppEventBuilder(ui.events().set!HelloEvents().cycleColor)
+    auto ev = ViewAppEventBuilder(ui.getEvents().set!HelloEvents().cycleColor)
       .build();
     auto hr = ctrl.handleEvent(ev);
     assert(hr.effects.update);

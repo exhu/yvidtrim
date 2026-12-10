@@ -86,7 +86,7 @@ struct YuvPipeline {
     }
     TexturePipeline.setupBlendForMode(TextureMode.straight);
     fPrograms.use(mesh.program);
-    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.epoch());
+    fResolution.upload(uResolutionLoc, vp.vw, vp.vh, fPrograms.getEpoch());
     glUniform4f(uColorLoc, q.color.r, q.color.g, q.color.b, q.color.a);
     glUniform1i(uLayoutLoc, layoutOf(p.format));
     uploadColorUniforms(p);
@@ -156,7 +156,7 @@ private:
       sx = (p.width * 0.5f) / cs.width;
       sy = (p.height * 0.5f) / cs.height;
     }
-    const uint epoch = fPrograms.epoch();
+    const uint epoch = fPrograms.getEpoch();
     if (epoch == fMatrixEpoch && p.matrix == fMatrix && p.range == fRange
         && sx == fChromaX && sy == fChromaY) {
       return;

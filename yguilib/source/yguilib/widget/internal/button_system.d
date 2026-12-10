@@ -116,7 +116,7 @@ final class ButtonSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.keyDown:
       return SystemEventResult(handleKeyDown(event, ctx), false);
     case AppEvent.Kind.keyUp:
@@ -132,7 +132,7 @@ final class ButtonSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    switch (event.kind) {
+    switch (event.getKind()) {
     case AppEvent.Kind.mouseButtonDown:
       handleMouseButtonDown(event, ctx);
       break;
@@ -318,10 +318,10 @@ private:
   }
 
   void handleMouseButtonDown(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (event.mouse.button != 1) {
+    if (event.getMouse().button != 1) {
       return;
     }
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hitVw = press.hitTest(ctx, p);
     Widget hit = hitVw.isNull ? null : hitVw.get().widget;
     if (press.pressed !is null && press.pressed !is hit) {
@@ -380,7 +380,7 @@ private:
     if (h is null) {
       return null;
     }
-    Widget w = h.focusedWidget();
+    Widget w = h.getFocusedWidget();
     if (w is null || w.released || !w.inputEnabled ||
         w.components.button is null) {
       return null;
@@ -398,20 +398,20 @@ private:
     const bool isSpace = k.key == Keycode.space ||
       k.scancode == Scancode.space;
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    return isSpace && !h.focusVisible() ? null : w;
+    return isSpace && !h.getFocusVisible() ? null : w;
   }
 
   /// Enter/Space on the focused button starts its press (like a primary
   /// mouse press). Returns true if the key was consumed.
   bool handleKeyDown(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (!isActivationKey(event.keyData)) {
+    if (!isActivationKey(event.getKeyData())) {
       return false;
     }
-    Widget w = keyTargetButton(event.keyData, ctx);
+    Widget w = keyTargetButton(event.getKeyData(), ctx);
     if (w is null) {
       return false;
     }
-    if (press.pressed is w || event.keyData.repeat) {
+    if (press.pressed is w || event.getKeyData().repeat) {
       // Already held (auto-repeat or a second activation key).
       return true;
     }
@@ -420,7 +420,7 @@ private:
     }
     beginPress(w, w.components.button, ctx);
     pressedByKey = true;
-    pressScancode = event.keyData.scancode;
+    pressScancode = event.getKeyData().scancode;
     return true;
   }
 
@@ -428,10 +428,10 @@ private:
   /// `.release` trigger, sends the action if the button is still focused.
   /// Returns true if the key was consumed.
   bool handleKeyUp(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (!isActivationKey(event.keyData)) {
+    if (!isActivationKey(event.getKeyData())) {
       return false;
     }
-    if (isKeyPressActive() && event.keyData.scancode == pressScancode) {
+    if (isKeyPressActive() && event.getKeyData().scancode == pressScancode) {
       auto comp = pressedComponent();
       if (comp is null) {
         return true;
@@ -443,7 +443,7 @@ private:
       }
       return true;
     }
-    return keyTargetButton(event.keyData, ctx) !is null;
+    return keyTargetButton(event.getKeyData(), ctx) !is null;
   }
 
   void handleMouseMotion(in AppEvent event, ref WidgetSystemContext ctx) {
@@ -454,7 +454,7 @@ private:
     if (comp is null) {
       return;
     }
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hitVw = press.hitTest(ctx, p);
     const bool over = !hitVw.isNull && hitVw.get().widget is press.pressed;
     if (over != comp.isPressed) {
@@ -464,7 +464,7 @@ private:
   }
 
   void handleMouseButtonUp(in AppEvent event, ref WidgetSystemContext ctx) {
-    if (event.mouse.button != 1 || isKeyPressActive()) {
+    if (event.getMouse().button != 1 || isKeyPressActive()) {
       return;
     }
     auto comp = pressedComponent();
@@ -476,7 +476,7 @@ private:
     if (comp.trigger != ButtonTrigger.release) {
       return;
     }
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     auto hitVw = press.hitTest(ctx, p);
     if (!hitVw.isNull && hitVw.get().widget is target) {
       activate(ctx, target, comp, false);
@@ -516,7 +516,7 @@ private:
     // Normalized duration 1.0: non-positive durations settle at once.
     const float step = sec > 0.0f ? dt / sec : 1.0f;
     comp.pressTimer.stepTowards(step, forward);
-    comp.pressProgress = comp.pressTimer.progress();
+    comp.pressProgress = comp.pressTimer.getProgress();
     applyPressVisuals(w, comp);
     return !comp.pressTimer.isAtTarget(forward);
   }

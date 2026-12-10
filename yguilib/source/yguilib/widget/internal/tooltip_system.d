@@ -164,11 +164,11 @@ final class TooltipSystem : WidgetSystem {
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    if (event.kind == AppEvent.Kind.mouseMotion) {
+    if (event.getKind() == AppEvent.Kind.mouseMotion) {
       return handleMouseMotion(event, ctx);
     }
-    if (event.kind == AppEvent.Kind.mouseButtonDown ||
-        event.kind == AppEvent.Kind.windowMouseLeave) {
+    if (event.getKind() == AppEvent.Kind.mouseButtonDown ||
+        event.getKind() == AppEvent.Kind.windowMouseLeave) {
       return handleDismissEvent(ctx);
     }
     return SystemEventResult(false, false);
@@ -271,7 +271,7 @@ private:
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
-    const p = PointF(event.mouse.x, event.mouse.y);
+    const p = PointF(event.getMouse().x, event.getMouse().y);
     fLastCursorPos = p;
     fHasCursorPos = true;
     discoverLayer(ctx);
@@ -899,8 +899,8 @@ unittest {
 
   // Hover -> waitingDelay
   auto ev = AppEvent(AppEvent.Kind.mouseMotion);
-  ev.mouse.x = 50.0f;
-  ev.mouse.y = 35.0f;
+  ev.getMouse().x = 50.0f;
+  ev.getMouse().y = 35.0f;
   auto res = sys.handleEvent(ev, ctx);
   assert(!res.consumed);
   assert(sys.state == TooltipSystem.State.waitingDelay);
@@ -909,8 +909,8 @@ unittest {
 
   // Jitter > threshold resets delay timer
   const TimerId firstDelayId = sys.delayTimerId;
-  ev.mouse.x = 60.0f;
-  ev.mouse.y = 35.0f;
+  ev.getMouse().x = 60.0f;
+  ev.getMouse().y = 35.0f;
   sys.handleEvent(ev, ctx);
   assert(sys.delayTimerId != firstDelayId);
   assert(!host.isTimerActive(firstDelayId));
@@ -932,8 +932,8 @@ unittest {
   assert(sys.animTimerId == invalidTimerId);
 
   // Mouse leaves -> hiding, 60 FPS timer active
-  ev.mouse.x = 200.0f;
-  ev.mouse.y = 200.0f;
+  ev.getMouse().x = 200.0f;
+  ev.getMouse().y = 200.0f;
   sys.handleEvent(ev, ctx);
   assert(sys.state == TooltipSystem.State.hiding);
   assert(host.isTimerActive(sys.animTimerId));
@@ -941,8 +941,8 @@ unittest {
   // Step partway through fade-out, then re-enter -> reverses to showing
   sys.onTimer(ctx, sys.animTimerId, 0.10f);
   assert(sys.currentAlpha > 0.4f && sys.currentAlpha < 0.6f);
-  ev.mouse.x = 50.0f;
-  ev.mouse.y = 35.0f;
+  ev.getMouse().x = 50.0f;
+  ev.getMouse().y = 35.0f;
   sys.handleEvent(ev, ctx);
   assert(sys.state == TooltipSystem.State.showing);
   assert(host.isTimerActive(sys.animTimerId));
@@ -951,8 +951,8 @@ unittest {
   sys.onTimer(ctx, sys.animTimerId, 0.10f);
   assert(sys.state == TooltipSystem.State.visible);
   auto downEv = AppEvent(AppEvent.Kind.mouseButtonDown);
-  downEv.mouse.x = 50.0f;
-  downEv.mouse.y = 35.0f;
+  downEv.getMouse().x = 50.0f;
+  downEv.getMouse().y = 35.0f;
   sys.handleEvent(downEv, ctx);
   assert(sys.state == TooltipSystem.State.hiding);
 
@@ -1016,8 +1016,8 @@ unittest {
 
   // Trigger tooltip near bottom-right corner
   auto ev = AppEvent(AppEvent.Kind.mouseMotion);
-  ev.mouse.x = 270.0f;
-  ev.mouse.y = 175.0f;
+  ev.getMouse().x = 270.0f;
+  ev.getMouse().y = 175.0f;
   tooltipSys.handleEvent(ev, ctx);
   tooltipSys.onTimer(ctx, tooltipSys.delayTimerId, 0.5f);
   assert(popup.visible);
@@ -1080,8 +1080,8 @@ unittest {
   ];
 
   auto ev = AppEvent(AppEvent.Kind.mouseMotion);
-  ev.mouse.x = 30.0f;
-  ev.mouse.y = 20.0f;
+  ev.getMouse().x = 30.0f;
+  ev.getMouse().y = 20.0f;
   sys.handleEvent(ev, ctx);
   sys.onTimer(ctx, sys.delayTimerId, 0.5f);
   assert(popup.visible);
@@ -1158,8 +1158,8 @@ unittest {
 
   AppEvent motion(float x, float y) {
     auto ev = AppEvent(AppEvent.Kind.mouseMotion);
-    ev.mouse.x = x;
-    ev.mouse.y = y;
+    ev.getMouse().x = x;
+    ev.getMouse().y = y;
     return ev;
   }
 
