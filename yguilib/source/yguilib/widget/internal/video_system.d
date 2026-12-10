@@ -40,11 +40,11 @@ final class VideoSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return videoSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.preLayout | SystemPhase.render;
   }
 
@@ -75,7 +75,7 @@ final class VideoSystem : WidgetSystem {
     // A wake sent before the widget was released finds no entry.
     const ViewPos p = indexOfView(data.widget);
     if (p.found()) {
-      fKnown[p.stream].stream.queue().clearWakePending();
+      fKnown[p.stream].stream.getQueue().clearWakePending();
       schedule(fKnown[p.stream]);
     }
     return SystemEventResult(true, false);
@@ -170,13 +170,13 @@ private:
   }
 
   static bool takeFrame(VideoStream s) {
-    const uint gen = s.queue().getGeneration();
+    const uint gen = s.getQueue().getGeneration();
     const bool seekTaken = s.hasPending && s.pending.generation == gen;
     Nullable!VideoFrame f;
     if (gen != s.seenGeneration && !seekTaken) {
-      f = s.queue().popFirst();
-    } else if (!s.clock().getPaused()) {
-      f = s.queue().popDue(s.clock().getNowUs());
+      f = s.getQueue().popFirst();
+    } else if (!s.getClock().getPaused()) {
+      f = s.getQueue().popDue(s.getClock().getNowUs());
     }
     if (f.isNull) {
       return false;
@@ -193,15 +193,15 @@ private:
   /// empty (the queue's wake reschedules).
   void rearmTimer(VideoStream s) {
     stopTimer(s.timer);
-    if (s.clock().getPaused()) {
+    if (s.getClock().getPaused()) {
       return;
     }
-    const Nullable!long next = s.queue().peekNextPts();
+    const Nullable!long next = s.getQueue().peekNextPts();
     if (next.isNull) {
       return;
     }
-    const long mediaDeltaUs = next.get - s.clock().getNowUs();
-    const float r = s.clock().getRate();
+    const long mediaDeltaUs = next.get - s.getClock().getNowUs();
+    const float r = s.getClock().getRate();
     const float effRate = r > 0.01f ? r : 0.01f;
     const long wallDeltaUs = cast(long)(cast(double)mediaDeltaUs / effRate);
     s.timer = startTimer(timerIntervalMs(wallDeltaUs), TimerMode.oneShot);
@@ -285,14 +285,14 @@ private:
       if (s is null || indexOfView(w).found()) {
         continue;
       }
-      const ptrdiff_t i = indexOfStream(s.stream());
+      const ptrdiff_t i = indexOfStream(s.getStream());
       if (i >= 0) {
         fKnown[i].views ~= w;
         continue;
       }
       debug assertQueueUnshared(s.stream());
-      fKnown ~= KnownStream(s.stream(), [w], 0);
-      s.stream().queue().onWake(wakeCallback(w));
+      fKnown ~= KnownStream(s.getStream(), [w], 0);
+      s.getStream().getQueue().onWake(wakeCallback(w));
       schedule(fKnown[$ - 1]);
     }
   }
@@ -301,7 +301,7 @@ private:
   /// queue of `s`.
   void assertQueueUnshared(VideoStream s) {
     foreach (ref k; fKnown) {
-      assert(k.stream is s || k.stream.queue() !is s.queue(),
+      assert(k.stream is s || k.stream.getQueue() !is s.getQueue(),
         "two VideoStreams share one VideoFrameQueue");
     }
   }
@@ -312,7 +312,7 @@ private:
     for (size_t i = fKnown.length; i > 0; --i) {
       for (size_t j = fKnown[i - 1].views.length; j > 0; --j) {
         VideoSurface s = fKnown[i - 1].views[j - 1].components.videoSurface;
-        if (s !is null && s.stream() is fKnown[i - 1].stream) {
+        if (s !is null && s.getStream() is fKnown[i - 1].stream) {
           continue;
         }
         if (removeViewAt(i - 1, j - 1)) {
@@ -338,8 +338,8 @@ private:
     fKnown[si].views = views[0 .. vi] ~ views[vi + 1 .. $];
     if (vi == 0) {
       VideoStream s = fKnown[si].stream;
-      s.queue().onWake(wakeCallback(fKnown[si].views[0]));
-      s.queue().clearWakePending();
+      s.getQueue().onWake(wakeCallback(fKnown[si].views[0]));
+      s.getQueue().clearWakePending();
       schedule(fKnown[si]);
     }
     return false;
@@ -388,7 +388,7 @@ private:
       releaseFrame(s.pending);
       s.hasPending = false;
     }
-    s.queue().onWake(null);
+    s.getQueue().onWake(null);
     fKnown[i] = fKnown[$ - 1];
     fKnown = fKnown[0 .. $ - 1];
     fKnown.assumeSafeAppend();
@@ -528,26 +528,26 @@ version (unittest) {
       wakeWidget = w;
     }
 
-    VideoSurface surface() {
+    VideoSurface getSurface() {
       return w.components.videoSurface;
     }
 
-    VideoStream stream() {
-      return surface().stream();
+    VideoStream getStream() {
+      return getSurface().getStream();
     }
 
     /// Adds `mirror`, a second view of `stream()`.
     void addMirror() {
       mirror = new Widget(2);
       mirror.rect = RectF(0, 100, 80, 45);
-      mirror.components.videoSurface = new VideoSurface(stream());
+      mirror.components.videoSurface = new VideoSurface(getStream());
     }
 
-    VideoSurface mirrorSurface() {
+    VideoSurface getMirrorSurface() {
       return mirror.components.videoSurface;
     }
 
-    WidgetSystemContext context() {
+    WidgetSystemContext getContext() {
       WidgetSystemContext ctx;
       ctx.host = host;
       ctx.root = w;
@@ -561,18 +561,18 @@ version (unittest) {
     }
 
     void preLayout() {
-      auto ctx = context();
+      auto ctx = getContext();
       sys.preLayout(ctx);
     }
 
     void render() {
-      auto ctx = context();
+      auto ctx = getContext();
       sys.render(ctx);
     }
 
     void fireTimer() {
-      auto ctx = context();
-      sys.onTimer(ctx, stream().timer, 0.0f);
+      auto ctx = getContext();
+      sys.onTimer(ctx, getStream().timer, 0.0f);
     }
 
     /// Dispatches the last sent event, which must be the wake.
@@ -584,7 +584,7 @@ version (unittest) {
       assert(ev.getSystem().widget is wakeWidget);
       assert(ev.getSystem().code == VideoSystem.wakeCode);
       host.sentEvents = host.sentEvents[0 .. $ - 1];
-      auto ctx = context();
+      auto ctx = getContext();
       assert(sys.handleSystemEvent(ev.getSystem(), ctx).consumed);
     }
   }
@@ -597,8 +597,8 @@ unittest {
   auto ui = new UiSystemImpl(null);
   assert(ui.getSystemPipeline().findSystem!VideoSystem() !is null);
   auto sys = new VideoSystem();
-  assert(sys.priority == WidgetSystem.videoSystemPriority);
-  assert(sys.phases == (SystemPhase.preLayout | SystemPhase.render));
+  assert(sys.getPriority() == WidgetSystem.videoSystemPriority);
+  assert(sys.getPhases() == (SystemPhase.preLayout | SystemPhase.render));
 }
 
 // Paused: the first frame and the first frame of a new generation are
@@ -609,10 +609,10 @@ unittest {
   assert(rig.queue.onWake() !is null);
   pushFrame(rig.queue, 100);
   rig.deliverWake();
-  assert(rig.stream().hasPending && rig.stream().pending.ptsUs == 100);
+  assert(rig.getStream().hasPending && rig.getStream().pending.ptsUs == 100);
   rig.render();
-  assert(rig.stream().shownPtsUs() == 100);
-  assert(rig.stream().seenGeneration == 0);
+  assert(rig.getStream().getShownPtsUs() == 100);
+  assert(rig.getStream().seenGeneration == 0);
 
   // Same generation while paused: nothing is taken, even when due.
   rig.clock.now = 300;
@@ -620,24 +620,24 @@ unittest {
   rig.deliverWake();
   notifyVideoClockChanged(rig.w);
   rig.preLayout();
-  assert(!rig.stream().hasPending);
+  assert(!rig.getStream().hasPending);
 
   // Seek: flush + push takes the far-future frame at once.
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 5_000_000);
   rig.deliverWake();
-  assert(rig.stream().hasPending);
-  assert(rig.stream().pending.ptsUs == 5_000_000);
+  assert(rig.getStream().hasPending);
+  assert(rig.getStream().pending.ptsUs == 5_000_000);
   // A second reschedule before render keeps the seek frame.
   pushFrame(rig.queue, 5_040_000);
-  rig.stream().clockChanged();
+  rig.getStream().clockChanged();
   rig.preLayout();
-  assert(rig.stream().pending.ptsUs == 5_000_000);
+  assert(rig.getStream().pending.ptsUs == 5_000_000);
   rig.render();
-  assert(rig.stream().shownPtsUs() == 5_000_000);
-  assert(rig.stream().seenGeneration == gen);
+  assert(rig.getStream().getShownPtsUs() == 5_000_000);
+  assert(rig.getStream().seenGeneration == gen);
   assert(rig.host.intervals.length == 0);
-  assert(rig.stream().timer == invalidTimerId);
+  assert(rig.getStream().timer == invalidTimerId);
 }
 
 // Running: the timer interval is next pts - now in ms, at least 1.
@@ -649,29 +649,29 @@ unittest {
   pushFrame(rig.queue, 21_000);
   pushFrame(rig.queue, 41_000);
   rig.preLayout();
-  assert(rig.stream().pending.ptsUs == 1000);
+  assert(rig.getStream().pending.ptsUs == 1000);
   assert(rig.host.intervals == [20]);
-  assert(rig.stream().timer == 1);
+  assert(rig.getStream().timer == 1);
   rig.render();
 
   rig.clock.now = 21_500;
   rig.fireTimer();
-  assert(rig.stream().pending.ptsUs == 21_000);
+  assert(rig.getStream().pending.ptsUs == 21_000);
   assert(rig.host.intervals == [20, 19]);
   rig.render();
 
   rig.clock.now = 40_500;
   rig.fireTimer();
-  assert(!rig.stream().hasPending);
+  assert(!rig.getStream().hasPending);
   assert(rig.host.intervals == [20, 19, 1]);
 
   // Pause: the clock change stops the timer and starts none.
-  const TimerId active = rig.stream().timer;
+  const TimerId active = rig.getStream().timer;
   rig.clock.frozen = true;
   notifyVideoClockChanged(rig.w);
   rig.preLayout();
   assert(rig.host.stopped == [active]);
-  assert(rig.stream().timer == invalidTimerId);
+  assert(rig.getStream().timer == invalidTimerId);
   assert(rig.host.intervals.length == 3);
 }
 
@@ -688,14 +688,14 @@ unittest {
   rig.clock.now = 1500;
   pushFrame(rig.queue, 2000);
   rig.deliverWake();
-  assert(!rig.stream().hasPending);
+  assert(!rig.getStream().hasPending);
   assert(rig.host.intervals == [1]);
   rig.clock.now = 2000;
   rig.fireTimer();
-  assert(rig.stream().pending.ptsUs == 2000);
+  assert(rig.getStream().pending.ptsUs == 2000);
 
   // Other system event codes pass through.
-  auto ctx = rig.context();
+  auto ctx = rig.getContext();
   const auto other = AppEvent.SystemData(
     rig.sys, rig.w, VideoSystem.wakeCode + 1
   );
@@ -716,11 +716,11 @@ unittest {
   rig.deliverWake();
   rig.clock.now = 35;
   rig.fireTimer();
-  assert(rig.stream().pending.ptsUs == 30);
+  assert(rig.getStream().pending.ptsUs == 30);
   assert(releases == before + 2);
   rig.render(); // no renderer: released without upload
   assert(releases == before + 3);
-  assert(rig.stream().shownPtsUs() == 30);
+  assert(rig.getStream().getShownPtsUs() == 30);
 
   rig.clock.now = 100;
   pushFrame(rig.queue, 50);
@@ -728,14 +728,14 @@ unittest {
   rig.visible = false;
   rig.render();
   assert(releases == before + 4);
-  assert(!rig.stream().hasPending);
-  assert(rig.stream().shownPtsUs() == 30);
+  assert(!rig.getStream().hasPending);
+  assert(rig.getStream().getShownPtsUs() == 30);
 }
 
 // The presented event carries [pts, generation].
 unittest {
   auto rig = new VideoRig();
-  rig.surface().presentedEvent = rig.host.evId("framePresented");
+  rig.getSurface().presentedEvent = rig.host.evId("framePresented");
   rig.preLayout();
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 777_000);
@@ -757,11 +757,11 @@ unittest {
   pushFrame(rig.queue, 0);
   pushFrame(rig.queue, 40_000);
   rig.preLayout();
-  assert(rig.stream().hasPending);
-  const TimerId active = rig.stream().timer;
+  assert(rig.getStream().hasPending);
+  const TimerId active = rig.getStream().timer;
   assert(active != invalidTimerId);
   const int before = releases;
-  VideoStream s = rig.stream();
+  VideoStream s = rig.getStream();
   rig.sys.onWidgetReleased(rig.w);
   assert(releases == before + 1);
   assert(!s.hasPending);
@@ -770,7 +770,7 @@ unittest {
   assert(rig.queue.onWake() is null);
 
   // A stale wake for the forgotten widget is consumed and ignored.
-  auto ctx = rig.context();
+  auto ctx = rig.getContext();
   ctx.visibleWidgets = null;
   const AppEvent wake = AppEvent.widgetSystemEvent(
     AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
@@ -790,26 +790,26 @@ unittest {
   rig.preLayout();
   assert(rig.sys.fKnown.length == 1);
   assert(rig.sys.fKnown[0].views == [rig.w, rig.mirror]);
-  assert(rig.surface().stream() is rig.mirrorSurface().stream());
+  assert(rig.getSurface().getStream() is rig.getMirrorSurface().getStream());
 
   const int before = releases;
   pushFrame(rig.queue, 1000);
   pushFrame(rig.queue, 41_000);
   assert(rig.host.sentEvents.length == 1); // one wake
   rig.deliverWake();
-  assert(rig.stream().pending.ptsUs == 1000);
+  assert(rig.getStream().pending.ptsUs == 1000);
   assert(rig.queue.length() == 1); // one pop
   assert(rig.host.intervals == [40]); // one timer
   rig.render();
   assert(releases == before + 1);
-  assert(rig.surface().stream().shownPtsUs() == 1000);
-  assert(rig.mirrorSurface().stream().shownPtsUs() == 1000);
+  assert(rig.getSurface().getStream().getShownPtsUs() == 1000);
+  assert(rig.getMirrorSurface().getStream().getShownPtsUs() == 1000);
 
   rig.clock.now = 41_000;
   rig.fireTimer();
   rig.render();
   assert(releases == before + 2);
-  assert(rig.mirrorSurface().stream().shownPtsUs() == 41_000);
+  assert(rig.getMirrorSurface().getStream().getShownPtsUs() == 41_000);
   assert(rig.host.intervals == [40]);
 }
 
@@ -825,14 +825,14 @@ unittest {
 
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 5_000_000);
-  rig.w.dirty = false;
-  rig.mirror.dirty = false;
+  rig.w.setDirty(false);
+  rig.mirror.setDirty(false);
   rig.deliverWake();
-  assert(rig.w.dirty && rig.mirror.dirty);
+  assert(rig.w.getDirty() && rig.mirror.getDirty());
   rig.render();
-  assert(rig.surface().stream().shownPtsUs() == 5_000_000);
-  assert(rig.mirrorSurface().stream().shownPtsUs() == 5_000_000);
-  assert(rig.stream().seenGeneration == gen);
+  assert(rig.getSurface().getStream().getShownPtsUs() == 5_000_000);
+  assert(rig.getMirrorSurface().getStream().getShownPtsUs() == 5_000_000);
+  assert(rig.getStream().seenGeneration == gen);
 }
 
 // Releasing one view keeps the stream, pending frame, timer and onWake
@@ -844,7 +844,7 @@ unittest {
   pushFrame(rig.queue, 0);
   pushFrame(rig.queue, 40_000);
   rig.preLayout();
-  VideoStream s = rig.stream();
+  VideoStream s = rig.getStream();
   assert(s.hasPending && s.timer != invalidTimerId);
   const int before = releases;
 
@@ -863,7 +863,7 @@ unittest {
   rig.deliverWake();
 
   // A stale wake for the released view is consumed and ignored.
-  auto ctx = rig.context();
+  auto ctx = rig.getContext();
   const AppEvent stale = AppEvent.widgetSystemEvent(
     AppEvent.SystemData(rig.sys, rig.w, VideoSystem.wakeCode)
   );
@@ -903,8 +903,8 @@ unittest {
 unittest {
   auto rig = new VideoRig();
   rig.addMirror();
-  rig.surface().presentedEvent = rig.host.evId("framePresented");
-  rig.mirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
+  rig.getSurface().presentedEvent = rig.host.evId("framePresented");
+  rig.getMirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
   rig.preLayout();
   pushFrame(rig.queue, 100);
   rig.deliverWake();
@@ -922,7 +922,7 @@ unittest {
   rig.host.sentEvents = null;
 
   // A null name sends nothing for that view.
-  rig.mirrorSurface().presentedEvent = nullEventId;
+  rig.getMirrorSurface().presentedEvent = nullEventId;
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 200);
   rig.deliverWake();
@@ -936,7 +936,7 @@ unittest {
   rig.host.sentEvents = null;
 
   // A hidden view gets no event.
-  rig.mirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
+  rig.getMirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
   rig.visible = false;
   rig.queue.flush();
   pushFrame(rig.queue, 300);
@@ -957,8 +957,8 @@ unittest {
   rig.deliverWake();
   rig.render();
   assert(releases == before + 1);
-  assert(!rig.stream().hasPending);
-  assert(rig.stream().hasFrame() && rig.stream().shownPtsUs() == 100);
+  assert(!rig.getStream().hasPending);
+  assert(rig.getStream().hasFrame() && rig.getStream().getShownPtsUs() == 100);
   assert(rig.sys.fKnown[0].views.length == 2); // hidden view stays known
 }
 
@@ -995,11 +995,11 @@ unittest {
 
   auto rig = new VideoRig();
   rig.w.rect = RectF(20, 20, 100, 50);
-  rig.surface().letterbox = ColorF(1, 0, 0, 1);
+  rig.getSurface().letterbox = ColorF(1, 0, 0, 1);
   rig.addMirror();
   rig.mirror.rect = RectF(150, 20, 40, 100);
-  rig.mirrorSurface().fit = VideoFit.stretch;
-  rig.mirrorSurface().tint = ColorF(0, 1, 0, 1);
+  rig.getMirrorSurface().fit = VideoFit.stretch;
+  rig.getMirrorSurface().tint = ColorF(0, 1, 0, 1);
   scope(exit) rig.sys.onWidgetReleased(rig.w);
   scope(exit) rig.sys.onWidgetReleased(rig.mirror);
   scope(exit) win.endTargets();
@@ -1034,7 +1034,7 @@ unittest {
   ctx.visibleWidgets = widgets;
   rig.sys.render(ctx);
   assert(releases == before + 1); // uploaded once and released
-  assert(rig.stream().tex !is null && rig.stream().tex.hasFrame());
+  assert(rig.getStream().tex !is null && rig.getStream().tex.hasFrame());
 
   r.clearFrame(ColorF(0, 0, 1, 1));
   auto painter = new WidgetPainterSystem();
@@ -1057,7 +1057,7 @@ unittest {
 
   // Releasing one view keeps the texture and wake for the other.
   rig.sys.onWidgetReleased(rig.w);
-  assert(rig.stream().tex !is null && rig.stream().tex.hasFrame());
+  assert(rig.getStream().tex !is null && rig.getStream().tex.hasFrame());
   assert(rig.queue.onWake() !is null);
 }
 

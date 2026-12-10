@@ -377,7 +377,7 @@ private:
 
   bool handlePlaybackCommand(EventId id, in CommandPayload payload) {
     // With K held, J / L (keys only) step or slow-shuttle instead.
-    const bool neighbor = fShuttle.state().kHeld
+    const bool neighbor = fShuttle.getState().kHeld
       && payload.source == CommandSource.key;
     if (id == fCommands.playPause.id) {
       fShuttle.togglePlayPause();
@@ -528,7 +528,7 @@ private:
   }
 
   void handleTimelineSeek(long targetUs) {
-    if (fShuttle.state().dragging) {
+    if (fShuttle.getState().dragging) {
       fShuttle.scrubTo(targetUs);
       return;
     }
@@ -538,7 +538,7 @@ private:
   }
 
   SmartCutPlan buildCurrentSmartCutPlan() const {
-    const auto st = fShuttle.state();
+    const auto st = fShuttle.getState();
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
       OutputPathRequest()
@@ -610,7 +610,7 @@ private:
     if (isExportRunning() || !fModelTracker.getModel().hasVideo) {
       return;
     }
-    fView.presetJumpText(formatTimestampMs(fShuttle.state().positionUs));
+    fView.presetJumpText(formatTimestampMs(fShuttle.getState().positionUs));
     auto m = fModelTracker.edit();
     m.jumpError = "";
     fModelTracker.commit(m);
@@ -755,7 +755,7 @@ private:
   }
 
   bool syncScrollbarFromShuttle() {
-    const ShuttleState st = fShuttle.state();
+    const ShuttleState st = fShuttle.getState();
     if (st.dragging) {
       return false;
     }
@@ -779,7 +779,7 @@ private:
   }
 
   void syncModelFromShuttle() {
-    const ShuttleState st = fShuttle.state();
+    const ShuttleState st = fShuttle.getState();
     const auto cur = fModelTracker.getModel();
     const bool hasVid = fShuttle.hasVideo();
     const long durUs = fShuttle.durationUs();
@@ -808,7 +808,7 @@ private:
   }
 
   void syncTimers() {
-    const ShuttleState st = fShuttle.state();
+    const ShuttleState st = fShuttle.getState();
     const bool wantShuttle = st.needsShuttleTimer && !st.dragging;
     syncRepeatTimer(fShuttleTimerId, wantShuttle, shuttleTickIntervalMs);
     syncDwellTimer(st.needsDwellTimer);
@@ -837,7 +837,7 @@ private:
 
   Effects handleBusyDelayTimer() {
     fBusyDelayTimerId = invalidTimerId;
-    if (!fShuttle.state().seekPending) {
+    if (!fShuttle.getState().seekPending) {
       return Effects();
     }
     fBusyVisible = true;
@@ -847,7 +847,7 @@ private:
   }
 
   Effects handleBusyAnimTimer(float dt) {
-    if (!fBusyVisible || !fShuttle.state().seekPending) {
+    if (!fBusyVisible || !fShuttle.getState().seekPending) {
       stopTimer(fBusyAnimTimerId);
       return Effects();
     }
@@ -996,31 +996,31 @@ unittest {
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
   ).consume);
-  assert(shuttle.state().playing && shuttle.state().speed == 1.0);
+  assert(shuttle.getState().playing && shuttle.getState().speed == 1.0);
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
   ).consume);
-  assert(!shuttle.state().playing && shuttle.state().speed == 0.0);
+  assert(!shuttle.getState().playing && shuttle.getState().speed == 0.0);
 
   // J / L shuttle and timer lifecycle.
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
   ).consume);
-  assert(shuttle.state().speed == 1.0);
+  assert(shuttle.getState().speed == 1.0);
   assert(ctrl.fShuttleTimerId == invalidTimerId);
   foreach (_; 0 .. 3) {
     sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
     );
   }
-  assert(shuttle.state().speed == 8.0);
+  assert(shuttle.getState().speed == 8.0);
   assert(ctrl.fShuttleTimerId != invalidTimerId);
 
   // K parks immediately and stops shuttle timer.
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.k, Scancode.k, 0, false)
   );
-  assert(shuttle.state().speed == 0.0);
+  assert(shuttle.getState().speed == 0.0);
   assert(ctrl.fShuttleTimerId == invalidTimerId);
 
   // K + tap L steps +1 frame; K + hold L -> dwell timer -> +0.5x.
@@ -1032,7 +1032,7 @@ unittest {
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
   );
   assert(ctrl.fDwellTimerId == invalidTimerId);
-  assert(shuttle.state().positionUs == 40_000);
+  assert(shuttle.getState().positionUs == 40_000);
 
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
@@ -1040,11 +1040,11 @@ unittest {
   const TimerId dwellId = ctrl.fDwellTimerId;
   assert(dwellId != invalidTimerId);
   assert(ctrl.onTimer(dwellId, 0.25f).view);
-  assert(shuttle.state().speed == 0.5);
+  assert(shuttle.getState().speed == 0.5);
   sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
   );
-  assert(shuttle.state().speed == 0.0);
+  assert(shuttle.getState().speed == 0.0);
   sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.k, Scancode.k, 0, false)
   );
@@ -1054,22 +1054,22 @@ unittest {
     keyEv(AppEvent.Kind.keyDown, Keycode.rightbracket, Scancode.rightbracket,
       0, false)
   );
-  assert(shuttle.state().positionUs == 80_000);
+  assert(shuttle.getState().positionUs == 80_000);
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.leftbracket, Scancode.leftbracket,
       0, false)
   );
-  assert(shuttle.state().positionUs == 40_000);
+  assert(shuttle.getState().positionUs == 40_000);
 
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
       Keymod.shift, false)
   );
-  assert(shuttle.state().positionUs == 1_040_000);
+  assert(shuttle.getState().positionUs == 1_040_000);
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, 0, false)
   );
-  assert(shuttle.state().markOutUs == 1_040_000);
+  assert(shuttle.getState().markOutUs == 1_040_000);
 
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.right, Scancode.right,
@@ -1079,8 +1079,8 @@ unittest {
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, 0, false)
   );
-  assert(shuttle.state().markInUs == 1_040_000);
-  assert(shuttle.state().markOutUs == 2_040_000);
+  assert(shuttle.getState().markInUs == 1_040_000);
+  assert(shuttle.getState().markOutUs == 2_040_000);
   assert(ctrl.shouldDumpOnExit());
   assert(ctrl.formatExitDump().indexOf("ffmpeg") >= 0);
 
@@ -1088,25 +1088,25 @@ unittest {
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.home, Scancode.home, 0, false)
   );
-  assert(shuttle.state().positionUs == 0);
+  assert(shuttle.getState().positionUs == 0);
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.o, Scancode.o, Keymod.shift, false)
   );
-  assert(shuttle.state().positionUs == 2_040_000);
+  assert(shuttle.getState().positionUs == 2_040_000);
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.i, Scancode.i, Keymod.shift, false)
   );
-  assert(shuttle.state().positionUs == 1_040_000);
+  assert(shuttle.getState().positionUs == 1_040_000);
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.end, Scancode.end, 0, false)
   );
-  assert(shuttle.state().positionUs == 9_960_000);
+  assert(shuttle.getState().positionUs == 9_960_000);
 
   // Shift+L toggles loop.
   sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, Keymod.shift, false)
   );
-  assert(shuttle.state().loopEnabled);
+  assert(shuttle.getState().loopEnabled);
 
   // Enter marks current marks as exported and clears exit-dump flag.
   sendKey(
@@ -1120,7 +1120,7 @@ unittest {
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
   assert(view.isScrubDragging());
   ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(3_000)));
-  assert(shuttle.state().positionUs == 3_000_000);
+  assert(shuttle.getState().positionUs == 3_000_000);
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   assert(!view.isScrubDragging());
 
@@ -1199,14 +1199,14 @@ unittest {
 
   // Audio-only playback activates 33 ms UI refresh timer and stops on pause.
   ctrl.handleEvent(fireForTest(cmds.playPause));
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
   assert(ctrl.fAudioUiTimerId != invalidTimerId);
   host.nowUs = 2_500_000;
   assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
-  assert(shuttle.state().positionUs == 2_500_000);
+  assert(shuttle.getState().positionUs == 2_500_000);
 
   ctrl.handleEvent(fireForTest(cmds.playPause));
-  assert(!shuttle.state().playing);
+  assert(!shuttle.getState().playing);
   assert(ctrl.fAudioUiTimerId == invalidTimerId);
 
   ctrl.onPop();
@@ -1312,15 +1312,15 @@ unittest {
 
   // Start playback, then open Help via `?` -> playback pauses immediately.
   dispatch(keyEv(Keycode.space, Scancode.space, 0));
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
   dispatch(question);
-  assert(!shuttle.state().playing);
+  assert(!shuttle.getState().playing);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   assert(ui.getModalActive());
 
   // The modal barrier blocks player keys and `?` while Help is open.
   assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
-  assert(!shuttle.state().playing);
+  assert(!shuttle.getState().playing);
   assert(!dispatch(question).consume);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
   // Opening Help again while it is open is a no-op.
@@ -1345,11 +1345,11 @@ unittest {
   // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
   // the Close button dismisses it.
   dispatchCommand(cmds.playPause);
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
   AppEvent ctrlAltI = keyEv(Keycode.i, Scancode.i,
     Keymod.ctrl | Keymod.alt);
   dispatch(ctrlAltI);
-  assert(!shuttle.state().playing);
+  assert(!shuttle.getState().playing);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
   assert(!dispatch(ctrlAltI).consume);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
@@ -1359,7 +1359,7 @@ unittest {
   // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
   // cancel closes.
   dispatchCommand(cmds.playPause);
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
   ctrl.fExportQueue.reset("/tmp/out.mp4", 1);
   ctrl.fExportQueue.pushStepUpdate(
     "frame=10 time=00:00:01.00", true, 0, "Stream copy", 0.5, "50%"
@@ -1373,7 +1373,7 @@ unittest {
     modelTracker.commit(m);
   }
   dispatchView(events.exportUpdate);
-  assert(!shuttle.state().playing);
+  assert(!shuttle.getState().playing);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
   assert(modelTracker.getModel().exportProgress == 0.5);
   assert(!modelTracker.getModel().exportFinished);
@@ -1411,13 +1411,13 @@ unittest {
   assert(modelTracker.getModel().jumpError.length > 0);
   dispatch(jumpEdit("1.5"));
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
-  const long jumped = shuttle.state().positionUs;
+  const long jumped = shuttle.getState().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
   dispatchCommand(cmds.jumpTo);
   assert(modelTracker.getModel().jumpError.length == 0);
   dispatch(jumpEdit("99:"));
-  assert(shuttle.state().positionUs > jumped
-    && shuttle.state().positionUs <= shuttle.durationUs());
+  assert(shuttle.getState().positionUs > jumped
+    && shuttle.getState().positionUs <= shuttle.durationUs());
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
@@ -1633,11 +1633,11 @@ unittest {
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
   assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.full);
   assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)).consume);
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.videoOnly);
-  assert(shuttle.state().playing);
+  assert(shuttle.getState().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(modelTracker.getModel().viewportUiMode
@@ -1744,7 +1744,7 @@ unittest {
     if (w.name == targetName) {
       return w;
     }
-    foreach (c; w.children) {
+    foreach (c; w.getChildren()) {
       if (Widget found = findByName(c, targetName)) {
         return found;
       }
@@ -1765,7 +1765,7 @@ unittest {
   HandleResult dispatch(AppEvent ev) {
     WidgetSystemContext ctx;
     ctx.host = ui;
-    ctx.root = view.rootWidget();
+    ctx.root = view.getRootWidget();
     if (keySys.handleCaptureEvent(ev, ctx).consumed) {
       return HandleResult.consumed();
     }
@@ -1788,7 +1788,7 @@ unittest {
     return HandleResult.nothing();
   }
 
-  Widget dialogLayer = findByName(view.rootWidget(), "dialogLayer");
+  Widget dialogLayer = findByName(view.getRootWidget(), "dialogLayer");
   Widget helpCard = findByName(dialogLayer, "helpCard");
   Widget helpBox = findByName(helpCard, "helpTextBox");
   assert(dialogLayer !is null && helpCard !is null && helpBox !is null);
@@ -1822,7 +1822,7 @@ unittest {
   assert(dialogLayer.visible && helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(area.components.scrollableArea.offset.y == 24.0f);
-  assert(shuttle.state().speed == 0.0);
+  assert(shuttle.getState().speed == 0.0);
 
   assert(dispatch(keyEv(Keycode.down, Scancode.down, 0)).consume);
   assert(area.components.scrollableArea.offset.y == 48.0f);
@@ -1860,9 +1860,9 @@ unittest {
   view.update();
   assert(!dialogLayer.visible && !helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
-  assert(shuttle.state().speed == -1.0);
+  assert(shuttle.getState().speed == -1.0);
   assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
-  assert(shuttle.state().speed == 0.0);
+  assert(shuttle.getState().speed == 0.0);
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
   ctrl.onPop();
@@ -2158,7 +2158,7 @@ unittest {
     shuttle.stepSeconds(18);
     ctrl.handleEvent(fireForTest(cmds.shuttleJ));
     ctrl.handleEvent(fireForTest(cmds.shuttleJ));
-    assert(shuttle.state().speed == -2.0);
+    assert(shuttle.getState().speed == -2.0);
     assert(ctrl.fShuttleTimerId != invalidTimerId);
     sbCtrl.update();
 

@@ -11,12 +11,12 @@ import yguilib.widget.internal.layout_dimension : clampDimension;
 /// Positions and optionally sizes a widget according to its Anchor component.
 /// `w` may be null (no-op).
 void handleAnchorComp(Widget w) {
-  if (w is null || w.components.anchor is null || w.parent is null) {
+  if (w is null || w.components.anchor is null || w.getParent() is null) {
     return;
   }
 
   const Anchor anchor = w.components.anchor;
-  const RectF contentRect = w.parent.contentArea();
+  const RectF contentRect = w.getParent().getContentArea();
   const Size szComp = w.components.size;
 
   resolveAxisAnchor(w, anchor, szComp, contentRect, true);

@@ -19,7 +19,7 @@ struct TimerEntry {
 /// Manages wall-clock timers bound to owners.
 struct TimerService {
   /// Sets a custom nanosecond clock delegate, or `null` to use `MonoTime`.
-  void clock(long delegate() clock) {
+  void setClock(long delegate() clock) {
     clockFn = clock;
   }
 
@@ -249,7 +249,7 @@ unittest {
 
   long fakeNowNs = 1_000_000_000L;
   TimerService svc;
-  svc.clock(() => fakeNowNs);
+  svc.setClock(() => fakeNowNs);
 
   // Idle when empty -> -1
   assert(svc.nextWaitTimeoutMs(fakeNowNs) == -1);
@@ -356,7 +356,7 @@ unittest {
 
   long fakeNowNs = 100_000_000L;
   TimerService svc;
-  svc.clock(() => fakeNowNs);
+  svc.setClock(() => fakeNowNs);
 
   auto ctrl = new DummyCtrl();
   auto sys = new DummySys();
@@ -395,7 +395,7 @@ unittest {
   enum size_t timerCount = 40;
   long fakeNowNs = 1_000_000_000L;
   TimerService svc;
-  svc.clock(() => fakeNowNs);
+  svc.setClock(() => fakeNowNs);
 
   auto owner = new Object();
   TimerId[timerCount] ids;
@@ -427,7 +427,7 @@ unittest {
 
   long fakeNowNs = 1_000_000_000L;
   TimerService svc;
-  svc.clock(() => fakeNowNs);
+  svc.setClock(() => fakeNowNs);
 
   auto owner = new Object();
   // Repeat with intervalMs == 0 clamps to 1 ms; oneShot with 0 fires now.

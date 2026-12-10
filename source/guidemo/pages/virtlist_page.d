@@ -132,10 +132,10 @@ final class VirtListPage {
     const auto hm = hListTracker.getModel();
     const VirtListComponent vComp = findVirtListComponent(vListRoot);
     const VirtListComponent hComp = findVirtListComponent(hListRoot);
-    const size_t vAct = (vComp !is null) ? vComp.activeWidgetsCount : 0;
-    const size_t vPool = (vComp !is null) ? vComp.pooledWidgetsCount : 0;
-    const size_t hAct = (hComp !is null) ? hComp.activeWidgetsCount : 0;
-    const size_t hPool = (hComp !is null) ? hComp.pooledWidgetsCount : 0;
+    const size_t vAct = (vComp !is null) ? vComp.getActiveWidgetsCount() : 0;
+    const size_t vPool = (vComp !is null) ? vComp.getPooledWidgetsCount() : 0;
+    const size_t hAct = (hComp !is null) ? hComp.getActiveWidgetsCount() : 0;
+    const size_t hPool = (hComp !is null) ? hComp.getPooledWidgetsCount() : 0;
     const size_t stops = vProvider.recycledStopCount();
     const size_t videos = vProvider.activeVideoCount();
 
@@ -199,7 +199,7 @@ final class VirtListPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -291,9 +291,9 @@ private:
         }
       }
     }
-    if (listRoot.children.length > 0 &&
-        listRoot.children[0].children.length > 0) {
-      return listRoot.children[0].children[0].components.virtList;
+    if (listRoot.getChildren().length > 0 &&
+        listRoot.getChildren()[0].getChildren().length > 0) {
+      return listRoot.getChildren()[0].getChildren()[0].components.virtList;
     }
     return null;
   }

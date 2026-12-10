@@ -7,7 +7,7 @@ import yguilib.widget.data_comp;
 
 /// Handles WidgetArrayComponent and other from data_components.
 final class DataSystem : WidgetSystem {
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.preLayout;
   }
 
@@ -27,13 +27,13 @@ private:
     }
 
     size_t visibleCount = 0;
-    foreach (uw; w.children) {
+    foreach (uw; w.getChildren()) {
       if (uw.visible) {
         ++visibleCount;
       }
     }
 
-    const size_t availableWidgets = w.children.length;
+    const size_t availableWidgets = w.getChildren().length;
     const bool layoutChanged = visibleCount != c.itemsCount;
     const bool shouldUpdateWidgets = layoutChanged || c.modelChanged;
 
@@ -44,7 +44,7 @@ private:
         c.provider.addWidget(w);
       }
 
-      foreach (i, uw; w.children) {
+      foreach (i, uw; w.getChildren()) {
         const bool vis = (i < c.itemsCount);
         if (uw.visible != vis) {
           uw.visible = vis;
@@ -55,11 +55,11 @@ private:
     }
 
     if (shouldUpdateWidgets) {
-      const size_t updateCount = c.itemsCount < w.children.length
+      const size_t updateCount = c.itemsCount < w.getChildren().length
         ? c.itemsCount
-        : w.children.length;
+        : w.getChildren().length;
       for (size_t i = 0; i < updateCount; ++i) {
-        c.provider.updateWidgetAt(w.children[i], i);
+        c.provider.updateWidgetAt(w.getChildren()[i], i);
       }
       c.modelChanged = false;
     }
@@ -104,8 +104,8 @@ private:
 
 unittest {
   auto ds = new DataSystem();
-  assert(ds.phases == SystemPhase.preLayout);
-  assert(ds.priority == WidgetSystem.defaultPriority);
+  assert(ds.getPhases() == SystemPhase.preLayout);
+  assert(ds.getPriority() == WidgetSystem.defaultPriority);
 }
 
 unittest {
@@ -120,7 +120,7 @@ unittest {
   plainWidget.rect = RectF(0, 0, 100, 100);
   ctx.visibleWidgets = [VisibleWidget(plainWidget, RectF(0, 0, 100, 100))];
   ds.preLayout(ctx);
-  assert(plainWidget.children.length == 0);
+  assert(plainWidget.getChildren().length == 0);
 
   // Widget with widgetArray but null provider should safely do nothing
   auto arrWidget = new Widget(2);
@@ -129,7 +129,7 @@ unittest {
   arrWidget.components.widgetArray.itemsCount = 3;
   ctx.visibleWidgets = [VisibleWidget(arrWidget, RectF(0, 0, 100, 100))];
   ds.preLayout(ctx);
-  assert(arrWidget.children.length == 0);
+  assert(arrWidget.getChildren().length == 0);
 }
 
 unittest {
@@ -149,11 +149,11 @@ unittest {
   // Initial creation: 3 widgets added and updated
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 3);
-  assert(container.children.length == 3);
+  assert(container.getChildren().length == 3);
   assert(provider.updateWidgetCalls == 3);
   assert(provider.updatedIndices == [0, 1, 2]);
-  assert(provider.updatedWidgets == container.children);
-  foreach (child; container.children) {
+  assert(provider.updatedWidgets == container.getChildren());
+  foreach (child; container.getChildren()) {
     assert(child.visible);
   }
   assert(!comp.modelChanged);
@@ -163,7 +163,7 @@ unittest {
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 0);
   assert(provider.updateWidgetCalls == 0);
-  assert(container.children.length == 3);
+  assert(container.getChildren().length == 3);
 
   // Model changed flag triggers update without adding new widgets
   provider.reset();
@@ -172,7 +172,7 @@ unittest {
   assert(provider.addWidgetCalls == 0);
   assert(provider.updateWidgetCalls == 3);
   assert(provider.updatedIndices == [0, 1, 2]);
-  assert(provider.updatedWidgets == container.children);
+  assert(provider.updatedWidgets == container.getChildren());
   assert(!comp.modelChanged);
 }
 
@@ -191,17 +191,17 @@ unittest {
 
   // Initial populate to 3 items
   ds.preLayout(ctx);
-  assert(container.children.length == 3);
+  assert(container.getChildren().length == 3);
 
   // Grow itemsCount from 3 to 5: allocates 2 additional widgets
   provider.reset();
   comp.itemsCount = 5;
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 2);
-  assert(container.children.length == 5);
+  assert(container.getChildren().length == 5);
   assert(provider.updateWidgetCalls == 5);
   assert(provider.updatedIndices == [0, 1, 2, 3, 4]);
-  foreach (child; container.children) {
+  foreach (child; container.getChildren()) {
     assert(child.visible);
   }
 
@@ -210,12 +210,12 @@ unittest {
   comp.itemsCount = 2;
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 0);
-  assert(container.children.length == 5);
-  assert(container.children[0].visible);
-  assert(container.children[1].visible);
-  assert(!container.children[2].visible);
-  assert(!container.children[3].visible);
-  assert(!container.children[4].visible);
+  assert(container.getChildren().length == 5);
+  assert(container.getChildren()[0].visible);
+  assert(container.getChildren()[1].visible);
+  assert(!container.getChildren()[2].visible);
+  assert(!container.getChildren()[3].visible);
+  assert(!container.getChildren()[4].visible);
   assert(provider.updateWidgetCalls == 2);
   assert(provider.updatedIndices == [0, 1]);
 
@@ -230,12 +230,12 @@ unittest {
   comp.itemsCount = 4;
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 0);
-  assert(container.children.length == 5);
-  assert(container.children[0].visible);
-  assert(container.children[1].visible);
-  assert(container.children[2].visible);
-  assert(container.children[3].visible);
-  assert(!container.children[4].visible);
+  assert(container.getChildren().length == 5);
+  assert(container.getChildren()[0].visible);
+  assert(container.getChildren()[1].visible);
+  assert(container.getChildren()[2].visible);
+  assert(container.getChildren()[3].visible);
+  assert(!container.getChildren()[4].visible);
   assert(provider.updateWidgetCalls == 4);
   assert(provider.updatedIndices == [0, 1, 2, 3]);
 
@@ -246,8 +246,8 @@ unittest {
   comp.modelChanged = true;
   ds.preLayout(ctx);
   assert(provider.addWidgetCalls == 0);
-  assert(container.children.length == 5);
-  foreach (child; container.children) {
+  assert(container.getChildren().length == 5);
+  foreach (child; container.getChildren()) {
     assert(!child.visible);
   }
   assert(provider.updateWidgetCalls == 0);
@@ -286,11 +286,11 @@ unittest {
   ];
 
   ds.preLayout(ctx);
-  assert(cont1.children.length == 2);
+  assert(cont1.getChildren().length == 2);
   assert(prov1.addWidgetCalls == 2);
   assert(prov1.updateWidgetCalls == 2);
 
-  assert(cont2.children.length == 1);
+  assert(cont2.getChildren().length == 1);
   assert(prov2.addWidgetCalls == 1);
   assert(prov2.updateWidgetCalls == 1);
 }
@@ -309,7 +309,7 @@ unittest {
   auto ds = new DataSystem();
   auto container = new Widget(1);
   container.rect = RectF(0, 0, 100, 100);
-  container.layoutDirty = false;
+  container.setLayoutDirty(false);
   auto comp = new WidgetArrayComponent();
   auto noOpProv = new NoOpAddProvider();
   comp.provider = noOpProv;
@@ -319,8 +319,8 @@ unittest {
   WidgetSystemContext ctx;
   ctx.visibleWidgets = [VisibleWidget(container, RectF(0, 0, 100, 100))];
   ds.preLayout(ctx);
-  assert(container.children.length == 0);
+  assert(container.getChildren().length == 0);
   assert(noOpProv.updateCalls == 0);
-  assert(container.layoutDirty);
+  assert(container.getLayoutDirty());
 }
 

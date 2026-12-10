@@ -472,8 +472,8 @@ private:
     applyRowDimensions(refs.videoSubtree, wPx, hPx);
     const float trackW = wPx - 24.0f;
     applyRowDimensions(refs.videoProgressTrack, trackW, 10.0f);
-    if (refs.videoSubtree.children.length > 0) {
-      applyRowDimensions(refs.videoSubtree.children[0], trackW, 22.0f);
+    if (refs.videoSubtree.getChildren().length > 0) {
+      applyRowDimensions(refs.videoSubtree.getChildren()[0], trackW, 22.0f);
     }
     applyRowDimensions(
       refs.videoMetaLabel, trackW, item.expanded ? 40.0f : 18.0f
@@ -518,9 +518,9 @@ private:
 
     applyRowDimensions(refs.imageSubtree, wPx, hPx);
     const bool wide = (wPx > 600.0f);
-    if (refs.imageSubtree.children.length >= 2) {
+    if (refs.imageSubtree.getChildren().length >= 2) {
       applyRowDimensions(
-        refs.imageSubtree.children[1], wPx - 120.0f, hPx - 16.0f
+        refs.imageSubtree.getChildren()[1], wPx - 120.0f, hPx - 16.0f
       );
     }
     applyRowDimensions(refs.imageExifLabel, wPx - 120.0f, hPx - 44.0f);
@@ -885,7 +885,7 @@ private:
 
     applyCardDimensions(refs.segmentSubtree, wPx, hPx);
     const float innerW = wPx - 24.0f;
-    foreach (child; refs.segmentSubtree.children) {
+    foreach (child; refs.segmentSubtree.getChildren()) {
       applyCardDimensions(child, innerW, child.rect.height);
     }
     updateCaption(

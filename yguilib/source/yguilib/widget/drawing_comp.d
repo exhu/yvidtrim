@@ -105,7 +105,7 @@ class TextLabel : WidgetComponent {
   }
 
   /// Returns true when the last layout truncated or overflowed the text.
-  bool truncated() const nothrow @safe {
+  bool getTruncated() const nothrow @safe {
     return layoutCache.valid && layoutCache.truncated;
   }
 
@@ -397,33 +397,33 @@ unittest {
   // truncated() reports false before layout, false when fitting,
   // and true on horizontal single-line or vertical multiline overflow.
   auto tlUnlaid = new TextLabel("Unlaid", ColorF(1, 1, 1, 1));
-  assert(!tlUnlaid.truncated());
+  assert(!tlUnlaid.getTruncated());
 
-  assert(!tl1.truncated());
+  assert(!tl1.getTruncated());
 
   tlOverflow.overflowEllipsis = true;
   layoutLines(
     tlOverflow.layoutCache, r, font,
     keyFromLabel(tlOverflow, fullW * 0.5f, 100.0f)
   );
-  assert(tlOverflow.truncated());
+  assert(tlOverflow.getTruncated());
 
   tlOverflow.overflowEllipsis = false;
   layoutLines(
     tlOverflow.layoutCache, r, font,
     keyFromLabel(tlOverflow, fullW * 0.5f, 100.0f)
   );
-  assert(tlOverflow.truncated());
+  assert(tlOverflow.getTruncated());
 
   layoutLines(
     tlMulti.layoutCache, r, font, keyFromLabel(tlMulti, 200.0f, 100.0f)
   );
-  assert(!tlMulti.truncated());
+  assert(!tlMulti.getTruncated());
 
   layoutLines(
     tlMulti.layoutCache, r, font, keyFromLabel(tlMulti, 200.0f, limitH)
   );
-  assert(tlMulti.truncated());
+  assert(tlMulti.getTruncated());
 }
 
 unittest {
@@ -471,7 +471,7 @@ enum defaultDisabledColors = WidgetColors(
 /// Applies background, border, and text colors to `w`.
 /// `w` is allowed to be null (no-op).
 void applyColors(Widget w, in WidgetColors c) {
-  if (w is null || w.released) {
+  if (w is null || w.getReleased()) {
     return;
   }
   bool changed = false;
@@ -497,7 +497,7 @@ void applyColors(Widget w, in WidgetColors c) {
 /// Applies background and border colors to `w`.
 /// `w` is allowed to be null (no-op).
 void applyBgAndBorderColors(Widget w, ColorF bg, ColorF border) {
-  if (w is null || w.released) {
+  if (w is null || w.getReleased()) {
     return;
   }
   bool changed = false;

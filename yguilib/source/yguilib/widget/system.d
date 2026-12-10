@@ -141,20 +141,20 @@ abstract class WidgetSystem {
 
   /// Read-only priority within a phase (lower runs earlier).
   /// Override in subclasses to customize execution priority.
-  @property int priority() const nothrow @safe {
+  int getPriority() const nothrow @safe {
     return defaultPriority;
   }
 
   /// Bitmask of SystemPhase values this system is active in.
-  @property SystemPhase phases() const nothrow @safe {
+  SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.none;
   }
 
   /// Read-only priority within the capture pass (lower runs earlier).
   /// Defaults to `priority`; override when the capture order must differ
   /// from the other phases (e.g. an open popup menu before focus keys).
-  @property int capturePriority() const nothrow @safe {
-    return priority;
+  int getCapturePriority() const nothrow @safe {
+    return getPriority();
   }
 
   /// Called once when the system is registered with the pipeline.
@@ -314,7 +314,7 @@ unittest {
       fPrio = priority;
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return fPrio;
     }
   }
@@ -330,11 +330,11 @@ unittest {
   assert(WidgetSystem.defaultPriority == 0);
 
   auto defSys = new TestSystem(WidgetSystem.defaultPriority);
-  assert(defSys.priority == 0);
-  assert(defSys.phases == SystemPhase.none);
+  assert(defSys.getPriority() == 0);
+  assert(defSys.getPhases() == SystemPhase.none);
 
   auto customSys = new TestSystem(42);
-  assert(customSys.priority == 42);
+  assert(customSys.getPriority() == 42);
 
   // Verify default lifecycle hooks do not throw or crash
   WidgetSystemContext ctx;
@@ -345,7 +345,7 @@ unittest {
   assert(!res.consumed && !res.requestUpdateView);
   res = customSys.handleCaptureEvent(ev, ctx);
   assert(!res.consumed && !res.requestUpdateView);
-  assert(customSys.capturePriority == 42);
+  assert(customSys.getCapturePriority() == 42);
   res = customSys.handleSystemEvent(
     AppEvent.SystemData(customSys, null, 1),
     ctx

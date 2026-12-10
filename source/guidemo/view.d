@@ -91,7 +91,7 @@ final class DemoView {
   }
 
   /// Returns the demo shell root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return view;
   }
 
@@ -272,18 +272,18 @@ unittest {
   auto tabsTracker = ModelTracker!TabsModel(tabsModel);
   auto demoView = new DemoView(ui, tracker, tabsTracker);
 
-  auto root = demoView.rootWidget();
+  auto root = demoView.getRootWidget();
   auto content = demoView.contentWidget();
   assert(root !is null);
   assert(content !is null);
-  assert(root.children.length == 4);
-  assert(root.children[0] is content);
-  assert(root.children[1] is ui.getDialogLayer());
-  assert(root.children[2] is ui.getPopupMenuLayer());
-  assert(root.children[3] is ui.getTooltipLayer());
-  assert(content.children.length > 0);
+  assert(root.getChildren().length == 4);
+  assert(root.getChildren()[0] is content);
+  assert(root.getChildren()[1] is ui.getDialogLayer());
+  assert(root.getChildren()[2] is ui.getPopupMenuLayer());
+  assert(root.getChildren()[3] is ui.getTooltipLayer());
+  assert(content.getChildren().length > 0);
 
-  auto header = content.children[0];
+  auto header = content.getChildren()[0];
   assert(header.components.size !is null);
   assert(header.components.size.width.mode == SizingMode.fixed);
   assert(header.components.size.width.value == 1240);
@@ -291,28 +291,28 @@ unittest {
   assert(header.components.size.height.value == 48);
   assert(header.components.flexContainer !is null);
   assert(header.components.flexContainer.direction == FlexDirection.row);
-  assert(header.children.length == 2);
+  assert(header.getChildren().length == 2);
   // The header is the non-focusable root of the "pages" focus group
   assert(header.components.focus !is null);
   assert(header.components.focus.focusRoot);
   assert(header.components.focus.skip);
   assert(header.components.focus.focusGroupName == pagesFocusGroupName);
 
-  auto titleBox = header.children[0];
+  auto titleBox = header.getChildren()[0];
   assert(titleBox.components.flexContainer !is null);
   assert(titleBox.components.flexContainer.direction == FlexDirection.column);
-  assert(titleBox.children.length == 2);
+  assert(titleBox.getChildren().length == 2);
 
   auto tabCtrl = demoView.headerTabControl();
   assert(tabCtrl !is null);
-  assert(tabCtrl is header.children[1]);
+  assert(tabCtrl is header.getChildren()[1]);
   assert(tabCtrl.components.size !is null);
   assert(tabCtrl.components.size.width.mode == SizingMode.fraction);
 
   // Verify every widget in DemoView's tree has a non-empty name.
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }

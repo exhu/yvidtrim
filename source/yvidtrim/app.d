@@ -81,13 +81,13 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
     .withEvents(events)
-    .withStream(info.hasVideo() ? session.stream() : null);
+    .withStream(info.hasVideo() ? session.getStream() : null);
   auto view = new MainView(vp);
   if (info.hasVideo()) {
     session.videoWidget(view.videoWidget());
     session.notifyClockChanged();
   }
-  app.withRootWidget(view.rootWidget());
+  app.withRootWidget(view.getRootWidget());
 
   auto shuttle = makeShuttle(session, info, kf);
   MainControllerParams cp;

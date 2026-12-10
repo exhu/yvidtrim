@@ -126,7 +126,7 @@ public:
   }
 
   /// Current immutable snapshot of the shuttle state.
-  ref const(ShuttleState) state() const return {
+  ref const(ShuttleState) getState() const return {
     return fState;
   }
 
@@ -778,7 +778,7 @@ unittest {
   assert(sh.hasVideo());
   assert(shuttleSpeeds.length == 15);
 
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
   assert(s.speed == 0.0 && !s.playing);
   assert(!s.needsShuttleTimer && !s.needsDwellTimer && !s.needsAudioUiTimer);
 
@@ -850,7 +850,7 @@ unittest {
   auto sh = makeTestShuttle(
     host, KeyframeIndex([0L]), 10_000_000, 40_000, true
   );
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
 
   sh.stepFrames(5);
   assert(s.positionUs == 200_000);
@@ -899,7 +899,7 @@ unittest {
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 8_000_000, 40_000, true);
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
 
   // +8x with 60 ms tick advances +480 ms (exact 8x), seeks 0s KF once.
   sh.pressL();
@@ -981,7 +981,7 @@ unittest {
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 5_000_000L]);
   auto sh = makeTestShuttle(host, kf, 10_000_000, 40_000, true);
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
 
   sh.stepSeconds(4);
   sh.onPresented(4_000_000, host.lastGeneration);
@@ -1025,7 +1025,7 @@ unittest {
   auto sh = makeTestShuttle(
     host, KeyframeIndex([0L]), 10_000_000, 40_000, true
   );
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
 
   sh.stepSeconds(2);
   sh.onPresented(2_000_000, host.lastGeneration);
@@ -1058,7 +1058,7 @@ unittest {
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 8_000_000, 40_000, true);
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
 
   sh.stepSeconds(2);
   sh.markInAtCurrent();
@@ -1102,7 +1102,7 @@ unittest {
   auto aSh = makeTestShuttle(
     aHost, KeyframeIndex.init, 5_000_000, 40_000, false
   );
-  const auto as = &aSh.state();
+  const auto as = &aSh.getState();
   aSh.stepSeconds(1);
   aSh.markInAtCurrent();
   aSh.stepSeconds(2);
@@ -1125,7 +1125,7 @@ unittest {
   shortSh.scrubTo(4_000_000);
   assert(!shortHost.seeks[$ - 1].keyframeOnly);
   shortSh.endDrag();
-  assert(!shortHost.seeks[$ - 1].keyframeOnly && !shortSh.state().playing);
+  assert(!shortHost.seeks[$ - 1].keyframeOnly && !shortSh.getState().playing);
 
   auto longHost = new FakeTransportHost();
   auto longSh = makeTestShuttle(
@@ -1133,16 +1133,16 @@ unittest {
   );
   longSh.pressL();
   longSh.beginDrag();
-  assert(!longSh.state().playing && longSh.state().dragging);
+  assert(!longSh.getState().playing && longSh.getState().dragging);
   longSh.scrubTo(15_000_000);
   assert(longHost.seeks[$ - 1] == RecordedSeek(15_000_000, true));
   longSh.endDrag();
-  assert(!longSh.state().dragging && longSh.state().playing);
-  assert(longSh.state().speed == 1.0);
+  assert(!longSh.getState().dragging && longSh.getState().playing);
+  assert(longSh.getState().speed == 1.0);
   assert(longHost.seeks[$ - 1] == RecordedSeek(15_000_000, false));
 
   // Marks auto-swap & exit dump rules.
-  const auto ls = &longSh.state();
+  const auto ls = &longSh.getState();
   assert(!ls.marksDifferFromInitial && !longSh.shouldDumpOnExit());
 
   longSh.stepSeconds(8 - 15);
@@ -1199,7 +1199,7 @@ unittest {
   auto sh = makeTestShuttle(
     host, KeyframeIndex([0L, 5_000_000L]), 10_000_000, 40_000, true
   );
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
   assert(!s.seekPending);
 
   // Scrubbing sets seekPending; stale presentation does not clear it.
@@ -1230,7 +1230,7 @@ unittest {
     aHost, KeyframeIndex.init, 10_000_000, 40_000, false
   );
   aSh.stepSeconds(2);
-  assert(!aSh.state().seekPending);
+  assert(!aSh.getState().seekPending);
 }
 
 unittest {
@@ -1239,7 +1239,7 @@ unittest {
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 8_000_000, 40_000, true);
-  const auto s = &sh.state();
+  const auto s = &sh.getState();
   const long endUs = sh.lastPositionUs();
   assert(endUs == 7_960_000);
 
@@ -1369,7 +1369,7 @@ unittest {
   auto aSh2 = makeTestShuttle(
     aHost2, KeyframeIndex.init, 5_000_000, 40_000, false
   );
-  const auto as2 = &aSh2.state();
+  const auto as2 = &aSh2.getState();
   aSh2.pressL();
   assert(as2.playing && as2.speed == 1.0);
   aSh2.onEnd(aHost2.lastGeneration);

@@ -51,15 +51,15 @@ final class PopupMenuSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return popupMenuSystemPriority;
   }
 
-  override @property int capturePriority() const nothrow @safe {
+  override int getCapturePriority() const nothrow @safe {
     return popupMenuCapturePriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.layout | SystemPhase.capture;
   }
 
@@ -83,7 +83,7 @@ final class PopupMenuSystem : WidgetSystem {
   }
 
   /// The menu receiving captured input, or null when none is open.
-  PopupMenuInputSink openMenu() {
+  PopupMenuInputSink getOpenMenu() {
     return fOpenMenu;
   }
 
@@ -113,7 +113,7 @@ final class PopupMenuSystem : WidgetSystem {
     // so no widget references are cached (nothing to drop on release).
     foreach (ref vw; ctx.unclippedWidgets) {
       Widget layer = vw.widget;
-      if (layer is null || layer.released) {
+      if (layer is null || layer.getReleased()) {
         continue;
       }
       auto comp = layer.components.popupMenuLayer;
@@ -122,8 +122,8 @@ final class PopupMenuSystem : WidgetSystem {
         continue;
       }
       Widget panel = sw.activeChild(layer);
-      if (panel is null || panel.released || !panel.visible ||
-          panel.parent !is layer) {
+      if (panel is null || panel.getReleased() || !panel.visible ||
+          panel.getParent() !is layer) {
         continue;
       }
       placePanel(layer, panel, comp);
@@ -226,9 +226,9 @@ unittest {
 
   auto collector = new VisibleWidgetsCollector();
   auto sys = new PopupMenuSystem();
-  assert(sys.priority == PopupMenuSystem.popupMenuSystemPriority);
-  assert(sys.phases == (SystemPhase.layout | SystemPhase.capture));
-  assert(sys.capturePriority < WidgetSystem.focusSystemPriority);
+  assert(sys.getPriority() == PopupMenuSystem.popupMenuSystemPriority);
+  assert(sys.getPhases() == (SystemPhase.layout | SystemPhase.capture));
+  assert(sys.getCapturePriority() < WidgetSystem.focusSystemPriority);
 
   WidgetSystemContext ctx;
   ctx.root = root;
@@ -278,11 +278,11 @@ unittest {
     AppEvent.Kind.mouseMotion, AppEvent.MouseData.init
   );
 
-  assert(sys.openMenu() is null);
+  assert(sys.getOpenMenu() is null);
   assert(!sys.handleCaptureEvent(key, ctx).consumed);
 
   sys.menuOpened(sink);
-  assert(sys.openMenu() is sink);
+  assert(sys.getOpenMenu() is sink);
   assert(sys.handleCaptureEvent(key, ctx).consumed);
   assert(sys.handleCaptureEvent(
     AppEvent(AppEvent.Kind.mouseWheel), ctx
@@ -291,9 +291,9 @@ unittest {
   assert(sink.kinds == [AppEvent.Kind.keyDown, AppEvent.Kind.mouseWheel]);
 
   sys.menuClosed(other);
-  assert(sys.openMenu() is sink);
+  assert(sys.getOpenMenu() is sink);
   sys.menuClosed(sink);
-  assert(sys.openMenu() is null);
+  assert(sys.getOpenMenu() is null);
   assert(!sys.handleCaptureEvent(key, ctx).consumed);
   assert(sink.kinds.length == 2);
 }

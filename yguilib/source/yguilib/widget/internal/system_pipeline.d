@@ -94,7 +94,7 @@ final class WidgetSystemPipeline {
   }
 
   /// Returns the cached clipped visible widgets from the last layout pass.
-  @property VisibleWidgets lastVisibleWidgets() {
+  VisibleWidgets getLastVisibleWidgets() {
     return fLastVisibleWidgets;
   }
 
@@ -318,7 +318,7 @@ private:
     const RectF[] oldRects = oldRectBuf[];
     foreach (size_t i, ref vw; unclipped) {
       if (i < oldRects.length && vw.widget.rect != oldRects[i]) {
-        vw.widget.dirty = true;
+        vw.widget.setDirty(true);
       }
     }
     clearTreeLayoutDirty(root);
@@ -328,9 +328,9 @@ private:
     if (w is null || !w.visible) {
       return;
     }
-    w.layoutDirty = false;
+    w.setLayoutDirty(false);
     w.subtreeLayoutDirty = false;
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       clearTreeLayoutDirty(child);
     }
   }
@@ -343,9 +343,9 @@ private:
     if (w is null || !w.visible) {
       return;
     }
-    w.dirty = false;
+    w.setDirty(false);
     w.subtreeDirty = false;
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       clearTreeDirty(child);
     }
   }
@@ -356,7 +356,7 @@ private:
   ) {
     size_t insertPos = list.length;
     foreach (i, existing; list[]) {
-      if (item.priority < existing.priority) {
+      if (item.getPriority() < existing.getPriority()) {
         insertPos = i;
         break;
       }
@@ -369,7 +369,7 @@ private:
     import std.algorithm.sorting : sort;
 
     captureSystems = filterByPhase(SystemPhase.capture);
-    sort!((a, b) => a.capturePriority < b.capturePriority,
+    sort!((a, b) => a.getCapturePriority() < b.getCapturePriority(),
       SwapStrategy.stable)(captureSystems);
     eventSystems = filterByPhase(SystemPhase.event);
     updateSystems = filterByPhase(SystemPhase.update);
@@ -382,7 +382,7 @@ private:
   WidgetSystem[] filterByPhase(SystemPhase phase) {
     WidgetSystem[] res;
     foreach (s; systems[]) {
-      if ((s.phases & phase) != 0) {
+      if ((s.getPhases() & phase) != 0) {
         res ~= s;
       }
     }
@@ -420,11 +420,11 @@ private:
       this.name = name;
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return fPrio;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.preLayout;
     }
 
@@ -484,11 +484,11 @@ unittest {
       this.requestUpdate = requestUpdate;
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return fPrio;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.event;
     }
 
@@ -538,15 +538,15 @@ unittest {
       fCapPrio = capPrio;
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return fPrio;
     }
 
-    override @property int capturePriority() const nothrow @safe {
+    override int getCapturePriority() const nothrow @safe {
       return fCapPrio;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.capture | SystemPhase.event;
     }
 
@@ -662,11 +662,11 @@ unittest {
     this() nothrow @safe {
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return 100;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.preLayout | SystemPhase.layout |
         SystemPhase.postLayout | SystemPhase.render;
     }
@@ -724,7 +724,7 @@ unittest {
   // After pipeline completes, dirty flags should be cleared
   assert(!root.isTreeLayoutDirty());
   assert(!root.isTreeDirty());
-  assert(pipeline.lastVisibleWidgets.length == 2);
+  assert(pipeline.getLastVisibleWidgets().length == 2);
 
   // Subsequent call without invalidation should only run preLayout
   phaseLog = null;
@@ -768,14 +768,14 @@ unittest {
 
   // Render while hiddenPage is invisible: arrBox is not populated yet
   assert(pipeline.updateAndRenderTree(win));
-  assert(arrBox.children.length == 0);
+  assert(arrBox.getChildren().length == 0);
 
   // Show hiddenPage: first pass must collect visible before preLayout so
   // DataSystem populates arrBox.children immediately
   hiddenPage.visible = true;
   hiddenPage.update(WidgetUpdateScope.layout);
   assert(pipeline.updateAndRenderTree(win));
-  assert(arrBox.children.length == 3);
+  assert(arrBox.getChildren().length == 3);
 
   // Test ScrollSystem in full pipeline with off-screen child
   import yguilib.render.render_types : PointF;
@@ -798,8 +798,8 @@ unittest {
   largeContent.components.background = Background.rect(ColorF(0, 0, 1, 1));
 
   assert(pipeline.updateAndRenderTree(win));
-  assert(scrollArea.viewportSize == PointF(100, 100));
-  assert(scrollArea.contentSize == PointF(400, 300));
+  assert(scrollArea.getViewportSize() == PointF(100, 100));
+  assert(scrollArea.getContentSize() == PointF(400, 300));
   assert(largeContent.rect.x == 0.0f);
   assert(largeContent.rect.y == 0.0f);
 
@@ -821,7 +821,7 @@ unittest {
     TimerId lastId = invalidTimerId;
     float lastDt = 0.0f;
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.update;
     }
 
@@ -842,7 +842,7 @@ unittest {
     TimerId lastId = invalidTimerId;
     float lastDt = 0.0f;
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.preLayout;
     }
 
@@ -903,7 +903,7 @@ unittest {
     bool postLayoutHasUnclipped = false;
     WidgetSystemPipeline owner;
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.postLayout;
     }
 
@@ -945,13 +945,13 @@ unittest {
   assert(pipeline.updateAndRenderTree(win));
   assert(sys.postLayoutUnclippedCount == 2);
   assert(sys.postLayoutHasUnclipped);
-  assert(pipeline.lastVisibleWidgets.length == 2);
-  assert(pipeline.lastVisibleWidgets[1].hasClip);
+  assert(pipeline.getLastVisibleWidgets().length == 2);
+  assert(pipeline.getLastVisibleWidgets()[1].hasClip);
 
   // notifyWidgetReleased purges cached visible widgets and notifies systems
   pipeline.notifyWidgetReleased(child);
   assert(sys.releasedWidget is child);
-  assert(pipeline.lastVisibleWidgets.length == 0);
+  assert(pipeline.getLastVisibleWidgets().length == 0);
 
   // notifyWindowClosed iterates snapshot safely even when system unregisters
   pipeline.notifyWindowClosed(win);

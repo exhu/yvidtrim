@@ -20,7 +20,7 @@ package(yguilib):
 /// Updates `w.inputEnabled` to `enabled` and requests a visual update
 /// when the state changed. `w` is allowed to be null (no-op).
 void applyWidgetInputEnabled(Widget w, bool enabled) {
-  if (w is null || w.released || w.inputEnabled == enabled) {
+  if (w is null || w.getReleased() || w.inputEnabled == enabled) {
     return;
   }
   w.inputEnabled = enabled;
@@ -90,8 +90,8 @@ C registerWidgetViewPair(V, C)(UiSystem ui) {
   auto view = new V();
   auto ctrl = new C(ui);
   ctrl.registerWidgetView(view);
-  ui.getWidgetViews().register(view.widgetViewName(), view);
-  ui.getWidgetViewControllers().register(ctrl.controllerName(), ctrl);
+  ui.getWidgetViews().register(view.getWidgetViewName(), view);
+  ui.getWidgetViewControllers().register(ctrl.getControllerName(), ctrl);
   return ctrl;
 }
 
@@ -146,19 +146,19 @@ struct ArrowCompositeParts {
 /// least one child (`inner`). `root` is allowed to be null (returns null
 /// `Nullable`).
 Nullable!ArrowCompositeParts findArrowComposite(Widget root) {
-  if (root is null || root.children.length != 3) {
+  if (root is null || root.getChildren().length != 3) {
     return Nullable!ArrowCompositeParts.init;
   }
-  Widget middle = root.children[1];
-  if (middle.children.length == 0) {
+  Widget middle = root.getChildren()[1];
+  if (middle.getChildren().length == 0) {
     return Nullable!ArrowCompositeParts.init;
   }
   return Nullable!ArrowCompositeParts(
     ArrowCompositeParts(
-      root.children[0],
+      root.getChildren()[0],
       middle,
-      middle.children[0],
-      root.children[2]
+      middle.getChildren()[0],
+      root.getChildren()[2]
     )
   );
 }

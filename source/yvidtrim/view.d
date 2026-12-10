@@ -161,7 +161,7 @@ public:
   }
 
   /// Root widget of the main window.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return fWidgets.root;
   }
 
@@ -192,9 +192,10 @@ public:
       fWidgets.overlays.exportListTracker().getModel().itemsCount;
     auto vc = exportVirtListComponent();
     if (vc !is null && vc.itemsCount == prevCount
-        && vc.totalMainSize > vc.viewportMainSize) {
+        && vc.getTotalMainSize() > vc.getViewportMainSize()) {
       autoScroll =
-        vc.mainOffset >= (vc.totalMainSize - vc.viewportMainSize - 24.0f);
+        vc.getMainOffset() >= (vc.getTotalMainSize() - vc.getViewportMainSize(
+          ) - 24.0f);
     }
     fWidgets.overlays.exportLogProvider.appendLines(lines);
     const size_t newCount = fWidgets.overlays.exportLogProvider.count();
@@ -662,7 +663,7 @@ unittest {
     .withEvents(events);
   auto view = new MainView(vp);
 
-  assert(view.rootWidget() !is null);
+  assert(view.getRootWidget() !is null);
   auto videoSw = view.fWidgets.videoContentSwitcher.components.switcher;
   assert(videoSw !is null);
   assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
@@ -835,7 +836,7 @@ unittest {
   assert(!view.fWidgets.overlays.exportCard.visible);
 
   // Small window clamps centered overlay cards safely within bounds.
-  view.rootWidget().rect = RectF(0, 0, 420, 300);
+  view.getRootWidget().rect = RectF(0, 0, 420, 300);
   view.update();
   assert(view.fWidgets.overlays.helpCard.rect.width <= 388.0f);
   assert(view.fWidgets.overlays.helpCard.rect.height <= 268.0f);

@@ -508,10 +508,10 @@ unittest {
 
   auto sys = new ButtonSystem();
   sys.onRegister(host);
-  assert((sys.phases & SystemPhase.event) != 0);
-  assert((sys.phases & SystemPhase.postLayout) != 0);
-  assert((sys.phases & SystemPhase.update) == 0);
-  assert(sys.animTimerId == invalidTimerId);
+  assert((sys.getPhases() & SystemPhase.event) != 0);
+  assert((sys.getPhases() & SystemPhase.postLayout) != 0);
+  assert((sys.getPhases() & SystemPhase.update) == 0);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   WidgetSystemContext ctx;
   ctx.host = host;
@@ -526,15 +526,15 @@ unittest {
   );
   assert(!res.consumed && !res.requestUpdateView);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Press -> timer active, progress and sink grow, padding shifts
   res = sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
   assert(!res.consumed);
   assert(comp.isPressed);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   foreach (_; 0 .. 10) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   }
   assert(comp.pressProgress == 1.0f);
   assert(comp.appliedSink == 2);
@@ -543,7 +543,7 @@ unittest {
   assert(colorClose(btn.components.background.color, comp.style.pressed.bg));
   // Fully pressed and held: settled, timer stopped
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Release inside -> exactly one event
   host.sentEvents = null;
@@ -553,20 +553,20 @@ unittest {
   assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
   assert(host.sentEvents[0].getView().id == host.evId("okClicked"));
   assert(host.sentEvents[0].getView().widget is btn);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   }
   assert(comp.pressProgress == 0.0f && comp.appliedSink == 0);
   assert(btn.components.size.padding == base);
   assert(btn.components.background.color == comp.style.normal.bg);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Press, drag off (un-sinks), drag back (re-sinks), drag off, release
   host.sentEvents = null;
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(comp.pressProgress > 0.0f);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
   assert(!comp.isPressed);
@@ -577,12 +577,12 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
   assert(host.sentEvents.length == 0);
   foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   }
   assert(comp.pressProgress == 0.0f);
   assert(btn.components.size.padding == base);
   assert(btn.components.background.color == comp.style.normal.bg);
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Window mouse leave un-presses visually, release still cancels
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
@@ -592,21 +592,21 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
   assert(host.sentEvents.length == 0);
   foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   }
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // inputEnabled = false mid-press: pressed button is ignored at once,
   // postLayout applies muted colours and cancels the press
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(comp.appliedSink > 0);
-  btn.dirty = false;
-  btn.layoutDirty = false;
+  btn.setDirty(false);
+  btn.setLayoutDirty(false);
   btn.inputEnabled = false;
   btn.update(WidgetUpdateScope.visuals);
-  assert(btn.dirty && !btn.layoutDirty);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  assert(btn.getDirty() && !btn.getLayoutDirty());
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(!sys.isAnyAnimating());
   sys.postLayout(ctx);
   assert(!comp.appliedEnabled);
@@ -616,9 +616,9 @@ unittest {
   assert(btn.components.textLabel.color == comp.style.disabled.text);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 50, 20), ctx);
   assert(host.sentEvents.length == 0);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Press on disabled button is ignored
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
@@ -677,22 +677,22 @@ unittest {
     VisibleWidget(btn, RectF(10, 10, 100, 30), false, RectF.init),
   ];
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   sys.onWidgetReleased(btn);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
   assert(sys.press.pressed is null);
 
   // postLayout resets and forgets invisible buttons
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   btn.visible = false;
   sys.postLayout(ctx);
   assert(!sys.isAnyAnimating());
   assert(sys.press.pressed is null);
   assert(comp.pressProgress == 0.0f);
   assert(btn.components.size.padding == base);
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
   sys.onUnregister();
 }
 
@@ -710,8 +710,8 @@ unittest {
 
   void settle(ButtonSystem sys, ref WidgetSystemContext ctx) {
     foreach (_; 0 .. 30) {
-      if (sys.animTimerId != invalidTimerId) {
-        sys.onTimer(ctx, sys.animTimerId, 0.016f);
+      if (sys.getAnimTimerId() != invalidTimerId) {
+        sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
       }
     }
   }
@@ -758,18 +758,18 @@ unittest {
   assert(host.sentEvents[0].getView().id == host.evId("tabPressed"));
   assert(host.sentEvents[0].getView().widget is btn);
   assert(comp.isPressed);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   settle(sys, ctx);
   assert(comp.pressProgress == 1.0f && comp.appliedSink == 1);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
   assert(host.sentEvents.length == 1);
   assert(!comp.isPressed);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   settle(sys, ctx);
   assert(comp.pressProgress == 0.0f && comp.appliedSink == 0);
   assert(btn.components.background.color == comp.style.normal.bg);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // applyButtonRestColors while idle applies at once
   const WidgetColors active = WidgetColors(
@@ -785,7 +785,7 @@ unittest {
 
   // Mid-press: normal updated, background lerps to new normal on settle
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(comp.pressProgress > 0.0f);
   const WidgetColors inactive = WidgetColors(
     ColorF(0.25f, 0.25f, 0.25f, 1.0f),
@@ -801,7 +801,7 @@ unittest {
   assert(comp.pressProgress == 0.0f);
   assert(btn.components.background.color == inactive.bg);
   assert(btn.components.border.color == inactive.border);
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Disabled: rest colours are stored, disabled colours stay visible
   btn.inputEnabled = false;
@@ -829,7 +829,7 @@ unittest {
   auto child = cb.action(host.evId("clicked"))
     .build(testUi, viewRoot, RectF(0, 0, 80, 30));
   viewRoot.update(WidgetUpdateScope.parentView);
-  assert(child.parentView is viewRoot);
+  assert(child.getParentView() is viewRoot);
   ctx.visibleWidgets = [
     VisibleWidget(child, RectF(0, 0, 80, 30), false, RectF.init),
   ];
@@ -911,8 +911,8 @@ unittest {
   assert(host.sentEvents.length == 4);
 
   // Animation timer ticks emit nothing
-  assert(host.isTimerActive(sys.animTimerId));
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  assert(host.isTimerActive(sys.getAnimTimerId()));
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(host.sentEvents.length == 4);
 
   // Dragged off: fire skipped, timer kept; dragged back: fire emits
@@ -1001,7 +1001,7 @@ unittest {
   comp1.applySink(btn1, 0);
 
   auto sys = new ButtonSystem();
-  assert((sys.phases & SystemPhase.preLayout) != 0);
+  assert((sys.getPhases() & SystemPhase.preLayout) != 0);
   sys.onRegister(host);
 
   WidgetSystemContext ctx;
@@ -1021,7 +1021,7 @@ unittest {
   assert(sys.press.pressed is null);
   assert(sys.repeatTimerId == invalidTimerId);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Re-enable in preLayout
   btn1.inputEnabled = true;
@@ -1106,7 +1106,7 @@ unittest {
   res = capture(keyEv(down, Keycode.return_, Scancode.return_,
     false), ctx);
   assert(res.consumed && okComp.isPressed);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
   assert(host.sentEvents.length == 0);
   // Auto-repeat and pointer motion/release keep the key press.
   assert(capture(keyEv(down, Keycode.return_, Scancode.return_,

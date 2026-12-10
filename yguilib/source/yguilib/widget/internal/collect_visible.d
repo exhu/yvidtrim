@@ -94,7 +94,7 @@ private:
     childState.hasClip = parent.hasClip;
     childState.clipRect = parent.clipRect;
     if (!ctx.ignoreClipChildren && w.clipChildren) {
-      const RectF contentArea = w.contentArea();
+      const RectF contentArea = w.getContentArea();
       const RectF absContentRect = RectF(
         absX + contentArea.x,
         absY + contentArea.y,
@@ -107,7 +107,7 @@ private:
       childState.hasClip = true;
     }
 
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       collectVisiblePrivate(child, ctx, childState);
     }
   }

@@ -317,7 +317,7 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event | SystemPhase.postLayout;
   }
 
@@ -388,7 +388,7 @@ final class AnimatedHoverButtonSystem : WidgetSystem {
     return activeButtons.length > 0;
   }
 
-  @property TimerId animTimerId() const nothrow @safe {
+  TimerId getAnimTimerId() const nothrow @safe {
     return fAnimTimerId;
   }
 
@@ -401,7 +401,7 @@ private:
     PointF p
   ) {
     foreach_reverse (ref vw; ctx.visibleWidgets) {
-      if (vw.widget is null || vw.widget.released ||
+      if (vw.widget is null || vw.widget.getReleased() ||
           !vw.widget.visible || !vw.widget.handleInput) {
         continue;
       }
@@ -947,10 +947,10 @@ unittest {
   // Test 2: AnimatedHoverButtonSystem event handling and lifecycle
   auto sys = new AnimatedHoverButtonSystem();
   sys.onRegister(host);
-  assert((sys.phases & SystemPhase.event) != 0);
-  assert((sys.phases & SystemPhase.update) == 0);
-  assert((sys.phases & SystemPhase.postLayout) != 0);
-  assert(sys.animTimerId == invalidTimerId);
+  assert((sys.getPhases() & SystemPhase.event) != 0);
+  assert((sys.getPhases() & SystemPhase.update) == 0);
+  assert((sys.getPhases() & SystemPhase.postLayout) != 0);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   WidgetSystemContext ctx;
   ctx.host = host;
@@ -974,10 +974,10 @@ unittest {
   assert(!resIn.requestUpdateView);
   assert(comp.isHovered);
   assert(sys.isAnyAnimating());
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
   // Run onTimer(ctx, id, dt) to step animation
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(comp.hoverProgress > 0.0f);
 
   // Mouse button down
@@ -1005,11 +1005,11 @@ unittest {
 
   // Step until animation settles
   foreach (_; 0 .. 50) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   }
   assert(comp.hoverProgress == 0.0f);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Test 3: Gradient play animation and cursor motion tracking
   HoverAnimConfig gradAnim;
@@ -1035,16 +1035,16 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 60.0f, 16.0f), ctx);
   assert(gradComp.isHovered);
   assert(sys.isAnyAnimating());
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
-  sys.onTimer(ctx, sys.animTimerId, 0.016f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
   assert(gradComp.hoverProgress > 0.0f);
   assert(gradComp.animPhase > 0.0f);
 
   // Test onWidgetReleased
   sys.onWidgetReleased(gradBtn);
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Test 4: Sub-frame curved sweep across 3 buttons latches hover pulses
   Widget[3] sweepBtns;
@@ -1065,11 +1065,11 @@ unittest {
   foreach (sx; sweepXs) {
     sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, sx, 16.0f), ctx);
   }
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
   float[3] maxProg = [0.0f, 0.0f, 0.0f];
   foreach (_; 0 .. 60) {
-    sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
     foreach (i; 0 .. 3) {
       if (sweepComps[i].hoverProgress > maxProg[i]) {
         maxProg[i] = sweepComps[i].hoverProgress;
@@ -1081,7 +1081,7 @@ unittest {
     assert(sweepComps[i].hoverProgress == 0.0f);
   }
   assert(!sys.isAnyAnimating());
-  assert(sys.animTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Test 5: .captionTooltip() attaches Tooltip component
   AnimatedHoverButtonBuilder tb1;
@@ -1161,11 +1161,11 @@ unittest {
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 40, 15), ctx);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 15), ctx);
   assert(!comp1.isHovered && comp1.hoverPulsePending);
-  sys.onTimer(ctx, sys.animTimerId, 1.0f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 1.0f);
   assert(!comp1.hoverPulsePending);
   assert(comp1.hoverProgress == 1.0f);
   assert(sys.isAnyAnimating());
-  sys.onTimer(ctx, sys.animTimerId, 1.0f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 1.0f);
   assert(comp1.hoverProgress == 0.0f);
   assert(!sys.isAnyAnimating());
 
@@ -1191,8 +1191,8 @@ unittest {
   // Settled hovered button reset on hide in postLayout
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 40, 15), ctx);
   foreach (_; 0 .. 40) {
-    if (sys.animTimerId != invalidTimerId) {
-      sys.onTimer(ctx, sys.animTimerId, 0.016f);
+    if (sys.getAnimTimerId() != invalidTimerId) {
+      sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
     }
   }
   assert(!sys.isAnyAnimating());

@@ -33,11 +33,11 @@ final class FocusRingSystem : WidgetSystem {
     assert(fFocus !is null);
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return focusRingSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.render;
   }
 
@@ -181,10 +181,10 @@ version (unittest) {
 // Priority, phases, style defaults, and ring rect.
 unittest {
   auto ring = new FocusRingSystem(new FocusSystem());
-  assert(ring.priority == WidgetSystem.focusRingSystemPriority);
-  assert(ring.priority > WidgetSystem.painterSystemPriority);
-  assert(ring.priority < WidgetSystem.debugDrawSystemPriority);
-  assert(ring.phases == SystemPhase.render);
+  assert(ring.getPriority() == WidgetSystem.focusRingSystemPriority);
+  assert(ring.getPriority() > WidgetSystem.painterSystemPriority);
+  assert(ring.getPriority() < WidgetSystem.debugDrawSystemPriority);
+  assert(ring.getPhases() == SystemPhase.render);
   assert(ring.lineWidth > 0.0f && ring.color.a == 1.0f);
   assert(ring.ringRectFromAbsRect(RectF(10, 20, 40, 30)) ==
     RectF(11, 21, 38, 28));
@@ -228,30 +228,30 @@ unittest {
 // Focus and focus-visible changes mark widgets (and the root) for redraw.
 unittest {
   auto tb = new RingTestBed();
-  tb.root.dirty = false;
-  tb.a.dirty = false;
-  tb.b.dirty = false;
+  tb.root.setDirty(false);
+  tb.a.setDirty(false);
+  tb.b.setDirty(false);
   tb.root.subtreeDirty = false;
   tb.a.subtreeDirty = false;
   tb.b.subtreeDirty = false;
   tb.tab();
-  assert(tb.a.dirty && tb.root.subtreeDirty);
+  assert(tb.a.getDirty() && tb.root.subtreeDirty);
 
   // Visible -> mouse focus on the same widget repaints it.
-  tb.a.dirty = false;
+  tb.a.setDirty(false);
   tb.clickA();
-  assert(tb.a.dirty);
+  assert(tb.a.getDirty());
 
   // Releasing the focused widget repaints the root (ring erased).
   tb.tab();
   assert(tb.focus.getFocusedWidget() is tb.b);
-  tb.root.dirty = false;
+  tb.root.setDirty(false);
   tb.root.removeChild(tb.b);
-  tb.root.dirty = false;
+  tb.root.setDirty(false);
   tb.root.subtreeDirty = false;
   tb.focus.onWidgetReleased(tb.b);
   assert(tb.focus.getFocusedWidget() is null);
-  assert(tb.root.dirty);
+  assert(tb.root.getDirty());
 }
 
 // GL smoke test: draws plain and clipped rings with a real renderer.

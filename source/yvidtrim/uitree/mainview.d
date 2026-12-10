@@ -482,10 +482,10 @@ unittest {
   assert(widgets.root.name == "mainRoot");
   assert(widgets.content !is null);
   assert(widgets.content.name == "mainContent");
-  assert(widgets.videoViewport.parent is widgets.content);
-  assert(widgets.timeline.root.parent is widgets.content);
-  assert(widgets.infoStrip.parent is widgets.content);
-  assert(widgets.transportBar.parent is widgets.content);
+  assert(widgets.videoViewport.getParent() is widgets.content);
+  assert(widgets.timeline.root.getParent() is widgets.content);
+  assert(widgets.infoStrip.getParent() is widgets.content);
+  assert(widgets.transportBar.getParent() is widgets.content);
   assert(widgets.videoViewport.components.size !is null);
   assert(widgets.videoViewport.components.size.height.mode ==
     SizingMode.fraction);
@@ -519,11 +519,11 @@ unittest {
   assert(widgets.overlays.exportCard !is null);
   assert(widgets.tooltipLayer !is null);
   // content | dialogLayer | popupMenuLayer | tooltipLayer (topmost last).
-  assert(widgets.root.children.length == 4);
-  assert(widgets.root.children[0] is widgets.content);
-  assert(widgets.root.children[1] is widgets.dialogLayer);
-  assert(widgets.root.children[2] is widgets.popupMenuLayer);
-  assert(widgets.root.children[3] is widgets.tooltipLayer);
+  assert(widgets.root.getChildren().length == 4);
+  assert(widgets.root.getChildren()[0] is widgets.content);
+  assert(widgets.root.getChildren()[1] is widgets.dialogLayer);
+  assert(widgets.root.getChildren()[2] is widgets.popupMenuLayer);
+  assert(widgets.root.getChildren()[3] is widgets.tooltipLayer);
   assert(ui.getDialogLayer() is widgets.dialogLayer);
   assert(ui.getPopupMenuLayer() is widgets.popupMenuLayer);
   assert(ui.getTooltipLayer() is widgets.tooltipLayer);
@@ -531,7 +531,7 @@ unittest {
     == events.overlayBackdropClick);
   foreach (card; [widgets.overlays.helpCard, widgets.overlays.infoCard,
       widgets.overlays.exportCard]) {
-    assert(card.parent is widgets.dialogLayer);
+    assert(card.getParent() is widgets.dialogLayer);
   }
 
   // Nothing on the main screen (transport buttons, timeline scrollbar)
@@ -541,7 +541,7 @@ unittest {
       return;
     }
     assert(w.components.focus is null, "Focusable main widget: " ~ w.name);
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyNoFocus(child);
     }
   }
@@ -559,7 +559,7 @@ unittest {
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }

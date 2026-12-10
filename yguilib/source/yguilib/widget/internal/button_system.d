@@ -86,7 +86,7 @@ final class ButtonSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture |
       SystemPhase.event |
       SystemPhase.preLayout |
@@ -197,7 +197,7 @@ final class ButtonSystem : WidgetSystem {
   }
 
   /// Current 60 FPS animation timer ID (or `invalidTimerId`).
-  @property TimerId animTimerId() const nothrow @safe {
+  TimerId getAnimTimerId() const nothrow @safe {
     return anim.animTimerId;
   }
 
@@ -227,7 +227,7 @@ private:
   /// Handles the auto-repeat timer: after the delay switches to the
   /// interval timer; emits the action while the pointer is over the button.
   void onRepeatTimer(ref WidgetSystemContext ctx) {
-    auto comp = pressedComponent();
+    auto comp = getPressedComponent();
     if (comp is null) {
       stopRepeat();
       return;
@@ -304,7 +304,7 @@ private:
 
   /// Returns the pressed widget's enabled component, or null (forgetting
   /// a press whose button got disabled or lost its component).
-  ButtonComponent pressedComponent() {
+  ButtonComponent getPressedComponent() {
     if (press.pressed is null) {
       return null;
     }
@@ -381,7 +381,7 @@ private:
       return null;
     }
     Widget w = h.getFocusedWidget();
-    if (w is null || w.released || !w.inputEnabled ||
+    if (w is null || w.getReleased() || !w.inputEnabled ||
         w.components.button is null) {
       return null;
     }
@@ -432,7 +432,7 @@ private:
       return false;
     }
     if (isKeyPressActive() && event.getKeyData().scancode == pressScancode) {
-      auto comp = pressedComponent();
+      auto comp = getPressedComponent();
       if (comp is null) {
         return true;
       }
@@ -450,7 +450,7 @@ private:
     if (isKeyPressActive()) {
       return;
     }
-    auto comp = pressedComponent();
+    auto comp = getPressedComponent();
     if (comp is null) {
       return;
     }
@@ -467,7 +467,7 @@ private:
     if (event.getMouse().button != 1 || isKeyPressActive()) {
       return;
     }
-    auto comp = pressedComponent();
+    auto comp = getPressedComponent();
     if (comp is null) {
       return;
     }

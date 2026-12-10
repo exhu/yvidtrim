@@ -141,7 +141,7 @@ final class LayoutPainterPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 

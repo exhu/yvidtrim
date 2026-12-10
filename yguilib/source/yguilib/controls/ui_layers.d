@@ -378,7 +378,7 @@ unittest {
   assert(ui.getDialogLayer() is null);
 
   auto layer = createDialogLayer(ui, root);
-  assert(layer.parent is root);
+  assert(layer.getParent() is root);
   assert(layer.name == "dialogLayer");
   assert(ui.getDialogLayer() is layer);
   assert(ui.layerWidget!DialogLayerComponent() is layer);
@@ -489,11 +489,11 @@ unittest {
   UiLayers layers = createUiLayers(ui);
   assert(layers.root !is null);
   assert(layers.root.name == "root");
-  assert(layers.root.children.length == 4);
-  assert(layers.root.children[0] is layers.content);
-  assert(layers.root.children[1] is layers.dialogLayer);
-  assert(layers.root.children[2] is layers.popupMenuLayer);
-  assert(layers.root.children[3] is layers.tooltipLayer);
+  assert(layers.root.getChildren().length == 4);
+  assert(layers.root.getChildren()[0] is layers.content);
+  assert(layers.root.getChildren()[1] is layers.dialogLayer);
+  assert(layers.root.getChildren()[2] is layers.popupMenuLayer);
+  assert(layers.root.getChildren()[3] is layers.tooltipLayer);
   assert(layers.content.name == "contentLayer");
   assert(layers.content.visible);
   assert(!layers.content.handleInput);
@@ -574,9 +574,9 @@ unittest {
     .name("page")
     .rect(RectF(0, 0, 100, 50))
     .build();
-  assert(layers.root.children.length == 4);
-  assert(layers.content.children.length == 1);
-  assert(layers.content.children[0] is page);
+  assert(layers.root.getChildren().length == 4);
+  assert(layers.content.getChildren().length == 1);
+  assert(layers.content.getChildren()[0] is page);
 
   layers.root.rect = RectF(0, 0, 1024, 768);
   auto collector = new VisibleWidgetsCollector();

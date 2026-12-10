@@ -34,11 +34,11 @@ final class WidgetPainterSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return painterSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.render;
   }
 
@@ -56,7 +56,7 @@ final class WidgetPainterSystem : WidgetSystem {
     drawWidgets(widgets, r);
     r.flush();
     foreach (ref vw; widgets) {
-      vw.widget.dirty = false;
+      vw.widget.setDirty(false);
     }
   }
 
@@ -92,7 +92,7 @@ private:
       drawBackground(w, absRect, r);
     }
 
-    const RectF contentArea = w.contentArea();
+    const RectF contentArea = w.getContentArea();
     const RectF absContentRect = RectF(
       absRect.x + contentArea.x,
       absRect.y + contentArea.y,
@@ -185,7 +185,7 @@ private:
     Widget w, in RectF absContentRect, Renderer r
   ) {
     VideoSurface vs = w.components.videoSurface;
-    VideoTexture tex = vs.stream().tex;
+    VideoTexture tex = vs.getStream().tex;
     if (tex is null || !tex.hasFrame()) {
       return;
     }
@@ -327,7 +327,7 @@ private:
     const st = &comp.draft;
 
     if (comp.hasFocus && st.hasSelection()) {
-      const sel = st.selection();
+      const sel = st.getSelection();
       const float sx = comp.offsets.xFromIndex(sel.start);
       const float ex = comp.offsets.xFromIndex(sel.end);
       r.drawFillRect(RectF(x0 + sx, y, ex - sx, textH), comp.style.selectionBg);
@@ -397,15 +397,15 @@ unittest {
   auto widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
 
   auto painter = new WidgetPainterSystem;
-  assert(painter.priority == WidgetSystem.painterSystemPriority);
-  assert(painter.phases == SystemPhase.render);
+  assert(painter.getPriority() == WidgetSystem.painterSystemPriority);
+  assert(painter.getPhases() == SystemPhase.render);
   painter.drawTree(widgets, renderer);
 
-  assert(!w.dirty);
+  assert(!w.getDirty());
 
   // Test TextLabel with custom fontSize (default font is never mutated)
   w.components.textLabel.fontSize = 24.0f;
-  w.dirty = true;
+  w.setDirty(true);
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
   assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
@@ -413,28 +413,28 @@ unittest {
 
   // Test fallback when fontSize is 0.0f
   w.components.textLabel.fontSize = 0.0f;
-  w.dirty = true;
+  w.setDirty(true);
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
   assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is negative
   w.components.textLabel.fontSize = -5.0f;
-  w.dirty = true;
+  w.setDirty(true);
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
   assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is infinity
   w.components.textLabel.fontSize = float.infinity;
-  w.dirty = true;
+  w.setDirty(true);
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
   assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
 
   // Test fallback when fontSize is NaN
   w.components.textLabel.fontSize = float.nan;
-  w.dirty = true;
+  w.setDirty(true);
   widgets = collector.collectVisibleWithViewport(w, 320.0f, 240.0f, false);
   painter.drawTree(widgets, renderer);
   assert(renderer.getDefaultFont().getSize() == defaultFontPtSize);
@@ -458,8 +458,8 @@ unittest {
     root, 320.0f, 240.0f, false
   );
   painter.drawTree(rootWidgets, renderer);
-  assert(!child1.dirty);
-  assert(!child2.dirty);
+  assert(!child1.getDirty());
+  assert(!child2.getDirty());
 
   // Test TextLabel with multiline and alignment rendering
   auto multiW = new Widget(5);
@@ -472,7 +472,7 @@ unittest {
     multiW, 320.0f, 240.0f, false
   );
   painter.drawTree(multiWidgets, renderer);
-  assert(!multiW.dirty);
+  assert(!multiW.getDirty());
 
   // Test TextLabel with right alignment and overflowEllipsis
   auto rightW = new Widget(6);
@@ -488,7 +488,7 @@ unittest {
     rightW, 320.0f, 240.0f, false
   );
   painter.drawTree(rightWidgets, renderer);
-  assert(!rightW.dirty);
+  assert(!rightW.getDirty());
 
   // CustomDraw: called once per draw with the canvas translated to the
   // absolute content rect origin; canvas state is restored afterwards
@@ -516,7 +516,7 @@ unittest {
   );
   painter.drawTree(cdWidgets, renderer);
   assert(calls == 1);
-  const RectF ca = cdW.contentArea();
+  const RectF ca = cdW.getContentArea();
   assert(seenE == 30 + ca.x);
   assert(seenF == 40 + ca.y);
   assert(renderer.getCanvas().getTransform().isIdentity());
@@ -715,7 +715,7 @@ unittest {
   painter.drawTree(widgets, r);
   r.flush();
 
-  const RectF ca = w.contentArea();
+  const RectF ca = w.getContentArea();
   const float hiW = r.measureTextWithFontName("Hi", st.fontSize, null).x;
   const int cx = cast(int)(10 + ca.x + hiW) + 1;
   const int cy = cast(int)(10 + ca.y + ca.height * 0.5f);

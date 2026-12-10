@@ -17,7 +17,7 @@ TODO.md item "go back to getters and setters". Pure rename across `yguilib/`,
 | 01 | [getters-setters-01.md](getters-setters-01.md) | Rules and tooling | done |
 | 02 | [getters-setters-02.md](getters-setters-02.md) | render, window, video, timers, utils | done |
 | 03 | [getters-setters-03.md](getters-setters-03.md) | events, controller, commands, model, core | done |
-| 04 | [getters-setters-04.md](getters-setters-04.md) | widget and controls | pending |
+| 04 | [getters-setters-04.md](getters-setters-04.md) | widget and controls | done |
 | 05 | [getters-setters-05.md](getters-setters-05.md) | apps, docs, TODO, final sweep | pending |
 
 ## Verification Gate (Every Phase)

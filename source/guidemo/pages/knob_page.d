@@ -78,7 +78,7 @@ final class KnobPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 

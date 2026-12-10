@@ -33,7 +33,7 @@ final class TextEditSystem : WidgetSystem {
     fEvents = registry.registerSet!TextEditEvents("yguilib.textedit");
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture | SystemPhase.event | SystemPhase.update |
       SystemPhase.preLayout;
   }
@@ -66,7 +66,7 @@ final class TextEditSystem : WidgetSystem {
         event.getKind() == AppEvent.Kind.keyUp) {
       keyMods = event.getKeyData().mod;
     }
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null) {
       return SystemEventResult(false, false);
     }
@@ -138,7 +138,7 @@ final class TextEditSystem : WidgetSystem {
     syncModels(ctx);
     if (needsRefresh && focused !is null) {
       needsRefresh = false;
-      auto comp = focusedComponent();
+      auto comp = getFocusedComponent();
       if (comp !is null) {
         refresh(focused, comp, ctx);
       }
@@ -149,7 +149,7 @@ final class TextEditSystem : WidgetSystem {
     if (id == invalidTimerId || id != blinkTimerId) {
       return;
     }
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null || !comp.editing) {
       stopBlink();
       return;
@@ -178,12 +178,12 @@ final class TextEditSystem : WidgetSystem {
   }
 
   /// Current caret-blink timer ID (or `invalidTimerId`).
-  TimerId blinkTimer() const nothrow @safe {
+  TimerId getBlinkTimer() const nothrow @safe {
     return blinkTimerId;
   }
 
   /// The focused text edit widget, or null.
-  Widget focusedEdit() {
+  Widget getFocusedEdit() {
     return focused;
   }
 
@@ -197,7 +197,7 @@ final class TextEditSystem : WidgetSystem {
     if (!comp.draft.hasSelection()) {
       return null;
     }
-    const sel = comp.draft.selection();
+    const sel = comp.draft.getSelection();
     return comp.draft.text[sel.start .. sel.end];
   }
 
@@ -226,7 +226,7 @@ final class TextEditSystem : WidgetSystem {
       comp.resetDraftFromModel();
       comp.editing = true;
     }
-    const sel = comp.draft.selection();
+    const sel = comp.draft.getSelection();
     const string removed = comp.draft.text[sel.start .. sel.end];
     comp.draft.deleteBackward();
     finishExternalEdit(w, comp, before);
@@ -362,7 +362,7 @@ private:
     focused = null;
     endDrag();
     auto comp = w.components.textEdit;
-    if (comp !is null && !w.released) {
+    if (comp !is null && !w.getReleased()) {
       comp.hasFocus = false;
       if (comp.editing) {
         commit(w, comp, ctx);
@@ -438,7 +438,7 @@ private:
 
   /// Re-measures, scrolls to the caret, moves the IME area and redraws.
   void refresh(Widget w, TextEditComponent comp, ref WidgetSystemContext ctx) {
-    const RectF content = w.contentArea();
+    const RectF content = w.getContentArea();
     comp.layoutCaret(ctx.renderer, content.width);
     if (w is focused && textInputWindow !is null) {
       const RectF abs = absContentRect(w);
@@ -486,14 +486,14 @@ private:
     refresh(w, comp, ctx);
   }
 
-  TextEditComponent focusedComponent() {
+  TextEditComponent getFocusedComponent() {
     return focused !is null ? focused.components.textEdit : null;
   }
 
   /// Handles editing keys on the focused text edit. Returns true if the
   /// key was consumed.
   bool handleKeyDown(in AppEvent.KeyData k, ref WidgetSystemContext ctx) {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null || (k.mod & (Keymod.alt | Keymod.gui)) != 0) {
       return false;
     }
@@ -523,7 +523,7 @@ private:
 
   /// Inserts committed text input. Returns true if consumed.
   bool handleTextInput(string text, ref WidgetSystemContext ctx) {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null) {
       return false;
     }
@@ -538,7 +538,7 @@ private:
 
   /// Stores the IME composition text. Returns true if consumed.
   bool handleTextEditing(string text, ref WidgetSystemContext ctx) {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null) {
       return false;
     }
@@ -582,7 +582,7 @@ private:
    * drag. Returns true (consumed).
    */
   bool handleMouseDown(in AppEvent.MouseData m, ref WidgetSystemContext ctx) {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (!comp.editing) {
       beginSession(focused, comp, ctx);
     }
@@ -620,7 +620,7 @@ private:
       endDrag();
       return false;
     }
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (!comp.editing || dragMode == DragMode.all) {
       return true;
     }
@@ -682,11 +682,11 @@ private:
 
   /// Cursor and selection of the focused edit (`w` null when none).
   CaretSnapshot caretSnapshot() {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null) {
       return CaretSnapshot.init;
     }
-    const sel = comp.draft.selection();
+    const sel = comp.draft.getSelection();
     return CaretSnapshot(focused, comp.draft.cursor, sel.start, sel.end);
   }
 
@@ -700,7 +700,7 @@ private:
     in CaretSnapshot before,
     ref WidgetSystemContext ctx
   ) {
-    auto comp = focusedComponent();
+    auto comp = getFocusedComponent();
     if (comp is null || !comp.editing) {
       return;
     }
@@ -770,7 +770,7 @@ private:
 
 /// True when `w` (allowed to be null) is a live, enabled text edit.
 bool acceptsTextInput(Widget w) {
-  return w !is null && !w.released && w.inputEnabled &&
+  return w !is null && !w.getReleased() && w.inputEnabled &&
     w.components.textEdit !is null;
 }
 
@@ -993,7 +993,7 @@ void applyKeyAction(ref TextEditState st, KeyAction action, bool extend) {
 RectF absContentRectFromContext(Widget w, ref WidgetSystemContext ctx) {
   foreach (ref vw; ctx.visibleWidgets) {
     if (vw.widget is w) {
-      const RectF ca = w.contentArea();
+      const RectF ca = w.getContentArea();
       return RectF(
         vw.absRect.x + ca.x, vw.absRect.y + ca.y, ca.width, ca.height
       );
@@ -1196,45 +1196,45 @@ version (unittest) {
 // a rejected commit shows the model text again; an accepted one shows it.
 unittest {
   auto f = new EditFixture("hello");
-  assert((f.sys.phases & SystemPhase.capture) != 0);
-  assert((f.sys.phases & SystemPhase.event) != 0);
-  assert((f.sys.phases & SystemPhase.update) != 0);
-  assert((f.sys.phases & SystemPhase.preLayout) != 0);
+  assert((f.sys.getPhases() & SystemPhase.capture) != 0);
+  assert((f.sys.getPhases() & SystemPhase.event) != 0);
+  assert((f.sys.getPhases() & SystemPhase.update) != 0);
+  assert((f.sys.getPhases() & SystemPhase.preLayout) != 0);
 
   // Nothing focused: text and keys pass through.
   assert(!f.send(textInputEv("x")).consumed);
   assert(!f.key(Keycode.left, Scancode.left, 0).consumed);
-  assert(f.comp.displayText() == "hello");
+  assert(f.comp.getDisplayText() == "hello");
 
   f.focus();
-  assert(f.sys.focusedEdit() is f.edit);
+  assert(f.sys.getFocusedEdit() is f.edit);
   assert(f.comp.isEditing() && f.comp.hasFocus && f.comp.caretOn);
-  assert(f.host.isTimerActive(f.sys.blinkTimer()));
-  assert(f.host.timerMeta[f.sys.blinkTimer()].intervalMs == 530);
-  assert(f.host.timerMeta[f.sys.blinkTimer()].mode == TimerMode.repeat);
+  assert(f.host.isTimerActive(f.sys.getBlinkTimer()));
+  assert(f.host.timerMeta[f.sys.getBlinkTimer()].intervalMs == 530);
+  assert(f.host.timerMeta[f.sys.getBlinkTimer()].mode == TimerMode.repeat);
 
   assert(f.send(textInputEv(" world")).consumed);
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
   assert(f.comp.draft.cursor == 11);
   assert(f.countNamed("yguilib.textedit.edited") == 0);
   assert(f.model.text == "hello");
 
   // Blink toggles the caret.
-  f.sys.onTimer(f.ctx, f.sys.blinkTimer(), 0.53f);
+  f.sys.onTimer(f.ctx, f.sys.getBlinkTimer(), 0.53f);
   assert(!f.comp.caretOn);
-  f.sys.onTimer(f.ctx, f.sys.blinkTimer(), 0.53f);
+  f.sys.onTimer(f.ctx, f.sys.getBlinkTimer(), 0.53f);
   assert(f.comp.caretOn);
 
   // Return commits, ends the session, keeps focus; rejected -> model text.
-  const TimerId blinkId = f.sys.blinkTimer();
+  const TimerId blinkId = f.sys.getBlinkTimer();
   assert(f.key(Keycode.return_, Scancode.return_, 0).consumed);
   auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "hello world");
   assert(p.cursor == 11 && p.selStart == 11 && p.selEnd == 11);
   assert(!f.comp.isEditing() && !f.comp.caretOn);
-  assert(f.comp.displayText() == "hello");
+  assert(f.comp.getDisplayText() == "hello");
   assert(!f.host.isTimerActive(blinkId));
-  assert(f.sys.focusedEdit() is f.edit);
+  assert(f.sys.getFocusedEdit() is f.edit);
 
   // Return and Escape outside a session pass through.
   assert(!f.key(Keycode.return_, Scancode.return_, 0).consumed);
@@ -1256,7 +1256,7 @@ unittest {
   // Typing restarts a session from the model; keypad Enter commits.
   f.host.sentEvents = null;
   assert(f.send(textInputEv("!")).consumed);
-  assert(f.comp.isEditing() && f.comp.displayText() == "hello!");
+  assert(f.comp.isEditing() && f.comp.getDisplayText() == "hello!");
   assert(f.key(Keycode.kpEnter, Scancode.kpEnter, 0).consumed);
   p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "hello!");
@@ -1269,7 +1269,7 @@ unittest {
     m.selEnd = p.selEnd;
   });
   f.sys.update(f.ctx);
-  assert(f.comp.displayText() == "hello!" && !f.comp.isEditing());
+  assert(f.comp.getDisplayText() == "hello!" && !f.comp.isEditing());
   f.sys.onUnregister();
 }
 
@@ -1281,10 +1281,10 @@ unittest {
   auto f = new EditFixture("foo bar");
   f.focus();
   f.send(textInputEv("X"));
-  assert(f.comp.displayText() == "foo barX");
+  assert(f.comp.getDisplayText() == "foo barX");
   assert(f.key(Keycode.escape, Scancode.escape, 0).consumed);
   assert(f.countNamed("yguilib.textedit.edited") == 0);
-  assert(!f.comp.isEditing() && f.comp.displayText() == "foo bar");
+  assert(!f.comp.isEditing() && f.comp.getDisplayText() == "foo bar");
 
   // Ctrl+Left starts a session and moves by word; Shift+Right selects.
   assert(f.key(Keycode.left, Scancode.left, ctrl).consumed);
@@ -1303,28 +1303,28 @@ unittest {
   // Typing over a selection replaces it.
   f.key(Keycode.right, Scancode.right, ctrl | shift);
   f.send(textInputEv("baz"));
-  assert(f.comp.displayText() == "baz bar");
+  assert(f.comp.getDisplayText() == "baz bar");
 
   // Deletion keys and Ctrl+A.
   f.key(Keycode.end, Scancode.end, 0);
   assert(f.key(Keycode.backspace, Scancode.backspace, ctrl).consumed);
-  assert(f.comp.displayText() == "baz ");
+  assert(f.comp.getDisplayText() == "baz ");
   f.key(Keycode.backspace, Scancode.backspace, 0);
-  assert(f.comp.displayText() == "baz");
+  assert(f.comp.getDisplayText() == "baz");
   f.key(Keycode.home, Scancode.home, 0);
   assert(f.key(Keycode.delete_, Scancode.delete_, 0).consumed);
-  assert(f.comp.displayText() == "az");
+  assert(f.comp.getDisplayText() == "az");
   f.send(textInputEv("b. c"));
   f.key(Keycode.home, Scancode.home, 0);
   f.key(Keycode.delete_, Scancode.delete_, ctrl);
-  assert(f.comp.displayText() == ". caz");
+  assert(f.comp.getDisplayText() == ". caz");
   assert(f.key(Keycode.a, Scancode.a, ctrl).consumed);
   assert(f.comp.draft.anchor == 0 && f.comp.draft.cursor == 5);
   // A plain printable key is captured but edits nothing (its text comes
   // as textInput).
   assert(f.key(Keycode.a, Scancode.a, 0).consumed);
   assert(f.comp.draft.anchor == 0 && f.comp.draft.cursor == 5);
-  assert(f.comp.displayText() == ". caz");
+  assert(f.comp.getDisplayText() == ". caz");
 
   // Return reports the selection.
   f.key(Keycode.left, Scancode.left, 0);
@@ -1369,15 +1369,15 @@ unittest {
   auto f = new EditFixture("abc");
   f.focus();
   f.send(textInputEv("d"));
-  const TimerId blinkId = f.sys.blinkTimer();
+  const TimerId blinkId = f.sys.getBlinkTimer();
   f.host.clearFocus();
   assert(!f.send(AppEvent(AppEvent.Kind.update)).consumed);
   auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "abcd");
   assert(!f.comp.isEditing() && !f.comp.hasFocus);
-  assert(f.comp.displayText() == "abc");
+  assert(f.comp.getDisplayText() == "abc");
   assert(!f.host.isTimerActive(blinkId));
-  assert(f.sys.focusedEdit() is null);
+  assert(f.sys.getFocusedEdit() is null);
 
   // Focus loss without a session sends nothing.
   f.host.sentEvents = null;
@@ -1408,7 +1408,7 @@ unittest {
     m.selEnd = 1;
   });
   f.sys.update(f.ctx);
-  assert(f.comp.isEditing() && f.comp.displayText() == "new");
+  assert(f.comp.isEditing() && f.comp.getDisplayText() == "new");
   assert(f.comp.draft.cursor == 1);
 
   // Preedit is stored, then cleared by committed text.
@@ -1416,15 +1416,15 @@ unittest {
     AppEvent.Kind.textEditing, AppEvent.TextData(1, "ka", 2, 0)
   );
   assert(f.send(editing).consumed);
-  assert(f.comp.preedit == "ka" && f.comp.displayText() == "new");
+  assert(f.comp.preedit == "ka" && f.comp.getDisplayText() == "new");
   f.send(textInputEv("K"));
-  assert(f.comp.preedit.length == 0 && f.comp.displayText() == "nKew");
+  assert(f.comp.preedit.length == 0 && f.comp.getDisplayText() == "nKew");
 
   // Releasing the edited widget ends the session without an event.
-  const TimerId id = f.sys.blinkTimer();
+  const TimerId id = f.sys.getBlinkTimer();
   assert(f.host.isTimerActive(id));
   f.sys.onWidgetReleased(f.edit);
-  assert(!f.host.isTimerActive(id) && f.sys.focusedEdit() is null);
+  assert(!f.host.isTimerActive(id) && f.sys.getFocusedEdit() is null);
   assert(!f.comp.isEditing());
   assert(f.countNamed("yguilib.textedit.edited") == 0);
   f.sys.onUnregister();
@@ -1438,7 +1438,7 @@ unittest {
   f.send(textInputEv("de"));
   f.host.sentEvents = null;
   f.key(Keycode.left, Scancode.left, Keymod.lshift);
-  assert(f.comp.displayText() == "abcde");
+  assert(f.comp.getDisplayText() == "abcde");
   const size_t[3] sel = f.onlySelection();
   assert(sel == [4, 4, 5]);
   f.editModel((TextEditModel m) {
@@ -1448,14 +1448,14 @@ unittest {
   });
   f.sys.update(f.ctx);
   f.sys.preLayout(f.ctx);
-  assert(f.comp.isEditing() && f.comp.displayText() == "abcde");
+  assert(f.comp.isEditing() && f.comp.getDisplayText() == "abcde");
   assert(f.comp.draft.anchor == 5 && f.comp.draft.cursor == 4);
   assert(f.model.text == "abc");
 
   // Return still commits the intact draft.
   f.key(Keycode.return_, Scancode.return_, 0);
   assert(f.onlyPayload("yguilib.textedit.edited").text == "abcde");
-  assert(f.comp.displayText() == "abc");
+  assert(f.comp.getDisplayText() == "abc");
 
   // Outside a session a selection-only change is shown.
   f.editModel((TextEditModel m) {
@@ -1468,7 +1468,7 @@ unittest {
 
   // A model text change during a session replaces the draft.
   f.send(textInputEv("x"));
-  assert(f.comp.displayText() == "axbc");
+  assert(f.comp.getDisplayText() == "axbc");
   f.editModel((TextEditModel m) {
     m.text = "zz";
     m.cursor = 2;
@@ -1476,7 +1476,7 @@ unittest {
     m.selEnd = 2;
   });
   f.sys.update(f.ctx);
-  assert(f.comp.isEditing() && f.comp.displayText() == "zz");
+  assert(f.comp.isEditing() && f.comp.getDisplayText() == "zz");
   f.sys.onUnregister();
 }
 
@@ -1484,7 +1484,7 @@ unittest {
 unittest {
   // 112 wide, padding 6 + 6, border 1 + 1: content is 98 wide.
   auto f = new EditFixture("");
-  const float viewW = f.edit.contentArea().width;
+  const float viewW = f.edit.getContentArea().width;
   assert(viewW == 98.0f);
   f.focus();
   f.send(textInputEv("0123456789abcdef"));
@@ -1497,7 +1497,7 @@ unittest {
   assert(f.comp.scrollX == 63.0f);
   // Deleting near the end pulls the text back (no empty tail).
   f.key(Keycode.backspace, Scancode.backspace, Keymod.lctrl);
-  assert(f.comp.displayText().length == 0 && f.comp.scrollX == 0.0f);
+  assert(f.comp.getDisplayText().length == 0 && f.comp.scrollX == 0.0f);
   f.sys.onUnregister();
 }
 
@@ -1515,7 +1515,7 @@ unittest {
   assert(!f.press(10, 40, 1).consumed);
   assert(!f.press(xAt(3), 10, 1).consumed);
   assert(!f.motion(xAt(3), 40, 1).consumed);
-  assert(f.sys.focusedEdit() is null && !f.comp.isEditing());
+  assert(f.sys.getFocusedEdit() is null && !f.comp.isEditing());
   assert(f.host.sentEvents.length == 0);
 
   // Without FocusSystem the system focuses through the host.
@@ -1634,7 +1634,7 @@ unittest {
   assert(
     f.countNamed("yguilib.textedit.selection") == 0 && f.model.cursor == 3
   );
-  assert(f.comp.displayText() == "XoYo bar baz");
+  assert(f.comp.getDisplayText() == "XoYo bar baz");
   // Moving an existing selection's end sends one event per change.
   f.key(Keycode.right, Scancode.right, shift);
   assert(f.onlySelection() == [4, 3, 4]);
@@ -1670,7 +1670,7 @@ unittest {
   // preLayout refresh.
   f.host.sentEvents = null;
   assert(f.sys.cutSelection(f.edit) == "world");
-  assert(f.comp.displayText() == "hello ");
+  assert(f.comp.getDisplayText() == "hello ");
   assert(!f.sys.hasSelectionOf(f.edit));
   assert(f.sys.selectedTextOf(f.edit) is null);
   assert(f.model.cursor == 6);
@@ -1681,9 +1681,9 @@ unittest {
   // on preLayout.
   f.host.sentEvents = null;
   f.sys.pasteText(f.edit, "");
-  assert(f.comp.displayText() == "hello ");
+  assert(f.comp.getDisplayText() == "hello ");
   f.sys.pasteText(f.edit, "D\r\nlang");
-  assert(f.comp.displayText() == "hello D lang");
+  assert(f.comp.getDisplayText() == "hello D lang");
   assert(f.model.cursor == 12);
   assert(f.host.sentEvents.length == 0);
 
@@ -1695,7 +1695,7 @@ unittest {
   f.comp.draft.selectAll();
   f.host.sentEvents = null;
   f.sys.pasteText(f.edit, "ok");
-  assert(f.comp.displayText() == "ok");
+  assert(f.comp.getDisplayText() == "ok");
   assert(f.onlySelection() == [2, 2, 2]);
   assert(f.model.cursor == 2);
 
@@ -1706,7 +1706,7 @@ unittest {
   assert(f.sys.selectedTextOf(f.edit) is null);
   assert(f.sys.cutSelection(f.edit) is null);
   f.sys.pasteText(f.edit, "nope");
-  assert(f.comp.displayText() == "ok");
+  assert(f.comp.getDisplayText() == "ok");
   f.sys.onUnregister();
 }
 
@@ -1733,7 +1733,7 @@ unittest {
   const copy = clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
   assert(copy.consumed && !copy.requestUpdateView);
   assert(f.host.getClipboardText() == "world");
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
 
   // Extra modifier (Ctrl+Shift+C) does not match (and is not captured).
   assert(!clipKey(
@@ -1746,19 +1746,19 @@ unittest {
   const cut = clipKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
   assert(cut.consumed && cut.requestUpdateView);
   assert(f.host.getClipboardText() == "hello");
-  assert(f.comp.displayText() == " world");
+  assert(f.comp.getDisplayText() == " world");
 
   // Ctrl+V (lock bits ignored) pastes at the caret.
   const paste = clipKey(
     Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false
   );
   assert(paste.consumed && paste.requestUpdateView);
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
 
   // A repeat is consumed as a no-op.
   const rep = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, true);
   assert(rep.consumed && !rep.requestUpdateView);
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
 
   // Ctrl+Insert copies; Shift+Delete cuts.
   f.comp.draft.resetWithText("hello world", 11, 6);
@@ -1771,26 +1771,26 @@ unittest {
     Keycode.delete_, Scancode.delete_, Keymod.lshift, false
   ).consumed);
   assert(f.host.getClipboardText() == "hello");
-  assert(f.comp.displayText() == " world");
+  assert(f.comp.getDisplayText() == " world");
 
   // Shift+Delete without a selection is consumed but never deletes forward.
   const cutEmpty = clipKey(
     Keycode.delete_, Scancode.delete_, Keymod.rshift, false
   );
   assert(cutEmpty.consumed && !cutEmpty.requestUpdateView);
-  assert(f.comp.displayText() == " world");
+  assert(f.comp.getDisplayText() == " world");
 
   // Shift+Insert pastes.
   assert(clipKey(
     Keycode.insert, Scancode.insert, Keymod.lshift, false
   ).consumed);
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
 
   // An empty clipboard paste is consumed as a no-op.
   f.host.setClipboardText("");
   const pasteEmpty = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
   assert(pasteEmpty.consumed && !pasteEmpty.requestUpdateView);
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
 
   // An edit outside the active modal root ignores clipboard shortcuts.
   auto root = WidgetBuilder.make(f.ui)
@@ -1819,9 +1819,9 @@ unittest {
   assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.copy));
   assert(f.host.getClipboardText() == "world");
   assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.cut));
-  assert(f.comp.displayText() == "hello ");
+  assert(f.comp.getDisplayText() == "hello ");
   assert(f.sys.applyClipboardAction(f.edit, ClipboardAction.paste));
-  assert(f.comp.displayText() == "hello world");
+  assert(f.comp.getDisplayText() == "hello world");
   assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.none));
   assert(!f.sys.applyClipboardAction(null, ClipboardAction.paste));
   f.edit.inputEnabled = false;

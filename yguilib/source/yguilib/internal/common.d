@@ -19,7 +19,7 @@ Nullable!VisibleWidget hitTestTopmost(
   PointF p
 ) {
   foreach_reverse (ref vw; ctx.visibleWidgets) {
-    if (vw.widget is null || vw.widget.released ||
+    if (vw.widget is null || vw.widget.getReleased() ||
         !vw.widget.visible || !vw.widget.handleInput) {
       continue;
     }
@@ -35,7 +35,7 @@ Nullable!VisibleWidget hitTestTopmost(
 PointF absOriginOf(Widget w) nothrow @safe @nogc {
   float x = 0.0f;
   float y = 0.0f;
-  for (Widget p = w; p !is null; p = p.parent) {
+  for (Widget p = w; p !is null; p = p.getParent()) {
     x += p.rect.x;
     y += p.rect.y;
   }
@@ -46,7 +46,7 @@ PointF absOriginOf(Widget w) nothrow @safe @nogc {
 RectF absContentRect(Widget w) {
   assert(w !is null, "w must not be null");
   const PointF origin = absOriginOf(w);
-  const RectF ca = w.contentArea();
+  const RectF ca = w.getContentArea();
   return RectF(origin.x + ca.x, origin.y + ca.y, ca.width, ca.height);
 }
 
@@ -59,11 +59,11 @@ bool isModalRoot(const Widget w) {
 /// Returns the last active modal root in pre-order inside the visible part
 /// of `w`'s subtree (`w` included), or null.
 Widget lastModalRootIn(Widget w) {
-  if (w.released || !w.visible) {
+  if (w.getReleased() || !w.visible) {
     return null;
   }
   Widget last = isModalRoot(w) ? w : null;
-  foreach (child; w.children) {
+  foreach (child; w.getChildren()) {
     Widget found = lastModalRootIn(child);
     if (found !is null) {
       last = found;
@@ -75,7 +75,7 @@ Widget lastModalRootIn(Widget w) {
 /// Returns the focus scope root for the window root `root`: the last active
 /// modal root, else `root`; null when `root` is null, released or hidden.
 Widget scopeRootFromRoot(Widget root) {
-  if (root is null || root.released || !isEffectivelyVisible(root)) {
+  if (root is null || root.getReleased() || !isEffectivelyVisible(root)) {
     return null;
   }
   Widget modal = lastModalRootIn(root);
@@ -85,7 +85,7 @@ Widget scopeRootFromRoot(Widget root) {
 /// True if `w` (allowed to be null) is a live, effectively visible, active
 /// modal root (e.g. the dialog layer while a dialog is shown).
 bool isShownModalRoot(Widget w) {
-  return w !is null && !w.released && isModalRoot(w) &&
+  return w !is null && !w.getReleased() && isModalRoot(w) &&
     isEffectivelyVisible(w);
 }
 
@@ -110,7 +110,7 @@ unittest {
   assert(absOriginOf(root) == PointF(10, 20));
   assert(absOriginOf(child) == PointF(40, 60));
 
-  const RectF ca = child.contentArea();
+  const RectF ca = child.getContentArea();
   assert(
     absContentRect(child) == RectF(40 + ca.x, 60 + ca.y, ca.width, ca.height)
   );

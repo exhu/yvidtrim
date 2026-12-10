@@ -133,17 +133,17 @@ unittest {
   Widget content = view.contentWidget();
   assert(root !is null);
   assert(content !is null);
-  assert(root.children.length == 4);
-  assert(root.children[0] is content);
-  assert(root.children[1] is ui.getDialogLayer());
-  assert(root.children[2] is ui.getPopupMenuLayer());
-  assert(root.children[3] is ui.getTooltipLayer());
-  assert(content.children.length == 2);
+  assert(root.getChildren().length == 4);
+  assert(root.getChildren()[0] is content);
+  assert(root.getChildren()[1] is ui.getDialogLayer());
+  assert(root.getChildren()[2] is ui.getPopupMenuLayer());
+  assert(root.getChildren()[3] is ui.getTooltipLayer());
+  assert(content.getChildren().length == 2);
 
   void verifyAllNamed(Widget w) {
     assert(w !is null);
     assert(w.name.length > 0, "All widgets must be named");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
@@ -156,7 +156,7 @@ unittest {
   assert(fc.alignItems == AlignItems.center);
   assert(fc.gap == 16.0f);
 
-  Widget label = content.children[0];
+  Widget label = content.getChildren()[0];
   assert(label.name == "helloLabel");
   assert(label.components.textLabel !is null);
   assert(label.components.textLabel.caption == "Hello, World!");
@@ -165,7 +165,7 @@ unittest {
   assert(label.components.size.width.mode == SizingMode.auto_);
   assert(label.components.size.height.mode == SizingMode.auto_);
 
-  Widget btn = content.children[1];
+  Widget btn = content.getChildren()[1];
   assert(btn.name == "cycleColorBtn");
   assert(btn.components.size !is null);
   assert(btn.components.size.width.mode == SizingMode.fixed);

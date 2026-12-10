@@ -438,7 +438,7 @@ final class TabControlWidgetView : WidgetViewBase {
         ? entry.tabsContainer
         : viewWidget;
 
-      foreach (i, child; container.children) {
+      foreach (i, child; container.getChildren()) {
         if (child is clickedBtn) {
           tabIndex = i;
           found = true;
@@ -639,7 +639,7 @@ private:
       return TabSpan.init;
     }
     const size_t idx = entry.tracker.getModel().activeTab;
-    auto children = entry.tabsContainer.children;
+    auto children = entry.tabsContainer.getChildren();
     if (children.length != entry.tracker.getModel().tabNames.length ||
         idx >= children.length) {
       return TabSpan.init;
@@ -754,7 +754,7 @@ private:
     float minDiff = float.infinity;
     bool found = false;
 
-    foreach (child; tabsContainer.children) {
+    foreach (child; tabsContainer.getChildren()) {
       if (!child.visible) {
         continue;
       }
@@ -882,14 +882,14 @@ private:
     const float currentOffset = (sa !is null) ? ax.mainCoord(sa.offset) : 0.0f;
 
     const float contentMain = firstPositive(
-      (sa !is null) ? ax.mainCoord(sa.contentSize) : 0.0f,
+      (sa !is null) ? ax.mainCoord(sa.getContentSize()) : 0.0f,
       ax.mainCoord(entry.lastContentSize),
       (entry.tabsContainer !is null)
         ? ax.mainSize(entry.tabsContainer.rect)
         : 0.0f
     );
     const float viewportMain = firstPositive(
-      (sa !is null) ? ax.mainCoord(sa.viewportSize) : 0.0f,
+      (sa !is null) ? ax.mainCoord(sa.getViewportSize()) : 0.0f,
       ax.mainCoord(entry.lastViewportSize),
       (entry.scrollViewport !is null)
         ? ax.mainSize(entry.scrollViewport.rect)
@@ -905,7 +905,7 @@ private:
     TabControlEntry entry,
     Axis ax
   ) {
-    const float caMain = ax.mainSize(viewWidget.contentArea());
+    const float caMain = ax.mainSize(viewWidget.getContentArea());
     if (caMain > 0.0f) {
       return caMain;
     }
@@ -1331,24 +1331,27 @@ unittest {
   foreach (_; 0 .. 3) {
     provider.addWidget(tabsContainer);
   }
-  foreach (i, child; tabsContainer.children) {
+  foreach (i, child; tabsContainer.getChildren()) {
     provider.updateWidgetAt(child, i);
   }
-  assert(tabsContainer.children.length == 3);
-  assert(tabsContainer.children[0].components.textLabel.caption == "Overview");
-  assert(tabsContainer.children[0].components.background.color == tabActiveBg);
-  assert(tabsContainer.children[2].components.textLabel.caption == "Video");
+  assert(tabsContainer.getChildren().length == 3);
+  assert(tabsContainer.getChildren()[0].components.textLabel.caption
+    == "Overview");
+  assert(tabsContainer.getChildren()[0].components.background.color
+    == tabActiveBg);
+  assert(tabsContainer.getChildren()[2].components.textLabel.caption
+    == "Video");
   assert(
-    tabsContainer.children[2].components.background.color == tabInactiveBg
+    tabsContainer.getChildren()[2].components.background.color == tabInactiveBg
   );
 
   // Layout positions for child tab buttons:
   // Tab 0: x=0, w=120
   // Tab 1: x=128, w=120
   // Tab 2: x=256, w=120 -> content width = 376
-  tabsContainer.children[0].rect = RectF(0, 0, 120, 28);
-  tabsContainer.children[1].rect = RectF(128, 0, 120, 28);
-  tabsContainer.children[2].rect = RectF(256, 0, 120, 28);
+  tabsContainer.getChildren()[0].rect = RectF(0, 0, 120, 28);
+  tabsContainer.getChildren()[1].rect = RectF(128, 0, 120, 28);
+  tabsContainer.getChildren()[2].rect = RectF(256, 0, 120, 28);
 
   // 1. Verify fitting state: content 376 <= 400 -> buttons remain hidden
   auto fitVal = ScrollableArea.AppEventViewValue.pack(
@@ -1362,7 +1365,7 @@ unittest {
 
   // 2. Translate press event on child button index 2
   AppEvent rawEv = ViewAppEventBuilder(tcEv.buttonPress)
-    .widget(tabsContainer.children[2])
+    .widget(tabsContainer.getChildren()[2])
     .build();
   registeredView.translateEventForViewWidget(rawEv, tabRoot);
   assert(rawEv.getView().id == ui.getEvents().find("customTabSwitch"));
@@ -1382,13 +1385,14 @@ unittest {
   assert(tabsContainer.components.widgetArray.modelChanged);
 
   // Re-apply provider update to verify button highlight switched to index 2
-  foreach (i, child; tabsContainer.children) {
+  foreach (i, child; tabsContainer.getChildren()) {
     provider.updateWidgetAt(child, i);
   }
   assert(
-    tabsContainer.children[0].components.background.color == tabInactiveBg
+    tabsContainer.getChildren()[0].components.background.color == tabInactiveBg
   );
-  assert(tabsContainer.children[2].components.background.color == tabActiveBg);
+  assert(tabsContainer.getChildren()[2].components.background.color
+    == tabActiveBg);
 
   // 3. Overflow state: tabs exceed container (e.g. content 500 > viewport 336)
   auto overflowVal = ScrollableArea.AppEventViewValue.pack(
@@ -1466,8 +1470,8 @@ unittest {
   ui.releaseWidget(tabRoot);
   assert(!registeredView.isWidgetRegistered(tabRoot));
   assert(registeredView.leftButton(tabRoot) is null);
-  assert(tabRoot.released);
-  assert(tabsContainer.released);
+  assert(tabRoot.getReleased());
+  assert(tabsContainer.getReleased());
 }
 
 // Active tab changed through the model (e.g. keyboard page switching)
@@ -1498,9 +1502,9 @@ unittest {
   auto provider = tabsContainer.components.widgetArray.provider;
   foreach (i; 0 .. 5) {
     provider.addWidget(tabsContainer);
-    provider.updateWidgetAt(tabsContainer.children[i], i);
+    provider.updateWidgetAt(tabsContainer.getChildren()[i], i);
     // Origins 0, 128, 256, 384, 512 -> content width 632
-    tabsContainer.children[i].rect = RectF(i * 128.0f, 0, 120, 28);
+    tabsContainer.getChildren()[i].rect = RectF(i * 128.0f, 0, 120, 28);
   }
 
   // Overflow: viewport 336 -> maxScroll = 632 - 336 = 296
@@ -1585,12 +1589,12 @@ unittest {
   auto provider = tabsContainer.components.widgetArray.provider;
   foreach (i; 0 .. 3) {
     provider.addWidget(tabsContainer);
-    assert(tabsContainer.children[i].name == "tabButton");
-    provider.updateWidgetAt(tabsContainer.children[i], i);
+    assert(tabsContainer.getChildren()[i].name == "tabButton");
+    provider.updateWidgetAt(tabsContainer.getChildren()[i], i);
   }
 
   // Default size, names, tooltip and press trigger
-  foreach (i, tab; tabsContainer.children) {
+  foreach (i, tab; tabsContainer.getChildren()) {
     assert(tab.name == (i == 0 ? "tabButton_0"
       : i == 1 ? "tabButton_1" : "tabButton_2"));
     assert(tab.rect.width == defaultTabButtonWidth);
@@ -1611,8 +1615,8 @@ unittest {
   }
 
   // Active / inactive colours
-  Widget inactiveTab = tabsContainer.children[0];
-  Widget activeTab = tabsContainer.children[1];
+  Widget inactiveTab = tabsContainer.getChildren()[0];
+  Widget activeTab = tabsContainer.getChildren()[1];
   assert(activeTab.components.background.color == tabActiveBg);
   assert(activeTab.components.border.color == tabActiveBorder);
   assert(activeTab.components.textLabel.color == tabActiveText);
@@ -1650,7 +1654,7 @@ unittest {
   sys.onRegister(host);
   // Dynamically added tabs get their parentView on the next update pass.
   tabRoot.update(WidgetUpdateScope.parentView);
-  Widget tab2 = tabsContainer.children[2];
+  Widget tab2 = tabsContainer.getChildren()[2];
   tab2.rect = RectF(296, 0, 138, 30);
   WidgetSystemContext ctx;
   ctx.host = host;
@@ -1675,7 +1679,7 @@ unittest {
   // Controller selects the pressed tab; provider swaps rest colours
   ctrl.handleEvent(sent);
   assert(model.activeTab == 2);
-  foreach (i, child; tabsContainer.children) {
+  foreach (i, child; tabsContainer.getChildren()) {
     provider.updateWidgetAt(child, i);
   }
   assert(tab2.components.background.color == tabActiveBg);
@@ -1708,9 +1712,9 @@ unittest {
   auto prov1 = tc1.components.widgetArray.provider;
   foreach (i; 0 .. 2) {
     prov1.addWidget(tc1);
-    prov1.updateWidgetAt(tc1.children[i], i);
+    prov1.updateWidgetAt(tc1.getChildren()[i], i);
   }
-  assert(tc1.children[0].components.textLabel.caption == "One");
+  assert(tc1.getChildren()[0].components.textLabel.caption == "One");
 
   auto m2 = new TabsModel(["Alpha", "Beta", "Gamma", "Delta"], 2);
   auto t2 = ModelTracker!TabsModel(m2);
@@ -1720,11 +1724,11 @@ unittest {
     prov1.addWidget(tc1);
   }
   foreach (i; 0 .. 4) {
-    prov1.updateWidgetAt(tc1.children[i], i);
+    prov1.updateWidgetAt(tc1.getChildren()[i], i);
   }
-  assert(tc1.children[0].components.textLabel.caption == "Alpha");
-  assert(tc1.children[3].components.textLabel.caption == "Delta");
-  assert(tc1.children[2].components.background.color == tabActiveBg);
+  assert(tc1.getChildren()[0].components.textLabel.caption == "Alpha");
+  assert(tc1.getChildren()[3].components.textLabel.caption == "Delta");
+  assert(tc1.getChildren()[2].components.background.color == tabActiveBg);
 
   // 2. Unrecognized view event falls through to super.handleEvent
   const unrelatedEv = ui.getEvents().register("test.tabControl.unrelated");
@@ -1781,8 +1785,8 @@ unittest {
   auto vProv = vTc.components.widgetArray.provider;
   foreach (i; 0 .. 4) {
     vProv.addWidget(vTc);
-    vProv.updateWidgetAt(vTc.children[i], i);
-    vTc.children[i].rect = RectF(0, i * 34.0f, 100, 30);
+    vProv.updateWidgetAt(vTc.getChildren()[i], i);
+    vTc.getChildren()[i].rect = RectF(0, i * 34.0f, 100, 30);
   }
   view.handleScrollChanged(
     vRoot,

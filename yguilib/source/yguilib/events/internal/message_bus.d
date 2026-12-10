@@ -184,7 +184,7 @@ struct MessageBus {
 
   /// Sets a custom nanosecond clock delegate for deterministic testing.
   /// Passing $(D null) restores the default monotonic clock.
-  void clock(long delegate() fn) {
+  void setClock(long delegate() fn) {
     synchronized (lock) {
       clockFn = fn;
       const long now = getNowNs();
@@ -537,7 +537,7 @@ unittest {
 
   long fakeNow = 1_000_000_000L;
   MessageBus bus = MessageBus(new Object);
-  bus.clock(() => fakeNow);
+  bus.setClock(() => fakeNow);
   bus.setStatsEnabled(true);
 
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));

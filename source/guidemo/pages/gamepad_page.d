@@ -57,7 +57,7 @@ final class GamepadPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -249,11 +249,11 @@ unittest {
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
-  verifyAllNamed(page.rootWidget());
+  verifyAllNamed(page.getRootWidget());
   assert(page.drawWidget().rect == RectF(320, 98, 600, 400));
   assert(page.formatStatus() == "Path2d SVG & color helpers (600x400)");
 

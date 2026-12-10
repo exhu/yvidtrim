@@ -606,20 +606,21 @@ private:
 
   static VirtListParts findVirtListParts(Widget viewWidget) {
     VirtListParts parts;
-    if (viewWidget is null || viewWidget.children.length < 2) {
+    if (viewWidget is null || viewWidget.getChildren().length < 2) {
       return parts;
     }
-    Widget topRow = viewWidget.children[0];
-    Widget bottomRow = viewWidget.children[1];
-    Widget rightBar = (topRow.children.length >= 2)
-      ? topRow.children[1]
+    Widget topRow = viewWidget.getChildren()[0];
+    Widget bottomRow = viewWidget.getChildren()[1];
+    Widget rightBar = (topRow.getChildren().length >= 2)
+      ? topRow.getChildren()[1]
       : null;
-    Widget bottomBar = (bottomRow.children.length >= 1)
-      ? bottomRow.children[0]
+    Widget bottomBar = (bottomRow.getChildren().length >= 1)
+      ? bottomRow.getChildren()[0]
       : null;
-    parts.viewport = (topRow.children.length >= 1) ? topRow.children[0] : null;
-    parts.cornerBox = (bottomRow.children.length >= 2)
-      ? bottomRow.children[1]
+    parts.viewport =
+      (topRow.getChildren().length >= 1) ? topRow.getChildren()[0] : null;
+    parts.cornerBox = (bottomRow.getChildren().length >= 2)
+      ? bottomRow.getChildren()[1]
       : null;
     if (parts.viewport !is null &&
         parts.viewport.components.virtList !is null) {
@@ -1260,7 +1261,7 @@ private:
           return Effects();
         }
         retries = 0;
-        const size_t anchorBefore = vp.components.virtList.anchorIndex;
+        const size_t anchorBefore = vp.components.virtList.getAnchorIndex();
         auto m = tracker.edit();
         m.insertItems(0, 5);
         m.removeItems(1, 2);
@@ -1279,7 +1280,7 @@ private:
           return Effects();
         }
         assert(tracker.getModel().itemsCount == 10003);
-        assert(vc.anchorIndex >= 50);
+        assert(vc.getAnchorIndex() >= 50);
         completed = true;
         stopTimer(timerId);
         getUiSystem().sendAppEvent(
@@ -1293,7 +1294,7 @@ private:
       if (stage == 0) {
         assert(tracker.getModel().firstVisibleIndex == 0);
         assert(tracker.getModel().visibleItemsCount > 0);
-        assert(vp.components.virtList.activeWidgetsCount <= 10);
+        assert(vp.components.virtList.getActiveWidgetsCount() <= 10);
         assert(provider.createCount <= 10);
         stage = 1;
         dragMainThumb();

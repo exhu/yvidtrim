@@ -159,7 +159,7 @@ Widget findScrollbarTrack(UiSystem ui, Widget scrollbar) {
       return t;
     }
   }
-  foreach (child; scrollbar.children) {
+  foreach (child; scrollbar.getChildren()) {
     if (child.name == "timelineScrollbarTrack") {
       return child;
     }
@@ -170,12 +170,12 @@ Widget findScrollbarTrack(UiSystem ui, Widget scrollbar) {
 RectF resolveTrackRect(in Widget overlay, const Widget track) {
   if (track !is null) {
     const RectF tr = track.rect;
-    const RectF ca = track.contentArea();
+    const RectF ca = track.getContentArea();
     if (ca.width > 0.0f && ca.height > 0.0f) {
       return RectF(tr.x + ca.x, tr.y + ca.y, ca.width, ca.height);
     }
   }
-  return overlay.contentArea();
+  return overlay.getContentArea();
 }
 
 void drawTimelineMarkers(
@@ -267,7 +267,7 @@ unittest {
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }

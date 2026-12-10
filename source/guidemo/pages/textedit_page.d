@@ -173,7 +173,7 @@ final class TextEditPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 

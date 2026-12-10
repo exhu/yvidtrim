@@ -43,7 +43,7 @@ PointF calcPaddingAndBorder(
 /// `r` may be null (text measurement yields (0, 0) when null).
 PointF calcContentSize(Widget w, Renderer r) {
   if (w.components.scrollableArea !is null) {
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       if (child.visible && child.components.anchor is null) {
         return PointF(child.rect.width, child.rect.height);
       }
@@ -91,7 +91,7 @@ Nullable!PointF tryCalcFlexContentSize(
   const FlexContainer flexComp
 ) {
   import std.algorithm.comparison : max;
-  if (w.children.length == 0) {
+  if (w.getChildren().length == 0) {
     return Nullable!PointF.init;
   }
 
@@ -100,7 +100,7 @@ Nullable!PointF tryCalcFlexContentSize(
   float crossMax = 0.0f;
   const bool isRow = flexComp.direction == FlexDirection.row;
 
-  foreach (child; w.children) {
+  foreach (child; w.getChildren()) {
     if (!child.visible || child.components.anchor !is null) {
       continue;
     }
@@ -127,13 +127,13 @@ Nullable!PointF tryCalcFlexContentSize(
 
 /// Computes bounding box of visible non-anchored children including margins.
 Nullable!PointF tryCalcChildrenBoundingBox(const Widget w) {
-  if (w.children.length == 0) {
+  if (w.getChildren().length == 0) {
     return Nullable!PointF.init;
   }
 
   size_t visibleCount = 0;
   PointF boundingSize = PointF(0.0f, 0.0f);
-  foreach (child; w.children) {
+  foreach (child; w.getChildren()) {
     if (!child.visible || child.components.anchor !is null) {
       continue;
     }

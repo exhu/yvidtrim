@@ -86,8 +86,9 @@ enum ColorF defaultDialogTitleColor = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
 void showDialog(UiSystem ui, Widget dialog) {
   assert(dialog !is null, "dialog must not be null");
   Widget layer = requireDialogLayer(ui);
-  assert(!dialog.released, "dialog must not be released");
-  assert(dialog.parent is layer, "dialog must be a child of the dialog layer");
+  assert(!dialog.getReleased(), "dialog must not be released");
+  assert(dialog.getParent()
+    is layer, "dialog must be a child of the dialog layer");
   closeOpenPopupMenu(ui);
   auto comp = layer.components.dialogLayer;
   comp.push(dialog);
@@ -434,7 +435,7 @@ Widget requireDialogLayer(UiSystem ui) {
 /// Closes any open popup menu on `ui.popupMenuLayer()`, if one exists.
 void closeOpenPopupMenu(UiSystem ui) {
   Widget menuLayer = ui.getPopupMenuLayer();
-  if (menuLayer is null || menuLayer.released) {
+  if (menuLayer is null || menuLayer.getReleased()) {
     return;
   }
   auto menuComp = menuLayer.components.popupMenuLayer;
@@ -497,7 +498,7 @@ version (unittest) {
   /// Asserts which of a, b, c is visible (`expected` is null for none).
   void assertOnlyVisible(ref DialogHarness h, Widget expected) {
     foreach (d; [h.a, h.b, h.c]) {
-      if (!d.released) {
+      if (!d.getReleased()) {
         assert(d.visible == (d is expected));
       }
     }
@@ -601,7 +602,7 @@ unittest {
     .bgColor(bg)
     .borderColor(border)
     .build(h.ui, h.layer);
-  assert(card.parent is h.layer);
+  assert(card.getParent() is h.layer);
   assert(card.name == "card");
   assert(!card.visible);
   assert(card.handleInput);
@@ -640,24 +641,24 @@ unittest {
     .title("Settings")
     .closeEvent(settingsClose)
     .build(h.ui, h.a);
-  assert(header.parent is h.a);
+  assert(header.getParent() is h.a);
   assert(header.name == "hdr");
-  assert(header.children.length == 2);
-  auto titleLabel = header.children[0];
+  assert(header.getChildren().length == 2);
+  auto titleLabel = header.getChildren()[0];
   assert(titleLabel.name == "hdrTitle");
   assert(titleLabel.components.textLabel.caption == "Settings");
-  auto btn = header.children[1];
+  auto btn = header.getChildren()[1];
   assert(btn.name == "hdrCloseBtn");
   assert(btn.components.button.actionEvent == settingsClose);
 
   DialogHeaderBuilder noCloseId;
   auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
-  assert(bare.children.length == 1);
+  assert(bare.getChildren().length == 1);
 
   // Default: `DialogEvents.close`.
   DialogHeaderBuilder dflt;
   auto withDefault = dflt.name("dflt").build(h.ui, h.b);
-  assert(withDefault.children[1].components.button
+  assert(withDefault.getChildren()[1].components.button
     .actionEvent == h.ui.getEvents().set!DialogEvents().close);
 }
 
@@ -674,13 +675,13 @@ unittest {
     .text("line 1\nline 2")
     .build(h.ui, h.layer);
   assert(dw.card.name == "helpCard");
-  assert(dw.card.parent is h.layer);
+  assert(dw.card.getParent() is h.layer);
   assert(!dw.card.visible);
   assert(dw.header.name == "helpHeader");
-  assert(dw.header.parent is dw.card);
-  assert(dw.header.children[$ - 1].name == "helpCloseBtn");
+  assert(dw.header.getParent() is dw.card);
+  assert(dw.header.getChildren()[$ - 1].name == "helpCloseBtn");
   assert(dw.textBox.name == "helpTextBox");
-  assert(dw.textBox.parent is dw.card);
+  assert(dw.textBox.getParent() is dw.card);
   auto sz = dw.textBox.components.size;
   assert(sz.width.mode == SizingMode.fraction && sz.width.value == 1.0f);
   assert(sz.height.mode == SizingMode.fraction && sz.height.value == 1.0f);

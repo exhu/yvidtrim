@@ -166,7 +166,7 @@ unittest {
     if (root.name == targetName) {
       return root;
     }
-    foreach (child; root.children) {
+    foreach (child; root.getChildren()) {
       if (auto found = findByName(child, targetName)) {
         return found;
       }
@@ -184,7 +184,7 @@ unittest {
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
   registerGuidemoCommands(ui);
   auto demoView = new DemoView(ui, demoTracker, tabsTracker);
-  auto root = demoView.rootWidget();
+  auto root = demoView.getRootWidget();
   app.withRootWidget(root);
 
   DemoControllerParams params;

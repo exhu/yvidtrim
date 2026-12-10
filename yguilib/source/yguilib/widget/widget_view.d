@@ -20,7 +20,7 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 /// This reacts to top view events (after translation). Requests
 /// `Effects.view` in `update()` and calls `WidgetView.update()`.
 interface WidgetViewController {
-  string controllerName();
+  string getControllerName();
   void registerWidgetView(WidgetView v);
   void unregisterWidgetView(WidgetView v);
   void unregisterViewWidget(Widget viewWidget);
@@ -60,7 +60,7 @@ abstract class WidgetViewControllerBase :
     unregisterViewWidget(w);
   }
 
-  override string controllerName() {
+  override string getControllerName() {
     import yguilib.internal.serhelpers : shortTypeName;
     return shortTypeName(this);
   }
@@ -85,7 +85,7 @@ protected:
 /// into widgets of the view.
 interface WidgetView {
   bool isWidgetRegistered(Widget viewWidget);
-  string widgetViewName();
+  string getWidgetViewName();
   void registerViewWidget(Widget viewWidget);
   void unregisterViewWidget(Widget viewWidget);
   /// Called by the system if the event id is in renameIds.
@@ -132,7 +132,7 @@ public:
     return canFind(viewWidgets, viewWidget);
   }
 
-  override string widgetViewName() {
+  override string getWidgetViewName() {
     import yguilib.internal.serhelpers : shortTypeName;
     return shortTypeName(this);
   }
@@ -182,9 +182,9 @@ void passViewEvent(WidgetSystemHost host, Widget w, AppEvent event) {
     }
   }
 
-  for (Widget pv = (w !is null ? w.parentView : null);
+  for (Widget pv = (w !is null ? w.getParentView() : null);
     pv !is null;
-    pv = pv.parentView) {
+    pv = pv.getParentView()) {
     if (applyViewRenaming(host, pv, event)) {
       return;
     }
@@ -250,7 +250,7 @@ unittest {
   }
 
   auto view = new SampleWidgetView();
-  assert(view.widgetViewName() == "SampleWidgetView");
+  assert(view.getWidgetViewName() == "SampleWidgetView");
   assert(!view.update());
 }
 
@@ -278,7 +278,7 @@ unittest {
   auto ctrl = new TestViewController(ui);
   assert(!ctrl.getInputUnderModal());
   auto view = new TestView();
-  assert(ctrl.controllerName() == "TestViewController");
+  assert(ctrl.getControllerName() == "TestViewController");
   assert(ctrl.update() == Effects.withView());
 
   // Deduplicated registration on controller and view
@@ -318,7 +318,7 @@ unittest {
 
   auto child = ui.makeWidget();
   w1.addChild(child);
-  assert(child.parentView is w1);
+  assert(child.getParentView() is w1);
 
   auto ev1 = ViewAppEventBuilder(rawClick).widget(child).build();
   passViewEvent(host, child, ev1);

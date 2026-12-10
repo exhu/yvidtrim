@@ -229,7 +229,7 @@ unittest {
   import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
-  const actionEv = ui.events().register("test.__CAMEL__Action");
+  const actionEv = ui.getEvents().register("test.__CAMEL__Action");
   __NAME__Builder b;
   auto root = b
     .name("test__NAME__")
@@ -239,13 +239,13 @@ unittest {
 
   assert(root !is null);
   assert(root.name == "test__NAME__");
-  assert(root.children.length == 1);
+  assert(root.getChildren().length == 1);
   assert(root.components.size !is null);
   assert(root.components.size.width.mode == SizingMode.fixed);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
@@ -312,9 +312,9 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.kind == AppEvent.Kind.view && ev.view.viewWidget !is null) {
+    if (ev.getKind() == AppEvent.Kind.view && ev.getView().viewWidget !is null) {
       foreach (v; views) {
-        if (v.isWidgetRegistered(ev.view.viewWidget)) {
+        if (v.isWidgetRegistered(ev.getView().viewWidget)) {
           return HandleResult.view();
         }
       }
@@ -326,7 +326,7 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
 /// Registers __NAME__WidgetView and __NAME__WidgetViewController in ui.
 __NAME__WidgetViewController register__NAME__(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
-  ui.events().registerSet!__NAME__Events("__CAMEL__");
+  ui.getEvents().registerSet!__NAME__Events("__CAMEL__");
   auto view = new __NAME__WidgetView();
   auto ctrl = new __NAME__WidgetViewController(ui);
   ctrl.registerWidgetView(view);
@@ -361,7 +361,7 @@ struct __NAME__Builder {
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
     const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
-    const ev = ui.events().set!__NAME__Events();
+    const ev = ui.getEvents().set!__NAME__Events();
     const EventId targetEv = (!actionEvent.isNull) ? actionEvent : ev.action;
 
     EventIdMap renameMap;
@@ -411,7 +411,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto ctrl = register__NAME__(ui);
   assert(ctrl !is null);
-  const customEv = ui.events().register("test.customEv");
+  const customEv = ui.getEvents().register("test.customEv");
 
   __NAME__Builder b;
   auto root = b
@@ -421,13 +421,13 @@ unittest {
 
   assert(root !is null);
   assert(root.components.view !is null);
-  const ev = ui.events().set!__NAME__Events();
+  const ev = ui.getEvents().set!__NAME__Events();
   const mapped = root.components.view.renameIds.lookup(ev.childClick);
   assert(mapped !is null && *mapped == customEv);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
@@ -536,7 +536,7 @@ final class __NAME__System : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event | SystemPhase.preLayout;
   }
 
@@ -552,7 +552,7 @@ unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
-  const onRunEv = ui.events().register("test.onRun");
+  const onRunEv = ui.getEvents().register("test.onRun");
   __NAME__Builder b;
   auto w = b
     .name("test__NAME__")

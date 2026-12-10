@@ -30,11 +30,11 @@ final class InputSystem : WidgetSystem {
     this.host = host;
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return inputSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event | SystemPhase.postLayout;
   }
 
@@ -197,7 +197,7 @@ private:
     pressedWidgets[btn] = null;
     syncCursorCapture();
 
-    if (target.released || !target.inputEnabled ||
+    if (target.getReleased() || !target.inputEnabled ||
         !isEffectivelyVisible(target))
       return;
 
@@ -231,7 +231,7 @@ private:
       // bubble up `parent` to find the nearest enabled wheel handler.
       Widget cur = w;
       while (cur !is null) {
-        if (cur.inputEnabled && !cur.released &&
+        if (cur.inputEnabled && !cur.getReleased() &&
             cur.components.mouseEvent !is null &&
             !cur.components.mouseEvent.mouseWheel.isNull) {
           const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, cur, p);
@@ -246,7 +246,7 @@ private:
           sendMouseEvent(cur, cur.components.mouseEvent.mouseWheel, val);
           return;
         }
-        cur = cur.parent;
+        cur = cur.getParent();
       }
       return;
     }
@@ -282,7 +282,7 @@ private:
       if (target is null) {
         continue;
       }
-      if (target.released || !target.inputEnabled ||
+      if (target.getReleased() || !target.inputEnabled ||
           !isEffectivelyVisible(target)) {
         target = null;
         hasStale = true;
@@ -338,7 +338,7 @@ private:
       if (pw is null) {
         continue;
       }
-      if (pw.released || !pw.inputEnabled || !isEffectivelyVisible(pw)) {
+      if (pw.getReleased() || !pw.inputEnabled || !isEffectivelyVisible(pw)) {
         pw = null;
         continue;
       }
@@ -403,7 +403,7 @@ private:
           hoverScratch.push(HoverEntry(want, widgets[i].absRect));
         }
       }
-      want = want.parent;
+      want = want.getParent();
       if (want is null)
         break;
     }
@@ -412,7 +412,7 @@ private:
   void notifyDepartedWidgets(PointF p) {
     foreach (ref entry; hoveredWidgets[]) {
       if (!containsWidget(hoverScratch[], entry.widget)) {
-        if (entry.widget.inputEnabled && !entry.widget.released &&
+        if (entry.widget.inputEnabled && !entry.widget.getReleased() &&
             entry.widget.components.mouseEvent !is null &&
             !entry.widget.components.mouseEvent.mouseLeave.isNull) {
           const float lx = p.x - entry.absRect.x;
@@ -523,7 +523,7 @@ RectF computeWidgetAbsRect(Widget w) {
     return RectF(0, 0, 0, 0);
   float x = 0.0f;
   float y = 0.0f;
-  for (Widget cur = w; cur !is null; cur = cur.parent) {
+  for (Widget cur = w; cur !is null; cur = cur.getParent()) {
     x += cur.rect.x;
     y += cur.rect.y;
   }
@@ -1162,8 +1162,8 @@ unittest {
   auto testUi = new MockWidgetSystemHost;
   auto inputSys = new InputSystem(testUi);
 
-  assert(inputSys.priority == WidgetSystem.inputSystemPriority);
-  assert(inputSys.phases == (SystemPhase.event | SystemPhase.postLayout));
+  assert(inputSys.getPriority() == WidgetSystem.inputSystemPriority);
+  assert(inputSys.getPhases() == (SystemPhase.event | SystemPhase.postLayout));
 
   WidgetSystemContext ctx;
   ctx.host = testUi;

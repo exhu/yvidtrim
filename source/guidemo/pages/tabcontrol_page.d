@@ -151,7 +151,7 @@ final class TabControlPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -705,7 +705,7 @@ unittest {
     if (node.name == targetName) {
       return node;
     }
-    foreach (child; node.children) {
+    foreach (child; node.getChildren()) {
       if (auto found = findByName(child, targetName)) {
         return found;
       }
@@ -720,7 +720,7 @@ unittest {
     if (node.components.widgetArray !is null) {
       return node;
     }
-    foreach (child; node.children) {
+    foreach (child; node.getChildren()) {
       if (auto found = findWidgetArray(child)) {
         return found;
       }
@@ -744,14 +744,14 @@ unittest {
     "widenViewportBtn",
   ];
   foreach (btnName; mutNames) {
-    auto btn = findByName(page.rootWidget(), btnName);
+    auto btn = findByName(page.getRootWidget(), btnName);
     assert(btn !is null);
     assert(btn.components.tooltip !is null);
     assert(btn.components.tooltip.resolveText(btn).length > 0);
   }
 
   // Materialize TabControl tab buttons via provider and verify Tooltip
-  auto subCtrl = findByName(page.rootWidget(), "subTabControl");
+  auto subCtrl = findByName(page.getRootWidget(), "subTabControl");
   assert(subCtrl !is null);
   auto tabsContainer = findWidgetArray(subCtrl);
   assert(tabsContainer !is null);
@@ -760,17 +760,17 @@ unittest {
   foreach (_; 0 .. wa.itemsCount) {
     wa.provider.addWidget(tabsContainer);
   }
-  foreach (i, child; tabsContainer.children) {
+  foreach (i, child; tabsContainer.getChildren()) {
     wa.provider.updateWidgetAt(child, i);
   }
-  assert(tabsContainer.children.length == 3);
-  foreach (tabBtn; tabsContainer.children) {
+  assert(tabsContainer.getChildren().length == 3);
+  foreach (tabBtn; tabsContainer.getChildren()) {
     assert(tabBtn.components.tooltip !is null);
     assert(tabBtn.components.tooltip.resolveText(tabBtn).length > 0);
   }
   assert(
-    tabsContainer.children[0].components.tooltip.resolveText(
-      tabsContainer.children[0]
+    tabsContainer.getChildren()[0].components.tooltip.resolveText(
+      tabsContainer.getChildren()[0]
     ) == "Overview"
   );
 }

@@ -116,7 +116,7 @@ final class SimpleButtonPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 

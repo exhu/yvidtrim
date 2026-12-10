@@ -378,12 +378,12 @@ public:
   }
 
   /// Bounded decoded video frame queue.
-  VideoFrameQueue queue() {
+  VideoFrameQueue getQueue() {
     return fQueue;
   }
 
   /// Audio-master playback clock (or silent fallback).
-  AudioMasterClock clock() {
+  AudioMasterClock getClock() {
     return fClock;
   }
 
@@ -398,7 +398,7 @@ public:
   }
 
   /// Video stream bound to `queue()` and `clock()`.
-  VideoStream stream() {
+  VideoStream getStream() {
     return fStream;
   }
 
@@ -966,7 +966,7 @@ unittest {
   scope (exit) session.close();
 
   auto surfaceWidget = WidgetBuilder.make(ui).name("vid").build();
-  surfaceWidget.components.videoSurface = new VideoSurface(session.stream());
+  surfaceWidget.components.videoSurface = new VideoSurface(session.getStream());
   session.videoWidget(surfaceWidget);
 
   assert(waitUntil(() => atomicLoad(eosCalls) >= 1));
@@ -981,20 +981,20 @@ unittest {
   assert(waitUntil(() => atomicLoad(eosCalls) >= 2));
 
   session.play();
-  assert(!session.clock().getPaused());
+  assert(!session.getClock().getPaused());
   session.playbackRate(2.0f);
-  assert(session.clock().getRate() == 2.0f);
+  assert(session.getClock().getRate() == 2.0f);
   session.audioEnabled(false);
   assert(!session.source().audioEnabled());
   assert(!session.isMuted());
   session.muted(true);
   assert(session.isMuted());
-  assert(session.clock().isMuted());
+  assert(session.getClock().isMuted());
   session.muted(false);
   assert(!session.isMuted());
-  assert(!session.clock().isMuted());
+  assert(!session.getClock().isMuted());
   session.pause();
-  assert(session.clock().getPaused());
+  assert(session.getClock().getPaused());
 
   session.close();
   session.muted(true);
@@ -1002,7 +1002,7 @@ unittest {
   session.close();
   assert(session.isClosed());
   assert(!session.producer().getRunning());
-  assert(session.queue().isClosed());
+  assert(session.getQueue().isClosed());
 
   // Default onEos (null) posts eosEvent via UiSystem.sendAppEvent.
   const eosEv = ui.getEvents().register("test.player.eos");
@@ -1149,8 +1149,8 @@ unittest {
   scope (exit) session.close();
 
   // Initial paused frame arrives without needing play().
-  assert(waitUntil(() => session.queue().length() > 0));
-  auto first = session.queue().popFirst();
+  assert(waitUntil(() => session.getQueue().length() > 0));
+  auto first = session.getQueue().popFirst();
   assert(!first.isNull);
   VideoFrame f0 = first.get;
   assert(f0.ptsUs == 0);
@@ -1158,8 +1158,8 @@ unittest {
 
   // Scrub forward with keyframe-only drag just after start.
   session.seek(4_000_000, true);
-  assert(waitUntil(() => session.queue().length() > 0));
-  auto dragged = session.queue().popFirst();
+  assert(waitUntil(() => session.getQueue().length() > 0));
+  auto dragged = session.getQueue().popFirst();
   assert(!dragged.isNull);
   VideoFrame fd = dragged.get;
   assert(fd.generation == session.pendingGeneration());
@@ -1168,8 +1168,8 @@ unittest {
 
   // End drag / rewind while still paused (precise seek).
   session.seek(1_200_000, false);
-  assert(waitUntil(() => session.queue().length() > 0));
-  auto rewound = session.queue().popFirst();
+  assert(waitUntil(() => session.getQueue().length() > 0));
+  auto rewound = session.getQueue().popFirst();
   assert(!rewound.isNull);
   VideoFrame fr = rewound.get;
   assert(fr.generation == session.pendingGeneration());

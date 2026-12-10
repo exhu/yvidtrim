@@ -30,7 +30,7 @@ final class VirtListSystem : WidgetSystem {
     fLayoutSystem = new LayoutSystem();
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return virtListSystemPriority;
   }
 
@@ -38,7 +38,7 @@ final class VirtListSystem : WidgetSystem {
     assert(fLayoutSystem !is null);
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event | SystemPhase.layout | SystemPhase.postLayout;
   }
 
@@ -55,8 +55,8 @@ final class VirtListSystem : WidgetSystem {
     if (w.components.virtList !is null) {
       clearComponentRuntime(w.components.virtList);
     }
-    if (w.parent !is null && w.parent.components.virtList !is null) {
-      detachReleasedItem(w.parent.components.virtList, w.parent, w);
+    if (w.getParent() !is null && w.getParent().components.virtList !is null) {
+      detachReleasedItem(w.getParent().components.virtList, w.getParent(), w);
     }
   }
 
@@ -159,7 +159,7 @@ private:
       (const ref VirtListActiveItem item) => item.widget !is w
     );
     vc.fVisibleItemsCount = vc.fActiveItems.length;
-    if (!listWidget.released) {
+    if (!listWidget.getReleased()) {
       listWidget.update(WidgetUpdateScope.layout);
     }
   }
@@ -178,7 +178,7 @@ private:
         changed = true;
       }
       if (event.getWheel().x != 0.0f) {
-        vc.requestCrossOffset(vc.crossOffset + event.getWheel().x * 24.0f);
+        vc.requestCrossOffset(vc.getCrossOffset() + event.getWheel().x * 24.0f);
         changed = true;
       }
     } else {
@@ -200,7 +200,7 @@ private:
 
     w.clipChildren = true;
     const bool isRow = vc.direction == FlexDirection.row;
-    const RectF contentArea = w.contentArea();
+    const RectF contentArea = w.getContentArea();
     const float viewportMain = isRow ? contentArea.width : contentArea.height;
     const float viewportCross = isRow ? contentArea.height : contentArea.width;
     vc.fViewportMainSize = viewportMain;
@@ -734,7 +734,7 @@ private:
     }
 
     if (acquired.newlyBound || acquired.needsRebind || dirtyLayout) {
-      itemWidget.dirty = true;
+      itemWidget.setDirty(true);
     }
     return VirtListActiveItem(
       idx, itemWidget, pos, measured.main, measured.cross, false
@@ -784,7 +784,7 @@ private:
       return AcquiredItem(stolen, true, true);
     }
     Widget created = pass.vc.provider.createWidget(pass.listWidget);
-    if (created !is null && created.parent !is pass.listWidget) {
+    if (created !is null && created.getParent() !is pass.listWidget) {
       pass.listWidget.addChild(created);
     }
     return AcquiredItem(created, true, true);
@@ -975,7 +975,7 @@ private:
     recomputeAutoMainSizes(itemWidget, r, isRow, stretchCrossAxis);
 
     foreach (node; nodeBuf[]) {
-      node.layoutDirty = false;
+      node.setLayoutDirty(false);
     }
   }
 
@@ -987,7 +987,7 @@ private:
       return;
     }
     buf.push(node);
-    foreach (child; node.children) {
+    foreach (child; node.getChildren()) {
       collectVisibleNodes(child, buf);
     }
   }
@@ -1046,7 +1046,7 @@ private:
   }
 
   static bool hasVisibleFlowChild(const Widget w) {
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       if (child.visible && child.components.anchor is null) {
         return true;
       }
@@ -1246,9 +1246,9 @@ unittest {
   auto ui = new UiSystemImpl(null);
   auto host = new MockWidgetSystemHost();
   auto sys = new VirtListSystem(host);
-  assert(sys.priority == WidgetSystem.virtListSystemPriority);
+  assert(sys.getPriority() == WidgetSystem.virtListSystemPriority);
   assert(
-    sys.phases ==
+    sys.getPhases() ==
       (SystemPhase.event | SystemPhase.layout | SystemPhase.postLayout)
   );
 
@@ -1268,10 +1268,10 @@ unittest {
   // 100px tall with 40px items + 4px gap: indices 0 (0..40), 1 (44..84),
   // 2 (88..128) -> 3 visible widgets created.
   assert(provider.createCalls == 3);
-  assert(vc.activeWidgetsCount == 3);
-  assert(vc.pooledWidgetsCount == 0);
-  assert(vc.anchorIndex == 0);
-  assert(vc.visibleItemsCount == 3);
+  assert(vc.getActiveWidgetsCount() == 3);
+  assert(vc.getPooledWidgetsCount() == 0);
+  assert(vc.getAnchorIndex() == 0);
+  assert(vc.getVisibleItemsCount() == 3);
   assert(host.sentEvents.length == 1);
   auto m0 =
     host.sentEvents[0].getView().payload.get!(
@@ -1284,16 +1284,16 @@ unittest {
   runLayoutStep(sys, host, viewport);
   // Items 0 and 1 recycled, items 2, 3, 4 visible -> reused from pool!
   assert(provider.recycleCalls == 2);
-  assert(vc.anchorIndex == 2);
-  assert(vc.activeWidgetsCount == 3);
+  assert(vc.getAnchorIndex() == 2);
+  assert(vc.getActiveWidgetsCount() == 3);
   // Max visible items at once <= 4, no unbounded creation
   assert(provider.createCalls <= 4);
 
   // Release viewport cleans up pools and children bottom-up
   ui.releaseWidget(viewport);
-  assert(viewport.released);
-  assert(vc.activeWidgetsCount == 0);
-  assert(vc.pooledWidgetsCount == 0);
+  assert(viewport.getReleased());
+  assert(vc.getActiveWidgetsCount() == 0);
+  assert(vc.getPooledWidgetsCount() == 0);
 }
 
 // Heterogeneous row subtrees, variable & oversized items, smooth pixel scroll
@@ -1318,31 +1318,31 @@ unittest {
   runLayoutStep(sys, host, viewport);
   auto vc = viewport.components.virtList;
   assert(provider.createCalls == 2);
-  assert(vc.activeWidgetsCount == 2);
-  assert(vc.maxCrossSize == 320.0f);
+  assert(vc.getActiveWidgetsCount() == 2);
+  assert(vc.getMaxCrossSize() == 320.0f);
 
   // Scroll smoothly into oversized item 1 and pan cross axis
   vc.scrollByMain(60.0f);
   vc.requestCrossOffset(90.0f);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 1);
+  assert(vc.getAnchorIndex() == 1);
   // Item 0 (30) + gap (4) = 34 -> remaining inside item 1 is 60 - 34 = 26
-  assert(vc.anchorOffset == -26.0f);
-  assert(vc.crossOffset == 90.0f);
-  assert(vc.activeWidgetsCount == 1);
+  assert(vc.getAnchorOffset() == -26.0f);
+  assert(vc.getCrossOffset() == 90.0f);
+  assert(vc.getActiveWidgetsCount() == 1);
   // Active item 1 placed at x = -90, y = -26
-  Widget active1 = viewport.children[0].visible
-    ? viewport.children[0]
-    : viewport.children[1];
+  Widget active1 = viewport.getChildren()[0].visible
+    ? viewport.getChildren()[0]
+    : viewport.getChildren()[1];
   assert(active1.rect.x == -90.0f);
   assert(active1.rect.y == -26.0f);
 
   // Scroll further inside oversized item 1 until item 2 appears at bottom
   vc.scrollByMain(120.0f); // total 180 -> 34 + 220 + 4 = 258
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 1);
-  assert(vc.anchorOffset == -146.0f);
-  assert(vc.activeWidgetsCount == 2);
+  assert(vc.getAnchorIndex() == 1);
+  assert(vc.getAnchorOffset() == -146.0f);
+  assert(vc.getActiveWidgetsCount() == 2);
 }
 
 // Dynamic recordUpdate and isTreeLayoutDirty() reflow & trailing recycle
@@ -1365,7 +1365,7 @@ unittest {
   runLayoutStep(sys, host, viewport);
   auto vc = viewport.components.virtList;
   // 30 + 2 + 30 + 2 + 30 + 2 + 30 -> items 0 (0), 1 (32), 2 (64), 3 (96)
-  assert(vc.activeWidgetsCount == 4);
+  assert(vc.getActiveWidgetsCount() == 4);
 
   // Update row 1 to grow from 30px to 50px -> pushes row 3 past 100px
   // (30 + 2 + 50 + 2 + 30 -> rows 0, 1, 2 visible; row 3 pooled)
@@ -1373,13 +1373,13 @@ unittest {
   provider.variantHeights[1] = 50.0f;
   vc.recordUpdate(1, 1);
   runLayoutStep(sys, host, viewport);
-  assert(vc.activeWidgetsCount == 3);
-  assert(vc.pooledWidgetsCount == 1);
+  assert(vc.getActiveWidgetsCount() == 3);
+  assert(vc.getPooledWidgetsCount() == 1);
 
   // Now mutate active row 0 directly and mark its subtree layoutDirty
   // without calling recordUpdate -> isTreeLayoutDirty() triggers re-measure!
   Widget row0 = null;
-  foreach (c; viewport.children) {
+  foreach (c; viewport.getChildren()) {
     if (c.visible && c.rect.y == 0.0f) {
       row0 = c;
       break;
@@ -1393,8 +1393,8 @@ unittest {
 
   runLayoutStep(sys, host, viewport);
   // Row 0 (50) + gap (2) + Row 1 (80) = 132 > 100 -> row 2 recycled too!
-  assert(vc.activeWidgetsCount == 2);
-  assert(vc.pooledWidgetsCount == 2);
+  assert(vc.getActiveWidgetsCount() == 2);
+  assert(vc.getPooledWidgetsCount() == 2);
 }
 
 // Dynamic recordInsert & recordRemove preserving visible anchor item & offset
@@ -1417,38 +1417,38 @@ unittest {
   vc.scrollToIndex(5);
   vc.scrollByMain(12.0f);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 5);
-  assert(vc.anchorOffset == -12.0f);
+  assert(vc.getAnchorIndex() == 5);
+  assert(vc.getAnchorOffset() == -12.0f);
 
   // Insert 3 items above anchor (at index 2): anchorIndex shifts 5 -> 8,
   // anchorOffset preserved at -12
   vc.itemsCount = 23;
   vc.recordInsert(2, 3);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 8);
-  assert(vc.anchorOffset == -12.0f);
+  assert(vc.getAnchorIndex() == 8);
+  assert(vc.getAnchorOffset() == -12.0f);
 
   // Insert 2 items below anchor (at index 10): anchorIndex stays 8
   vc.itemsCount = 25;
   vc.recordInsert(10, 2);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 8);
-  assert(vc.anchorOffset == -12.0f);
+  assert(vc.getAnchorIndex() == 8);
+  assert(vc.getAnchorOffset() == -12.0f);
 
   // Remove 2 items above anchor (at index 1): anchorIndex shifts 8 -> 6,
   // anchorOffset preserved at -12
   vc.itemsCount = 23;
   vc.recordRemove(1, 2);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 6);
-  assert(vc.anchorOffset == -12.0f);
+  assert(vc.getAnchorIndex() == 6);
+  assert(vc.getAnchorOffset() == -12.0f);
 
   // Remove anchor itself (index 6, count 2): resets anchorOffset to 0 at 6
   vc.itemsCount = 21;
   vc.recordRemove(6, 2);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 6);
-  assert(vc.anchorOffset == 0.0f);
+  assert(vc.getAnchorIndex() == 6);
+  assert(vc.getAnchorOffset() == 0.0f);
 }
 
 // Horizontal (FlexDirection.row) mode, stretchCrossAxis, and mouseWheel
@@ -1473,9 +1473,9 @@ unittest {
   // Replace size on provider to auto cross so stretchCrossAxis stretches it
   auto vc = viewport.components.virtList;
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 0);
+  assert(vc.getAnchorIndex() == 0);
   // 0..60, 65..125, 130 >= 130 -> 2 items visible
-  assert(vc.activeWidgetsCount == 2);
+  assert(vc.getActiveWidgetsCount() == 2);
 
   // Send mouseWheel event over viewport
   WidgetSystemContext ctx;
@@ -1489,7 +1489,7 @@ unittest {
   assert(res.consumed);
 
   runLayoutStep(sys, host, viewport);
-  assert(vc.mainOffset > 0.0f);
+  assert(vc.getMainOffset() > 0.0f);
 
   // Test stretchCrossAxis and bottom underflow via scrollToIndex(last)
   final class AutoCrossProvider : VirtListProvider {
@@ -1531,13 +1531,13 @@ unittest {
   auto svc = stretchVp.components.virtList;
   svc.scrollToIndex(9);
   runLayoutStep(sys, host, stretchVp);
-  assert(stretchVp.children[0].rect.width == 180.0f);
+  assert(stretchVp.getChildren()[0].rect.width == 180.0f);
   // 30*3 + 4*2 = 98 < 100 -> 4 items backfilled (indices 6..9),
   // last item bottom aligns with 100.0f
-  assert(svc.activeWidgetsCount == 4);
-  assert(svc.anchorIndex == 6);
+  assert(svc.getActiveWidgetsCount() == 4);
+  assert(svc.getAnchorIndex() == 6);
   Widget lastItem = null;
-  foreach (c; stretchVp.children) {
+  foreach (c; stretchVp.getChildren()) {
     if (c.visible && (lastItem is null || c.rect.y > lastItem.rect.y)) {
       lastItem = c;
     }
@@ -1571,7 +1571,7 @@ unittest {
   auto vc = viewport.components.virtList;
 
   // Clickable child item inside list does NOT block wheel on list
-  Widget item0 = viewport.children[0];
+  Widget item0 = viewport.getChildren()[0];
   item0.handleInput = true;
   WidgetSystemContext ctx;
   ctx.host = host;
@@ -1586,14 +1586,14 @@ unittest {
   );
   assert(sys.handleEvent(wheelEv, ctx).consumed);
   runLayoutStep(sys, host, viewport);
-  assert(vc.mainOffset > 0.0f);
-  const float prevOffset = vc.mainOffset;
+  assert(vc.getMainOffset() > 0.0f);
+  const float prevOffset = vc.getMainOffset();
 
   // Disabled list ignores wheel
   viewport.inputEnabled = false;
   assert(!sys.handleEvent(wheelEv, ctx).consumed);
   runLayoutStep(sys, host, viewport);
-  assert(vc.mainOffset == prevOffset);
+  assert(vc.getMainOffset() == prevOffset);
   viewport.inputEnabled = true;
 
   // Occluding overlay with handleInput blocks wheel
@@ -1606,7 +1606,7 @@ unittest {
   ctx.visibleWidgets ~= VisibleWidget(overlay, overlay.rect);
   assert(!sys.handleEvent(wheelEv, ctx).consumed);
   runLayoutStep(sys, host, viewport);
-  assert(vc.mainOffset == prevOffset);
+  assert(vc.getMainOffset() == prevOffset);
 
   // Transparent overlay (handleInput == false) does not block wheel
   overlay.handleInput = false;
@@ -1649,8 +1649,8 @@ unittest {
   vc.recordInsert(3, 3);
   vc.itemsCount = 6;
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 0);
-  assert(vc.activeWidgetsCount == 3);
+  assert(vc.getAnchorIndex() == 0);
+  assert(vc.getActiveWidgetsCount() == 3);
 }
 
 // Removal overflow guard, detachReleasedItem, and postLayout uint clamping
@@ -1671,23 +1671,23 @@ unittest {
   auto vc = viewport.components.virtList;
   vc.scrollToIndex(2);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 2);
+  assert(vc.getAnchorIndex() == 2);
 
   // Huge count near size_t.max must saturate instead of wrapping
   vc.itemsCount = 3;
   vc.recordRemove(3, size_t.max);
   runLayoutStep(sys, host, viewport);
-  assert(vc.anchorIndex == 2);
+  assert(vc.getAnchorIndex() == 2);
 
   // Releasing an active item detaches it, updates visibleItemsCount, and
   // dirties parent layout
-  const size_t beforeCount = vc.visibleItemsCount;
+  const size_t beforeCount = vc.getVisibleItemsCount();
   assert(beforeCount > 0);
-  Widget firstChild = viewport.children[0];
-  viewport.layoutDirty = false;
+  Widget firstChild = viewport.getChildren()[0];
+  viewport.setLayoutDirty(false);
   sys.onWidgetReleased(firstChild);
-  assert(vc.visibleItemsCount == beforeCount - 1);
-  assert(viewport.layoutDirty);
+  assert(vc.getVisibleItemsCount() == beforeCount - 1);
+  assert(viewport.getLayoutDirty());
 
   // postLayout clamps size_t > uint.max to uint.max
   vc.fAnchorIndex = size_t(uint.max) + 42;
@@ -1759,7 +1759,7 @@ unittest {
   layoutSys.layout(ctx);
   virtSys.layout(ctx);
   virtSys.postLayout(ctx);
-  assert(viewport.children[0].rect.width == 180.0f);
+  assert(viewport.getChildren()[0].rect.width == 180.0f);
 
   // Second pass with all active children in unclippedWidgets must keep
   // stretched width 180.0f without LayoutSystem overwriting it
@@ -1767,8 +1767,8 @@ unittest {
     viewport, 400.0f, 400.0f, true
   );
   layoutSys.layout(ctx);
-  assert(viewport.children[0].rect.width == 180.0f);
+  assert(viewport.getChildren()[0].rect.width == 180.0f);
   virtSys.layout(ctx);
   virtSys.postLayout(ctx);
-  assert(viewport.children[0].rect.width == 180.0f);
+  assert(viewport.getChildren()[0].rect.width == 180.0f);
 }

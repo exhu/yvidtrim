@@ -73,13 +73,13 @@ final class TextInputWidgetView : WidgetViewBase {
   }
 
   /// Returns the attached context menu, or null if none was built.
-  PopupMenu contextMenu() {
+  PopupMenu getContextMenu() {
     return fMenu;
   }
 
   /// Detaches the menu if `w` (allowed to be null) is its root (panel).
   void detachMenuIfRoot(Widget w) {
-    if (fMenu !is null && w !is null && fMenu.rootWidget() is w) {
+    if (fMenu !is null && w !is null && fMenu.getRootWidget() is w) {
       fMenu = null;
     }
   }
@@ -162,11 +162,11 @@ private:
 
   HandleResult handleMenuAction(AppEvent ev) {
     PopupMenu menu = findContextMenu();
-    if (menu is null || ev.getView().viewWidget !is menu.rootWidget()) {
+    if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
       return super.handleEvent(ev);
     }
     const size_t idx = ev.getView().payload.get!MenuItem().index;
-    if (idx >= menu.itemCount() || !isOwnedTextInput(menuTarget)) {
+    if (idx >= menu.getItemCount() || !isOwnedTextInput(menuTarget)) {
       return HandleResult.consumed();
     }
     const ClipboardAction action = clipboardActionFromItemId(menu.itemId(idx));
@@ -178,7 +178,7 @@ private:
 
   HandleResult handleMenuClosed(AppEvent ev) {
     PopupMenu menu = findContextMenu();
-    if (menu is null || ev.getView().viewWidget !is menu.rootWidget()) {
+    if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
       return super.handleEvent(ev);
     }
     menuTarget = null;
@@ -207,7 +207,7 @@ private:
   PopupMenu findContextMenu() {
     foreach (v; views) {
       if (auto tv = cast(TextInputWidgetView) v) {
-        if (PopupMenu m = tv.contextMenu()) {
+        if (PopupMenu m = tv.getContextMenu()) {
           return m;
         }
       }
@@ -505,7 +505,7 @@ unittest {
   assert(comp.editedEvent == ui.getEvents().find("test.nameEdited"));
   assert(comp.selectionEvent == ui.getEvents().find("test.nameSelected"));
   assert(comp.style.fontSize == 18.0f);
-  assert(comp.displayText() == "hello" && !comp.isEditing());
+  assert(comp.getDisplayText() == "hello" && !comp.isEditing());
   assert(comp.draft.cursor == 5);
   assert(!comp.tracker.update());
 
@@ -596,14 +596,14 @@ unittest {
 
   auto collector = new VisibleWidgetsCollector;
   auto painter = new WidgetPainterSystem;
-  const RectF ca = edit.contentArea();
+  const RectF ca = edit.getContentArea();
   const float hiW = r.measureTextWithFontName("Hi", st.fontSize, null).x;
   const int cx = cast(int)(10 + ca.x + hiW) + 1;
   const int cy = cast(int)(10 + ca.y + ca.height * 0.5f);
 
   void paint() {
     r.clearFrame(ColorF(0, 0, 0, 1));
-    edit.dirty = true;
+    edit.setDirty(true);
     auto widgets = collector.collectVisibleWithViewport(
       edit, 320.0f, 240.0f, false
     );
@@ -613,7 +613,7 @@ unittest {
 
   paint();
   assert(near(cx, cy, 0, 255, 0, 8));
-  sys.onTimer(ctx, sys.blinkTimer(), 0.53f);
+  sys.onTimer(ctx, sys.getBlinkTimer(), 0.53f);
   assert(!comp.caretOn);
   paint();
   assert(near(cx, cy, 0, 0, 0, 8));
@@ -664,8 +664,8 @@ unittest {
   auto view = findWidgetView!TextInputWidgetView(ui, textInputWidgetViewName);
   assert(view !is null);
   assert(view.isWidgetRegistered(input));
-  assert(view.contextMenu() is menu);
-  assert(menu.itemCount() == 3);
+  assert(view.getContextMenu() is menu);
+  assert(menu.getItemCount() == 3);
   assert(menu.itemId(0) == textInputCutItemId);
   assert(menu.itemId(1) == textInputCopyItemId);
   assert(menu.itemId(2) == textInputPasteItemId);
@@ -728,12 +728,12 @@ unittest {
     null
   ).consumed);
   assert(ui.getClipboardText() == "modal");
-  assert(dlgComp.displayText() == " text");
+  assert(dlgComp.getDisplayText() == " text");
   assert(ui.getSystemPipeline().handleCaptureEvent(
     makeKeyDown(Keycode.v, Scancode.v, Keymod.lctrl, false),
     null
   ).consumed);
-  assert(dlgComp.displayText() == "modal text");
+  assert(dlgComp.getDisplayText() == "modal text");
 }
 
 // Right-click context menu: enabled flags, Cut/Copy/Paste activation,
@@ -757,7 +757,7 @@ unittest {
   TextInputMenuLayerBuilder mb;
   Widget layer = createPopupMenuLayer(ui, root);
   PopupMenu menu = mb.name("ctxMenu").build(ui);
-  assert(menu.rootWidget().parent is layer);
+  assert(menu.getRootWidget().getParent() is layer);
 
   // Left click internal event is consumed without opening the menu.
   assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 1, 20, 20)).consume);
@@ -785,13 +785,13 @@ unittest {
   // Activate Copy via menu action event.
   auto copyEv = ViewAppEventBuilder(
     ui.getEvents().set!TextInputEvents().menuAction)
-    .widget(menu.rootWidget())
-    .viewWidget(menu.rootWidget())
+    .widget(menu.getRootWidget())
+    .viewWidget(menu.getRootWidget())
     .payload(MenuItem(copyMenuIndex))
     .build();
   assert(ctrl.handleEvent(copyEv).consume);
   assert(ui.getClipboardText() == "bcd");
-  assert(comp.displayText() == "abcdef");
+  assert(comp.getDisplayText() == "abcdef");
   menu.close();
 
   // Right-click again: now Paste is enabled too; activate Cut.
@@ -799,25 +799,25 @@ unittest {
   assert(menu.itemEnabled(pasteMenuIndex));
   auto cutEv =
     ViewAppEventBuilder(ui.getEvents().set!TextInputEvents().menuAction)
-    .widget(menu.rootWidget())
-    .viewWidget(menu.rootWidget())
+    .widget(menu.getRootWidget())
+    .viewWidget(menu.getRootWidget())
     .payload(MenuItem(cutMenuIndex))
     .build();
   assert(ctrl.handleEvent(cutEv).consume);
   assert(ui.getClipboardText() == "bcd");
-  assert(comp.displayText() == "aef");
+  assert(comp.getDisplayText() == "aef");
   menu.close();
 
   // Right-click and activate Paste (re-inserts "bcd" at index 1).
   assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   auto pasteEv = ViewAppEventBuilder(
     ui.getEvents().set!TextInputEvents().menuAction)
-    .widget(menu.rootWidget())
-    .viewWidget(menu.rootWidget())
+    .widget(menu.getRootWidget())
+    .viewWidget(menu.getRootWidget())
     .payload(MenuItem(pasteMenuIndex))
     .build();
   assert(ctrl.handleEvent(pasteEv).consume);
-  assert(comp.displayText() == "abcdef");
+  assert(comp.getDisplayText() == "abcdef");
   assert(ui.getFocusedWidget() is input);
 
   // Releasing the target while menu is open closes the menu cleanly.
@@ -827,7 +827,7 @@ unittest {
 
   // Releasing the menu layer detaches it from the view.
   auto view = findWidgetView!TextInputWidgetView(ui, textInputWidgetViewName);
-  assert(view.contextMenu() is menu);
-  ui.releaseWidget(menu.rootWidget());
-  assert(view.contextMenu() is null);
+  assert(view.getContextMenu() is menu);
+  ui.releaseWidget(menu.getRootWidget());
+  assert(view.getContextMenu() is null);
 }

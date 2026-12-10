@@ -193,7 +193,7 @@ private:
 
     const DebugDrawState s = getState();
     Widget target = s.active ? fTargets[s.targetIndex].resolver() : null;
-    if (target !is null && target.released) {
+    if (target !is null && target.getReleased()) {
       target = null;
     }
     if (target is fApplied &&
@@ -216,7 +216,7 @@ private:
     if (fApplied is null) {
       return;
     }
-    if (!fApplied.released &&
+    if (!fApplied.getReleased() &&
         fApplied.components.debugDraw is fComponent) {
       fApplied.components.debugDraw = null;
       fApplied.update(WidgetUpdateScope.visuals);

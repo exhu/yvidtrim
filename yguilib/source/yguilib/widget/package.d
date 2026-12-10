@@ -211,7 +211,7 @@ struct WidgetComponents {
   }
 
   /// Returns names of all non-null built-in and custom components.
-  string[] nonNullComponentNames() const {
+  string[] getNonNullComponentNames() const {
     import std.traits : FieldNameTuple, hasUDA;
     string[] names;
     enum fieldNames = FieldNameTuple!WidgetComponents;
@@ -327,7 +327,7 @@ final class Widget {
   void addChild(Widget w) {
     assert(!fReleased, "Cannot add child to a released widget");
     assert(w !is null, "Child widget must not be null");
-    assert(!w.released, "Cannot add a released widget as child");
+    assert(!w.getReleased(), "Cannot add a released widget as child");
     assert(w !is this, "Widget cannot be a child of itself");
     assert(!isChildOf(w), "Cannot add an ancestor as a child");
     if (fReleased || w is null || w.fReleased || w is this || isChildOf(w)) {
@@ -381,10 +381,10 @@ final class Widget {
       updateParentViews();
       break;
     case WidgetUpdateScope.visuals:
-      dirty = true;
+      setDirty(true);
       break;
     case WidgetUpdateScope.content:
-      dirty = true;
+      setDirty(true);
       if (hasAutoSizing()) {
         markLayoutDirty();
       }
@@ -402,7 +402,7 @@ final class Widget {
 
   /// Returns the widget's content area rectangle, accounting for border
   /// and padding components.
-  RectF contentArea() const {
+  RectF getContentArea() const {
     import std.algorithm.comparison : max;
 
     float borderWidth = 0.0f;
@@ -460,8 +460,8 @@ final class Widget {
     fields["clipChildren"] = toJsonValue(clipChildren);
     fields["visible"] = toJsonValue(visible);
     fields["inputEnabled"] = toJsonValue(inputEnabled);
-    fields["dirty"] = toJsonValue(dirty);
-    fields["layoutDirty"] = toJsonValue(layoutDirty);
+    fields["dirty"] = toJsonValue(getDirty());
+    fields["layoutDirty"] = toJsonValue(getLayoutDirty());
     fields["released"] = toJsonValue(fReleased);
 
     if (fParent !is null) {
@@ -503,7 +503,7 @@ final class Widget {
     if (name == nameToSearch) {
       return this;
     }
-    foreach (c; children) {
+    foreach (c; getChildren()) {
       auto w = c.findByName(nameToSearch);
       if (w !is null) {
         return w;
@@ -518,7 +518,7 @@ final class Widget {
     if (uId == idToSearch) {
       return this;
     }
-    foreach (c; children) {
+    foreach (c; getChildren()) {
       auto w = c.findByUId(idToSearch);
       if (w !is null) {
         return w;
@@ -550,17 +550,17 @@ final class Widget {
   bool inputEnabled = true;
 
   /// points to parent widget in hierarchy
-  @property inout(Widget) parent() inout nothrow @safe @nogc {
+  inout(Widget) getParent() inout nothrow @safe @nogc {
     return fParent;
   }
 
   /// list of child widgets
-  @property inout(Widget[]) children() inout {
+  inout(Widget[]) getChildren() inout {
     return fChildren;
   }
 
   /// points to nearest parent widget with View component
-  @property inout(Widget) parentView() inout {
+  inout(Widget) getParentView() inout {
     return fParentView;
   }
 
@@ -594,7 +594,7 @@ final class Widget {
   ///
   /// Note: The proper way to release a widget hierarchy in an application is
   /// via `UiSystem.releaseWidget(w)`.
-  @property bool released() const nothrow @safe {
+  bool getReleased() const nothrow @safe {
     return fReleased;
   }
 
@@ -662,22 +662,22 @@ package(yguilib):
     return fParent.findParentView();
   }
 
-  @property bool dirty() const nothrow @safe @nogc {
+  bool getDirty() const nothrow @safe @nogc {
     return fDirty;
   }
 
-  @property void dirty(bool val) nothrow @safe @nogc {
+  void setDirty(bool val) nothrow @safe @nogc {
     fDirty = val;
     if (val) {
       markSubtreeDirty();
     }
   }
 
-  @property bool layoutDirty() const nothrow @safe @nogc {
+  bool getLayoutDirty() const nothrow @safe @nogc {
     return fLayoutDirty;
   }
 
-  @property void layoutDirty(bool val) nothrow @safe @nogc {
+  void setLayoutDirty(bool val) nothrow @safe @nogc {
     fLayoutDirty = val;
     if (val) {
       markSubtreeLayoutDirty();
@@ -772,7 +772,7 @@ private:
       pad, inputEnabled
     );
 
-    const compNames = components.nonNullComponentNames();
+    const compNames = components.getNonNullComponentNames();
     if (compNames.length > 0) {
       JSONValue[] compVals;
       foreach (c; compNames) {
@@ -820,22 +820,22 @@ private:
 unittest {
   auto w = new Widget(1);
   w.rect = RectF(10, 20, 100, 80);
-  assert(w.contentArea() == RectF(0, 0, 100, 80));
+  assert(w.getContentArea() == RectF(0, 0, 100, 80));
 
   w.components.border = Border.rect(ColorF(1, 0, 0, 1), 2.0f);
   w.components.border.width = 5.0f;
-  assert(w.contentArea() == RectF(5, 5, 90, 70));
+  assert(w.getContentArea() == RectF(5, 5, 90, 70));
 
   w.components.border.style = Border.Style.none;
-  assert(w.contentArea() == RectF(0, 0, 100, 80));
+  assert(w.getContentArea() == RectF(0, 0, 100, 80));
   w.components.border.style = Border.Style.rect;
 
   w.components.size = new Size();
   w.components.size.padding = Insets(2, 4, 6, 8);
-  assert(w.contentArea() == RectF(13, 7, 78, 62));
+  assert(w.getContentArea() == RectF(13, 7, 78, 62));
 
   w.rect = RectF(0, 0, 10, 10);
-  assert(w.contentArea() == RectF(13, 7, 0, 0));
+  assert(w.getContentArea() == RectF(13, 7, 0, 0));
 }
 
 unittest {
@@ -845,82 +845,82 @@ unittest {
   child.rect = RectF(0, 0, 100, 100);
   root.addChild(child);
 
-  assert(root.dirty && root.layoutDirty);
-  assert(child.dirty && child.layoutDirty);
+  assert(root.getDirty() && root.getLayoutDirty());
+  assert(child.getDirty() && child.getLayoutDirty());
   assert(root.isTreeDirty());
   assert(root.isTreeLayoutDirty());
 
   // Clear flags manually
-  root.dirty = false;
-  root.layoutDirty = false;
-  child.dirty = false;
-  child.layoutDirty = false;
+  root.setDirty(false);
+  root.setLayoutDirty(false);
+  child.setDirty(false);
+  child.setLayoutDirty(false);
 
   assert(!root.isTreeDirty());
   assert(!root.isTreeLayoutDirty());
 
   // Visuals-only update on child
   child.update(WidgetUpdateScope.visuals);
-  assert(child.dirty);
-  assert(!child.layoutDirty);
-  assert(!root.dirty);
-  assert(!root.layoutDirty);
+  assert(child.getDirty());
+  assert(!child.getLayoutDirty());
+  assert(!root.getDirty());
+  assert(!root.getLayoutDirty());
   assert(root.isTreeDirty());
   assert(!root.isTreeLayoutDirty());
 
   // Content update on child without auto sizing: only visual dirty
-  child.dirty = false;
+  child.setDirty(false);
   child.update(WidgetUpdateScope.content);
-  assert(child.dirty);
-  assert(!child.layoutDirty);
-  assert(!root.dirty);
-  assert(!root.layoutDirty);
+  assert(child.getDirty());
+  assert(!child.getLayoutDirty());
+  assert(!root.getDirty());
+  assert(!root.getLayoutDirty());
 
   // Content update on child with auto sizing: upgrades to layout dirty
-  child.dirty = false;
+  child.setDirty(false);
   auto sz = new Size;
   sz.width = Dimension(0, SizingMode.auto_);
   child.components.size = sz;
   assert(child.hasAutoSizing());
 
   child.update(WidgetUpdateScope.content);
-  assert(child.dirty);
-  assert(child.layoutDirty);
-  assert(root.dirty);
-  assert(root.layoutDirty);
+  assert(child.getDirty());
+  assert(child.getLayoutDirty());
+  assert(root.getDirty());
+  assert(root.getLayoutDirty());
   assert(root.isTreeLayoutDirty());
 
   // Visuals update on auto-sized child does NOT trigger layout dirty
-  root.dirty = false;
-  root.layoutDirty = false;
-  child.dirty = false;
-  child.layoutDirty = false;
+  root.setDirty(false);
+  root.setLayoutDirty(false);
+  child.setDirty(false);
+  child.setLayoutDirty(false);
   child.update(WidgetUpdateScope.visuals);
-  assert(child.dirty);
-  assert(!child.layoutDirty);
-  assert(!root.layoutDirty);
+  assert(child.getDirty());
+  assert(!child.getLayoutDirty());
+  assert(!root.getLayoutDirty());
 
   // Layout update marks widget and ancestors layout dirty
-  child.dirty = false;
+  child.setDirty(false);
   child.components.size = null;
   child.update(WidgetUpdateScope.layout);
-  assert(child.dirty && child.layoutDirty);
-  assert(root.dirty && root.layoutDirty);
+  assert(child.getDirty() && child.getLayoutDirty());
+  assert(root.getDirty() && root.getLayoutDirty());
 
   // Test WidgetUpdateScope.all (default update())
-  root.dirty = false;
-  root.layoutDirty = false;
-  child.dirty = false;
-  child.layoutDirty = false;
+  root.setDirty(false);
+  root.setLayoutDirty(false);
+  child.setDirty(false);
+  child.setLayoutDirty(false);
   root.components.view = new ViewComponent;
-  assert(child.parentView is null);
+  assert(child.getParentView() is null);
   root.update(WidgetUpdateScope.all);
-  assert(root.dirty && root.layoutDirty);
-  assert(child.dirty && child.layoutDirty);
-  assert(child.parentView is root);
+  assert(root.getDirty() && root.getLayoutDirty());
+  assert(child.getDirty() && child.getLayoutDirty());
+  assert(child.getParentView() is root);
 
-  root.dirty = false;
-  child.dirty = true;
+  root.setDirty(false);
+  child.setDirty(true);
   assert(root.isTreeDirty());
   child.visible = false;
   assert(!root.isTreeDirty());
@@ -971,45 +971,45 @@ unittest {
   assert(!item.clipChildren);
 
   // Test update scopes after property changes
-  root.dirty = false;
-  root.layoutDirty = false;
-  item.dirty = false;
-  item.layoutDirty = false;
+  root.setDirty(false);
+  root.setLayoutDirty(false);
+  item.setDirty(false);
+  item.setLayoutDirty(false);
 
   // Caption + content: fixed size and single line -> layout is NOT dirty
   item.components.textLabel.caption = "New Title";
   item.update(WidgetUpdateScope.content);
   assert(item.components.textLabel.caption == "New Title");
-  assert(item.dirty);
-  assert(!item.layoutDirty);
-  assert(!root.layoutDirty);
+  assert(item.getDirty());
+  assert(!item.getLayoutDirty());
+  assert(!root.getLayoutDirty());
 
   // Background color + visuals: marks only visual dirty
-  root.dirty = false;
-  item.dirty = false;
+  root.setDirty(false);
+  item.setDirty(false);
   item.components.background.color = ColorF(0.5f, 0.5f, 0.5f, 1.0f);
   item.update(WidgetUpdateScope.visuals);
-  assert(item.dirty);
-  assert(!item.layoutDirty);
-  assert(!root.layoutDirty);
+  assert(item.getDirty());
+  assert(!item.getLayoutDirty());
+  assert(!root.getLayoutDirty());
 
   // Visible + layout: marks item and ancestors layout-dirty
-  item.dirty = false;
-  item.layoutDirty = false;
-  root.layoutDirty = false;
+  item.setDirty(false);
+  item.setLayoutDirty(false);
+  root.setLayoutDirty(false);
   item.visible = false;
   item.update(WidgetUpdateScope.layout);
   assert(!item.visible);
-  assert(item.dirty && item.layoutDirty);
-  assert(root.layoutDirty);
+  assert(item.getDirty() && item.getLayoutDirty());
+  assert(root.getLayoutDirty());
 
   // InputEnabled + visuals: marks only visual dirty
-  item.dirty = false;
-  item.layoutDirty = false;
+  item.setDirty(false);
+  item.setLayoutDirty(false);
   item.inputEnabled = false;
   item.update(WidgetUpdateScope.visuals);
   assert(!item.inputEnabled);
-  assert(item.dirty && !item.layoutDirty);
+  assert(item.getDirty() && !item.getLayoutDirty());
 }
 
 // Verifies custom user-defined WidgetComponent storage in WidgetComponents.
@@ -1135,33 +1135,33 @@ unittest {
   auto p2 = new Widget(2);
   auto c = new Widget(3);
 
-  assert(c.parent is null);
-  assert(p1.children.length == 0);
-  assert(p2.children.length == 0);
+  assert(c.getParent() is null);
+  assert(p1.getChildren().length == 0);
+  assert(p2.getChildren().length == 0);
 
   // Add child to p1
   p1.addChild(c);
-  assert(c.parent is p1);
-  assert(p1.children.length == 1);
-  assert(p1.children[0] is c);
-  assert(p2.children.length == 0);
+  assert(c.getParent() is p1);
+  assert(p1.getChildren().length == 1);
+  assert(p1.getChildren()[0] is c);
+  assert(p2.getChildren().length == 0);
 
   // Re-adding to same parent is a no-op
   p1.addChild(c);
-  assert(p1.children.length == 1);
-  assert(c.parent is p1);
+  assert(p1.getChildren().length == 1);
+  assert(c.getParent() is p1);
 
   // Adding to p2 automatically removes from p1 (single parent ownership)
   p2.addChild(c);
-  assert(c.parent is p2);
-  assert(p1.children.length == 0);
-  assert(p2.children.length == 1);
-  assert(p2.children[0] is c);
+  assert(c.getParent() is p2);
+  assert(p1.getChildren().length == 0);
+  assert(p2.getChildren().length == 1);
+  assert(p2.getChildren()[0] is c);
 
   // removeChild detaches c
   assert(p2.removeChild(c));
-  assert(c.parent is null);
-  assert(p2.children.length == 0);
+  assert(c.getParent() is null);
+  assert(p2.getChildren().length == 0);
 
   // removeChild when not a child returns false
   assert(!p2.removeChild(c));
@@ -1357,36 +1357,36 @@ unittest {
   parent.addChild(child1);
   parent.addChild(child2);
 
-  assert(!parent.released);
-  assert(!child1.released);
-  assert(!child2.released);
-  assert(parent.children.length == 2);
-  assert(child1.parent is parent);
+  assert(!parent.getReleased());
+  assert(!child1.getReleased());
+  assert(!child2.getReleased());
+  assert(parent.getChildren().length == 2);
+  assert(child1.getParent() is parent);
 
   child1.components.background = Background.rect(ColorF(1, 0, 0, 1));
   assert(child1.components.background !is null);
 
   // release child1 (clears child1's own fields, detaches from parent)
   child1.release();
-  assert(child1.released);
-  assert(child1.parent is null);
-  assert(child1.children.length == 0);
+  assert(child1.getReleased());
+  assert(child1.getParent() is null);
+  assert(child1.getChildren().length == 0);
   assert(child1.components.background is null);
-  assert(parent.children.length == 1);
-  assert(parent.children[0] is child2);
+  assert(parent.getChildren().length == 1);
+  assert(parent.getChildren()[0] is child2);
 
   // Calling release again is safe no-op
   child1.release();
-  assert(child1.released);
+  assert(child1.getReleased());
 
   // Update calls on released widget are no-ops
-  child1.dirty = false;
-  child1.layoutDirty = false;
+  child1.setDirty(false);
+  child1.setLayoutDirty(false);
   child1.update(WidgetUpdateScope.visuals);
   child1.update(WidgetUpdateScope.content);
   child1.update(WidgetUpdateScope.layout);
   child1.update(WidgetUpdateScope.all);
-  assert(!child1.dirty && !child1.layoutDirty);
+  assert(!child1.getDirty() && !child1.getLayoutDirty());
 
   // addChild with released widget fails assert
   bool caughtAssert1 = false;
@@ -1399,7 +1399,7 @@ unittest {
 
   // addChild on released parent fails assert
   parent.release();
-  assert(parent.released);
+  assert(parent.getReleased());
   auto child3 = new Widget(4);
   bool caughtAssert2 = false;
   try {
@@ -1416,7 +1416,7 @@ bool isEffectivelyVisible(const Widget w) nothrow @safe @nogc {
   if (w is null || !w.visible) {
     return false;
   }
-  return w.parent is null || isEffectivelyVisible(w.parent);
+  return w.getParent() is null || isEffectivelyVisible(w.getParent());
 }
 
 unittest {
@@ -1487,8 +1487,8 @@ unittest {
 
   // release() detaches children so fParent/fParentView are not dangling
   root.release();
-  assert(root.released);
-  assert(root.children.length == 0);
-  assert(child.parent is null);
-  assert(child.parentView is null);
+  assert(root.getReleased());
+  assert(root.getChildren().length == 0);
+  assert(child.getParent() is null);
+  assert(child.getParentView() is null);
 }

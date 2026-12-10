@@ -64,7 +64,7 @@ final class DialogLayerSystem : WidgetSystem {
     assert(fLayerSource !is null);
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event;
   }
 
@@ -97,8 +97,8 @@ final class DialogLayerSystem : WidgetSystem {
 
   override void onWidgetReleased(Widget w) {
     // Called before `w` is detached, so its parent is still the layer.
-    Widget layer = w.parent;
-    if (layer is null || layer.released) {
+    Widget layer = w.getParent();
+    if (layer is null || layer.getReleased()) {
       return;
     }
     auto comp = layer.components.dialogLayer;

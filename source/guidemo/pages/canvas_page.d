@@ -129,7 +129,7 @@ final class CanvasPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -1162,7 +1162,7 @@ unittest {
   auto root = new Widget(ui.nextWidgetId());
   auto tracker = ModelTracker!CanvasPageModel(new CanvasPageModel());
   auto page = new CanvasPage(ui, root, tracker);
-  assert(page.rootWidget().parent is root);
+  assert(page.getRootWidget().getParent() is root);
   assert(page.drawWidgets().length == 12);
   foreach (w; page.drawWidgets()) {
     assert(w.components.customDraw !is null);
@@ -1177,11 +1177,11 @@ unittest {
   // the sample PNG decodes once; slot 7 switcher selects images
   assert(page.image() !is null);
   assert(page.image().getWidth() == 64 && page.image().getHeight() == 64);
-  const Widget imagesCard = page.imagesWidget.parent;
-  const Widget interopCard = page.interopWidget.parent;
-  const Widget offscreenCard = page.offscreenWidget.parent;
-  const Widget patternsCard = page.patternsWidget.parent;
-  const Widget textCard = page.textWidget.parent;
+  const Widget imagesCard = page.imagesWidget.getParent();
+  const Widget interopCard = page.interopWidget.getParent();
+  const Widget offscreenCard = page.offscreenWidget.getParent();
+  const Widget patternsCard = page.patternsWidget.getParent();
+  const Widget textCard = page.textWidget.getParent();
   auto slot7Sw = page.slot7Switcher.components.switcher;
   assert(slot7Sw !is null);
   assert(slot7Sw.activeChild(page.slot7Switcher) is imagesCard);

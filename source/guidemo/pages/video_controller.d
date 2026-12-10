@@ -173,7 +173,7 @@ private:
     const bool active = isPageActive(demoTracker.getModel(), DemoPage.video);
     if (active && transport.producer() is null) {
       startProducer();
-    } else if (!active && transport.state().playing) {
+    } else if (!active && transport.getState().playing) {
       transport.pause();
       syncModel();
     }
@@ -208,7 +208,7 @@ private:
 
   /// Copies the transport state into the page and progress models.
   void syncModel() {
-    const TransportState s = transport.state();
+    const TransportState s = transport.getState();
     auto m = tracker.edit();
     m.playing = s.playing;
     m.positionUs = s.positionUs;
@@ -357,7 +357,7 @@ unittest {
   assert(clock.getPaused() && !m.playing);
   assert(trackers.progress.getModel().value == 59_960);
   assert(trackers.progress.getModel().value
-    == trackers.progress.getModel().effMax());
+    == trackers.progress.getModel().getEffMax());
   // A seek clears the end-of-stream flag.
   assert(sendAction(events.frameBack));
   assert(!m.endOfStream && m.positionUs == 59_920_000);
@@ -414,7 +414,7 @@ unittest {
     if (w.name == name) {
       return w;
     }
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       if (auto hit = findByName(child, name)) {
         return hit;
       }
@@ -439,7 +439,7 @@ unittest {
   scope (exit) ctrl.onPop();
   ui.pushController(ctrl);
 
-  auto incBtn = findByName(page.rootWidget(), "videoProgressBarIncBtn");
+  auto incBtn = findByName(page.getRootWidget(), "videoProgressBarIncBtn");
   assert(incBtn !is null && incBtn.inputEnabled);
 
   import yguilib.controls.scrollbars : ScrollPos;

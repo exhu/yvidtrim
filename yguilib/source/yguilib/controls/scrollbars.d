@@ -113,19 +113,19 @@ final class ScrollbarModel : VersionedModel {
   }
 
   /// Returns effective upper bound (`max` clamped to `>= min`).
-  long effMax() const nothrow @safe @nogc {
+  long getEffMax() const nothrow @safe @nogc {
     return (max < min) ? min : max;
   }
 
   /// Returns non-negative value span `effMax() - min`.
-  long range() const nothrow @safe @nogc {
-    const long top = effMax();
+  long getRange() const nothrow @safe @nogc {
+    const long top = getEffMax();
     return (top > min) ? (top - min) : 0;
   }
 
   /// Clamps `v` into `[min, effMax()]`.
   long clampValue(long v) const nothrow @safe @nogc {
-    const long top = effMax();
+    const long top = getEffMax();
     if (v < min) {
       return min;
     }
@@ -515,12 +515,12 @@ final class ScrollbarWidgetView : WidgetViewBase {
       return Nullable!long.init;
     }
     const auto m = entry.tracker.getModel();
-    if (m.range() <= 0) {
+    if (m.getRange() <= 0) {
       return Nullable!long.init;
     }
 
     const Axis ax = Axis.of(entry.direction);
-    const RectF ca = entry.track.contentArea();
+    const RectF ca = entry.track.getContentArea();
     const float clickLocal = ax.mainCoord(
       PointF(mouseVal.localX, mouseVal.localY)
     );
@@ -555,7 +555,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       return false;
     }
     const auto m = entry.tracker.getModel();
-    if (m.range() <= 0) {
+    if (m.getRange() <= 0) {
       return false;
     }
 
@@ -662,8 +662,8 @@ private:
     assert(entry !is null, "entry must not be null");
     const auto m = entry.tracker.getModel();
     const long effMin = m.min;
-    const long effMax = m.effMax();
-    const long range = m.range();
+    const long effMax = m.getEffMax();
+    const long range = m.getRange();
     const float trackLen = trackMainLength(entry);
     const float thumbLen = computeThumbLength(
       trackLen,
@@ -773,7 +773,7 @@ private:
       return cachedLen;
     }
     if (entry.track !is null) {
-      const float caLen = ax.mainSize(entry.track.contentArea());
+      const float caLen = ax.mainSize(entry.track.getContentArea());
       const float rawLen = ax.mainSize(entry.track.rect);
       return firstPositive(caLen, rawLen, 0.0f);
     }
@@ -822,7 +822,7 @@ private:
     );
 
     const RectF trackCa = (entry.track !is null)
-      ? entry.track.contentArea()
+      ? entry.track.getContentArea()
       : RectF(0, 0, 0, 0);
     if (ax.isRow) {
       entry.thumb.rect.x = trackCa.x + thumbOffset;
@@ -895,7 +895,7 @@ private:
         entry.thumb, entry.style.thumb.bg, entry.style.thumb.border
       );
     }
-    if (enabledChanged && !entry.thumb.dirty) {
+    if (enabledChanged && !entry.thumb.getDirty()) {
       entry.thumb.update(WidgetUpdateScope.visuals);
     }
   }
@@ -1343,15 +1343,15 @@ ScrollbarWidgetViewController registerScrollbars(UiSystem ui) {
 // ScrollbarModel helpers (effMax, range, clampValue, updateMetrics).
 unittest {
   auto metricsModel = new ScrollbarModel();
-  assert(metricsModel.effMax() == 100);
-  assert(metricsModel.range() == 100);
+  assert(metricsModel.getEffMax() == 100);
+  assert(metricsModel.getRange() == 100);
   assert(metricsModel.clampValue(-5) == 0);
   assert(metricsModel.clampValue(250) == 100);
   assert(metricsModel.updateMetrics(10, 5, 0, 0, 99));
   assert(metricsModel.min == 10);
   assert(metricsModel.max == 10);
-  assert(metricsModel.effMax() == 10);
-  assert(metricsModel.range() == 0);
+  assert(metricsModel.getEffMax() == 10);
+  assert(metricsModel.getRange() == 0);
   assert(metricsModel.visibleSize == 1);
   assert(metricsModel.stepSize == 1);
   assert(metricsModel.value == 10);
@@ -1522,7 +1522,7 @@ unittest {
 
   ui.releaseWidget(sb);
   assert(!sbView.isWidgetRegistered(sb));
-  assert(sb.released);
+  assert(sb.getReleased());
 }
 
 // Drag events: 1 on thumb down, 0 on thumb up, zero range and release.
@@ -1886,7 +1886,7 @@ unittest {
   // axis; the window main coordinate is `pos + 1000`.
   void trackEv(Widget sb, EventId name, float pos) {
     Widget track = sbView.track(sb);
-    const RectF ca = track.contentArea();
+    const RectF ca = track.getContentArea();
     const bool isRow =
       sb.components.flexContainer.direction == FlexDirection.row;
     const float lx = isRow ? ca.x + pos : 5.0f;

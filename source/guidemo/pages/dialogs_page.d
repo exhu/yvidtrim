@@ -98,7 +98,7 @@ final class DialogsPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -336,18 +336,18 @@ unittest {
   auto layer = createDialogLayer(ui, parent);
   auto tracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
   auto page = new DialogsPage(ui, parent, tracker);
-  assert(page.exportDialog().parent is layer);
-  assert(page.fileDialog().parent is layer);
+  assert(page.exportDialog().getParent() is layer);
+  assert(page.fileDialog().getParent() is layer);
   assert(!page.exportDialog().visible && !page.fileDialog().visible);
   assert(page.exportFileLabelWidget().components.textLabel.caption ==
     "Output file: (not selected)");
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
-  verifyAllNamed(page.rootWidget());
+  verifyAllNamed(page.getRootWidget());
   verifyAllNamed(layer);
 }

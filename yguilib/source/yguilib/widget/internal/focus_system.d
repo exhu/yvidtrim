@@ -41,11 +41,11 @@ final class FocusSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return focusSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture | SystemPhase.event | SystemPhase.preLayout;
   }
 
@@ -180,8 +180,8 @@ private:
       return fLastRoot;
     }
     Widget top = w;
-    while (top.parent !is null) {
-      top = top.parent;
+    while (top.getParent() !is null) {
+      top = top.getParent();
     }
     return top;
   }
@@ -210,9 +210,9 @@ private:
   }
 
   bool stepMember(bool forward) {
-    const ptrdiff_t cur = focusedMemberIndex();
+    const ptrdiff_t cur = getFocusedMemberIndex();
     const ptrdiff_t next = cur < 0
-      ? tree.initialMemberIndex()
+      ? tree.getInitialMemberIndex()
       : tree.memberStepInGroup(cur, forward);
     if (next < 0) {
       return false;
@@ -221,7 +221,7 @@ private:
   }
 
   bool stepGroup(bool forward) {
-    const ptrdiff_t cur = focusedMemberIndex();
+    const ptrdiff_t cur = getFocusedMemberIndex();
     const ptrdiff_t curGroup = cur < 0
       ? -1
       : cast(ptrdiff_t) tree.members[cur].groupIndex;
@@ -234,7 +234,8 @@ private:
 
   bool focusFromPointer(in AppEvent event, VisibleWidgets widgets) {
     const PointF p = PointF(event.getMouse().x, event.getMouse().y);
-    for (Widget w = topmostHitWidget(widgets, p); w !is null; w = w.parent) {
+    for (Widget w = topmostHitWidget(widgets, p); w !is null; w =
+        w.getParent()) {
       const ptrdiff_t idx = tree.memberIndexOf(w);
       if (idx >= 0) {
         return focusMemberAt(idx, false);
@@ -243,7 +244,7 @@ private:
     return false;
   }
 
-  ptrdiff_t focusedMemberIndex() {
+  ptrdiff_t getFocusedMemberIndex() {
     return fFocused is null ? -1 : tree.memberIndexOf(fFocused);
   }
 
@@ -293,7 +294,7 @@ private:
 
   void notifyFocusChange(Widget w, bool focusIn) {
     Focus f = w.components.focus;
-    if (w.released || f is null) {
+    if (w.getReleased() || f is null) {
       return;
     }
     f.focused = focusIn;
@@ -310,11 +311,11 @@ private:
     if (w is null) {
       return;
     }
-    if (!w.released) {
+    if (!w.getReleased()) {
       w.update(WidgetUpdateScope.visuals);
     }
     if (fLastRoot !is null && fLastRoot !is w &&
-        (w.released || !w.isChildOf(fLastRoot))) {
+        (w.getReleased() || !w.isChildOf(fLastRoot))) {
       fLastRoot.update(WidgetUpdateScope.visuals);
     }
   }
@@ -497,7 +498,7 @@ struct FocusTree {
 
   /// Returns the member marked `Focus.focused`, else the first member of
   /// the first non-empty group, else -1.
-  ptrdiff_t initialMemberIndex() const {
+  ptrdiff_t getInitialMemberIndex() const {
     foreach (i, ref m; members[]) {
       if (m.widget.components.focus.focused) {
         return i;
@@ -510,7 +511,7 @@ struct FocusTree {
 private:
   /// Adds `w` and its visible subtree; `groupStart` marks the scope root.
   void visit(Widget w, size_t groupIndex, bool groupStart) {
-    if (w.released || !w.visible) {
+    if (w.getReleased() || !w.visible) {
       return;
     }
     Focus f = w.components.focus;
@@ -526,7 +527,7 @@ private:
       members.push(FocusMember(w, g));
       groups[g].memberCount++;
     }
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       visit(child, g, false);
     }
   }
@@ -561,7 +562,7 @@ version (unittest) {
       return w;
     }
 
-    WidgetSystemContext context() {
+    WidgetSystemContext getContext() {
       WidgetSystemContext ctx;
       ctx.host = host;
       ctx.root = root;
@@ -570,7 +571,7 @@ version (unittest) {
     }
 
     SystemEventResult send(AppEvent ev) {
-      WidgetSystemContext ctx = context();
+      WidgetSystemContext ctx = getContext();
       const SystemEventResult cap = fs.handleCaptureEvent(ev, ctx);
       if (cap.consumed) {
         return cap;
@@ -617,11 +618,11 @@ version (unittest) {
     }
 
     void runPreLayout() {
-      WidgetSystemContext ctx = context();
+      WidgetSystemContext ctx = getContext();
       fs.preLayout(ctx);
     }
 
-    EventId[] sentEventIds() {
+    EventId[] getSentEventIds() {
       EventId[] ids;
       foreach (ref ev; host.sentEvents) {
         ids ~= ev.getView().id;
@@ -640,8 +641,8 @@ version (unittest) {
 // Priority, phases, and ignored events without focus.
 unittest {
   auto fs = new FocusSystem();
-  assert(fs.priority == WidgetSystem.focusSystemPriority);
-  assert(fs.phases == (SystemPhase.capture | SystemPhase.event |
+  assert(fs.getPriority() == WidgetSystem.focusSystemPriority);
+  assert(fs.getPhases() == (SystemPhase.capture | SystemPhase.event |
     SystemPhase.preLayout));
 
   WidgetSystemContext ctx;
@@ -741,7 +742,7 @@ unittest {
   assert(tree.groupStep(1, true) == 0);
   assert(tree.groupStep(0, false) == 1);
   assert(tree.groupStep(-1, false) == 1);
-  assert(tree.initialMemberIndex() == 2);
+  assert(tree.getInitialMemberIndex() == 2);
   assert(scopeRootFromRoot(tb.root) is tb.root);
   assert(scopeRootFromRoot(null) is null);
   tree.rebuildFromRoot(null);
@@ -923,7 +924,7 @@ unittest {
   tb.runPreLayout();
   assert(tb.fs.getFocusedWidget() is null);
   assert(!a.components.focus.focused);
-  assert(tb.sentEventIds() == [tb.host.evId("aOut")]);
+  assert(tb.getSentEventIds() == [tb.host.evId("aOut")]);
 
   // A disabled widget cannot be focused through the API.
   tb.fs.focusWidget(a);
@@ -958,18 +959,18 @@ unittest {
   b.components.focus.focusIn = tb.host.evId("bIn");
 
   assert(tb.tab() is a);
-  assert(tb.sentEventIds() == [tb.host.evId("aIn")]);
+  assert(tb.getSentEventIds() == [tb.host.evId("aIn")]);
   assert(tb.host.sentEvents[0].getView().widget is a);
-  a.dirty = false;
-  b.dirty = false;
+  a.setDirty(false);
+  b.setDirty(false);
   assert(tb.tab() is b);
-  assert(tb.sentEventIds() == [
+  assert(tb.getSentEventIds() == [
     tb.host.evId("aIn"), tb.host.evId("aOut"), tb.host.evId("bIn")
   ]);
-  assert(a.dirty && b.dirty);
+  assert(a.getDirty() && b.getDirty());
   // Refocusing the same widget sends nothing.
   tb.fs.focusWidget(b);
-  assert(tb.sentEventIds().length == 3);
+  assert(tb.getSentEventIds().length == 3);
 }
 
 // focusVisible after keyboard, mouse, and API focus.
@@ -984,14 +985,14 @@ unittest {
 
   assert(tb.tab() is a);
   assert(tb.fs.getFocusVisible());
-  a.dirty = false;
+  a.setDirty(false);
   const SystemEventResult res = tb.send(AppEvent.mouseEvent(
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 10, 10, 0, 0, 0, 1, true, 1)
   ));
   assert(res.requestUpdateView);
   assert(!tb.fs.getFocusVisible());
-  assert(a.dirty);
+  assert(a.getDirty());
   tb.fs.focusWidget(a);
   assert(tb.fs.getFocusVisible());
 }

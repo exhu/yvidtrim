@@ -45,7 +45,7 @@ final class ScrollableTextBoxKeySystem : WidgetSystem {
     assert(unfocused !is null);
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture | SystemPhase.event;
   }
 

@@ -142,7 +142,7 @@ unittest {
   auto layer = builder.name("appTooltipLayer").build(ui, root);
 
   assert(layer !is null);
-  assert(layer.parent is root);
+  assert(layer.getParent() is root);
   assert(layer.name == "appTooltipLayer");
   assert(layer.visible);
   assert(!layer.handleInput);
@@ -156,7 +156,7 @@ unittest {
   assert(layerComp !is null);
   auto popup = layerComp.popupWidget;
   assert(popup !is null);
-  assert(popup.parent is layer);
+  assert(popup.getParent() is layer);
   assert(popup.name == "appTooltipLayerPopup");
   assert(!popup.visible);
   assert(!popup.handleInput);

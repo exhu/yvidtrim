@@ -43,11 +43,11 @@ final class CommandKeySystem : WidgetSystem {
     fModalActive = modalActive;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture;
   }
 
-  override @property int capturePriority() const nothrow @safe {
+  override int getCapturePriority() const nothrow @safe {
     return commandKeyCapturePriority;
   }
 
@@ -185,11 +185,11 @@ private:
 
   /// Capture system standing in for a widget-local key system.
   private final class EatKeys : WidgetSystem {
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.capture;
     }
 
-    override @property int capturePriority() const nothrow @safe {
+    override int getCapturePriority() const nothrow @safe {
       return -200;
     }
 

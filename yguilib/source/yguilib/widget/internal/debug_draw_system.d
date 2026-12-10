@@ -23,11 +23,11 @@ final class DebugDrawSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return debugDrawSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.render;
   }
 
@@ -100,7 +100,7 @@ private:
     }
 
     DebugDrawComponent nextInherited = resolveNextInherited(w, inheritedComp);
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       drawTree(child, absRect.x, absRect.y, nextInherited, r);
     }
   }
@@ -144,9 +144,9 @@ unittest {
   import yguilib.window : Window;
 
   auto sys = new DebugDrawSystem();
-  assert(sys.priority == WidgetSystem.debugDrawSystemPriority);
-  assert(sys.priority > WidgetSystem.painterSystemPriority);
-  assert(sys.phases == SystemPhase.render);
+  assert(sys.getPriority() == WidgetSystem.debugDrawSystemPriority);
+  assert(sys.getPriority() > WidgetSystem.painterSystemPriority);
+  assert(sys.getPhases() == SystemPhase.render);
 
   auto fix = new WidgetFixture();
   auto root = fix.makeRootWithRect(RectF(0, 0, 320, 240));

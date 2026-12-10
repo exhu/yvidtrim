@@ -212,7 +212,7 @@ final class VideoPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -374,7 +374,7 @@ private:
       .name("videoMirror")
       .rect(RectF(16, 362, 388, 194))
       .bg(ColorF(0.0f, 0.0f, 0.0f, 1.0f))
-      .videoSurface(video.components.videoSurface.stream())
+      .videoSurface(video.components.videoSurface.getStream())
       .videoFit(fit)
       .videoTint(ColorF(0.55f, 0.85f, 1.0f, 1.0f))
       .build();
@@ -407,17 +407,17 @@ unittest {
   // The mirror is a second view of the same stream, without an event.
   auto mirrorView = page.mirrorWidget().components.videoSurface;
   assert(mirrorView !is null);
-  assert(mirrorView.stream() is
-    page.videoWidget().components.videoSurface.stream());
+  assert(mirrorView.getStream() is
+    page.videoWidget().components.videoSurface.getStream());
   assert(mirrorView.presentedEvent.isNull);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
-  verifyAllNamed(page.rootWidget());
+  verifyAllNamed(page.getRootWidget());
 
   // update() syncs the label and play caption.
   auto m = trackers.page.edit();

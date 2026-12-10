@@ -64,27 +64,27 @@ final class VideoStream {
   }
 
   /// The frame queue.
-  VideoFrameQueue queue() {
+  VideoFrameQueue getQueue() {
     return fQueue;
   }
 
   /// The media clock.
-  MediaClock clock() {
+  MediaClock getClock() {
     return fClock;
   }
 
   /// Pts in microseconds of the shown frame (0 before the first one).
-  long shownPtsUs() const {
+  long getShownPtsUs() const {
     return fShownPtsUs;
   }
 
   /// Luma width of the shown frame (0 before the first one).
-  int videoWidth() const {
+  int getVideoWidth() const {
     return fVideoWidth;
   }
 
   /// Luma height of the shown frame (0 before the first one).
-  int videoHeight() const {
+  int getVideoHeight() const {
     return fVideoHeight;
   }
 
@@ -187,7 +187,7 @@ final class VideoSurface : WidgetComponent {
   }
 
   /// The shown stream.
-  VideoStream stream() {
+  VideoStream getStream() {
     return fStream;
   }
 
@@ -204,7 +204,7 @@ private:
 void notifyVideoClockChanged(Widget w) {
   assert(w !is null, "widget must not be null");
   assert(w.components.videoSurface !is null, "widget has no VideoSurface");
-  w.components.videoSurface.stream().clockChanged();
+  w.components.videoSurface.getStream().clockChanged();
   w.update(WidgetUpdateScope.visuals);
 }
 
@@ -214,26 +214,26 @@ unittest {
   auto q = new VideoFrameQueue(2);
   auto c = new SystemClock();
   auto st = new VideoStream(q, c);
-  assert(st.queue() is q && st.clock() is c);
-  assert(!st.hasFrame() && st.shownPtsUs() == 0);
-  assert(st.videoWidth() == 0 && st.videoHeight() == 0);
+  assert(st.getQueue() is q && st.getClock() is c);
+  assert(!st.hasFrame() && st.getShownPtsUs() == 0);
+  assert(st.getVideoWidth() == 0 && st.getVideoHeight() == 0);
   assert(st.timer == invalidTimerId && !st.hasPending);
   assert(st.seenGeneration == VideoStream.noGeneration);
   assert(st.tex is null);
 
   auto s = new VideoSurface(st);
-  assert(s.stream() is st);
+  assert(s.getStream() is st);
   assert(s.fit == VideoFit.contain && s.letterbox == black);
   assert(s.tint == brightWhite);
   assert(s.presentedEvent.isNull);
 
   auto w = new Widget(1);
   w.components.videoSurface = s;
-  w.dirty = false;
+  w.setDirty(false);
   notifyVideoClockChanged(w);
   assert(st.clockVersion == 1 && st.seenClockVersion == 0);
-  assert(w.dirty);
-  assert(w.components.nonNullComponentNames() == ["videoSurface"]);
+  assert(w.getDirty());
+  assert(w.components.getNonNullComponentNames() == ["videoSurface"]);
   w.release();
   assert(w.components.videoSurface is null);
 }
@@ -248,11 +248,11 @@ unittest {
   auto b = new Widget(2);
   a.components.videoSurface = new VideoSurface(st);
   b.components.videoSurface = new VideoSurface(st);
-  b.dirty = false;
+  b.setDirty(false);
   notifyVideoClockChanged(a);
-  assert(a.components.videoSurface.stream().clockVersion == 1);
-  assert(b.components.videoSurface.stream().clockVersion == 1);
-  assert(!b.dirty); // only the notified widget is marked
+  assert(a.components.videoSurface.getStream().clockVersion == 1);
+  assert(b.components.videoSurface.getStream().clockVersion == 1);
+  assert(!b.getDirty()); // only the notified widget is marked
   a.release();
   b.release();
 }

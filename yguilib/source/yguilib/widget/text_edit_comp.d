@@ -104,7 +104,7 @@ final class TextEditComponent : WidgetComponent {
   }
 
   /// The shown text: the draft during a session, else the model text.
-  string displayText() const {
+  string getDisplayText() const {
     return draft.text;
   }
 
@@ -146,7 +146,7 @@ package(yguilib):
 
   /// Returns a payload built from the draft.
   TextEditPayload payloadFromDraft() const {
-    const sel = draft.selection();
+    const sel = draft.getSelection();
     return TextEditPayload(draft.text, draft.cursor, sel.start, sel.end);
   }
 
@@ -184,7 +184,7 @@ package(yguilib):
     }
     const float preW = textWidth(r, preedit);
     const float caretX = offsets.xFromIndex(draft.cursor) + preW;
-    const float total = offsets.totalWidth() + preW;
+    const float total = offsets.getTotalWidth() + preW;
     const float cw = style.caretWidth;
     float s = scrollX;
     if (caretX - s > viewW - cw) {

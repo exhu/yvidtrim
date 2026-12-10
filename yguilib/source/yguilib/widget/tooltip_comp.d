@@ -57,7 +57,7 @@ final class Tooltip : WidgetComponent {
     }
     if (onlyWhenTruncated) {
       if (owner is null || owner.components.textLabel is null ||
-          !owner.components.textLabel.truncated()) {
+          !owner.components.textLabel.getTruncated()) {
         return "";
       }
     }
@@ -203,7 +203,7 @@ unittest {
     .withEllipsis(true)
     .withAlignment(TextLabel.Alignment.left);
   layoutLines(wFit.components.textLabel.layoutCache, r, font, keyFit);
-  assert(!wFit.components.textLabel.truncated());
+  assert(!wFit.components.textLabel.getTruncated());
   assert(explicitTrunc.resolveText(wFit) == "");
   assert(captionTrunc.resolveText(wFit) == "");
 
@@ -215,7 +215,7 @@ unittest {
     .withEllipsis(true)
     .withAlignment(TextLabel.Alignment.left);
   layoutLines(wTrunc.components.textLabel.layoutCache, r, font, keyTrunc);
-  assert(wTrunc.components.textLabel.truncated());
+  assert(wTrunc.components.textLabel.getTruncated());
   assert(explicitTrunc.resolveText(wTrunc) == "Full Info");
   assert(captionTrunc.resolveText(wTrunc) == caption);
 }

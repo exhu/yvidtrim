@@ -22,11 +22,11 @@ final class LayoutSystem : TwoPassWidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return layoutSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.layout;
   }
 
@@ -118,11 +118,11 @@ final class LayoutSystem : TwoPassWidgetSystem {
     // Mark dirty if rect changed, and reset layoutDirty
     foreach (size_t i, ref vw; visibleWidgets) {
       if (vw.widget.rect != oldRects[i]) {
-        vw.widget.dirty = true;
+        vw.widget.setDirty(true);
       }
-      vw.widget.layoutDirty = false;
+      vw.widget.setLayoutDirty(false);
     }
-    root.layoutDirty = false;
+    root.setLayoutDirty(false);
   }
 
 package(yguilib):
@@ -182,7 +182,7 @@ package(yguilib):
       return;
     }
     FlexContainer flexComp = w.components.flexContainer;
-    if (flexComp is null || w.children.length == 0) {
+    if (flexComp is null || w.getChildren().length == 0) {
       return;
     }
 
@@ -239,12 +239,12 @@ package(yguilib):
 
 private:
   static bool hasVirtListAncestor(Widget w) nothrow @safe {
-    Widget p = w is null ? null : w.parent;
+    Widget p = w is null ? null : w.getParent();
     while (p !is null) {
       if (p.components.virtList !is null) {
         return true;
       }
-      p = p.parent;
+      p = p.getParent();
     }
     return false;
   }
@@ -277,7 +277,7 @@ private:
 
   Widget[] collectVisibleFlexChildren(Widget w) {
     clearChildBuf();
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       if (child.visible && child.components.anchor is null) {
         childBuf ~= child;
       }
@@ -760,8 +760,8 @@ unittest {
 // Verifies LayoutSystem priority and phases.
 unittest {
   auto ls = new LayoutSystem();
-  assert(ls.priority == WidgetSystem.layoutSystemPriority);
-  assert(ls.phases == SystemPhase.layout);
+  assert(ls.getPriority() == WidgetSystem.layoutSystemPriority);
+  assert(ls.getPhases() == SystemPhase.layout);
 }
 
 // Dual-anchored auto-size flex container keeps full stretched height.

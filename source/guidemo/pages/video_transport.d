@@ -120,7 +120,7 @@ final class VideoTransport {
   }
 
   /// Current playback state.
-  ref const(TransportState) state() const return {
+  ref const(TransportState) getState() const return {
     return fState;
   }
 
@@ -279,7 +279,7 @@ unittest {
     .withFrameDurationUs(40_000).withOnClockChanged(() { ++notified; });
   auto t = new VideoTransport(params);
   scope (exit) t.close();
-  const auto s = &t.state();
+  const auto s = &t.getState();
   assert(t.producer() is null);
   assert(t.lastFramePtsUs() == 59_960_000);
   assert(s.pendingGeneration == queue.getGeneration());
@@ -380,10 +380,10 @@ unittest {
     .withFrameDurationUs(40_000).withOnClockChanged(null);
   auto t = new VideoTransport(params);
   scope (exit) t.close();
-  assert(t.state().playing);
+  assert(t.getState().playing);
   t.seekTo(500_000);
   t.pause();
-  assert(!t.state().playing && clock.getPaused());
+  assert(!t.getState().playing && clock.getPaused());
 }
 
 unittest {
@@ -409,7 +409,7 @@ unittest {
   p.start(0);
   assert(waitForSynthetic(() => queue.length() == 4));
   t.seekTo(2_000_000);
-  const uint g = t.state().pendingGeneration;
+  const uint g = t.getState().pendingGeneration;
   assert(g == queue.getGeneration());
   assert(waitForSynthetic(() => queue.length() > 0));
   auto first = queue.popFirst();

@@ -170,7 +170,7 @@ void main() {
     createHeaderTabsModel(DemoPage.video)
   );
   auto demoView = new DemoView(app.getUi(), demoTracker, tabsTracker);
-  auto rootWidget = demoView.rootWidget();
+  auto rootWidget = demoView.getRootWidget();
   app.withRootWidget(rootWidget);
 
   DemoControllerParams params;
@@ -265,7 +265,7 @@ Widget[] registerDemoPages(
     demoTracker,
     rootWidget,
     tabTrackers
-  ).rootWidget();
+  ).getRootWidget();
 
   auto scrollTrackers = ScrollbarsPageTrackers.make();
   roots ~= registerTrackedPage!(ScrollbarsPage, ScrollbarsPageController)(
@@ -273,7 +273,7 @@ Widget[] registerDemoPages(
     demoTracker,
     rootWidget,
     scrollTrackers
-  ).rootWidget();
+  ).getRootWidget();
 
   auto virtListTrackers = VirtListPageTrackers.make();
   roots ~= registerTrackedPage!(VirtListPage, VirtListPageController)(
@@ -281,7 +281,7 @@ Widget[] registerDemoPages(
     demoTracker,
     rootWidget,
     virtListTrackers
-  ).rootWidget();
+  ).getRootWidget();
 
   roots ~= registerKnobPage(ui, demoTracker, rootWidget);
   roots ~= registerSimpleButtonPage(ui, demoTracker, rootWidget);
@@ -318,7 +318,7 @@ Widget registerVideoPage(
     .withTrackers(trackers)
     .withPage(page);
   ui.pushController(new VideoPageController(params));
-  return page.rootWidget();
+  return page.getRootWidget();
 }
 
 /**
@@ -374,7 +374,7 @@ Widget registerLayoutPainterPage(
     LayoutPainterPage,
     LayoutPainterPageController,
     LayoutPainterPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -387,7 +387,7 @@ Widget registerTextLabelPage(
     TextLabelPage,
     TextLabelPageController,
     TextLabelPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -404,7 +404,7 @@ Widget registerButtonPage(
     ButtonPageModel
   )(ui, demoTracker, rootWidget);
   page.registerWithController(hoverBtnController);
-  return page.rootWidget();
+  return page.getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -417,7 +417,7 @@ Widget registerButtonSystemPage(
     ButtonSystemPage,
     ButtonSystemPageController,
     ButtonSystemPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -430,7 +430,7 @@ Widget registerKnobPage(
     ui,
     demoTracker,
     rootWidget
-  ).rootWidget();
+  ).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -443,7 +443,7 @@ Widget registerSimpleButtonPage(
     SimpleButtonPage,
     SimpleButtonPageController,
     SimpleButtonPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -456,7 +456,7 @@ Widget registerCanvasPage(
     CanvasPage,
     CanvasPageController,
     CanvasPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
@@ -469,7 +469,7 @@ Widget registerGamepadPage(
     GamepadPage,
     GamepadPageController,
     GamepadPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the text edit page and pushes its controller. Returns the page
@@ -485,7 +485,7 @@ Widget registerTextEditPage(
     demoTracker,
     rootWidget,
     trackers
-  ).rootWidget();
+  ).getRootWidget();
 }
 
 /// Creates the popup menu page and pushes its controller. Returns the page
@@ -499,7 +499,7 @@ Widget registerPopupMenuPage(
     PopupMenuPage,
     PopupMenuPageController,
     PopupMenuPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
 /// Creates the dialogs page (its dialogs go on the shared dialog layer,
@@ -513,5 +513,5 @@ Widget registerDialogsPage(
     DialogsPage,
     DialogsPageController,
     DialogsPageModel
-  )(ui, demoTracker, rootWidget).rootWidget();
+  )(ui, demoTracker, rootWidget).getRootWidget();
 }

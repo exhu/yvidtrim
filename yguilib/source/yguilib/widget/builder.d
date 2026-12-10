@@ -1069,7 +1069,7 @@ unittest {
   assert(root !is null);
   assert(root.name == "root");
   assert(root.rect == RectF(10, 20, 800, 600));
-  assert(root.children.length == 2);
+  assert(root.getChildren().length == 2);
   assert(root.components.flexContainer !is null);
   assert(root.components.flexContainer.direction == FlexDirection.row);
   assert(root.components.flexContainer.gap == 12.0f);
@@ -1077,7 +1077,7 @@ unittest {
   assert(root.components.background.cornerRadius == 8.0f);
   assert(root.components.border.width == 1.5f);
 
-  auto c1 = root.children[0];
+  auto c1 = root.getChildren()[0];
   assert(c1.name == "child1");
   assert(c1.rect.width == 100.0f && c1.rect.height == 40.0f);
   assert(c1.components.size.padding.top == 4.0f);
@@ -1095,7 +1095,7 @@ unittest {
   assert(c1.components.mouseEvent.mouseDown ==
     ui.getEvents().find("test.child1Click"));
 
-  auto c2 = root.children[1];
+  auto c2 = root.getChildren()[1];
   assert(c2.name == "child2");
   assert(c2.rect == RectF(5, 8, 120, 40));
   assert(c2.components.size.minWidth == 50.0f);
@@ -1146,12 +1146,12 @@ unittest {
 
   // Automatic WidgetView registration via viewName + UiSystem
   final class TestWidgetView : WidgetViewBase {
-    override string widgetViewName() {
+    override string getWidgetViewName() {
       return "TestViewName";
     }
   }
   auto testView = new TestWidgetView();
-  ui.getWidgetViews().register(testView.widgetViewName(), testView);
+  ui.getWidgetViews().register(testView.getWidgetViewName(), testView);
 
   const btnEv = ui.getEvents().register("test.btn");
   const pressEv = ui.getEvents().register("test.press");
@@ -1169,7 +1169,7 @@ unittest {
   assert(viewRoot.components.view !is null);
   assert(*viewRoot.components.view.renameIds.lookup(btnEv) == pressEv);
   assert(testView.isWidgetRegistered(viewRoot));
-  assert(viewRoot.children[0].parentView is viewRoot);
+  assert(viewRoot.getChildren()[0].getParentView() is viewRoot);
 
   // DebugDrawComponent builder helpers
   auto dbgWidget = WidgetBuilder.make(ui)
@@ -1260,8 +1260,9 @@ unittest {
     .build();
   auto vs = w.components.videoSurface;
   assert(vs !is null);
-  assert(vs.stream() is stream);
-  assert(vs.stream().queue() is queue && vs.stream().clock() is clock);
+  assert(vs.getStream() is stream);
+  assert(vs.getStream().getQueue() is queue
+    && vs.getStream().getClock() is clock);
   assert(vs.fit == VideoFit.cover);
   assert(vs.tint == ColorF(0.5f, 0.5f, 0.5f, 1));
   assert(vs.presentedEvent == presentedEv);
@@ -1270,7 +1271,7 @@ unittest {
   auto mirror = WidgetBuilder.make(ui)
     .videoSurface(stream)
     .build();
-  assert(mirror.components.videoSurface.stream() is stream);
+  assert(mirror.components.videoSurface.getStream() is stream);
   assert(mirror.components.videoSurface !is vs);
   assert(mirror.components.videoSurface.tint == brightWhite);
 }

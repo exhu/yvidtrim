@@ -18,11 +18,11 @@ final class ScrollSystem : WidgetSystem {
     this.host = host;
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return scrollSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.layout | SystemPhase.postLayout;
   }
 
@@ -69,7 +69,7 @@ private:
     assert(sa !is null);
 
     w.clipChildren = true;
-    const RectF contentArea = w.contentArea();
+    const RectF contentArea = w.getContentArea();
     sa.fViewportSize = PointF(contentArea.width, contentArea.height);
 
     Widget child = findFirstScrollChild(w);
@@ -144,7 +144,7 @@ private:
   }
 
   static Widget findFirstScrollChild(Widget w) {
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       if (child.visible && child.components.anchor is null) {
         return child;
       }
@@ -161,9 +161,9 @@ unittest {
 
   auto host = new MockWidgetSystemHost();
   auto scrollSys = new ScrollSystem(host);
-  assert(scrollSys.priority == WidgetSystem.scrollSystemPriority);
+  assert(scrollSys.getPriority() == WidgetSystem.scrollSystemPriority);
   assert(
-    scrollSys.phases == (SystemPhase.layout | SystemPhase.postLayout)
+    scrollSys.getPhases() == (SystemPhase.layout | SystemPhase.postLayout)
   );
 
   auto parent = new Widget(1);
@@ -190,8 +190,8 @@ unittest {
   // Layout phase: verifies child placement and clamping
   scrollSys.layout(ctx);
   assert(parent.clipChildren);
-  assert(sa.viewportSize == PointF(100, 100));
-  assert(sa.contentSize == PointF(250, 150));
+  assert(sa.getViewportSize() == PointF(100, 100));
+  assert(sa.getContentSize() == PointF(250, 150));
   assert(sa.offset == PointF(10, 20));
   assert(child.rect.x == -10.0f);
   assert(child.rect.y == -20.0f);
@@ -256,7 +256,7 @@ unittest {
   // top, right, bottom, left
   parent.components.size.padding = Insets(5, 5, 5, 5);
   scrollSys.layout(ctx);
-  assert(sa.viewportSize == PointF(90, 90));
+  assert(sa.getViewportSize() == PointF(90, 90));
   assert(child.rect.x == -5.0f); // contentArea.x (5) - offset.x (10)
   assert(child.rect.y == -5.0f); // contentArea.y (5) - offset.y (10)
 
@@ -280,7 +280,7 @@ unittest {
   emptyCtx.root = emptyParent;
   emptyCtx.unclippedWidgets = emptyUnclipped;
   scrollSys.layout(emptyCtx);
-  assert(emptySa.contentSize == PointF(0.0f, 0.0f));
+  assert(emptySa.getContentSize() == PointF(0.0f, 0.0f));
   assert(emptySa.offset == PointF(0.0f, 0.0f));
   assert(anchoredChild.rect.x == 0.0f);
   assert(anchoredChild.rect.y == 0.0f);

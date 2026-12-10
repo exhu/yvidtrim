@@ -81,7 +81,7 @@ final class ButtonPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -598,8 +598,8 @@ unittest {
   assert(page.managedButtons.length > 0);
   bool foundLongCaption = false;
   foreach (btn; page.managedButtons) {
-    assert(btn.children.length > 0);
-    auto visual = btn.children[0];
+    assert(btn.getChildren().length > 0);
+    auto visual = btn.getChildren()[0];
     assert(visual.components.tooltip !is null);
     assert(visual.components.textLabel !is null);
     const string resolved = visual.components.tooltip.resolveText(visual);

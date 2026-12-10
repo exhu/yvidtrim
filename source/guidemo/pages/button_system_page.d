@@ -84,7 +84,7 @@ final class ButtonSystemPage {
   }
 
   /// Returns the page root widget.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return root;
   }
 
@@ -558,7 +558,7 @@ unittest {
         foundLong = true;
       }
     }
-    foreach (child; node.children) {
+    foreach (child; node.getChildren()) {
       checkButtons(child, count, foundLong);
     }
   }
@@ -572,7 +572,7 @@ unittest {
 
   size_t buttonCount = 0;
   bool foundLongCaption = false;
-  checkButtons(page.rootWidget(), buttonCount, foundLongCaption);
+  checkButtons(page.getRootWidget(), buttonCount, foundLongCaption);
   assert(buttonCount >= 10);
   assert(foundLongCaption);
 }

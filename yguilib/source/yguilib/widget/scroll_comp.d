@@ -54,12 +54,12 @@ final class ScrollableArea : WidgetComponent {
   }
 
   /// Last computed size of the first child widget.
-  @property PointF contentSize() const nothrow @safe {
+  PointF getContentSize() const nothrow @safe {
     return fContentSize;
   }
 
   /// Last computed size of the scrollable widget's content area.
-  @property PointF viewportSize() const nothrow @safe {
+  PointF getViewportSize() const nothrow @safe {
     return fViewportSize;
   }
 

@@ -305,7 +305,7 @@ public:
   }
 
   /// Returns the active keyboard-scroll target root widget, or null.
-  Widget activeWidget() {
+  Widget getActiveWidget() {
     return fActiveWidget;
   }
 
@@ -479,7 +479,7 @@ private:
     if (focus is null) {
       return null;
     }
-    for (Widget w = focus.getFocusedWidget(); w !is null; w = w.parent) {
+    for (Widget w = focus.getFocusedWidget(); w !is null; w = w.getParent()) {
       if (findEntry(entries, w) !is null) {
         return isKeyboardEligible(w, scopeRoot) ? w : null;
       }
@@ -488,7 +488,7 @@ private:
   }
 
   bool isKeyboardEligible(Widget w, Widget scopeRoot) {
-    if (w is null || w.released || !isEffectivelyVisible(w) ||
+    if (w is null || w.getReleased() || !isEffectivelyVisible(w) ||
         !w.inputEnabled) {
       return false;
     }
@@ -511,15 +511,15 @@ private:
     Widget viewWidget,
     ref ModelTracker!ScrollableTextBoxModel tracker
   ) {
-    Widget scrollAreaWidget = viewWidget.children.length >= 1
-      ? viewWidget.children[0]
+    Widget scrollAreaWidget = viewWidget.getChildren().length >= 1
+      ? viewWidget.getChildren()[0]
       : null;
     Widget labelWidget = (scrollAreaWidget !is null &&
-        scrollAreaWidget.children.length >= 1)
-      ? scrollAreaWidget.children[0]
+        scrollAreaWidget.getChildren().length >= 1)
+      ? scrollAreaWidget.getChildren()[0]
       : null;
-    Widget sbWidget = viewWidget.children.length >= 2
-      ? viewWidget.children[1]
+    Widget sbWidget = viewWidget.getChildren().length >= 2
+      ? viewWidget.getChildren()[1]
       : null;
     auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
     if (sbWidget !is null) {
@@ -710,7 +710,7 @@ private:
     if (entry.scrollArea !is null &&
         entry.scrollArea.components.scrollableArea !is null) {
       const float saH =
-        entry.scrollArea.components.scrollableArea.contentSize.y;
+        entry.scrollArea.components.scrollableArea.getContentSize().y;
       if (saH > 0.0f) {
         return saH;
       }
@@ -725,7 +725,7 @@ private:
     if (entry.scrollArea !is null &&
         entry.scrollArea.components.scrollableArea !is null) {
       const float saH =
-        entry.scrollArea.components.scrollableArea.viewportSize.y;
+        entry.scrollArea.components.scrollableArea.getViewportSize().y;
       if (saH > 0.0f) {
         return saH;
       }
@@ -734,7 +734,7 @@ private:
       return entry.lastViewportHeight;
     }
     return entry.scrollArea !is null
-      ? entry.scrollArea.contentArea().height
+      ? entry.scrollArea.getContentArea().height
       : 0.0f;
   }
 }
@@ -1576,7 +1576,7 @@ unittest {
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 20.0f, 20.0f, 1, 0.0f, 0.0f, 1, true, 1)
   ), visBoxes);
-  assert(stbv.activeWidget() is box1);
+  assert(stbv.getActiveWidget() is box1);
 
   auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
   assert(keySys !is null);
@@ -1627,7 +1627,7 @@ unittest {
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 350.0f, 20.0f, 1, 0.0f, 0.0f, 1, true, 1)
   ), visWithDialog);
-  assert(stbv.activeWidget() is box1);
+  assert(stbv.getActiveWidget() is box1);
   pumpInput(AppEvent.wheelEvent(
     AppEvent.WheelData(1, 0.0f, -1.0f, 350.0f, 20.0f, 1, 0, -1)
   ), visWithDialog);
@@ -1638,7 +1638,7 @@ unittest {
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 120.0f, 80.0f, 1, 0.0f, 0.0f, 1, true, 1)
   ), visWithDialog);
-  assert(stbv.activeWidget() is dlgBox);
+  assert(stbv.getActiveWidget() is dlgBox);
   pumpInput(AppEvent.wheelEvent(
     AppEvent.WheelData(1, 0.0f, -1.0f, 120.0f, 80.0f, 1, 0, -1)
   ), visWithDialog);

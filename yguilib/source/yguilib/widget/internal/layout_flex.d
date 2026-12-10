@@ -15,7 +15,7 @@ import yguilib.widget.internal.layout_dimension : clampDimension;
 
 /// Computes inner content area bounds deducting padding and border.
 RectF calcContentRect(const Widget w) {
-  return w.contentArea();
+  return w.getContentArea();
 }
 
 /// Re-measures and updates auto-height for a child with TextLabel after its

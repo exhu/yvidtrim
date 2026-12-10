@@ -23,7 +23,7 @@ bool syncSwitcher(Widget container) {
 /// Returns true if any widget's visibility changed.
 bool syncSwitcherExcluding(Widget container, const Widget excluded) {
   assert(container !is null, "container must not be null");
-  if (container.released) {
+  if (container.getReleased()) {
     return false;
   }
   auto comp = container.components.switcher;
@@ -33,8 +33,8 @@ bool syncSwitcherExcluding(Widget container, const Widget excluded) {
   comp.tracker.update();
   Widget target = comp.activeChildExcluding(container, excluded);
   bool changed = false;
-  foreach (child; container.children) {
-    if (child is excluded || child.released) {
+  foreach (child; container.getChildren()) {
+    if (child is excluded || child.getReleased()) {
       continue;
     }
     const bool newVis = (child is target);
@@ -75,7 +75,7 @@ void selectSwitcherChild(
   } else {
     size_t idx = 0;
     bool found = false;
-    foreach (c; container.children) {
+    foreach (c; container.getChildren()) {
       if (c is excluded) {
         continue;
       }
@@ -104,11 +104,11 @@ final class SwitcherSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return switcherSystemPriority;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.update | SystemPhase.preLayout;
   }
 
@@ -125,8 +125,8 @@ final class SwitcherSystem : WidgetSystem {
       return;
     }
     // Called before `w` is detached, so its parent is still the switcher.
-    Widget parent = w.parent;
-    if (parent is null || parent.released ||
+    Widget parent = w.getParent();
+    if (parent is null || parent.getReleased() ||
         parent.components.switcher is null) {
       return;
     }
@@ -138,13 +138,13 @@ private:
   /// switchers) so model changes can reveal a hidden switcher on the same
   /// frame.
   static void syncTree(Widget w) {
-    if (w is null || w.released) {
+    if (w is null || w.getReleased()) {
       return;
     }
     if (w.components.switcher !is null) {
       syncSwitcher(w);
     }
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       syncTree(child);
     }
   }
@@ -176,8 +176,8 @@ unittest {
   box.components.switcher = comp;
 
   auto sys = new SwitcherSystem();
-  assert(sys.priority == SwitcherSystem.switcherSystemPriority);
-  assert(sys.phases == (SystemPhase.update | SystemPhase.preLayout));
+  assert(sys.getPriority() == SwitcherSystem.switcherSystemPriority);
+  assert(sys.getPhases() == (SystemPhase.update | SystemPhase.preLayout));
 
   WidgetSystemContext ctx;
   ctx.root = root;

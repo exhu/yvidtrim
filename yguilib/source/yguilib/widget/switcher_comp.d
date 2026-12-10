@@ -86,8 +86,8 @@ package(yguilib):
       return null;
     }
     if (m.activeName.length > 0) {
-      foreach (child; container.children) {
-        if (child !is excluded && !child.released &&
+      foreach (child; container.getChildren()) {
+        if (child !is excluded && !child.getReleased() &&
             child.name == m.activeName) {
           return child;
         }
@@ -95,21 +95,21 @@ package(yguilib):
       return null;
     }
     if (excluded is null) {
-      if (m.activeIndex < container.children.length) {
-        auto child = container.children[m.activeIndex];
-        if (!child.released) {
+      if (m.activeIndex < container.getChildren().length) {
+        auto child = container.getChildren()[m.activeIndex];
+        if (!child.getReleased()) {
           return child;
         }
       }
       return null;
     }
     size_t idx = 0;
-    foreach (child; container.children) {
+    foreach (child; container.getChildren()) {
       if (child is excluded) {
         continue;
       }
       if (idx == m.activeIndex) {
-        return child.released ? null : child;
+        return child.getReleased() ? null : child;
       }
       ++idx;
     }

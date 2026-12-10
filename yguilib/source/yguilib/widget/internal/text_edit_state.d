@@ -30,7 +30,7 @@ struct TextEditState {
   size_t anchor;
 
   /// Returns the normalized selection (empty when `!hasSelection()`).
-  TextSelection selection() const {
+  TextSelection getSelection() const {
     return cursor < anchor
       ? TextSelection(cursor, anchor)
       : TextSelection(anchor, cursor);
@@ -46,7 +46,7 @@ struct TextEditState {
    * `\n` and `\r\n` become single spaces since the field is single-line.
    */
   void insertText(string s) {
-    const sel = selection();
+    const sel = getSelection();
     const ins = singleLineFromText(s);
     text = text[0 .. sel.start] ~ ins ~ text[sel.end .. $];
     cursor = sel.start + ins.length;
@@ -101,7 +101,7 @@ struct TextEditState {
    */
   void moveLeft(bool extend) {
     if (!extend && hasSelection()) {
-      collapseTo(selection().start);
+      collapseTo(getSelection().start);
       return;
     }
     const target = cursor == 0 ? 0 : cursor - strideBack(text, cursor);
@@ -114,7 +114,7 @@ struct TextEditState {
    */
   void moveRight(bool extend) {
     if (!extend && hasSelection()) {
-      collapseTo(selection().end);
+      collapseTo(getSelection().end);
       return;
     }
     const target = cursor >= text.length
@@ -207,7 +207,7 @@ private:
   }
 
   void deleteSelection() {
-    const sel = selection();
+    const sel = getSelection();
     removeRange(sel.start, sel.end);
   }
 
@@ -311,7 +311,7 @@ struct CaretOffsets {
   }
 
   /// Width of the whole text (0 before the first `rebuild`).
-  float totalWidth() const {
+  float getTotalWidth() const {
     return stops.empty ? 0 : stops[$ - 1].x;
   }
 
@@ -427,7 +427,7 @@ unittest {
   assert(st.text == "heXYllo" && st.cursor == 4);
   st.moveTo(1, false);
   st.moveTo(4, true);
-  assert(st.selection() == TextSelection(1, 4));
+  assert(st.getSelection() == TextSelection(1, 4));
   st.insertText("_");
   assert(st.text == "h_llo" && st.cursor == 2 && st.anchor == 2);
 }
@@ -543,7 +543,7 @@ unittest {
   auto st = stateWithText("hello world", 2, 2);
   st.moveRight(true);
   st.moveRight(true);
-  assert(st.selection() == TextSelection(2, 4) && st.cursor == 4);
+  assert(st.getSelection() == TextSelection(2, 4) && st.cursor == 4);
   st.moveLeft(false);
   assert(st.cursor == 2 && !st.hasSelection());
 
@@ -555,14 +555,14 @@ unittest {
   // Backward selection: cursor before anchor.
   st.moveLeft(true);
   st.moveLeft(true);
-  assert(st.selection() == TextSelection(3, 5) && st.cursor == 3);
+  assert(st.getSelection() == TextSelection(3, 5) && st.cursor == 3);
   st.moveRight(false);
   assert(st.cursor == 5 && st.anchor == 5);
 
   st.moveHome(true);
-  assert(st.selection() == TextSelection(0, 5));
+  assert(st.getSelection() == TextSelection(0, 5));
   st.moveEnd(true);
-  assert(st.selection() == TextSelection(5, 11));
+  assert(st.getSelection() == TextSelection(5, 11));
   st.moveHome(false);
   assert(st.cursor == 0 && !st.hasSelection());
 }
@@ -572,15 +572,15 @@ unittest {
   enum s = "foo bar.baz  qux";
   auto st = stateWithText(s, 0, 0);
   st.selectWordAt(5);
-  assert(st.selection() == TextSelection(4, 7) && st.cursor == 7);
+  assert(st.getSelection() == TextSelection(4, 7) && st.cursor == 7);
   st.selectWordAt(7);
-  assert(st.selection() == TextSelection(7, 8));
+  assert(st.getSelection() == TextSelection(7, 8));
   st.selectWordAt(12);
-  assert(st.selection() == TextSelection(11, 13));
+  assert(st.getSelection() == TextSelection(11, 13));
   st.selectWordAt(s.length);
-  assert(st.selection() == TextSelection(13, 16));
+  assert(st.getSelection() == TextSelection(13, 16));
   st.selectWordAt(1000);
-  assert(st.selection() == TextSelection(13, 16));
+  assert(st.getSelection() == TextSelection(13, 16));
 
   st.selectAll();
   assert(st.anchor == 0 && st.cursor == s.length);
@@ -608,12 +608,12 @@ unittest {
 
   CaretOffsets co;
   assert(!co.matchesText(s));
-  assert(co.totalWidth() == 0 && co.indexFromX(5) == 0);
+  assert(co.getTotalWidth() == 0 && co.indexFromX(5) == 0);
   co.rebuild(s, &measure);
   assert(co.matchesText(s));
   assert(!co.matchesText(s[0 .. 3]));
   assert(!co.matchesText("aé€😀b".idup));
-  assert(co.totalWidth() == 50);
+  assert(co.getTotalWidth() == 50);
 
   assert(co.xFromIndex(0) == 0);
   assert(co.xFromIndex(1) == 10);
@@ -636,6 +636,6 @@ unittest {
 
   // Rebuild reuses storage and handles empty text.
   co.rebuild("", &measure);
-  assert(co.totalWidth() == 0);
+  assert(co.getTotalWidth() == 0);
   assert(co.indexFromX(30) == 0 && co.xFromIndex(3) == 0);
 }

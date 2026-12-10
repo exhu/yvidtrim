@@ -91,7 +91,7 @@ void drawBusySpinner(
   if (c is null) {
     return;
   }
-  const RectF area = widget.contentArea();
+  const RectF area = widget.getContentArea();
   const float minDim = area.width < area.height ? area.width : area.height;
   const float radius = minDim * 0.5f - 6.0f;
   if (radius < 2.0f) {

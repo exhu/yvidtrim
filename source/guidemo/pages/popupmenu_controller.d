@@ -430,8 +430,8 @@ unittest {
   auto edit = page.editMenu();
   assert(!edit.isOpen() && edit.itemEnabled(2));
   // Both menus' panels live on the shared popup menu layer.
-  assert(edit.rootWidget().parent is menuLayer);
-  assert(page.fileMenu().rootWidget().parent is menuLayer);
+  assert(edit.getRootWidget().getParent() is menuLayer);
+  assert(page.fileMenu().getRootWidget().getParent() is menuLayer);
 
   // A left press does not open; a right press opens at the pointer.
   const events = ui.getEvents().set!PopupMenuPageEvents();
@@ -457,9 +457,9 @@ unittest {
   assert(!edit.itemEnabled(2));
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
   ui.send(keyDownEvent(Keycode.end, Scancode.end));
-  assert(edit.highlighted().get == 4);
+  assert(edit.getHighlighted().get == 4);
   ui.send(keyDownEvent(Keycode.up, Scancode.up));
-  assert(edit.highlighted().get == 1, "disabled Paste must be skipped");
+  assert(edit.getHighlighted().get == 1, "disabled Paste must be skipped");
 
   // Esc while open closes the menu only; guidemo does not quit.
   ui.send(keyDownEvent(Keycode.escape, Scancode.escape));

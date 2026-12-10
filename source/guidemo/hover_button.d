@@ -348,11 +348,11 @@ final class HoverButtonController : DefaultController {
   void addButton(Widget buttonView, in HoverAnimConfig animConfig) {
     assert(buttonView !is null, "buttonView must not be null");
     assert(
-      buttonView.children.length > 0,
+      buttonView.getChildren().length > 0,
       "buttonView must contain a visual child widget"
     );
 
-    auto visual = buttonView.children[0];
+    auto visual = buttonView.getChildren()[0];
     ColorF normalBg = ColorF(0.2f, 0.2f, 0.2f, 1.0f);
     if (visual.components.background !is null) {
       normalBg = visual.components.background.color;
@@ -772,7 +772,7 @@ unittest {
   protected:
     override Widget layerWidgetFromType(TypeInfo_Class comp) {
       Widget* w = comp in layers;
-      return (w is null || (*w).released) ? null : *w;
+      return (w is null || (*w).getReleased()) ? null : *w;
     }
     override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
       layers[comp] = w;
@@ -802,10 +802,10 @@ unittest {
   assert(btnRoot !is null);
   assert(btnRoot.components.view !is null);
   assert(btnRoot.components.size !is null);
-  assert(btnRoot.children.length == 1);
+  assert(btnRoot.getChildren().length == 1);
 
-  auto child = btnRoot.children[0];
-  assert(child.parentView is btnRoot);
+  auto child = btnRoot.getChildren()[0];
+  assert(child.getParentView() is btnRoot);
   assert(child.inputEnabled);
   assert(child.components.background !is null);
   assert(child.components.border !is null);
@@ -919,12 +919,12 @@ unittest {
   sweepCtrl.addButtons(sweepBtns[], null);
   foreach (btn; sweepBtns) {
     sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.enter)
-      .widget(btn.children[0])
+      .widget(btn.getChildren()[0])
       .viewWidget(btn)
       .payload(MouseEvent.AppEventViewValue.packLocal(10.0f, 10.0f, 0, true))
       .build());
     sweepCtrl.handleEvent(ViewAppEventBuilder(hoverEv.leave)
-      .widget(btn.children[0])
+      .widget(btn.getChildren()[0])
       .viewWidget(btn)
       .build());
   }
@@ -958,7 +958,7 @@ unittest {
     .captionTooltip()
     .build(testUi, null, RectF(0, 0, 100, 32));
   assert(tipRoot.components.tooltip is null);
-  auto tipVisual = tipRoot.children[0];
+  auto tipVisual = tipRoot.getChildren()[0];
   assert(tipVisual.components.tooltip !is null);
   assert(
     tipVisual.components.tooltip.resolveText(tipVisual) == "Hover Caption"
@@ -970,7 +970,7 @@ unittest {
     .text("Short")
     .tooltipText("Custom Hover Hint")
     .build(testUi, null, RectF(0, 0, 100, 32));
-  auto tipCustomVisual = tipCustomRoot.children[0];
+  auto tipCustomVisual = tipCustomRoot.getChildren()[0];
   assert(tipCustomVisual.components.tooltip !is null);
   assert(
     tipCustomVisual.components.tooltip.resolveText(tipCustomVisual) ==

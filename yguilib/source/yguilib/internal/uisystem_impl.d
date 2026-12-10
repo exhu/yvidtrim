@@ -243,7 +243,7 @@ class UiSystemImpl : UiSystem {
   }
 
   override void releaseWidget(Widget w) {
-    if (w is null || w.released || releasingWidgets.contains(w)) {
+    if (w is null || w.getReleased() || releasingWidgets.contains(w)) {
       return;
     }
     releasingWidgets.push(w);
@@ -251,7 +251,7 @@ class UiSystemImpl : UiSystem {
 
     // 1. Snapshot children and recursively release them bottom-up
     SmallBuffer!(Widget, 16) childrenSnapshot;
-    childrenSnapshot.assignSlice(w.children);
+    childrenSnapshot.assignSlice(w.getChildren());
     foreach (child; childrenSnapshot[]) {
       releaseWidget(child);
     }
@@ -361,7 +361,7 @@ protected:
     if (p is null) {
       return null;
     }
-    if (*p !is null && (*p).released) {
+    if (*p !is null && (*p).getReleased()) {
       layerWidgets.remove(comp);
       return null;
     }
@@ -371,7 +371,7 @@ protected:
   override void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp) {
     assert(w !is null, "layer widget must not be null");
     assert(comp !is null, "layer component type must not be null");
-    assert(!w.released, "layer widget must not be released");
+    assert(!w.getReleased(), "layer widget must not be released");
     const Widget existing = layerWidgetFromType(comp);
     assert(
       existing is null || existing is w,
@@ -386,7 +386,7 @@ package(yguilib):
   }
 
   void timerClock(long delegate() clock) {
-    timerService.clock(clock);
+    timerService.setClock(clock);
   }
 
   int getNextWaitTimeoutMs() const {
@@ -1327,7 +1327,7 @@ unittest {
     int timerCount = 0;
     int renderCount = 0;
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.update | SystemPhase.render;
     }
 
@@ -1520,11 +1520,11 @@ unittest {
     this() nothrow @safe {
     }
 
-    override @property int priority() const nothrow @safe {
+    override int getPriority() const nothrow @safe {
       return 10;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.preLayout;
     }
 
@@ -1542,7 +1542,7 @@ unittest {
       if (auto c = w.components.get!CounterComponent()) {
         totalCount += c.count;
       }
-      foreach (child; w.children) {
+      foreach (child; w.getChildren()) {
         traverse(child);
       }
     }
@@ -1594,7 +1594,7 @@ unittest {
     this(string name) {
       this.name = name;
     }
-    string controllerName() {
+    string getControllerName() {
       return name;
     }
     void registerWidgetView(WidgetView v) {}
@@ -1615,13 +1615,14 @@ unittest {
   assert(ui.getWidgetViews() !is null);
 
   auto ctrl = new DummyController("mainCtrl");
-  assert(ui.getWidgetViewControllers().register(ctrl.controllerName(), ctrl));
+  assert(ui.getWidgetViewControllers().register(ctrl.getControllerName(),
+    ctrl));
   assert(ui.getWidgetViewControllers().findByName("mainCtrl") is ctrl);
   assert(ui.getWidgetViewControllers().unregister("mainCtrl", ctrl));
   assert(ui.getWidgetViewControllers().findByName("mainCtrl") is null);
 
   auto view = new DummyView();
-  assert(ui.getWidgetViews().register(view.widgetViewName(), view));
+  assert(ui.getWidgetViews().register(view.getWidgetViewName(), view));
   assert(ui.getWidgetViews().findByName("DummyView") is view);
   assert(ui.getWidgetViews().unregister("DummyView", view));
   assert(ui.getWidgetViews().findByName("DummyView") is null);
@@ -1675,8 +1676,8 @@ unittest {
   // window.rootWidget
   ui.releaseWidget(root);
 
-  assert(root.released);
-  assert(child.released);
+  assert(root.getReleased());
+  assert(child.getReleased());
   assert(win.rootWidget is null);
   assert(!view.isWidgetRegistered(root));
   assert(!view.isWidgetRegistered(child));
@@ -1702,7 +1703,7 @@ unittest {
       assert(ui !is null);
       super(ui);
     }
-    override string controllerName() {
+    override string getControllerName() {
       return "DumpTestViewController";
     }
   }
@@ -1864,7 +1865,7 @@ unittest {
     TimerId[] firedIds;
     int updateCalls = 0;
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.update;
     }
 
@@ -2153,7 +2154,7 @@ private:
       this.captureId = captureId;
     }
 
-    override @property SystemPhase phases() const nothrow @safe {
+    override SystemPhase getPhases() const nothrow @safe {
       return SystemPhase.capture | SystemPhase.event;
     }
 
@@ -2558,12 +2559,12 @@ unittest {
   );
   auto te = edit.components.textEdit;
   assert(te.isEditing());
-  assert(te.displayText() != "abc");
+  assert(te.getDisplayText() != "abc");
   drainCancelSenders(h.ui);
 
   h.ui.dispatchDiscreteEvent(esc, dirty);
   assert(!te.isEditing());
-  assert(te.displayText() == "abc");
+  assert(te.getDisplayText() == "abc");
   assert(drainCancelSenders(h.ui).length == 0);
 
   h.ui.dispatchDiscreteEvent(esc, dirty);
@@ -3145,7 +3146,7 @@ unittest {
   clickAt(centerOf(sbView.incButton(behindSb)));
   assert(behindSbModel.value == 0);
 
-  clickAt(centerOf(tabView.tabsContainer(behindTabs).children[1]));
+  clickAt(centerOf(tabView.tabsContainer(behindTabs).getChildren()[1]));
   assert(behindTabsModel.activeTab == 0);
 
   wheelAt(centerOf(behindVl));
@@ -3158,7 +3159,7 @@ unittest {
     AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "x"))
   );
   assert(!behindTi.components.textEdit.isEditing());
-  assert(behindTi.components.textEdit.displayText() == "behind");
+  assert(behindTi.components.textEdit.getDisplayText() == "behind");
 
   // 2. Inside-dialog controls all function with inputUnderModal == false.
   wheelAt(centerOf(modalStb));
@@ -3171,7 +3172,7 @@ unittest {
   clickAt(centerOf(sbView.incButton(modalSb)));
   assert(modalSbModel.value > 0);
 
-  clickAt(centerOf(tabView.tabsContainer(modalTabs).children[1]));
+  clickAt(centerOf(tabView.tabsContainer(modalTabs).getChildren()[1]));
   assert(modalTabsModel.activeTab == 1);
 
   wheelAt(centerOf(modalVl));
@@ -3186,7 +3187,7 @@ unittest {
   import std.algorithm.searching : canFind;
 
   assert(modalTi.components.textEdit.isEditing());
-  assert(modalTi.components.textEdit.displayText().canFind("x"));
+  assert(modalTi.components.textEdit.getDisplayText().canFind("x"));
 
   closeDialog(ui, card);
   assert(!ui.getModalActive());

@@ -254,7 +254,7 @@ final class PopupMenu : PopupMenuInputSink {
   void open(PointF windowPos) {
     import std.algorithm.comparison : max;
 
-    auto comp = layerComponent();
+    auto comp = getLayerComponent();
     if (comp.activeOwner !is null && comp.activeOwner !is this) {
       auto other = cast(PopupMenu) comp.activeOwner;
       assert(other !is null, "layer owner must be a PopupMenu");
@@ -306,7 +306,7 @@ final class PopupMenu : PopupMenuInputSink {
 
   /// True while the menu's panel is shown.
   bool isOpen() const {
-    return !panel.released && panel.visible;
+    return !panel.getReleased() && panel.visible;
   }
 
   /// Replaces the items with a copy of `newItems` (allowed to be empty).
@@ -346,18 +346,18 @@ final class PopupMenu : PopupMenuInputSink {
   }
 
   /// Number of entries, separators included.
-  size_t itemCount() const {
+  size_t getItemCount() const {
     return state.items.length;
   }
 
   /// Highlighted item index, or null when none.
-  Nullable!size_t highlighted() const {
+  Nullable!size_t getHighlighted() const {
     return state.highlighted;
   }
 
   /// The menu's panel widget (root of the menu tree, a child of the shared
   /// popup menu layer); the `viewWidget` of its action and closed events.
-  Widget rootWidget() {
+  Widget getRootWidget() {
     return panel;
   }
 
@@ -368,11 +368,11 @@ private:
     assert(ui !is null, "ui must not be null");
     assert(state !is null, "state must not be null");
     assert(panel !is null, "panel must not be null");
-    assert(panel.parent !is null, "panel must be on the popup menu layer");
+    assert(panel.getParent() !is null, "panel must be on the popup menu layer");
     this.ui = ui;
     this.state = state;
     this.panel = panel;
-    this.layer = panel.parent;
+    this.layer = panel.getParent();
     events = ui.getEvents().set!PopupMenuEvents();
     openEventMap = internalEventMap(events);
     closedEventMap = suppressedEventMap(events);
@@ -429,7 +429,7 @@ private:
     if (row is null) {
       return Nullable!size_t.init;
     }
-    foreach (i, child; panel.children) {
+    foreach (i, child; panel.getChildren()) {
       if (child is row) {
         if (i < state.items.length && child.visible) {
           return Nullable!size_t(i);
@@ -450,7 +450,7 @@ private:
   /// Closes the menu; sends the action event for `action` (if not null),
   /// then the closed event. No-op when already closed.
   void closeWithAction(Nullable!size_t action) {
-    if (panel.released) {
+    if (panel.getReleased()) {
       // Released with its layer: nothing to hide, no events.
       popMenuController();
       return;
@@ -458,7 +458,7 @@ private:
     if (!panel.visible && !controllerPushed) {
       return;
     }
-    auto comp = layerComponent();
+    auto comp = getLayerComponent();
     if (comp.activeOwner is this) {
       comp.clearActive();
       selectSwitcherChild(layer, null, null);
@@ -510,7 +510,7 @@ private:
   /// hides the layer. Sends no events.
   void onPanelReleased() {
     auto comp = layer.components.popupMenuLayer;
-    if (!layer.released && comp !is null && comp.activeOwner is this) {
+    if (!layer.getReleased() && comp !is null && comp.activeOwner is this) {
       comp.clearActive();
       selectSwitcherChild(layer, null, panel);
     }
@@ -538,7 +538,7 @@ private:
     markRowsChanged();
   }
 
-  PopupMenuLayerComponent layerComponent() {
+  PopupMenuLayerComponent getLayerComponent() {
     auto comp = layer.components.popupMenuLayer;
     assert(comp !is null, "layer lacks PopupMenuLayerComponent");
     return comp;
@@ -546,14 +546,14 @@ private:
 
   /// Sizes a never-laid-out (zero-size) shared layer to its parent.
   void ensureLayerSize() {
-    if (layer.parent is null ||
+    if (layer.getParent() is null ||
         (layer.rect.width > 0.0f && layer.rect.height > 0.0f)) {
       return;
     }
     // A zero-size layer would be culled before LayoutSystem stretches it,
     // delaying row creation by one frame.
-    layer.rect.width = layer.parent.rect.width;
-    layer.rect.height = layer.parent.rect.height;
+    layer.rect.width = layer.getParent().rect.width;
+    layer.rect.height = layer.getParent().rect.height;
   }
 
   void markRowsChanged() {
@@ -702,16 +702,16 @@ private:
 
   void handleKeyDown(in AppEvent.KeyData k) {
     if (isKey(k, Keycode.down, Scancode.down)) {
-      menu.highlightIndex(menu.stepActivatable(menu.highlighted(), true));
+      menu.highlightIndex(menu.stepActivatable(menu.getHighlighted(), true));
     } else if (isKey(k, Keycode.up, Scancode.up)) {
-      menu.highlightIndex(menu.stepActivatable(menu.highlighted(), false));
+      menu.highlightIndex(menu.stepActivatable(menu.getHighlighted(), false));
     } else if (isKey(k, Keycode.home, Scancode.home)) {
       menu.highlightIndex(menu.stepActivatable(Nullable!size_t.init, true));
     } else if (isKey(k, Keycode.end, Scancode.end)) {
       menu.highlightIndex(menu.stepActivatable(Nullable!size_t.init, false));
     } else if (isKey(k, Keycode.return_, Scancode.return_) ||
         isKey(k, Keycode.kpEnter, Scancode.kpEnter)) {
-      const Nullable!size_t h = menu.highlighted();
+      const Nullable!size_t h = menu.getHighlighted();
       if (!h.isNull && menu.isActivatable(h.get)) {
         menu.activate(h.get);
       }
@@ -855,12 +855,12 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
   override void updateWidgetAt(Widget w, size_t index) {
     assert(w !is null, "w must not be null");
     assert(index < state.items.length, "row index out of bounds");
-    assert(w.children.length == 3, "row must have 3 children");
+    assert(w.getChildren().length == 3, "row must have 3 children");
     applyNames(w, index);
     const PopupMenuItem it = state.items[index];
-    Widget label = w.children[0];
-    Widget shortcut = w.children[1];
-    Widget sep = w.children[2];
+    Widget label = w.getChildren()[0];
+    Widget shortcut = w.getChildren()[1];
+    Widget sep = w.getChildren()[2];
     applyVisible(label, !it.isSeparator);
     applyVisible(shortcut, !it.isSeparator && it.shortcut.length > 0);
     applyVisible(sep, it.isSeparator);
@@ -906,9 +906,9 @@ private:
       return;
     }
     row.name = n.row;
-    row.children[0].name = n.label;
-    row.children[1].name = n.shortcut;
-    row.children[2].name = n.sep;
+    row.getChildren()[0].name = n.label;
+    row.getChildren()[1].name = n.shortcut;
+    row.getChildren()[2].name = n.sep;
   }
 
   static void applyVisible(Widget w, bool v) {
@@ -1028,8 +1028,8 @@ unittest {
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
   Widget layer = ui.getPopupMenuLayer();
-  Widget panel = menu.rootWidget();
-  assert(layer.parent is root && panel.parent is layer);
+  Widget panel = menu.getRootWidget();
+  assert(layer.getParent() is root && panel.getParent() is layer);
   assert(panel.name == "menu");
   // Default right-bottom drop shadow from the style.
   assert(panel.components.background.shadow == PopupMenuStyle.init.shadow);
@@ -1044,38 +1044,38 @@ unittest {
   auto sw = layer.components.switcher;
   assert(comp !is null && sw !is null && sw.activeChild(layer) is null);
   assert(panel.components.widgetArray.itemsCount == 4);
-  assert(menu.itemCount() == 4);
+  assert(menu.getItemCount() == 4);
   assert(menu.itemId(2) == "" && menu.itemId(3) == "paste");
 
   auto frame = new TestFrame(root);
   frame.run();
-  assert(panel.children.length == 0, "closed menu must not build rows");
+  assert(panel.getChildren().length == 0, "closed menu must not build rows");
 
   menu.open(PointF(50, 60));
   assert(menu.isOpen() && layer.visible && panel.visible);
   assert(sw.activeChild(layer) is panel && comp.activeOwner is menu);
-  assert(menu.highlighted().isNull);
+  assert(menu.getHighlighted().isNull);
   assert(*panel.components.view.renameIds.lookup(pev.itemDown) ==
     pev.itemDown);
   frame.run();
-  assert(panel.children.length == 4);
+  assert(panel.getChildren().length == 4);
   assert(layer.rect.width == 400.0f && layer.rect.height == 300.0f);
-  Widget row0 = panel.children[0];
+  Widget row0 = panel.getChildren()[0];
   assert(row0.name == "menuRow_0");
-  assert(row0.children[0].name == "menuRow_0Label");
-  assert(row0.children[1].name == "menuRow_0Shortcut");
-  assert(row0.children[2].name == "menuRow_0Sep");
-  assert(row0.children[0].components.textLabel.caption == "Cut");
-  assert(row0.children[1].components.textLabel.caption == "Ctrl+X");
+  assert(row0.getChildren()[0].name == "menuRow_0Label");
+  assert(row0.getChildren()[1].name == "menuRow_0Shortcut");
+  assert(row0.getChildren()[2].name == "menuRow_0Sep");
+  assert(row0.getChildren()[0].components.textLabel.caption == "Cut");
+  assert(row0.getChildren()[1].components.textLabel.caption == "Ctrl+X");
   assert(row0.handleInput && row0.inputEnabled);
   assert(row0.components.mouseEvent.mouseEnter == pev.itemEnter);
 
-  Widget sepRow = panel.children[2];
-  assert(!sepRow.children[0].visible && !sepRow.children[1].visible);
-  assert(sepRow.children[2].visible);
+  Widget sepRow = panel.getChildren()[2];
+  assert(!sepRow.getChildren()[0].visible && !sepRow.getChildren()[1].visible);
+  assert(sepRow.getChildren()[2].visible);
   assert(sepRow.rect.height == PopupMenuStyle.init.separatorHeight);
   // Item without a shortcut hides the shortcut column.
-  assert(!panel.children[3].children[1].visible);
+  assert(!panel.getChildren()[3].getChildren()[1].visible);
   verifyAllNamed(layer);
 
   // Panel placed at the open point plus the cursor offset.
@@ -1096,7 +1096,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget();
+  Widget panel = menu.getRootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
@@ -1107,8 +1107,8 @@ unittest {
   assert(!menu.itemEnabled(2));
   assert(!menu.isActivatable(4));
 
-  Widget label1 = panel.children[1].children[0];
-  Widget short1 = panel.children[1].children[1];
+  Widget label1 = panel.getChildren()[1].getChildren()[0];
+  Widget short1 = panel.getChildren()[1].getChildren()[1];
   assert(label1.components.textLabel.color == st.text);
   assert(short1.components.textLabel.color == st.shortcutText);
   menu.itemEnabled(1, false);
@@ -1122,22 +1122,22 @@ unittest {
   frame.run();
   assert(label1.components.textLabel.color == st.text);
 
-  Widget row0 = panel.children[0];
+  Widget row0 = panel.getChildren()[0];
   menu.highlightIndex(Nullable!size_t(0));
-  assert(menu.highlighted().get == 0);
+  assert(menu.getHighlighted().get == 0);
   frame.run();
   assert(row0.components.background.color == st.highlightBg);
-  assert(row0.children[0].components.textLabel.color == st.highlightText);
+  assert(row0.getChildren()[0].components.textLabel.color == st.highlightText);
   menu.highlightIndex(Nullable!size_t.init);
   frame.run();
   assert(row0.components.background.color == ColorF(0, 0, 0, 0));
-  assert(row0.children[0].components.textLabel.color == st.text);
+  assert(row0.getChildren()[0].components.textLabel.color == st.text);
 
   // Reopening clears the highlight.
   menu.highlightIndex(Nullable!size_t(3));
   menu.close();
   menu.open(PointF(10, 10));
-  assert(menu.highlighted().isNull);
+  assert(menu.getHighlighted().isNull);
 }
 
 // items(...) shrinks and grows: rows are reused, surplus rows hidden.
@@ -1148,26 +1148,26 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget();
+  Widget panel = menu.getRootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(10, 10));
   frame.run();
-  assert(panel.children.length == 4);
-  Widget[] rows = panel.children.dup;
+  assert(panel.getChildren().length == 4);
+  Widget[] rows = panel.getChildren().dup;
 
   // Row 2 was a separator; it becomes an item row again later.
   menu.items([
     PopupMenuItem.item("a", "Alpha", ""),
     PopupMenuItem.separator(),
   ]);
-  assert(menu.itemCount() == 2);
+  assert(menu.getItemCount() == 2);
   frame.run();
-  assert(panel.children.length == 4);
-  assert(panel.children[0].visible && panel.children[1].visible);
-  assert(!panel.children[2].visible && !panel.children[3].visible);
-  assert(panel.children[0].children[0].components.textLabel.caption ==
+  assert(panel.getChildren().length == 4);
+  assert(panel.getChildren()[0].visible && panel.getChildren()[1].visible);
+  assert(!panel.getChildren()[2].visible && !panel.getChildren()[3].visible);
+  assert(panel.getChildren()[0].getChildren()[0].components.textLabel.caption ==
     "Alpha");
-  assert(panel.children[1].children[2].visible);
+  assert(panel.getChildren()[1].getChildren()[2].visible);
 
   PopupMenuItem disabled = PopupMenuItem.item("e", "Echo", "F5");
   disabled.enabled = false;
@@ -1179,21 +1179,21 @@ unittest {
     PopupMenuItem.item("f", "Foxtrot", "F6"),
   ]);
   frame.run();
-  assert(panel.children.length == 5);
+  assert(panel.getChildren().length == 5);
   foreach (i, row; rows) {
-    assert(panel.children[i] is row, "rows must be reused");
+    assert(panel.getChildren()[i] is row, "rows must be reused");
     assert(row.visible);
   }
-  Widget row1 = panel.children[1];
-  assert(!row1.children[2].visible && row1.children[0].visible);
+  Widget row1 = panel.getChildren()[1];
+  assert(!row1.getChildren()[2].visible && row1.getChildren()[0].visible);
   assert(row1.rect.height == PopupMenuStyle.init.rowHeight);
-  assert(row1.children[0].components.textLabel.caption == "Charlie");
-  assert(panel.children[3].children[0].components.textLabel.color ==
+  assert(row1.getChildren()[0].components.textLabel.caption == "Charlie");
+  assert(panel.getChildren()[3].getChildren()[0].components.textLabel.color ==
     PopupMenuStyle.init.disabledText);
   assert(!menu.isActivatable(3) && menu.isActivatable(4));
   assert(menu.itemId(4) == "f");
-  assert(panel.children[4].name == "menuRow_4");
-  verifyAllNamed(menu.rootWidget());
+  assert(panel.getChildren()[4].name == "menuRow_4");
+  verifyAllNamed(menu.getRootWidget());
 }
 
 // PopupMenuSystem flips/clamps the measured panel near the corner and uses
@@ -1204,7 +1204,7 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
   auto menu = makeTestMenu(ui, root);
-  Widget panel = menu.rootWidget();
+  Widget panel = menu.getRootWidget();
   auto frame = new TestFrame(root);
   menu.open(PointF(395, 295));
   frame.run();
@@ -1306,7 +1306,7 @@ version (unittest) {
     }
 
     /// Names of the recorded view events, in order.
-    string[] viewNames() {
+    string[] getViewNames() {
       string[] names;
       foreach (ref ev; seen) {
         if (ev.getKind() == AppEvent.Kind.view) {
@@ -1383,7 +1383,7 @@ version (unittest) {
       // The shared layer is the last root child (built by makeTestMenu).
       menu = makeTestMenu(ui, root);
       layer = ui.getPopupMenuLayer();
-      panel = menu.rootWidget();
+      panel = menu.getRootWidget();
       below = new BelowController(ui);
       below.menu = menu;
       ui.pushController(below);
@@ -1416,7 +1416,7 @@ version (unittest) {
       editComp.measurer = (string s) => 10.0f * s.length;
     }
 
-    WidgetSystemContext context() {
+    WidgetSystemContext getContext() {
       WidgetSystemContext ctx;
       ctx.host = ui;
       ctx.root = root;
@@ -1425,7 +1425,7 @@ version (unittest) {
     }
 
     void dispatch(AppEvent ev) {
-      WidgetSystemContext ctx = context();
+      WidgetSystemContext ctx = getContext();
       WidgetSystem[3] capture = [
         ui.findWidgetSystem!PopupMenuSystem(), ui.focusSys, textSys
       ];
@@ -1465,7 +1465,7 @@ version (unittest) {
     void frame() {
       const float w = root.rect.width;
       const float h = root.rect.height;
-      WidgetSystemContext ctx = context();
+      WidgetSystemContext ctx = getContext();
       ctx.visibleWidgets = clipped.collectVisibleWithViewport(
         root, w, h, false
       ).dup;
@@ -1545,7 +1545,7 @@ version (unittest) {
     PointF rowCenter(size_t i) {
       import yguilib.widget.test_fixture : calcAbsRect;
 
-      const RectF r = calcAbsRect(panel.children[i]);
+      const RectF r = calcAbsRect(panel.getChildren()[i]);
       return PointF(r.x + r.width / 2, r.y + r.height / 2);
     }
 
@@ -1566,7 +1566,7 @@ version (unittest) {
 
   /// Highlighted index, or -1 when none.
   ptrdiff_t litIndex(PopupMenu menu) {
-    const Nullable!size_t h = menu.highlighted();
+    const Nullable!size_t h = menu.getHighlighted();
     return h.isNull ? -1 : cast(ptrdiff_t) h.get;
   }
 }
@@ -1596,7 +1596,7 @@ unittest {
   h.key(Keycode.end, Scancode.end);
   assert(litIndex(h.menu) == 3);
   // Highlight paints the row on the next frame.
-  assert(h.panel.children[3].components.background.color ==
+  assert(h.panel.getChildren()[3].components.background.color ==
     PopupMenuStyle.init.highlightBg);
 
   // Disabled items are skipped; disabling the highlighted one clears it.
@@ -1619,7 +1619,7 @@ unittest {
   // Esc closes without an action; keys reach the controller below again.
   h.key(Keycode.escape, Scancode.escape);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
-  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
+  assert(h.below.getViewNames() == ["yguilib.popupmenu.closed"]);
   assert(h.below.countKind(AppEvent.Kind.keyDown) == 0);
   // The Esc release arrives after the close and passes through.
   assert(h.below.countKind(AppEvent.Kind.keyUp) == 1);
@@ -1643,10 +1643,10 @@ unittest {
   assert(litIndex(h.menu) == -1);
   h.key(Keycode.return_, Scancode.return_);
   assert(h.menu.isOpen());
-  assert(h.below.viewNames().length == 0);
+  assert(h.below.getViewNames().length == 0);
   h.menu.close();
   h.step();
-  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
+  assert(h.below.getViewNames() == ["yguilib.popupmenu.closed"]);
 }
 
 // Enter activates the highlighted item: close, then action, then closed.
@@ -1661,13 +1661,13 @@ unittest {
   h.key(Keycode.down, Scancode.down);
   h.key(Keycode.kpEnter, Scancode.kpEnter);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
-  assert(h.below.viewNames() ==
+  assert(h.below.getViewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   AppEvent act = h.below.viewEventsNamed("yguilib.popupmenu.action")[0];
   assert(act.getView().payload.get!MenuItem().index == 1);
-  assert(act.getView().viewWidget is h.menu.rootWidget());
+  assert(act.getView().viewWidget is h.menu.getRootWidget());
   assert(h.menu.itemId(act.getView().payload.get!MenuItem().index) == "copy");
-  assert(h.menu.highlighted().isNull);
+  assert(h.menu.getHighlighted().isNull);
 }
 
 // Hover highlights; left or right click activates the hovered item;
@@ -1691,13 +1691,13 @@ unittest {
   h.clearSeen();
   h.click(h.rowCenter(3), leftMouseButton);
   assert(!h.menu.isOpen());
-  assert(h.below.viewNames() ==
+  assert(h.below.getViewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
     .getView().payload.get!MenuItem().index == 3);
   // The hover leave after hiding is suppressed at the source.
   h.motion(PointF(300, 280));
-  foreach (name; h.below.viewNames()) {
+  foreach (name; h.below.getViewNames()) {
     assert(name == "yguilib.popupmenu.action" ||
       name == "yguilib.popupmenu.closed", name);
   }
@@ -1706,7 +1706,7 @@ unittest {
   h.open(PointF(50, 60));
   h.clearSeen();
   h.click(h.rowCenter(0), rightMouseButton);
-  assert(h.below.viewNames() ==
+  assert(h.below.getViewNames() ==
     ["yguilib.popupmenu.action", "yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.action")[0]
     .getView().payload.get!MenuItem().index == 0);
@@ -1779,12 +1779,12 @@ unittest {
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);
   assert(h.menu.isOpen());
-  assert(h.below.viewNames().length == 0);
+  assert(h.below.getViewNames().length == 0);
 
   // Outside: closes, no action, the target under it gets nothing.
   h.click(PointF(300, 200), leftMouseButton);
   assert(!h.menu.isOpen() && !h.menuControllerOnStack());
-  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
+  assert(h.below.getViewNames() == ["yguilib.popupmenu.closed"]);
   // Raw mouse events still reached the controller below.
   assert(h.below.countKind(AppEvent.Kind.mouseButtonDown) > 0);
 
@@ -1802,7 +1802,7 @@ unittest {
   h.open(PointF(200, 100));
   assert(h.menu.isOpen());
   assert(h.ui.stack.length == 2 && h.menuControllerOnStack());
-  assert(h.below.viewNames().length == 0);
+  assert(h.below.getViewNames().length == 0);
   assert(h.panel.rect.x == 201.0f && h.panel.rect.y == 101.0f);
 
   h.open(PointF(395, 295));
@@ -1820,7 +1820,7 @@ unittest {
 
   // Releasing the shared layer releases the panel and pops the controller.
   h.ui.releaseWidget(layer);
-  assert(h.panel.released);
+  assert(h.panel.getReleased());
   assert(!h.menuControllerOnStack());
   assert(h.ui.stack.length == 1);
   assert(!h.menu.isOpen());
@@ -1839,7 +1839,7 @@ unittest {
   assert(!h.menuControllerOnStack() && h.ui.stack.length == 1);
   assert(h.layer.components.switcher.activeChild(h.layer) is null &&
     comp.activeOwner is null);
-  assert(!h.layer.released && !h.layer.visible);
+  assert(!h.layer.getReleased() && !h.layer.visible);
   assert(h.ui.queue.length == 0, "a released menu sends no events");
 }
 
@@ -1851,7 +1851,7 @@ unittest {
   h.step();
   assert(h.editComp.isEditing());
   h.text("X");
-  assert(h.editComp.displayText() == "helloX");
+  assert(h.editComp.getDisplayText() == "helloX");
 
   h.motion(PointF(60, 70));
   h.button(PointF(60, 70), rightMouseButton, true);
@@ -1863,7 +1863,7 @@ unittest {
   h.text("Z");
   h.key(Keycode.backspace, Scancode.backspace);
   h.key(Keycode.down, Scancode.down);
-  assert(h.editComp.displayText() == "helloX");
+  assert(h.editComp.getDisplayText() == "helloX");
   // A press on the panel padding and hovering keep the focus.
   import yguilib.widget.test_fixture : calcAbsRect;
 
@@ -1875,21 +1875,21 @@ unittest {
   h.click(h.rowCenter(1), leftMouseButton);
   assert(!h.menu.isOpen());
   assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
-  assert(h.editComp.displayText() == "helloX");
+  assert(h.editComp.getDisplayText() == "helloX");
 
   // Outside close (over the text edit itself) keeps the session too.
   h.open(PointF(60, 70));
   h.click(PointF(30, 260), leftMouseButton);
   assert(!h.menu.isOpen());
   assert(h.ui.getFocusedWidget() is h.edit && h.editComp.isEditing());
-  assert(h.editComp.displayText() == "helloX");
+  assert(h.editComp.getDisplayText() == "helloX");
 
   // Esc closes the menu only; typing continues the same draft.
   h.open(PointF(60, 70));
   h.key(Keycode.escape, Scancode.escape);
   assert(!h.menu.isOpen() && h.editComp.isEditing());
   h.text("Y");
-  assert(h.editComp.displayText() == "helloXY");
+  assert(h.editComp.getDisplayText() == "helloXY");
 }
 
 // One open menu per layer: opening menu B closes menu A first (A's closed
@@ -1904,8 +1904,8 @@ unittest {
     .actionEvent(h.ui.getEvents().register("otherAction"))
     .closedEvent(h.ui.getEvents().register("otherClosed"))
     .build(h.ui);
-  Widget otherPanel = other.rootWidget();
-  assert(otherPanel.parent is h.layer && !otherPanel.visible);
+  Widget otherPanel = other.getRootWidget();
+  assert(otherPanel.getParent() is h.layer && !otherPanel.visible);
   auto comp = h.layer.components.popupMenuLayer;
 
   h.open(PointF(50, 60));
@@ -1918,7 +1918,7 @@ unittest {
     comp.activeOwner is other);
   assert(!h.menuControllerOnStack());
   assert(h.ui.stack.length == 2 && h.ui.stack[$ - 1] is other.menuController);
-  assert(h.below.viewNames() == ["yguilib.popupmenu.closed"]);
+  assert(h.below.getViewNames() == ["yguilib.popupmenu.closed"]);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed")[0]
     .getView().viewWidget is h.panel);
   // PopupMenuSystem places the open panel only.
@@ -1935,7 +1935,7 @@ unittest {
   assert(h.layer.components.switcher.activeChild(h.layer) is null &&
     comp.activeOwner is null);
   assert(h.ui.stack.length == 1);
-  assert(h.below.viewNames() == ["otherClosed"]);
+  assert(h.below.getViewNames() == ["otherClosed"]);
   assert(h.below.viewEventsNamed("otherClosed")[0].getView().viewWidget is
     otherPanel);
 
@@ -1974,7 +1974,7 @@ unittest {
   menu.open(PointF(20, 20));
   auto ctrl = menu.menuController;
   assert(!ctrl.handleEvent(layerEvent(layer, "somethingElse")).consume);
-  assert(!ctrl.handleEvent(layerEvent(menu.rootWidget(), "menuBackdrop"))
+  assert(!ctrl.handleEvent(layerEvent(menu.getRootWidget(), "menuBackdrop"))
     .consume);
   assert(menu.isOpen());
   assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
@@ -1987,7 +1987,7 @@ unittest {
   PopupMenuLayerBuilder silent;
   Widget quiet = silent.backdropMouseDownEvent(nullEventId).build(ui, root);
   auto menu2 = makeTestMenu(ui, root);
-  assert(menu2.rootWidget().parent is quiet);
+  assert(menu2.getRootWidget().getParent() is quiet);
   menu2.open(PointF(20, 20));
   assert(quiet.components.mouseEvent is null);
   assert(!menu2.menuController.handleEvent(layerEvent(quiet, "")).consume);
@@ -2018,14 +2018,14 @@ unittest {
   // 1. Open menu, then show a modal dialog: menu closes and stops capturing.
   h.open(PointF(20, 20));
   assert(h.menu.isOpen());
-  assert(h.ui.findWidgetSystem!PopupMenuSystem().openMenu() is h.menu);
+  assert(h.ui.findWidgetSystem!PopupMenuSystem().getOpenMenu() is h.menu);
 
   showDialog(h.ui, card);
   h.step();
   assert(h.ui.getModalActive());
   assert(!h.menu.isOpen());
   assert(!h.menuControllerOnStack());
-  assert(h.ui.findWidgetSystem!PopupMenuSystem().openMenu() is null);
+  assert(h.ui.findWidgetSystem!PopupMenuSystem().getOpenMenu() is null);
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
 
   h.clearSeen();

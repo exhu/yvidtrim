@@ -26,7 +26,7 @@ import yguilib.widget.widget_view : WidgetView, WidgetViewController;
 void verifyAllNamed(const Widget w) {
   assert(w !is null, "Widget must not be null");
   assert(w.name.length > 0, "Widget missing name");
-  foreach (child; w.children) {
+  foreach (child; w.getChildren()) {
     verifyAllNamed(child);
   }
 }
@@ -35,10 +35,10 @@ void verifyAllNamed(const Widget w) {
 /// offsets up the parent chain.
 RectF calcAbsRect(const Widget w) {
   assert(w !is null, "Widget must not be null");
-  if (w.parent is null) {
+  if (w.getParent() is null) {
     return w.rect;
   }
-  const RectF parentAbs = calcAbsRect(w.parent);
+  const RectF parentAbs = calcAbsRect(w.getParent());
   return RectF(
     parentAbs.x + w.rect.x,
     parentAbs.y + w.rect.y,
@@ -440,7 +440,7 @@ class WidgetFixture {
       return 0;
     }
     size_t count = 1;
-    foreach (child; root.children) {
+    foreach (child; root.getChildren()) {
       count += countNodes(child);
     }
     return count;
@@ -452,7 +452,7 @@ class WidgetFixture {
       return [];
     }
     Widget[] result = [root];
-    foreach (child; root.children) {
+    foreach (child; root.getChildren()) {
       result ~= collectSubtree(child);
     }
     return result;
@@ -491,22 +491,22 @@ unittest {
   auto root = fix.makeRootWithRect(RectF(0, 0, 800, 600));
   assert(root !is null);
   assert(root.uId == 3);
-  assert(root.parent is null);
+  assert(root.getParent() is null);
   assert(root.rect == RectF(0, 0, 800, 600));
 
   auto child1 = fix.makeChildWithRect(root, RectF(10, 10, 100, 50));
   assert(child1.uId == 4);
-  assert(child1.parent is root);
-  assert(root.children.length == 1);
-  assert(root.children[0] is child1);
+  assert(child1.getParent() is root);
+  assert(root.getChildren().length == 1);
+  assert(root.getChildren()[0] is child1);
 
   auto child2 = fix.makeChildWithBounds(root, 50, 60, 200, 100);
   assert(child2.uId == 5);
-  assert(root.children.length == 2);
+  assert(root.getChildren().length == 2);
 
   auto grandChild = fix.makeChildWithBounds(child1, 5, 5, 20, 20);
-  assert(grandChild.parent is child1);
-  assert(child1.children.length == 1);
+  assert(grandChild.getParent() is child1);
+  assert(child1.getChildren().length == 1);
 
   // Hierarchy utilities
   assert(WidgetFixture.countNodes(root) == 4);

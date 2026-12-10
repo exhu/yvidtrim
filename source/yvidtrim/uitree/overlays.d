@@ -546,7 +546,7 @@ void drawExportProgressBar(
   if (c is null) {
     return;
   }
-  const RectF area = w.contentArea();
+  const RectF area = w.getContentArea();
   if (area.width <= 0.0f || area.height <= 0.0f) {
     return;
   }
@@ -619,11 +619,11 @@ unittest {
   const actionEv = ui.getEvents().register("test.overlays.exportAction");
   const jumpEv = ui.getEvents().register("test.overlays.jumpEdited");
   auto ow = buildOverlays(ui, closeEv, jumpEv, logEv, actionEv);
-  assert(layer.children.length == 4);
-  assert(layer.children[0] is ow.helpCard);
-  assert(layer.children[1] is ow.infoCard);
-  assert(layer.children[2] is ow.jumpCard);
-  assert(layer.children[3] is ow.exportCard);
+  assert(layer.getChildren().length == 4);
+  assert(layer.getChildren()[0] is ow.helpCard);
+  assert(layer.getChildren()[1] is ow.infoCard);
+  assert(layer.getChildren()[2] is ow.jumpCard);
+  assert(layer.getChildren()[3] is ow.exportCard);
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
   assert(ow.helpCard.name == "helpCard");
@@ -634,7 +634,7 @@ unittest {
     assert(!card.visible);
     assert(card.handleInput);
   }
-  Widget helpCloseBtn = ow.helpCard.children[0].children[$ - 1];
+  Widget helpCloseBtn = ow.helpCard.getChildren()[0].getChildren()[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
   assert(helpCloseBtn.components.button.actionEvent == closeEv);
 
@@ -679,7 +679,7 @@ unittest {
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }

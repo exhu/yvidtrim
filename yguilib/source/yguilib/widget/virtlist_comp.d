@@ -232,57 +232,57 @@ final class VirtListComponent : WidgetComponent {
   }
 
   /// Index of the first active item at the viewport start.
-  @property size_t anchorIndex() const nothrow @safe {
+  size_t getAnchorIndex() const nothrow @safe {
     return fAnchorIndex;
   }
 
   /// Main-axis pixel offset of the anchor item relative to viewport start.
-  @property float anchorOffset() const nothrow @safe {
+  float getAnchorOffset() const nothrow @safe {
     return fAnchorOffset;
   }
 
   /// Number of currently visible/active items.
-  @property size_t visibleItemsCount() const nothrow @safe {
+  size_t getVisibleItemsCount() const nothrow @safe {
     return fVisibleItemsCount;
   }
 
   /// Number of active item widgets currently bound and visible.
-  @property size_t activeWidgetsCount() const nothrow @safe {
+  size_t getActiveWidgetsCount() const nothrow @safe {
     return fActiveItems.length;
   }
 
   /// Number of recycled hidden item widgets waiting in the free pool.
-  @property size_t pooledWidgetsCount() const nothrow @safe {
+  size_t getPooledWidgetsCount() const nothrow @safe {
     return fFreePool.length;
   }
 
   /// Estimated/exact total content size along the main axis.
-  @property float totalMainSize() const nothrow @safe {
+  float getTotalMainSize() const nothrow @safe {
     return fTotalMainSize;
   }
 
   /// Content area extent along the main axis.
-  @property float viewportMainSize() const nothrow @safe {
+  float getViewportMainSize() const nothrow @safe {
     return fViewportMainSize;
   }
 
   /// Effective scroll offset along the main axis.
-  @property float mainOffset() const nothrow @safe {
+  float getMainOffset() const nothrow @safe {
     return fMainOffset;
   }
 
   /// Maximum measured cross-axis size across items.
-  @property float maxCrossSize() const nothrow @safe {
+  float getMaxCrossSize() const nothrow @safe {
     return fMaxCrossSize;
   }
 
   /// Content area extent along the cross axis.
-  @property float viewportCrossSize() const nothrow @safe {
+  float getViewportCrossSize() const nothrow @safe {
     return fViewportCrossSize;
   }
 
   /// Effective scroll offset along the cross axis.
-  @property float crossOffset() const nothrow @safe {
+  float getCrossOffset() const nothrow @safe {
     return fCrossOffset;
   }
 

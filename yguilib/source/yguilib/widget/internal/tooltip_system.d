@@ -30,7 +30,7 @@ bool isDescendantOrSelf(
   if (w is ancestor) {
     return true;
   }
-  return isDescendantOrSelf(w.parent, ancestor);
+  return isDescendantOrSelf(w.getParent(), ancestor);
 }
 
 /// Front-to-back unobstructed hit-test for tooltips.
@@ -43,7 +43,7 @@ Widget findUnobstructedTooltipTarget(
 ) {
   foreach_reverse (ref vw; widgets) {
     Widget w = vw.widget;
-    if (w is null || !w.visible || w.released) {
+    if (w is null || !w.visible || w.getReleased()) {
       continue;
     }
     if (tooltipLayer !is null && isDescendantOrSelf(w, tooltipLayer)) {
@@ -88,36 +88,36 @@ final class TooltipSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
-  override @property int priority() const nothrow @safe {
+  override int getPriority() const nothrow @safe {
     return tooltipSystemPriority;
   }
 
   /// Current state machine stage.
-  @property State state() const nothrow @safe {
+  State getState() const nothrow @safe {
     return fState;
   }
 
   /// Current popup opacity in `[0.0f, 1.0f]`.
-  @property float currentAlpha() const nothrow @safe {
+  float getCurrentAlpha() const nothrow @safe {
     return fAlpha;
   }
 
   /// Active target widget, or null when idle.
-  @property Widget activeTarget() nothrow @safe {
+  Widget getActiveTarget() nothrow @safe {
     return fActiveTarget;
   }
 
   /// Current one-shot dwell delay timer ID (or `invalidTimerId`).
-  @property TimerId delayTimerId() const nothrow @safe {
+  TimerId getDelayTimerId() const nothrow @safe {
     return fDelayTimerId;
   }
 
   /// Current 60 FPS fade animation timer ID (or `invalidTimerId`).
-  @property TimerId animTimerId() const nothrow @safe {
+  TimerId getAnimTimerId() const nothrow @safe {
     return fAnimTimerId;
   }
 
-  override @property SystemPhase phases() const nothrow @safe {
+  override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event |
       SystemPhase.preLayout |
       SystemPhase.layout |
@@ -151,7 +151,7 @@ final class TooltipSystem : WidgetSystem {
       return;
     }
     if (w is fActiveTarget) {
-      if (fCachedPopup !is null && !fCachedPopup.released &&
+      if (fCachedPopup !is null && !fCachedPopup.getReleased() &&
           fCachedPopup.visible) {
         fCachedPopup.visible = false;
         fCachedPopup.update(WidgetUpdateScope.layout);
@@ -247,7 +247,7 @@ final class TooltipSystem : WidgetSystem {
     if (fActiveTarget is null) {
       return;
     }
-    if (fActiveTarget.released || !isEffectivelyVisible(fActiveTarget)) {
+    if (fActiveTarget.getReleased() || !isEffectivelyVisible(fActiveTarget)) {
       cancelOrHideActive();
       return;
     }
@@ -380,7 +380,7 @@ private:
   }
 
   void handleAnimTimer(ref WidgetSystemContext ctx, float dt) {
-    if (fCachedPopup is null || fCachedPopup.released) {
+    if (fCachedPopup is null || fCachedPopup.getReleased()) {
       resetToIdle();
       return;
     }
@@ -424,7 +424,7 @@ private:
 
   void finishHiding() {
     fAlpha = 0.0f;
-    if (fCachedPopup !is null && !fCachedPopup.released) {
+    if (fCachedPopup !is null && !fCachedPopup.getReleased()) {
       applyPopupAlpha(fCachedPopup, fCachedStyle, fAlpha);
       fCachedPopup.visible = false;
       fCachedPopup.update(WidgetUpdateScope.layout);
@@ -432,7 +432,7 @@ private:
     stopAnimTimer();
     fActiveTarget = null;
 
-    if (fPendingTarget !is null && !fPendingTarget.released) {
+    if (fPendingTarget !is null && !fPendingTarget.getReleased()) {
       Widget nextTarget = fPendingTarget;
       const PointF nextPos = fPendingCursorPos;
       fPendingTarget = null;
@@ -477,7 +477,7 @@ private:
   }
 
   void resetForHostChange() {
-    if (fCachedPopup !is null && !fCachedPopup.released &&
+    if (fCachedPopup !is null && !fCachedPopup.getReleased() &&
         fCachedPopup.visible) {
       fCachedPopup.visible = false;
       fCachedPopup.update(WidgetUpdateScope.layout);
@@ -516,7 +516,7 @@ private:
   }
 
   bool isTargetStillValid(ref WidgetSystemContext ctx) {
-    if (fActiveTarget is null || fActiveTarget.released) {
+    if (fActiveTarget is null || fActiveTarget.getReleased()) {
       return false;
     }
     if (ctx.visibleWidgets.length > 0 && fHasCursorPos) {
@@ -535,8 +535,8 @@ private:
   }
 
   bool discoverLayer(ref WidgetSystemContext ctx) {
-    if (fCachedLayer !is null && !fCachedLayer.released &&
-        fCachedPopup !is null && !fCachedPopup.released) {
+    if (fCachedLayer !is null && !fCachedLayer.getReleased() &&
+        fCachedPopup !is null && !fCachedPopup.getReleased()) {
       if (auto comp = fCachedLayer.components.tooltipLayer) {
         fCachedStyle = comp.style;
         fTiming = comp.timing;
@@ -561,7 +561,8 @@ private:
       return false;
     }
     auto comp = found.components.tooltipLayer;
-    if (comp is null || comp.popupWidget is null || comp.popupWidget.released) {
+    if (comp is null || comp.popupWidget is null
+        || comp.popupWidget.getReleased()) {
       fLayerMissing = true;
       return false;
     }
@@ -574,7 +575,7 @@ private:
 
   static Widget findLayerInList(VisibleWidgets widgets) {
     foreach_reverse (ref vw; widgets) {
-      if (vw.widget !is null && !vw.widget.released &&
+      if (vw.widget !is null && !vw.widget.getReleased() &&
           vw.widget.components.tooltipLayer !is null) {
         return vw.widget;
       }
@@ -583,10 +584,10 @@ private:
   }
 
   static Widget findLayerInTree(Widget root) {
-    if (root is null || root.released) {
+    if (root is null || root.getReleased()) {
       return null;
     }
-    foreach_reverse (child; root.children) {
+    foreach_reverse (child; root.getChildren()) {
       if (auto found = findLayerInTree(child)) {
         return found;
       }
@@ -643,7 +644,7 @@ private:
       )
     );
     // The shadow fades with the popup.
-    if (popup !is null && !popup.released
+    if (popup !is null && !popup.getReleased()
         && popup.components.background !is null) {
       auto bg = popup.components.background;
       const ColorF sc = scaleAlpha(style.shadow.color, a);
@@ -657,7 +658,7 @@ private:
   /// Applies background, border, and text colors to `popup` and requests a
   /// visual update when any changed. `popup` is allowed to be null (no-op).
   static void applyPopupColors(Widget popup, in WidgetColors c) {
-    if (popup is null || popup.released) {
+    if (popup is null || popup.getReleased()) {
       return;
     }
     auto comps = &popup.components;
@@ -885,8 +886,8 @@ unittest {
 
   auto sys = new TooltipSystem();
   sys.onRegister(host);
-  assert(sys.priority == TooltipSystem.tooltipSystemPriority);
-  assert(sys.state == TooltipSystem.State.idle);
+  assert(sys.getPriority() == TooltipSystem.tooltipSystemPriority);
+  assert(sys.getState() == TooltipSystem.State.idle);
 
   WidgetSystemContext ctx;
   ctx.host = host;
@@ -903,73 +904,73 @@ unittest {
   ev.getMouse().y = 35.0f;
   auto res = sys.handleEvent(ev, ctx);
   assert(!res.consumed);
-  assert(sys.state == TooltipSystem.State.waitingDelay);
-  assert(host.isTimerActive(sys.delayTimerId));
+  assert(sys.getState() == TooltipSystem.State.waitingDelay);
+  assert(host.isTimerActive(sys.getDelayTimerId()));
   assert(!popup.visible);
 
   // Jitter > threshold resets delay timer
-  const TimerId firstDelayId = sys.delayTimerId;
+  const TimerId firstDelayId = sys.getDelayTimerId();
   ev.getMouse().x = 60.0f;
   ev.getMouse().y = 35.0f;
   sys.handleEvent(ev, ctx);
-  assert(sys.delayTimerId != firstDelayId);
+  assert(sys.getDelayTimerId() != firstDelayId);
   assert(!host.isTimerActive(firstDelayId));
-  assert(host.isTimerActive(sys.delayTimerId));
+  assert(host.isTimerActive(sys.getDelayTimerId()));
 
   // Delay fires -> showing, popup visible, 60 FPS timer active
-  sys.onTimer(ctx, sys.delayTimerId, 0.4f);
-  assert(sys.state == TooltipSystem.State.showing);
+  sys.onTimer(ctx, sys.getDelayTimerId(), 0.4f);
+  assert(sys.getState() == TooltipSystem.State.showing);
   assert(popup.visible);
   assert(popup.components.textLabel.caption == "Start playback");
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
   // Step fade-in to 1.0 -> visible, 60 FPS timer stopped (0% CPU)
-  sys.onTimer(ctx, sys.animTimerId, 0.05f);
-  assert(sys.currentAlpha > 0.4f && sys.currentAlpha < 0.6f);
-  sys.onTimer(ctx, sys.animTimerId, 0.06f);
-  assert(sys.state == TooltipSystem.State.visible);
-  assert(sys.currentAlpha == 1.0f);
-  assert(sys.animTimerId == invalidTimerId);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.05f);
+  assert(sys.getCurrentAlpha() > 0.4f && sys.getCurrentAlpha() < 0.6f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.06f);
+  assert(sys.getState() == TooltipSystem.State.visible);
+  assert(sys.getCurrentAlpha() == 1.0f);
+  assert(sys.getAnimTimerId() == invalidTimerId);
 
   // Mouse leaves -> hiding, 60 FPS timer active
   ev.getMouse().x = 200.0f;
   ev.getMouse().y = 200.0f;
   sys.handleEvent(ev, ctx);
-  assert(sys.state == TooltipSystem.State.hiding);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(sys.getState() == TooltipSystem.State.hiding);
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
   // Step partway through fade-out, then re-enter -> reverses to showing
-  sys.onTimer(ctx, sys.animTimerId, 0.10f);
-  assert(sys.currentAlpha > 0.4f && sys.currentAlpha < 0.6f);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.10f);
+  assert(sys.getCurrentAlpha() > 0.4f && sys.getCurrentAlpha() < 0.6f);
   ev.getMouse().x = 50.0f;
   ev.getMouse().y = 35.0f;
   sys.handleEvent(ev, ctx);
-  assert(sys.state == TooltipSystem.State.showing);
-  assert(host.isTimerActive(sys.animTimerId));
+  assert(sys.getState() == TooltipSystem.State.showing);
+  assert(host.isTimerActive(sys.getAnimTimerId()));
 
   // Reach visible again, then click dismisses to hiding
-  sys.onTimer(ctx, sys.animTimerId, 0.10f);
-  assert(sys.state == TooltipSystem.State.visible);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.10f);
+  assert(sys.getState() == TooltipSystem.State.visible);
   auto downEv = AppEvent(AppEvent.Kind.mouseButtonDown);
   downEv.getMouse().x = 50.0f;
   downEv.getMouse().y = 35.0f;
   sys.handleEvent(downEv, ctx);
-  assert(sys.state == TooltipSystem.State.hiding);
+  assert(sys.getState() == TooltipSystem.State.hiding);
 
   // Finish fade-out -> popup hidden, timer stopped, idle
-  sys.onTimer(ctx, sys.animTimerId, 0.25f);
-  assert(sys.state == TooltipSystem.State.idle);
+  sys.onTimer(ctx, sys.getAnimTimerId(), 0.25f);
+  assert(sys.getState() == TooltipSystem.State.idle);
   assert(!popup.visible);
-  assert(sys.animTimerId == invalidTimerId);
-  assert(sys.delayTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
+  assert(sys.getDelayTimerId() == invalidTimerId);
 
   // Hover then windowMouseLeave cancels waitingDelay
   sys.handleEvent(ev, ctx);
-  assert(sys.state == TooltipSystem.State.waitingDelay);
+  assert(sys.getState() == TooltipSystem.State.waitingDelay);
   auto leaveEv = AppEvent(AppEvent.Kind.windowMouseLeave);
   sys.handleEvent(leaveEv, ctx);
-  assert(sys.state == TooltipSystem.State.idle);
-  assert(sys.delayTimerId == invalidTimerId);
+  assert(sys.getState() == TooltipSystem.State.idle);
+  assert(sys.getDelayTimerId() == invalidTimerId);
 }
 
 // Layout stretching, maxWidth/maxHeight clamping, and corner flip.
@@ -1019,7 +1020,7 @@ unittest {
   ev.getMouse().x = 270.0f;
   ev.getMouse().y = 175.0f;
   tooltipSys.handleEvent(ev, ctx);
-  tooltipSys.onTimer(ctx, tooltipSys.delayTimerId, 0.5f);
+  tooltipSys.onTimer(ctx, tooltipSys.getDelayTimerId(), 0.5f);
   assert(popup.visible);
 
   // Run preLayout -> LayoutSystem -> TooltipSystem.layout
@@ -1083,23 +1084,23 @@ unittest {
   ev.getMouse().x = 30.0f;
   ev.getMouse().y = 20.0f;
   sys.handleEvent(ev, ctx);
-  sys.onTimer(ctx, sys.delayTimerId, 0.5f);
+  sys.onTimer(ctx, sys.getDelayTimerId(), 0.5f);
   assert(popup.visible);
-  assert(sys.activeTarget is btn);
+  assert(sys.getActiveTarget() is btn);
 
   // Release active target -> popup hidden, timers stopped, state idle
   btn.release();
   sys.onWidgetReleased(btn);
-  assert(sys.activeTarget is null);
-  assert(sys.state == TooltipSystem.State.idle);
+  assert(sys.getActiveTarget() is null);
+  assert(sys.getState() == TooltipSystem.State.idle);
   assert(!popup.visible);
-  assert(sys.animTimerId == invalidTimerId);
-  assert(sys.delayTimerId == invalidTimerId);
+  assert(sys.getAnimTimerId() == invalidTimerId);
+  assert(sys.getDelayTimerId() == invalidTimerId);
 
   // Release layer -> cached layer cleared cleanly
   layer.release();
   sys.onWidgetReleased(layer);
-  assert(sys.state == TooltipSystem.State.idle);
+  assert(sys.getState() == TooltipSystem.State.idle);
 }
 
 // postLayout obstruction, target handoff, host switch, 0-dur fade
@@ -1164,15 +1165,15 @@ unittest {
   }
 
   sys.handleEvent(motion(30, 20), ctx);
-  sys.onTimer(ctx, sys.delayTimerId, 0.1f);
-  assert(sys.state == TooltipSystem.State.visible);
-  assert(sys.animTimerId == invalidTimerId);
+  sys.onTimer(ctx, sys.getDelayTimerId(), 0.1f);
+  assert(sys.getState() == TooltipSystem.State.visible);
+  assert(sys.getAnimTimerId() == invalidTimerId);
   assert(popup.visible);
 
   // Target-A -> Target-B handoff with 0-duration fadeOut
   sys.handleEvent(motion(140, 20), ctx);
-  assert(sys.state == TooltipSystem.State.waitingDelay);
-  assert(sys.activeTarget is btnB);
+  assert(sys.getState() == TooltipSystem.State.waitingDelay);
+  assert(sys.getActiveTarget() is btnB);
   assert(!popup.visible);
 
   // Obstruction in postLayout cancels waitingDelay
@@ -1185,8 +1186,8 @@ unittest {
     VisibleWidget(layer, RectF(0, 0, 400, 300), false, RectF.init),
   ];
   sys.postLayout(ctx);
-  assert(sys.state == TooltipSystem.State.idle);
-  assert(sys.activeTarget is null);
+  assert(sys.getState() == TooltipSystem.State.idle);
+  assert(sys.getActiveTarget() is null);
 
   // Host switch and onUnregister hide popup and reset state
   blocker.visible = false;
@@ -1196,18 +1197,18 @@ unittest {
     VisibleWidget(layer, RectF(0, 0, 400, 300), false, RectF.init),
   ];
   sys.handleEvent(motion(30, 20), ctx);
-  sys.onTimer(ctx, sys.delayTimerId, 0.1f);
+  sys.onTimer(ctx, sys.getDelayTimerId(), 0.1f);
   assert(popup.visible);
   sys.onRegister(host2);
   assert(!popup.visible);
-  assert(sys.state == TooltipSystem.State.idle);
-  assert(sys.activeTarget is null);
+  assert(sys.getState() == TooltipSystem.State.idle);
+  assert(sys.getActiveTarget() is null);
 
   ctx.host = host2;
   sys.handleEvent(motion(30, 20), ctx);
-  sys.onTimer(ctx, sys.delayTimerId, 0.1f);
+  sys.onTimer(ctx, sys.getDelayTimerId(), 0.1f);
   assert(popup.visible);
   sys.onUnregister();
   assert(!popup.visible);
-  assert(sys.state == TooltipSystem.State.idle);
+  assert(sys.getState() == TooltipSystem.State.idle);
 }
