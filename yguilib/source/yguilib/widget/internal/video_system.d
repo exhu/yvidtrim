@@ -290,7 +290,7 @@ private:
         fKnown[i].views ~= w;
         continue;
       }
-      debug assertQueueUnshared(s.stream());
+      debug assertQueueUnshared(s.getStream());
       fKnown ~= KnownStream(s.getStream(), [w], 0);
       s.getStream().getQueue().onWake(wakeCallback(w));
       schedule(fKnown[$ - 1]);

@@ -312,7 +312,8 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.getKind() == AppEvent.Kind.view && ev.getView().viewWidget !is null) {
+    if (ev.getKind() == AppEvent.Kind.view
+        && ev.getView().viewWidget !is null) {
       foreach (v; views) {
         if (v.isWidgetRegistered(ev.getView().viewWidget)) {
           return HandleResult.view();
