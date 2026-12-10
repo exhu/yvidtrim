@@ -3,7 +3,8 @@ yguilib/commands/package.d to yguilib/commands.d, and move command_key_system.d 
 delete empty yguilib/commands dir.
 mov yguilib/render/canvas/package.d to yguilib/render/canvas.d, yguilib/render/canvas/package_test.d to canvas_test.d respectively, yguilib/render/canvas/types.d becomes yguilib/render/canvas_types.d,
 yguilib/render/canvas/path2d.d becomes yguilib/render/path2d.d correct module declarations
-respectively.
+respectively. Update codestyle.md to recommend refrain from 'package.d' convention: when splitting
+a package into smaller or private, consider the following options: add a private module to yguilib/internal, or create a directory move module into yguilib.category_name/module_name.d , e.g. yguilib.renderer becomes yguilib.render.renderer when it needs internal modules which would go to yguilib.render.internal
 
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
