@@ -77,7 +77,7 @@ private:
 
   /// Returns true if `b` may fire now (enabled and modal rule).
   bool canFire(const(KeyBinding)* b) {
-    return b !is null && fRegistry.enabled(b.command) &&
+    return b !is null && fRegistry.getEnabled(b.command) &&
       (b.underModal || !fModalActive());
   }
 
@@ -298,7 +298,7 @@ unittest {
   const got = h.drain(h.cmds.hold);
   assert(got.length == 2 && !got[0].repeat && got[1].repeat);
 
-  h.ui.getCommands().enabled(h.cmds.play.id, false);
+  h.ui.getCommands().setEnabled(h.cmds.play.id, false);
   assert(h.spy.keys == 0);
   assert(h.down(Keycode.p, Scancode.p) == false);
   assert(h.spy.keys == 1);

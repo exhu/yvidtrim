@@ -26,9 +26,9 @@ final class ButtonPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!ButtonPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.page = params.page;
-    this.tracker = ModelTracker!ButtonPageModel.from(params.trackers);
+    this.tracker = ModelTracker!ButtonPageModel.from(params.getTrackers());
     syncPageStatus(
       this.demoTracker,
       DemoPage.button,
@@ -195,7 +195,7 @@ unittest {
   auto demoCtrl = new DemoController(params);
 
   auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page = new ButtonPage(ui, demoView.contentWidget(), pageTracker);
+  auto page = new ButtonPage(ui, demoView.getContentWidget(), pageTracker);
   ButtonPageControllerParams pageParams;
   pageParams.withUi(ui)
     .withDemoTracker(demoTracker)

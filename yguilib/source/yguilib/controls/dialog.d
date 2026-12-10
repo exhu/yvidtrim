@@ -1,6 +1,6 @@
 /**
  * dialog.d - Modal dialog stack on the shared dialog layer
- * (`UiSystem.dialogLayer()`, built with `createDialogLayer` from
+ * (`UiSystem.getDialogLayer()`, built with `createDialogLayer` from
  * `yguilib.controls.ui_layers`) and reusable dialog parts: card, header with
  * a Close button, and a scrollable text dialog.
  *
@@ -75,7 +75,7 @@ enum ColorF defaultDialogTitleColor = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
  * Shows `dialog` as the only visible dialog: hides the current top dialog,
  * pushes `dialog` on the stack (moving it to the top if already stacked),
  * shows it and shows the dialog layer. `dialog` must be a direct child of
- * `ui.dialogLayer()`, which must exist (see `createDialogLayer`). Visibility
+ * `ui.getDialogLayer()`, which must exist (see `createDialogLayer`). Visibility
  * changes call `update(WidgetUpdateScope.layout)`.
  *
  * UX note: since only one dialog is visible at a time, a nested dialog hides
@@ -124,7 +124,7 @@ void closeAllDialogs(UiSystem ui) {
 /// dialog layer exists.
 Widget activeDialog(UiSystem ui) {
   auto comp = dialogStackOf(ui);
-  return comp is null ? null : comp.top();
+  return comp is null ? null : comp.getTop();
 }
 
 /// Returns true if `dialog` is on the dialog stack (visible or hidden below
@@ -174,7 +174,7 @@ struct DialogCardBuilder {
     return this;
   }
 
-  /// Builds the hidden card under `parent` (normally `ui.dialogLayer()`;
+  /// Builds the hidden card under `parent` (normally `ui.getDialogLayer()`;
   /// allowed to be null in tests).
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
@@ -361,7 +361,7 @@ struct TextDialogBuilder {
     return this;
   }
 
-  /// Builds the hidden dialog under `parent` (normally `ui.dialogLayer()`;
+  /// Builds the hidden dialog under `parent` (normally `ui.getDialogLayer()`;
   /// allowed to be null in tests).
   TextDialogWidgets build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
@@ -432,7 +432,7 @@ Widget requireDialogLayer(UiSystem ui) {
   return layer;
 }
 
-/// Closes any open popup menu on `ui.popupMenuLayer()`, if one exists.
+/// Closes any open popup menu on `ui.getPopupMenuLayer()`, if one exists.
 void closeOpenPopupMenu(UiSystem ui) {
   Widget menuLayer = ui.getPopupMenuLayer();
   if (menuLayer is null || menuLayer.getReleased()) {

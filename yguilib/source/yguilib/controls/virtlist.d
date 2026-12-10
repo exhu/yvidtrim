@@ -878,7 +878,7 @@ private:
     EventId event;
   }
 
-  float effItemSize() const {
+  float getEffItemSize() const {
     return (customDefaultItemSize > 0.0f)
       ? customDefaultItemSize
       : cfg.defaultItemMainSize;
@@ -895,7 +895,7 @@ private:
     ));
     Widget viewport = buildViewport(p.ui, topRow, p.rootName, vpW, topH);
 
-    const long mainStep = max(1L, cast(long) round(effItemSize()));
+    const long mainStep = max(1L, cast(long) round(getEffItemSize()));
     auto mainTracker = makeScrollTracker(mainStep);
     auto crossTracker = makeScrollTracker(cast(long) defaultVirtListCrossStep);
     const bool isColumn = (listDirection == FlexDirection.column);
@@ -988,7 +988,7 @@ private:
         ui.getEvents().set!VirtListEvents().metricsChanged
       )
       .build();
-    vp.components.virtList.defaultItemMainSize = effItemSize();
+    vp.components.virtList.defaultItemMainSize = getEffItemSize();
     return vp;
   }
 

@@ -694,7 +694,7 @@ unittest {
     override bool isTimerActive(TimerId id) const {
       return (id in activeTimers) !is null;
     }
-    override @property
+    override
     ObjectRegistry!WidgetViewController getWidgetViewControllers() {
       return null;
     }

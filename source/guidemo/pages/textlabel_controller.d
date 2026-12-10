@@ -26,9 +26,9 @@ final class TextLabelPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.page = params.page;
-    this.tracker = ModelTracker!TextLabelPageModel.from(params.trackers);
+    this.tracker = ModelTracker!TextLabelPageModel.from(params.getTrackers());
     syncPageStatus(
       this.demoTracker,
       DemoPage.textLabel,

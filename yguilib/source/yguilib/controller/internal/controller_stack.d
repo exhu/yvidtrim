@@ -25,7 +25,7 @@ struct ControllerStackStorage {
     }
     inTransition = true;
     scope (exit) inTransition = false;
-    Controller c = stack.back();
+    Controller c = stack.getBack();
     stack.popBack();
     c.onPop();
   }
@@ -33,7 +33,7 @@ struct ControllerStackStorage {
   /// Returns the top controller, or null if the stack is empty.
   Controller activeOrNull() {
     if (!stack.empty) {
-      return stack.back();
+      return stack.getBack();
     }
     return null;
   }

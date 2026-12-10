@@ -43,7 +43,7 @@ import yguilib.render.texture : Texture;
  * scissor clip (`pushClipRect`) limits both. `Renderer.clearFrame`
  * resets the Canvas state.
  *
- * `drawImage*` blits textures (images and `RenderTarget.texture()`) as
+ * `drawImage*` blits textures (images and `RenderTarget.getTexture()`) as
  * textured triangles honoring the transform, clip and shadow, unlike
  * `Renderer.drawImage`, which ignores all three.
  *
@@ -206,7 +206,7 @@ final class Canvas {
   }
 
   /**
-   * Draws only the shadow (`shadow()`) of `path` filled with `fillRule`,
+   * Draws only the shadow (`getShadow()`) of `path` filled with `fillRule`,
    * as if `path` were opaque; the shape itself is not drawn. No-op when
    * the shadow is not visible.
    */
@@ -777,10 +777,10 @@ private:
     case FillStyle.Kind.color:
       return s.getColor().a > 0;
     case FillStyle.Kind.linearGradient:
-      return stopsVisible(s.linear.stops);
+      return stopsVisible(s.getLinear().stops);
     case FillStyle.Kind.radialGradient:
-      return s.radial.r0 >= 0 && s.radial.r1 >= 0
-        && stopsVisible(s.radial.stops);
+      return s.getRadial().r0 >= 0 && s.getRadial().r1 >= 0
+        && stopsVisible(s.getRadial().stops);
     case FillStyle.Kind.pattern:
       return s.pattern.getTexture() !is null && s.pattern.getTexture().isValid()
         && s.pattern.getTexture().getWidth() > 0
@@ -821,16 +821,16 @@ private:
     const(GradientStop)[] items;
     if (linear) {
       u.kind = 0;
-      u.p0 = s.linear.p0;
-      u.p1 = s.linear.p1;
-      items = s.linear.stops.items();
+      u.p0 = s.getLinear().p0;
+      u.p1 = s.getLinear().p1;
+      items = s.getLinear().stops.items();
     } else {
       u.kind = 1;
-      u.p0 = s.radial.c0;
-      u.p1 = s.radial.c1;
-      u.r0 = s.radial.r0;
-      u.r1 = s.radial.r1;
-      items = s.radial.stops.items();
+      u.p0 = s.getRadial().c0;
+      u.p1 = s.getRadial().c1;
+      u.r0 = s.getRadial().r0;
+      u.r1 = s.getRadial().r1;
+      items = s.getRadial().stops.items();
     }
     static assert(GradientUniforms.maxStops == maxGradientStops);
     foreach (i, ref stop; items) {

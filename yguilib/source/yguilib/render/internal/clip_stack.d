@@ -2,7 +2,7 @@
  * Renderer scissor clip stack (`Renderer.pushClipRect`): nested logic
  * rects, each intersected with its parent, applied as the GL scissor box
  * snapped outward to whole pixels. The stack owns the scissor: the test
- * is enabled exactly while it is not empty, and `appliedBox()` tracks
+ * is enabled exactly while it is not empty, and `getAppliedBox()` tracks
  * the box without GL queries.
  */
 module yguilib.render.internal.clip_stack;

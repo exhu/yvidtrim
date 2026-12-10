@@ -32,8 +32,8 @@ final class KnobPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!KnobPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!KnobPageModel.from(params.trackers);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker = ModelTracker!KnobPageModel.from(params.getTrackers());
     this.page = params.page;
     syncPageStatus(this.demoTracker, DemoPage.knob, page.formatStatus());
   }

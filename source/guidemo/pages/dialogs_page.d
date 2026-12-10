@@ -41,7 +41,7 @@ final class DialogsPage {
   @disable this();
 
   /// Constructs DialogsPage with an externally created `modelTracker`.
-  /// The dialogs are built on `ui.dialogLayer()`, which must exist.
+  /// The dialogs are built on `ui.getDialogLayer()`, which must exist.
   this(
     UiSystem ui,
     Widget parent,
@@ -76,13 +76,13 @@ final class DialogsPage {
     if (!tracker.update()) {
       return;
     }
-    syncCaption(logLabel, logText());
-    syncCaption(exportFileLabel, exportFileText());
+    syncCaption(logLabel, getLogText());
+    syncCaption(exportFileLabel, getExportFileText());
   }
 
   /// Returns the log text: last event, backdrop mode, chosen file name.
   string formatLog() {
-    return logText();
+    return getLogText();
   }
 
   /// Returns the status bar text for this page.
@@ -103,33 +103,33 @@ final class DialogsPage {
   }
 
   /// Returns dialog A ("Export settings").
-  Widget exportDialog() {
+  Widget getExportDialog() {
     return exportCard;
   }
 
   /// Returns dialog B (the nested file name dialog).
-  Widget fileDialog() {
+  Widget getFileDialog() {
     return fileCard;
   }
 
   /// Returns the label of dialog A showing the chosen file name.
-  Widget exportFileLabelWidget() {
+  Widget getExportFileLabelWidget() {
     return exportFileLabel;
   }
 
   /// Returns the log label.
-  Widget logLabelWidget() {
+  Widget getLogLabelWidget() {
     return logLabel;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
 private:
   /// `formatLog` without the invariant check (usable while building).
-  string logText() {
+  string getLogText() {
     import std.format : format;
 
     const auto m = tracker.getModel();
@@ -141,7 +141,7 @@ private:
     );
   }
 
-  string exportFileText() {
+  string getExportFileText() {
     return "Output file: " ~ fileNameText(tracker.getModel().fileName);
   }
 
@@ -197,7 +197,7 @@ private:
       card,
       "dialogsLogLabel",
       RectF(16, 38, 570, 80),
-      logText()
+      getLogText()
     );
   }
 
@@ -220,7 +220,7 @@ private:
     exportFileLabel = makeBodyLabel(
       exportCard,
       "dialogsExportFile",
-      exportFileText()
+      getExportFileText()
     );
     auto row = makeButtonRow(exportCard, "dialogsExportButtons");
     ButtonBuilder choose;
@@ -336,10 +336,10 @@ unittest {
   auto layer = createDialogLayer(ui, parent);
   auto tracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
   auto page = new DialogsPage(ui, parent, tracker);
-  assert(page.exportDialog().getParent() is layer);
-  assert(page.fileDialog().getParent() is layer);
-  assert(!page.exportDialog().visible && !page.fileDialog().visible);
-  assert(page.exportFileLabelWidget().components.textLabel.caption ==
+  assert(page.getExportDialog().getParent() is layer);
+  assert(page.getFileDialog().getParent() is layer);
+  assert(!page.getExportDialog().visible && !page.getFileDialog().visible);
+  assert(page.getExportFileLabelWidget().components.textLabel.caption ==
     "Output file: (not selected)");
 
   void verifyAllNamed(Widget w) {

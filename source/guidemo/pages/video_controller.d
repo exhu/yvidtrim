@@ -46,20 +46,20 @@ final class VideoPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!VideoPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!VideoPageModel.from(params.trackers.page);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker = ModelTracker!VideoPageModel.from(params.getTrackers().page);
     this.progressTracker = ModelTracker!ScrollbarModel.from(
-      params.trackers.progress
+      params.getTrackers().progress
     );
     this.page = params.page;
-    this.queue = params.trackers.queue;
+    this.queue = params.getTrackers().queue;
     const auto m = tracker.getModel();
     VideoTransportParams tp;
-    tp.withQueue(params.trackers.queue)
-      .withClock(params.trackers.clock)
+    tp.withQueue(params.getTrackers().queue)
+      .withClock(params.getTrackers().clock)
       .withDurationUs(m.durationUs)
       .withFrameDurationUs(1_000_000 / m.fps)
-      .withOnClockChanged(() => notifyVideoClockChanged(page.videoWidget()));
+      .withOnClockChanged(() => notifyVideoClockChanged(page.getVideoWidget()));
     this.transport = new VideoTransport(tp);
     syncPageStatus(this.demoTracker, DemoPage.video, page.formatStatus());
   }
@@ -171,7 +171,7 @@ private:
   /// Starts the producer on the first activation; pauses when leaving.
   void syncActivation() {
     const bool active = isPageActive(demoTracker.getModel(), DemoPage.video);
-    if (active && transport.producer() is null) {
+    if (active && transport.getProducer() is null) {
       startProducer();
     } else if (!active && transport.getState().playing) {
       transport.pause();
@@ -392,7 +392,7 @@ unittest {
   assert(m.mirrorFit == VideoFit.cover);
 
   // Leaving the page pauses; no producer was started.
-  assert(ctrl.transport.producer() is null);
+  assert(ctrl.transport.getProducer() is null);
   auto dm = demoTracker.edit();
   dm.activePage = DemoPage.layoutPainter;
   demoTracker.commit(dm);

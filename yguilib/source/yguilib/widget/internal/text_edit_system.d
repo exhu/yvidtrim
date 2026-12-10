@@ -726,7 +726,7 @@ private:
     passViewEvent(h, focused, ev);
   }
 
-  /// Syncs `focused` with `host.focusedWidget()` outside a pipeline pass.
+  /// Syncs `focused` with `host.getFocusedWidget()` outside a pipeline pass.
   void syncFocusFromHost() {
     WidgetSystemContext ctx;
     ctx.host = host;

@@ -49,8 +49,8 @@ final class CanvasPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!CanvasPageModel.from(params.trackers);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker = ModelTracker!CanvasPageModel.from(params.getTrackers());
     this.page = params.page;
     syncAnimTimer();
     syncPageStatus(this.demoTracker, DemoPage.canvas, page.formatStatus());

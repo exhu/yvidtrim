@@ -39,7 +39,7 @@ final class PopupMenuPage {
   @disable this();
 
   /// Constructs PopupMenuPage with an externally created `modelTracker`.
-  /// The menus are built on `ui.popupMenuLayer()`, which must exist.
+  /// The menus are built on `ui.getPopupMenuLayer()`, which must exist.
   this(
     UiSystem ui,
     Widget parent,
@@ -88,7 +88,7 @@ final class PopupMenuPage {
 
   /// Returns the log text: last event, activation count, clipboard state.
   string formatLog() {
-    return logText();
+    return getLogText();
   }
 
   /// Returns the status bar text for this page.
@@ -109,38 +109,38 @@ final class PopupMenuPage {
   }
 
   /// Returns the Edit context menu.
-  PopupMenu editMenu() {
+  PopupMenu getEditMenu() {
     return editPopup;
   }
 
   /// Returns the File context menu.
-  PopupMenu fileMenu() {
+  PopupMenu getFileMenu() {
     return filePopup;
   }
 
   /// Returns the right-clickable area opening the Edit menu.
-  Widget editArea() {
+  Widget getEditArea() {
     return editAreaW;
   }
 
   /// Returns the right-clickable area opening the File menu.
-  Widget fileArea() {
+  Widget getFileArea() {
     return fileAreaW;
   }
 
   /// Returns the log label.
-  Widget logLabelWidget() {
+  Widget getLogLabelWidget() {
     return logLabel;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
 private:
   /// `formatLog` without the invariant check (usable while building).
-  string logText() {
+  string getLogText() {
     import std.format : format;
 
     const auto m = tracker.getModel();
@@ -203,7 +203,7 @@ private:
       card,
       "popupMenuLogLabel",
       RectF(16, 38, 570, 60),
-      logText()
+      getLogText()
     );
     makeInfoLabel(
       card,
@@ -247,7 +247,7 @@ private:
   }
 
   void syncPasteEnabled() {
-    editPopup.itemEnabled(editMenuPasteIndex,
+    editPopup.setItemEnabled(editMenuPasteIndex,
       tracker.getModel().clipboardHasText);
   }
 

@@ -24,12 +24,12 @@ struct PageControllerParams(P, T) {
   P page;
 
   /// Returns the shared demo model tracker (must be set via `withDemoTracker`).
-  @property ref ModelTracker!DemoModel demoTracker() return {
+  ref ModelTracker!DemoModel getDemoTracker() return {
     return fDemoTracker.get;
   }
 
   /// Returns the page tracker(s) (must be set via `withTrackers`).
-  @property ref T trackers() return {
+  ref T getTrackers() return {
     return fTrackers.get;
   }
 

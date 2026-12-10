@@ -1,7 +1,7 @@
 /**
  * GPU offscreen render target: created by `Renderer.createRenderTarget`,
  * drawn into between `Renderer.beginTarget` and `Renderer.endTarget`,
- * then drawn with `Renderer.drawImage(rt.texture(), ...)` or read back
+ * then drawn with `Renderer.drawImage(rt.getTexture(), ...)` or read back
  * with `toImage()`.
  */
 module yguilib.render.render_target;
@@ -19,7 +19,7 @@ import yguilib.render.texture : BorrowedTextureInfo, Texture;
  * `Renderer.endTarget` resolves into the color texture.
  *
  * The color texture holds premultiplied alpha in GL row order (bottom
- * up); `texture()` is flagged accordingly so drawing it blends right.
+ * up); `getTexture()` is flagged accordingly so drawing it blends right.
  *
  * RAII rule (as for `Texture`): the GL objects are released only by an
  * explicit `destroy()` on the main thread while the GL context is

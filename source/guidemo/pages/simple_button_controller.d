@@ -27,8 +27,9 @@ final class SimpleButtonPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!SimpleButtonPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!SimpleButtonPageModel.from(params.trackers);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker =
+      ModelTracker!SimpleButtonPageModel.from(params.getTrackers());
     this.page = params.page;
     syncPageStatus(
       this.demoTracker,
@@ -136,9 +137,9 @@ unittest {
     .withTrackers(pageTracker)
     .withPage(page);
   auto ctrl = new SimpleButtonPageController(params);
-  assert(page.primaryButton().inputEnabled);
-  assert(page.targetButton().inputEnabled);
-  assert(page.toggleButton().inputEnabled);
+  assert(page.getPrimaryButton().inputEnabled);
+  assert(page.getTargetButton().inputEnabled);
+  assert(page.getToggleButton().inputEnabled);
 
   // Style buttons count clicks and record the last action.
   const events = ui.getEvents().set!SimpleButtonPageEvents();
@@ -157,7 +158,7 @@ unittest {
   assert(!pageTracker.getModel().targetEnabled);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
-  assert(!page.targetButton().inputEnabled);
+  assert(!page.getTargetButton().inputEnabled);
   assert(page.formatTargetState() == "Target button: disabled");
   assert(page.formatStatus() ==
     "Clicks: 2 | Last: disable | Target: disabled");
@@ -166,7 +167,7 @@ unittest {
   ctrl.handleEvent(toggleEv);
   ctrl.update();
   ctrl.updateView();
-  assert(page.targetButton().inputEnabled);
+  assert(page.getTargetButton().inputEnabled);
   auto targetEv = ViewAppEventBuilder(events.target).build();
   assert(ctrl.handleEvent(targetEv).consume);
   assert(pageTracker.getModel().clickCount == 3);
@@ -187,13 +188,13 @@ unittest {
   ctrl.updateView();
 
   // Each section card is a named focus group of its buttons.
-  ui.focusWidget(page.primaryButton());
-  assert(ui.getFocusedWidget() is page.primaryButton());
+  ui.focusWidget(page.getPrimaryButton());
+  assert(ui.getFocusedWidget() is page.getPrimaryButton());
   assert(ui.focusGroupWithName(simpleBtnDisabledFocusGroup));
-  assert(ui.getFocusedWidget() is page.targetButton());
+  assert(ui.getFocusedWidget() is page.getTargetButton());
   assert(ui.focusGroupWithName(simpleBtnSizingFocusGroup));
   assert(ui.getFocusedWidget().name == "simpleBtnFixed");
   assert(ui.focusGroupWithName(simpleBtnStylesFocusGroup));
-  assert(ui.getFocusedWidget() is page.primaryButton());
+  assert(ui.getFocusedWidget() is page.getPrimaryButton());
   ui.clearFocus();
 }

@@ -366,7 +366,7 @@ unittest {
   assert(factoryFont.getScaledSize() == 28.0f);
   assert(factoryFont.getHeight() > 0);
 
-  // In-place scale() updates raster size while preserving unscaled size
+  // In-place setScale() updates raster size while preserving unscaled size
   factoryFont.setScale(1.0f);
   assert(factoryFont.getSize() == 14.0f);
   assert(factoryFont.getScaledSize() == 14.0f);

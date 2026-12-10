@@ -125,8 +125,8 @@ clicks; `handleInput` is pointer-only. **Focus** (`FocusSystem`): scope = last
 visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
 unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
-`FocusControl` focuses widgets/groups; `WidgetSystemHost.clipboardText`.
-Enter (Space only after keyboard focus: `focusVisible`) presses a focused
+`FocusControl` focuses widgets/groups; `WidgetSystemHost.getClipboardText`.
+Enter (Space only after keyboard focus: `getFocusVisible`) presses a focused
 `ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
 **Commands**: `CommandKeySystem` fires bindings as `CommandPayload` view events
 (`repeat`/`release`); yvidtrim keys and `.command()` buttons: `handleCommand`.
@@ -141,9 +141,9 @@ overlays carry `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered
 by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
-context; backdrop = layer view event; yvidtrim overlays). Shown = `modalActive`:
-input skips controllers unless `inputUnderModal` (screenshot), bindings unless
-`underModal`; Esc ──► `DialogLayerEvents.cancel` from top dialog.
+context; backdrop = layer view event; yvidtrim overlays). Shown =
+`getModalActive`: input skips controllers unless `getInputUnderModal` (e.g.
+screenshot), bindings unless `underModal`; Esc: `DialogLayerEvents.cancel`.
 **Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
 is applied by `InputSystem.syncCursorCapture` while a press on it is held:
 `none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`
@@ -183,7 +183,7 @@ Phase 3 (if dirty): UiSystemImpl ──► WidgetSystemPipeline.updateAndRender(
   └─► 5. Buffer Swap: Window.swapBuffers() (at most once per frame tick)
 ```
 
-**Canvas** (`Renderer.canvas()`): HTML-canvas-like API over `Path2d`.
+**Canvas** (`Renderer.getCanvas()`): HTML-canvas-like API over `Path2d`.
 `path_flatten` (curves, CPU transform), `path_stroker` (caps/joins/dashes),
 `stencil_ops` (stencil-then-cover, exact `nonZero`/`evenOdd`; one convex
 contour without clip skips the stencil) feed shared color/gradient/`Pattern`
@@ -196,7 +196,7 @@ Shadows: paint-alpha mask in non-MSAA `OffscreenTarget`s (sigma clamped, 1/2-1/4
 res), `BlurPipeline` H+V, tinted composite; widgets: `Background.shadow`.
 **CustomDraw** (`onDraw(dg(Renderer, in Widget))`) runs after the text label
 in `clipContents`, in canvas `save`/`translate(content origin)`/`restore`:
-Canvas draws content-local, Renderer stays absolute (`transform()` e/f).
+Canvas draws content-local, Renderer stays absolute (`getTransform()` e/f).
 **Images**: `Image` (CPU RGBA8, straight alpha, top-down, no GL) ──►
 `Renderer.createTexture` ──► `Texture` ──► Renderer `drawImage[Region]`
 (`TexturePipeline`, tint) or `Canvas.drawImage*` (CPU-transformed triangles:
@@ -205,10 +205,10 @@ st.xf, clip bit, tint, shadow masked by texture alpha). **Offscreen**:
 pixel change. Nested `beginTarget`/`endTarget` save+restore FBO, viewport,
 scissor, clip stack, Canvas state (buffers swapped with a per-depth slot,
 never copied); end resolves MSAA. Separate alpha blend (ONE, 1-SRC_ALPHA)
-keeps targets premultiplied (`rt.texture()` bottom-up; `rt.toImage()`
+keeps targets premultiplied (`rt.getTexture()` bottom-up; `rt.toImage()`
 un-premultiplies). **GL state**: Renderer tracks FBO/viewport/clear color,
 `ClipStack` the scissor, `ProgramTracker` program + uniform epoch: no GL
-queries (debug-checked by `targetState()`); new GL code must use them.
+queries (debug-checked by `getTargetState()`); new GL code must use them.
 **Text**: `TextRunCache` lays out runs at `fontAtScale` via SDL_ttf into
 reused `fQuads` (outlines shifted by outlinePx), pooling `RunGlyph` spans
 with in-place compaction (LRU 2048, `beginFrame()` 2x hard cap). `GlyphAtlas`:
@@ -230,7 +230,7 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
   in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared internal helpers go in `internal.common`).
 - Widget Release: `releaseWidget` disposes bottom-up (views, caches).
-- Event ids & payloads: `UiSystem.events()` = `EventRegistry` (`event_id.d`,
+- Event ids & payloads: `UiSystem.getEvents()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
   `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned); check
   with `.matches(ev)` / `.payload(ev)` or compare `id ==`.

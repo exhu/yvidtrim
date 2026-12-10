@@ -202,7 +202,7 @@ unittest {
   assert(c.getPaused());
   assert(c.getNowUs() == 0);
 
-  // MediaClock exposes rate() through the interface.
+  // MediaClock exposes getRate() through the interface.
   MediaClock mc = c;
   assert(mc.getRate() == 1.0f);
   c.setRate(0.5f);

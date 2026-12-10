@@ -33,7 +33,7 @@ struct TabControlPageEvents {
 }
 
 /// Returns the default dynamic tab names (6 clips).
-string[] defaultDynamicTabNames() {
+string[] getDefaultDynamicTabNames() {
   return [
     "Clip 1",
     "Clip 2",
@@ -54,7 +54,7 @@ struct TabControlPageTrackers {
     return TabControlPageTrackers(
       ModelTracker!TabControlPageModel(new TabControlPageModel()),
       ModelTracker!TabsModel(
-        new TabsModel(defaultDynamicTabNames(), 0)
+        new TabsModel(getDefaultDynamicTabNames(), 0)
       )
     );
   }
@@ -156,7 +156,7 @@ final class TabControlPage {
   }
 
   /// Shows or hides the page.
-  void visible(bool visible) {
+  void setVisible(bool visible) {
     if (root.visible != visible) {
       root.visible = visible;
       root.update(WidgetUpdateScope.layout);
@@ -164,7 +164,7 @@ final class TabControlPage {
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

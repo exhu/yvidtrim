@@ -145,7 +145,7 @@ private:
  * Several surfaces may share one stream: they show the same frames,
  * uploaded once, each with its own fit, letterbox, tint and event.
  * Several streams must never share one queue. Queue, clock and playback
- * status are read from `stream()`.
+ * status are read from `getStream()`.
  */
 final class VideoSurface : WidgetComponent {
   /// How the frame is fitted into the content rect.

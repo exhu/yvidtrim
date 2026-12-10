@@ -536,7 +536,7 @@ version (unittest) {
       return getSurface().getStream();
     }
 
-    /// Adds `mirror`, a second view of `stream()`.
+    /// Adds `mirror`, a second view of `getStream()`.
     void addMirror() {
       mirror = new Widget(2);
       mirror.rect = RectF(0, 100, 80, 45);

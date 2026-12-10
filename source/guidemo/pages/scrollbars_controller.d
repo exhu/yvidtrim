@@ -32,12 +32,12 @@ final class ScrollbarsPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!ScrollbarsPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.tracker = ModelTracker!ScrollbarsPageModel.from(
-      params.trackers.page
+      params.getTrackers().page
     );
     this.playgroundTracker = ModelTracker!ScrollbarModel.from(
-      params.trackers.playground
+      params.getTrackers().playground
     );
     this.page = params.page;
     syncPageStatus(

@@ -14,8 +14,8 @@
  * (`handleInput`), so they consume every click while shown; the tooltip
  * layer (`TooltipLayerComponent`, from `yguilib.controls.tooltip`) is a
  * pass-through overlay. Building a layer registers it with `UiSystem`;
- * retrieve it via `UiSystem.dialogLayer()`, `UiSystem.popupMenuLayer()`,
- * or `UiSystem.tooltipLayer()`.
+ * retrieve it via `UiSystem.getDialogLayer()`, `UiSystem.getPopupMenuLayer()`,
+ * or `UiSystem.getTooltipLayer()`.
  */
 module yguilib.controls.ui_layers;
 
@@ -396,7 +396,7 @@ unittest {
   assert(focus.skip);
   assert(focus.focusGroupName == "dialogLayer");
   assert(layer.components.dialogLayer !is null);
-  assert(layer.components.dialogLayer.top() is null);
+  assert(layer.components.dialogLayer.getTop() is null);
   assert(layer.components.switcher !is null);
   assert(layer.components.switcher.hideWhenEmpty);
   assert(layer.components.switcher.activeChild(layer) is null);

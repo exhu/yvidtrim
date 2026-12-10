@@ -307,7 +307,7 @@ class UiSystemImpl : UiSystem {
     logMemStats();
   }
 
-  override @property
+  override
   ObjectRegistry!WidgetViewController getWidgetViewControllers() {
     return fWidgetViewControllers;
   }
@@ -549,7 +549,7 @@ private:
    * Dispatches a discrete event in three passes:
    * 1. capture: `SystemPhase.capture` widget systems; consumed -> done.
    * 2. controllers from newest (active) to oldest, stopping on `consume`.
-   *    Modal barrier: while `modalActive()`, input events (keyboard, text,
+   *    Modal barrier: while `getModalActive()`, input events (keyboard, text,
    *    mouse, wheel) skip controllers whose `inputUnderModal` is false.
    * 3. bubble: `SystemPhase.event` widget systems, unless a controller
    *    consumed the event.

@@ -95,7 +95,7 @@ interface UiSystem : WidgetSystemHost {
   bool getTextInputActive();
 
   /**
-   * True while the modal dialog layer (`dialogLayer()`, an input-enabled
+   * True while the modal dialog layer (`getDialogLayer()`, an input-enabled
    * `Focus.modalRoot`) is shown, i.e. a dialog is open. While it is true,
    * input events (keyboard, text, mouse, wheel) skip controllers whose
    * `Controller.inputUnderModal` is false (the modal barrier). Main-thread

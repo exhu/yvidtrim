@@ -197,9 +197,9 @@ class Border : WidgetComponent {
 
 /**
  * Custom content painter invoked by the widget painter after the text label,
- * inside the `clipContents` clip. The delegate draws through `r.canvas()` in
+ * inside the `clipContents` clip. The delegate draws through `r.getCanvas()` in
  * content-local coordinates (the canvas is translated to the absolute
- * content rect origin, read it with `r.canvas().transform()` e/f); direct
+ * content rect origin, read it with `r.getCanvas().getTransform()` e/f); direct
  * `Renderer` calls stay in absolute logic coordinates. Canvas state changes
  * are undone by a surrounding save/restore.
  */
@@ -394,7 +394,7 @@ unittest {
   assert(linesC3[0].text == "Updated line");
   assert(linesC3.ptr != linesC1.ptr);
 
-  // truncated() reports false before layout, false when fitting,
+  // getTruncated() reports false before layout, false when fitting,
   // and true on horizontal single-line or vertical multiline overflow.
   auto tlUnlaid = new TextLabel("Unlaid", ColorF(1, 1, 1, 1));
   assert(!tlUnlaid.getTruncated());

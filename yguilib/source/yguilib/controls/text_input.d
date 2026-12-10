@@ -191,9 +191,9 @@ private:
     auto sys = getUiSystem().findWidgetSystem!TextEditSystem();
     const bool hasSel = sys !is null && sys.hasSelectionOf(target);
     const bool hasClip = getUiSystem().getClipboardText().length > 0;
-    menu.itemEnabled(cutMenuIndex, hasSel);
-    menu.itemEnabled(copyMenuIndex, hasSel);
-    menu.itemEnabled(pasteMenuIndex, hasClip);
+    menu.setItemEnabled(cutMenuIndex, hasSel);
+    menu.setItemEnabled(copyMenuIndex, hasSel);
+    menu.setItemEnabled(pasteMenuIndex, hasClip);
   }
 
   /// True when `w` (allowed to be null) is a live, enabled widget registered
@@ -368,7 +368,7 @@ struct TextInputMenuLayerBuilder {
   }
 
   /// Builds the hidden menu on the shared popup menu layer
-  /// `ui.popupMenuLayer()` (which must exist) and attaches it to
+  /// `ui.getPopupMenuLayer()` (which must exist) and attaches it to
   /// `TextInputWidgetView`.
   PopupMenu build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
@@ -521,7 +521,7 @@ unittest {
   assert(!acceptsTextInput(d) && !acceptsTextInput(null));
 }
 
-// UiSystem.textInputActive() follows focus of an enabled text input.
+// UiSystem.getTextInputActive() follows focus of an enabled text input.
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
@@ -767,9 +767,9 @@ unittest {
   assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   assert(ui.getFocusedWidget() is input);
   assert(menu.isOpen());
-  assert(!menu.itemEnabled(cutMenuIndex));
-  assert(!menu.itemEnabled(copyMenuIndex));
-  assert(!menu.itemEnabled(pasteMenuIndex));
+  assert(!menu.getItemEnabled(cutMenuIndex));
+  assert(!menu.getItemEnabled(copyMenuIndex));
+  assert(!menu.getItemEnabled(pasteMenuIndex));
   menu.close();
 
   // Select "bcd" (1..4) and right-click: Cut & Copy enabled, Paste disabled.
@@ -778,9 +778,9 @@ unittest {
   comp.draft.resetWithText("abcdef", 4, 1);
   assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
   assert(menu.isOpen());
-  assert(menu.itemEnabled(cutMenuIndex));
-  assert(menu.itemEnabled(copyMenuIndex));
-  assert(!menu.itemEnabled(pasteMenuIndex));
+  assert(menu.getItemEnabled(cutMenuIndex));
+  assert(menu.getItemEnabled(copyMenuIndex));
+  assert(!menu.getItemEnabled(pasteMenuIndex));
 
   // Activate Copy via menu action event.
   auto copyEv = ViewAppEventBuilder(
@@ -796,7 +796,7 @@ unittest {
 
   // Right-click again: now Paste is enabled too; activate Cut.
   assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
-  assert(menu.itemEnabled(pasteMenuIndex));
+  assert(menu.getItemEnabled(pasteMenuIndex));
   auto cutEv =
     ViewAppEventBuilder(ui.getEvents().set!TextInputEvents().menuAction)
     .widget(menu.getRootWidget())

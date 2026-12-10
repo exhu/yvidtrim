@@ -33,7 +33,7 @@ void syncDialogLayer(
 ) {
   assert(layer !is null, "layer must not be null");
   assert(comp !is null, "comp must not be null");
-  selectSwitcherChild(layer, comp.top(), excluded);
+  selectSwitcherChild(layer, comp.getTop(), excluded);
 }
 
 /**
@@ -83,7 +83,7 @@ final class DialogLayerSystem : WidgetSystem {
       return SystemEventResult(false, false);
     }
     auto comp = layer.components.dialogLayer;
-    Widget dialog = comp is null ? null : comp.top();
+    Widget dialog = comp is null ? null : comp.getTop();
     if (dialog is null || !dialog.visible) {
       return SystemEventResult(false, false);
     }
@@ -145,7 +145,7 @@ unittest {
   );
   sys.onWidgetReleased(b);
   assert(!comp.contains(b));
-  assert(comp.top() is a);
+  assert(comp.getTop() is a);
   assert(layer.visible && a.visible);
 
   // A widget that is not stacked changes nothing.
@@ -154,6 +154,6 @@ unittest {
   assert(layer.visible && a.visible);
 
   sys.onWidgetReleased(a);
-  assert(comp.top() is null);
+  assert(comp.getTop() is null);
   assert(!layer.visible);
 }

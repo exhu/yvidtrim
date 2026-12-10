@@ -368,7 +368,7 @@ enum PatternRepeat {
   repeat = 3,
 }
 
-/// Repeating image paint (`Texture` or `RenderTarget.texture()`).
+/// Repeating image paint (`Texture` or `RenderTarget.getTexture()`).
 struct Pattern {
   import std.typecons : Rebindable;
 
@@ -417,7 +417,7 @@ private:
 
 /**
  * Paint for fills and strokes: solid color, gradient, or image pattern.
- * A tagged union: only the member matching `kind()` is stored, and its
+ * A tagged union: only the member matching `getKind()` is stored, and its
  * getter asserts the kind. Build it with the factory functions;
  * `FillStyle.init` is solid opaque black.
  */
@@ -473,25 +473,25 @@ struct FillStyle {
     return fKind;
   }
 
-  /// Solid color; `kind()` must be `Kind.color`.
+  /// Solid color; `getKind()` must be `Kind.color`.
   ColorF getColor() const nothrow @safe @nogc {
     assert(fKind == Kind.color, "FillStyle is not a solid color");
     return fColor;
   }
 
-  /// Linear gradient; `kind()` must be `Kind.linearGradient`.
-  ref const(LinearGradient) linear() const return nothrow @safe @nogc {
+  /// Linear gradient; `getKind()` must be `Kind.linearGradient`.
+  ref const(LinearGradient) getLinear() const return nothrow @safe @nogc {
     assert(fKind == Kind.linearGradient, "FillStyle is not linear");
     return fLinear;
   }
 
-  /// Radial gradient; `kind()` must be `Kind.radialGradient`.
-  ref const(RadialGradient) radial() const return nothrow @safe @nogc {
+  /// Radial gradient; `getKind()` must be `Kind.radialGradient`.
+  ref const(RadialGradient) getRadial() const return nothrow @safe @nogc {
     assert(fKind == Kind.radialGradient, "FillStyle is not radial");
     return fRadial;
   }
 
-  /// Image pattern; `kind()` must be `Kind.pattern`.
+  /// Image pattern; `getKind()` must be `Kind.pattern`.
   ref const(Pattern) pattern() const return nothrow @trusted @nogc {
     assert(fKind == Kind.pattern, "FillStyle is not a pattern");
     return fPattern;
@@ -519,11 +519,13 @@ unittest {
   LinearGradient lg;
   lg.p1 = PointF(10, 0);
   const fl = FillStyle.fromLinear(lg);
-  assert(fl.getKind() == FillStyle.Kind.linearGradient && fl.linear.p1.x == 10);
+  assert(fl.getKind() == FillStyle.Kind.linearGradient
+    && fl.getLinear().p1.x == 10);
   RadialGradient rg;
   rg.r1 = 5;
   const fr = FillStyle.fromRadial(rg);
-  assert(fr.getKind() == FillStyle.Kind.radialGradient && fr.radial.r1 == 5);
+  assert(fr.getKind() == FillStyle.Kind.radialGradient
+    && fr.getRadial().r1 == 5);
 
   assert(Pattern.init.getTexture() is null);
   assert(Pattern.init.repeat == PatternRepeat.repeat);
@@ -546,7 +548,8 @@ unittest {
 
   // a copy keeps the active member
   FillStyle cp = fl;
-  assert(cp.getKind() == FillStyle.Kind.linearGradient && cp.linear.p1.x == 10);
+  assert(cp.getKind() == FillStyle.Kind.linearGradient
+    && cp.getLinear().p1.x == 10);
   cp = FillStyle.solid(ColorF(0, 1, 0, 1));
   assert(cp.getColor() == ColorF(0, 1, 0, 1));
 

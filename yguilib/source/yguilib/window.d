@@ -447,7 +447,7 @@ unittest {
   ));
   assert(window.getDisplayScaling() == 1.0f);
 
-  // Fullscreen state updates via fullscreen() and window fullscreen events.
+  // Fullscreen state updates via isFullscreen() and window fullscreen events.
   assert(!window.isFullscreen());
   window.setFullscreen(true);
   assert(window.isFullscreen());

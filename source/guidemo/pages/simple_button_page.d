@@ -121,22 +121,22 @@ final class SimpleButtonPage {
   }
 
   /// Returns the "Primary" style button.
-  Widget primaryButton() {
+  Widget getPrimaryButton() {
     return primaryBtn;
   }
 
   /// Returns the button whose enabled state is toggled.
-  Widget targetButton() {
+  Widget getTargetButton() {
     return targetBtn;
   }
 
   /// Returns the "Toggle enabled" button.
-  Widget toggleButton() {
+  Widget getToggleButton() {
     return toggleBtn;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

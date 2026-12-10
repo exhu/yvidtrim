@@ -62,7 +62,7 @@ struct KeyBinding {
 
 /**
  * Registry of commands and their key bindings, owned by one `UiSystem`
- * (`UiSystem.commands()`). A command may have several bindings; the same
+ * (`UiSystem.getCommands()`). A command may have several bindings; the same
  * chord (with the same `release` flag) cannot be bound twice. Commands are
  * enabled until disabled. A small table scanned linearly.
  */
@@ -140,14 +140,14 @@ final class CommandRegistry {
   }
 
   /// True when `command` is enabled.
-  bool enabled(EventId command) const {
+  bool getEnabled(EventId command) const {
     const e = entryOf(command);
     assert(e !is null, "command is not registered");
     return e.enabled;
   }
 
   /// Enables or disables `command`.
-  void enabled(EventId command, bool value) {
+  void setEnabled(EventId command, bool value) {
     auto e = entryOf(command);
     assert(e !is null, "command is not registered");
     if (e.enabled != value) {
@@ -446,7 +446,7 @@ unittest {
   assert(reg.getEventRegistry().name(set.play.id) == "test.cmd.play");
   assert(reg.label(set.play.id) == "Play / Pause");
   assert(reg.label(set.markIn.id) == "Mark in");
-  assert(reg.enabled(set.play.id));
+  assert(reg.getEnabled(set.play.id));
   assert(reg.shortcutText(set.play.id) == "");
 
   assert(asserts({
@@ -474,17 +474,17 @@ unittest {
 unittest {
   auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
   const set = reg.registerSet!TestCommands("test.cmd", testInfos);
-  reg.enabled(set.play.id, false);
-  assert(!reg.enabled(set.play.id) && reg.enabled(set.markIn.id));
-  reg.enabled(set.play.id, true);
-  assert(reg.enabled(set.play.id));
+  reg.setEnabled(set.play.id, false);
+  assert(!reg.getEnabled(set.play.id) && reg.getEnabled(set.markIn.id));
+  reg.setEnabled(set.play.id, true);
+  assert(reg.getEnabled(set.play.id));
   // The revision changes only on a real state change.
   const uint rev = reg.getEnabledRevision();
-  reg.enabled(set.play.id, true);
+  reg.setEnabled(set.play.id, true);
   assert(reg.getEnabledRevision() == rev);
-  reg.enabled(set.play.id, false);
+  reg.setEnabled(set.play.id, false);
   assert(reg.getEnabledRevision() != rev);
-  reg.enabled(set.play.id, true);
+  reg.setEnabled(set.play.id, true);
 
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
   reg.bindKey(bind(set.play.id, Keycode.k, Scancode.k, 0));

@@ -85,13 +85,13 @@ final class InputSystem : WidgetSystem {
 
   /// Returns true if cursor capture is currently active on the window
   /// (for both `CursorCapture.capture` and `CursorCapture.lock`).
-  @property bool isCursorCaptured() const nothrow @safe {
+  bool isCursorCaptured() const nothrow @safe {
     return hasCursorCapture;
   }
 
   /// Returns true if the cursor is currently locked (hidden, relative mouse
   /// mode) by a pressed widget with `CursorCapture.lock`.
-  @property bool isCursorLocked() const nothrow @safe {
+  bool isCursorLocked() const nothrow @safe {
     return hasCursorLock;
   }
 

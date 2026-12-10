@@ -423,7 +423,7 @@ unittest {
   assert(f11.getScaledSize() == 22.0f);
   assert(f24.getScaledSize() == 48.0f);
 
-  // Scaled fonts: quantized, cached separately, untouched by scaling()
+  // Scaled fonts: quantized, cached separately, untouched by setScaling()
   Font s15 = fm.fontAtScale(10.0f, null, 1.51f);
   assert(s15.getScaledSize() == 15.0f);
   assert(fm.fontAtScale(10.0f, null, 1.49f) is s15);

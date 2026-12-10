@@ -6,7 +6,7 @@ module guidemo.pages.tabcontrol_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
 import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
-  TabControlPageTrackers, defaultDynamicTabNames;
+  TabControlPageTrackers, getDefaultDynamicTabNames;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events : AppEvent;
@@ -36,12 +36,12 @@ final class TabControlPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!TabControlPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.tracker = ModelTracker!TabControlPageModel.from(
-      params.trackers.page
+      params.getTrackers().page
     );
     this.dynamicTabsTracker = ModelTracker!TabsModel.from(
-      params.trackers.dynamicTabs
+      params.getTrackers().dynamicTabs
     );
     this.page = params.page;
     syncPageStatus(
@@ -169,7 +169,7 @@ private:
   /// Resets the dynamic TabsModel back to 6 tabs.
   void resetDynamicTabs() {
     auto m = dynamicTabsTracker.edit();
-    m.tabNames = defaultDynamicTabNames();
+    m.tabNames = getDefaultDynamicTabNames();
     m.activeTab = 0;
     dynamicTabsTracker.commit(m);
     syncDynamicTabs();

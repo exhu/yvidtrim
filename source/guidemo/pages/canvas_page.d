@@ -3,7 +3,7 @@
  * `CustomDraw` (`WidgetBuilder.onDraw`).
  *
  * Each section card hosts one widget whose delegate draws in content-local
- * coordinates via `r.canvas()`; `Renderer` calls inside a delegate use
+ * coordinates via `r.getCanvas()`; `Renderer` calls inside a delegate use
  * absolute coordinates (the origin is the canvas transform `e/f`).
  *
  * Slot 7 cycles ([I]) through the Renderer interop section, the image
@@ -124,7 +124,7 @@ final class CanvasPage {
   }
 
   /// Returns the decoded sample image, or null if decoding failed.
-  inout(Image) image() inout {
+  inout(Image) getImage() inout {
     return sampleImage;
   }
 
@@ -134,12 +134,12 @@ final class CanvasPage {
   }
 
   /// Returns the custom-draw widgets in section order.
-  Widget[] drawWidgets() {
+  Widget[] getDrawWidgets() {
     return sectionWidgets;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
@@ -692,12 +692,12 @@ private:
     c.stroke(shadowLine);
     c.restore();
     labelAt(r, "blur 14", PointF(48, 108));
-    labelAt(r, hardBlurLabel(), PointF(178, 108));
+    labelAt(r, getHardBlurLabel(), PointF(178, 108));
     labelAt(r, "stroke", PointF(110, 205));
   }
 
   /// "blur N" label of the hard shadow, cached until the blur changes.
-  string hardBlurLabel() {
+  string getHardBlurLabel() {
     import std.conv : to;
 
     const int blur = tracker.getModel().hardShadowBlur;
@@ -1107,7 +1107,7 @@ private:
   RenderTarget offscreen;
   /// Last `offscreenSaveSerial` handled by the offscreen draw.
   uint savedSerial;
-  /// Cached `hardBlurLabel()` text and the blur it was built for.
+  /// Cached `getHardBlurLabel()` text and the blur it was built for.
   string hardBlurText;
   int hardBlurTextValue;
   Path2d curves;
@@ -1163,8 +1163,8 @@ unittest {
   auto tracker = ModelTracker!CanvasPageModel(new CanvasPageModel());
   auto page = new CanvasPage(ui, root, tracker);
   assert(page.getRootWidget().getParent() is root);
-  assert(page.drawWidgets().length == 12);
-  foreach (w; page.drawWidgets()) {
+  assert(page.getDrawWidgets().length == 12);
+  foreach (w; page.getDrawWidgets()) {
     assert(w.components.customDraw !is null);
     assert(w.components.customDraw.drawFunc !is null);
   }
@@ -1175,8 +1175,8 @@ unittest {
   );
 
   // the sample PNG decodes once; slot 7 switcher selects images
-  assert(page.image() !is null);
-  assert(page.image().getWidth() == 64 && page.image().getHeight() == 64);
+  assert(page.getImage() !is null);
+  assert(page.getImage().getWidth() == 64 && page.getImage().getHeight() == 64);
   const Widget imagesCard = page.imagesWidget.getParent();
   const Widget interopCard = page.interopWidget.getParent();
   const Widget offscreenCard = page.offscreenWidget.getParent();
@@ -1190,7 +1190,7 @@ unittest {
   assert(patternsCard.rect == interopCard.rect);
   assert(textCard.rect == interopCard.rect);
   // the top-left corner is red (orientation marker)
-  const ubyte[] px = page.image().pixels;
+  const ubyte[] px = page.getImage().pixels;
   assert(px[0] > 200 && px[1] < 80 && px[2] < 80 && px[3] == 255);
   page.releaseGpuResources();
 
@@ -1238,12 +1238,12 @@ unittest {
   assert(slot7Sw.activeChild(page.slot7Switcher) is textCard);
 
   // the hard shadow label follows the model blur
-  assert(page.hardBlurLabel() == "blur 0");
+  assert(page.getHardBlurLabel() == "blur 0");
   m = tracker.edit();
   m.hardShadowBlur = 12;
   tracker.commit(m);
   assert(page.update());
-  assert(page.hardBlurLabel() == "blur 12");
+  assert(page.getHardBlurLabel() == "blur 12");
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show interop"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"

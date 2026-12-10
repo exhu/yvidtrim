@@ -33,8 +33,8 @@ final class PopupMenuPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!PopupMenuPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!PopupMenuPageModel.from(params.trackers);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker = ModelTracker!PopupMenuPageModel.from(params.getTrackers());
     this.page = params.page;
     syncPageStatus(this.demoTracker, DemoPage.popupMenu, page.formatStatus());
   }
@@ -49,8 +49,8 @@ final class PopupMenuPageController : DefaultController {
     if (!isPageActive(demoTracker.getModel(), DemoPage.popupMenu)) {
       // An open menu keeps its controller on the stack: close it with the
       // page.
-      page.editMenu().close();
-      page.fileMenu().close();
+      page.getEditMenu().close();
+      page.getFileMenu().close();
     }
     const bool statusChanged = syncPageStatus(
       demoTracker,
@@ -77,16 +77,16 @@ final class PopupMenuPageController : DefaultController {
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.editAreaDown) {
-      return openOnRightPress(page.editMenu(), "edit", ev);
+      return openOnRightPress(page.getEditMenu(), "edit", ev);
     }
     if (id == fEvents.fileAreaDown) {
-      return openOnRightPress(page.fileMenu(), "file", ev);
+      return openOnRightPress(page.getFileMenu(), "file", ev);
     }
     if (id == fEvents.editAction) {
-      return logAction(page.editMenu(), "edit", ev);
+      return logAction(page.getEditMenu(), "edit", ev);
     }
     if (id == fEvents.fileAction) {
-      return logAction(page.fileMenu(), "file", ev);
+      return logAction(page.getFileMenu(), "file", ev);
     }
     if (id == fEvents.editClosed) {
       return logClosed("edit");
@@ -255,7 +255,7 @@ version (unittest) {
       return inner.isTimerActive(id);
     }
 
-    override @property
+    override
     ObjectRegistry!WidgetViewController getWidgetViewControllers() {
       return inner.getWidgetViewControllers();
     }
@@ -418,7 +418,7 @@ unittest {
 
   auto menuLayer = ui.getPopupMenuLayer();
   auto pageTracker = ModelTracker!PopupMenuPageModel(new PopupMenuPageModel());
-  auto page = new PopupMenuPage(ui, demoView.contentWidget(), pageTracker);
+  auto page = new PopupMenuPage(ui, demoView.getContentWidget(), pageTracker);
   PopupMenuPageControllerParams params;
   params.withUi(ui)
     .withDemoTracker(demoTracker)
@@ -426,12 +426,12 @@ unittest {
     .withPage(page);
   auto ctrl = new PopupMenuPageController(params);
   ui.pushController(ctrl);
-  assert(page.visible());
-  auto edit = page.editMenu();
-  assert(!edit.isOpen() && edit.itemEnabled(2));
+  assert(page.getVisible());
+  auto edit = page.getEditMenu();
+  assert(!edit.isOpen() && edit.getItemEnabled(2));
   // Both menus' panels live on the shared popup menu layer.
   assert(edit.getRootWidget().getParent() is menuLayer);
-  assert(page.fileMenu().getRootWidget().getParent() is menuLayer);
+  assert(page.getFileMenu().getRootWidget().getParent() is menuLayer);
 
   // A left press does not open; a right press opens at the pointer.
   const events = ui.getEvents().set!PopupMenuPageEvents();
@@ -439,7 +439,7 @@ unittest {
   assert(!edit.isOpen() && ui.stack.length == 2);
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 100, 150));
   assert(edit.isOpen() && ui.stack.length == 3);
-  assert(!page.fileMenu().isOpen());
+  assert(!page.getFileMenu().isOpen());
   assert(pageTracker.getModel().lastEvent == "edit: opened");
 
   // Down + Enter activates Cut: logged by id and counted.
@@ -454,7 +454,7 @@ unittest {
   assert(!pageTracker.getModel().clipboardHasText);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
-  assert(!edit.itemEnabled(2));
+  assert(!edit.getItemEnabled(2));
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
   ui.send(keyDownEvent(Keycode.end, Scancode.end));
   assert(edit.getHighlighted().get == 4);
@@ -469,8 +469,8 @@ unittest {
   assert(pageTracker.getModel().activations == 1);
 
   // The File menu logs its item ids; Save is permanently disabled.
-  auto file = page.fileMenu();
-  assert(!file.itemEnabled(2));
+  auto file = page.getFileMenu();
+  assert(!file.getItemEnabled(2));
   ui.send(pressEvent(events.fileAreaDown, menuMouseButton, 1200, 600));
   assert(file.isOpen());
   ui.send(keyDownEvent(Keycode.home, Scancode.home));
@@ -481,7 +481,7 @@ unittest {
   assert(pageTracker.getModel().activations == 2);
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
-  assert(page.logLabelWidget().components.textLabel.caption ==
+  assert(page.getLogLabelWidget().components.textLabel.caption ==
     "Last event: file: saveAs\nActivations: 2\n" ~
     "Clipboard: empty (Paste disabled)");
   assert(demoTracker.getModel().statusText ==

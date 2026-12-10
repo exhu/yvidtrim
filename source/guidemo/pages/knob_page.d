@@ -83,12 +83,12 @@ final class KnobPage {
   }
 
   /// Returns the widget displaying the knob value.
-  Widget valueBox() {
+  Widget getValueBox() {
     return valueBoxWidget;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

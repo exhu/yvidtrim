@@ -7,7 +7,7 @@
  *
  * New GL code must go through `ProgramTracker.use` and the Renderer's
  * tracked framebuffer/viewport/clear-color setters, and must not touch a
- * pipeline VBO directly, or the debug `Renderer.targetState()` check
+ * pipeline VBO directly, or the debug `Renderer.getTargetState()` check
  * fails.
  */
 module yguilib.render.internal.gl_util;
@@ -315,7 +315,7 @@ unittest {
 
 /**
  * Current GL program of one context, so redundant `glUseProgram` calls
- * are skipped. `epoch()` changes on every `invalidate()`; the uniform
+ * are skipped. `getEpoch()` changes on every `invalidate()`; the uniform
  * caches (`Vec2UniformCache`, `GradientLocs`) re-upload after a change.
  * Owned by `Renderer`; the pipelines keep a pointer to it.
  */

@@ -7,7 +7,7 @@
  * `q` (`yguilib_sdl3_ttf_GlyphQuad`) samples the atlas rect
  * `(slot.x + q.srcX, slot.y + q.srcY, q.srcW, q.srcH)`.
  *
- * Slots are valid only for the `generation()` they were returned in: when
+ * Slots are valid only for the `getGeneration()` they were returned in: when
  * the atlas grows or is cleared every slot is dropped and the generation
  * is bumped, so callers holding slots must compare generations.
  */
@@ -133,7 +133,7 @@ final class GlyphAtlas {
    * Slot of glyph `glyph` of `f`, rasterizing it on a miss. The caller has
    * already set the font outline to `outlinePx`. An empty glyph (space)
    * returns ok with `slot.w == 0`. May grow or clear the atlas (bumping
-   * `generation()`), which invalidates earlier slots.
+   * `getGeneration()`), which invalidates earlier slots.
    */
   GlyphLookup slotFor(Font f, int outlinePx, uint glyph) {
     assert(f !is null, "font must not be null");
@@ -159,7 +159,7 @@ final class GlyphAtlas {
     fRemoveScratch.clear();
   }
 
-  /// Drops all keys, zeroes the texture and bumps `generation()`.
+  /// Drops all keys, zeroes the texture and bumps `getGeneration()`.
   void clear() {
     notifyBeforeReset();
     resetContents();

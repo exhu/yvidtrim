@@ -96,14 +96,14 @@ unittest {
 
   // Test with interface
   interface DummyInterface {
-    int id();
+    int getId();
   }
   static class Impl : DummyInterface {
     int fId;
     this(int id) {
       fId = id;
     }
-    int id() {
+    int getId() {
       return fId;
     }
   }

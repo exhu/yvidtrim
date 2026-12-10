@@ -131,17 +131,17 @@ public:
   }
 
   /// Media duration in microseconds.
-  long durationUs() const {
+  long getDurationUs() const {
     return fDurationUs;
   }
 
   /// Video frame duration in microseconds.
-  long frameDurationUs() const {
+  long getFrameDurationUs() const {
     return fFrameDurationUs;
   }
 
   /// Maximum valid timeline position in microseconds.
-  long lastPositionUs() const {
+  long getLastPositionUs() const {
     return fLastPositionUs;
   }
 
@@ -331,13 +331,13 @@ public:
 
   /// Toggles audio mute state and forwards it to the transport host.
   void toggleMute() {
-    muted(!fState.muted);
+    setMuted(!fState.muted);
   }
 
   /// Sets audio mute state to `enabled` and forwards it to the transport host.
-  void muted(bool enabled) {
+  void setMuted(bool enabled) {
     fState.muted = enabled;
-    fHost.muted(fState.muted);
+    fHost.setMuted(fState.muted);
   }
 
   /// Records that the current marks have been exported.
@@ -387,12 +387,12 @@ public:
     dispatchShuttleSeek();
   }
 
-  /// Polls `host.clockNowUs()` for audio-only continuous playback & loop wrap.
+  /// Polls `host.getClockNowUs()` for audio-only playback & loop wrap.
   void onAudioUiTick() {
     if (!fState.playing || fState.dragging || fState.needsShuttleTimer) {
       return;
     }
-    const long nowUs = clampPos(fHost.clockNowUs());
+    const long nowUs = clampPos(fHost.getClockNowUs());
     fState.positionUs = nowUs;
     if (fState.speed > 0.0 && fState.speed <= 4.0) {
       if (fState.loopEnabled && nowUs >= fState.markOutUs) {
@@ -653,13 +653,13 @@ private:
       if (needFinalPrecise || wasEos) {
         seekPrecise(fState.positionUs);
       }
-      fHost.audioEnabled(newSpeed == 1.0);
-      fHost.playbackRate(cast(float)newSpeed);
+      fHost.setAudioEnabled(newSpeed == 1.0);
+      fHost.setPlaybackRate(cast(float)newSpeed);
       fHost.play();
       return;
     }
     fState.endOfStream = false;
-    fHost.audioEnabled(false);
+    fHost.setAudioEnabled(false);
     fHost.pause();
   }
 
@@ -725,22 +725,22 @@ version (unittest) {
       isPaused = true;
     }
 
-    void playbackRate(float r) {
+    void setPlaybackRate(float r) {
       currentRate = r;
       rates ~= r;
     }
 
-    void audioEnabled(bool enabled) {
+    void setAudioEnabled(bool enabled) {
       isAudioEnabled = enabled;
       audioStates ~= enabled;
     }
 
-    void muted(bool enabled) {
+    void setMuted(bool enabled) {
       muteCalls++;
       isMuted = enabled;
     }
 
-    long clockNowUs() {
+    long getClockNowUs() {
       return nowUs;
     }
 
@@ -772,9 +772,9 @@ unittest {
   auto host = new FakeTransportHost();
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 10_000_000, 40_000, true);
-  assert(sh.durationUs() == 10_000_000);
-  assert(sh.frameDurationUs() == 40_000);
-  assert(sh.lastPositionUs() == 9_960_000);
+  assert(sh.getDurationUs() == 10_000_000);
+  assert(sh.getFrameDurationUs() == 40_000);
+  assert(sh.getLastPositionUs() == 9_960_000);
   assert(sh.hasVideo());
   assert(shuttleSpeeds.length == 15);
 
@@ -1094,7 +1094,8 @@ unittest {
   sh.togglePlayPause();
   assert(s.playing && s.speed == 1.0);
   sh.onEnd(host.lastGeneration);
-  assert(!s.playing && s.speed == 0.0 && s.positionUs == sh.lastPositionUs());
+  assert(!s.playing && s.speed == 0.0
+    && s.positionUs == sh.getLastPositionUs());
   assert(s.endOfStream);
 
   // Audio-only mode sets needsAudioUiTimer and wraps via onAudioUiTick.
@@ -1187,9 +1188,9 @@ unittest {
   assert(ls.muted && longHost.isMuted && longHost.muteCalls == 1);
   longSh.toggleMute();
   assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 2);
-  longSh.muted(true);
+  longSh.setMuted(true);
   assert(ls.muted && longHost.isMuted && longHost.muteCalls == 3);
-  longSh.muted(false);
+  longSh.setMuted(false);
   assert(!ls.muted && !longHost.isMuted && longHost.muteCalls == 4);
 }
 
@@ -1240,7 +1241,7 @@ unittest {
   const auto kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L, 6_000_000L]);
   auto sh = makeTestShuttle(host, kf, 8_000_000, 40_000, true);
   const auto s = &sh.getState();
-  const long endUs = sh.lastPositionUs();
+  const long endUs = sh.getLastPositionUs();
   assert(endUs == 7_960_000);
 
   // Fast forward (+2x) hitting EOS stops at endUs (does not jump to 0).

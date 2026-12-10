@@ -12,7 +12,7 @@ import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
 
 /**
  * Render-phase system that outlines the focused widget while
- * `FocusSystem.focusVisible()` is true (keyboard or API focus; mouse focus
+ * `FocusSystem.getFocusVisible()` is true (keyboard or API focus; mouse focus
  * draws nothing).
  *
  * Runs after WidgetPainterSystem and before DebugDrawSystem

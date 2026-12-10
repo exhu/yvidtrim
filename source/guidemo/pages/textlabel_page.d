@@ -99,7 +99,7 @@ final class TextLabelPage {
   }
 
   /// Shows or hides the page.
-  void visible(bool visible) {
+  void setVisible(bool visible) {
     if (root.visible != visible) {
       root.visible = visible;
       root.update(WidgetUpdateScope.layout);
@@ -107,7 +107,7 @@ final class TextLabelPage {
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
@@ -532,7 +532,7 @@ private:
   }
 
   void buildPlaygroundHint(Widget card) {
-    import guidemo.demo_model_helpers : pageCount;
+    import guidemo.demo_model_helpers : getPageCount;
     import std.format : format;
 
     WidgetBuilder.make(ui)
@@ -550,7 +550,7 @@ private:
           "[M] Toggle multiline | [E] Toggle ellipsis | " ~
             "[L] Cycle alignment\n" ~
             "[T] Cycle sample text | [Ctrl+Tab] or [1-%d] Switch demo pages",
-          pageCount()
+          getPageCount()
         ),
         ColorF(0.65f, 0.72f, 0.85f, 1.0f)
       ).withMultiline(true)

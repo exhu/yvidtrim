@@ -1,7 +1,8 @@
 /**
  * Declarative modal dialog widget trees for Help (`?`), Media Info
  * (`Ctrl+Alt+I`), and Smart Cut Export Output & Progress (`Ctrl+Enter`),
- * built as dialog cards on the shared dialog layer (`UiSystem.dialogLayer()`).
+ * built as dialog cards on the shared dialog layer
+ * (`UiSystem.getDialogLayer()`).
  */
 module yvidtrim.uitree.overlays;
 
@@ -133,7 +134,7 @@ public:
   }
 
   /// Number of buffered log lines.
-  size_t count() const {
+  size_t getCount() const {
     return fLines.length;
   }
 
@@ -214,22 +215,22 @@ struct OverlayWidgets {
   Widget exportActionButton;
 
   /// Tracked Help text box model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollableTextBoxModel helpTextBoxTracker() return {
+  ref ModelTracker!ScrollableTextBoxModel getHelpTextBoxTracker() return {
     return fHelpTextBoxTracker.get;
   }
 
   /// Tracked Info text box model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollableTextBoxModel infoTextBoxTracker() return {
+  ref ModelTracker!ScrollableTextBoxModel getInfoTextBoxTracker() return {
     return fInfoTextBoxTracker.get;
   }
 
   /// Tracked jump-to-timecode edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel jumpEditTracker() return {
+  ref ModelTracker!TextEditModel getJumpEditTracker() return {
     return fJumpEditTracker.get;
   }
 
   /// Tracked Export log VirtList model (initialized by `buildOverlays`).
-  ref ModelTracker!VirtListModel exportListTracker() return {
+  ref ModelTracker!VirtListModel getExportListTracker() return {
     return fExportListTracker.get;
   }
 
@@ -243,7 +244,7 @@ private:
 /**
  * Builds the hidden modal dialog cards (`helpCard`, `infoCard`,
  * `jumpCard`, `exportCard`) under the shared dialog layer
- * `ui.dialogLayer()`, which must exist (see `yguilib.controls.ui_layers`).
+ * `ui.getDialogLayer()`, which must exist (see `yguilib.controls.ui_layers`).
  * Show them with `showDialog`.
  */
 OverlayWidgets buildOverlays(
@@ -282,7 +283,7 @@ void buildHelpOverlay(
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
     .closeEvent(closeEvent)
-    .modelTracker(ow.helpTextBoxTracker())
+    .modelTracker(ow.getHelpTextBoxTracker())
     .build(ui, layer);
   ow.helpCard = dw.card;
   ow.helpTextBox = dw.textBox;
@@ -303,7 +304,7 @@ void buildInfoOverlay(
     .title("Media Information")
     .size(640.0f, 460.0f)
     .closeEvent(closeEvent)
-    .modelTracker(ow.infoTextBoxTracker())
+    .modelTracker(ow.getInfoTextBoxTracker())
     .build(ui, layer);
   ow.infoCard = dw.card;
   ow.infoTextBox = dw.textBox;
@@ -342,7 +343,7 @@ void buildJumpOverlay(
   ow.fJumpEditTracker = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
   ow.jumpEdit = eb.name("jumpEdit")
-    .tracker(ow.jumpEditTracker())
+    .tracker(ow.getJumpEditTracker())
     .editedEvent(jumpEditedEvent)
     .contextMenu(false)
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
@@ -436,7 +437,7 @@ void buildExportLogList(
   VirtListBuilder vb;
   ow.exportVirtList = vb
     .name("exportLogList")
-    .modelTracker(ow.exportListTracker())
+    .modelTracker(ow.getExportListTracker())
     .provider(ow.exportLogProvider)
     .event(exportLogChangedEvent)
     .direction(FlexDirection.column)
@@ -670,12 +671,12 @@ unittest {
   assert(ow.exportActionButton.components.textLabel.caption == "Cancel");
 
   ow.exportLogProvider.appendLines(["line 1", "line 2"]);
-  assert(ow.exportLogProvider.count() == 2);
+  assert(ow.exportLogProvider.getCount() == 2);
   auto item = ow.exportLogProvider.createItem(null);
   ow.exportLogProvider.bindItem(item, 1);
   assert(item.components.textLabel.caption == "line 2");
   ow.exportLogProvider.clear();
-  assert(ow.exportLogProvider.count() == 0);
+  assert(ow.exportLogProvider.getCount() == 0);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

@@ -1,7 +1,7 @@
 /**
  * dialog_layer_comp.d - Built-in dialog stack component of the shared modal
  * dialog layer (registered under this component type, see
- * `UiSystem.dialogLayer()`), kept in sync by `yguilib.controls.dialog` and
+ * `UiSystem.getDialogLayer()`), kept in sync by `yguilib.controls.dialog` and
  * `DialogLayerSystem`.
  */
 module yguilib.widget.dialog_layer_comp;
@@ -29,7 +29,7 @@ struct DialogLayerEvents {
  */
 final class DialogLayerComponent : WidgetComponent {
   /// Returns the top (visible) dialog, or null when the stack is empty.
-  Widget top() {
+  Widget getTop() {
     return stack.length > 0 ? stack[$ - 1] : null;
   }
 

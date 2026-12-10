@@ -70,12 +70,12 @@ struct MainControllerParams {
   bool overwrite;
 
   /// Tracked main application model (must be set via `withModelTracker`).
-  ref ModelTracker!MainModel modelTracker() return {
+  ref ModelTracker!MainModel getModelTracker() return {
     return fModelTracker.get;
   }
 
   /// Tracked scrollbar model (must be set via `withScrollbarTracker`).
-  ref ModelTracker!ScrollbarModel scrollbarTracker() return {
+  ref ModelTracker!ScrollbarModel getScrollbarTracker() return {
     return fScrollbarTracker.get;
   }
 
@@ -173,9 +173,9 @@ public:
     assert(params.view !is null, "MainView must not be null");
     assert(params.shuttle !is null, "ShuttleController must not be null");
     super(params.ui);
-    fModelTracker = ModelTracker!MainModel.from(params.modelTracker);
+    fModelTracker = ModelTracker!MainModel.from(params.getModelTracker());
     fScrollbarTracker = ModelTracker!ScrollbarModel.from(
-      params.scrollbarTracker
+      params.getScrollbarTracker()
     );
     fEvents = params.events;
     fCommands =
@@ -205,7 +205,7 @@ public:
 
   override void onPop() {
     stopAllTimers();
-    if (fExportQueue.currentStatus() == ExportStatus.running) {
+    if (fExportQueue.getCurrentStatus() == ExportStatus.running) {
       fExportRunner.requestCancel();
     }
     fExportRunner.waitForCompletion();
@@ -519,7 +519,7 @@ private:
   }
 
   void handleTimelineDrag(bool active) {
-    fView.scrubDragging(active);
+    fView.setScrubDragging(active);
     if (active) {
       fShuttle.beginDrag();
     } else {
@@ -628,7 +628,7 @@ private:
       fModelTracker.commit(m);
       return;
     }
-    const long durUs = fShuttle.durationUs();
+    const long durUs = fShuttle.getDurationUs();
     handleTimelineSeek(durUs > 0 && parsed.us > durUs ? durUs : parsed.us);
     closeOverlay();
   }
@@ -759,8 +759,8 @@ private:
     if (st.dragging) {
       return false;
     }
-    const long durUs = fShuttle.durationUs();
-    const long fdUs = fShuttle.frameDurationUs();
+    const long durUs = fShuttle.getDurationUs();
+    const long fdUs = fShuttle.getFrameDurationUs();
     const long maxMs = durUs > 0 ? durUs / 1000 : 0;
     const long rawPosMs = st.positionUs > 0 ? st.positionUs / 1000 : 0;
     const long posMs = rawPosMs > maxMs ? maxMs : rawPosMs;
@@ -782,8 +782,8 @@ private:
     const ShuttleState st = fShuttle.getState();
     const auto cur = fModelTracker.getModel();
     const bool hasVid = fShuttle.hasVideo();
-    const long durUs = fShuttle.durationUs();
-    const long fdUs = fShuttle.frameDurationUs();
+    const long durUs = fShuttle.getDurationUs();
+    const long fdUs = fShuttle.getFrameDurationUs();
     if (cur.hasVideo == hasVid && cur.playing == st.playing
         && cur.speed == st.speed && cur.positionUs == st.positionUs
         && cur.durationUs == durUs && cur.frameDurationUs == fdUs
@@ -1417,7 +1417,7 @@ unittest {
   assert(modelTracker.getModel().jumpError.length == 0);
   dispatch(jumpEdit("99:"));
   assert(shuttle.getState().positionUs > jumped
-    && shuttle.getState().positionUs <= shuttle.durationUs());
+    && shuttle.getState().positionUs <= shuttle.getDurationUs());
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.

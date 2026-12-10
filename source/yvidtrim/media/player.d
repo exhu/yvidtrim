@@ -46,7 +46,7 @@ public:
     fAudioClock = audioClock;
     fHasVideo = yvidtrim_ffmpeg_player_hw_status(fPlayer, null, 0)
       != yvidtrim_ffmpeg_HwStatus.swNoVideo;
-    fWorkerAudioGen = fAudioClock.generation();
+    fWorkerAudioGen = fAudioClock.getGeneration();
     atomicStore(fAudioEnabled, true);
     atomicStore(fKeyframeOnly, false);
     logHwStatusChange();
@@ -57,22 +57,22 @@ public:
   }
 
   /// True when seeks skip non-keyframes. Thread-safe.
-  bool keyframeOnly() const {
+  bool getKeyframeOnly() const {
     return atomicLoad(fKeyframeOnly);
   }
 
   /// Sets keyframe-only seek mode for subsequent `seek()` calls. Thread-safe.
-  void keyframeOnly(bool enabled) {
+  void setKeyframeOnly(bool enabled) {
     atomicStore(fKeyframeOnly, enabled);
   }
 
   /// True when audio packet decoding is enabled. Thread-safe.
-  bool audioEnabled() const {
+  bool getAudioEnabled() const {
     return atomicLoad(fAudioEnabled);
   }
 
   /// Enables or disables audio decoding on the worker. Thread-safe.
-  void audioEnabled(bool enabled) {
+  void setAudioEnabled(bool enabled) {
     atomicStore(fAudioEnabled, enabled);
   }
 
@@ -80,7 +80,7 @@ public:
    * Sets the video codec name shown in the VAAPI decode log line; call
    * before the producer thread starts.
    */
-  void videoCodecName(string name) {
+  void setVideoCodecName(string name) {
     fVideoCodecName = name;
   }
 
@@ -98,7 +98,7 @@ public:
     const bool wantAudio = effectiveAudioEnabled(kfOnly);
     syncAudioFlag(wantAudio);
     fDeliveredVideoSinceSeek = false;
-    fWorkerAudioGen = fAudioClock.generation();
+    fWorkerAudioGen = fAudioClock.getGeneration();
     fAudioClock.clearBufferedForGeneration(fWorkerAudioGen);
     yvidtrim_ffmpeg_player_seek(fPlayer, ptsUs, kfOnly ? 1 : 0);
   }
@@ -161,7 +161,7 @@ private:
           ? audioLeadCapWithVideoUs
           : audioLeadInitialVideoCapUs)
       : audioLeadBackpressureUs;
-    return fAudioClock.queuedUs() > capUs;
+    return fAudioClock.getQueuedUs() > capUs;
   }
 
   /**
@@ -238,16 +238,16 @@ interface TransportHost {
   void pause();
 
   /// Sets positive playback rate `r` (> 0).
-  void playbackRate(float r);
+  void setPlaybackRate(float r);
 
   /// Enables or mutes audio decoding.
-  void audioEnabled(bool enabled);
+  void setAudioEnabled(bool enabled);
 
   /// Mutes or unmutes audio output gain without stopping clock sync.
-  void muted(bool enabled);
+  void setMuted(bool enabled);
 
   /// Returns current playback clock time in microseconds.
-  long clockNowUs();
+  long getClockNowUs();
 
   /// Notifies the video stream/widget that the clock state changed.
   void notifyClockChanged();
@@ -349,9 +349,9 @@ public:
     fSource = new FfmpegFrameSource(rawPlayer, fClock);
     const StreamInfo* vid = fMediaInfo.primaryVideo();
     if (vid !is null) {
-      fSource.videoCodecName(vid.codecName);
+      fSource.setVideoCodecName(vid.codecName);
     }
-    fSource.audioEnabled(fMediaInfo.hasAudio());
+    fSource.setAudioEnabled(fMediaInfo.hasAudio());
     fStream = new VideoStream(fQueue, fClock);
     fProducer = new VideoProducer(fQueue, fSource, &handleProducerEnd);
     fPendingGeneration = fQueue.getGeneration();
@@ -368,12 +368,12 @@ public:
   }
 
   /// Probed media metadata for this session.
-  ref const(MediaInfo) mediaInfo() const return {
+  ref const(MediaInfo) getMediaInfo() const return {
     return fMediaInfo;
   }
 
   /// Keyframe index for this session.
-  ref const(KeyframeIndex) keyframes() const return {
+  ref const(KeyframeIndex) getKeyframes() const return {
     return fKeyframes;
   }
 
@@ -388,22 +388,22 @@ public:
   }
 
   /// FFmpeg frame source driven by the producer thread.
-  FfmpegFrameSource source() {
+  FfmpegFrameSource getSource() {
     return fSource;
   }
 
   /// Background decoder worker.
-  VideoProducer producer() {
+  VideoProducer getProducer() {
     return fProducer;
   }
 
-  /// Video stream bound to `queue()` and `clock()`.
+  /// Video stream bound to `getQueue()` and `getClock()`.
   VideoStream getStream() {
     return fStream;
   }
 
   /// Current pending queue generation after the last seek or open.
-  uint pendingGeneration() const {
+  uint getPendingGeneration() const {
     return fPendingGeneration;
   }
 
@@ -418,7 +418,7 @@ public:
   }
 
   /// Sets or clears the video widget notified on clock changes (`@nullable`).
-  void videoWidget(Widget w) {
+  void setVideoWidget(Widget w) {
     fVideoWidget = w;
   }
 
@@ -431,7 +431,7 @@ public:
     const long clamped = targetUs < 0 ? 0 : targetUs;
     const uint gen = fQueue.flush();
     fClock.seekTo(clamped);
-    fSource.keyframeOnly(keyframeOnly);
+    fSource.setKeyframeOnly(keyframeOnly);
     fProducer.seek(clamped, gen);
     fPendingGeneration = gen;
     notifyClockChanged();
@@ -457,7 +457,7 @@ public:
   }
 
   /// Sets positive playback rate `r` (> 0) and notifies the video widget.
-  void playbackRate(float r) {
+  void setPlaybackRate(float r) {
     assert(r > 0.0f, "playbackRate must be positive");
     if (fClosed) {
       return;
@@ -467,11 +467,11 @@ public:
   }
 
   /// Enables or mutes audio decoding on the worker thread.
-  void audioEnabled(bool enabled) {
+  void setAudioEnabled(bool enabled) {
     if (fClosed) {
       return;
     }
-    fSource.audioEnabled(enabled);
+    fSource.setAudioEnabled(enabled);
   }
 
   /// True while audio output is muted.
@@ -480,15 +480,15 @@ public:
   }
 
   /// Mutes or unmutes audio output gain without stopping clock sync.
-  void muted(bool enabled) {
+  void setMuted(bool enabled) {
     if (fClosed) {
       return;
     }
-    fClock.muted(enabled);
+    fClock.setMuted(enabled);
   }
 
   /// Current media clock timestamp in microseconds.
-  long clockNowUs() {
+  long getClockNowUs() {
     return fClock.getNowUs();
   }
 
@@ -768,11 +768,11 @@ version (unittest) {
     void resume() {
     }
 
-    int queuedBytes() {
+    int getQueuedBytes() {
       return queued;
     }
 
-    void gain(float g) {
+    void setGain(float g) {
     }
 
     void close() {
@@ -905,13 +905,13 @@ unittest {
   auto src = new FfmpegFrameSource(raw, clock);
   scope (exit) src.close();
 
-  assert(!src.keyframeOnly());
-  src.keyframeOnly(true);
-  assert(src.keyframeOnly());
-  assert(src.audioEnabled());
-  src.audioEnabled(false);
-  assert(!src.audioEnabled());
-  src.audioEnabled(true);
+  assert(!src.getKeyframeOnly());
+  src.setKeyframeOnly(true);
+  assert(src.getKeyframeOnly());
+  assert(src.getAudioEnabled());
+  src.setAudioEnabled(false);
+  assert(!src.getAudioEnabled());
+  src.setAudioEnabled(true);
 
   VideoFrame f;
   assert(src.next(f) == DecodeStatus.again);
@@ -967,41 +967,41 @@ unittest {
 
   auto surfaceWidget = WidgetBuilder.make(ui).name("vid").build();
   surfaceWidget.components.videoSurface = new VideoSurface(session.getStream());
-  session.videoWidget(surfaceWidget);
+  session.setVideoWidget(surfaceWidget);
 
   assert(waitUntil(() => atomicLoad(eosCalls) >= 1));
   assert(!atomicLoad(eosFailed));
-  assert(atomicLoad(eosGen) == session.pendingGeneration());
+  assert(atomicLoad(eosGen) == session.getPendingGeneration());
 
-  const uint prevGen = session.pendingGeneration();
+  const uint prevGen = session.getPendingGeneration();
   session.seek(50_000, true);
-  assert(session.pendingGeneration() == prevGen + 1);
-  assert(session.source().keyframeOnly());
-  assert(session.clockNowUs() == 50_000);
+  assert(session.getPendingGeneration() == prevGen + 1);
+  assert(session.getSource().getKeyframeOnly());
+  assert(session.getClockNowUs() == 50_000);
   assert(waitUntil(() => atomicLoad(eosCalls) >= 2));
 
   session.play();
   assert(!session.getClock().getPaused());
-  session.playbackRate(2.0f);
+  session.setPlaybackRate(2.0f);
   assert(session.getClock().getRate() == 2.0f);
-  session.audioEnabled(false);
-  assert(!session.source().audioEnabled());
+  session.setAudioEnabled(false);
+  assert(!session.getSource().getAudioEnabled());
   assert(!session.isMuted());
-  session.muted(true);
+  session.setMuted(true);
   assert(session.isMuted());
   assert(session.getClock().isMuted());
-  session.muted(false);
+  session.setMuted(false);
   assert(!session.isMuted());
   assert(!session.getClock().isMuted());
   session.pause();
   assert(session.getClock().getPaused());
 
   session.close();
-  session.muted(true);
+  session.setMuted(true);
   assert(!session.isMuted());
   session.close();
   assert(session.isClosed());
-  assert(!session.producer().getRunning());
+  assert(!session.getProducer().getRunning());
   assert(session.getQueue().isClosed());
 
   // Default onEos (null) posts eosEvent via UiSystem.sendAppEvent.
@@ -1088,19 +1088,19 @@ unittest {
 
   // 1. Paused startup at 0 produces frame 0 even when audio exceeds 250 ms.
   clock.seekTo(0);
-  src.keyframeOnly(false);
+  src.setKeyframeOnly(false);
   src.seek(0);
   // Seed > 500 ms queued audio (48 kHz * 1 ch * 4 B = 192 KB/s) so this
   // regression check triggers regardless of host CPU thread count.
   sink.queued = 100_000;
-  assert(clock.queuedUs() > audioLeadBackpressureUs);
+  assert(clock.getQueuedUs() > audioLeadBackpressureUs);
   VideoFrame f0 = decodeNextVideoFrame(src);
   assert(f0.ptsUs == 0);
   releaseFrame(f0);
 
   // 2. Keyframe-only scrollbar drag skips audio and produces keyframe.
   clock.seekTo(4_000_000);
-  src.keyframeOnly(true);
+  src.setKeyframeOnly(true);
   src.seek(4_000_000);
   VideoFrame fDrag = decodeNextVideoFrame(src);
   assert(fDrag.ptsUs >= 3_800_000 && fDrag.ptsUs <= 4_200_000);
@@ -1110,7 +1110,7 @@ unittest {
   // 3. Paused rewind (precise seek backward) produces target frame even when
   //    audio queue exceeds the 250 ms audio-only threshold.
   clock.seekTo(1_200_000);
-  src.keyframeOnly(false);
+  src.setKeyframeOnly(false);
   src.seek(1_200_000);
   sink.queued = 100_000;
   VideoFrame fRewind = decodeNextVideoFrame(src);
@@ -1162,7 +1162,7 @@ unittest {
   auto dragged = session.getQueue().popFirst();
   assert(!dragged.isNull);
   VideoFrame fd = dragged.get;
-  assert(fd.generation == session.pendingGeneration());
+  assert(fd.generation == session.getPendingGeneration());
   assert(fd.ptsUs >= 3_800_000 && fd.ptsUs <= 4_200_000);
   releaseFrame(fd);
 
@@ -1172,7 +1172,7 @@ unittest {
   auto rewound = session.getQueue().popFirst();
   assert(!rewound.isNull);
   VideoFrame fr = rewound.get;
-  assert(fr.generation == session.pendingGeneration());
+  assert(fr.generation == session.getPendingGeneration());
   assert(fr.ptsUs >= 1_100_000 && fr.ptsUs <= 1_300_000);
   releaseFrame(fr);
 }

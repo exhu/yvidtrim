@@ -26,9 +26,10 @@ final class ButtonSystemPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!ButtonSystemPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.page = params.page;
-    this.tracker = ModelTracker!ButtonSystemPageModel.from(params.trackers);
+    this.tracker =
+      ModelTracker!ButtonSystemPageModel.from(params.getTrackers());
     syncPageStatus(
       this.demoTracker,
       DemoPage.buttonSystem,

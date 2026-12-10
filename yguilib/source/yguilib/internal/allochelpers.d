@@ -50,7 +50,7 @@ struct SmallBuffer(T, size_t stackCap) {
   }
 
   /// True when active storage has spilled to the heap slice.
-  @property bool isOnHeap() const nothrow @safe {
+  bool isOnHeap() const nothrow @safe {
     return usingHeap;
   }
 
@@ -427,7 +427,7 @@ struct ReusableArray(T) {
   /// Returns a reference to the last element (requires non-empty array).
   /// The returned reference is valid only until the next mutating call or
   /// move of this array.
-  ref inout(T) back() inout return {
+  ref inout(T) getBack() inout return {
     assert(count > 0, "ReusableArray back on empty array");
     return buf[count - 1];
   }
@@ -757,7 +757,7 @@ unittest {
   // SmallBuffer & ReusableArray: contains, addUnique, removeFirst with
   // interface, class (overridden opEquals proving `is`), pointer, value types.
   interface ItemIface {
-    int id() const;
+    int getId() const;
   }
 
   class EqualByValue : ItemIface {
@@ -767,7 +767,7 @@ unittest {
       val = v;
     }
 
-    int id() const {
+    int getId() const {
       return val;
     }
 
@@ -1027,7 +1027,7 @@ unittest {
   ra.push(20);
   ra.push(30);
   assert(ra.length == 3);
-  assert(ra.back == 30);
+  assert(ra.getBack() == 30);
   assert(ra[0] == 10 && ra[$ - 1] == 30);
 
   const int* stablePtr = ra[].ptr;

@@ -29,7 +29,7 @@ struct OffscreenTarget {
   /**
    * Grows the attachments to hold at least `w` x `h` pixels, keeping
    * `currentFbo` bound afterwards. Returns false, keeping the current
-   * allocation, when `w` or `h` is not positive or over `maxSize()`;
+   * allocation, when `w` or `h` is not positive or over `getMaxSize()`;
    * returns false and frees the GL objects (the next call retries) when
    * the framebuffer is incomplete.
    */
@@ -72,7 +72,7 @@ struct OffscreenTarget {
   }
 
   version (unittest) {
-    /// Lowers `maxSize()` to at most `n` (tests of the size limit).
+    /// Lowers `getMaxSize()` to at most `n` (tests of the size limit).
     void limitMaxSize(int n) {
       const int m = getMaxSize();
       fMaxSize = n < m ? n : m;
@@ -99,7 +99,7 @@ struct OffscreenTarget {
   }
 
   /**
-   * Deletes the GL objects and forgets `maxSize()`; the target can be
+   * Deletes the GL objects and forgets `getMaxSize()`; the target can be
    * reused afterwards.
    */
   void destroy() {
@@ -108,7 +108,7 @@ struct OffscreenTarget {
   }
 
 private:
-  /// Cached `maxSize()` (0: not queried yet).
+  /// Cached `getMaxSize()` (0: not queried yet).
   int fMaxSize;
 
   void destroyObjects() {
@@ -128,7 +128,7 @@ private:
 /**
  * Framebuffer binding, viewport, scissor (enabled and box) and clear
  * color captured before an offscreen pass and restored after it.
- * `Renderer.targetState()` builds it from the state the renderer tracks
+ * `Renderer.getTargetState()` builds it from the state the renderer tracks
  * (no GL queries); `capture()` reads it back from GL.
  */
 struct SavedTargetState {

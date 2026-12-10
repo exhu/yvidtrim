@@ -46,14 +46,14 @@ final class WidgetPainterSystem : WidgetSystem {
     if (ctx.renderer is null || ctx.visibleWidgets.length == 0) {
       return;
     }
-    drawWidgets(ctx.visibleWidgets, ctx.renderer);
+    setDrawWidgets(ctx.visibleWidgets, ctx.renderer);
   }
 
   void drawTree(VisibleWidgets widgets, Renderer r) {
     assert(widgets !is null);
     assert(r !is null);
 
-    drawWidgets(widgets, r);
+    setDrawWidgets(widgets, r);
     r.flush();
     foreach (ref vw; widgets) {
       vw.widget.setDirty(false);
@@ -61,7 +61,7 @@ final class WidgetPainterSystem : WidgetSystem {
   }
 
 private:
-  void drawWidgets(VisibleWidgets widgets, Renderer r) {
+  void setDrawWidgets(VisibleWidgets widgets, Renderer r) {
     bool activeClip = false;
     RectF activeClipRect;
     scope(exit) {
@@ -136,7 +136,7 @@ private:
   /**
    * Invokes the `CustomDraw` delegate with the canvas translated to the
    * content rect origin, so the delegate draws in content-local coordinates
-   * via `r.canvas()`; `Renderer` calls stay absolute.
+   * via `r.getCanvas()`; `Renderer` calls stay absolute.
    */
   static void drawCustom(Widget w, in RectF absContentRect, Renderer r) {
     auto cd = w.components.customDraw;

@@ -2,7 +2,7 @@
  * Hardware 2D renderer over GL ES (`Renderer`), owned by `Window`.
  *
  * Draws flat, rounded, dashed, textured and text primitives in logic
- * units (pixels = logic * `totalScaling()`), keeps the scissor clip
+ * units (pixels = logic * `getTotalScaling()`), keeps the scissor clip
  * stack, offscreen render targets (`beginTarget`/`endTarget`), the font
  * manager, the text texture cache and the shared pipelines used by
  * `Canvas`. The framebuffer, viewport, clear color, scissor and current
@@ -787,7 +787,7 @@ final class Renderer {
 
   /**
    * Creates an offscreen render target of `logicW` x `logicH` logic
-   * units: `max(1, ceil(logic * totalScaling()))` pixels. With `msaa`
+   * units: `max(1, ceil(logic * getTotalScaling()))` pixels. With `msaa`
    * it uses min(4, GL_MAX_SAMPLES) samples, falling back to no MSAA when
    * fewer than 2 are supported or the MSAA framebuffer is incomplete.
    * The caller owns the result and must call `RenderTarget.destroy()` on
@@ -821,7 +821,7 @@ final class Renderer {
    * Resizes `rt` to `logicW` x `logicH` logic units (pixels as in
    * `createRenderTarget`). Reallocates only if the pixel size changes or
    * `rt` is invalid (e.g. destroyed); the content is undefined after a
-   * reallocation and `rt.texture()` returns a new texture. A size that
+   * reallocation and `rt.getTexture()` returns a new texture. A size that
    * is not finite and positive, or exceeds the GL limit, is ignored.
    * `rt` must not be active.
    *
@@ -1174,7 +1174,7 @@ package(yguilib.render):
 
   /**
    * Cached glyph run of `text` (null when none), valid until the next
-   * `textRunFor` call; its slots sample `glyphAtlasTexture()`.
+   * `textRunFor` call; its slots sample `getGlyphAtlasTexture()`.
    */
   const(TextRun)* textRunFor(Font f, string text, int outlinePx) {
     if (textCache is null) {

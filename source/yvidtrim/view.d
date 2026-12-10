@@ -32,12 +32,12 @@ struct MainViewParams {
   MainEvents events;
 
   /// Tracked main application model (must be set via `withModelTracker`).
-  ref ModelTracker!MainModel modelTracker() return {
+  ref ModelTracker!MainModel getModelTracker() return {
     return fModelTracker.get;
   }
 
   /// Tracked scrollbar model (must be set via `withScrollbarTracker`).
-  ref ModelTracker!ScrollbarModel scrollbarTracker() return {
+  ref ModelTracker!ScrollbarModel getScrollbarTracker() return {
     return fScrollbarTracker.get;
   }
 
@@ -89,9 +89,9 @@ public:
   this(ref MainViewParams params) {
     assert(params.ui !is null, "UiSystem must not be null");
     fUi = params.ui;
-    fTracker = ModelTracker!MainModel.from(params.modelTracker);
+    fTracker = ModelTracker!MainModel.from(params.getModelTracker());
     auto sbTracker = ModelTracker!ScrollbarModel.from(
-      params.scrollbarTracker
+      params.getScrollbarTracker()
     );
     fWidgets = makeMainViewWidgets(
       fUi, params.stream, sbTracker, params.events
@@ -145,7 +145,7 @@ public:
   }
 
   /// Marks whether the timeline thumb is currently being dragged by the user.
-  void scrubDragging(bool active) {
+  void setScrubDragging(bool active) {
     fScrubDragging = active;
   }
 
@@ -166,21 +166,21 @@ public:
   }
 
   /// Main video surface widget.
-  Widget videoWidget() {
+  Widget getVideoWidget() {
     return fWidgets.videoSurface;
   }
 
   /// Clears buffered Export log lines and resets the VirtList scroll position.
   void clearExportLog() {
     const size_t prevCount =
-      fWidgets.overlays.exportListTracker().getModel().itemsCount;
+      fWidgets.overlays.getExportListTracker().getModel().itemsCount;
     fWidgets.overlays.exportLogProvider.clear();
-    auto edit = fWidgets.overlays.exportListTracker().edit();
+    auto edit = fWidgets.overlays.getExportListTracker().edit();
     if (prevCount > 0) {
       edit.removeItems(0, prevCount);
     }
     edit.requestScrollToIndex(0);
-    fWidgets.overlays.exportListTracker().commit(edit);
+    fWidgets.overlays.getExportListTracker().commit(edit);
   }
 
   /// Appends `lines` to the Export log, auto-scrolling when at the bottom.
@@ -189,8 +189,8 @@ public:
       return;
     }
     const size_t prevCount =
-      fWidgets.overlays.exportListTracker().getModel().itemsCount;
-    auto vc = exportVirtListComponent();
+      fWidgets.overlays.getExportListTracker().getModel().itemsCount;
+    auto vc = getExportVirtListComponent();
     if (vc !is null && vc.itemsCount == prevCount
         && vc.getTotalMainSize() > vc.getViewportMainSize()) {
       autoScroll =
@@ -198,37 +198,37 @@ public:
           ) - 24.0f);
     }
     fWidgets.overlays.exportLogProvider.appendLines(lines);
-    const size_t newCount = fWidgets.overlays.exportLogProvider.count();
-    auto edit = fWidgets.overlays.exportListTracker().edit();
+    const size_t newCount = fWidgets.overlays.exportLogProvider.getCount();
+    auto edit = fWidgets.overlays.getExportListTracker().edit();
     edit.insertItems(prevCount, lines.length);
     if (autoScroll && newCount > 0) {
       edit.requestScrollToIndex(newCount - 1);
     }
-    fWidgets.overlays.exportListTracker().commit(edit);
+    fWidgets.overlays.getExportListTracker().commit(edit);
   }
 
   /// Resets the vertical scroll position of the Help or Info popup to top.
   void resetOverlayScroll(OverlayKind kind) {
     if (kind == OverlayKind.help) {
-      auto ed = fWidgets.overlays.helpTextBoxTracker().edit();
+      auto ed = fWidgets.overlays.getHelpTextBoxTracker().edit();
       ed.requestScrollToTop();
-      fWidgets.overlays.helpTextBoxTracker().commit(ed);
+      fWidgets.overlays.getHelpTextBoxTracker().commit(ed);
     } else if (kind == OverlayKind.info) {
-      auto ed = fWidgets.overlays.infoTextBoxTracker().edit();
+      auto ed = fWidgets.overlays.getInfoTextBoxTracker().edit();
       ed.requestScrollToTop();
-      fWidgets.overlays.infoTextBoxTracker().commit(ed);
+      fWidgets.overlays.getInfoTextBoxTracker().commit(ed);
     }
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
   /// edit draft, so the field shows text).
   void presetJumpText(string text) {
-    auto ed = fWidgets.overlays.jumpEditTracker().edit();
+    auto ed = fWidgets.overlays.getJumpEditTracker().edit();
     ed.text = text;
     ed.cursor = text.length;
     ed.selStart = 0;
     ed.selEnd = 0;
-    fWidgets.overlays.jumpEditTracker().commit(ed);
+    fWidgets.overlays.getJumpEditTracker().commit(ed);
   }
 
 private:
@@ -258,9 +258,10 @@ private:
   void syncOverlays(const MainModel m) {
     syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {
-      updateTextBoxContent(fWidgets.overlays.helpTextBoxTracker(), m.helpText);
+      updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
+        m.helpText);
     }
-    updateTextBoxContent(fWidgets.overlays.infoTextBoxTracker(), m.infoText);
+    updateTextBoxContent(fWidgets.overlays.getInfoTextBoxTracker(), m.infoText);
     updateCaption(fWidgets.overlays.jumpErrorLabel, m.jumpError);
     updateCaption(fWidgets.overlays.exportTitleLabel, m.exportTitle);
     updateCaption(fWidgets.overlays.exportStepLabel, m.exportStepTitle);
@@ -348,7 +349,7 @@ private:
     applyCardSize(fWidgets.overlays.exportCard, expW, expH);
   }
 
-  VirtListComponent exportVirtListComponent() {
+  VirtListComponent getExportVirtListComponent() {
     if (auto wv = fUi.getWidgetViews().findByName(virtListWidgetViewName)) {
       if (auto vlv = cast(VirtListWidgetView) wv) {
         Widget vp = vlv.viewport(fWidgets.overlays.exportVirtList);
@@ -707,9 +708,9 @@ unittest {
   assert(view.fWidgets.timeline.state.markInUs == 1_000_000);
   assert(view.fWidgets.timeline.state.markOutUs == 6_000_000);
   assert(!view.isScrubDragging());
-  view.scrubDragging(true);
+  view.setScrubDragging(true);
   assert(view.isScrubDragging());
-  view.scrubDragging(false);
+  view.setScrubDragging(false);
   assert(!view.isScrubDragging());
 }
 
@@ -741,7 +742,7 @@ unittest {
   auto videoSw = view.fWidgets.videoContentSwitcher.components.switcher;
   assert(videoSw !is null);
   assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
-    view.videoWidget());
+    view.getVideoWidget());
 
   auto m = modelTracker.edit();
   m.hasVideo = false;
@@ -786,7 +787,7 @@ unittest {
   assert(view.fWidgets.overlays.infoCard.visible);
   assert(!view.fWidgets.overlays.exportCard.visible);
   assert(activeDialog(ui) is view.fWidgets.overlays.infoCard);
-  assert(view.fWidgets.overlays.infoTextBoxTracker().getModel().text
+  assert(view.fWidgets.overlays.getInfoTextBoxTracker().getModel().text
     == "Stream #0: h264");
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName

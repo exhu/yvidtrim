@@ -22,10 +22,10 @@ interface AudioSink {
   void resume();
 
   /// Returns the number of bytes currently queued (>= 0).
-  int queuedBytes();
+  int getQueuedBytes();
 
   /// Sets the audio output gain multiplier (>= 0.0f finite).
-  void gain(float g);
+  void setGain(float g);
 
   /// Closes and releases the audio sink (idempotent).
   void close();
@@ -70,12 +70,12 @@ final class SdlAudioSink : AudioSink {
   }
 
   /// Returns the number of bytes currently queued (>= 0).
-  int queuedBytes() {
+  int getQueuedBytes() {
     return yvidtrim_sdl3_audio_queued_bytes(fStream);
   }
 
   /// Sets the audio output gain multiplier (>= 0.0f finite).
-  void gain(float g) {
+  void setGain(float g) {
     yvidtrim_sdl3_audio_set_gain(fStream, g);
   }
 
@@ -231,7 +231,7 @@ final class AudioMasterClock : PlaybackClock {
   }
 
   /// Current seek generation, incremented on every `seekTo()`.
-  uint generation() {
+  uint getGeneration() {
     synchronized (fMutex) {
       return fGeneration;
     }
@@ -275,7 +275,7 @@ final class AudioMasterClock : PlaybackClock {
 
   /**
    * Queues decoded F32 PCM bytes starting at `ptsUs` when active at 1x and
-   * `expectedGeneration` matches `generation()`. Stale chunks are dropped.
+   * `expectedGeneration` matches `getGeneration()`. Stale chunks are dropped.
    */
   void pushPcmForGeneration(
     long ptsUs,
@@ -292,7 +292,8 @@ final class AudioMasterClock : PlaybackClock {
 
   /**
    * Clears queued audio and resets the audio anchor when `expectedGeneration`
-   * matches `generation()`, dropping any stray PCM queued before a worker seek.
+   * matches `getGeneration()`, dropping any stray PCM
+   * queued before a worker seek.
    */
   void clearBufferedForGeneration(uint expectedGeneration) {
     synchronized (fMutex) {
@@ -315,7 +316,7 @@ final class AudioMasterClock : PlaybackClock {
     }
   }
 
-  /// Marks audio EOF only when `expectedGeneration` matches `generation()`.
+  /// Marks audio EOF only when `expectedGeneration` matches `getGeneration()`.
   void notifyAudioEofForGeneration(uint expectedGeneration) {
     synchronized (fMutex) {
       if (expectedGeneration == fGeneration) {
@@ -332,22 +333,22 @@ final class AudioMasterClock : PlaybackClock {
   }
 
   /// Mutes or unmutes audio output while keeping the stream draining.
-  void muted(bool enabled) {
+  void setMuted(bool enabled) {
     synchronized (fMutex) {
       fMuted = enabled;
       if (fSink !is null && !fClosed) {
-        fSink.gain(enabled ? 0.0f : 1.0f);
+        fSink.setGain(enabled ? 0.0f : 1.0f);
       }
     }
   }
 
   /// Duration in microseconds of audio currently queued in the sink.
-  long queuedUs() {
+  long getQueuedUs() {
     synchronized (fMutex) {
       if (fSink is null || fClosed || fBytesPerSec <= 0) {
         return 0;
       }
-      return bytesToUs(fSink.queuedBytes());
+      return bytesToUs(fSink.getQueuedBytes());
     }
   }
 
@@ -422,7 +423,7 @@ private:
       }
       return fLastReportedUs;
     }
-    const int qb = fSink.queuedBytes();
+    const int qb = fSink.getQueuedBytes();
     if (fAudioEof && qb <= 0) {
       const long handoffUs = fSubmittedEndPtsUs > fLastReportedUs
         ? fSubmittedEndPtsUs
@@ -482,11 +483,11 @@ version (unittest) {
       isPaused = false;
     }
 
-    int queuedBytes() {
+    int getQueuedBytes() {
       return queued;
     }
 
-    void gain(float g) {
+    void setGain(float g) {
       gainCalls++;
       currentGain = g;
     }
@@ -511,7 +512,7 @@ unittest {
   assert(clock.getPaused());
   assert(clock.getRate() == 1.0f);
   assert(clock.getNowUs() == 0);
-  assert(clock.queuedUs() == 0);
+  assert(clock.getQueuedUs() == 0);
   fakeTime += 50_000;
   assert(clock.getNowUs() == 0);
 
@@ -561,12 +562,12 @@ unittest {
   // Push 100 ms starting at 100_000 us -> submittedEndPtsUs = 200_000.
   clock.pushPcm(100_000, chunk[]);
   assert(sink.queued == 400);
-  assert(clock.queuedUs() == 100_000);
+  assert(clock.getQueuedUs() == 100_000);
   assert(clock.getNowUs() == 100_000);
 
   // Drain 40 ms -> 240 bytes remaining (60 ms queued) -> nowUs = 140_000.
   sink.queued = 240;
-  assert(clock.queuedUs() == 60_000);
+  assert(clock.getQueuedUs() == 60_000);
   assert(clock.getNowUs() == 140_000);
 
   // Backward jitter in queuedBytes is clamped monotonically.
@@ -657,7 +658,7 @@ unittest {
   assert(!clock.isMuted());
   assert(clock.getNowUs() == 25_000);
 
-  clock.muted(true);
+  clock.setMuted(true);
   assert(clock.isMuted());
   assert(sink.gainCalls == 1);
   assert(sink.currentGain == 0.0f);
@@ -666,7 +667,7 @@ unittest {
   sink.queued = 200; // Draining continues smoothly while muted.
   assert(clock.getNowUs() == 50_000);
 
-  clock.muted(false);
+  clock.setMuted(false);
   assert(!clock.isMuted());
   assert(sink.gainCalls == 2);
   assert(sink.currentGain == 1.0f);
@@ -675,7 +676,7 @@ unittest {
 
   clock.close();
   // Calling muted after close updates state without touching closed sink.
-  clock.muted(true);
+  clock.setMuted(true);
   assert(clock.isMuted());
   assert(sink.gainCalls == 2);
 
@@ -685,9 +686,9 @@ unittest {
   auto silentClock = new AudioMasterClock(silentParams);
   scope (exit) silentClock.close();
   assert(!silentClock.isMuted());
-  silentClock.muted(true);
+  silentClock.setMuted(true);
   assert(silentClock.isMuted());
-  silentClock.muted(false);
+  silentClock.setMuted(false);
   assert(!silentClock.isMuted());
 }
 
@@ -704,13 +705,13 @@ unittest {
   scope (exit) clock.close();
 
   ubyte[400] chunk; // 100 ms.
-  assert(clock.generation() == 0);
+  assert(clock.getGeneration() == 0);
   clock.resume();
   clock.pushPcmForGeneration(0, chunk[], 0);
   assert(sink.queued == 400);
 
   clock.seekTo(500_000);
-  const uint gen1 = clock.generation();
+  const uint gen1 = clock.getGeneration();
   assert(gen1 == 1);
   assert(sink.queued == 0);
 
@@ -729,7 +730,7 @@ unittest {
   // Matching generation clear empties queued audio without bumping generation.
   clock.clearBufferedForGeneration(gen1);
   assert(sink.queued == 0);
-  assert(clock.generation() == gen1);
+  assert(clock.getGeneration() == gen1);
 
   // Matching generation EOF triggers handoff once drained.
   clock.pushPcmForGeneration(500_000, chunk[], gen1);

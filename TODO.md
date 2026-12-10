@@ -4,13 +4,10 @@ VersionedModel and ModelTracker if updated in pull mode.
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc.
 
-- go back got getter and setters: replace @property overloaded methods with
-explicit getXXX/setXXX update codestyle rules
-
 - command state as a `VersionedModel`: move runtime command state
   (`enabled`, later `checked`) out of `CommandRegistry` entries into a
   `CommandStateModel : VersionedModel` (labels and key bindings stay in
-  the registry); replace `CommandRegistry.enabledRevision` and
+  the registry); replace `CommandRegistry.getEnabledRevision` and
   `ButtonComponent.commandRevision`/`syncCommandEnabled` with a
   `ModelTracker!CommandStateModel` per command-bound control.
   -- setters must skip edit()/commit() when the value is unchanged, so
@@ -29,7 +26,7 @@ explicit getXXX/setXXX update codestyle rules
   bindings accordingly.
   -- input context stack (e.g. global, main, dialog, captured): each context
   declares whether it blocks lower ones; bindings are scoped to contexts.
-  Replaces `modalActive`/`Controller.inputUnderModal` and the binding
+  Replaces `getModalActive`/`Controller.getInputUnderModal` and the binding
   `underModal` flag (screenshot/debug draw become global bindings).
   -- captured mode: a widget (3d viewport, game view) captures mouse and keys
   persistently (relative mouse, beyond the current press-only
@@ -40,17 +37,11 @@ explicit getXXX/setXXX update codestyle rules
   -- mouse and gamepad bindings to commands (gamepad events need SDL wrapper
   support first, see `wrap-c-lib`).
   -- checkable commands: a `checkable` command attribute plus `checked`
-  state in `CommandStateModel` (like `enabled`: `setChecked`/`isChecked`),
+  state in `CommandStateModel` (like `enabled`: `setChecked`/`getChecked`),
   so toggle buttons, checkboxes and checkable popup-menu items bound to
   the command reflect it and stay in sync whether it is triggered by
   shortcut, button or menu (e.g. "keep audio", loop playback).
   -- user-rebindable keys.
-
-- check serve-d false warnings on property overloads: IDE reports "cannot
-  overload both property and non-property functions" at
-  yguilib/source/yguilib/controller/package.d:152 (`inputUnderModal`
-  getter/setter, both `@property`; `DefaultController` getter at :197,
-  setter at :240), while the Meson build compiles fine.
 
 - yvidtrim: add options modal popup (add a gui button and a shortcut to show it) with checkbox "keep audio" (default is ON), use new OptionsModel versioned model class for options, when this setting is off export video without audio tracks (-an ffmpeg option).
 
@@ -72,7 +63,6 @@ and codec selection, crop, scale etc.
   `yguilib/style.d`) as the single source of widget look, so reskinning can
   be implemented later; update the `yguilib.common` rule in `AGENTS.md` and
   `gui-widget/SKILL.md` accordingly.
-
 
 - assets management (transparent mapping to embedded import string and file stream data)
 - extended font management (proper name, styles)

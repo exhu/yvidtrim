@@ -6,7 +6,7 @@ module guidemo.demo_model_helpers;
 import guidemo.model : DemoModel, DemoPage, demoPages;
 
 /// Returns the total number of demo pages.
-size_t pageCount() {
+size_t getPageCount() {
   return demoPages.length;
 }
 
@@ -46,7 +46,7 @@ string formatGlobalHints(string debugDrawLabel) {
 }
 
 /// Builds header tab captions prefixed with 1-based page numbers.
-string[] headerTabNames() {
+string[] getHeaderTabNames() {
   import std.format : format;
 
   string[] names;
@@ -58,7 +58,7 @@ string[] headerTabNames() {
 }
 
 unittest {
-  assert(pageCount() == 15);
+  assert(getPageCount() == 15);
 
   auto m = new DemoModel();
   assert(isPageActive(m, DemoPage.layoutPainter));
@@ -86,7 +86,7 @@ unittest {
         ~ "[Alt+F12] Debug draw: page+hidden | [F12] Screenshot | [Q/Esc] Quit"
   );
 
-  auto tabs = headerTabNames();
+  auto tabs = getHeaderTabNames();
   assert(tabs.length == 15);
   assert(tabs[0] == "[1] Layout & Paint");
   assert(tabs[5] == "[6] Scrollbars");

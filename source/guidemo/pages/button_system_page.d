@@ -89,7 +89,7 @@ final class ButtonSystemPage {
   }
 
   /// Shows or hides the page.
-  void visible(bool visible) {
+  void setVisible(bool visible) {
     if (root.visible != visible) {
       root.visible = visible;
       root.update(WidgetUpdateScope.layout);
@@ -97,7 +97,7 @@ final class ButtonSystemPage {
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

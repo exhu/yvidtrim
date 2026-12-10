@@ -115,7 +115,7 @@ final class VideoTransport {
   }
 
   /// The attached producer; null when none is attached.
-  VideoProducer producer() {
+  VideoProducer getProducer() {
     return fProducer;
   }
 
@@ -125,7 +125,7 @@ final class VideoTransport {
   }
 
   /// Pts of the last frame: duration minus one frame.
-  long lastFramePtsUs() const {
+  long getLastFramePtsUs() const {
     return durationUs - frameUs;
   }
 
@@ -147,7 +147,7 @@ final class VideoTransport {
       pause();
       return;
     }
-    if (fState.positionUs >= lastFramePtsUs()) {
+    if (fState.positionUs >= getLastFramePtsUs()) {
       seekTo(0);
     }
     play();
@@ -155,7 +155,7 @@ final class VideoTransport {
 
   /// Seeks to `us` clamped to `[0, last frame pts]`.
   void seekTo(long us) {
-    const long last = lastFramePtsUs();
+    const long last = getLastFramePtsUs();
     const long target = us < 0 ? 0 : (us > last ? last : us);
     const uint g = queue.flush();
     clock.seekTo(target);
@@ -259,7 +259,7 @@ private:
 
   void pauseIfAtEnd() {
     if (fState.endOfStream && fState.playing
-        && fState.positionUs >= lastFramePtsUs()) {
+        && fState.positionUs >= getLastFramePtsUs()) {
       pause();
     }
   }
@@ -280,8 +280,8 @@ unittest {
   auto t = new VideoTransport(params);
   scope (exit) t.close();
   const auto s = &t.getState();
-  assert(t.producer() is null);
-  assert(t.lastFramePtsUs() == 59_960_000);
+  assert(t.getProducer() is null);
+  assert(t.getLastFramePtsUs() == 59_960_000);
   assert(s.pendingGeneration == queue.getGeneration());
 
   // Play/Pause toggles the clock and `playing`.
@@ -404,7 +404,7 @@ unittest {
     .withFrameDurationUs(40_000);
   auto t = new VideoTransport(params);
   t.attachProducer(p);
-  assert(t.producer() is p);
+  assert(t.getProducer() is p);
   scope (exit) t.close();
   p.start(0);
   assert(waitForSynthetic(() => queue.length() == 4));
@@ -420,5 +420,5 @@ unittest {
   releaseFrame(head);
   t.close();
   assert(!p.getRunning() && queue.isClosed());
-  assert(src.freeBufferCount() == videoPoolSize);
+  assert(src.getFreeBufferCount() == videoPoolSize);
 }

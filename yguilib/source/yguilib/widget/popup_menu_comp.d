@@ -56,7 +56,7 @@ interface PopupMenuInputSink {
 
 /**
  * Marker component on the shared full-window popup menu layer
- * (registered under this component type, see `UiSystem.popupMenuLayer()`).
+ * (registered under this component type, see `UiSystem.getPopupMenuLayer()`).
  * Every menu panel is a child of the layer; the layer's `SwitcherComponent`
  * tracks the one open panel, while this component holds its owner and
  * placement state for `PopupMenuSystem`.

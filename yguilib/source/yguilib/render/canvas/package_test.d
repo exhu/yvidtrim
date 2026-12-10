@@ -906,7 +906,7 @@ unittest {
   assert(near(15, 25, 128, 0, 0, 3));
   cv.setShadow(Shadow.init);
 
-  // 10. RenderTarget.texture() as a Pattern: upright and tiled cleanly
+  // 10. RenderTarget.getTexture() as a Pattern: upright and tiled cleanly
   RenderTarget rt = r.createRenderTarget(20, 20, false);
   assert(rt !is null);
   scope(exit) rt.destroy();

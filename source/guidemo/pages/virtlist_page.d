@@ -136,8 +136,8 @@ final class VirtListPage {
     const size_t vPool = (vComp !is null) ? vComp.getPooledWidgetsCount() : 0;
     const size_t hAct = (hComp !is null) ? hComp.getActiveWidgetsCount() : 0;
     const size_t hPool = (hComp !is null) ? hComp.getPooledWidgetsCount() : 0;
-    const size_t stops = vProvider.recycledStopCount();
-    const size_t videos = vProvider.activeVideoCount();
+    const size_t stops = vProvider.getRecycledStopCount();
+    const size_t videos = vProvider.getActiveVideoCount();
 
     const auto cur = tracker.getModel();
     if (cur.vItemsCount == vm.itemsCount &&
@@ -190,7 +190,7 @@ final class VirtListPage {
 
   /// Returns whether any vertical video row is animating.
   bool hasActiveVideos() const {
-    return vProvider.activeVideoCount() > 0;
+    return vProvider.getActiveVideoCount() > 0;
   }
 
   /// Advances video row animations by `dt`; returns true if changed.
@@ -204,17 +204,17 @@ final class VirtListPage {
   }
 
   /// Returns the vertical VirtList root widget.
-  Widget verticalListRoot() {
+  Widget getVerticalListRoot() {
     return vListRoot;
   }
 
   /// Returns the horizontal VirtList root widget.
-  Widget horizontalListRoot() {
+  Widget getHorizontalListRoot() {
     return hListRoot;
   }
 
   /// Shows or hides the page.
-  void visible(bool visible) {
+  void setVisible(bool visible) {
     if (root.visible != visible) {
       root.visible = visible;
       root.update(WidgetUpdateScope.layout);
@@ -222,7 +222,7 @@ final class VirtListPage {
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

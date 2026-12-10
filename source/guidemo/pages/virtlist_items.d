@@ -46,7 +46,7 @@ final class VerticalItemsModel : VersionedModel {
   size_t resetGeneration = 0;
 
   /// Returns the number of items.
-  size_t itemsLength() const {
+  size_t getItemsLength() const {
     return items.length;
   }
 
@@ -130,7 +130,7 @@ final class HorizontalItemsModel : VersionedModel {
   uint nextItemId = 0;
 
   /// Returns the number of items.
-  size_t itemsLength() const {
+  size_t getItemsLength() const {
     return items.length;
   }
 
@@ -204,19 +204,19 @@ private:
 unittest {
   auto v = new VerticalItemsModel();
   v.resetItems(24);
-  assert(v.itemsLength == 24);
+  assert(v.getItemsLength() == 24);
   assert(v.items[0].kind == VerticalItemKind.header);
   assert(v.items[1].kind == VerticalItemKind.video);
   assert(v.resetGeneration == 1);
 
   v.insertItemAt(0);
-  assert(v.itemsLength == 25);
+  assert(v.getItemsLength() == 25);
   assert(v.items[0].kind == VerticalItemKind.video);
   assert(v.items[0].itemId == 24);
   v.removeItemAt(0);
   assert(v.items[0].kind == VerticalItemKind.header);
   v.removeItemAt(100);
-  assert(v.itemsLength == 24);
+  assert(v.getItemsLength() == 24);
 
   // First video in range gets expanded, then the expanded one collapses
   assert(v.toggleExpandNear(0, 4) == 1);
@@ -231,9 +231,9 @@ unittest {
   assert(h.toggleResizeNear(0, 3) == 1);
   assert(h.items[1].resized);
   h.insertItemAt(100);
-  assert(h.itemsLength == 11);
+  assert(h.getItemsLength() == 11);
   assert(h.items[10].kind == HorizontalItemKind.segment);
   h.removeItemAt(10);
-  assert(h.itemsLength == 10);
+  assert(h.getItemsLength() == 10);
   assert(new HorizontalItemsModel().toggleResizeNear(0, 1) == size_t.max);
 }

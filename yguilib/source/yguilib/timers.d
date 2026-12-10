@@ -273,7 +273,7 @@ unittest {
   assert(isClose(t.getProgress(), 0.0f));
   assert(t.isAtTarget(true));
 
-  // pingPong duration() preserves return half up to 2 * duration.
+  // pingPong getDuration() preserves return half up to 2 * duration.
   t.start(1.0f, AnimationWrapMode.pingPong);
   t.setPaused(false);
   t.update(1.5f); // return half: progress = 0.5

@@ -271,7 +271,7 @@ unittest {
   assert(m1.x > 0.0f && m1.y > 0.0f);
   assert(f1.measureText("") == PointF(0.0f, 0.0f));
 
-  // scale() updates scaledSize and falls back to 1.0f for non-finite/<=0.
+  // setScale() updates scaledSize and falls back to 1.0f for non-finite/<=0.
   f1.setScale(2.0f);
   assert(f1.getScaledSize() == 24.0f);
   const PointF m2 = f1.measureText("Hello");

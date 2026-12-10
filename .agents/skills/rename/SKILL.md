@@ -89,7 +89,7 @@ rdmd .agents/skills/rename/scripts/rename.d symbol \
   --owner Widget --member-only --find setCaption --find setVisible
 
 rdmd .agents/skills/rename/scripts/rename.d symbol \
-  --summary --map getStats=queueStats --map setStatsEnabled=statsEnabled \
+  --summary --map queueStats=getQueueStats --map liveCount=getLiveCount \
   yguilib source
 ```
 

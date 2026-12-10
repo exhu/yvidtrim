@@ -108,7 +108,7 @@ final class ButtonComponent : WidgetComponent {
       return false;
     }
     commandRevision = revision;
-    const bool on = commandRegistry.enabled(command);
+    const bool on = commandRegistry.getEnabled(command);
     if (w.inputEnabled == on) {
       return false;
     }

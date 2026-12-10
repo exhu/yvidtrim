@@ -36,7 +36,7 @@ struct TooltipLayerBuilder {
 
   /// Builds the transparent pass-through tooltip layer and hidden popup child
   /// and registers the layer with `ui` (retrieve it via
-  /// `UiSystem.tooltipLayer()`). Asserts that no other live tooltip layer is
+  /// `UiSystem.getTooltipLayer()`). Asserts that no other live tooltip layer is
   /// registered. `parent` is allowed to be null in headless unit tests.
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
@@ -198,7 +198,7 @@ unittest {
   assert(layer.components.tooltipLayer.timing == fast);
 }
 
-// Test 3: building the tooltip layer registers it as `ui.tooltipLayer()`
+// Test 3: building the tooltip layer registers it as `ui.getTooltipLayer()`
 // until it is released.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;

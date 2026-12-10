@@ -34,7 +34,7 @@ struct EventName {
 
 /**
  * Runtime registry of event names, owned by one `UiSystem`
- * (`UiSystem.events()`). Append-only: ids are never removed. Names are
+ * (`UiSystem.getEvents()`). Append-only: ids are never removed. Names are
  * never added implicitly; `register` is the only way to create an id (in
  * practice via `registerSet`). All calls must be made on the thread that
  * created the registry (asserted); other threads only carry `EventId`s.

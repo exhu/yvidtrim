@@ -9,7 +9,7 @@ import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
 import guidemo.commands : GuidemoCommands, pageKeyCount;
-import guidemo.demo_model_helpers : pageCount;
+import guidemo.demo_model_helpers : getPageCount;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabsModel;
 import guidemo.view : DemoEvents, DemoView;
@@ -21,12 +21,12 @@ struct DemoControllerParams {
   DemoView view;
 
   /// Returns the shared demo model tracker (must be set via `withTracker`).
-  @property ref ModelTracker!DemoModel tracker() return {
+  ref ModelTracker!DemoModel getTracker() return {
     return fTracker.get;
   }
 
   /// Returns the header tab control model tracker.
-  @property ref ModelTracker!TabsModel tabsTracker() return {
+  ref ModelTracker!TabsModel getTabsTracker() return {
     return fTabsTracker.get;
   }
 
@@ -79,8 +79,8 @@ final class DemoController : DefaultController {
     fCommands =
       params.ui.getCommands().getEventRegistry().set!GuidemoCommands();
     this.view = params.view;
-    this.tracker = ModelTracker!DemoModel.from(params.tracker);
-    this.tabsTracker = ModelTracker!TabsModel.from(params.tabsTracker);
+    this.tracker = ModelTracker!DemoModel.from(params.getTracker());
+    this.tabsTracker = ModelTracker!TabsModel.from(params.getTabsTracker());
   }
 
   invariant {
@@ -123,7 +123,7 @@ private:
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
     const size_t idx = fEvents.headerTabSwitch.payload(ev).index;
-    if (idx < pageCount()) {
+    if (idx < getPageCount()) {
       model.activePage = idx;
     }
     const size_t newPage = model.activePage;
@@ -152,13 +152,14 @@ private:
     bool handled = true;
 
     if (fCommands.nextPage.matches(ev)) {
-      model.activePage = (model.activePage + 1) % pageCount();
+      model.activePage = (model.activePage + 1) % getPageCount();
     } else if (fCommands.prevPage.matches(ev)) {
-      model.activePage = (model.activePage + pageCount() - 1) % pageCount();
+      model.activePage =
+        (model.activePage + getPageCount() - 1) % getPageCount();
     } else {
       handled = false;
-      const size_t count = pageCount() < pageKeyCount
-        ? pageCount()
+      const size_t count = getPageCount() < pageKeyCount
+        ? getPageCount()
         : pageKeyCount;
       foreach (i; 0 .. count) {
         if (fCommands.goPage(i).matches(ev)) {
@@ -299,7 +300,7 @@ unittest {
     ),
     cmds.prevPage
   ));
-  const size_t last = pageCount() - 1;
+  const size_t last = getPageCount() - 1;
   demoCtrl.handleEvent(fire(cmds.nextPage));
   assert(demoCtrl.tracker.getModel().activePage == 10);
   assert(demoCtrl.tabsTracker.getModel().activeTab == 10);

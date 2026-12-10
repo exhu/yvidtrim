@@ -254,7 +254,7 @@ public:
   }
 
   /// Thread-safe query of the current `ExportStatus`.
-  ExportStatus currentStatus() {
+  ExportStatus getCurrentStatus() {
     fMutex.lock();
     scope (exit) fMutex.unlock();
     return fSnapshot.status;

@@ -5,7 +5,7 @@
  * places the open panel.
  *
  * Every menu's panel is a child of the window's shared popup menu layer
- * (`UiSystem.popupMenuLayer()`, built with `createPopupMenuLayer` from
+ * (`UiSystem.getPopupMenuLayer()`, built with `createPopupMenuLayer` from
  * `yguilib.controls.ui_layers` before any menu). At most one menu per layer
  * is open: opening a menu closes the open one first (sending its closed
  * event). The layer is shown while a menu is open, so it swallows every
@@ -20,7 +20,7 @@
  *   open menu. A press outside the panel (the layer's backdrop mouse-down
  *   event) closes the menu and is swallowed.
  * - Activation closes the menu, then sends `actionEvent` (`value[0]` = item
- *   index, `viewWidget` = the menu's panel, `PopupMenu.rootWidget()`), then
+ *   index, `viewWidget` = the menu's panel, `PopupMenu.getRootWidget()`), then
  *   `closedEvent` (same `viewWidget`).
  * - The menu never takes keyboard focus: a focused text edit keeps its
  *   session while the menu is used.
@@ -159,7 +159,7 @@ struct PopupMenuBuilder {
   }
 
   /// Builds the hidden menu panel under the shared popup menu layer
-  /// `ui.popupMenuLayer()`, which must exist (see `createPopupMenuLayer`).
+  /// `ui.getPopupMenuLayer()`, which must exist (see `createPopupMenuLayer`).
   PopupMenu build(UiSystem ui) {
     assert(ui !is null, "ui must not be null");
     Widget layer = ui.getPopupMenuLayer();
@@ -320,14 +320,14 @@ final class PopupMenu : PopupMenuInputSink {
   }
 
   /// Returns whether item `index` is enabled (separators are disabled).
-  bool itemEnabled(size_t index) const {
+  bool getItemEnabled(size_t index) const {
     assert(index < state.items.length, "item index out of bounds");
     return state.items[index].enabled;
   }
 
   /// Enables or disables item `index`; disabling the highlighted item
   /// clears the highlight.
-  void itemEnabled(size_t index, bool newValue) {
+  void setItemEnabled(size_t index, bool newValue) {
     assert(index < state.items.length, "item index out of bounds");
     if (state.items[index].enabled == newValue) {
       return;
@@ -1104,21 +1104,21 @@ unittest {
   const PopupMenuStyle st;
   assert(menu.isActivatable(0) && menu.isActivatable(3));
   assert(!menu.isActivatable(2), "separator must not be activatable");
-  assert(!menu.itemEnabled(2));
+  assert(!menu.getItemEnabled(2));
   assert(!menu.isActivatable(4));
 
   Widget label1 = panel.getChildren()[1].getChildren()[0];
   Widget short1 = panel.getChildren()[1].getChildren()[1];
   assert(label1.components.textLabel.color == st.text);
   assert(short1.components.textLabel.color == st.shortcutText);
-  menu.itemEnabled(1, false);
-  assert(!menu.itemEnabled(1) && !menu.isActivatable(1));
+  menu.setItemEnabled(1, false);
+  assert(!menu.getItemEnabled(1) && !menu.isActivatable(1));
   assert(panel.components.widgetArray.modelChanged);
   frame.run();
   assert(!panel.components.widgetArray.modelChanged);
   assert(label1.components.textLabel.color == st.disabledText);
   assert(short1.components.textLabel.color == st.disabledText);
-  menu.itemEnabled(1, true);
+  menu.setItemEnabled(1, true);
   frame.run();
   assert(label1.components.textLabel.color == st.text);
 
@@ -1600,11 +1600,11 @@ unittest {
     PopupMenuStyle.init.highlightBg);
 
   // Disabled items are skipped; disabling the highlighted one clears it.
-  h.menu.itemEnabled(1, false);
+  h.menu.setItemEnabled(1, false);
   h.key(Keycode.home, Scancode.home);
   h.key(Keycode.down, Scancode.down);
   assert(litIndex(h.menu) == 3);
-  h.menu.itemEnabled(3, false);
+  h.menu.setItemEnabled(3, false);
   assert(litIndex(h.menu) == -1);
   h.key(Keycode.up, Scancode.up);
   assert(litIndex(h.menu) == 0);
@@ -1763,7 +1763,7 @@ unittest {
 unittest {
   auto h = new MenuHarness();
   h.open(PointF(50, 60));
-  h.menu.itemEnabled(1, false);
+  h.menu.setItemEnabled(1, false);
   h.step();
   h.clearSeen();
 

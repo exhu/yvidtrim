@@ -178,32 +178,32 @@ final class TextEditPage {
   }
 
   /// Returns the "any text" edit.
-  Widget anyTextEdit() {
+  Widget getAnyTextEdit() {
     return anyEdit;
   }
 
   /// Returns the timecode edit.
-  Widget timecodeTextEdit() {
+  Widget getTimecodeTextEdit() {
     return timecodeEdit;
   }
 
   /// Returns the file name edit.
-  Widget fileNameTextEdit() {
+  Widget getFileNameTextEdit() {
     return fileNameEdit;
   }
 
   /// Returns the composite clipboard TextInput.
-  Widget clipboardTextInput() {
+  Widget getClipboardTextInput() {
     return clipboardEdit;
   }
 
   /// Returns the value label of the "any text" edit.
-  Widget anyValueLabel() {
+  Widget getAnyValueLabel() {
     return anyValue;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 

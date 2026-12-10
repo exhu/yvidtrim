@@ -202,12 +202,12 @@ final class VideoPage {
   }
 
   /// Returns the widget holding the main VideoSurface.
-  Widget videoWidget() {
+  Widget getVideoWidget() {
     return video;
   }
 
   /// Returns the widget holding the mirror view of the main video stream.
-  Widget mirrorWidget() {
+  Widget getMirrorWidget() {
     return mirror;
   }
 
@@ -217,7 +217,7 @@ final class VideoPage {
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
@@ -401,14 +401,14 @@ unittest {
   assert(trackers.progress.getModel().max == 59_960);
   auto page = new VideoPage(ui, parent, trackers);
   assert(!page.tracker.update(), "initial model version consumed");
-  assert(page.videoWidget().components.videoSurface !is null);
-  assert(page.videoWidget().components.videoSurface.presentedEvent ==
+  assert(page.getVideoWidget().components.videoSurface !is null);
+  assert(page.getVideoWidget().components.videoSurface.presentedEvent ==
     ui.getEvents().set!VideoPageEvents().presented.id);
   // The mirror is a second view of the same stream, without an event.
-  auto mirrorView = page.mirrorWidget().components.videoSurface;
+  auto mirrorView = page.getMirrorWidget().components.videoSurface;
   assert(mirrorView !is null);
   assert(mirrorView.getStream() is
-    page.videoWidget().components.videoSurface.getStream());
+    page.getVideoWidget().components.videoSurface.getStream());
   assert(mirrorView.presentedEvent.isNull);
 
   void verifyAllNamed(Widget w) {

@@ -3,7 +3,7 @@
  */
 module guidemo.view;
 
-import guidemo.demo_model_helpers : formatGlobalHints, headerTabNames;
+import guidemo.demo_model_helpers : formatGlobalHints, getHeaderTabNames;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
@@ -30,7 +30,7 @@ enum string pagesFocusGroupName = "pages";
 /// Factory creating a TabsModel initialized with header tab names and
 /// `activeTab` selected.
 TabsModel createHeaderTabsModel(size_t activeTab) {
-  return new TabsModel(headerTabNames(), activeTab);
+  return new TabsModel(getHeaderTabNames(), activeTab);
 }
 
 /// Shell view building and updating the shared demo frame (header and footer).
@@ -96,17 +96,17 @@ final class DemoView {
   }
 
   /// Returns the full-window content container.
-  Widget contentWidget() {
+  Widget getContentWidget() {
     return content;
   }
 
   /// Returns the switcher container where demo pages belong.
-  Widget pagesWidget() {
+  Widget getPagesWidget() {
     return pages;
   }
 
   /// Returns the header tab control widget.
-  Widget headerTabControl() {
+  Widget getHeaderTabControl() {
     return tabControl;
   }
 
@@ -273,7 +273,7 @@ unittest {
   auto demoView = new DemoView(ui, tracker, tabsTracker);
 
   auto root = demoView.getRootWidget();
-  auto content = demoView.contentWidget();
+  auto content = demoView.getContentWidget();
   assert(root !is null);
   assert(content !is null);
   assert(root.getChildren().length == 4);
@@ -303,7 +303,7 @@ unittest {
   assert(titleBox.components.flexContainer.direction == FlexDirection.column);
   assert(titleBox.getChildren().length == 2);
 
-  auto tabCtrl = demoView.headerTabControl();
+  auto tabCtrl = demoView.getHeaderTabControl();
   assert(tabCtrl !is null);
   assert(tabCtrl is header.getChildren()[1]);
   assert(tabCtrl.components.size !is null);
@@ -319,7 +319,7 @@ unittest {
   verifyAllNamed(root);
 
   // Status text, debug draw label, and activePage switcher sync from DemoModel
-  auto pages = demoView.pagesWidget();
+  auto pages = demoView.getPagesWidget();
   assert(pages !is null && pages.components.switcher !is null);
   auto p0 = WidgetBuilder.make(ui).parent(pages).name("p0")
     .rect(RectF(0, 0, 100, 100)).build();

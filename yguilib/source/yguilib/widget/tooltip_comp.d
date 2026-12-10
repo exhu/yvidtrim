@@ -189,7 +189,7 @@ unittest {
   auto explicitTrunc = Tooltip.whenTruncated("Full Info");
   auto captionTrunc = Tooltip.captionWhenTruncated();
 
-  // Before layout, truncated() is false.
+  // Before layout, getTruncated() is false.
   assert(explicitTrunc.resolveText(wFit) == "");
   assert(captionTrunc.resolveText(wFit) == "");
   assert(explicitTrunc.resolveText(null) == "");

@@ -318,7 +318,7 @@ unittest {
       views = new ObjectRegistry!WidgetView();
     }
 
-    override @property ObjectRegistry!WidgetViewController
+    override ObjectRegistry!WidgetViewController
     getWidgetViewControllers() {
       return ctrls;
     }

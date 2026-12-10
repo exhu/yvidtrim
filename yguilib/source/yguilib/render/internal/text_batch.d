@@ -88,7 +88,7 @@ struct TextBatch {
   }
 
   /**
-   * Appends one quad without state checks; requires `remaining() > 0` and
+   * Appends one quad without state checks; requires `getRemaining() > 0` and
    * a prior `beginRun` (or `pushQuad`) for the current batch state.
    */
   void appendQuad(in TextVertex[4] quad) {
@@ -238,7 +238,7 @@ unittest {
   assert(!batch.getStencilClip());
   assert(batch.getRemaining() == maxIndexedQuads);
 
-  // appendQuad decrements remaining() and exposes run state.
+  // appendQuad decrements getRemaining() and exposes run state.
   batch.appendQuad(q);
   batch.appendQuad(q);
   assert(!batch.empty());

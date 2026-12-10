@@ -129,7 +129,7 @@ without manual controller registration.
 - Create `ModelTracker!M`, then `View(ui, tracker)`, then
   `Controller(ui, tracker, view)`.
 - Controllers never create their View or touch `App`/`Window`; `main()` calls
-  `app.withRootWidget(view.rootWidget())`. This keeps controllers
+  `app.withRootWidget(view.getRootWidget())`. This keeps controllers
   headless-testable with `makeHeadlessUiSystem()` (`yguilib.uisystem`).
 
 ### Event Handling
@@ -312,7 +312,7 @@ unittest {
   import yguilib.widget.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
-  const actionEv = ui.events().register("test.myWidgetAction");
+  const actionEv = ui.getEvents().register("test.myWidgetAction");
   MyWidgetBuilder b;
   auto root = b
     .name("testControl")

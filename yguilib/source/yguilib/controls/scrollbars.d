@@ -117,13 +117,13 @@ final class ScrollbarModel : VersionedModel {
     return (max < min) ? min : max;
   }
 
-  /// Returns non-negative value span `effMax() - min`.
+  /// Returns non-negative value span `getEffMax() - min`.
   long getRange() const nothrow @safe @nogc {
     const long top = getEffMax();
     return (top > min) ? (top - min) : 0;
   }
 
-  /// Clamps `v` into `[min, effMax()]`.
+  /// Clamps `v` into `[min, getEffMax()]`.
   long clampValue(long v) const nothrow @safe @nogc {
     const long top = getEffMax();
     if (v < min) {

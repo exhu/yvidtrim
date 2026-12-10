@@ -32,8 +32,8 @@ final class TextEditPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!TextEditPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.trackers = TextEditPageTrackers.from(params.trackers);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.trackers = TextEditPageTrackers.from(params.getTrackers());
     this.page = params.page;
     syncPageStatus(this.demoTracker, DemoPage.textEdit, page.formatStatus());
   }
@@ -308,7 +308,7 @@ unittest {
   // Labels sync; the status is synced only for the active page.
   assert(ctrl.update() == Effects.withView());
   ctrl.updateView();
-  assert(page.anyValueLabel().components.textLabel.caption ==
+  assert(page.getAnyValueLabel().components.textLabel.caption ==
     "Model text: \"abc\"\ncursor 1 | sel 1..3");
   assert(page.formatStatus() ==
     "Accepted: 5 | Rejected: 1 | Last: textInput: accepted \"pasted\"");

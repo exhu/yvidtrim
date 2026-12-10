@@ -144,12 +144,12 @@ final class VerticalMediaProvider : VirtListProvider {
   }
 
   /// Returns the number of animating video rows.
-  size_t activeVideoCount() const {
+  size_t getActiveVideoCount() const {
     return activeVideos.length;
   }
 
   /// Returns how many video animations were stopped by recycling.
-  size_t recycledStopCount() const {
+  size_t getRecycledStopCount() const {
     return recycledStops;
   }
 

@@ -84,7 +84,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withStream(info.hasVideo() ? session.getStream() : null);
   auto view = new MainView(vp);
   if (info.hasVideo()) {
-    session.videoWidget(view.videoWidget());
+    session.setVideoWidget(view.getVideoWidget());
     session.notifyClockChanged();
   }
   app.withRootWidget(view.getRootWidget());

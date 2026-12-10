@@ -182,7 +182,7 @@ void main() {
   app.getUi().pushController(demoController);
 
   Widget[] pageRoots = registerDemoPages(
-    app.getUi(), demoTracker, demoView.pagesWidget(), hoverBtnController
+    app.getUi(), demoTracker, demoView.getPagesWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(app.getUi());
@@ -217,7 +217,7 @@ void pushDebugControllers(
   assert(demoRoot !is null, "demoRoot must not be null");
   auto tracker = ModelTracker!DemoModel.from(demoTracker);
 
-  Widget activePageRoot() {
+  Widget getActivePageRoot() {
     const size_t idx = tracker.getModel().activePage;
     return idx < pageRoots.length ? pageRoots[idx] : null;
   }
@@ -232,7 +232,7 @@ void pushDebugControllers(
   ui.pushController(
     DebugDrawControllerBuilder.make(ui)
       .withTarget("all", () => demoRoot)
-      .withTarget("page", &activePageRoot)
+      .withTarget("page", &getActivePageRoot)
       .withChangeCallback(&storeLabel)
       .build()
   );
@@ -247,7 +247,7 @@ Widget[] registerDemoPages(
   HoverButtonController hoverBtnController
 ) {
   import guidemo.common : contentFocusGroupName, markFocusGroup;
-  import guidemo.demo_model_helpers : pageCount;
+  import guidemo.demo_model_helpers : getPageCount;
 
   assert(ui !is null, "UiSystem must not be null");
   assert(rootWidget !is null, "rootWidget must not be null");
@@ -291,7 +291,7 @@ Widget[] registerDemoPages(
   roots ~= registerTextEditPage(ui, demoTracker, rootWidget);
   roots ~= registerPopupMenuPage(ui, demoTracker, rootWidget);
   roots ~= registerDialogsPage(ui, demoTracker, rootWidget);
-  assert(roots.length == pageCount(), "a demo page is not registered");
+  assert(roots.length == getPageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
   }

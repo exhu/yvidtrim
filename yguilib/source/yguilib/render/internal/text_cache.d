@@ -483,7 +483,7 @@ private:
 
   /**
    * Removes the oldest `max(1, maxEntries / 4)` entries not used in the
-   * current frame. With none and `length` at `hardCap()`, it removes
+   * current frame. With none and `length` at `getHardCap()`, it removes
    * the oldest entries regardless; otherwise the cache grows.
    */
   void evictOldest() {

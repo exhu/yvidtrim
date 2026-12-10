@@ -70,7 +70,7 @@ final class SyntheticFrameSource : FrameSource {
     cond = new Condition(mutex);
     foreach (ref slot; pool) {
       slot.owner = this;
-      slot.data = new ubyte[frameBytes()];
+      slot.data = new ubyte[getFrameBytes()];
       slot.free = true;
       fillBars(slot.data, BarRect(0, 0, fmt.width, fmt.height));
     }
@@ -104,7 +104,7 @@ final class SyntheticFrameSource : FrameSource {
   }
 
   /// Number of pool buffers not held by a frame.
-  size_t freeBufferCount() {
+  size_t getFreeBufferCount() {
     mutex.lock();
     scope (exit) mutex.unlock();
     size_t n = 0;
@@ -142,19 +142,19 @@ private:
   enum int stripHeight = 32;
   enum int stripBits = 16;
 
-  size_t lumaBytes() const {
+  size_t getLumaBytes() const {
     return cast(size_t) fmt.width * fmt.height;
   }
 
-  size_t chromaBytes() const {
+  size_t getChromaBytes() const {
     return cast(size_t) (fmt.width / 2) * (fmt.height / 2);
   }
 
-  size_t frameBytes() const {
-    return lumaBytes() + 2 * chromaBytes();
+  size_t getFrameBytes() const {
+    return getLumaBytes() + 2 * getChromaBytes();
   }
 
-  int boxSize() const {
+  int getBoxSize() const {
     return (fmt.height / 6) & ~1;
   }
 
@@ -220,9 +220,9 @@ private:
     const ubyte* base = slot.data.ptr;
     f.planes[0].data = base;
     f.planes[0].pitch = fmt.width;
-    f.planes[1].data = base + lumaBytes();
+    f.planes[1].data = base + getLumaBytes();
     f.planes[1].pitch = fmt.width / 2;
-    f.planes[2].data = base + lumaBytes() + chromaBytes();
+    f.planes[2].data = base + getLumaBytes() + getChromaBytes();
     f.planes[2].pitch = fmt.width / 2;
     f.release = &releaseSlot;
     f.releaseCtx = cast(void*) slot;
@@ -231,7 +231,7 @@ private:
 
   // Box x follows pts over the duration; y bounces with frame % 50.
   BarRect boxRect(long pts, long frameIndex) const {
-    const int box = boxSize();
+    const int box = getBoxSize();
     const long travelX = fmt.width - box;
     const long travelY = fmt.height - stripHeight - box;
     const long clampedPts = pts < fmt.durationUs ? pts : fmt.durationUs;
@@ -289,8 +289,8 @@ private:
       const YuvColor c = barAt(cx * 2);
       foreach (cy; r.y / 2 .. (r.y + r.h) / 2) {
         const size_t off = cast(size_t) cy * cw + cx;
-        data[lumaBytes() + off] = c.u;
-        data[lumaBytes() + chromaBytes() + off] = c.v;
+        data[getLumaBytes() + off] = c.u;
+        data[getLumaBytes() + getChromaBytes() + off] = c.v;
       }
     }
   }
@@ -304,8 +304,8 @@ private:
     const int cw = fmt.width / 2;
     foreach (cy; r.y / 2 .. (r.y + r.h) / 2) {
       const size_t row = cast(size_t) cy * cw;
-      const size_t u0 = lumaBytes() + row + r.x / 2;
-      const size_t v0 = u0 + chromaBytes();
+      const size_t u0 = getLumaBytes() + row + r.x / 2;
+      const size_t v0 = u0 + getChromaBytes();
       data[u0 .. u0 + r.w / 2] = c.u;
       data[v0 .. v0 + r.w / 2] = c.v;
     }
@@ -317,12 +317,12 @@ unittest {
   SyntheticVideoFormat fmt;
   fmt.withSize(320, 180).withFps(25).withDurationUs(2_000_000);
   auto p = new SyntheticFrameSource(fmt);
-  assert(p.freeBufferCount() == videoPoolSize);
+  assert(p.getFreeBufferCount() == videoPoolSize);
 
   // Frame 25 (pts 1 s): box at x = 0.5 * (320 - 30) = 145 -> 144.
   const Nullable!size_t idx = p.acquireBuffer(1.msecs);
   assert(!idx.isNull);
-  assert(p.freeBufferCount() == videoPoolSize - 1);
+  assert(p.getFreeBufferCount() == videoPoolSize - 1);
   VideoFrame f = p.fillFrame(idx.get, 25);
   assert(f.ptsUs == 1_000_000);
   assert(f.generation == 0);
@@ -346,11 +346,11 @@ unittest {
 
   // Reusing the buffer restores the old box area to bars.
   releaseFrame(f);
-  assert(p.freeBufferCount() == videoPoolSize);
+  assert(p.getFreeBufferCount() == videoPoolSize);
   VideoFrame g = p.fillFrame(idx.get, 0);
   assert(g.planes[0].data[boxY * 320 + 144] != 235);
   releaseFrame(g);
-  assert(p.freeBufferCount() == videoPoolSize);
+  assert(p.getFreeBufferCount() == videoPoolSize);
 }
 
 version (unittest) {
@@ -395,7 +395,7 @@ unittest {
   p.stop();
   assert(!p.getRunning());
   queue.close();
-  assert(src.freeBufferCount() == videoPoolSize);
+  assert(src.getFreeBufferCount() == videoPoolSize);
 }
 
 // End of stream: onEnd receives the generation once.
@@ -430,5 +430,5 @@ unittest {
   assert(atomicLoad(calls) == 1, "reported once per generation");
   p.stop();
   queue.close();
-  assert(src.freeBufferCount() == videoPoolSize);
+  assert(src.getFreeBufferCount() == videoPoolSize);
 }

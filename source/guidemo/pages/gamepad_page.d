@@ -62,12 +62,12 @@ final class GamepadPage {
   }
 
   /// Returns the 600x400 gamepad canvas widget.
-  Widget drawWidget() {
+  Widget getDrawWidget() {
     return canvasWidget;
   }
 
   /// Returns whether the page is visible.
-  bool visible() const {
+  bool getVisible() const {
     return root.visible;
   }
 
@@ -254,7 +254,7 @@ unittest {
     }
   }
   verifyAllNamed(page.getRootWidget());
-  assert(page.drawWidget().rect == RectF(320, 98, 600, 400));
+  assert(page.getDrawWidget().rect == RectF(320, 98, 600, 400));
   assert(page.formatStatus() == "Path2d SVG & color helpers (600x400)");
 
   void checkPathInCanvas(const Path2d p) {

@@ -41,19 +41,20 @@ final class VirtListPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!VirtListPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.demoTracker);
-    this.tracker = ModelTracker!VirtListPageModel.from(params.trackers.page);
+    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
+    this.tracker =
+      ModelTracker!VirtListPageModel.from(params.getTrackers().page);
     this.vListTracker = ModelTracker!VirtListModel.from(
-      params.trackers.vList
+      params.getTrackers().vList
     );
     this.hListTracker = ModelTracker!VirtListModel.from(
-      params.trackers.hList
+      params.getTrackers().hList
     );
     this.vItemsTracker = ModelTracker!VerticalItemsModel.from(
-      params.trackers.vItems
+      params.getTrackers().vItems
     );
     this.hItemsTracker = ModelTracker!HorizontalItemsModel.from(
-      params.trackers.hItems
+      params.getTrackers().hItems
     );
     this.page = params.page;
     syncAnimTimer();
@@ -440,21 +441,21 @@ unittest {
   assert(trackers.page.getModel().hViewportWidth == 513.0f);
   ctrl.update();
   ctrl.updateView();
-  assert(page.horizontalListRoot().rect.width == 513.0f);
+  assert(page.getHorizontalListRoot().rect.width == 513.0f);
 
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.horizReset).build()).consume
   );
-  assert(trackers.hItems.getModel().itemsLength == hListDefaultCount);
+  assert(trackers.hItems.getModel().getItemsLength() == hListDefaultCount);
   ctrl.update();
   ctrl.updateView();
-  assert(page.horizontalListRoot().rect.width == hViewportDefaultWidth);
+  assert(page.getHorizontalListRoot().rect.width == hViewportDefaultWidth);
 
   // Toggle count resets the vertical items model
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.toggleCount).build()).consume
   );
-  assert(trackers.vItems.getModel().itemsLength == vListSmallCount);
+  assert(trackers.vItems.getModel().getItemsLength() == vListSmallCount);
   assert(trackers.vList.getModel().itemsCount == vListSmallCount);
   assert(ctrl.update() == Effects.withView());
   assert(trackers.page.getModel().vItemsCount == vListSmallCount);

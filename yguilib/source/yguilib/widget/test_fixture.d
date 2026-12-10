@@ -134,7 +134,7 @@ class MockWidgetSystemHost : WidgetSystemHost {
     return (id in activeTimers) !is null;
   }
 
-  override @property
+  override
   ObjectRegistry!WidgetViewController getWidgetViewControllers() {
     return controllers;
   }
