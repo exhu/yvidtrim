@@ -2,7 +2,7 @@
 VersionedModel and ModelTracker if updated in pull mode.
 
 - simplify yguilib further: try to keep only yguilib.some_module structure,
-without long yguilib.widget.internal etc.
+without long yguilib.widget.internal etc. Update codestyle.md.
 
 - command state as a `VersionedModel`: move runtime command state
   (`enabled`, later `checked`) out of `CommandRegistry` entries into a
