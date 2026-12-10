@@ -1,5 +1,14 @@
+- rename yguilib/render/package.d, package_test.d to renderer.d and renderer_test.d respectively.
+yguilib/commands/package.d to yguilib/commands.d, and move command_key_system.d to yguilib/internal,
+delete empty yguilib/commands dir.
+mov yguilib/render/canvas/package.d to yguilib/render/canvas.d, yguilib/render/canvas/package_test.d to canvas_test.d respectively, yguilib/render/canvas/types.d becomes yguilib/render/canvas_types.d,
+yguilib/render/canvas/path2d.d becomes yguilib/render/path2d.d correct module declarations
+respectively.
+
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
+I don't like package.d at all. yguilib.internal feels ok, yguilib.render.internal
+also ok.
 
 - input modes on top of the command registry: UiSystem must know the input
   state (normal, widget focus, modal dialog, captured viewport) and route
