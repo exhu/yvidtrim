@@ -149,9 +149,7 @@ rdmd .agents/skills/check/scripts/check_style.d [options] [files...]
 8. **No Overloaded Functions (D)**: Warns when the same function or method
    name is declared multiple times in the same scope (excluding `this`,
    `~this`, `op*` operators, `visit`, and conditional `version`/`static if`
-   blocks). One accessor pair may share a name: exactly one getter
-   `type name()` and one setter `void name(type newValue)`; any further
-   overload of that name still warns.
+   blocks).
 9. **No Consecutive Capital Letters (D)**: Warns when D type or function names
    contain consecutive uppercase ASCII letters (e.g., `ID`, `makeGUID`,
    `colorRGB` instead of `Id`, `makeGuid`, `colorRgb`), excluding `clibs/`
@@ -176,10 +174,9 @@ rdmd .agents/skills/check/scripts/check_style.d [options] [files...]
     Skips `unittest` blocks and the timer infrastructure files
     (`yguilib/timers.d`, `internal/timer_service.d`,
     `internal/uisystem_impl.d`, `controller/package.d`).
-15. **No `get`/`set` Prefix (D)**: Warns when a declared D function or method
-    name matches `^(get|set)[A-Z]` (excluding `clibs/` bindings); use a
-    property pair (`type name()` + `void name(type newValue)`) or a verb
-    (`codestyle.md` section 2).
+15. **No `@property` Accessors (D)**: Warns when `@property` marks any
+    function other than `length`, `empty`, `front` or `capacity`; accessors
+    are `getXxx()` / `setXxx(v)` (`codestyle.md` section 2).
 
 ### CLI Usage
 

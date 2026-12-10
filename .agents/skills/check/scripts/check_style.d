@@ -20,7 +20,7 @@
 module check_style;
 
 import core.sys.posix.sys.stat : fstat, stat_t, S_ISFIFO, S_ISREG;
-import std.algorithm : canFind, countUntil;
+import std.algorithm : canFind, count, countUntil;
 import std.ascii : isAlpha, isAlphaNum, isUpper, isWhite;
 import std.conv : to;
 import std.file : dirEntries, exists, isDir, isFile, readText, SpanMode;
@@ -129,90 +129,47 @@ struct ScopeState {
   bool isTypeScope;
   bool isConditional;
   size_t ctorCount;
-  FuncDecl[string] funcs;
-}
-
-/// Accessor shape of a declared function (codestyle.md section 2).
-enum AccessorKind {
-  none,
-  getter, /// `type name()` with a non-void return type
-  setter, /// `void name(type newValue)`
-}
-
-/// First declaration of a function name in a scope.
-struct FuncDecl {
-  size_t line;
-  AccessorKind kind;
-  /// True once a matching getter/setter counterpart has been seen.
-  bool paired;
+  /// Function name -> line of its first declaration.
+  size_t[string] funcs;
 }
 
 /**
- * Classifies a declaration as getter, setter, or neither from the text
- * before the function name (attributes and return type) and its parameter
- * count.
+ * Returns the name of the function declared by `decl`, the source text
+ * starting at its `@property` attribute, or null if none is found.
  */
-AccessorKind accessorKindFromDecl(string prefix, size_t paramCount) {
-  import std.array : split;
+string propertyFunctionName(string decl) {
+  import std.regex : ctRegex, matchAll;
 
-  string[] words = prefix.strip().split();
-  if (words.length == 0) {
-    return AccessorKind.none;
+  auto nameRe = ctRegex!(r"\b([A-Za-z_]\w*)\(", "g");
+  foreach (m; matchAll(decl, nameRe)) {
+    switch (m[1]) {
+      case "const":
+      case "immutable":
+      case "inout":
+      case "shared":
+        continue;
+      default:
+        return m[1];
+    }
   }
-  string retType = words[$ - 1];
-  if (retType == "void") {
-    return paramCount == 1 ? AccessorKind.setter : AccessorKind.none;
-  }
-  if (paramCount != 0 || retType.startsWith("@")
-    || isOverloadExempt(retType)) {
-    return AccessorKind.none;
-  }
-  switch (retType) {
-    case "override":
-    case "final":
-    case "static":
-    case "abstract":
-    case "nothrow":
-    case "pure":
-    case "const":
-    case "immutable":
-    case "inout":
-    case "shared":
-      return AccessorKind.none;
-    default:
-      return AccessorKind.getter;
-  }
+  return null;
 }
 
-/**
- * Returns true if `cur` completes an allowed accessor pair with the first
- * declaration `first`: exactly one getter plus exactly one setter.
- */
-bool completesAccessorPair(in FuncDecl first, AccessorKind cur) {
-  if (first.paired) {
-    return false;
-  }
-  return (first.kind == AccessorKind.getter && cur == AccessorKind.setter)
-    || (first.kind == AccessorKind.setter && cur == AccessorKind.getter);
+/// Array/range-like names that may stay `@property` (codestyle.md section 2).
+bool isPropertyAllowed(string name) {
+  return name == "length" || name == "empty" || name == "front"
+    || name == "capacity";
 }
 
 unittest {
-  with (AccessorKind) {
-    assert(accessorKindFromDecl("  string", 0) == getter);
-    assert(accessorKindFromDecl("override @property bool", 0) == getter);
-    assert(accessorKindFromDecl("override void", 1) == setter);
-    assert(accessorKindFromDecl("void", 0) == none);
-    assert(accessorKindFromDecl("void", 2) == none);
-    assert(accessorKindFromDecl("int", 1) == none);
-    assert(accessorKindFromDecl("override", 0) == none);
-    assert(accessorKindFromDecl("", 0) == none);
-    auto g = FuncDecl(1, getter, false);
-    assert(completesAccessorPair(g, setter));
-    assert(!completesAccessorPair(g, getter));
-    g.paired = true;
-    assert(!completesAccessorPair(g, setter));
-    assert(!completesAccessorPair(FuncDecl(1, none, false), setter));
-  }
+  assert(propertyFunctionName("@property bool dirty() const {") == "dirty");
+  assert(propertyFunctionName("@property inout(Widget) parent() inout {")
+    == "parent");
+  assert(propertyFunctionName("@property ref Map!(int) items() {")
+    == "items");
+  assert(propertyFunctionName("@property") is null);
+  assert(isPropertyAllowed("length"));
+  assert(!isPropertyAllowed("size"));
 }
 
 bool hasConsecutiveCaps(string name) {
@@ -229,15 +186,6 @@ bool hasConsecutiveCaps(string name) {
     } else {
       prevUpper = false;
     }
-  }
-  return false;
-}
-
-/// Returns true if `name` starts with `get` or `set` followed by an ASCII
-/// uppercase letter.
-bool hasGetSetPrefix(string name) {
-  if (name.startsWith("get") || name.startsWith("set")) {
-    return name.length > 3 && isUpper(name[3]);
   }
   return false;
 }
@@ -1027,6 +975,23 @@ void checkFileContent(
           ~ "explicitly.");
       }
 
+      // Check @property use; the name may be on the following line
+      const propPos = rawLine.indexOf("@property");
+      // An odd quote count before it means it is inside a string literal
+      if (checkThisLine && propPos >= 0
+        && rawLine[0 .. propPos].count('"') % 2 == 0) {
+        string decl = rawLine[propPos .. $];
+        if (idx + 1 < lines.length) {
+          decl ~= " " ~ lines[idx + 1].strip();
+        }
+        const name = propertyFunctionName(decl);
+        if (name !is null && !isPropertyAllowed(name)) {
+          issues ~= Issue(filePath, lineNo, 1, IssueLevel.warning,
+            "'@property " ~ name ~ "' is not allowed; use getXxx()/setXxx() "
+            ~ "(codestyle.md section 2).");
+        }
+      }
+
       // Check inline visibility attributes
       if (checkThisLine) {
         auto m = matchFirst(rawLine, inlineVisRe);
@@ -1156,31 +1121,18 @@ void checkFileContent(
                       "Symbol '" ~ fnName
                       ~ "' has consecutive capital letters.");
                   }
-                  if (checkThisLine && !isClibBinding
-                    && hasGetSetPrefix(fnName)) {
-                    issues ~= Issue(filePath, lineNo, 1, IssueLevel.warning,
-                      "'" ~ fnName
-                      ~ "' uses get/set prefix; use a property pair or a "
-                      ~ "verb (codestyle.md section 2).");
-                  }
                   if (scopes.length > 0 && !scopes[$ - 1].isConditional
                     && !isOverloadExempt(fnName)) {
-                    auto kind = accessorKindFromDecl(
-                      rawLine[0 .. namePos], info.paramCount);
                     if (auto first = fnName in scopes[$ - 1].funcs) {
-                      if (completesAccessorPair(*first, kind)) {
-                        first.paired = true;
-                      } else if (checkThisLine) {
+                      if (checkThisLine) {
                         issues ~= Issue(filePath, lineNo, 1,
                           IssueLevel.warning,
                           "Overloaded function '" ~ fnName
                           ~ "' (previously declared on line "
-                          ~ to!string(first.line) ~ "; only one "
-                          ~ "getter/setter pair may share a name).");
+                          ~ to!string(*first) ~ ").");
                       }
                     } else {
-                      scopes[$ - 1].funcs[fnName] =
-                        FuncDecl(lineNo, kind, false);
+                      scopes[$ - 1].funcs[fnName] = lineNo;
                     }
                   }
                 }

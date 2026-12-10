@@ -9,28 +9,27 @@
 
 ## 2. D Naming & Function Signatures
 - **Getters, setters**
-  - This rule applies to both `@property` decorated callables and not. Do not
-  use `get.../set...` naming pattern.
-  - use `type propertyName()` methods and functions (not `getPropertyName`),
-    also if it's not declared with `@property` then call it with braces
-    explicitly.
-  - Use `void propertyName(type newValue)` calls to set, no `setPropertyName`.
+  - Accessors are `type getPropertyName()` and
+    `void setPropertyName(type newValue)`, booleans too (`getDirty`,
+    `setDirty`). A getter returns state or a derived value without side
+    effects.
+  - Do not declare accessors with `@property`. The only exception is the
+    array/range-like `length`, `empty`, `front` and `capacity`.
+  - Predicates (`isXxx`, `hasXxx`), actions, factories, fluent `with...`
+    builder methods and public fields are not accessors and keep their names.
 - **Symbol casing:**
   - Digits in names are equal to capital letters, so lowercase letter follows
   a number.
   - Modules: `lowercase`
   - Types (classes, structs, interfaces, enums): `PascalCase`
   - Functions, methods, variables, fields, enum values: `camelCase`
-  - Backing fields that clash with accessor method names: prepend an `f`
-    prefix (meaning "field"), e.g. `fUnitsScaling` (not `unitsScaling_`).
+  - Backing fields that clash with method names: prepend an `f` prefix
+    (meaning "field"), e.g. `fLength` (not `length_`).
   - Do not use leading or trailing underscores in symbol names.
   - No consecutive capital letters: use `Id`, `makeGuid`, `colorRgb` (not `ID`,
     `makeGUID`, `colorRGB`).
 - **No overloaded functions:** Do not add overloaded functions or methods
-  (except for visitor patterns or serialization/conversion, and accessor
-  pairs). The only allowed accessor overload is exactly one getter
-  `type name()` plus exactly one setter `void name(type newValue)` (see
-  Getters, setters); any other overload of that name is not allowed. Name each
+  (except for visitor patterns or serialization/conversion). Name each
   function to convey the return value and the arguments it accepts using
   `<returnMeaning>From<ArgMeaning>` (e.g., `pixelsFromLogicPoint`) or
   `<action>With<ArgMeaning>` (e.g., `drawLineWithPoints`,
