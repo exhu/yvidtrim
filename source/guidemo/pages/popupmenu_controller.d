@@ -7,7 +7,8 @@ module guidemo.pages.popupmenu_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
-import guidemo.pages.popupmenu_page : PopupMenuPage, PopupMenuPageEvents;
+import guidemo.pages.popupmenu_page : PopupMenuDemoCommands, PopupMenuPage,
+  PopupMenuPageEvents;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu;
 import yguilib.events : AppEvent;
@@ -33,9 +34,14 @@ final class PopupMenuPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!PopupMenuPageEvents();
+    fCommands =
+      params.ui.getCommands().getEventRegistry().set!PopupMenuDemoCommands();
     this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     this.tracker = ModelTracker!PopupMenuPageModel.from(params.getTrackers());
     this.page = params.page;
+    params.ui.getCommands().getStateModel().setChecked(
+      fCommands.wordWrap.id, this.tracker.getModel().wordWrap
+    );
     syncPageStatus(this.demoTracker, DemoPage.popupMenu, page.formatStatus());
   }
 
@@ -97,6 +103,9 @@ final class PopupMenuPageController : DefaultController {
     if (id == fEvents.clipboardToggle) {
       return toggleClipboard();
     }
+    if (id == fCommands.wordWrap.id) {
+      return toggleWordWrap();
+    }
     return super.handleEvent(ev);
   }
 
@@ -145,6 +154,19 @@ private:
     return updated();
   }
 
+  HandleResult toggleWordWrap() {
+    auto m = tracker.edit();
+    m.wordWrap = !m.wordWrap;
+    m.lastEvent = m.wordWrap ? "wordWrap: ON" : "wordWrap: OFF";
+    m.activations++;
+    tracker.commit(m);
+    getUiSystem().getCommands().getStateModel().setChecked(
+      fCommands.wordWrap.id, tracker.getModel().wordWrap
+    );
+    actedSinceOpen = true;
+    return updated();
+  }
+
   /// Records `description` as the last event; counts it when `activation`.
   void logEvent(string description, bool activation) {
     auto m = tracker.edit();
@@ -160,6 +182,7 @@ private:
   }
 
   const PopupMenuPageEvents fEvents;
+  const PopupMenuDemoCommands fCommands;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!PopupMenuPageModel tracker;
   PopupMenuPage page;
@@ -458,6 +481,8 @@ unittest {
   assert(!edit.getItemEnabled(2));
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
   ui.send(keyDownEvent(Keycode.end, Scancode.end));
+  assert(edit.getHighlighted().get == 6);
+  ui.send(keyDownEvent(Keycode.up, Scancode.up));
   assert(edit.getHighlighted().get == 4);
   ui.send(keyDownEvent(Keycode.up, Scancode.up));
   assert(edit.getHighlighted().get == 1, "disabled Paste must be skipped");

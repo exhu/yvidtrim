@@ -77,12 +77,28 @@ PointF calcContentSize(Widget w, Renderer r) {
     );
   }
 
-  return calcTextContentSize(
+  PointF textSz = calcTextContentSize(
     w.components.textLabel,
     r,
     availableWidth,
     availableHeight
   );
+  if (auto cb = w.components.checkbox) {
+    import std.algorithm.comparison : max;
+
+    const float box = cb.style.boxSize;
+    const float extraW = textSz.x > 0.0f ? (box + cb.style.boxGap) : box;
+    return PointF(extraW + textSz.x, max(box, textSz.y));
+  }
+  if (auto mc = w.components.popupMenuCheck) {
+    import std.algorithm.comparison : max;
+
+    if (mc.showColumn) {
+      const float extraW = mc.columnWidth + mc.gap;
+      return PointF(extraW + textSz.x, max(mc.columnWidth, textSz.y));
+    }
+  }
+  return textSz;
 }
 
 /// Computes intrinsic content size of a flex container's visible flow children.

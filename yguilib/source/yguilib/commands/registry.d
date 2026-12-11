@@ -26,6 +26,7 @@ enum CommandPhase {
 enum CommandSource {
   key,
   button,
+  menu,
   api,
 }
 
@@ -46,6 +47,8 @@ struct CommandInfo {
   string field;
   /// Text for tooltips and help.
   string label;
+  /// Whether this command carries a boolean checked state.
+  bool checkable;
 }
 
 /// A key chord bound to a command.
@@ -87,18 +90,42 @@ final class CommandStateModel : VersionedModel {
     commit();
   }
 
-package(yguilib):
-  /// Adds the state of `command`; keeps it when already added.
-  void addCommand(EventId command) {
-    if (entryOf(command) is null) {
-      fEntries ~= Entry(command);
+  /// True when `command` is checked; commands start unchecked.
+  bool getChecked(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.checked;
+  }
+
+  /// Sets the checked state of checkable `command`.
+  void setChecked(EventId command, bool value) {
+    auto e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    assert(e.checkable, "command is not checkable");
+    if (e.checked == value) {
+      return;
     }
+    edit();
+    e.checked = value;
+    commit();
+  }
+
+package(yguilib):
+  /// Adds the state of `command`; keeps enabled/checked when already added.
+  void addCommand(EventId command, bool checkable) {
+    if (auto e = entryOf(command)) {
+      e.checkable = checkable;
+      return;
+    }
+    fEntries ~= Entry(command, true, checkable, false);
   }
 
 private:
   struct Entry {
     EventId id;
     bool enabled = true;
+    bool checkable = false;
+    bool checked = false;
   }
 
   inout(Entry)* entryOf(EventId id) inout {
@@ -144,13 +171,28 @@ final class CommandRegistry {
   /// bindings and state and replaces the label. Prefer
   /// `registerSet`.
   void addCommand(EventId id, string label) {
+    addCommandWithCheckable(id, label, false);
+  }
+
+  /// Registers `id` as a command with `label` and `checkable` attribute.
+  /// Re-registering keeps its bindings and state and replaces label/checkable.
+  void addCommandWithCheckable(EventId id, string label, bool checkable) {
     assert(fEvents.isRegistered(id), "command id is not registered");
     if (auto e = entryOf(id)) {
       e.label = label;
+      e.checkable = checkable;
+      fState.addCommand(id, checkable);
       return;
     }
-    fEntries ~= Entry(id, label);
-    fState.addCommand(id);
+    fEntries ~= Entry(id, label, checkable);
+    fState.addCommand(id, checkable);
+  }
+
+  /// True when `command` was registered with `checkable == true`.
+  bool isCheckable(EventId command) const {
+    const e = entryOf(command);
+    assert(e !is null, "command is not registered");
+    return e.checkable;
   }
 
   /// Binds `b.chord` to the registered command `b.command`. Asserts that
@@ -261,10 +303,12 @@ final class CommandRegistry {
     }
     S result = getEventRegistry().registerSet!S(prefix);
     static foreach (i, fieldName; FieldNameTuple!S) {
-      addCommand(
-        result.tupleof[i].id,
-        commandLabelFromInfos(infos, fieldName, S.stringof)
-      );
+      {
+        const info = commandInfoFromInfos(infos, fieldName, S.stringof);
+        addCommandWithCheckable(
+          result.tupleof[i].id, info.label, info.checkable
+        );
+      }
     }
     return result;
   }
@@ -273,6 +317,7 @@ private:
   struct Entry {
     EventId id;
     string label;
+    bool checkable;
     KeyBinding[] bindings;
   }
 
@@ -323,12 +368,12 @@ string chordName(in KeyChord c) {
 
 private:
 
-string commandLabelFromInfos(
+CommandInfo commandInfoFromInfos(
   in CommandInfo[] infos, string field, string setName
 ) {
   foreach (const info; infos) {
     if (info.field == field) {
-      return info.label;
+      return info;
     }
   }
   assert(false, "missing CommandInfo for " ~ setName ~ "." ~ field);
@@ -569,4 +614,45 @@ unittest {
   reg.bindKey(bind(set.play.id, Keycode.return_, Scancode.return_, 0));
   reg.bindKey(bind(set.play.id, Keycode.kpEnter, Scancode.kpEnter, 0));
   assert(reg.shortcutText(set.play.id) == "K / Enter");
+}
+
+// Checkable commands: attribute, getChecked/setChecked, version tracking.
+unittest {
+  struct ToggleSet {
+    CommandDef action;
+    CommandDef loop;
+  }
+
+  auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
+  const set = reg.registerSet!ToggleSet("test.chk", [
+    CommandInfo("action", "Run action"),
+    CommandInfo("loop", "Loop playback", true),
+  ]);
+  assert(!reg.isCheckable(set.action.id));
+  assert(reg.isCheckable(set.loop.id));
+
+  auto state = reg.getStateModel();
+  assert(!state.getChecked(set.action.id));
+  assert(!state.getChecked(set.loop.id));
+
+  // Setting checked on a non-checkable command asserts.
+  assert(asserts({
+    state.setChecked(set.action.id, true);
+  }), "setChecked on non-checkable command must assert");
+
+  auto tracker = ModelTracker!CommandStateModel(state);
+  assert(tracker.update());
+  state.setChecked(set.loop.id, false);
+  assert(!tracker.update(), "unchanged checked state must not bump version");
+  state.setChecked(set.loop.id, true);
+  assert(tracker.update());
+  assert(state.getChecked(set.loop.id));
+
+  // Re-registering preserves checked state.
+  reg.addCommandWithCheckable(set.loop.id, "Loop", true);
+  assert(state.getChecked(set.loop.id));
+  assert(!tracker.update());
+  state.setChecked(set.loop.id, false);
+  assert(tracker.update());
+  assert(!state.getChecked(set.loop.id));
 }

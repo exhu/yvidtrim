@@ -20,7 +20,7 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
   KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
-import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
+import yvidtrim.model : MainModel, OptionsModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
@@ -79,6 +79,16 @@ struct MainControllerParams {
     return fScrollbarTracker.get;
   }
 
+  /// True when an external `OptionsModel` tracker was provided.
+  bool hasOptionsTracker() const {
+    return !fOptionsTracker.isNull;
+  }
+
+  /// Tracked export options model (must be set via `withOptionsTracker`).
+  ref ModelTracker!OptionsModel getOptionsTracker() return {
+    return fOptionsTracker.get;
+  }
+
   /// Sets the UI system (non-null).
   ref MainControllerParams withUi(UiSystem v) return {
     ui = v;
@@ -98,6 +108,14 @@ struct MainControllerParams {
     ref ModelTracker!ScrollbarModel v
   ) return {
     fScrollbarTracker = ModelTracker!ScrollbarModel.from(v);
+    return this;
+  }
+
+  /// Sets the export options model tracker.
+  ref MainControllerParams withOptionsTracker(
+    ref ModelTracker!OptionsModel v
+  ) return {
+    fOptionsTracker = ModelTracker!OptionsModel.from(v);
     return this;
   }
 
@@ -160,6 +178,7 @@ private:
 
   Nullable!(ModelTracker!MainModel) fModelTracker;
   Nullable!(ModelTracker!ScrollbarModel) fScrollbarTracker;
+  Nullable!(ModelTracker!OptionsModel) fOptionsTracker;
 }
 
 /// Main application controller coordinating input, shuttle, view, and exit.
@@ -177,6 +196,9 @@ public:
     fScrollbarTracker = ModelTracker!ScrollbarModel.from(
       params.getScrollbarTracker()
     );
+    fOptionsTracker = params.hasOptionsTracker()
+      ? ModelTracker!OptionsModel.from(params.getOptionsTracker())
+      : ModelTracker!OptionsModel(new OptionsModel());
     fEvents = params.events;
     fCommands =
       params.ui.getCommands().getEventRegistry().set!YvidtrimCommands();
@@ -193,6 +215,7 @@ public:
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
     syncFullscreenModel(getUiSystem().isFullscreen());
+    syncOptionsCommandState();
     syncFromShuttle();
   }
 
@@ -215,7 +238,12 @@ public:
   }
 
   override Effects update() {
-    return fModelTracker.update() ? Effects.withView() : Effects();
+    const bool mainDirty = fModelTracker.update();
+    const bool optDirty = fOptionsTracker.update();
+    if (optDirty) {
+      syncOptionsCommandState();
+    }
+    return (mainDirty || optDirty) ? Effects.withView() : Effects();
   }
 
   override bool updateView() {
@@ -290,6 +318,7 @@ public:
 private:
   ModelTracker!MainModel fModelTracker;
   ModelTracker!ScrollbarModel fScrollbarTracker;
+  ModelTracker!OptionsModel fOptionsTracker;
   const MainEvents fEvents;
   const YvidtrimCommands fCommands;
   const DialogLayerEvents fDialogEvents;
@@ -359,6 +388,7 @@ private:
     if (m.activeOverlay == OverlayKind.help
         || m.activeOverlay == OverlayKind.info
         || m.activeOverlay == OverlayKind.jumpTo
+        || m.activeOverlay == OverlayKind.options
         || (m.activeOverlay == OverlayKind.exportLog && m.exportFinished)) {
       closeOverlay();
     }
@@ -453,6 +483,10 @@ private:
   bool handleOverlayCommand(EventId id) {
     if (id == fCommands.info.id) {
       openOverlay(OverlayKind.info);
+    } else if (id == fCommands.options.id) {
+      openOverlay(OverlayKind.options);
+    } else if (id == fCommands.keepAudio.id) {
+      toggleKeepAudio();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -495,7 +529,7 @@ private:
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
       const auto ov = fModelTracker.getModel().activeOverlay;
       if (ov == OverlayKind.help || ov == OverlayKind.info
-          || ov == OverlayKind.jumpTo) {
+          || ov == OverlayKind.jumpTo || ov == OverlayKind.options) {
         closeOverlay();
       }
       return true;
@@ -555,7 +589,8 @@ private:
       .withInputPath(infoCopy.path)
       .withOutputPath(outPath)
       .withMarkInUs(st.markInUs)
-      .withMarkOutUs(st.markOutUs);
+      .withMarkOutUs(st.markOutUs)
+      .withKeepAudio(fOptionsTracker.getModel().keepAudio);
     return buildSmartCutPlan(req);
   }
 
@@ -732,7 +767,28 @@ private:
     syncFullscreenModel(getUiSystem().isFullscreen());
   }
 
+  void toggleKeepAudio() {
+    if (!fMediaInfo.hasVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.keepAudio = !opt.keepAudio;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void syncOptionsCommandState() {
+    auto cmdState = getUiSystem().getCommands().getStateModel();
+    cmdState.setEnabled(fCommands.keepAudio.id, fMediaInfo.hasVideo());
+    cmdState.setChecked(
+      fCommands.keepAudio.id, fOptionsTracker.getModel().keepAudio
+    );
+  }
+
   void syncFullscreenModel(bool enabled) {
+    getUiSystem().getCommands().getStateModel().setChecked(
+      fCommands.fullscreen.id, enabled
+    );
     if (fModelTracker.getModel().fullscreen == enabled) {
       return;
     }
@@ -780,6 +836,9 @@ private:
 
   void syncModelFromShuttle() {
     const ShuttleState st = fShuttle.getState();
+    auto cmdState = getUiSystem().getCommands().getStateModel();
+    cmdState.setChecked(fCommands.toggleLoop.id, st.loopEnabled);
+    cmdState.setChecked(fCommands.mute.id, st.muted);
     const auto cur = fModelTracker.getModel();
     const bool hasVid = fShuttle.hasVideo();
     const long durUs = fShuttle.getDurationUs();
@@ -2181,5 +2240,132 @@ unittest {
     assert(sbCtrl.update().view);
 
     ctrl.onPop();
+  }
+
+  // Options modal popup: Ctrl+, opens, Esc/backdrop/Close closes, keepAudio
+  // toggles OptionsModel + CommandStateModel + -an in smart-cut plan;
+  // audio-only media disables keepAudio; toggle commands sync checked state.
+  {
+    import std.algorithm.searching : canFind;
+    import yguilib.controls.scrollbars : registerScrollbars;
+    import yguilib.uisystem : makeHeadlessUiSystem;
+    import yvidtrim.media.probe : StreamInfo, StreamKind;
+    import yvidtrim.media.shuttle : ShuttleParams;
+
+    auto ui = makeHeadlessUiSystem();
+    registerScrollbars(ui);
+    auto host = new FakeTransportHost();
+
+    MediaInfo info;
+    info.path = "/tmp/opts_test.mp4";
+    info.durationUs = 10_000_000;
+    info.frameDurationUs = 40_000;
+    info.lastPositionUs = 9_960_000;
+    StreamInfo vs;
+    vs.kind = StreamKind.video;
+    vs.codecName = "h264";
+    info.streams ~= vs;
+    info.primaryVideoIndex = 0;
+    StreamInfo as;
+    as.kind = StreamKind.audio;
+    as.codecName = "aac";
+    info.streams ~= as;
+    info.primaryAudioIndex = 1;
+    const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000]);
+
+    ShuttleParams sp;
+    sp.withHost(host).withKeyframes(kf).withDurationUs(info.durationUs)
+      .withFrameDurationUs(info.frameDurationUs)
+      .withLastPositionUs(info.lastPositionUs).withHasVideo(true);
+    auto shuttle = new ShuttleController(sp);
+
+    const cmds = registerYvidtrimCommands(ui);
+    const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+    auto modelTracker = ModelTracker!MainModel(new MainModel());
+    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto optTracker = ModelTracker!OptionsModel(new OptionsModel());
+    MainViewParams vp;
+    vp.withUi(ui).withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker).withEvents(events);
+    auto view = new MainView(vp);
+
+    MainControllerParams cp;
+    cp.withUi(ui).withModelTracker(modelTracker)
+      .withScrollbarTracker(sbTracker).withOptionsTracker(optTracker)
+      .withEvents(events).withView(view).withShuttle(shuttle)
+      .withMediaInfo(info).withKeyframes(kf);
+    auto ctrl = new MainController(cp);
+
+    auto cmdState = ui.getCommands().getStateModel();
+    assert(optTracker.getModel().keepAudio);
+    assert(cmdState.getEnabled(cmds.keepAudio.id));
+    assert(cmdState.getChecked(cmds.keepAudio.id));
+
+    // Ctrl+, opens Options modal.
+    const ctrlComma = AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, Keycode.comma, Scancode.comma, Keymod.ctrl, false)
+    );
+    dispatchKeyForTest(ctrl, ui, ctrlComma);
+    assert(modelTracker.getModel().activeOverlay == OverlayKind.options);
+    view.update();
+    assert(ui.getModalActive());
+
+    // Toggling keepAudio updates OptionsModel, CommandStateModel, and plan.
+    ctrl.handleEvent(fireForTest(cmds.keepAudio));
+    assert(!optTracker.getModel().keepAudio);
+    assert(!cmdState.getChecked(cmds.keepAudio.id));
+    const planNoAudio = ctrl.buildCurrentSmartCutPlan();
+    assert(canFind(planNoAudio.steps[0].argv, "-an"));
+
+    // Dialog cancel closes Options modal.
+    ctrl.handleEvent(
+      ViewAppEventBuilder(ui.getEvents().set!DialogLayerEvents().cancel).build()
+    );
+    assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+    view.update();
+    assert(!ui.getModalActive());
+
+    // Toggle loop / mute sync CommandStateModel checked state.
+    ctrl.handleEvent(fireForTest(cmds.toggleLoop));
+    assert(cmdState.getChecked(cmds.toggleLoop.id));
+    ctrl.handleEvent(fireForTest(cmds.mute));
+    assert(cmdState.getChecked(cmds.mute.id));
+
+    ctrl.onPop();
+
+    // Audio-only media disables keepAudio command.
+    auto uiAudio = makeHeadlessUiSystem();
+    registerScrollbars(uiAudio);
+    MediaInfo audioInfo;
+    audioInfo.path = "/tmp/song.m4a";
+    audioInfo.durationUs = 10_000_000;
+    audioInfo.frameDurationUs = 40_000;
+    audioInfo.lastPositionUs = 9_960_000;
+    audioInfo.streams ~= as;
+    audioInfo.primaryAudioIndex = 0;
+    ShuttleParams spA;
+    spA.withHost(host).withKeyframes(KeyframeIndex.init)
+      .withDurationUs(audioInfo.durationUs)
+      .withFrameDurationUs(audioInfo.frameDurationUs)
+      .withLastPositionUs(audioInfo.lastPositionUs).withHasVideo(false);
+    auto shuttleA = new ShuttleController(spA);
+    const cmdsA = registerYvidtrimCommands(uiAudio);
+    const evA = uiAudio.getEvents().registerSet!MainEvents("yvidtrim.main");
+    auto mtA = ModelTracker!MainModel(new MainModel());
+    auto sbA = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    MainViewParams vpA;
+    vpA.withUi(uiAudio).withModelTracker(mtA)
+      .withScrollbarTracker(sbA).withEvents(evA);
+    auto viewA = new MainView(vpA);
+    MainControllerParams cpA;
+    cpA.withUi(uiAudio).withModelTracker(mtA).withScrollbarTracker(sbA)
+      .withEvents(evA).withView(viewA).withShuttle(shuttleA)
+      .withMediaInfo(audioInfo);
+    auto ctrlA = new MainController(cpA);
+    assert(!uiAudio.getCommands().getStateModel().getEnabled(
+      cmdsA.keepAudio.id
+    ));
+    ctrlA.onPop();
   }
 }

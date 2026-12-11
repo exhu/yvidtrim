@@ -10,6 +10,7 @@ enum OverlayKind {
   help,
   info,
   jumpTo,
+  options,
   exportLog,
 }
 
@@ -51,4 +52,11 @@ final class MainModel : VersionedModel {
   double exportProgress = 0.0;
   string exportProgressText;
   bool exportFinished;
+}
+
+/// Export options state synchronized across `yvidtrim` views and controllers.
+final class OptionsModel : VersionedModel {
+  /// When true (default), exported video keeps audio tracks; when false,
+  /// audio tracks are omitted via ffmpeg `-an`.
+  bool keepAudio = true;
 }

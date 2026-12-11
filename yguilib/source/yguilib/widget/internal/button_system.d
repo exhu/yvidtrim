@@ -285,20 +285,26 @@ private:
           anim.remove(vw.widget, host);
         }
       }
+      if (comp !is null) {
+        comp.syncChecked(vw.widget);
+      }
     }
   }
 
-  /// Sets `w.inputEnabled` from the state of `comp.command` when the state
-  /// model has a version the button has not seen.
+  /// Sets `w.inputEnabled` (and `comp.isChecked` when checkable) from the
+  /// state of `comp.command` when the state model has a newer version.
   void syncCommandState(Widget w, ButtonComponent comp) {
     if (comp.commandTracker.isNull || !comp.commandTracker.get.update()) {
       return;
     }
-    const bool on =
-      comp.commandTracker.get.getModel().getEnabled(comp.command);
+    auto model = comp.commandTracker.get.getModel();
+    const bool on = model.getEnabled(comp.command);
     if (w.inputEnabled != on) {
       w.inputEnabled = on;
       w.update(WidgetUpdateScope.visuals);
+    }
+    if (comp.isCheckable) {
+      comp.isChecked = model.getChecked(comp.command);
     }
   }
 
@@ -537,10 +543,11 @@ private:
 
   static void applyPressVisuals(Widget w, ButtonComponent comp) {
     const float t = comp.pressProgress;
+    const rest = comp.restColors(true);
     applyBgAndBorderColors(
       w,
-      lerpColor(comp.style.normal.bg, comp.style.pressed.bg, t),
-      lerpColor(comp.style.normal.border, comp.style.pressed.border, t)
+      lerpColor(rest.bg, comp.style.pressed.bg, t),
+      lerpColor(rest.border, comp.style.pressed.border, t)
     );
     comp.applySink(w, cast(int) round(t * comp.style.sinkPx));
   }

@@ -18,20 +18,12 @@ also ok. Need to fix: controller, events and widget still use package.d
   game-like guidemo page.
   -- mouse and gamepad bindings to commands (gamepad events need SDL wrapper
   support first, see `wrap-c-lib`).
-  -- checkable commands: a `checkable` command attribute plus `checked`
-  state in `CommandStateModel` (like `enabled`: `setChecked`/`getChecked`),
-  so toggle buttons, checkboxes and checkable popup-menu items bound to
-  the command reflect it and stay in sync whether it is triggered by
-  shortcut, button or menu (e.g. "keep audio", loop playback).
   -- user-rebindable keys.
-
-- yvidtrim: add options modal popup (add a gui button and a shortcut to show it) with checkbox "keep audio" (default is ON), use new OptionsModel versioned model class for options, when this setting is off export video without audio tracks (-an ffmpeg option).
 
 - yvidtrim: add reencoding export path, so that there's smartcut, and completely reencoding path with container
 and codec selection, crop, scale etc.
 
 - build widget library
--- checkbox
 -- combobox
 -- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
   optional context menu); still missing multiline edit and edit field focus

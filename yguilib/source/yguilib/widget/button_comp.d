@@ -30,6 +30,12 @@ struct ButtonStyle {
     ColorF(0.55f, 0.60f, 0.75f, 1.0f),
     ColorF(0.95f, 0.95f, 0.95f, 1.0f)
   );
+  /// Resting colours while a toggle/checkable button is checked.
+  WidgetColors checked = WidgetColors(
+    ColorF(0.16f, 0.44f, 0.62f, 1.0f),
+    ColorF(0.34f, 0.76f, 0.96f, 1.0f),
+    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  );
   /// Muted colours shown while the button is disabled.
   WidgetColors disabled = defaultDisabledColors;
   /// Caption sink distance in pixels when fully pressed.
@@ -71,6 +77,12 @@ final class ButtonComponent : WidgetComponent {
   ButtonRepeat repeat;
   /// `inputEnabled` state the current colours were applied for.
   bool appliedEnabled = true;
+  /// True when bound to a checkable command (tracks `checked` state).
+  bool isCheckable = false;
+  /// Current checked state for toggle/checkable buttons.
+  bool isChecked = false;
+  /// `isChecked` state the current colours were applied for.
+  bool appliedChecked = false;
   /// True while the primary button is held and the pointer is over it.
   bool isPressed = false;
   /// Press animation progress in [0..1].
@@ -94,17 +106,21 @@ final class ButtonComponent : WidgetComponent {
     assert(actionEvent.isNull, "a button has either a command or an action");
     command = id;
     commandRegistry = registry;
+    isCheckable = registry.isCheckable(id);
     commandTracker =
       ModelTracker!CommandStateModel(registry.getStateModel());
   }
 
   /// Returns the resting colours for enabled state `enabled`.
   WidgetColors restColors(bool enabled) const {
-    return enabled ? style.normal : style.disabled;
+    if (!enabled) {
+      return style.disabled;
+    }
+    return isChecked ? style.checked : style.normal;
   }
 
   /// Cancels the press, restores base padding and resting colours of `w`
-  /// for its current `inputEnabled` state.
+  /// for its current `inputEnabled` and `isChecked` state.
   void resetPress(Widget w) {
     assert(w !is null, "w must not be null");
     isPressed = false;
@@ -112,6 +128,7 @@ final class ButtonComponent : WidgetComponent {
     pressProgress = 0.0f;
     applySink(w, 0);
     appliedEnabled = w.inputEnabled;
+    appliedChecked = isChecked;
     applyColors(w, restColors(appliedEnabled));
   }
 
@@ -124,6 +141,27 @@ final class ButtonComponent : WidgetComponent {
     }
     resetPress(w);
     return true;
+  }
+
+  /// Applies checked/normal resting colours when `isChecked` differs from
+  /// `appliedChecked` on an enabled button.
+  void syncChecked(Widget w) {
+    assert(w !is null, "w must not be null");
+    if (isChecked == appliedChecked) {
+      return;
+    }
+    appliedChecked = isChecked;
+    if (!w.inputEnabled) {
+      return;
+    }
+    const WidgetColors c = restColors(true);
+    if (pressProgress == 0.0f) {
+      applyColors(w, c);
+    } else if (w.components.textLabel !is null &&
+        w.components.textLabel.color != c.text) {
+      w.components.textLabel.color = c.text;
+      w.update(WidgetUpdateScope.visuals);
+    }
   }
 
   /// Applies a caption sink of `sink` whole pixels to `w` when it changed.

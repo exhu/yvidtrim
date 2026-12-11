@@ -8,7 +8,9 @@ module guidemo.pages.popupmenu_page;
 
 import guidemo.common : makeSectionCard;
 import guidemo.model : PopupMenuPageModel;
+import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
 import yguilib.events.event_id : EventId;
@@ -19,6 +21,11 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_comp : Border;
 import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+
+/// Checkable demo commands shared by the checkbox, toggle button and menu.
+struct PopupMenuDemoCommands {
+  CommandDef wordWrap;
+}
 
 /// Event ids emitted by the Page 14 widgets and menus.
 struct PopupMenuPageEvents {
@@ -50,6 +57,9 @@ final class PopupMenuPage {
     this.ui = ui;
     fEvents =
       ui.getEvents().registerSet!PopupMenuPageEvents("guidemo.popupMenu");
+    fCommands = ui.getCommands().registerSet!PopupMenuDemoCommands(
+      "guidemo.popupMenuCmd", [CommandInfo("wordWrap", "Word wrap", true)]
+    );
     tracker = ModelTracker!PopupMenuPageModel.from(modelTracker);
     root = WidgetBuilder.make(ui)
       .parent(parent)
@@ -172,6 +182,19 @@ private:
       .text("Toggle clipboard").fixedSize(170.0f, 34.0f)
       .action(fEvents.clipboardToggle)
       .build(ui, card, RectF(16, 206, 170, 34));
+
+    CheckboxBuilder wrapCb;
+    wrapCb.name("popupMenuWordWrapCb")
+      .command(fCommands.wordWrap)
+      .fixedSize(130.0f, 28.0f)
+      .build(ui, card, RectF(204, 209, 130, 28));
+
+    ButtonBuilder wrapBtn;
+    wrapBtn.name("popupMenuWordWrapBtn")
+      .text("Word wrap")
+      .command(fCommands.wordWrap)
+      .fixedSize(120.0f, 34.0f)
+      .build(ui, card, RectF(350, 206, 120, 34));
   }
 
   void buildFileSection() {
@@ -225,6 +248,8 @@ private:
       .item("paste", "Paste", "Ctrl+V")
       .separator()
       .item("selectAll", "Select All", "Ctrl+A")
+      .separator()
+      .command(fCommands.wordWrap)
       .actionEvent(fEvents.editAction)
       .closedEvent(fEvents.editClosed)
       .build(ui);
@@ -304,6 +329,7 @@ private:
 
   UiSystem ui;
   const PopupMenuPageEvents fEvents;
+  const PopupMenuDemoCommands fCommands;
   ModelTracker!PopupMenuPageModel tracker;
   Widget root;
   Widget editAreaW;

@@ -405,7 +405,9 @@ void addMarkButtons(
     TransportBtnSpec("btnLoop", "Loop", 76.0f, cmds.toggleLoop),
   ];
   foreach (ref const spec; specs) {
-    Widget btn = makeTransportButton(ui, bar, spec);
+    Widget btn = spec.name == "btnLoop"
+      ? makeToggleTransportButton(ui, bar, spec, loopOnColors)
+      : makeTransportButton(ui, bar, spec);
     if (spec.name == "btnLoop") {
       widgets.loopButton = btn;
     }
@@ -418,20 +420,44 @@ void addUtilityButtons(
   ref MainViewWidgets widgets,
   in YvidtrimCommands cmds
 ) {
-  const TransportBtnSpec[4] specs = [
+  const TransportBtnSpec[5] specs = [
     TransportBtnSpec("btnMute", "Mute", 58.0f, cmds.mute),
     TransportBtnSpec("btnFullscreen", "Full", 48.0f, cmds.fullscreen),
+    TransportBtnSpec("btnOptions", "Opts", 52.0f, cmds.options),
     TransportBtnSpec("btnInfo", "Info", 50.0f, cmds.info),
     TransportBtnSpec("btnHelp", "?", 34.0f, cmds.help),
   ];
   foreach (ref const spec; specs) {
-    Widget btn = makeTransportButton(ui, bar, spec);
+    Widget btn;
     if (spec.name == "btnMute") {
+      btn = makeToggleTransportButton(ui, bar, spec, muteOnColors);
       widgets.muteButton = btn;
     } else if (spec.name == "btnFullscreen") {
+      btn = makeToggleTransportButton(ui, bar, spec, loopOnColors);
       widgets.fullscreenButton = btn;
+    } else {
+      btn = makeTransportButton(ui, bar, spec);
     }
   }
+}
+
+Widget makeToggleTransportButton(
+  UiSystem ui,
+  Widget parent,
+  in TransportBtnSpec spec,
+  in WidgetColors checkedCols
+) {
+  ButtonBuilder b;
+  return b.name(spec.name)
+    .text(spec.caption)
+    .fixedSize(spec.width, 28.0f)
+    .radius(4.0f)
+    .padding(4.0f, 8.0f)
+    .fontSize(12.5f)
+    .command(spec.command)
+    .checkedColors(checkedCols)
+    .focusable(false)
+    .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
 }
 
 Widget makeTransportButton(

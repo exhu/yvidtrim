@@ -5,10 +5,11 @@ package(yguilib):
 import std.math : floor;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.path2d : Path2d;
-import yguilib.render.canvas_types : Shadow;
+import yguilib.render.canvas_types : LineCap, LineJoin, Shadow, StrokeStyle;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
+import yguilib.widget.checkbox_comp : CheckboxComponent;
 import yguilib.widget.drawing_comp : Background, Border, TextLabel;
 import yguilib.widget : Widget;
 import yguilib.widget.text_edit_comp : TextEditComponent;
@@ -124,7 +125,11 @@ private:
       }
     }
 
-    if (w.components.textLabel !is null) {
+    if (w.components.checkbox !is null) {
+      drawCheckbox(w, absContentRect, r);
+    } else if (w.components.popupMenuCheck !is null) {
+      drawPopupMenuCheckLabel(w, absContentRect, r);
+    } else if (w.components.textLabel !is null) {
       drawTextLabel(w, absContentRect, r);
     }
     if (w.components.textEdit !is null) {
@@ -302,6 +307,135 @@ private:
       const float lineY = absContentRect.y + cast(float)i * lineStep;
       r.drawTextWithFont(line.text, PointF(lineX, lineY), comp.color, font);
     }
+  }
+
+  /// Draws the checkbox box, checkmark (when checked), and shifted caption.
+  static void drawCheckbox(Widget w, in RectF absContentRect, Renderer r) {
+    auto comp = w.components.checkbox;
+    if (comp is null || r is null) {
+      return;
+    }
+    const auto st = comp.style;
+    const float boxSize = st.boxSize;
+    const float boxX = floor(absContentRect.x);
+    const float boxY = floor(
+      absContentRect.y + (absContentRect.height - boxSize) * 0.5f
+    );
+    const RectF boxRect = RectF(boxX, boxY, boxSize, boxSize);
+
+    const bool enabled = w.inputEnabled;
+    const ColorF fillCol = !enabled
+      ? st.disabledBoxBg
+      : (comp.isPressed
+        ? st.pressedBoxBg
+        : (comp.checked ? st.checkedBoxBg : st.boxBg));
+    const ColorF borderCol = !enabled
+      ? st.disabledBoxBorder
+      : (comp.checked ? st.checkedBoxBorder : st.boxBorder);
+    const ColorF checkCol = enabled ? st.checkColor : st.disabledCheckColor;
+
+    if (st.boxRadius > 0.0f) {
+      r.drawFillRoundRect(boxRect, st.boxRadius, fillCol);
+      if (st.borderWidth > 0.0f) {
+        r.drawRoundRect(boxRect, st.boxRadius, st.borderWidth, borderCol);
+      }
+    } else {
+      r.drawFillRect(boxRect, fillCol);
+      if (st.borderWidth > 0.0f) {
+        r.drawRectWithWidth(boxRect, st.borderWidth, borderCol);
+      }
+    }
+
+    if (comp.checked) {
+      drawCheckmark(r, boxRect, checkCol);
+    }
+
+    if (w.components.textLabel !is null) {
+      const float shift = boxSize + st.boxGap;
+      const float remW = absContentRect.width - shift;
+      if (remW > 0.0f) {
+        float labelY = absContentRect.y;
+        float labelH = absContentRect.height;
+        Font font = r.font(
+          w.components.textLabel.fontSize, w.components.textLabel.font
+        );
+        if (font !is null) {
+          const float lineH = lineStepFromFont(r, font);
+          if (lineH < absContentRect.height) {
+            labelY = floor(
+              absContentRect.y + (absContentRect.height - lineH) * 0.5f
+            );
+            labelH = lineH;
+          }
+        }
+        const RectF labelRect = RectF(
+          absContentRect.x + shift, labelY, remW, labelH
+        );
+        drawTextLabel(w, labelRect, r);
+      }
+    }
+  }
+
+  /// Draws a popup menu row label with an optional leading checkmark column.
+  static void drawPopupMenuCheckLabel(
+    Widget w,
+    in RectF absContentRect,
+    Renderer r
+  ) {
+    auto mc = w.components.popupMenuCheck;
+    if (mc is null || !mc.showColumn) {
+      drawTextLabel(w, absContentRect, r);
+      return;
+    }
+    if (mc.checked && r !is null) {
+      const float sz = mc.columnWidth;
+      const float cx = floor(absContentRect.x);
+      const float cy = floor(
+        absContentRect.y + (absContentRect.height - sz) * 0.5f
+      );
+      drawCheckmark(r, RectF(cx, cy, sz, sz), mc.color);
+    }
+    if (w.components.textLabel !is null) {
+      const float shift = mc.columnWidth + mc.gap;
+      const float remW = absContentRect.width - shift;
+      if (remW > 0.0f) {
+        const RectF labelRect = RectF(
+          absContentRect.x + shift,
+          absContentRect.y,
+          remW,
+          absContentRect.height
+        );
+        drawTextLabel(w, labelRect, r);
+      }
+    }
+  }
+
+  /// Draws a crisp vector checkmark inside `boxRect` using `Canvas`.
+  static void drawCheckmark(Renderer r, in RectF boxRect, ColorF color) {
+    auto c = r.getCanvas();
+    if (c is null || boxRect.width <= 0.0f || boxRect.height <= 0.0f) {
+      return;
+    }
+    scope Path2d path = new Path2d();
+    path.moveTo(PointF(
+      boxRect.x + boxRect.width * 0.22f,
+      boxRect.y + boxRect.height * 0.52f
+    ));
+    path.lineTo(PointF(
+      boxRect.x + boxRect.width * 0.43f,
+      boxRect.y + boxRect.height * 0.74f
+    ));
+    path.lineTo(PointF(
+      boxRect.x + boxRect.width * 0.79f,
+      boxRect.y + boxRect.height * 0.28f
+    ));
+    c.save();
+    scope(exit) c.restore();
+    c.setStrokeStyle(StrokeStyle.solid(color));
+    c.setLineWidth(boxRect.width * 0.13f);
+    c.setLineCap(LineCap.round);
+    c.setLineJoin(LineJoin.round);
+    c.stroke(path);
   }
 
   /// Draws selection, text, IME preedit, and caret of `comp` inside

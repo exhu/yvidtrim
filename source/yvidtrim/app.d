@@ -17,7 +17,7 @@ import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
-import yvidtrim.model : MainModel;
+import yvidtrim.model : MainModel, OptionsModel;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.version_info : yvidtrimVersionBanner;
@@ -75,6 +75,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
 
   auto modelTracker = ModelTracker!MainModel(makeInitialModel(info, kf));
   auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
+  auto optionsTracker = ModelTracker!OptionsModel(new OptionsModel());
 
   MainViewParams vp;
   vp.withUi(app.getUi())
@@ -94,6 +95,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   cp.withUi(app.getUi())
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
+    .withOptionsTracker(optionsTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)

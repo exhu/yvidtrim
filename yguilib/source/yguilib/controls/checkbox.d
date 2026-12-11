@@ -1,0 +1,387 @@
+/**
+ * checkbox.d - Checkbox control: `CheckboxBuilder`.
+ *
+ * The `CheckboxComponent` (with `CheckboxStyle`) is in
+ * `yguilib.widget.checkbox_comp`; its behaviour (pointer/keyboard activation,
+ * disabled visuals, `CommandStateModel` enabled/checked sync) is driven by
+ * `CheckboxSystem` in `yguilib.widget.internal.checkbox_system` and painted by
+ * `WidgetPainterSystem`.
+ */
+module yguilib.controls.checkbox;
+
+import yguilib.commands.registry : CommandDef;
+import yguilib.controls.internal.common : orDefault;
+import yguilib.events.event_id : EventId;
+import yguilib.render.render_types : RectF;
+import yguilib.uisystem : UiSystem;
+import yguilib.widget : Widget;
+import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widget.checkbox_comp : CheckboxComponent, CheckboxStyle;
+import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widget.layout_comp : Anchor, Insets, Size;
+import yguilib.widget.tooltip_comp : Tooltip;
+
+/// Fluent builder for checkbox widgets.
+struct CheckboxBuilder {
+  CheckboxStyle checkboxStyle;
+  bool isEnabled = true;
+  bool isChecked = false;
+  bool isVisible = true;
+  bool isFocusable = true;
+  EventId commandId;
+
+  /// Sets the widget name (defaults to `"checkbox"` when empty).
+  ref CheckboxBuilder name(string cbName) return {
+    widgetName = cbName;
+    return this;
+  }
+
+  /// Sets the caption text displayed to the right of the checkbox box.
+  ref CheckboxBuilder text(string caption) return {
+    captionText = caption;
+    hasCaption = true;
+    return this;
+  }
+
+  /// Sets the visual style.
+  ref CheckboxBuilder style(in CheckboxStyle s) return {
+    checkboxStyle = s;
+    return this;
+  }
+
+  /// Sets the caption font size in points.
+  ref CheckboxBuilder fontSize(float pt) return {
+    checkboxStyle.fontSize = pt;
+    return this;
+  }
+
+  /// Sets vertical and horizontal padding.
+  ref CheckboxBuilder padding(float vertical, float horizontal) return {
+    checkboxStyle.padding = Insets.vh(vertical, horizontal);
+    return this;
+  }
+
+  /// Sets a custom `Size` component (`sz` must not be null).
+  ref CheckboxBuilder size(Size sz) return {
+    assert(sz !is null, "sz must not be null");
+    customSize = sz;
+    return this;
+  }
+
+  /// Sets a fixed `w` x `h` size.
+  ref CheckboxBuilder fixedSize(float w, float h) return {
+    customSize = Size.fixed(w, h);
+    return this;
+  }
+
+  /// Sizes the checkbox to fit its box, gap, caption, and padding.
+  ref CheckboxBuilder autoSize() return {
+    customSize = Size.autoSize();
+    return this;
+  }
+
+  /// Sets a custom `Anchor` component (`a` must not be null).
+  ref CheckboxBuilder anchor(Anchor a) return {
+    assert(a !is null, "a must not be null");
+    customAnchor = a;
+    return this;
+  }
+
+  /// Attaches a tooltip showing `hintText`.
+  ref CheckboxBuilder tooltipText(string hintText) return {
+    hasTooltip = true;
+    tooltipHint = hintText;
+    return this;
+  }
+
+  /// Sets the view event id sent on activation (mutually exclusive with
+  /// `command`).
+  ref CheckboxBuilder action(EventId id) return {
+    actionEvent = id;
+    return this;
+  }
+
+  /**
+   * Binds the checkbox to checkable command `def` (source `button`, press
+   * phase); mutually exclusive with `action`. Mirrors the command's enabled
+   * and checked states. If `text()` was not called, uses the command label;
+   * if `tooltipText()` was not called, composes the command label + shortcut.
+   */
+  ref CheckboxBuilder command(in CommandDef def) return {
+    assert(!def.id.isNull, "command is not registered");
+    commandId = def.id;
+    return this;
+  }
+
+  /// Sets the initial checked state (overridden by `command`).
+  ref CheckboxBuilder checked(bool on) return {
+    isChecked = on;
+    return this;
+  }
+
+  /// Sets the initial enabled state (`Widget.inputEnabled`).
+  ref CheckboxBuilder enabled(bool on) return {
+    isEnabled = on;
+    return this;
+  }
+
+  /// Sets the initial visibility (`Widget.visible`).
+  ref CheckboxBuilder visible(bool on) return {
+    isVisible = on;
+    return this;
+  }
+
+  /// Sets whether the checkbox gets a `Focus` component (default true).
+  ref CheckboxBuilder focusable(bool on) return {
+    isFocusable = on;
+    return this;
+  }
+
+  /// Builds the checkbox widget; `parent` may be null.
+  Widget build(UiSystem ui, Widget parent, RectF rect) {
+    assert(ui !is null, "ui must not be null");
+    const bool cmdEnabled = prepareCommand(ui);
+    const bool startEnabled = isEnabled && cmdEnabled;
+    bool startChecked = isChecked;
+
+    auto comp = new CheckboxComponent();
+    comp.style = checkboxStyle;
+    assert(
+      actionEvent.isNull || ui.getEvents().isRegistered(actionEvent),
+      "checkbox actionEvent is not registered in this registry"
+    );
+    comp.actionEvent = actionEvent;
+    comp.appliedEnabled = startEnabled;
+
+    if (!commandId.isNull) {
+      comp.bindCommand(ui.getCommands(), commandId);
+      startChecked = ui.getCommands().getStateModel().getChecked(commandId);
+      comp.commandTracker.get.update();
+    }
+    comp.checked = startChecked;
+
+    auto b = WidgetBuilder.make(ui)
+      .parent(parent)
+      .name(orDefault(widgetName, "checkbox"))
+      .rect(rect)
+      .padding(checkboxStyle.padding)
+      .text(captionText)
+      .textColor(startEnabled
+        ? checkboxStyle.textColor
+        : checkboxStyle.disabledTextColor)
+      .fontSize(checkboxStyle.fontSize)
+      .textAlign(TextLabel.Alignment.left)
+      .ellipsis(false)
+      .handleInput(true)
+      .component(comp);
+
+    if (customSize !is null) {
+      b.component(customSize);
+    } else {
+      b.autoSize();
+    }
+    if (customAnchor !is null) {
+      b.component(customAnchor);
+    }
+    if (hasTooltip && tooltipHint.length > 0) {
+      b.component(Tooltip.withText(tooltipHint));
+    }
+    if (!startEnabled) {
+      b.inputEnabled(false);
+    }
+    if (!isVisible) {
+      b.visible(false);
+    }
+    if (isFocusable) {
+      b.focus(false);
+    }
+    return b.build();
+  }
+
+private:
+  string widgetName = null;
+  string captionText = "";
+  bool hasCaption = false;
+  EventId actionEvent;
+  Size customSize = null;
+  Anchor customAnchor = null;
+  bool hasTooltip = false;
+  string tooltipHint = null;
+
+  bool prepareCommand(UiSystem ui) {
+    if (commandId.isNull) {
+      return true;
+    }
+    assert(actionEvent.isNull, "a checkbox has either a command or an action");
+    auto reg = ui.getCommands();
+    assert(reg.isCheckable(commandId), "checkbox command must be checkable");
+    const string lbl = reg.label(commandId);
+    if (!hasCaption) {
+      captionText = lbl;
+    }
+    if (!hasTooltip) {
+      const string sc = reg.shortcutText(commandId);
+      const string tip = sc.length > 0 ? lbl ~ " (" ~ sc ~ ")" : lbl;
+      if (tip.length > 0) {
+        hasTooltip = true;
+        tooltipHint = tip;
+      }
+    }
+    return reg.getStateModel().getEnabled(commandId);
+  }
+}
+
+version (unittest) {
+  import yguilib.commands.registry : CommandInfo, CommandPhase, CommandSource,
+    KeyBinding;
+  import yguilib.events : AppEvent;
+  import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.render.render_types : PointF;
+  import yguilib.widget.checkbox_comp : getCheckboxChecked, setCheckboxChecked;
+  import yguilib.widget.internal.checkbox_system : CheckboxSystem;
+  import yguilib.widget.internal.layout_content_size : calcContentSize;
+  import yguilib.widget.system : WidgetSystemContext;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widget.visible : VisibleWidget;
+
+  AppEvent cbMouseEv(AppEvent.Kind kind, float x, float y) {
+    auto ev = AppEvent(kind);
+    ev.getMouse().x = x;
+    ev.getMouse().y = y;
+    ev.getMouse().button = 1;
+    return ev;
+  }
+
+  AppEvent cbKeyEv(AppEvent.Kind kind, Keycode key, Scancode sc) {
+    return AppEvent.keyEvent(kind, AppEvent.KeyData(1, key, sc, 0, false));
+  }
+}
+
+// Standalone checkbox: naming, autoSize, click, drag-off cancel, keyboard.
+unittest {
+  auto ui = new UiSystemImpl(null);
+  const toggleEv = ui.getEvents().register("test.cbToggle");
+
+  CheckboxBuilder cb;
+  auto w = cb.name("keepAudioCb")
+    .text("Keep audio")
+    .action(toggleEv)
+    .checked(true)
+    .build(ui, null, RectF(0, 0, 140, 28));
+
+  assert(w.name == "keepAudioCb");
+  assert(w.components.checkbox !is null);
+  assert(getCheckboxChecked(w));
+  assert(w.components.focus !is null);
+  assert(w.handleInput && w.inputEnabled);
+
+  // Content size includes boxSize even with null renderer.
+  const PointF contentSz = calcContentSize(w, null);
+  assert(contentSz.x >= w.components.checkbox.style.boxSize);
+  assert(contentSz.y >= w.components.checkbox.style.boxSize);
+
+  setCheckboxChecked(w, false);
+  assert(!getCheckboxChecked(w));
+
+  auto host = new MockWidgetSystemHost();
+  auto sys = new CheckboxSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(w, RectF(0, 0, 140, 28), false, RectF.init),
+  ];
+
+  // Click activates actionEvent.
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  assert(w.components.checkbox.isPressed);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+  assert(!w.components.checkbox.isPressed);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].getView().id == toggleEv);
+
+  // Dragging off before release cancels activation.
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseMotion, 200, 14), ctx);
+  assert(!w.components.checkbox.isPressed);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 200, 14), ctx);
+  assert(host.sentEvents.length == 1);
+
+  // Space activates when focused.
+  host.focused = w;
+  const rDown = sys.handleCaptureEvent(
+    cbKeyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space), ctx
+  );
+  assert(rDown.consumed && w.components.checkbox.isPressed);
+  const rUp = sys.handleCaptureEvent(
+    cbKeyEv(AppEvent.Kind.keyUp, Keycode.space, Scancode.space), ctx
+  );
+  assert(rUp.consumed && !w.components.checkbox.isPressed);
+  assert(host.sentEvents.length == 2);
+  sys.onUnregister();
+}
+
+// Command-bound checkbox: mirrors checked & enabled, fires command on click.
+unittest {
+  struct CbCmds {
+    CommandDef keepAudio;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto reg = ui.getCommands();
+  const cmds = reg.registerSet!CbCmds("test.cbcmd", [
+    CommandInfo("keepAudio", "Keep audio", true),
+  ]);
+  KeyBinding kb;
+  kb.chord = KeyChord(Keycode.a, Scancode.a, 0);
+  kb.command = cmds.keepAudio.id;
+  reg.bindKey(kb);
+
+  auto state = reg.getStateModel();
+  state.setChecked(cmds.keepAudio.id, true);
+
+  CheckboxBuilder cb;
+  auto w = cb.name("cbKeepAudio")
+    .command(cmds.keepAudio)
+    .build(ui, null, RectF(0, 0, 140, 28));
+
+  assert(w.components.textLabel.caption == "Keep audio");
+  assert(w.components.tooltip.text == "Keep audio (A)");
+  assert(getCheckboxChecked(w));
+
+  auto host = new MockWidgetSystemHost();
+  auto sys = new CheckboxSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(w, RectF(0, 0, 140, 28), false, RectF.init),
+  ];
+
+  // Click fires command with source button.
+  ui.takeQueuedForTest();
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+  auto queued = ui.takeQueuedForTest();
+  assert(queued.length == 1 && cmds.keepAudio.matches(queued[0]));
+  const got = cmds.keepAudio.payload(queued[0]);
+  assert(got.source == CommandSource.button && got.phase == CommandPhase.press);
+
+  // Command state changes propagate on preLayout.
+  state.setChecked(cmds.keepAudio.id, false);
+  sys.preLayout(ctx);
+  assert(!getCheckboxChecked(w));
+
+  state.setEnabled(cmds.keepAudio.id, false);
+  sys.preLayout(ctx);
+  assert(!w.inputEnabled);
+  assert(
+    w.components.textLabel.color == w.components.checkbox.style.disabledTextColor
+  );
+  // Disabled checkbox ignores clicks.
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+  assert(ui.takeQueuedForTest().length == 0);
+  sys.onUnregister();
+}

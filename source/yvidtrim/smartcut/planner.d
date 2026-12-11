@@ -45,6 +45,8 @@ struct SmartCutRequest {
   string outputPath;
   long markInUs;
   long markOutUs;
+  /// When true (default), keeps audio tracks; when false, strips audio (`-an`).
+  bool keepAudio = true;
 
   /// Sets the probed media container and stream metadata.
   ref SmartCutRequest withMediaInfo(MediaInfo v) return {
@@ -81,6 +83,12 @@ struct SmartCutRequest {
     markOutUs = v;
     return this;
   }
+
+  /// Sets whether exported video keeps audio tracks (false emits `-an`).
+  ref SmartCutRequest withKeepAudio(bool v) return {
+    keepAudio = v;
+    return this;
+  }
 }
 
 /**
@@ -94,6 +102,8 @@ struct OutputPathRequest {
   bool overwrite;
   long markInUs;
   long markOutUs;
+  /// When true (default), keeps audio tracks; when false, strips audio (`-an`).
+  bool keepAudio = true;
 
   /// Sets the source media path.
   ref OutputPathRequest withInputPath(string v) return {
@@ -396,15 +406,17 @@ SmartCutPlan buildVideoPlan(
       copyEnd = tEnd;
     }
     return buildPureStreamCopyPlan(
-      req.mediaInfo, input, output, copyStart, copyEnd
+      req.mediaInfo, input, output, copyStart, copyEnd, req.keepAudio
     );
   }
   if (k1 >= tEnd - eps || k1 >= k2) {
-    return buildFullReencodePlan(req.mediaInfo, input, output, tStart, tEnd);
+    return buildFullReencodePlan(
+      req.mediaInfo, input, output, tStart, tEnd, req.keepAudio
+    );
   }
   return buildHybridPlan(
     req.mediaInfo, input, output,
-    tStart, tEnd, k1, k2, startOnKey, endAtEof, endOnKey
+    tStart, tEnd, k1, k2, startOnKey, endAtEof, endOnKey, req.keepAudio
   );
 }
 
@@ -413,7 +425,8 @@ SmartCutPlan buildPureStreamCopyPlan(
   string input,
   string output,
   long tStart,
-  long tEnd
+  long tEnd,
+  bool keepAudio
 ) {
   string[] argv = [
     "ffmpeg", "-y",
@@ -422,10 +435,14 @@ SmartCutPlan buildPureStreamCopyPlan(
     "-i", input,
     "-map", "0:v:0",
   ];
-  if (info.hasAudio()) {
+  if (keepAudio && info.hasAudio()) {
     argv ~= ["-map", "0:a?"];
   }
-  argv ~= ["-c", "copy", "-avoid_negative_ts", "make_zero"];
+  argv ~= ["-c", "copy"];
+  if (!keepAudio) {
+    argv ~= "-an";
+  }
+  argv ~= ["-avoid_negative_ts", "make_zero"];
   appendFaststart(argv, output);
   argv ~= output;
 
@@ -448,16 +465,19 @@ SmartCutPlan buildFullReencodePlan(
   string input,
   string output,
   long tStart,
-  long tEnd
+  long tEnd,
+  bool keepAudio
 ) {
-  const VideoCodecSpec spec = selectVideoCodec(info);
+  const VideoCodecSpec spec = selectVideoCodec(info, keepAudio);
   SmartCutPlan plan;
   plan.mode = SmartCutPlan.Mode.fullReencode;
   plan.outputPath = output;
   addFallbackWarningIfNeeded(plan, info, spec);
 
   const long segDur = tEnd > tStart ? (tEnd - tStart) : 0;
-  string[] argv = buildReencodeArgv(info, spec, input, tStart, segDur);
+  string[] argv = buildReencodeArgv(
+    info, spec, input, tStart, segDur, keepAudio
+  );
   appendFaststart(argv, output);
   argv ~= output;
 
@@ -482,9 +502,10 @@ SmartCutPlan buildHybridPlan(
   long k2,
   bool startOnKey,
   bool endAtEof,
-  bool endOnKey
+  bool endOnKey,
+  bool keepAudio
 ) {
-  const VideoCodecSpec spec = selectVideoCodec(info);
+  const VideoCodecSpec spec = selectVideoCodec(info, keepAudio);
   SmartCutPlan plan;
   plan.mode = SmartCutPlan.Mode.hybridSmartCut;
   plan.outputPath = output;
@@ -494,7 +515,9 @@ SmartCutPlan buildHybridPlan(
   if (!startOnKey) {
     const string headName = "part_head" ~ spec.tempExt;
     const long headDur = k1 > tStart ? (k1 - tStart) : 0;
-    string[] headArgv = buildReencodeArgv(info, spec, input, tStart, headDur);
+    string[] headArgv = buildReencodeArgv(
+      info, spec, input, tStart, headDur, keepAudio
+    );
     headArgv ~= tmpDirToken ~ "/" ~ headName;
     plan.concatEntries ~= headName;
     plan.steps ~= SmartCutStep(
@@ -509,7 +532,7 @@ SmartCutPlan buildHybridPlan(
   if (k1 < bodyEnd) {
     const string bodyName = "part_body" ~ spec.tempExt;
     string[] bodyArgv = buildBodyCopyArgv(
-      info, input, k1, bodyEnd, tmpDirToken ~ "/" ~ bodyName
+      info, input, k1, bodyEnd, tmpDirToken ~ "/" ~ bodyName, keepAudio
     );
     plan.concatEntries ~= bodyName;
     plan.steps ~= SmartCutStep(
@@ -523,7 +546,9 @@ SmartCutPlan buildHybridPlan(
   if (!endOnKey) {
     const string tailName = "part_tail" ~ spec.tempExt;
     const long tailDur = tEnd > k2 ? (tEnd - k2) : 0;
-    string[] tailArgv = buildReencodeArgv(info, spec, input, k2, tailDur);
+    string[] tailArgv = buildReencodeArgv(
+      info, spec, input, k2, tailDur, keepAudio
+    );
     tailArgv ~= tmpDirToken ~ "/" ~ tailName;
     plan.concatEntries ~= tailName;
     plan.steps ~= SmartCutStep(
@@ -536,7 +561,7 @@ SmartCutPlan buildHybridPlan(
 
   plan.steps ~= SmartCutStep(
     "Concatenate segments",
-    buildConcatArgv(info, output),
+    buildConcatArgv(info, output, keepAudio),
     tEnd > tStart ? (tEnd - tStart) : 0
   );
   return plan;
@@ -558,13 +583,13 @@ void addFallbackWarningIfNeeded(
     ~ "' for smart cut; falling back to libx264 in .mkv";
 }
 
-VideoCodecSpec selectVideoCodec(in MediaInfo info) {
+VideoCodecSpec selectVideoCodec(in MediaInfo info, bool keepAudio) {
   import std.string : toLower;
 
   const(StreamInfo)* vid = info.primaryVideo();
   const string codec =
     (vid !is null) ? toLower(vid.codecName) : "";
-  const bool tsAudio = isTsCompatibleAudio(info);
+  const bool tsAudio = !keepAudio || isTsCompatibleAudio(info);
 
   if (codec == "h264") {
     return VideoCodecSpec(
@@ -616,7 +641,8 @@ string[] buildBodyCopyArgv(
   string input,
   long startUs,
   long endUs,
-  string outPart
+  string outPart,
+  bool keepAudio
 ) {
   string[] argv = [
     "ffmpeg", "-y",
@@ -625,14 +651,18 @@ string[] buildBodyCopyArgv(
     "-i", input,
     "-map", "0:v:0",
   ];
-  if (info.hasAudio()) {
+  if (keepAudio && info.hasAudio()) {
     argv ~= ["-map", "0:a?"];
   }
-  argv ~= ["-c", "copy", "-avoid_negative_ts", "make_zero", outPart];
+  argv ~= ["-c", "copy"];
+  if (!keepAudio) {
+    argv ~= "-an";
+  }
+  argv ~= ["-avoid_negative_ts", "make_zero", outPart];
   return argv;
 }
 
-string[] buildConcatArgv(in MediaInfo info, string output) {
+string[] buildConcatArgv(in MediaInfo info, string output, bool keepAudio) {
   string[] argv = [
     "ffmpeg", "-y",
     "-f", "concat",
@@ -640,10 +670,13 @@ string[] buildConcatArgv(in MediaInfo info, string output) {
     "-i", tmpDirToken ~ "/manifest.txt",
     "-map", "0:v:0",
   ];
-  if (info.hasAudio()) {
+  if (keepAudio && info.hasAudio()) {
     argv ~= ["-map", "0:a?"];
   }
   argv ~= ["-c", "copy"];
+  if (!keepAudio) {
+    argv ~= "-an";
+  }
   appendFaststart(argv, output);
   argv ~= output;
   return argv;
@@ -654,7 +687,8 @@ string[] buildReencodeArgv(
   in VideoCodecSpec spec,
   string input,
   long startUs,
-  long durUs
+  long durUs,
+  bool keepAudio
 ) {
   string[] argv = [
     "ffmpeg", "-y",
@@ -663,11 +697,15 @@ string[] buildReencodeArgv(
     "-t", formatSecondsUs(durUs),
     "-map", "0:v:0",
   ];
-  if (info.hasAudio()) {
+  if (keepAudio && info.hasAudio()) {
     argv ~= ["-map", "0:a?"];
   }
   appendVideoEncodeFlags(argv, info.primaryVideo(), spec);
-  appendAudioEncodeFlags(argv, info);
+  if (keepAudio) {
+    appendAudioEncodeFlags(argv, info);
+  } else {
+    argv ~= "-an";
+  }
   return argv;
 }
 
@@ -1275,4 +1313,57 @@ unittest {
   assert(canFind(sh, "\"$tmpdir\"/part_head.ts"));
   assert(canFind(sh, "rm -rf \"$tmpdir\""));
   assert(canFind(sh, "'/my clips/in'\\''s.mp4'"));
+}
+
+unittest {
+  // keepAudio == false omits audio mapping/encoding and passes -an in all
+  // video plan modes (streamCopy, fullReencode, hybridSmartCut).
+  MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
+  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+
+  const copyPlan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/v/in.mp4")
+      .withOutputPath("/v/out.mp4")
+      .withMarkInUs(2_000_000)
+      .withMarkOutUs(5_960_000)
+      .withKeepAudio(false)
+  );
+  assert(copyPlan.mode == SmartCutPlan.Mode.streamCopy);
+  assert(canFind(copyPlan.steps[0].argv, "-an"));
+  assert(!argvHasPair(copyPlan.steps[0].argv, "-map", "0:a?"));
+
+  const reencPlan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/v/in.mp4")
+      .withOutputPath("/v/out.mp4")
+      .withMarkInUs(500_000)
+      .withMarkOutUs(1_500_000)
+      .withKeepAudio(false)
+  );
+  assert(reencPlan.mode == SmartCutPlan.Mode.fullReencode);
+  assert(canFind(reencPlan.steps[0].argv, "-an"));
+  assert(!argvHasPair(reencPlan.steps[0].argv, "-map", "0:a?"));
+  assert(!canFind(reencPlan.steps[0].argv, "-c:a"));
+
+  const hybridPlan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/v/in.mp4")
+      .withOutputPath("/v/out.mp4")
+      .withMarkInUs(1_000_000)
+      .withMarkOutUs(7_000_000)
+      .withKeepAudio(false)
+  );
+  assert(hybridPlan.mode == SmartCutPlan.Mode.hybridSmartCut);
+  foreach (ref st; hybridPlan.steps) {
+    assert(canFind(st.argv, "-an"));
+    assert(!argvHasPair(st.argv, "-map", "0:a?"));
+    assert(!canFind(st.argv, "-c:a"));
+  }
 }

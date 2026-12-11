@@ -106,15 +106,19 @@ struct WidgetComponents {
   VideoSurface videoSurface;
 
   import yguilib.widget.button_comp : ButtonComponent;
+  import yguilib.widget.checkbox_comp : CheckboxComponent;
   import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-  import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+  import yguilib.widget.popup_menu_comp : PopupMenuCheckComponent,
+    PopupMenuLayerComponent;
   import yguilib.widget.switcher_comp : SwitcherComponent;
   import yguilib.widget.text_edit_comp : TextEditComponent;
   import yguilib.widget.tooltip_comp : Tooltip, TooltipLayerComponent;
   // interactive built-in components
   ButtonComponent button;
+  CheckboxComponent checkbox;
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
+  PopupMenuCheckComponent popupMenuCheck;
   SwitcherComponent switcher;
   TooltipLayerComponent tooltipLayer;
   Tooltip tooltip;

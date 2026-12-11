@@ -10,6 +10,7 @@ import std.string : leftJustify;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   dialogCardPadding, DialogHeaderBuilder, TextDialogBuilder,
   TextDialogWidgets;
@@ -83,6 +84,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump smart-cut ffmpeg commands to stdout")
     ~ line(c.exportCut, "Dump commands to stdout and run smart-cut export")
+    ~ line(c.options, "Open Export Options popup")
     ~ line(c.info, "Open Media Information popup")
     ~ line(c.help, "Open Keyboard Shortcuts Help popup")
     ~ line(c.escape, "Close popup, or exit fullscreen when none is open")
@@ -204,6 +206,9 @@ struct OverlayWidgets {
   Widget jumpEdit;
   Widget jumpErrorLabel;
 
+  Widget optionsCard;
+  Widget optionsKeepAudioCheckbox;
+
   Widget exportCard;
   Widget exportTitleLabel;
   Widget exportStepLabel;
@@ -262,6 +267,7 @@ OverlayWidgets buildOverlays(
   buildHelpOverlay(ui, layer, closeEvent, ow);
   buildInfoOverlay(ui, layer, closeEvent, ow);
   buildJumpOverlay(ui, layer, closeEvent, jumpEditedEvent, ow);
+  buildOptionsOverlay(ui, layer, closeEvent, ow);
   buildExportOverlay(ui, layer, exportLogChangedEvent, exportActionEvent, ow);
   return ow;
 }
@@ -357,6 +363,54 @@ void buildJumpOverlay(
     .text("")
     .textColor(jumpErrorColor)
     .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .ellipsis(true)
+    .build();
+}
+
+/// Width of the Options dialog card.
+enum float optionsCardWidth = 420.0f;
+/// Height of the Options dialog card.
+enum float optionsCardHeight = 160.0f;
+/// Content width of the Options dialog card.
+enum float optionsInnerWidth = optionsCardWidth - 2.0f * dialogCardPadding;
+
+void buildOptionsOverlay(
+  UiSystem ui,
+  Widget layer,
+  EventId closeEvent,
+  ref OverlayWidgets ow
+) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+
+  DialogCardBuilder cb;
+  ow.optionsCard = cb.name("optionsCard")
+    .size(optionsCardWidth, optionsCardHeight)
+    .build(ui, layer);
+  DialogHeaderBuilder hb;
+  hb.name("optionsHeader")
+    .title("Options")
+    .closeButtonName("optionsCloseBtn")
+    .closeEvent(closeEvent)
+    .build(ui, ow.optionsCard);
+
+  CheckboxBuilder keepCb;
+  ow.optionsKeepAudioCheckbox = keepCb
+    .name("optionsKeepAudioCheckbox")
+    .text("Keep audio")
+    .command(cmds.keepAudio)
+    .fixedSize(optionsInnerWidth, 28.0f)
+    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsKeepAudioHint")
+    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
+    .fractionWidth(1.0f)
+    .fixedHeight(20.0f)
+    .text("When off, exported video omits audio tracks (-an).")
+    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
     .build();
@@ -620,18 +674,22 @@ unittest {
   const actionEv = ui.getEvents().register("test.overlays.exportAction");
   const jumpEv = ui.getEvents().register("test.overlays.jumpEdited");
   auto ow = buildOverlays(ui, closeEv, jumpEv, logEv, actionEv);
-  assert(layer.getChildren().length == 4);
+  assert(layer.getChildren().length == 5);
   assert(layer.getChildren()[0] is ow.helpCard);
   assert(layer.getChildren()[1] is ow.infoCard);
   assert(layer.getChildren()[2] is ow.jumpCard);
-  assert(layer.getChildren()[3] is ow.exportCard);
+  assert(layer.getChildren()[3] is ow.optionsCard);
+  assert(layer.getChildren()[4] is ow.exportCard);
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
+  assert(ow.optionsCard.name == "optionsCard");
+  assert(ow.optionsKeepAudioCheckbox.name == "optionsKeepAudioCheckbox");
   assert(ow.helpCard.name == "helpCard");
   assert(ow.infoCard.name == "infoCard");
   assert(ow.helpTextBox.name == "helpTextBox");
   assert(ow.infoTextBox.name == "infoTextBox");
-  foreach (card; [ow.helpCard, ow.infoCard, ow.jumpCard, ow.exportCard]) {
+  foreach (card; [ow.helpCard, ow.infoCard, ow.jumpCard, ow.optionsCard,
+      ow.exportCard]) {
     assert(!card.visible);
     assert(card.handleInput);
   }

@@ -49,6 +49,10 @@ struct YvidtrimCommands {
   CommandDef jumpTo;
   /// Opens the Media Information dialog.
   CommandDef info;
+  /// Opens the Export Options dialog.
+  CommandDef options;
+  /// Toggles keeping audio tracks in exported video.
+  CommandDef keepAudio;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -63,14 +67,14 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   auto reg = ui.getCommands();
   const cmds = reg.registerSet!YvidtrimCommands("yvidtrim.cmd", [
     CommandInfo("quit", "Quit"),
-    CommandInfo("mute", "Toggle sound mute"),
-    CommandInfo("fullscreen", "Toggle fullscreen"),
+    CommandInfo("mute", "Toggle sound mute", true),
+    CommandInfo("fullscreen", "Toggle fullscreen", true),
     CommandInfo("viewMode", "Cycle viewport UI"),
     CommandInfo("playPause", "Play / Pause"),
     CommandInfo("shuttleK", "Stop shuttle"),
     CommandInfo("shuttleJ", "Shuttle backward"),
     CommandInfo("shuttleL", "Shuttle forward"),
-    CommandInfo("toggleLoop", "Toggle loop between In and Out"),
+    CommandInfo("toggleLoop", "Toggle loop between In and Out", true),
     CommandInfo("stepFrameBack", "Previous frame"),
     CommandInfo("stepFrameFwd", "Next frame"),
     CommandInfo("stepSecondBack", "Step back 1 second"),
@@ -85,6 +89,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("exportCut", "Export (smart cut)"),
     CommandInfo("jumpTo", "Jump to timecode"),
     CommandInfo("info", "Media Information"),
+    CommandInfo("options", "Export Options"),
+    CommandInfo("keepAudio", "Keep audio", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);
@@ -179,6 +185,7 @@ void bindYvidtrimKeys(UiSystem ui, in YvidtrimCommands cmds) {
   bindWith(
     cmds.info.id, Keycode.i, Scancode.i, Keymod.ctrl | Keymod.alt, false
   );
+  bindWith(cmds.options.id, Keycode.comma, Scancode.comma, Keymod.ctrl, false);
   // `?` arrives as its own keycode, or as Shift+slash by scancode.
   bind(cmds.help.id, Keycode.question, Scancode.unknown);
   bindWith(
@@ -247,6 +254,12 @@ unittest {
   assert(reg.shortcutText(cmds.dumpPlan.id) == "Enter");
   assert(reg.shortcutText(cmds.exportCut.id) == "Ctrl+Enter");
   assert(reg.shortcutText(cmds.info.id) == "Ctrl+Alt+I");
+  assert(reg.shortcutText(cmds.options.id) == "Ctrl+,");
+  assert(reg.isCheckable(cmds.toggleLoop.id));
+  assert(reg.isCheckable(cmds.mute.id));
+  assert(reg.isCheckable(cmds.fullscreen.id));
+  assert(reg.isCheckable(cmds.keepAudio.id));
+  assert(!reg.isCheckable(cmds.options.id));
   assert(reg.shortcutText(cmds.jumpTo.id) == "G");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");

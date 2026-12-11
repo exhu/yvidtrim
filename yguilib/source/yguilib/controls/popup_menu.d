@@ -28,6 +28,8 @@
 module yguilib.controls.popup_menu;
 
 import std.typecons : Nullable;
+import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
+  CommandSource;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.internal.common : EventChoice, emitViewEvent,
   emitViewPayloadEvent, orDefault;
@@ -49,8 +51,8 @@ import yguilib.widget.internal.switcher_system : selectSwitcherChild;
 import yguilib.widget.layout_comp : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
 import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
-import yguilib.widget.popup_menu_comp : PopupMenuInputSink,
-  PopupMenuLayerComponent, PopupMenuStyle;
+import yguilib.widget.popup_menu_comp : PopupMenuCheckComponent,
+  PopupMenuInputSink, PopupMenuLayerComponent, PopupMenuStyle;
 
 /// Payload emitted when a popup menu item is activated.
 struct MenuItem {
@@ -87,6 +89,15 @@ struct PopupMenuItem {
   bool enabled = true;
   /// Separator rows draw a line and are never activatable.
   bool isSeparator;
+  /// True when this item shows a checkmark indicator.
+  bool checkable;
+  /// Current checked state (only meaningful when `checkable` is true).
+  bool checked;
+  /// Optional command id bound to this item (null for a plain action item).
+  /// When set, `label`, `shortcut`, `checkable`, `enabled` and `checked`
+  /// are synchronized from `CommandRegistry` / `CommandStateModel`, and
+  /// activating the item fires the command with `CommandSource.menu`.
+  EventId command;
 
   /// Returns an enabled item. `shortcut` is allowed to be empty.
   static PopupMenuItem item(string id, string label, string shortcut) {
@@ -94,6 +105,30 @@ struct PopupMenuItem {
     it.id = id;
     it.label = label;
     it.shortcut = shortcut;
+    return it;
+  }
+
+  /// Returns a checkable enabled item. `shortcut` is allowed to be empty.
+  static PopupMenuItem checkItem(
+    string id,
+    string label,
+    string shortcut,
+    bool checked
+  ) {
+    PopupMenuItem it;
+    it.id = id;
+    it.label = label;
+    it.shortcut = shortcut;
+    it.checkable = true;
+    it.checked = checked;
+    return it;
+  }
+
+  /// Returns an item bound to registered command `cmd`.
+  static PopupMenuItem commandItem(EventId cmd) {
+    assert(!cmd.isNull, "command is not registered");
+    PopupMenuItem it;
+    it.command = cmd;
     return it;
   }
 
@@ -129,6 +164,24 @@ struct PopupMenuBuilder {
     string shortcut
   ) return {
     menuItems ~= PopupMenuItem.item(id, label, shortcut);
+    return this;
+  }
+
+  /// Appends a checkable enabled item. `shortcut` is allowed to be empty.
+  ref PopupMenuBuilder checkItem(
+    string id,
+    string label,
+    string shortcut,
+    bool checked
+  ) return {
+    menuItems ~= PopupMenuItem.checkItem(id, label, shortcut, checked);
+    return this;
+  }
+
+  /// Appends an item bound to registered command `def`.
+  ref PopupMenuBuilder command(in CommandDef def) return {
+    assert(!def.id.isNull, "command is not registered");
+    menuItems ~= PopupMenuItem.commandItem(def.id);
     return this;
   }
 
@@ -182,6 +235,7 @@ struct PopupMenuBuilder {
     menu.style = config;
     menu.actionEvent = actionChoice.resolve(ui.getEvents(), ev.action.id);
     menu.closedEvent = closedChoice.resolve(ui.getEvents(), ev.closed.id);
+    menu.syncCommandItems();
     return menu;
   }
 
@@ -273,6 +327,7 @@ final class PopupMenu : PopupMenuInputSink {
     panel.components.anchor.top = y;
     panel.rect.x = x;
     panel.rect.y = y;
+    syncCommandItems();
     state.highlighted.nullify();
     markRowsChanged();
     selectSwitcherChild(layer, panel, null);
@@ -313,6 +368,7 @@ final class PopupMenu : PopupMenuInputSink {
   /// Existing rows are reused and surplus rows hidden on the next frame.
   void items(const(PopupMenuItem)[] newItems) {
     state.items = newItems.dup;
+    syncCommandItems();
     state.highlighted.nullify();
     menuController.forgetPress();
     markRowsChanged();
@@ -336,6 +392,23 @@ final class PopupMenu : PopupMenuInputSink {
     if (!newValue && isHighlighted(index)) {
       state.highlighted.nullify();
     }
+    markRowsChanged();
+  }
+
+  /// Returns whether checkable item `index` is checked.
+  bool getItemChecked(size_t index) const {
+    assert(index < state.items.length, "item index out of bounds");
+    return state.items[index].checked;
+  }
+
+  /// Sets the checked state of checkable item `index`.
+  void setItemChecked(size_t index, bool newValue) {
+    assert(index < state.items.length, "item index out of bounds");
+    assert(state.items[index].checkable, "menu item is not checkable");
+    if (state.items[index].checked == newValue) {
+      return;
+    }
+    state.items[index].checked = newValue;
     markRowsChanged();
   }
 
@@ -476,9 +549,34 @@ private:
     menuController.resetPointer();
     popMenuController();
     if (!action.isNull) {
-      emitViewPayloadEvent(ui, actionEvent, panel, MenuItem(action.get));
+      const EventId cmd = state.items[action.get].command;
+      if (!cmd.isNull) {
+        ui.getCommands().fire(
+          cmd, CommandPayload(CommandPhase.press, false, CommandSource.menu)
+        );
+      } else {
+        emitViewPayloadEvent(ui, actionEvent, panel, MenuItem(action.get));
+      }
     }
     emitViewEvent(ui, closedEvent, panel);
+  }
+
+  /// Syncs label, shortcut, checkable, enabled and checked from
+  /// `CommandRegistry` for all command-bound items.
+  void syncCommandItems() {
+    auto reg = ui.getCommands();
+    auto model = reg.getStateModel();
+    foreach (ref it; state.items) {
+      if (it.command.isNull) {
+        continue;
+      }
+      it.id = reg.getEventRegistry().name(it.command);
+      it.label = reg.label(it.command);
+      it.shortcut = reg.shortcutText(it.command);
+      it.checkable = reg.isCheckable(it.command);
+      it.enabled = model.getEnabled(it.command);
+      it.checked = it.checkable && model.getChecked(it.command);
+    }
   }
 
   /// Pops the menu controller when it is on the stack. Safe during
@@ -840,7 +938,7 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
       .onMouseDown(events.itemDown)
       .onMouseUp(events.itemUp)
       .build();
-    buildRowText(row, rowName ~ "Label", style.text);
+    buildRowLabel(row, rowName ~ "Label", style.text);
     buildRowText(row, rowName ~ "Shortcut", style.shortcutText);
     WidgetBuilder.make(ui)
       .parent(row)
@@ -877,10 +975,31 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     const ColorF shortcutColor = !it.enabled ? style.disabledText
       : (lit ? style.highlightText : style.shortcutText);
     applyText(label, it.label, labelColor);
+    applyCheck(
+      label, hasAnyCheckable(), it.checkable && it.checked, labelColor
+    );
     applyText(shortcut, it.shortcut, shortcutColor);
   }
 
 private:
+  void buildRowLabel(Widget row, string textName, ColorF color) {
+    auto checkComp = new PopupMenuCheckComponent();
+    checkComp.columnWidth = style.checkColumnWidth;
+    checkComp.gap = style.checkGap;
+    checkComp.color = color;
+    WidgetBuilder.make(ui)
+      .parent(row)
+      .name(textName)
+      .autoSize()
+      .text("")
+      .textColor(color)
+      .fontSize(style.fontSize)
+      .textAlign(TextLabel.Alignment.left)
+      .ellipsis(false)
+      .component(checkComp)
+      .build();
+  }
+
   void buildRowText(Widget row, string textName, ColorF color) {
     WidgetBuilder.make(ui)
       .parent(row)
@@ -932,6 +1051,38 @@ private:
       w.components.background.color = c;
       w.update(WidgetUpdateScope.visuals);
     }
+  }
+
+  bool hasAnyCheckable() const {
+    foreach (const it; state.items) {
+      if (!it.isSeparator && it.checkable) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void applyCheck(
+    Widget w,
+    bool showColumn,
+    bool checked,
+    ColorF color
+  ) {
+    auto mc = w.components.popupMenuCheck;
+    if (mc is null) {
+      return;
+    }
+    const bool layoutChanged = mc.showColumn != showColumn;
+    const bool visualChanged = mc.checked != checked || mc.color != color;
+    if (!layoutChanged && !visualChanged) {
+      return;
+    }
+    mc.showColumn = showColumn;
+    mc.checked = checked;
+    mc.color = color;
+    w.update(
+      layoutChanged ? WidgetUpdateScope.layout : WidgetUpdateScope.visuals
+    );
   }
 
   static void applyText(Widget w, string caption, ColorF color) {
@@ -2055,4 +2206,79 @@ unittest {
 
   closeDialog(h.ui, card);
   assert(!h.ui.getModalActive());
+}
+
+// Checkable and command-bound popup menu items: state sync, checkmark column,
+// and CommandSource.menu activation.
+unittest {
+  import yguilib.commands.registry : CommandInfo, KeyBinding;
+  import yguilib.events.keyboard : KeyChord;
+
+  struct MenuCmds {
+    CommandDef loop;
+    CommandDef reset;
+  }
+
+  auto h = new MenuHarness();
+  auto reg = h.ui.getCommands();
+  const cmds = reg.registerSet!MenuCmds("test.mcmd", [
+    CommandInfo("loop", "Loop playback", true),
+    CommandInfo("reset", "Reset view"),
+  ]);
+  KeyBinding kb;
+  kb.chord = KeyChord(Keycode.l, Scancode.l, 0);
+  kb.command = cmds.loop.id;
+  reg.bindKey(kb);
+  auto state = reg.getStateModel();
+  state.setChecked(cmds.loop.id, true);
+
+  PopupMenuBuilder mb;
+  h.menu = mb.name("cmdMenu")
+    .command(cmds.loop)
+    .command(cmds.reset)
+    .checkItem("local", "Local flag", "", false)
+    .build(h.ui);
+  h.panel = h.menu.getRootWidget();
+
+  assert(h.menu.getItemChecked(0));
+  assert(!h.menu.getItemChecked(1));
+  assert(!h.menu.getItemChecked(2));
+
+  // Open syncs rows and reserves the checkmark column for all rows.
+  h.open(PointF(20, 20));
+  assert(h.panel.getChildren().length == 3);
+  auto lbl0 = h.panel.getChildren()[0].getChildren()[0];
+  auto sh0 = h.panel.getChildren()[0].getChildren()[1];
+  auto lbl1 = h.panel.getChildren()[1].getChildren()[0];
+  assert(lbl0.components.textLabel.caption == "Loop playback");
+  assert(sh0.components.textLabel.caption == "L");
+  assert(lbl0.components.popupMenuCheck.showColumn);
+  assert(lbl0.components.popupMenuCheck.checked);
+  assert(lbl1.components.popupMenuCheck.showColumn);
+  assert(!lbl1.components.popupMenuCheck.checked);
+
+  // Activating a command item fires the command with CommandSource.menu.
+  h.clearSeen();
+  h.click(h.rowCenter(0), 1);
+  assert(!h.menu.isOpen());
+  auto fired = h.below.viewEventsNamed("test.mcmd.loop");
+  assert(fired.length == 1);
+  const payload = cmds.loop.payload(fired[0]);
+  assert(payload.source == CommandSource.menu);
+  assert(payload.phase == CommandPhase.press);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.action").length == 0);
+  assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
+
+  // Changing CommandStateModel updates the menu on next open.
+  state.setChecked(cmds.loop.id, false);
+  state.setEnabled(cmds.reset.id, false);
+  h.open(PointF(20, 20));
+  assert(!h.menu.getItemChecked(0));
+  assert(!h.menu.getItemEnabled(1));
+  assert(!lbl0.components.popupMenuCheck.checked);
+
+  // Standalone setItemChecked updates checkable non-command item.
+  h.menu.setItemChecked(2, true);
+  assert(h.menu.getItemChecked(2));
+  h.menu.close();
 }

@@ -50,6 +50,7 @@ struct ButtonConfig {
 struct ButtonBuilder {
   ButtonStyle buttonStyle;
   bool isEnabled = true;
+  bool isChecked = false;
   bool isVisible = true;
   bool isFocusable = true;
   ButtonTrigger buttonTrigger = ButtonTrigger.release;
@@ -180,6 +181,12 @@ struct ButtonBuilder {
     return this;
   }
 
+  /// Sets the colours shown while a toggle/checkable button is checked.
+  ref ButtonBuilder checkedColors(in WidgetColors c) return {
+    buttonStyle.checked = c;
+    return this;
+  }
+
   /// Sets the colours shown while the button is disabled.
   ref ButtonBuilder disabledColors(in WidgetColors c) return {
     buttonStyle.disabled = c;
@@ -214,6 +221,12 @@ struct ButtonBuilder {
   /// Sets the initial enabled state (`Widget.inputEnabled`).
   ref ButtonBuilder enabled(bool on) return {
     isEnabled = on;
+    return this;
+  }
+
+  /// Sets the initial checked state (overridden by checkable commands).
+  ref ButtonBuilder checked(bool on) return {
+    isChecked = on;
     return this;
   }
 
@@ -261,12 +274,19 @@ struct ButtonBuilder {
     comp.repeat = buttonRepeat;
     comp.basePadding = config.padding;
     comp.appliedEnabled = startEnabled;
+    bool startChecked = isChecked;
     if (!commandId.isNull) {
       comp.bindCommand(ui.getCommands(), commandId);
+      if (comp.isCheckable) {
+        startChecked =
+          ui.getCommands().getStateModel().getChecked(commandId);
+      }
       // The current state is applied below; syncing it again would override
       // `enabled(false)`.
       comp.commandTracker.get.update();
     }
+    comp.isChecked = startChecked;
+    comp.appliedChecked = startChecked;
     b.component(comp);
     if (!startEnabled) {
       b.inputEnabled(false);
@@ -280,6 +300,8 @@ struct ButtonBuilder {
     Widget w = b.build();
     if (!startEnabled) {
       applyColors(w, comp.style.disabled);
+    } else if (startChecked) {
+      applyColors(w, comp.style.checked);
     }
     return w;
   }
@@ -1341,5 +1363,84 @@ unittest {
   assert(!cmds.stop.payload(queued[0]).repeat);
   assert(cmds.stop.payload(queued[1]).repeat);
   sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 340, 15), ctx);
+  sys.onUnregister();
+}
+
+// Checkable command button: mirrors checked state and checked colours.
+unittest {
+  import yguilib.commands.registry : CommandInfo;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widget.visible : VisibleWidget;
+
+  struct ToggleCmds {
+    CommandDef loop;
+  }
+
+  auto ui = makeHeadlessUiSystem();
+  auto reg = ui.getCommands();
+  const cmds = reg.registerSet!ToggleCmds("test.togbtn", [
+    CommandInfo("loop", "Toggle Loop", true),
+  ]);
+  auto state = reg.getStateModel();
+  const checkedCol = WidgetColors(
+    ColorF(0.10f, 0.50f, 0.70f, 1.0f),
+    ColorF(0.20f, 0.80f, 0.95f, 1.0f),
+    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  );
+
+  // Starts unchecked -> normal colours.
+  ButtonBuilder b1;
+  auto btn = b1.name("btnLoop")
+    .text("Loop")
+    .command(cmds.loop)
+    .checkedColors(checkedCol)
+    .build(ui, null, RectF(0, 0, 80, 30));
+  const comp = btn.components.button;
+  assert(comp.isCheckable && !comp.isChecked);
+  assert(btn.components.background.color == comp.style.normal.bg);
+
+  auto host = new MockWidgetSystemHost();
+  auto sys = new ButtonSystem();
+  sys.onRegister(host);
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
+  ];
+
+  // Checking the command switches to checked colours.
+  state.setChecked(cmds.loop.id, true);
+  sys.preLayout(ctx);
+  assert(comp.isChecked);
+  assert(btn.components.background.color == checkedCol.bg);
+  assert(btn.components.border.color == checkedCol.border);
+
+  // Disabling while checked shows disabled colours; re-enabling restores
+  // checked colours.
+  state.setEnabled(cmds.loop.id, false);
+  sys.preLayout(ctx);
+  assert(!btn.inputEnabled);
+  assert(btn.components.background.color == comp.style.disabled.bg);
+  state.setEnabled(cmds.loop.id, true);
+  sys.preLayout(ctx);
+  assert(btn.inputEnabled && comp.isChecked);
+  assert(btn.components.background.color == checkedCol.bg);
+
+  // Building while already checked starts with checked colours.
+  ButtonBuilder b2;
+  auto late = b2.name("btnLoopLate")
+    .text("Loop")
+    .command(cmds.loop)
+    .checkedColors(checkedCol)
+    .build(ui, null, RectF(0, 0, 80, 30));
+  assert(late.components.button.isChecked);
+  assert(late.components.background.color == checkedCol.bg);
+
+  // Unchecking restores normal colours.
+  state.setChecked(cmds.loop.id, false);
+  sys.preLayout(ctx);
+  assert(!comp.isChecked);
+  assert(btn.components.background.color == comp.style.normal.bg);
   sys.onUnregister();
 }

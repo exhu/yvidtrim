@@ -34,7 +34,7 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/, controller/ # final CommandRegistry; Controllers
 │   │   ├── controls/      # Reusable UI controls (no package.d facade)
-│   │   │   ├── button.d              # ButtonBuilder/ButtonConfig, createButton
+│   │   │   ├── button.d, checkbox.d  # ButtonBuilder; CheckboxBuilder
 │   │   │   ├── internal/             # common (arrows, view events),
 │   │   │   │                         # composite_view, control_events
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
@@ -112,11 +112,11 @@ Phase 1: UiSystemImpl.drainMessageBus()
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
-**Buttons**: `ButtonSystem` drives every built-in `components.button`
-(`ButtonComponent`; `ButtonBuilder`: buttons, tabs/arrows); `ButtonTrigger`
-`.release`/`.press` picks when `actionEvent`
-fires, or `.command(def)` fires one and tracks `CommandStateModel` (enabled);
-`preLayout` applies disabled colours; `ButtonRepeat` re-sends while held.
+**Buttons & checkboxes**: `ButtonSystem`/`CheckboxSystem` drive built-in
+`components.button`/`components.checkbox` (`ButtonBuilder`, `CheckboxBuilder`);
+`.command(def)` fires a command and mirrors `CommandStateModel` (`enabled` and
+checkable `checked`); `preLayout` applies disabled/checked visuals. Checkable
+commands also sync with `PopupMenu` command items; `ButtonRepeat` auto-repeats.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` (default true) is the enabled state: disabled visuals, no

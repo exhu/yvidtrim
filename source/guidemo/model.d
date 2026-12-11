@@ -218,6 +218,8 @@ final class PopupMenuPageModel : VersionedModel {
   uint activations = 0;
   /// Simulated clipboard state; the Edit menu's Paste item follows it.
   bool clipboardHasText = true;
+  /// Checkable command state mirrored by checkbox, toggle button and menu.
+  bool wordWrap = false;
 }
 
 /// Model holding Page 15 (nested modal dialogs showcase) state.

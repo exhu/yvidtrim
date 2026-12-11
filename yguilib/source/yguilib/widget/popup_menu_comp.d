@@ -27,6 +27,10 @@ struct PopupMenuStyle {
   Insets rowPadding = Insets.vh(0.0f, 10.0f);
   /// Minimum gap between the label and the shortcut columns.
   float shortcutGap = 24.0f;
+  /// Width of the leading checkmark column when a menu has checkable items.
+  float checkColumnWidth = 14.0f;
+  /// Gap between the checkmark column and the item label.
+  float checkGap = 6.0f;
   float separatorHeight = 9.0f;
   float separatorThickness = 1.0f;
   float minWidth = 160.0f;
@@ -74,4 +78,19 @@ final class PopupMenuLayerComponent : WidgetComponent {
   void clearActive() {
     activeOwner = null;
   }
+}
+
+/// Built-in component on a popup menu row label reserving a leading checkmark
+/// column (when `showColumn` is true) and painting a checkmark when `checked`.
+final class PopupMenuCheckComponent : WidgetComponent {
+  /// Reserves the leading checkmark column even when unchecked so labels align.
+  bool showColumn = false;
+  /// Draws the checkmark inside the column when true.
+  bool checked = false;
+  /// Width of the checkmark column in logical pixels.
+  float columnWidth = 14.0f;
+  /// Gap between the checkmark column and the label text.
+  float gap = 6.0f;
+  /// Stroke colour of the checkmark.
+  ColorF color = ColorF(0.92f, 0.94f, 0.98f, 1.0f);
 }

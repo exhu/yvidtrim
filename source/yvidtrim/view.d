@@ -3,8 +3,6 @@
  */
 module yvidtrim.view;
 
-import yguilib.widget.button_comp : applyButtonRestColors;
-import yguilib.render.render_types : WidgetColors;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
@@ -19,8 +17,12 @@ import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
-import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, MainEvents,
-  MainViewWidgets, makeMainViewWidgets, muteOnColors;
+import yvidtrim.uitree.mainview : MainEvents, MainViewWidgets,
+  makeMainViewWidgets;
+
+version (unittest) {
+  import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, muteOnColors;
+}
 
 /// Fluent parameters for constructing `MainView`.
 struct MainViewParams {
@@ -128,6 +130,8 @@ public:
     assert(fWidgets.overlays.jumpCard !is null);
     assert(fWidgets.overlays.jumpEdit !is null);
     assert(fWidgets.overlays.jumpErrorLabel !is null);
+    assert(fWidgets.overlays.optionsCard !is null);
+    assert(fWidgets.overlays.optionsKeepAudioCheckbox !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -236,12 +240,6 @@ private:
   ModelTracker!MainModel fTracker;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
-  bool fLoopColorsSynced;
-  bool fAppliedLoop;
-  bool fMuteColorsSynced;
-  bool fAppliedMute;
-  bool fFullscreenColorsSynced;
-  bool fAppliedFullscreen;
 
   void syncWidgets() {
     const auto m = fTracker.getModel();
@@ -279,7 +277,8 @@ private:
   void syncDialogs(OverlayKind kind) {
     Widget target = cardForOverlay(kind);
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
-        fWidgets.overlays.jumpCard, fWidgets.overlays.exportCard]) {
+        fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
+        fWidgets.overlays.exportCard]) {
       if (card !is target) {
         closeDialog(fUi, card);
       }
@@ -288,6 +287,8 @@ private:
       showDialog(fUi, target);
       if (kind == OverlayKind.jumpTo) {
         fUi.focusWidget(fWidgets.overlays.jumpEdit);
+      } else if (kind == OverlayKind.options) {
+        fUi.focusWidget(fWidgets.overlays.optionsKeepAudioCheckbox);
       }
     }
   }
@@ -303,6 +304,8 @@ private:
         return fWidgets.overlays.infoCard;
       case OverlayKind.jumpTo:
         return fWidgets.overlays.jumpCard;
+      case OverlayKind.options:
+        return fWidgets.overlays.optionsCard;
       case OverlayKind.exportLog:
         return fWidgets.overlays.exportCard;
     }
@@ -343,6 +346,11 @@ private:
       fWidgets.overlays.jumpCard,
       clampCardDim(420.0f, winW - 32.0f, 220.0f),
       clampCardDim(168.0f, winH - 32.0f, 150.0f)
+    );
+    applyCardSize(
+      fWidgets.overlays.optionsCard,
+      clampCardDim(420.0f, winW - 32.0f, 220.0f),
+      clampCardDim(160.0f, winH - 32.0f, 140.0f)
     );
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
@@ -442,18 +450,6 @@ private:
     updateCaption(
       fWidgets.fullscreenButton, m.fullscreen ? "Full: ON" : "Full"
     );
-    syncToggleButtonColors(
-      fWidgets.loopButton, m.loopEnabled, loopOnColors, loopOffColors,
-      fLoopColorsSynced, fAppliedLoop
-    );
-    syncToggleButtonColors(
-      fWidgets.muteButton, m.muted, muteOnColors, loopOffColors,
-      fMuteColorsSynced, fAppliedMute
-    );
-    syncToggleButtonColors(
-      fWidgets.fullscreenButton, m.fullscreen, loopOnColors, loopOffColors,
-      fFullscreenColorsSynced, fAppliedFullscreen
-    );
   }
 
   void syncTimeline(const MainModel m) {
@@ -474,21 +470,6 @@ private:
 }
 
 private:
-
-void syncToggleButtonColors(
-  Widget btn,
-  bool enabled,
-  WidgetColors onColors,
-  WidgetColors offColors,
-  ref bool synced,
-  ref bool applied
-) {
-  if (!synced || applied != enabled) {
-    synced = true;
-    applied = enabled;
-    applyButtonRestColors(btn, enabled ? onColors : offColors);
-  }
-}
 
 void syncTimecodeCorner(Widget overlay, ViewportUiMode mode) {
   auto anchor = overlay.components.anchor;
@@ -675,7 +656,9 @@ unittest {
 
   auto loopComp = view.fWidgets.loopButton.components.button;
   assert(loopComp !is null);
+  assert(loopComp.isCheckable);
   assert(loopComp.style.normal == loopOffColors);
+  assert(loopComp.style.checked == loopOnColors);
 
   auto m = modelTracker.edit();
   m.hasVideo = false;
@@ -698,7 +681,6 @@ unittest {
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "2x  LOOP");
   assert(view.fWidgets.playButton.components.textLabel.caption == "Pause");
   assert(view.fWidgets.loopButton.components.textLabel.caption == "Loop: ON");
-  assert(loopComp.style.normal == loopOnColors);
   assert(view.fWidgets.filenameLabel.components.textLabel.caption ==
     "clip.mp4");
   assert(view.fWidgets.timecodeLabel.components.textLabel.caption ==
@@ -868,10 +850,13 @@ unittest {
   auto fullComp =
     view.fWidgets.fullscreenButton.components.button;
   assert(muteComp !is null && fullComp !is null);
+  assert(muteComp.isCheckable && fullComp.isCheckable);
   assert(view.fWidgets.muteButton.components.textLabel.caption == "Mute");
   assert(view.fWidgets.fullscreenButton.components.textLabel.caption == "Full");
   assert(muteComp.style.normal == loopOffColors);
+  assert(muteComp.style.checked == muteOnColors);
   assert(fullComp.style.normal == loopOffColors);
+  assert(fullComp.style.checked == loopOnColors);
 
   // MUTED badge alone and combined with speed + loop, plus button toggles.
   auto m = modelTracker.edit();
@@ -882,11 +867,9 @@ unittest {
   assert(view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "MUTED");
   assert(view.fWidgets.muteButton.components.textLabel.caption == "Muted");
-  assert(muteComp.style.normal == muteOnColors);
   assert(
     view.fWidgets.fullscreenButton.components.textLabel.caption == "Full: ON"
   );
-  assert(fullComp.style.normal == loopOnColors);
 
   auto m2 = modelTracker.edit();
   m2.speed = 2.0;
