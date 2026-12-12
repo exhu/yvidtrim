@@ -1,3 +1,12 @@
+- refactor the rest of package.d into named modules.
+move yguilib/controller/package.d to yguilib/controller.d and move /home/yur/agy-projects/yvidtrim/yguilib/source/yguilib/controller/internal/controller_stack.d to yguilib/internal. Delete empty yguilib/controller directory after that. Update callsites and references.
+
+rename yguilib/events/package.d to yguilib/events/app_event.d
+
+yguilib/widget to yguilib/widgets
+
+rename yguilib/widgets/package.d to yguilib/widgets/widget.d
+
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
 I don't like package.d at all. yguilib.internal feels ok, yguilib.render.internal
