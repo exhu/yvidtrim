@@ -232,6 +232,14 @@ struct OverlayWidgets {
   Widget optionsKeepAudioCheckbox;
   Widget optionsReencodeCheckbox;
   Widget optionsContainerCombo;
+  Widget optionsCropCheckbox;
+  Widget optionsCropSelectBtn;
+  Widget optionsCropXEdit;
+  Widget optionsCropYEdit;
+  Widget optionsCropWEdit;
+  Widget optionsCropHEdit;
+  Widget optionsCropWarnLabel;
+  Widget optionsCropPadCheckbox;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -269,37 +277,70 @@ struct OverlayWidgets {
     return fContainerTracker.get;
   }
 
+  /// Tracked crop X edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getCropLeftTracker() return {
+    return fCropXEditTracker.get;
+  }
+
+  /// Tracked crop Y edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getCropTopTracker() return {
+    return fCropYEditTracker.get;
+  }
+
+  /// Tracked crop W edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getCropWidthTracker() return {
+    return fCropWEditTracker.get;
+  }
+
+  /// Tracked crop H edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getCropHeightTracker() return {
+    return fCropHEditTracker.get;
+  }
+
 private:
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
   Nullable!(ModelTracker!VirtListModel) fExportListTracker;
+  Nullable!(ModelTracker!TextEditModel) fCropXEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fCropYEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fCropWEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fCropHEditTracker;
+}
+
+/// Event ids wired into the modal overlay cards.
+struct OverlayEvents {
+  EventId close;
+  EventId jumpEdited;
+  EventId exportLogChanged;
+  EventId exportAction;
+  EventId cropSelectStart;
+  EventId cropXEdited;
+  EventId cropYEdited;
+  EventId cropWEdited;
+  EventId cropHEdited;
 }
 
 /**
  * Builds the hidden modal dialog cards (`helpCard`, `infoCard`,
- * `jumpCard`, `exportCard`) under the shared dialog layer
+ * `jumpCard`, `optionsCard`, `exportCard`) under the shared dialog layer
  * `ui.getDialogLayer()`, which must exist (see `yguilib.controls.ui_layers`).
  * Show them with `showDialog`.
  */
-OverlayWidgets buildOverlays(
-  UiSystem ui,
-  EventId closeEvent,
-  EventId jumpEditedEvent,
-  EventId exportLogChangedEvent,
-  EventId exportActionEvent
-) {
+OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   assert(ui !is null, "UiSystem must not be null");
   Widget layer = ui.getDialogLayer();
   assert(layer !is null, "dialog layer must exist before the overlays");
 
   OverlayWidgets ow;
-  buildHelpOverlay(ui, layer, closeEvent, ow);
-  buildInfoOverlay(ui, layer, closeEvent, ow);
-  buildJumpOverlay(ui, layer, closeEvent, jumpEditedEvent, ow);
-  buildOptionsOverlay(ui, layer, closeEvent, ow);
-  buildExportOverlay(ui, layer, exportLogChangedEvent, exportActionEvent, ow);
+  buildHelpOverlay(ui, layer, events.close, ow);
+  buildInfoOverlay(ui, layer, events.close, ow);
+  buildJumpOverlay(ui, layer, events.close, events.jumpEdited, ow);
+  buildOptionsOverlay(ui, layer, events, ow);
+  buildExportOverlay(
+    ui, layer, events.exportLogChanged, events.exportAction, ow
+  );
   return ow;
 }
 
@@ -462,10 +503,132 @@ void buildReencodeRow(UiSystem ui, ref OverlayWidgets ow) {
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
 }
 
+/// Height of each crop coordinate input field.
+enum float cropFieldHeight = 28.0f;
+/// Width of each crop coordinate input field.
+enum float cropFieldWidth = 60.0f;
+/// Colour of the odd/tiny crop dimensions warning label.
+enum cropWarnColor = ColorF(1.0f, 0.72f, 0.28f, 1.0f);
+
+Widget buildCropField(
+  UiSystem ui,
+  Widget row,
+  string fieldKey,
+  string labelText,
+  EventId editedEvent,
+  ref Nullable!(ModelTracker!TextEditModel) trackerSlot
+) {
+  WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsCrop" ~ fieldKey ~ "Label")
+    .rect(RectF(0, 0, 14, 20))
+    .autoSize()
+    .text(labelText)
+    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  trackerSlot = ModelTracker!TextEditModel.from(tracker);
+  TextInputBuilder eb;
+  return eb.name("optionsCrop" ~ fieldKey ~ "Edit")
+    .tracker(trackerSlot.get())
+    .editedEvent(editedEvent)
+    .contextMenu(false)
+    .build(ui, row, RectF(0, 0, cropFieldWidth, cropFieldHeight));
+}
+
+void buildCropSection(
+  UiSystem ui,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+
+  auto cropRow = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsCropRow")
+    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
+    .autoSize()
+    .minHeight(reencodeRowHeight)
+    .flexRow()
+    .gap(reencodeRowGap)
+    .alignItems(AlignItems.center)
+    .build();
+
+  CheckboxBuilder cropCb;
+  ow.optionsCropCheckbox = cropCb
+    .name("optionsCropCheckbox")
+    .text("Crop")
+    .command(cmds.crop)
+    .autoSize()
+    .build(ui, cropRow, RectF(0, 0, 80.0f, 28.0f));
+
+  ButtonBuilder selectBtn;
+  ow.optionsCropSelectBtn = selectBtn
+    .name("optionsCropSelectBtn")
+    .text("Select...")
+    .fixedSize(84.0f, 28.0f)
+    .radius(4.0f)
+    .padding(4.0f, 10.0f)
+    .fontSize(12.5f)
+    .action(events.cropSelectStart)
+    .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
+
+  auto fieldsRow = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsCropFieldsRow")
+    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
+    .autoSize()
+    .minHeight(reencodeRowHeight)
+    .flexRow()
+    .gap(reencodeRowGap)
+    .alignItems(AlignItems.center)
+    .build();
+
+  ow.optionsCropXEdit = buildCropField(
+    ui, fieldsRow, "X", "X", events.cropXEdited, ow.fCropXEditTracker
+  );
+  ow.optionsCropYEdit = buildCropField(
+    ui, fieldsRow, "Y", "Y", events.cropYEdited, ow.fCropYEditTracker
+  );
+  ow.optionsCropWEdit = buildCropField(
+    ui, fieldsRow, "W", "W", events.cropWEdited, ow.fCropWEditTracker
+  );
+  ow.optionsCropHEdit = buildCropField(
+    ui, fieldsRow, "H", "H", events.cropHEdited, ow.fCropHEditTracker
+  );
+
+  ow.optionsCropWarnLabel = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsCropWarnLabel")
+    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
+    .fractionWidth(1.0f)
+    .autoHeight()
+    .visible(false)
+    .text("")
+    .textColor(cropWarnColor)
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.left)
+    .multiline(true)
+    .build();
+
+  CheckboxBuilder padCb;
+  ow.optionsCropPadCheckbox = padCb
+    .name("optionsCropPadCheckbox")
+    .text("Pad to even (pad filter)")
+    .command(cmds.cropPadEven)
+    .fixedSize(optionsInnerWidth, 28.0f)
+    .visible(false)
+    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
+  followCardWidth(ow.optionsCropPadCheckbox);
+}
+
 void buildOptionsOverlay(
   UiSystem ui,
   Widget layer,
-  EventId closeEvent,
+  in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
@@ -478,7 +641,7 @@ void buildOptionsOverlay(
   hb.name("optionsHeader")
     .title("Options")
     .closeButtonName("optionsCloseBtn")
-    .closeEvent(closeEvent)
+    .closeEvent(events.close)
     .build(ui, ow.optionsCard);
 
   CheckboxBuilder keepCb;
@@ -504,6 +667,7 @@ void buildOptionsOverlay(
     .build();
 
   buildReencodeRow(ui, ow);
+  buildCropSection(ui, events, ow);
 }
 
 void buildExportOverlay(
@@ -762,11 +926,19 @@ unittest {
   auto layer = createDialogLayer(ui, root);
   createPopupMenuLayer(ui, root);
 
-  const closeEv = ui.getEvents().register("test.overlays.close");
-  const logEv = ui.getEvents().register("test.overlays.exportLogChanged");
-  const actionEv = ui.getEvents().register("test.overlays.exportAction");
-  const jumpEv = ui.getEvents().register("test.overlays.jumpEdited");
-  auto ow = buildOverlays(ui, closeEv, jumpEv, logEv, actionEv);
+  OverlayEvents ev;
+  ev.close = ui.getEvents().register("test.overlays.close");
+  ev.exportLogChanged = ui.getEvents().register(
+    "test.overlays.exportLogChanged"
+  );
+  ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
+  ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
+  ev.cropSelectStart = ui.getEvents().register("test.overlays.cropSelect");
+  ev.cropXEdited = ui.getEvents().register("test.overlays.cropXEdited");
+  ev.cropYEdited = ui.getEvents().register("test.overlays.cropYEdited");
+  ev.cropWEdited = ui.getEvents().register("test.overlays.cropWEdited");
+  ev.cropHEdited = ui.getEvents().register("test.overlays.cropHEdited");
+  auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 5);
   assert(layer.getChildren()[0] is ow.helpCard);
   assert(layer.getChildren()[1] is ow.infoCard);
@@ -788,7 +960,23 @@ unittest {
   }
   Widget helpCloseBtn = ow.helpCard.getChildren()[0].getChildren()[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
-  assert(helpCloseBtn.components.button.actionEvent == closeEv);
+  assert(helpCloseBtn.components.button.actionEvent == ev.close);
+  assert(ow.optionsCropCheckbox.name == "optionsCropCheckbox");
+  assert(ow.optionsCropSelectBtn.name == "optionsCropSelectBtn");
+  assert(ow.optionsCropSelectBtn.components.button.actionEvent
+    == ev.cropSelectStart);
+  assert(ow.optionsCropXEdit.name == "optionsCropXEdit");
+  assert(ow.optionsCropYEdit.name == "optionsCropYEdit");
+  assert(ow.optionsCropWEdit.name == "optionsCropWEdit");
+  assert(ow.optionsCropHEdit.name == "optionsCropHEdit");
+  assert(ow.optionsCropWarnLabel.name == "optionsCropWarnLabel");
+  assert(!ow.optionsCropWarnLabel.visible);
+  assert(ow.optionsCropPadCheckbox.name == "optionsCropPadCheckbox");
+  assert(!ow.optionsCropPadCheckbox.visible);
+  assert(ow.optionsCropXEdit.components.textEdit.editedEvent == ev.cropXEdited);
+  assert(ow.optionsCropYEdit.components.textEdit.editedEvent == ev.cropYEdited);
+  assert(ow.optionsCropWEdit.components.textEdit.editedEvent == ev.cropWEdited);
+  assert(ow.optionsCropHEdit.components.textEdit.editedEvent == ev.cropHEdited);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);
@@ -820,7 +1008,8 @@ unittest {
   assert(ow.exportVirtList.components.size.height.mode == SizingMode.fraction);
   assert(ow.exportProgressBar.components.customDraw !is null);
   // Controls in resizable cards keep their height but not their width.
-  foreach (control; [ow.jumpEdit, ow.optionsKeepAudioCheckbox]) {
+  foreach (control; [ow.jumpEdit, ow.optionsKeepAudioCheckbox,
+      ow.optionsCropPadCheckbox]) {
     assert(control.components.size.width.mode == SizingMode.fraction);
     assert(control.components.size.height.mode == SizingMode.fixed);
   }

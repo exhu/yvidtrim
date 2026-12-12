@@ -56,6 +56,10 @@ struct YvidtrimCommands {
   CommandDef keepAudio;
   /// Toggles re-encoding with ffmpeg's defaults instead of the smart cut.
   CommandDef reencode;
+  /// Toggles video cropping.
+  CommandDef crop;
+  /// Toggles padding cropped video to even dimensions.
+  CommandDef cropPadEven;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -95,6 +99,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("options", "Export Options"),
     CommandInfo("keepAudio", "Keep audio", true),
     CommandInfo("reencode", "Re-encode with ffmpeg defaults", true),
+    CommandInfo("crop", "Crop video", true),
+    CommandInfo("cropPadEven", "Pad crop to even dimensions", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);
@@ -184,11 +190,15 @@ unittest {
   assert(reg.isCheckable(cmds.mute.id));
   assert(reg.isCheckable(cmds.fullscreen.id));
   assert(reg.isCheckable(cmds.keepAudio.id));
+  assert(reg.isCheckable(cmds.crop.id));
+  assert(reg.isCheckable(cmds.cropPadEven.id));
   assert(!reg.isCheckable(cmds.options.id));
   assert(reg.shortcutText(cmds.jumpTo.id) == "G");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");
   assert(isYvidtrimCommand(cmds, cmds.help.id));
+  assert(isYvidtrimCommand(cmds, cmds.crop.id));
+  assert(isYvidtrimCommand(cmds, cmds.cropPadEven.id));
   assert(!isYvidtrimCommand(cmds, ui.getEvents().register("test.other")));
 
   AppEvent.KeyData kd(Keycode k, Scancode sc, ushort mod) {

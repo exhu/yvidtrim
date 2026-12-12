@@ -3,7 +3,9 @@
  */
 module yvidtrim.uitree.mainview;
 
+import yguilib.render.canvas : Canvas;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.renderer : Renderer;
 import yguilib.style : WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
@@ -14,6 +16,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.text_edit_comp : TextEditPayload;
@@ -24,9 +27,11 @@ import yguilib.widgets.video_comp : VideoFit, VideoPresented,
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yvidtrim.commands : YvidtrimCommands;
+import yvidtrim.model : CropRect;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
-import yvidtrim.uitree.overlays : buildOverlays, OverlayWidgets;
+import yvidtrim.uitree.overlays : buildOverlays, OverlayEvents,
+  OverlayWidgets;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
 /// Registered event ids of the `yvidtrim` main window.
@@ -51,6 +56,39 @@ struct MainEvents {
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
   EventId exportUpdate;
+  /// View event emitted when the Options "Select..." crop button is clicked.
+  EventId cropSelectStart;
+  /// View event emitted when the Options crop X field commits (Enter).
+  ViewEventDef!TextEditPayload cropXEdited;
+  /// View event emitted when the Options crop Y field commits (Enter).
+  ViewEventDef!TextEditPayload cropYEdited;
+  /// View event emitted when the Options crop W field commits (Enter).
+  ViewEventDef!TextEditPayload cropWEdited;
+  /// View event emitted when the Options crop H field commits (Enter).
+  ViewEventDef!TextEditPayload cropHEdited;
+  /// View event emitted when the pointer is pressed on the crop overlay.
+  ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseDown;
+  /// View event emitted when the pointer moves on the crop overlay.
+  ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseMove;
+  /// View event emitted when the pointer is released on the crop overlay.
+  ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseUp;
+}
+
+/// Mutable state drawn by the `cropOverlay` `CustomDraw` layer.
+final class CropOverlayState {
+  bool cropEnabled;
+  bool selectionActive;
+  CropRect cropRect;
+  int sourceWidth;
+  int sourceHeight;
+}
+
+/// Computed screen-space geometry for the video crop overlay.
+struct CropOverlayGeometry {
+  RectF videoRect;
+  RectF keptRect;
+  RectF[4] dimStrips;
+  RectF[8] handles;
 }
 
 /// Resting colors for the Loop toggle button when loop is disabled.
@@ -82,6 +120,8 @@ struct MainViewWidgets {
   Widget videoContentSwitcher;
   Widget videoSurface;
   Widget noVideoLabel;
+  Widget cropOverlay;
+  CropOverlayState cropOverlayState;
   Widget hudBadge;
   BusyIndicatorWidgets busyIndicator;
   Widget videoTimecodeOverlay;
@@ -91,6 +131,7 @@ struct MainViewWidgets {
   Widget marksLabel;
   Widget filenameLabel;
   Widget transportBar;
+  Widget cropHintPopup;
   Widget playButton;
   Widget loopButton;
   Widget muteButton;
@@ -117,7 +158,7 @@ MainViewWidgets makeMainViewWidgets(
   MainViewWidgets widgets;
   buildRootLayers(ui, widgets, events.overlayBackdropClick);
 
-  buildViewport(ui, widgets, stream, events.videoPresented.id);
+  buildViewport(ui, widgets, stream, events);
   widgets.timeline = buildTimelineBar(
     ui, widgets.content, sbTracker,
     events.timelineSeek.id, events.timelineDrag.id
@@ -126,14 +167,111 @@ MainViewWidgets makeMainViewWidgets(
   buildTransportBar(
     ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands()
   );
-  widgets.overlays = buildOverlays(
-    ui, events.overlayClose, events.jumpEdited.id,
-    events.exportLogChanged, events.exportAction
-  );
+  buildCropHintPopup(ui, widgets);
+  OverlayEvents ovEvents;
+  ovEvents.close = events.overlayClose;
+  ovEvents.jumpEdited = events.jumpEdited.id;
+  ovEvents.exportLogChanged = events.exportLogChanged;
+  ovEvents.exportAction = events.exportAction;
+  ovEvents.cropSelectStart = events.cropSelectStart;
+  ovEvents.cropXEdited = events.cropXEdited.id;
+  ovEvents.cropYEdited = events.cropYEdited.id;
+  ovEvents.cropWEdited = events.cropWEdited.id;
+  ovEvents.cropHEdited = events.cropHEdited.id;
+  widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;
 }
 
+/**
+ * Computes the fitted video rectangle inside `area` for a `vw` x `vh`
+ * source frame using `VideoFit.contain` math.
+ *
+ * Returns `area` when `vw <= 0`, `vh <= 0`, or `area` has non-positive size.
+ */
+RectF computeFittedVideoRect(
+  RectF area,
+  int vw,
+  int vh
+) pure nothrow @nogc @safe {
+  if (vw <= 0 || vh <= 0 || area.width <= 0.0f || area.height <= 0.0f) {
+    return area;
+  }
+  const float sx = area.width / vw;
+  const float sy = area.height / vh;
+  const float scale = sx <= sy ? sx : sy;
+  const float w = vw * scale;
+  const float h = vh * scale;
+  return RectF(
+    area.x + (area.width - w) * 0.5f,
+    area.y + (area.height - h) * 0.5f,
+    w,
+    h
+  );
+}
+
+/**
+ * Computes the screen-space video rect, kept crop rect, 4 non-overlapping
+ * dimmed strips, and 8 handle rects inside `absArea` for `state`.
+ */
+CropOverlayGeometry computeCropOverlayGeometry(
+  RectF absArea,
+  const CropOverlayState state
+) nothrow @nogc @safe {
+  assert(state !is null, "CropOverlayState must not be null");
+  CropOverlayGeometry geom;
+  geom.videoRect = computeFittedVideoRect(
+    absArea, state.sourceWidth, state.sourceHeight
+  );
+  if (state.sourceWidth <= 0 || state.sourceHeight <= 0) {
+    geom.keptRect = geom.videoRect;
+    return geom;
+  }
+  const CropRect cr = state.cropRect.clampToVideo(
+    state.sourceWidth, state.sourceHeight
+  );
+  const float scaleX = geom.videoRect.width / state.sourceWidth;
+  const float scaleY = geom.videoRect.height / state.sourceHeight;
+  const float kx = geom.videoRect.x + cr.x * scaleX;
+  const float ky = geom.videoRect.y + cr.y * scaleY;
+  const float kw = cr.w * scaleX;
+  const float kh = cr.h * scaleY;
+  geom.keptRect = RectF(kx, ky, kw, kh);
+
+  const float vx = geom.videoRect.x;
+  const float vy = geom.videoRect.y;
+  const float vw = geom.videoRect.width;
+  const float vr = vx + vw;
+  const float vb = vy + geom.videoRect.height;
+  const float kr = kx + kw;
+  const float kb = ky + kh;
+
+  geom.dimStrips[0] = RectF(vx, vy, vw, ky - vy);
+  geom.dimStrips[1] = RectF(vx, kb, vw, vb - kb);
+  geom.dimStrips[2] = RectF(vx, ky, kx - vx, kh);
+  geom.dimStrips[3] = RectF(kr, ky, vr - kr, kh);
+
+  const float hs = cropHandleHalfSize;
+  const float sz = hs * 2.0f;
+  const float mx = kx + kw * 0.5f;
+  const float my = ky + kh * 0.5f;
+  geom.handles[0] = RectF(kx - hs, ky - hs, sz, sz);
+  geom.handles[1] = RectF(kr - hs, ky - hs, sz, sz);
+  geom.handles[2] = RectF(kx - hs, kb - hs, sz, sz);
+  geom.handles[3] = RectF(kr - hs, kb - hs, sz, sz);
+  geom.handles[4] = RectF(mx - hs, ky - hs, sz, sz);
+  geom.handles[5] = RectF(mx - hs, kb - hs, sz, sz);
+  geom.handles[6] = RectF(kx - hs, my - hs, sz, sz);
+  geom.handles[7] = RectF(kr - hs, my - hs, sz, sz);
+  return geom;
+}
+
 private:
+
+enum cropDimColor = ColorF(0.0f, 0.0f, 0.0f, 0.40f);
+enum cropFrameColor = ColorF(1.0f, 1.0f, 1.0f, 0.95f);
+enum cropHandleColor = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+enum float cropFrameWidth = 3.0f;
+enum float cropHandleHalfSize = 4.0f;
 
 /**
  * Builds the default window UI tree:
@@ -179,7 +317,7 @@ void buildViewport(
   UiSystem ui,
   ref MainViewWidgets widgets,
   VideoStream stream,
-  EventId videoPresentedEvent
+  in MainEvents events
 ) {
   widgets.videoViewport = WidgetBuilder.make(ui)
     .parent(widgets.content)
@@ -215,7 +353,7 @@ void buildViewport(
     .build();
 
   widgets.videoSurface = makeVideoSurfaceWidget(
-    ui, widgets.videoContentSwitcher, stream, videoPresentedEvent
+    ui, widgets.videoContentSwitcher, stream, events.videoPresented.id
   );
 
   widgets.noVideoLabel = WidgetBuilder.make(ui)
@@ -228,6 +366,27 @@ void buildViewport(
     .textColor(ColorF(0.62f, 0.66f, 0.74f, 1.0f))
     .fontSize(22.0f)
     .textAlign(TextLabel.Alignment.center)
+    .build();
+
+  auto cropState = new CropOverlayState();
+  widgets.cropOverlayState = cropState;
+  widgets.cropOverlay = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("cropOverlay")
+    .rect(RectF(0, 0, 1280, 630))
+    .autoSize()
+    .anchorLeft(0.0f)
+    .anchorTop(0.0f)
+    .anchorRight(0.0f)
+    .anchorBottom(0.0f)
+    .visible(false)
+    .onMouseDown(events.cropMouseDown.id)
+    .onMouseMove(events.cropMouseMove.id)
+    .onMouseUp(events.cropMouseUp.id)
+    .handleInput(false)
+    .onDraw((Renderer r, in Widget w) {
+      drawCropOverlay(r, w, cropState);
+    })
     .build();
 
   widgets.hudBadge = WidgetBuilder.make(ui)
@@ -480,6 +639,75 @@ Widget makeTransportButton(
     .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
 }
 
+void drawCropOverlay(
+  Renderer r,
+  in Widget w,
+  const CropOverlayState state
+) {
+  if (r is null || state is null) {
+    return;
+  }
+  if (!state.cropEnabled && !state.selectionActive) {
+    return;
+  }
+  if (state.sourceWidth <= 0 || state.sourceHeight <= 0) {
+    return;
+  }
+  const RectF localArea = w.getContentArea();
+  if (localArea.width <= 0.0f || localArea.height <= 0.0f) {
+    return;
+  }
+  Canvas c = r.getCanvas();
+  if (c is null) {
+    return;
+  }
+  // CustomDraw translates Canvas to absContentRect origin, while Renderer
+  // draw calls expect absolute window coordinates.
+  const auto xf = c.getTransform();
+  const RectF absArea = RectF(
+    xf.e, xf.f, localArea.width, localArea.height
+  );
+  const auto geom = computeCropOverlayGeometry(absArea, state);
+
+  foreach (ref const strip; geom.dimStrips) {
+    if (strip.width > 0.0f && strip.height > 0.0f) {
+      r.drawFillRect(strip, cropDimColor);
+    }
+  }
+  if (!state.selectionActive) {
+    return;
+  }
+  r.drawRectWithWidth(geom.keptRect, cropFrameWidth, cropFrameColor);
+  foreach (ref const handle; geom.handles) {
+    r.drawFillRect(handle, cropHandleColor);
+  }
+}
+
+void buildCropHintPopup(UiSystem ui, ref MainViewWidgets widgets) {
+  widgets.cropHintPopup = WidgetBuilder.make(ui)
+    .parent(widgets.content)
+    .name("cropHintPopup")
+    .rect(RectF(0, 0, 520, 34))
+    .autoSize()
+    .anchorLeft(12.0f)
+    .anchorRight(12.0f)
+    .anchorBottom(2.0f)
+    .paddingVh(6.0f, 14.0f)
+    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.94f))
+    .bgRadius(6.0f)
+    .border(ColorF(0.34f, 0.60f, 0.88f, 0.95f))
+    .borderWidth(1.5f)
+    .text(
+      "Crop selection: drag frame sides/corners • "
+      ~ "Enter: Apply • Esc: Cancel"
+    )
+    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+    .fontSize(13.5f)
+    .textAlign(TextLabel.Alignment.center)
+    .visible(false)
+    .build();
+}
+
 Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
   return WidgetBuilder.make(ui)
     .parent(parent)
@@ -530,6 +758,30 @@ unittest {
   );
   assert(widgets.noVideoLabel.visible);
   assert(!widgets.videoSurface.visible);
+  assert(widgets.cropOverlay !is null);
+  assert(widgets.cropOverlay.name == "cropOverlay");
+  assert(widgets.cropOverlay.getParent() is widgets.videoViewport);
+  assert(!widgets.cropOverlay.visible);
+  assert(!widgets.cropOverlay.handleInput);
+  assert(widgets.cropOverlay.components.mouseEvent !is null);
+  assert(
+    widgets.cropOverlay.components.mouseEvent.mouseDown
+      == events.cropMouseDown.id
+  );
+  assert(
+    widgets.cropOverlay.components.mouseEvent.mouseMove
+      == events.cropMouseMove.id
+  );
+  assert(
+    widgets.cropOverlay.components.mouseEvent.mouseUp
+      == events.cropMouseUp.id
+  );
+  assert(widgets.cropOverlay.components.customDraw !is null);
+  assert(widgets.cropOverlayState !is null);
+  assert(widgets.cropHintPopup !is null);
+  assert(widgets.cropHintPopup.name == "cropHintPopup");
+  assert(widgets.cropHintPopup.getParent() is widgets.content);
+  assert(!widgets.cropHintPopup.visible);
   assert(widgets.videoTimecodeOverlay !is null);
   assert(widgets.videoTimecodeOverlay.name == "videoTimecodeOverlay");
   assert(!widgets.videoTimecodeOverlay.visible);
@@ -591,4 +843,52 @@ unittest {
     }
   }
   verifyAllNamed(widgets.root);
+}
+
+unittest {
+  // computeFittedVideoRect matches VideoFit.contain math.
+  const RectF area = RectF(10.0f, 20.0f, 200.0f, 100.0f);
+  assert(computeFittedVideoRect(area, 400, 100) == RectF(10, 45, 200, 50));
+  assert(computeFittedVideoRect(area, 100, 200) == RectF(85, 20, 50, 100));
+  assert(computeFittedVideoRect(area, 20, 10) == area);
+  assert(computeFittedVideoRect(area, 0, 100) == area);
+  assert(computeFittedVideoRect(area, 100, 0) == area);
+
+  // computeCropOverlayGeometry produces 4 non-overlapping strips & 8 handles.
+  auto st = new CropOverlayState();
+  st.cropEnabled = true;
+  st.selectionActive = true;
+  st.sourceWidth = 100;
+  st.sourceHeight = 50;
+  st.cropRect = CropRect(20, 10, 50, 25);
+  const auto geom = computeCropOverlayGeometry(RectF(10, 20, 200, 100), st);
+  assert(geom.videoRect == RectF(10, 20, 200, 100));
+  assert(geom.keptRect == RectF(50, 40, 100, 50));
+  assert(geom.dimStrips[0] == RectF(10, 20, 200, 20));
+  assert(geom.dimStrips[1] == RectF(10, 90, 200, 30));
+  assert(geom.dimStrips[2] == RectF(10, 40, 40, 50));
+  assert(geom.dimStrips[3] == RectF(150, 40, 60, 50));
+  assert(geom.handles[0] == RectF(46, 36, 8, 8));
+  assert(geom.handles[3] == RectF(146, 86, 8, 8));
+  assert(geom.handles[4] == RectF(96, 36, 8, 8));
+  assert(geom.handles[7] == RectF(146, 61, 8, 8));
+}
+
+unittest {
+  // CustomDraw Canvas translation vs Renderer absolute coordinate space:
+  // verify computeCropOverlayGeometry maps local crop coords into an offset
+  // absArea (representing Canvas transform e/f) and drawCropOverlay guards.
+  auto st = new CropOverlayState();
+  st.cropEnabled = true;
+  st.selectionActive = true;
+  st.sourceWidth = 100;
+  st.sourceHeight = 50;
+  st.cropRect = CropRect(10, 5, 80, 40);
+
+  const auto geom = computeCropOverlayGeometry(
+    RectF(20.0f, 30.0f, 200.0f, 100.0f), st
+  );
+  assert(geom.videoRect == RectF(20.0f, 30.0f, 200.0f, 100.0f));
+  assert(geom.keptRect == RectF(40.0f, 40.0f, 160.0f, 80.0f));
+  drawCropOverlay(null, new Widget(2), st);
 }

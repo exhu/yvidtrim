@@ -12,15 +12,16 @@ import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
+import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.video_comp : VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
-import yvidtrim.model : MainModel, OptionsModel, OverlayKind,
+import yvidtrim.model : CropRect, MainModel, OptionsModel, OverlayKind,
   ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
-import yvidtrim.uitree.mainview : MainEvents, MainViewWidgets,
-  makeMainViewWidgets;
+import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
+  MainViewWidgets, makeMainViewWidgets;
 
 version (unittest) {
   import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, muteOnColors;
@@ -110,6 +111,8 @@ public:
     assert(fWidgets.content !is null);
     assert(fWidgets.videoSurface !is null);
     assert(fWidgets.noVideoLabel !is null);
+    assert(fWidgets.cropOverlay !is null);
+    assert(fWidgets.cropOverlayState !is null);
     assert(fWidgets.hudBadge !is null);
     assert(fWidgets.busyIndicator.root !is null);
     assert(fWidgets.busyIndicator.state !is null);
@@ -122,6 +125,7 @@ public:
     assert(fWidgets.marksLabel !is null);
     assert(fWidgets.filenameLabel !is null);
     assert(fWidgets.transportBar !is null);
+    assert(fWidgets.cropHintPopup !is null);
     assert(fWidgets.playButton !is null);
     assert(fWidgets.loopButton !is null);
     assert(fWidgets.muteButton !is null);
@@ -134,6 +138,14 @@ public:
     assert(fWidgets.overlays.jumpErrorLabel !is null);
     assert(fWidgets.overlays.optionsCard !is null);
     assert(fWidgets.overlays.optionsKeepAudioCheckbox !is null);
+    assert(fWidgets.overlays.optionsCropCheckbox !is null);
+    assert(fWidgets.overlays.optionsCropSelectBtn !is null);
+    assert(fWidgets.overlays.optionsCropXEdit !is null);
+    assert(fWidgets.overlays.optionsCropYEdit !is null);
+    assert(fWidgets.overlays.optionsCropWEdit !is null);
+    assert(fWidgets.overlays.optionsCropHEdit !is null);
+    assert(fWidgets.overlays.optionsCropWarnLabel !is null);
+    assert(fWidgets.overlays.optionsCropPadCheckbox !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -174,6 +186,16 @@ public:
   /// Main video surface widget.
   Widget getVideoWidget() {
     return fWidgets.videoSurface;
+  }
+
+  /// Crop overlay widget on the video viewport.
+  Widget getCropOverlay() {
+    return fWidgets.cropOverlay;
+  }
+
+  /// Current crop overlay state drawn on the video viewport.
+  const(CropOverlayState) getCropOverlayState() const {
+    return fWidgets.cropOverlayState;
   }
 
   /// Clears buffered Export log lines and resets the VirtList scroll position.
@@ -231,21 +253,11 @@ public:
     return fWidgets.overlays.optionsContainerCombo;
   }
 
-  /// Syncs the container combobox from `opt`: enabled only while
-  /// re-encoding, showing `opt.reencodeContainer`.
+  /// Syncs the export options dialog controls from `opt`.
   void syncExportOptions(const OptionsModel opt) {
-    Widget combo = fWidgets.overlays.optionsContainerCombo;
-    if (combo.inputEnabled != opt.reencode) {
-      combo.inputEnabled = opt.reencode;
-      combo.update(WidgetUpdateScope.visuals);
-    }
-    const size_t index = cast(size_t) opt.reencodeContainer;
-    if (fWidgets.overlays.getContainerTracker().getModel().selected == index) {
-      return;
-    }
-    auto ed = fWidgets.overlays.getContainerTracker().edit();
-    ed.selected = index;
-    fWidgets.overlays.getContainerTracker().commit(ed);
+    assert(opt !is null, "OptionsModel must not be null");
+    syncContainerCombo(opt);
+    syncCropOptions(opt);
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
@@ -268,6 +280,7 @@ private:
   void syncWidgets() {
     const auto m = fTracker.getModel();
     syncVideoVisibility(m);
+    syncCropOverlay(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
     syncBusyIndicator(m);
@@ -480,6 +493,89 @@ private:
     );
   }
 
+  void syncContainerCombo(const OptionsModel opt) {
+    Widget combo = fWidgets.overlays.optionsContainerCombo;
+    updateInputEnabled(combo, opt.reencode);
+    const size_t index = cast(size_t) opt.reencodeContainer;
+    if (fWidgets.overlays.getContainerTracker().getModel().selected == index) {
+      return;
+    }
+    auto ed = fWidgets.overlays.getContainerTracker().edit();
+    ed.selected = index;
+    fWidgets.overlays.getContainerTracker().commit(ed);
+  }
+
+  void syncCropOptions(const OptionsModel opt) {
+    const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
+    foreach (w; [
+      fWidgets.overlays.optionsCropCheckbox,
+      fWidgets.overlays.optionsCropSelectBtn,
+      fWidgets.overlays.optionsCropXEdit,
+      fWidgets.overlays.optionsCropYEdit,
+      fWidgets.overlays.optionsCropWEdit,
+      fWidgets.overlays.optionsCropHEdit,
+      fWidgets.overlays.optionsCropPadCheckbox,
+    ]) {
+      updateInputEnabled(w, hasVideo);
+    }
+
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsCropCheckbox, opt.cropEnabled
+    );
+    updateTextEditInt(fWidgets.overlays.getCropLeftTracker(), opt.cropRect.x);
+    updateTextEditInt(fWidgets.overlays.getCropTopTracker(), opt.cropRect.y);
+    updateTextEditInt(fWidgets.overlays.getCropWidthTracker(), opt.cropRect.w);
+    updateTextEditInt(
+      fWidgets.overlays.getCropHeightTracker(), opt.cropRect.h
+    );
+
+    const bool oddOrTiny = hasVideo
+      && (opt.cropRect.hasOddDimensions()
+        || opt.cropRect.w < 2 || opt.cropRect.h < 2);
+    updateVisibility(fWidgets.overlays.optionsCropWarnLabel, oddOrTiny);
+    updateCaption(
+      fWidgets.overlays.optionsCropWarnLabel,
+      oddOrTiny ? formatCropWarning(opt.cropRect) : ""
+    );
+    updateVisibility(fWidgets.overlays.optionsCropPadCheckbox, oddOrTiny);
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsCropPadCheckbox, opt.cropPadEven
+    );
+    syncCropOverlayState(opt);
+  }
+
+  void syncCropOverlayState(const OptionsModel opt) {
+    auto st = fWidgets.cropOverlayState;
+    const bool overlayChanged = st.cropEnabled != opt.cropEnabled
+      || st.cropRect != opt.cropRect
+      || st.sourceWidth != opt.sourceWidth
+      || st.sourceHeight != opt.sourceHeight;
+    if (!overlayChanged) {
+      return;
+    }
+    st.cropEnabled = opt.cropEnabled;
+    st.cropRect = opt.cropRect;
+    st.sourceWidth = opt.sourceWidth;
+    st.sourceHeight = opt.sourceHeight;
+    syncCropOverlay(fTracker.getModel());
+    fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
+  }
+
+  void syncCropOverlay(const MainModel m) {
+    auto st = fWidgets.cropOverlayState;
+    const bool active = m.cropSelectionActive;
+    const bool showOverlay = st.cropEnabled || active;
+    updateVisibility(fWidgets.cropOverlay, showOverlay);
+    updateVisibility(fWidgets.cropHintPopup, active);
+    if (fWidgets.cropOverlay.handleInput != active) {
+      fWidgets.cropOverlay.handleInput = active;
+    }
+    if (st.selectionActive != active) {
+      st.selectionActive = active;
+      fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
+    }
+  }
+
   void syncTimeline(const MainModel m) {
     auto st = fWidgets.timeline.state;
     const bool changed = st.durationUs != m.durationUs
@@ -534,6 +630,49 @@ void updateVisibility(Widget w, bool visible) {
     w.visible = visible;
     w.update(WidgetUpdateScope.layout);
   }
+}
+
+void updateInputEnabled(Widget w, bool enabled) {
+  if (w.inputEnabled != enabled) {
+    w.inputEnabled = enabled;
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
+void updateCheckboxChecked(Widget w, bool checked) {
+  if (auto cb = w.components.checkbox) {
+    if (cb.checked != checked) {
+      cb.checked = checked;
+      w.update(WidgetUpdateScope.visuals);
+    }
+  }
+}
+
+void updateTextEditInt(
+  ref ModelTracker!TextEditModel tracker,
+  int value
+) {
+  import std.conv : to;
+
+  const string text = to!string(value);
+  if (tracker.getModel().text == text) {
+    return;
+  }
+  auto ed = tracker.edit();
+  ed.text = text;
+  ed.cursor = text.length;
+  ed.selStart = 0;
+  ed.selEnd = 0;
+  tracker.commit(ed);
+}
+
+string formatCropWarning(in CropRect rect) {
+  import std.format : format;
+
+  const CropRect even = rect.proposedEvenSize();
+  return format!(
+    "Odd/tiny size (%dx%d) may fail in some encoders; try %dx%d or pad."
+  )(rect.w, rect.h, even.w, even.h);
 }
 
 void updateCaption(Widget w, string caption) {
@@ -1007,4 +1146,85 @@ unittest {
   modelTracker.commit(mBusyOff);
   view.update();
   assert(!view.fWidgets.busyIndicator.root.visible);
+
+  // syncExportOptions: audio-only (!hasVideo) disables all crop controls.
+  auto opt = new OptionsModel();
+  view.syncExportOptions(opt);
+  assert(!view.fWidgets.overlays.optionsCropCheckbox.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropSelectBtn.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropXEdit.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropYEdit.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropWEdit.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropHEdit.inputEnabled);
+  assert(!view.fWidgets.overlays.optionsCropWarnLabel.visible);
+  assert(!view.fWidgets.overlays.optionsCropPadCheckbox.visible);
+
+  // With video and even crop (even if cropEnabled=false), fields stay enabled.
+  opt.sourceWidth = 1920;
+  opt.sourceHeight = 1080;
+  opt.cropRect = CropRect(10, 20, 640, 480);
+  view.syncExportOptions(opt);
+  assert(view.fWidgets.overlays.optionsCropCheckbox.inputEnabled);
+  assert(view.fWidgets.overlays.optionsCropSelectBtn.inputEnabled);
+  assert(view.fWidgets.overlays.optionsCropXEdit.inputEnabled);
+  assert(view.fWidgets.overlays.optionsCropYEdit.inputEnabled);
+  assert(view.fWidgets.overlays.optionsCropWEdit.inputEnabled);
+  assert(view.fWidgets.overlays.optionsCropHEdit.inputEnabled);
+  assert(view.fWidgets.overlays.getCropLeftTracker().getModel().text == "10");
+  assert(view.fWidgets.overlays.getCropTopTracker().getModel().text == "20");
+  assert(view.fWidgets.overlays.getCropWidthTracker().getModel().text == "640");
+  assert(
+    view.fWidgets.overlays.getCropHeightTracker().getModel().text == "480"
+  );
+  assert(!view.fWidgets.overlays.optionsCropWarnLabel.visible);
+  assert(!view.fWidgets.overlays.optionsCropPadCheckbox.visible);
+
+  // Odd or tiny dimensions show the warning and pad checkbox.
+  opt.cropEnabled = true;
+  opt.cropRect = CropRect(10, 20, 641, 480);
+  opt.cropPadEven = true;
+  view.syncExportOptions(opt);
+  assert(
+    view.fWidgets.overlays.optionsCropCheckbox.components.checkbox.checked
+  );
+  assert(view.fWidgets.overlays.optionsCropWarnLabel.visible);
+  assert(view.fWidgets.overlays.optionsCropPadCheckbox.visible);
+  assert(
+    view.fWidgets.overlays.optionsCropPadCheckbox.components.checkbox.checked
+  );
+
+  // Crop overlay & hint popup sync from OptionsModel and MainModel.
+  assert(view.fWidgets.cropOverlay.visible);
+  assert(!view.fWidgets.cropOverlay.handleInput);
+  assert(!view.fWidgets.cropHintPopup.visible);
+  assert(view.fWidgets.cropOverlayState.cropEnabled);
+  assert(view.fWidgets.cropOverlayState.cropRect == CropRect(10, 20, 641, 480));
+  assert(view.fWidgets.cropOverlayState.sourceWidth == 1920);
+  assert(view.fWidgets.cropOverlayState.sourceHeight == 1080);
+
+  opt.cropEnabled = false;
+  view.syncExportOptions(opt);
+  assert(!view.fWidgets.cropOverlay.visible);
+
+  {
+    auto mc = modelTracker.edit();
+    mc.cropSelectionActive = true;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(view.fWidgets.cropOverlay.visible);
+  assert(view.fWidgets.cropOverlay.handleInput);
+  assert(view.fWidgets.cropHintPopup.visible);
+  assert(view.fWidgets.cropOverlayState.selectionActive);
+
+  {
+    auto mc = modelTracker.edit();
+    mc.cropSelectionActive = false;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(!view.fWidgets.cropOverlay.visible);
+  assert(!view.fWidgets.cropOverlay.handleInput);
+  assert(!view.fWidgets.cropHintPopup.visible);
+  assert(!view.fWidgets.cropOverlayState.selectionActive);
 }

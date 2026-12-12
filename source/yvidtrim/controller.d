@@ -11,30 +11,36 @@ import yguilib.controls.combobox : ComboBoxEvents, ComboBoxSelection;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
+import yguilib.events.keyboard : Keycode;
 import yguilib.model : ModelTracker;
+import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
+import yguilib.widgets.input_comp : MouseEvent;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
+import yvidtrim.crop_selection : applyCropDrag, CropAxis, CropDragHandle,
+  CropDragState, hitTestCropHandle, parseCropInt;
 import yvidtrim.media.player : PlayerSession;
 import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
   KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
-import yvidtrim.model : MainModel, OptionsModel, OverlayKind, ViewportUiMode;
+import yvidtrim.model : CropRect, MainModel, OptionsModel, OverlayKind,
+  ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
-import yvidtrim.uitree.mainview : MainEvents;
+import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
 import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
 
 version (unittest) {
-  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+  import yguilib.events.keyboard : Keymod, Scancode;
   import yguilib.commands.registry : CommandDef;
   import yvidtrim.commands : dispatchKeyForTest, fireForTest,
     registerYvidtrimCommands;
@@ -218,6 +224,7 @@ public:
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
+    initCropOptionsFromMedia();
     syncFullscreenModel(getUiSystem().isFullscreen());
     syncOptionsCommandState();
     syncFromShuttle();
@@ -298,6 +305,18 @@ public:
         || ev.getKind() == AppEvent.Kind.windowDisplayScaleChanged) {
       return forwardWindowRedrawEvent(ev);
     }
+    if (ev.getKind() == AppEvent.Kind.keyDown
+        && fModelTracker.getModel().cropSelectionActive) {
+      const auto kd = ev.getKeyData();
+      if (kd.key == Keycode.return_ || kd.key == Keycode.kpEnter) {
+        confirmCropSelection();
+        return HandleResult.consumedUpdate();
+      }
+      if (kd.key == Keycode.escape) {
+        cancelCropSelection();
+        return HandleResult.consumedUpdate();
+      }
+    }
     if (ev.getKind() == AppEvent.Kind.view) {
       if (isYvidtrimCommand(fCommands, ev.getView().id)) {
         return handleCommand(ev);
@@ -346,6 +365,9 @@ private:
   TimerId fBusyAnimTimerId = invalidTimerId;
   bool fBusyVisible;
   uint fLastPresentedSeq;
+  bool fCropSnapEnabled;
+  CropRect fCropSnapRect;
+  CropDragState fCropDrag;
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
@@ -361,6 +383,14 @@ private:
     const EventId id = ev.getView().id;
     if (payload.phase == CommandPhase.release) {
       handleShuttleRelease(id);
+    } else if (fModelTracker.getModel().cropSelectionActive
+        && id == fCommands.dumpPlan.id) {
+      confirmCropSelection();
+      return HandleResult.consumedUpdate();
+    } else if (fModelTracker.getModel().cropSelectionActive
+        && id == fCommands.escape.id) {
+      cancelCropSelection();
+      return HandleResult.consumedUpdate();
     } else if (id == fCommands.quit.id) {
       return HandleResult.consumedQuit();
     } else if (id == fCommands.escape.id) {
@@ -494,6 +524,10 @@ private:
       toggleKeepAudio();
     } else if (id == fCommands.reencode.id) {
       toggleReencode();
+    } else if (id == fCommands.crop.id) {
+      toggleCrop();
+    } else if (id == fCommands.cropPadEven.id) {
+      toggleCropPadEven();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -563,6 +597,42 @@ private:
     if (id == fEvents.exportLogChanged) {
       return true;
     }
+    return handleCropViewEvent(ev, id);
+  }
+
+  bool handleCropViewEvent(AppEvent ev, EventId id) {
+    if (id == fEvents.cropSelectStart) {
+      startCropSelection();
+      return true;
+    }
+    if (fEvents.cropXEdited.matches(ev)) {
+      handleCropFieldEdited(CropAxis.x, fEvents.cropXEdited.payload(ev).text);
+      return true;
+    }
+    if (fEvents.cropYEdited.matches(ev)) {
+      handleCropFieldEdited(CropAxis.y, fEvents.cropYEdited.payload(ev).text);
+      return true;
+    }
+    if (fEvents.cropWEdited.matches(ev)) {
+      handleCropFieldEdited(CropAxis.w, fEvents.cropWEdited.payload(ev).text);
+      return true;
+    }
+    if (fEvents.cropHEdited.matches(ev)) {
+      handleCropFieldEdited(CropAxis.h, fEvents.cropHEdited.payload(ev).text);
+      return true;
+    }
+    if (fEvents.cropMouseDown.matches(ev)) {
+      handleCropMouseDown(fEvents.cropMouseDown.payload(ev));
+      return true;
+    }
+    if (fEvents.cropMouseMove.matches(ev)) {
+      handleCropMouseMove(fEvents.cropMouseMove.payload(ev));
+      return true;
+    }
+    if (fEvents.cropMouseUp.matches(ev)) {
+      handleCropMouseUp(fEvents.cropMouseUp.payload(ev));
+      return true;
+    }
     return false;
   }
 
@@ -590,6 +660,7 @@ private:
   SmartCutPlan buildCurrentExportPlan() const {
     const auto st = fShuttle.getState();
     const auto opt = fOptionsTracker.getModel();
+    const bool useReencode = opt.reencode || opt.cropEnabled;
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
       OutputPathRequest()
@@ -599,17 +670,19 @@ private:
         .withOverwrite(fOverwrite)
         .withMarkInUs(st.markInUs)
         .withMarkOutUs(st.markOutUs)
-        .withExtension(opt.reencode
+        .withExtension(useReencode
           ? extensionFromContainer(opt.reencodeContainer) : "")
     );
-    if (opt.reencode) {
+    if (useReencode) {
       ReencodeRequest rr;
       rr.withMediaInfo(infoCopy)
         .withInputPath(infoCopy.path)
         .withOutputPath(outPath)
         .withMarkInUs(st.markInUs)
         .withMarkOutUs(st.markOutUs)
-        .withKeepAudio(opt.keepAudio);
+        .withKeepAudio(opt.keepAudio)
+        .withCrop(opt.cropEnabled, opt.cropRect)
+        .withCropPadEven(opt.cropPadEven);
       return buildReencodePlan(rr);
     }
     SmartCutRequest req;
@@ -809,8 +882,176 @@ private:
   void toggleReencode() {
     auto opt = fOptionsTracker.edit();
     opt.reencode = !opt.reencode;
+    if (!opt.reencode) {
+      opt.cropEnabled = false;
+    }
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
+  }
+
+  bool hasCropVideo() const {
+    const auto opt = fOptionsTracker.getModel();
+    return fMediaInfo.hasVideo() && opt.sourceWidth > 0 && opt.sourceHeight > 0;
+  }
+
+  void initCropOptionsFromMedia() {
+    const auto vs = fMediaInfo.primaryVideo();
+    if (vs is null || vs.width <= 0 || vs.height <= 0) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.sourceWidth = vs.width;
+    opt.sourceHeight = vs.height;
+    if (opt.cropRect.w <= 0 || opt.cropRect.h <= 0) {
+      opt.cropRect = CropRect(0, 0, vs.width, vs.height);
+    } else {
+      opt.cropRect = opt.cropRect.clampToVideo(vs.width, vs.height);
+    }
+    fOptionsTracker.commit(opt);
+  }
+
+  void toggleCrop() {
+    if (!hasCropVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.cropEnabled = !opt.cropEnabled;
+    if (opt.cropEnabled) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleCropPadEven() {
+    if (!hasCropVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.cropPadEven = !opt.cropPadEven;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void handleCropFieldEdited(CropAxis axis, string text) {
+    if (!hasCropVideo()) {
+      return;
+    }
+    const auto parsed = parseCropInt(text);
+    if (parsed.isNull) {
+      return;
+    }
+    const auto cur = fOptionsTracker.getModel();
+    CropRect next = cur.cropRect;
+    final switch (axis) {
+    case CropAxis.x: next.x = parsed.get; break;
+    case CropAxis.y: next.y = parsed.get; break;
+    case CropAxis.w: next.w = parsed.get; break;
+    case CropAxis.h: next.h = parsed.get; break;
+    }
+    next = next.clampToVideo(cur.sourceWidth, cur.sourceHeight);
+    auto opt = fOptionsTracker.edit();
+    opt.cropRect = next;
+    if (next.isFullFrame(cur.sourceWidth, cur.sourceHeight)) {
+      opt.cropEnabled = false;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void startCropSelection() {
+    if (!hasCropVideo()) {
+      return;
+    }
+    const auto opt = fOptionsTracker.getModel();
+    fCropSnapEnabled = opt.cropEnabled;
+    fCropSnapRect = opt.cropRect;
+    fCropDrag = CropDragState.init;
+    auto m = fModelTracker.edit();
+    m.activeOverlay = OverlayKind.none;
+    m.cropSelectionActive = true;
+    fModelTracker.commit(m);
+  }
+
+  void confirmCropSelection() {
+    fCropDrag = CropDragState.init;
+    const auto cur = fOptionsTracker.getModel();
+    const bool full = cur.cropRect.isFullFrame(
+      cur.sourceWidth, cur.sourceHeight
+    );
+    auto opt = fOptionsTracker.edit();
+    opt.cropEnabled = !full;
+    if (!full) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+    auto m = fModelTracker.edit();
+    m.cropSelectionActive = false;
+    m.activeOverlay = OverlayKind.options;
+    fModelTracker.commit(m);
+  }
+
+  void cancelCropSelection() {
+    fCropDrag = CropDragState.init;
+    auto opt = fOptionsTracker.edit();
+    opt.cropEnabled = fCropSnapEnabled;
+    opt.cropRect = fCropSnapRect;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+    auto m = fModelTracker.edit();
+    m.cropSelectionActive = false;
+    m.activeOverlay = OverlayKind.options;
+    fModelTracker.commit(m);
+  }
+
+  void handleCropMouseDown(in MouseEvent.AppEventViewValue val) {
+    if (!fModelTracker.getModel().cropSelectionActive || val.buttons != 1) {
+      return;
+    }
+    const auto opt = fOptionsTracker.getModel();
+    if (opt.sourceWidth <= 0 || opt.sourceHeight <= 0) {
+      return;
+    }
+    const RectF area = fView.getCropOverlay().getContentArea();
+    const auto geom = computeCropOverlayGeometry(
+      area, fView.getCropOverlayState()
+    );
+    const PointF pos = PointF(val.localX, val.localY);
+    const CropDragHandle handle = hitTestCropHandle(pos, geom);
+    if (handle == CropDragHandle.none) {
+      return;
+    }
+    fCropDrag.active = true;
+    fCropDrag.handle = handle;
+    fCropDrag.startPos = pos;
+    fCropDrag.startRect = opt.cropRect;
+    fCropDrag.videoRect = geom.videoRect;
+    fCropDrag.sourceWidth = opt.sourceWidth;
+    fCropDrag.sourceHeight = opt.sourceHeight;
+  }
+
+  void handleCropMouseMove(in MouseEvent.AppEventViewValue val) {
+    if (!fCropDrag.active) {
+      return;
+    }
+    const CropRect next = applyCropDrag(
+      fCropDrag, PointF(val.localX, val.localY)
+    );
+    if (next == fOptionsTracker.getModel().cropRect) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.cropRect = next;
+    fOptionsTracker.commit(opt);
+  }
+
+  void handleCropMouseUp(in MouseEvent.AppEventViewValue val) {
+    if (!fCropDrag.active || val.buttons != 1) {
+      return;
+    }
+    handleCropMouseMove(val);
+    fCropDrag.active = false;
   }
 
   /// Applies the container chosen by combobox item `index`.
@@ -828,10 +1069,15 @@ private:
   /// Mirrors `OptionsModel` into the command states and the view.
   void syncOptionsCommandState() {
     const auto opt = fOptionsTracker.getModel();
+    const bool hasVideo = fMediaInfo.hasVideo();
     auto cmdState = getUiSystem().getCommands().getStateModel();
-    cmdState.setEnabled(fCommands.keepAudio.id, fMediaInfo.hasVideo());
+    cmdState.setEnabled(fCommands.keepAudio.id, hasVideo);
     cmdState.setChecked(fCommands.keepAudio.id, opt.keepAudio);
     cmdState.setChecked(fCommands.reencode.id, opt.reencode);
+    cmdState.setEnabled(fCommands.crop.id, hasVideo);
+    cmdState.setChecked(fCommands.crop.id, opt.cropEnabled);
+    cmdState.setEnabled(fCommands.cropPadEven.id, hasVideo);
+    cmdState.setChecked(fCommands.cropPadEven.id, opt.cropPadEven);
     fView.syncExportOptions(opt);
   }
 
@@ -2491,5 +2737,187 @@ unittest {
   assert(!combo.inputEnabled);
   const after = ctrl.buildCurrentExportPlan();
   assert(after.mode == before.mode && after.outputPath == before.outputPath);
+  ctrl.onPop();
+}
+
+// Crop tool: init, toggles, field validation/auto-reset, interactive drag,
+// Enter/Esc, and export plan integration.
+unittest {
+  import std.algorithm : canFind;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  // Audio-only disables crop and cropPadEven commands.
+  {
+    auto uiA = makeHeadlessUiSystem();
+    registerStandardControls(uiA);
+    MediaInfo audioOnly;
+    audioOnly.path = "/tmp/audio.m4a";
+    audioOnly.durationUs = 5_000_000;
+    audioOnly.frameDurationUs = 40_000;
+    StreamInfo as;
+    as.kind = StreamKind.audio;
+    audioOnly.streams ~= as;
+    audioOnly.primaryAudioIndex = 0;
+
+    ShuttleParams spA;
+    spA.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex.init)
+      .withDurationUs(audioOnly.durationUs)
+      .withFrameDurationUs(audioOnly.frameDurationUs)
+      .withLastPositionUs(4_960_000).withHasVideo(false);
+    const cmdsA = registerYvidtrimCommands(uiA);
+    const evA = uiA.getEvents().registerSet!MainEvents("yvidtrim.main");
+    auto mtA = ModelTracker!MainModel(new MainModel());
+    auto sbA = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto optA = ModelTracker!OptionsModel(new OptionsModel());
+    MainViewParams vpA;
+    vpA.withUi(uiA).withModelTracker(mtA).withScrollbarTracker(sbA)
+      .withEvents(evA);
+    auto viewA = new MainView(vpA);
+    MainControllerParams cpA;
+    cpA.withUi(uiA).withModelTracker(mtA).withScrollbarTracker(sbA)
+      .withOptionsTracker(optA).withEvents(evA).withView(viewA)
+      .withShuttle(new ShuttleController(spA)).withMediaInfo(audioOnly);
+    auto ctrlA = new MainController(cpA);
+    const stA = uiA.getCommands().getStateModel();
+    assert(!stA.getEnabled(cmdsA.crop.id));
+    assert(!stA.getEnabled(cmdsA.cropPadEven.id));
+    ctrlA.onPop();
+  }
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/crop_test.mkv";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  StreamInfo vs;
+  vs.kind = StreamKind.video;
+  vs.codecName = "h264";
+  vs.width = 400;
+  vs.height = 200;
+  info.streams ~= vs;
+  info.primaryVideoIndex = 0;
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(9_960_000).withHasVideo(true);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withOptionsTracker(opt).withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+
+  // Initialized from primaryVideo().
+  assert(opt.getModel().sourceWidth == 400);
+  assert(opt.getModel().sourceHeight == 200);
+  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  const cmdState = ui.getCommands().getStateModel();
+  assert(cmdState.getEnabled(cmds.crop.id));
+  assert(cmdState.getEnabled(cmds.cropPadEven.id));
+
+  // Checking Crop enables Re-encode; unchecking Re-encode clears Crop.
+  ctrl.handleEvent(fireForTest(cmds.crop));
+  assert(opt.getModel().cropEnabled);
+  assert(opt.getModel().reencode);
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(!opt.getModel().reencode);
+  assert(!opt.getModel().cropEnabled);
+
+  // Field editing: invalid ignored, valid clamped, full-frame resets Crop.
+  ctrl.handleEvent(fireForTest(cmds.crop));
+  ctrl.handleEvent(events.cropXEdited.make(
+    null, TextEditPayload("bad", true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  ctrl.handleEvent(events.cropXEdited.make(
+    null, TextEditPayload("50", true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(50, 0, 350, 200));
+  assert(opt.getModel().cropEnabled);
+  ctrl.handleEvent(events.cropXEdited.make(
+    null, TextEditPayload("-10", true)
+  ));
+  ctrl.handleEvent(events.cropWEdited.make(
+    null, TextEditPayload("9999", true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  assert(!opt.getModel().cropEnabled);
+
+  // Interactive selection: Esc restores snapshot and reopens Options.
+  ctrl.openOverlay(OverlayKind.options);
+  view.getCropOverlay().rect = RectF(0, 0, 400, 200);
+  view.update();
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropSelectStart).build());
+  view.update();
+  assert(mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  ctrl.handleEvent(events.cropMouseDown.make(
+    null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseMove.make(
+    null, MouseEvent.AppEventViewValue.packLocal(40.0f, 20.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseUp.make(
+    null, MouseEvent.AppEventViewValue.packLocal(40.0f, 20.0f, 1, true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(40, 20, 360, 180));
+  dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false)
+  ));
+  assert(!mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.options);
+  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  assert(!opt.getModel().cropEnabled);
+
+  // Interactive selection: Enter confirms crop, enables reencode, reopens Opts.
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropSelectStart).build());
+  view.update();
+  ctrl.handleEvent(events.cropMouseDown.make(
+    null, MouseEvent.AppEventViewValue.packLocal(400.0f, 200.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseMove.make(
+    null, MouseEvent.AppEventViewValue.packLocal(301.0f, 151.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseUp.make(
+    null, MouseEvent.AppEventViewValue.packLocal(301.0f, 151.0f, 1, true)
+  ));
+  dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0, false)
+  ));
+  assert(!mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.options);
+  assert(opt.getModel().cropRect == CropRect(0, 0, 301, 151));
+  assert(opt.getModel().cropEnabled);
+  assert(opt.getModel().reencode);
+
+  // cropPadEven and export plan integration.
+  ctrl.handleEvent(fireForTest(cmds.cropPadEven));
+  assert(opt.getModel().cropPadEven);
+  const plan = ctrl.buildCurrentExportPlan();
+  assert(plan.mode == SmartCutPlan.Mode.ffmpegDefaults);
+  assert(plan.steps.length == 1);
+  assert(plan.steps[0].argv.canFind(
+    "crop=301:151:0:0,pad=ceil(iw/2)*2:ceil(ih/2)*2"
+  ));
   ctrl.onPop();
 }

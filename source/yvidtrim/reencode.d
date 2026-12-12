@@ -6,6 +6,7 @@
 module yvidtrim.reencode;
 
 import yvidtrim.media.probe : formatTimestampMs, MediaInfo;
+import yvidtrim.model : CropRect;
 import yvidtrim.smartcut.planner : appendFaststart, CutRange,
   cutRangeFromMarks, formatSecondsUs, SmartCutPlan, SmartCutStep;
 
@@ -35,6 +36,10 @@ struct ReencodeRequest {
   long markOutUs;
   /// When false, strips audio (`-an`). Ignored for audio-only media.
   bool keepAudio = true;
+  bool cropEnabled;
+  CropRect cropRect;
+  /// When true, appends `pad=ceil(iw/2)*2:ceil(ih/2)*2` after `crop`.
+  bool cropPadEven;
 
   /// Sets the probed media container and stream metadata.
   ref ReencodeRequest withMediaInfo(MediaInfo v) return {
@@ -71,6 +76,19 @@ struct ReencodeRequest {
     keepAudio = v;
     return this;
   }
+
+  /// Enables or disables video cropping with `rect`.
+  ref ReencodeRequest withCrop(bool enabled, CropRect rect) return {
+    cropEnabled = enabled;
+    cropRect = rect;
+    return this;
+  }
+
+  /// Sets whether cropped output is padded to even dimensions.
+  ref ReencodeRequest withCropPadEven(bool v) return {
+    cropPadEven = v;
+    return this;
+  }
 }
 
 /// Builds the single-step re-encode plan for `req` (paths must be set).
@@ -88,6 +106,7 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
     "-t", formatSecondsUs(durUs),
   ];
   appendStreamMaps(argv, req);
+  appendVideoFilters(argv, req);
   appendFaststart(argv, req.outputPath);
   argv ~= req.outputPath;
 
@@ -119,6 +138,22 @@ void appendStreamMaps(ref string[] argv, in ReencodeRequest req) {
   } else if (req.mediaInfo.hasAudio()) {
     argv ~= ["-map", "0:a?"];
   }
+}
+
+/// Appends `-vf crop=...` (and optional even-dimension `pad`) for video.
+void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
+  if (!req.cropEnabled || !req.mediaInfo.hasVideo()) {
+    return;
+  }
+  import std.format : format;
+
+  string vf = format!"crop=%d:%d:%d:%d"(
+    req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
+  );
+  if (req.cropPadEven) {
+    vf ~= ",pad=ceil(iw/2)*2:ceil(ih/2)*2";
+  }
+  argv ~= ["-vf", vf];
 }
 
 version (unittest) {
@@ -179,6 +214,28 @@ unittest {
   const audio =
     buildReencodePlan(makeRequest(makeInfo(false, true), "/o.webm"));
   assert(audio.steps[0].argv[$ - 3 .. $] == ["-map", "0:a", "/o.webm"]);
+
+  auto cropReq = makeRequest(makeInfo(true, true), "/o.mp4");
+  cropReq.withCrop(true, CropRect(10, 20, 640, 360));
+  assert(buildReencodePlan(cropReq).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv", "-t", "2.000000",
+    "-map", "0:v:0", "-map", "0:a?",
+    "-vf", "crop=640:360:10:20",
+    "-movflags", "+faststart", "/o.mp4",
+  ]);
+
+  cropReq.withCrop(true, CropRect(5, 7, 641, 361)).withCropPadEven(true);
+  assert(buildReencodePlan(cropReq).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv", "-t", "2.000000",
+    "-map", "0:v:0", "-map", "0:a?",
+    "-vf", "crop=641:361:5:7,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+    "-movflags", "+faststart", "/o.mp4",
+  ]);
+
+  auto audioCropReq = makeRequest(makeInfo(false, true), "/o.webm");
+  audioCropReq.withCrop(true, CropRect(0, 0, 100, 100)).withCropPadEven(true);
+  assert(buildReencodePlan(audioCropReq).steps[0].argv[$ - 3 .. $]
+    == ["-map", "0:a", "/o.webm"]);
 }
 
 // Container extension in output paths: auto names, `-o` swap, collisions.

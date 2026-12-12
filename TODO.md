@@ -1,13 +1,3 @@
-- yvidtrim: add crop tool. A new checkbox to options dialog ("Crop") with four text fields
-for cropped frame in format x,y,w,h; the entered integer values clipped to 0,0 or max video width,
-height, if the values are equivalent to the original video size, then the Crop checkbox becomes reset (if it's marked), however edit fields are never disabled, initial values for text fields are set from
-the original video size. When crop is enabled it's displayed on the video rendering widget with cropped areas covered with 40% transparent colour overlay. If the cropped video does not satisfy encoder
-e.g. not power of two, or unsupported size, propose ffmpeg parameters for workaround.
-
-Interactive crop area selection: add a button to options dialog near crop text fields, that would
-close the dialog and enter a crop selection mode, where user can drag a visible frame (scaled to the rendered video) to select the rectangular area of the video to keep: frame is drawn with a thick rectangle, dragging each side with mouse extends/reduces the area (like a crop tool in painting software).
-Escape cancels changes, enter confirms. The popup is drawn over transport controls with a hint on how to apply or cancel changes. After crop is canceled or confirmed return to options dialog.
-
 - yvidtrim: grow the reencoding export path (`yvidtrim.reencode`, today
   ffmpeg defaults to .mp4/.webm): codec selection, crop, scale etc. Such
   modifications (future features) require the reencoding path; with only

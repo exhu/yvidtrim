@@ -13,8 +13,8 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app.d, commands.d, controller.d, model.d, view.d, assets.d
-│   │   ├── cli.d, user_config.d, version_info.d, timecode_parse.d # G-dialog
+│   │   ├── app.d, commands.d, controller.d, crop_selection.d, model.d, view.d
+│   │   ├── assets.d, cli.d, user_config.d, version_info.d, timecode_parse.d
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
 │   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays
