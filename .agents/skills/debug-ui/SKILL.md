@@ -1,0 +1,161 @@
+---
+name: debug-ui
+description: >-
+  Investigate and reproduce UI event-routing, visibility, layout, and rendering
+  bugs in yguilib, yvidtrim, and guidemo. Use when debugging shortcut vs click
+  discrepancies, missing or stale widgets on first open, swallowed or misrouted
+  input events, focus/modal barriers, or single-frame vs multi-frame layout
+  issues.
+---
+
+# UI Event & Pipeline Debugging (`debug-ui`)
+
+This skill helps diagnose event-loop, visibility-culling, layout, and rendering
+bugs across `yguilib`, `yvidtrim`, and `guidemo`. Use it alongside `gui-widget`
+(which covers building and refactoring widgets/controllers).
+
+## Core Helper Script
+
+Inspect every `WidgetSystem` subclass in source order by pipeline phase,
+priority, and context collection reads (`ctx.visibleWidgets`,
+`ctx.unclippedWidgets`, `ctx.root`):
+
+```bash
+rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d
+rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d --phase preLayout
+rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d --phase capture
+rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d --systems
+rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d --json
+```
+
+Run this first instead of manually grepping system priorities across
+`yguilib/source/yguilib/widgets/internal/`.
+
+## Event Loop & Pipeline Reference
+
+Each `UiSystemImpl.runEventLoopStep()` executes three phases in order:
+
+```
+Phase 1: Drain SDL & MessageBus events (up to 256 per step)
+  |-- capture pass:    SystemPhase.capture (by capturePriority)
+  |                    consumed -> stop (never reaches controllers or bubble)
+  |-- controller pass: active controllers newest -> oldest
+  |                    (raw input skipped while blocking InputContext active;
+  |                     AppEvent.Kind.view always reaches controllers)
+  |                    consumed -> stop
+  +-- bubble pass:     SystemPhase.event (by priority)
+
+Phase 2a: Model updates (if any controller/event requested Effects.update)
+  |-- Controller.update() on all controllers (may mark view dirty)
+  +-- pipeline.runUpdatePhase() -> SystemPhase.update
+
+Phase 2b: Timers
+  +-- due controller timers (onTimer) & system timers (WidgetSystem.onTimer)
+
+Phase 3: View sync & render (WidgetSystemPipeline.updateAndRenderTree)
+  |-- Controller.updateView() on dirty controllers (may set needRender)
+  |-- if needRender || root.isTreeDirty() || root.isTreeLayoutDirty():
+  |     1. if preLayoutSystems && (no cached visible || treeLayoutDirty):
+  |          fLastVisibleWidgets = collectVisible(..., ignoreClip=false)
+  |     2. SystemPhase.preLayout  (sees ctx.visibleWidgets from step 1)
+  |     3. if treeLayoutDirty || no cached visible:
+  |          ctx.unclippedWidgets = collectVisible(..., ignoreClip=true)
+  |          SystemPhase.layout   (LayoutSystem, VirtListSystem, ScrollSystem)
+  |          clearTreeLayoutDirty
+  |          fLastVisibleWidgets = collectVisible(..., ignoreClip=false)
+  |          SystemPhase.postLayout (sees refreshed ctx.visibleWidgets)
+  |     4. if root.isTreeDirty():
+  |          SystemPhase.render -> renderer.flush() -> clearTreeDirty
+  +-- window.swapBuffers()
+```
+
+Key collection difference (`collect_visible.d`):
+- `ignoreClipChildren = false` (`ctx.visibleWidgets`): culls widgets whose
+  `absRect` fails `Renderer.isOnScreenWithViewport` (including `width <= 0` or
+  `height <= 0`) or lies outside a clipping ancestor.
+- `ignoreClipChildren = true` (`ctx.unclippedWidgets`): includes every widget
+  with `visible == true` regardless of current rect or clip bounds.
+
+## Symptom -> Cause Playbook
+
+### 1. Works via mouse click, broken via keyboard shortcut
+- Clicking a button triggers `ButtonSystem` hover/press fade timers or
+  hover-leave updates, which schedule a **second frame (~16 ms later)** and
+  mask a Frame-1-only bug.
+- Keyboard shortcuts (`CommandKeySystem`) fire a single discrete event with no
+  button animation timer. Check what state is still missing or unpopulated at
+  the **end of Frame 1** when all dirty flags are cleared.
+
+### 2. Missing children or stale state on first open (works on 2nd open)
+- Hidden layers (`dialogLayer`, `popupMenuLayer` in `ui_layers.d`) and
+  `autoSize()` containers often start with `RectF(0, 0, 0, 0)` until their
+  first `LayoutSystem` pass.
+- If a `preLayout`-only system (`DataSystem`, `TextEditSystem`) reads
+  `ctx.visibleWidgets`, a `0x0` or off-screen ancestor culls the subtree before
+  `preLayout` runs.
+- Also check `SwitcherSystem.preLayout` (priority `-50`): if it reveals a
+  hidden child during `preLayout`, a pre-collected `ctx.visibleWidgets` will
+  not include that child until after `LayoutSystem`.
+
+### 3. Passes in unit tests, fails in the real app
+- **`ModelTracker` initial version trap**: `ModelTracker` starts with
+  `lastSeenVersion = 0` while `VersionedModel` starts at `1`. If a test opens a
+  control before any `update()` cycle has run, the first `WidgetView.update()`
+  returns `true` (`0 != 1`) and forces an extra Frame 2 that never happens in
+  the real app after startup.
+- **Non-zero test rects**: Tests that assign an explicit `RectF(0, 0, w, h)` to
+  a hidden container bypass `0x0` culling that happens with `createDialogLayer`.
+- **Window startup events**: Offscreen/live SDL windows emit `windowExposed` /
+  `windowResized` shortly after creation, which can trigger an extra frame if
+  the test uses a delay timer instead of checking immediately after Frame 1.
+
+### 4. Key or click swallowed / reaches wrong target
+- Run `inspect_pipeline.d --phase capture` and check capture priorities
+  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`Button`/`Checkbox` `0`,
+  `CommandKey` `100`).
+- Check `InputContextStack`: `showDialog` pushes `dialogInputContext` with
+  `blocksLower = true`, which blocks raw keyboard/mouse/gamepad events from
+  reaching controllers (while `AppEvent.Kind.view` still reaches them).
+- Check `Widget.handleInput` on overlay/backdrop widgets and z-order under
+  `root` (`content | dialogLayer | popupMenuLayer | tooltipLayer`).
+
+### 5. Layout or scroll feedback loop / missing repaint
+- Check `WidgetUpdateScope`: `visuals` does not mark layout dirty; `layout`
+  marks subtree layout dirty; `content` / `all` marks both.
+- `ScrollSystem.postLayout` posts `scrollChanged` via `passViewEvent`, which is
+  processed on the **next** event-loop step. If the receiving view controller's
+  `updateView()` returns `false` and no widget was marked dirty, no Frame 2
+  will render.
+
+## Single-Frame Repro Recipe
+
+When writing a regression test for a visual/layout bug, reproduce real-app
+conditions instead of letting timers or un-warmed trackers hide it:
+
+1. **Warm up first**: Run an initial `update()` + `updateAndRenderTree()`
+   (with hidden dialogs/layers still at their real initial `RectF(0, 0, 0, 0)`)
+   so all `ModelTracker`s advance to `lastSeenVersion == 1`.
+2. **Trigger via one discrete event**: Dispatch the exact `keyDown` or command
+   event (not a timer that overlaps window-exposed events).
+3. **Assert immediately after Frame 1**: Check child counts (e.g.
+   `WidgetArrayComponent` children), `rect` dimensions, `visible` flags, and
+   `pipeline.getLastVisibleWidgets()` right after the single `updateAndRender`
+   pass—before any follow-up timer or mouse event runs.
+
+## Runtime Diagnostics
+
+- **Trace logs**: `SDL_LOGGING=app=trace ./_build/yvidtrim <file>` (or run via
+  `build-and-test`'s `--run`).
+- **UI/controller/layer dump**: `UiSystem.dumpInfo()` emits JSON of active
+  input contexts, controller stack, registered widget views, and window info.
+- **Live overlays**: `Alt+F12` toggles `DebugDraw` widget bounds; `F12` saves a
+  screenshot via `ScreenshotController`.
+
+## Options Reference (`inspect_pipeline.d`)
+
+- `-p, --phase <name>`: Filter to one phase (`capture`, `event`, `update`,
+  `preLayout`, `layout`, `postLayout`, `render`).
+- `-s, --systems`: Flat table of all `WidgetSystem` subclasses.
+- `-j, --json`: Structured JSON output.
+- `-t, --include-tests`: Include mock systems inside `unittest` blocks.
+- `-h, --help`: Display help and options.

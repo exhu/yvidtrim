@@ -14,11 +14,14 @@ display original dimension of the source video.
   modifications (future features) require the reencoding path; with only
   in/out points set, smart cut stays the default.
 
-- yguilib: avoid culling zero-sized `autoSize` containers before `preLayout`
-  (`DataSystem`) runs. Run `preLayout` over `unclippedWidgets` or skip
-  zero-size culling for `SizingMode.auto_` before `LayoutSystem` measures
-  them, so `WidgetArrayComponent` (e.g. `TabControl`) populates on the first
-  frame without needing a dummy non-zero `RectF`.
+- yguilib: avoid culling zero-sized `autoSize` containers and anchored layers
+  (e.g. `dialogLayer`, `popupMenuLayer`, which start hidden with
+  `RectF(0, 0, 0, 0)`) before `preLayout` (`DataSystem`, `TextEditSystem`)
+  runs. Run `preLayout` over `unclippedWidgets` (and account for
+  `SwitcherSystem.preLayout` at priority `-50` unhiding children) so
+  `WidgetArrayComponent` (e.g. `TabControl` in the Options dialog opened via
+  `Ctrl+,`) populates on the first frame without needing a dummy non-zero
+  `RectF` or a follow-up timer frame.
 
 - yguilib: decouple composite control sync (e.g. `TabControl`) from
   controller stack order and event consumption—either drive `TabsModel`
