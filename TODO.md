@@ -14,6 +14,28 @@ display original dimension of the source video.
   modifications (future features) require the reencoding path; with only
   in/out points set, smart cut stays the default.
 
+- yguilib: avoid culling zero-sized `autoSize` containers before `preLayout`
+  (`DataSystem`) runs. Run `preLayout` over `unclippedWidgets` or skip
+  zero-size culling for `SizingMode.auto_` before `LayoutSystem` measures
+  them, so `WidgetArrayComponent` (e.g. `TabControl`) populates on the first
+  frame without needing a dummy non-zero `RectF`.
+
+- yguilib: decouple composite control sync (e.g. `TabControl`) from
+  controller stack order and event consumption—either drive `TabsModel`
+  visual sync in a `WidgetSystem` (like `SwitcherSystem`) or update
+  `TabsModel` on internal `buttonPress` before emitting the public `switched`
+  event so app controllers can safely consume `switched`.
+
+- yguilib: attach `SizeComponent` consistently in composite builders (e.g.
+  `TabControlBuilder`, matching `buttonSize.height` on cross axis) and expose
+  fluent sizing methods (`.autoSize()`, `.fixedHeight()`, `.fractionWidth()`)
+  or a safe `Widget.ensureSize()` helper.
+
+- yguilib: add a `TabbedPanelBuilder` (or shared `TabControl` + `Switcher`
+  selection binding and style in `yguilib.style`) so tabbed pages do not need
+  manual boilerplate for `TabsModel`, `SwitcherModel`, zero-gap wrapper,
+  framed container, and controller/view sync.
+
 - excessive helpers in registry.d, think if they are necessary, because they just wrap
 a function call, e.g.
 

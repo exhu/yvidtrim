@@ -839,6 +839,7 @@ string formatMarksLine(long markInUs, long markOutUs, long durUs, long fd) {
 
 unittest {
   import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabcontrol : TabIndex;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -909,6 +910,7 @@ unittest {
 
 unittest {
   import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabcontrol : TabIndex;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.video.clock : SystemClock;
   import yguilib.video.frame_queue : VideoFrameQueue;
@@ -949,6 +951,7 @@ unittest {
   import yguilib.widgets.widget_view : findWidgetView;
   import yguilib.controls.dialog : isDialogOpen;
   import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabcontrol : TabIndex;
   import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,
     scrollableTextBoxWidgetViewName;
   import yguilib.render.render_types : RectF;
@@ -1040,6 +1043,7 @@ unittest {
 
 unittest {
   import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabcontrol : TabIndex;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -1315,7 +1319,8 @@ unittest {
   import yguilib.app : App;
   import yguilib.controller : DefaultController, Effects;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events.app_event : AppEvent;
+  import yguilib.controls.tabcontrol : TabIndex;
+  import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
   import yguilib.timers : invalidTimerId, TimerId, TimerMode;
   import yvidtrim.commands : registerYvidtrimCommands;
 
@@ -1336,9 +1341,14 @@ unittest {
   view.update();
 
   final class CheckCtrl : DefaultController {
-    this(UiSystem u) { super(u); }
+    this(UiSystem u) {
+      assert(u !is null, "u must not be null");
+      super(u);
+    }
     TimerId openTid = invalidTimerId;
+    TimerId switchTid = invalidTimerId;
     TimerId quitTid = invalidTimerId;
+    bool tabsReadyOnFirstFrame = false;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -1348,21 +1358,40 @@ unittest {
         m.activeOverlay = OverlayKind.options;
         modelTracker.commit(m);
         view.update();
-        quitTid = startTimer(30, TimerMode.oneShot);
+        switchTid = startTimer(25, TimerMode.oneShot);
+      } else if (id == switchTid) {
+        auto ow = view.fWidgets.overlays;
+        auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+        tabsReadyOnFirstFrame = (tabs.getChildren().length == 2);
+        sendAppEvent(
+          ViewAppEventBuilder(events.optionsTabSwitch.id)
+            .viewWidget(ow.optionsTabControl)
+            .payload(TabIndex(1))
+            .build()
+        );
+        quitTid = startTimer(25, TimerMode.oneShot);
       } else if (id == quitTid) {
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
       return Effects();
     }
   }
-  ui.pushController(new CheckCtrl(ui));
+  auto checkCtrl = new CheckCtrl(ui);
+  ui.pushController(checkCtrl);
   app.run();
 
+  import yguilib.style : tabActiveBg, tabInactiveBg;
+
+  assert(checkCtrl.tabsReadyOnFirstFrame);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
   assert(tabs.getChildren().length == 2);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
+  assert(tabs.getChildren()[0].components.button.style.normal.bg
+    == tabInactiveBg);
+  assert(tabs.getChildren()[1].components.button.style.normal.bg
+    == tabActiveBg);
   assert(ow.optionsCard.rect.width >= 430.0f);
   assert(ow.optionsContainerCombo.rect.x + ow.optionsContainerCombo.rect.width
     <= ow.optionsBasicPage.rect.width + 0.5f);

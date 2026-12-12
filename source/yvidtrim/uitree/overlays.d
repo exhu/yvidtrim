@@ -665,6 +665,16 @@ void buildOptionsOverlay(
     .closeEvent(events.close)
     .build(ui, ow.optionsCard);
 
+  auto tabsGroup = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsTabsGroup")
+    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
+    .autoSize()
+    .flexDirection(FlexDirection.column)
+    .gap(0.0f)
+    .alignItems(AlignItems.stretch)
+    .build();
+
   auto tabsTracker = ModelTracker!TabsModel(
     new TabsModel(["Basic", "Crop"], 0)
   );
@@ -675,25 +685,30 @@ void buildOptionsOverlay(
     .modelTracker(ow.getOptionsTabsTracker())
     .event(events.optionsTabSwitch)
     .buttonSize(90.0f, 28.0f)
-    .gap(8.0f)
-    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 30.0f), ui);
+    .gap(4.0f)
+    .build(ui, tabsGroup, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
 
   auto switcherTracker = ModelTracker!SwitcherModel(new SwitcherModel());
   ow.fOptionsSwitcherTracker = ModelTracker!SwitcherModel.from(switcherTracker);
   ow.optionsPageSwitcher = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(tabsGroup)
     .name("optionsPageSwitcher")
-    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
     .autoSize()
     .flexDirection(FlexDirection.column)
     .alignItems(AlignItems.stretch)
+    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 1.0f))
+    .bgRadius(6.0f)
+    .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f))
+    .borderWidth(1.0f)
+    .paddingAll(12.0f)
     .switcher(ow.getOptionsSwitcherTracker())
     .build();
 
   ow.optionsBasicPage = WidgetBuilder.make(ui)
     .parent(ow.optionsPageSwitcher)
     .name("optionsBasicPage")
-    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
     .autoSize()
     .flexDirection(FlexDirection.column)
     .gap(DialogStyle.init.cardGap)
@@ -727,7 +742,7 @@ void buildOptionsOverlay(
   ow.optionsCropPage = WidgetBuilder.make(ui)
     .parent(ow.optionsPageSwitcher)
     .name("optionsCropPage")
-    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
     .autoSize()
     .flexDirection(FlexDirection.column)
     .gap(DialogStyle.init.cardGap)

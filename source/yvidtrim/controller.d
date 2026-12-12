@@ -322,6 +322,12 @@ public:
       if (isYvidtrimCommand(fCommands, ev.getView().id)) {
         return handleCommand(ev);
       }
+      // Leave optionsTabSwitch unconsumed so TabControlWidgetViewController
+      // also receives it and refreshes the active tab button styling.
+      if (fEvents.optionsTabSwitch.matches(ev)) {
+        setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
+        return HandleResult.update();
+      }
       if (handleViewEvent(ev)) {
         return HandleResult.consumedUpdate();
       }
@@ -596,10 +602,6 @@ private:
       return true;
     }
     if (id == fEvents.exportLogChanged) {
-      return true;
-    }
-    if (fEvents.optionsTabSwitch.matches(ev)) {
-      setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
       return true;
     }
     return handleCropViewEvent(ev, id);
@@ -2937,11 +2939,18 @@ unittest {
     "crop=301:151:0:0,pad=ceil(iw/2)*2:ceil(ih/2)*2"
   ));
 
-  // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop.
+  // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop
+  // without consuming the event (so TabControlWidgetViewController sees it).
   assert(mt.getModel().optionsTab == OptionsTab.basic);
-  ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(1)));
+  const res1 = ctrl.handleEvent(
+    events.optionsTabSwitch.make(null, TabIndex(1))
+  );
+  assert(!res1.consume);
   assert(mt.getModel().optionsTab == OptionsTab.crop);
-  ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(0)));
+  const res0 = ctrl.handleEvent(
+    events.optionsTabSwitch.make(null, TabIndex(0))
+  );
+  assert(!res0.consume);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   ctrl.onPop();
 }
