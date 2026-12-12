@@ -32,6 +32,10 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d [options]
 - **Targeted Testing**: `--test <name>` runs a single D suite (`yguilib`,
   `yvidtrim`, `guidemo`, `helloworld`, `glad2gles31d`, or their `*_test`
   aliases) or forwards `<name>` to `meson test -C _clibs` for C wrapper tests.
+- **Offscreen Tests**: C and D tests run with `SDL_VIDEODRIVER=offscreen`
+  (reported in the output), since test windows on the live desktop have
+  crashed KWin. An already set `SDL_VIDEODRIVER` wins. `--run` and
+  `--bench` are not affected.
 - **Built Binary Smoke Runs**: `--run <path>` executes `_build/<path>` under
   `timeout` (default `30`s), forwarding `--run-arg` and trailing `-- <args...>`,
   and checks `--expect-exit` (default `0`).

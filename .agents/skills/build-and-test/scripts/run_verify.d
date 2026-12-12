@@ -3,6 +3,10 @@
  * Build and test verification runner for yvidtrim and yguilib.
  * Uses Meson + Ninja for C wrapper libraries (`_clibs/`) and DUB + LDC2 for
  * all D targets and unit tests (`_build/`).
+ *
+ * Tests run with SDL's offscreen video driver (`SDL_VIDEODRIVER`), so
+ * their windows never reach the desktop compositor; set the variable to
+ * use another driver. `--run` and `--bench` keep the environment as is.
  */
 module run_verify;
 
@@ -10,7 +14,7 @@ import std.conv : to;
 import std.file : exists, readText;
 import std.getopt : defaultGetoptPrinter, getopt, GetoptResult;
 import std.path : baseName, buildPath, isAbsolute, pathSplitter;
-import std.process : spawnProcess, wait;
+import std.process : environment, spawnProcess, wait;
 import std.stdio : File, stderr, stdin, stdout, writefln, writeln;
 import std.string : splitLines, startsWith;
 
@@ -37,12 +41,44 @@ static immutable DubTarget[] dAppTargets = [
   DubTarget("helloworld", null, "yguilib", ":helloworld"),
 ];
 
-int runCommand(const(string)[] cmd) {
+enum videoDriverVar = "SDL_VIDEODRIVER";
+
+/// SDL video driver of test runs: the caller's choice, else `offscreen`.
+string testVideoDriver() {
+  const string chosen = environment.get(videoDriverVar, "");
+  return chosen.length > 0 ? chosen : "offscreen";
+}
+
+/// Says which video driver the tests are about to use, and why.
+void reportTestVideoDriver() {
+  const bool chosen = environment.get(videoDriverVar, "").length > 0;
+  writeln("\n=== TEST VIDEO DRIVER ===");
+  writefln(
+    "%s=%s (%s)", videoDriverVar, testVideoDriver(),
+    chosen ? "set by the caller" : "run_verify default"
+  );
+  writeln(testVideoDriver() == "offscreen"
+    ? "Test windows are not shown and do not reach the compositor."
+    : "WARNING: test windows use the live desktop; they have crashed "
+      ~ "KWin before.");
+  writeln("=========================\n");
+}
+
+/// Runs `cmd` with `env` added to the inherited environment.
+int runCommandEnv(const(string)[] cmd, const string[string] env) {
   writefln("==> Executing: %-(%s %)", cmd);
   stdout.flush();
   auto devNull = File("/dev/null", "r");
-  auto pid = spawnProcess(cmd, devNull, stdout, stderr);
+  auto pid = spawnProcess(cmd, devNull, stdout, stderr, env);
   return wait(pid);
+}
+
+int runCommand(const(string)[] cmd) {
+  return runCommandEnv(cmd, null);
+}
+
+int runTestCommand(const(string)[] cmd) {
+  return runCommandEnv(cmd, [videoDriverVar: testVideoDriver()]);
 }
 
 bool isSafeRelativePath(string relPath) {
@@ -116,7 +152,7 @@ int runMesonClibsTests(string testName, int timeoutSec, bool verbose) {
   if (testName !is null) {
     cmd ~= testName;
   }
-  const int res = runCommand(cmd);
+  const int res = runTestCommand(cmd);
   if (res != 0) {
     stderr.writeln("Meson C tests failed.");
     printFailedClibsTestLog();
@@ -132,7 +168,7 @@ int runDubTestSuite(
 ) {
   string[] dubCmd = makeDubCmd("test", suite, compiler, null, force);
   string[] cmd = ["timeout", to!string(timeoutSec)] ~ dubCmd;
-  const int res = runCommand(cmd);
+  const int res = runTestCommand(cmd);
   if (res != 0) {
     stderr.writefln("DUB tests failed for %s.", suite.name);
   }
@@ -462,6 +498,7 @@ int main(string[] args) {
   // 3. Test step
   if (!optBuildOnly) {
     const int testTimeout = optTimeout > 0 ? optTimeout : 300;
+    reportTestVideoDriver();
     if (optTestName !is null) {
       return runTargetedTest(
         optTestName, optCompiler, testTimeout, optVerbose, optClean
@@ -480,7 +517,10 @@ int main(string[] args) {
         return dRes;
       }
     }
-    writeln("All tests passed successfully.");
+    writefln(
+      "All tests passed successfully (%s=%s).",
+      videoDriverVar, testVideoDriver()
+    );
   }
 
   return 0;
