@@ -25,12 +25,12 @@ import yguilib.controls.tooltip : TooltipLayerBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
-import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
-import yguilib.widget.switcher_comp : SwitcherModel;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.popup_menu_comp : PopupMenuLayerComponent;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Event set of the UI layers (prefix `"yguilib.uilayer"`), registered by
 /// `registerControlEvents`.
@@ -371,7 +371,7 @@ version (unittest) {
 
 // Verifies building the dialog layer registers it and sets its properties.
 unittest {
-  import yguilib.widget.layout_comp : FlexDirection;
+  import yguilib.widgets.layout_comp : FlexDirection;
 
   UiSystem ui = makeHeadlessUiSystem();
   auto root = makeTestRoot(ui);
@@ -482,8 +482,8 @@ unittest {
 
 // Verifies createUiLayers builds root, content and the three overlay layers.
 unittest {
-  import yguilib.widget.test_fixture : verifyAllNamed;
-  import yguilib.widget.tooltip_comp : TooltipLayerComponent;
+  import yguilib.widgets.test_fixture : verifyAllNamed;
+  import yguilib.widgets.tooltip_comp : TooltipLayerComponent;
 
   UiSystem ui = makeHeadlessUiSystem();
   UiLayers layers = createUiLayers(ui);
@@ -519,7 +519,7 @@ unittest {
 
 // Verifies UiLayersBuilder applies root, content and layer configuration.
 unittest {
-  import yguilib.widget.layout_comp : FlexDirection;
+  import yguilib.widgets.layout_comp : FlexDirection;
 
   UiSystem ui = makeHeadlessUiSystem();
   const ColorF bg = ColorF(0.1f, 0.2f, 0.3f, 1.0f);
@@ -558,9 +558,9 @@ unittest {
 
 // Verifies content stays anchored to root size on resize and below overlays.
 unittest {
-  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.internal.layout_system : LayoutSystem;
-  import yguilib.widget.system : WidgetSystemContext;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
 
   UiSystem ui = makeHeadlessUiSystem();
   UiLayersBuilder b;

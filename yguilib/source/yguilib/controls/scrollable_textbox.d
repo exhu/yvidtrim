@@ -15,7 +15,7 @@ import yguilib.controls.internal.composite_view : assignBuilderModel,
   resolveBuilderRegistry, updateCompositeEntries;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
@@ -23,19 +23,19 @@ import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Border, TextLabel;
-import yguilib.widget.input_comp : MouseEvent;
-import yguilib.widget.layout_comp : AlignItems, Dimension,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.layout_comp : AlignItems, Dimension,
   FlexDirection, Insets, JustifyContent, Size, SizingMode;
-import yguilib.widget.scroll_comp : ScrollableArea;
-import yguilib.widget.internal.scroll_textbox_key_system :
+import yguilib.widgets.scroll_comp : ScrollableArea;
+import yguilib.widgets.internal.scroll_textbox_key_system :
   ScrollableTextBoxKeySystem;
-import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.visible : VisibleWidget, VisibleWidgets;
-import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
+import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Event set of the scrollable text box (prefix
@@ -1280,8 +1280,8 @@ float positiveOr(float v, float fallback) nothrow @safe @nogc {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem, verifyAllNamed;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = new RecordingUiSystem();
@@ -1361,9 +1361,9 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.internal.input_system : InputSystem;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.internal.input_system : InputSystem;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1517,10 +1517,10 @@ unittest {
 
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.internal.input_system : InputSystem;
-  import yguilib.widget.internal.input_system : InputSystem;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.internal.input_system : InputSystem;
+  import yguilib.widgets.internal.input_system : InputSystem;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1649,10 +1649,10 @@ unittest {
 // box ancestor of the focused widget) before the clicked-box fallback.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.internal.input_system : InputSystem;
-  import yguilib.widget.input_comp : Focus;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.internal.input_system : InputSystem;
+  import yguilib.widgets.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1752,9 +1752,9 @@ unittest {
 // ScrollableTextBox inside the open dialog.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.input_comp : Focus;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.input_comp : Focus;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1850,8 +1850,8 @@ unittest {
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars, ScrollbarEvents,
     ScrollbarWidgetView, scrollbarWidgetViewName;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();

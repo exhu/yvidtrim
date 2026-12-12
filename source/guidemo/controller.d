@@ -4,7 +4,7 @@
 module guidemo.controller;
 
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
@@ -199,7 +199,7 @@ unittest {
   import guidemo.view : createHeaderTabsModel;
   import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
     CommandSource;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 

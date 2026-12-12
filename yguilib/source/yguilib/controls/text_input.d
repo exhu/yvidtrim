@@ -3,8 +3,8 @@
  * the optional right-click Cut/Copy/Paste `PopupMenu` wiring.
  *
  * `TextEditModel`, `TextEditPayload`, `TextEditStyle`, and
- * `TextEditComponent` live in `yguilib.widget.text_edit_comp`; the built-in
- * `TextEditSystem` (`yguilib.widget.internal.text_edit_system`) drives
+ * `TextEditComponent` live in `yguilib.widgets.text_edit_comp`; the built-in
+ * `TextEditSystem` (`yguilib.widgets.internal.text_edit_system`) drives
  * editing and clipboard shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`,
  * `Ctrl+Insert`, `Shift+Insert`, `Shift+Delete`) for every text input, and
  * `WidgetPainterSystem` renders the component directly.
@@ -24,20 +24,20 @@ import yguilib.controls.internal.common : orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findOwningView, resolveBuilderRegistry;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : ViewComponent, Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.input_comp : CursorCapture, MouseEvent;
-import yguilib.widget.internal.text_edit_system : ClipboardAction,
+import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
-import yguilib.widget.popup_menu_comp : PopupMenuStyle;
-import yguilib.widget.text_edit_comp : TextEditComponent, TextEditModel,
+import yguilib.widgets.popup_menu_comp : PopupMenuStyle;
+import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel,
   TextEditStyle;
-import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Registered name of `TextInputWidgetView` in `UiRegistry`.
@@ -423,10 +423,10 @@ ClipboardAction clipboardActionFromItemId(string id) nothrow @safe @nogc {
 
 version (unittest) {
   import yguilib.controls.ui_layers : createPopupMenuLayer;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.test_fixture : verifyAllNamed;
+  import yguilib.widgets.test_fixture : verifyAllNamed;
 
   TextEditModel makeTestModel(string text) {
     auto m = new TextEditModel();
@@ -445,7 +445,7 @@ version (unittest) {
   }
 
   void startFocusSession(UiSystemImpl ui, Widget w) {
-    import yguilib.widget.system : WidgetSystemContext;
+    import yguilib.widgets.system : WidgetSystemContext;
 
     ui.focusWidget(w);
     auto sys = ui.findWidgetSystem!TextEditSystem();
@@ -473,7 +473,7 @@ version (unittest) {
 // contextMenu(false) attaches no view wiring.
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const selEv = ui.getEvents().register("test.nameSelected");
@@ -560,10 +560,10 @@ unittest {
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
   import yguilib.render.render_types : ColorF;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.internal.widget_painter : WidgetPainterSystem;
-  import yguilib.widget.system : WidgetSystemContext;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.widget_painter : WidgetPainterSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
 
   auto gw = GlTestWindow("test_text_input");
   scope(exit) gw.destroy();
@@ -675,7 +675,7 @@ unittest {
 // context menu has them too; the controller ignores raw key events; inside
 // a modal dialog the dialog input handles Shift+Delete before deletion.
 unittest {
-  import yguilib.widget.input_comp : Focus;
+  import yguilib.widgets.input_comp : Focus;
 
   auto ui = new UiSystemImpl(null);
   auto ctrl = registerTextInput(ui);

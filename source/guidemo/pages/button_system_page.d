@@ -12,9 +12,9 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent, Size;
 
 /// Event ids emitted by Page 4 buttons.

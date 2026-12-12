@@ -16,25 +16,25 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
   applyButtonRestColors;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors,
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors,
   defaultDisabledColors;
-import yguilib.widget.input_comp : CursorCapture, MouseEvent;
-import yguilib.widget.internal.layout_axis : Axis;
-import yguilib.widget.layout_comp : AlignItems, Dimension,
+import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.internal.layout_axis : Axis;
+import yguilib.widgets.layout_comp : AlignItems, Dimension,
   FlexDirection, JustifyContent, Size, SizingMode;
-import yguilib.widget.scroll_comp : ScrollableArea;
-import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.scroll_comp : ScrollableArea;
+import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Scrollbar position payload emitted on `changed` (or configured `event`).
@@ -1361,8 +1361,8 @@ unittest {
 // Horizontal scrollbar interaction: arrow steps, track paging, and live drag.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.widget.test_fixture : RecordingUiSystem, verifyAllNamed;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem, verifyAllNamed;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.getEvents().set!ScrollbarEvents();
@@ -1413,7 +1413,7 @@ unittest {
     assert(comp.repeat.enabled);
     assert(comp.repeat == ButtonRepeat(true, 400, 50));
     // A full press sinks the caption by 1 px (top +1, bottom -1).
-    import yguilib.widget.layout_comp : Insets;
+    import yguilib.widgets.layout_comp : Insets;
     assert(comp.basePadding == Insets.vh(1.0f, 0.0f));
     comp.applySink(arrow, 1);
     assert(arrow.components.size.padding == Insets(2.0f, 0.0f, 0.0f, 0.0f));
@@ -1527,8 +1527,8 @@ unittest {
 
 // Drag events: 1 on thumb down, 0 on thumb up, zero range and release.
 unittest {
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.getEvents().set!ScrollbarEvents();
@@ -1635,8 +1635,8 @@ unittest {
 // Report-on-release-only vertical mode, mid-drag sync, and min thumb clamping.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.getEvents().set!ScrollbarEvents();
@@ -1749,8 +1749,8 @@ unittest {
 // Range == 0 disabled state, drag reset on zero range, and bindModel fallback.
 unittest {
   import std.math.algebraic : abs;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.getEvents().set!ScrollbarEvents();
@@ -1841,8 +1841,8 @@ unittest {
 
 // Jump track click: centring, clamping, thumb clicks, scrub drag, page mode.
 unittest {
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new RecordingUiSystem();
   const sbEv = ui.getEvents().set!ScrollbarEvents();

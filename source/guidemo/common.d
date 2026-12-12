@@ -5,13 +5,13 @@ module guidemo.common;
 
 import guidemo.demo_model_helpers : formatPageStatus, isPageActive;
 import guidemo.model : DemoModel, DemoPage;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
 
 /**
  * Parameters for constructing a page controller.
@@ -124,7 +124,7 @@ enum string contentFocusGroupName = "content";
  * focusable; its focusable descendants become the group members.
  */
 void markFocusGroup(Widget w, string groupName) {
-  import yguilib.widget.input_comp : Focus;
+  import yguilib.widgets.input_comp : Focus;
 
   assert(w !is null, "w must not be null");
   if (w.components.focus is null) {

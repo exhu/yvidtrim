@@ -10,12 +10,12 @@
 module yguilib.utils.debugdraw;
 
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
   Scancode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.drawing_comp : DebugDrawComponent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.drawing_comp : DebugDrawComponent;
 
 /// Current debug draw mode of a `DebugDrawController`.
 struct DebugDrawState {

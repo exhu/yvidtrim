@@ -8,12 +8,12 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
 
 /// Parameters for constructing LayoutPainterPageController.
@@ -174,7 +174,7 @@ private:
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   auto demoModel = new DemoModel();

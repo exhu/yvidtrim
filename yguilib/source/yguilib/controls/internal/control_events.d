@@ -53,8 +53,8 @@ unittest {
 // independent registries.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
-  import yguilib.widget.text_edit_comp : TextEditEvents;
+  import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
+  import yguilib.widgets.text_edit_comp : TextEditEvents;
 
   auto one = new UiSystemImpl(null);
   auto two = new UiSystemImpl(null);
@@ -78,7 +78,7 @@ unittest {
   import yguilib.events.event_id : EventId;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : RectF;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widgets.builder : WidgetBuilder;
 
   auto ui = new UiSystemImpl(null);
   bool threw = false;

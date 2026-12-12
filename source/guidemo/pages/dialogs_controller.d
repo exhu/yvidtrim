@@ -13,11 +13,11 @@ import guidemo.pages.dialogs_page : DialogsPage, DialogsPageEvents,
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.ui_layers : UiLayerEvents;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.widget : Widget;
-import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 
 /// Parameters for constructing DialogsPageController.
 alias DialogsPageControllerParams =
@@ -211,7 +211,7 @@ unittest {
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 

@@ -167,13 +167,13 @@ rdmd .agents/skills/check/scripts/check_style.d [options] [files...]
     `super.handleEvent(`, so unhandled events (quit, redraw) are lost. The
     body is found by brace matching on the whole file, so diff mode checks
     every function that overlaps an added line. Skips
-    `yguilib/source/yguilib/controller/` and
+    `yguilib/source/yguilib/controller.d` and
     `yguilib/source/yguilib/internal/`, which define the fallback.
 14. **Timers Are Stopped (D)**: Warns when a class body calls `startTimer(`
     but never `stopTimer(`, so an animation timer may keep running when idle.
     Skips `unittest` blocks and the timer infrastructure files
     (`yguilib/timers.d`, `internal/timer_service.d`,
-    `internal/uisystem_impl.d`, `controller/package.d`).
+    `internal/uisystem_impl.d`, `yguilib/controller.d`).
 15. **No `@property` Accessors (D)**: Warns when `@property` marks any
     function other than `length`, `empty`, `front` or `capacity`; accessors
     are `getXxx()` / `setXxx(v)` (`codestyle.md` section 2).
@@ -280,13 +280,12 @@ rdmd .agents/skills/check/scripts/check_boundaries.d [options]
    Ensures files inside any `internal/` subdirectory do not declare `public:`
    sections or inline `public` declarations. Implementation details must be
    `package(<root_pkg>):` or `private:`.
-3. **No Umbrella Root Imports & No `public import` Re-exports**:
-   Verifies that top-level monolithic `package.d` files do not exist and no D
-   module uses `public import` to re-export symbols from other modules.
-4. **Package Directory Rule**:
-   Ensures isolated single modules are not unnecessarily placed in standalone
-   `package.d` directories unless encapsulating `internal/` modules;
-   multi-module packages do not require `package.d`.
+3. **No `package.d` Files**:
+   Verifies that no `package.d` file exists anywhere under `source/` or
+   `yguilib/source/`. Use named modules (`category/module_name.d`) instead.
+4. **No `public import` Re-exports**:
+   Verifies that no D module uses `public import` to re-export symbols from
+   other modules.
 5. **Private C Wrapper Abstraction**:
    Ensures D files under `yguilib/source`, `source`, `yguilib/examples`, and
    `yguilib/benchmarks` do not directly import a C source or header

@@ -6,9 +6,9 @@ module yguilib.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.widget : Widget, isEffectivelyVisible;
-import yguilib.widget.system : WidgetSystemContext;
-import yguilib.widget.visible : VisibleWidget;
+import yguilib.widgets.widget : Widget, isEffectivelyVisible;
+import yguilib.widgets.system : WidgetSystemContext;
+import yguilib.widgets.visible : VisibleWidget;
 
 package(yguilib):
 
@@ -90,8 +90,8 @@ bool isShownModalRoot(Widget w) {
 }
 
 unittest {
-  import yguilib.widget.layout_comp : Insets, Size;
-  import yguilib.widget.test_fixture : WidgetFixture;
+  import yguilib.widgets.layout_comp : Insets, Size;
+  import yguilib.widgets.test_fixture : WidgetFixture;
 
   auto fix = new WidgetFixture();
   auto root = fix.makeRootWithRect(RectF(10, 20, 300, 200));

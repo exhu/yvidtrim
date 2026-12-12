@@ -24,10 +24,10 @@ package(yguilib):
 
 import yguilib.commands.registry : CommandPayload, CommandPhase,
   CommandRegistry, CommandSource, KeyBinding;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Scancode;
-import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 
 /// Tells whether a modal dialog is active (`UiSystem.modalActive`).
@@ -151,8 +151,8 @@ version (unittest) {
   import yguilib.events.keyboard : Keycode, Keymod;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : RectF;
-  import yguilib.widget : Widget;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widgets.widget : Widget;
+  import yguilib.widgets.builder : WidgetBuilder;
 
 private:
 
@@ -368,7 +368,7 @@ unittest {
   assert(h.spy.keys == 0);
   assert(h.drain(h.cmds.play).length == 0);
 
-  import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
+  import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
 
   enum int cmdPrio = WidgetSystem.commandKeyCapturePriority;
   assert(PopupMenuSystem.popupMenuCapturePriority < cmdPrio);
@@ -380,8 +380,8 @@ unittest {
 // only after keyboard focus; after mouse focus Space reaches the command.
 unittest {
   import yguilib.controls.button : ButtonBuilder;
-  import yguilib.widget.internal.focus_system : FocusSystem;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.internal.focus_system : FocusSystem;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto h = new Harness();
   h.bind(h.cmds.play, Keycode.space, Scancode.space, false, false, false);

@@ -29,11 +29,11 @@ yvidtrim/
 │           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
-│   │   ├── app.d, window.d # App event loop; Window (destroy(), GL, scaling)
+│   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
 │   │   ├── uisystem.d, model.d, timers.d # UiSystem; ModelTracker; TimerId
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
-│   │   ├── commands/, controller/ # final CommandRegistry; Controllers
-│   │   ├── controls/      # Reusable UI controls (no package.d facade)
+│   │   ├── commands/      # final CommandRegistry; command_key_system
+│   │   ├── controls/      # Reusable UI controls
 │   │   │   ├── button.d, checkbox.d  # ButtonBuilder; CheckboxBuilder
 │   │   │   ├── internal/             # common (arrows, view events),
 │   │   │   │                         # composite_view, control_events
@@ -44,7 +44,7 @@ yvidtrim/
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
-│   │   ├── events/        # AppEvent, event_id, keyboard (KeyChord), MessageBus
+│   │   ├── events/        # app_event, event_id, keyboard, payload, MessageBus
 │   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
 │   │   │   ├── canvas.d, canvas_types.d, path2d.d # Canvas; *_test.d (GL)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
@@ -52,13 +52,13 @@ yvidtrim/
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
-│   │   ├── widget/        # Widget entity, components, builder, test_fixture
+│   │   ├── widgets/       # widget.d (Widget, components), builder, fixture
 │   │   │   ├── *_comp.d   # components (layout, drawing, input, button, ...)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
 │   │   │                  # text_edit_state, focus*, scroll_textbox_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot; UiSystemImpl, common,
-│   │                          # allochelpers, serhelpers, assets, memstats
+│   │                          # controller_stack, allochelpers, serhelpers
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
@@ -84,9 +84,9 @@ yvidtrim/
   - GC is permitted for widget graph construction, models, and UI event strings.
   - SDL windows/GL contexts: `destroy()`/`~this()`; GL objects and TTF fonts
     (`Texture`, `RenderTarget`, `VideoTexture`, `Font`): main-thread destroy.
-- Encapsulation: no `public import`; no facade `package.d` (`yguilib.controls`,
-  `yguilib.video`); `internal/` modules use `package(<root_pkg>):`/`private:`,
-  never `public:`; scoped imports defer heavy stdlib parsing (`std.format`).
+- Encapsulation: no `public import`; no `package.d` files (fixed hierarchy:
+  `lib.category[.internal].mod`, `lib.internal.mod`, `lib.mod`); `internal/`
+  uses `package(<root_pkg>):`/`private:`; scoped imports defer heavy stdlib.
 
 ## Primary Data Flows
 
@@ -227,7 +227,7 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
 - Zero-CPU Idle Sleep: timers run only while animating; idle wait-event blocks.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
-  in `widget/`, systems in `widget/internal/`; `CustomDraw` & `set!C` are for
+  in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared internal helpers go in `internal.common`).
 - Widget Release: `releaseWidget` disposes bottom-up (views, caches).
 - Event ids & payloads: `UiSystem.getEvents()` = `EventRegistry` (`event_id.d`,

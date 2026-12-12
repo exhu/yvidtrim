@@ -66,7 +66,7 @@ private:
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   auto root = new Widget(ui.nextWidgetId());

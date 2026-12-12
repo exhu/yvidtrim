@@ -1,17 +1,17 @@
 /**
  * tooltip.d - Fluent builder and helper for the topmost tooltip overlay
  * layer. The `Tooltip`/`TooltipLayerComponent` components live in
- * `yguilib.widget.tooltip_comp`; the built-in `TooltipSystem` drives them.
+ * `yguilib.widgets.tooltip_comp`; the built-in `TooltipSystem` drives them.
  */
 module yguilib.controls.tooltip;
 
 import yguilib.controls.internal.common : orDefault;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Border, TextLabel;
-import yguilib.widget.tooltip_comp : TooltipLayerComponent, TooltipStyle,
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.tooltip_comp : TooltipLayerComponent, TooltipStyle,
   TooltipTiming;
 
 /// Fluent builder for creating a topmost tooltip layer and its popup child.
@@ -128,9 +128,9 @@ Widget createTooltipLayer(
 
 // Test 1: TooltipLayerBuilder structure and component configuration.
 unittest {
-  import yguilib.widget.test_fixture : verifyAllNamed;
+  import yguilib.widgets.test_fixture : verifyAllNamed;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background;
 
   auto ui = new UiSystemImpl(null);
   auto root = WidgetBuilder.make(ui)

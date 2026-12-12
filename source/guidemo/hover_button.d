@@ -50,21 +50,21 @@ module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors, Background,
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, Background,
   Border, TextLabel;
-import yguilib.events : AppEvent, ViewAppEventBuilder;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
-import yguilib.widget : ViewComponent, Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.input_comp : MouseEvent;
-import yguilib.widget.layout_comp : Anchor, Dimension, Insets, Size,
+import yguilib.widgets.widget : ViewComponent, Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.layout_comp : Anchor, Dimension, Insets, Size,
   SizingMode;
-import yguilib.widget.tooltip_comp : Tooltip;
+import yguilib.widgets.tooltip_comp : Tooltip;
 
 /// Widget construction styling options.
 struct HoverButtonConfig {
@@ -658,8 +658,8 @@ unittest {
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.controller : Controller;
   import yguilib.object_registry : ObjectRegistry;
-  import yguilib.widget.widget_view : WidgetViewController, WidgetView;
-  import yguilib.widget.system : WidgetSystem;
+  import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
+  import yguilib.widgets.system : WidgetSystem;
   import yguilib.window : Window;
 
   class TestUiSystem : UiSystem {

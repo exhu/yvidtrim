@@ -10,7 +10,7 @@ module yguilib.utils.screenshot;
 
 import std.datetime.systime : SysTime;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
   Scancode;
 import yguilib.uisystem : UiSystem;

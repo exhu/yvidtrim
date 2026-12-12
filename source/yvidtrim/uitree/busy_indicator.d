@@ -11,8 +11,8 @@ import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : LineCap, StrokeStyle;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
 
 /// Angular velocity of the busy spinner arc in radians per second (1.25 rev/s).
 enum float busyAngularSpeedRad = cast(float)(2.5 * PI);
@@ -117,7 +117,7 @@ void drawBusySpinner(
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   auto bi = buildBusyIndicator(ui, null);

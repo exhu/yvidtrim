@@ -14,10 +14,10 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
 
 /// Event ids emitted by Page 6 scrollbars and playground controls.

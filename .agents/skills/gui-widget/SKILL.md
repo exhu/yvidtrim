@@ -67,7 +67,7 @@ Use for structural sections (headers, footers, cards, panels) inside a View or
 Page class (see `source/guidemo/view.d`).
 - For plain push buttons with press animation, disabled state, and optional
   auto-repeat, use `ButtonBuilder` (`yguilib.controls.button`; component in
-  `yguilib.widget.button_comp`): `ButtonSystem`
+  `yguilib.widgets.button_comp`): `ButtonSystem`
   is built into `UiSystemImpl` and needs no manual registration. Use raw
   `WidgetBuilder` + `.onMouseDown(...)`/`.onMouseUp(...)` only for custom
   clickable surfaces that should not have button press behavior.
@@ -94,17 +94,17 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
   `yguilib.controls.internal.composite_view` and register the `WidgetView` +
   `WidgetViewController` pair once at startup (see `registerWidgetViewPair` in
   `yguilib.controls.internal.common`; both are `package(yguilib)`). Look up a
-  registered view with `findWidgetView` from `yguilib.widget.widget_view`.
+  registered view with `findWidgetView` from `yguilib.widgets.widget_view`.
 
 ### Tier 3: ECS-Style Widget (`*Component` + `WidgetSystem`)
 Use when behavior or animation applies to single-node widgets automatically
 without manual controller registration.
 - **Built-in `yguilib` components & systems**: put the component in
-  `yguilib/source/yguilib/widget/` as a dedicated field on `WidgetComponents`
+  `yguilib/source/yguilib/widgets/` as a dedicated field on `WidgetComponents`
   (set via `WidgetBuilder.component(comp)`, which writes built-in fields, or
   a dedicated fluent setter), put its `WidgetSystem` in
-  `yguilib/source/yguilib/widget/internal/`, and draw it in
-  `WidgetPainterSystem` if it needs custom rendering. Keep `yguilib.widget`
+  `yguilib/source/yguilib/widgets/internal/`, and draw it in
+  `WidgetPainterSystem` if it needs custom rendering. Keep `yguilib.widgets`
   free of `yguilib.controls` imports; place code shared across `yguilib`
   packages in `yguilib.common` (public API) or `yguilib.internal.common`
   (internal-only) instead of duplicating it.
@@ -154,7 +154,7 @@ without manual controller registration.
 
 ## `WidgetBuilder` Rules & Invariants
 
-Every widget constructed via `WidgetBuilder` (`yguilib.widget.builder`) must
+Every widget constructed via `WidgetBuilder` (`yguilib.widgets.builder`) must
 follow these rules:
 
 1. **Always Name Every Widget (`.name("...")`)**:
@@ -310,7 +310,7 @@ Always include a `unittest` block verifying layout components and widget names:
 ```d
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const actionEv = ui.getEvents().register("test.myWidgetAction");
@@ -357,7 +357,7 @@ rdmd .agents/skills/gui-widget/scripts/gui_widget.d --tests
 
 ### `WidgetFixture` (inside `yguilib` only)
 
-`WidgetFixture` (`yguilib/source/yguilib/widget/test_fixture.d`) creates
+`WidgetFixture` (`yguilib/source/yguilib/widgets/test_fixture.d`) creates
 widgets and configures components in unit tests without manual ID juggling or
 constructor coupling. It is declared `version (unittest):` and
 `package(yguilib):`, so `guidemo` and `yvidtrim` tests cannot import it; they
@@ -366,9 +366,9 @@ use `makeHeadlessUiSystem()` with `WidgetBuilder`. Migrate `yguilib` hits from
 
 ```d
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.widget.drawing_comp : Background;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
-import yguilib.widget.test_fixture : WidgetFixture;
+import yguilib.widgets.drawing_comp : Background;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.test_fixture : WidgetFixture;
 
 unittest {
   auto fix = new WidgetFixture();

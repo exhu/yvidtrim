@@ -12,11 +12,11 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent, Size, SizingMode;
-import yguilib.widget.switcher_comp : SwitcherModel;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Event ids of the guidemo shell (`DemoView`).
 struct DemoEvents {

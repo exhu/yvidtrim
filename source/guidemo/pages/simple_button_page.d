@@ -7,14 +7,14 @@ module guidemo.pages.simple_button_page;
 import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.widget.button_comp : ButtonStyle;
+import yguilib.widgets.button_comp : ButtonStyle;
 import yguilib.render.render_types : ColorF, RectF, WidgetColors;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Event ids emitted by the Page 9 buttons.
 struct SimpleButtonPageEvents {

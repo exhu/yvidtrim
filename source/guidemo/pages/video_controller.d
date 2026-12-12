@@ -21,13 +21,13 @@ import guidemo.pages.video_transport : TransportState, VideoTransport,
   VideoTransportParams;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : VideoProducer;
-import yguilib.widget.video_comp : notifyVideoClockChanged;
+import yguilib.widgets.video_comp : notifyVideoClockChanged;
 
 /// Parameters for constructing VideoPageController.
 alias VideoPageControllerParams =
@@ -182,7 +182,7 @@ private:
   /// Creates the synthetic source and producer and starts the worker at
   /// the model position.
   void startProducer() {
-    import yguilib.events : ViewAppEventBuilder;
+    import yguilib.events.app_event : ViewAppEventBuilder;
     import yguilib.uisystem : UiSystem;
 
     const auto m = tracker.getModel();
@@ -239,9 +239,9 @@ private:
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.render.render_types : RectF;
 
   auto ui = makeHeadlessUiSystem();
@@ -264,7 +264,7 @@ unittest {
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_comp : VideoPresented;
+  import yguilib.widgets.video_comp : VideoPresented;
 
   const events = ui.getEvents().set!VideoPageEvents();
   bool sendAction(EventId id) {
@@ -372,7 +372,7 @@ unittest {
   assert(!sendAction(otherEvId));
 
   // [C] cycles the mirror fit only while the page is active.
-  import yguilib.widget.video_comp : VideoFit;
+  import yguilib.widgets.video_comp : VideoFit;
 
   AppEvent keyC = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
@@ -404,11 +404,11 @@ unittest {
 // runs before VideoPageController.updateView() and still sees EOS at once.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widgets.widget : Widget;
+  import yguilib.widgets.builder : WidgetBuilder;
 
   Widget findByName(Widget w, string name) {
     if (w.name == name) {
@@ -444,7 +444,7 @@ unittest {
 
   import yguilib.controls.scrollbars : ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_comp : VideoPresented;
+  import yguilib.widgets.video_comp : VideoPresented;
 
   const events = ui.getEvents().set!VideoPageEvents();
   bool sendAction(EventId id) {

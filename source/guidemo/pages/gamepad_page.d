@@ -14,9 +14,9 @@ import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, StrokeStyle;
 import yguilib.render.render_types : PointF, RectF, colorFromString;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Border;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : Border;
 
 /// Page 11 widget container showcasing SVG Path2d and color helpers.
 final class GamepadPage {

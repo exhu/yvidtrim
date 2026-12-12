@@ -18,7 +18,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : CanvasPageModel, CanvasSlot7, DemoModel, DemoPage;
 import guidemo.pages.canvas_page : CanvasPage;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
@@ -188,9 +188,9 @@ private:
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   auto root = new Widget(ui.nextWidgetId());

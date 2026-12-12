@@ -137,10 +137,10 @@ module __MOD__;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Visual styling and sizing configuration for __NAME__.
 struct __NAME__Style {
@@ -226,7 +226,7 @@ private:
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   const actionEv = ui.getEvents().register("test.__CAMEL__Action");
@@ -262,15 +262,15 @@ string viewTemplatePart1() {
 module __MOD__;
 
 import yguilib.controller : HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
-import yguilib.widget.widget_view : WidgetView, WidgetViewBase,
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget_view : WidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Event ids of __NAME__.
@@ -444,14 +444,14 @@ string systemTemplatePart1() {
  */
 module __MOD__;
 
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetComponent;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+import yguilib.widgets.widget : Widget, WidgetComponent;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 
 /// Visual styling for __NAME__.

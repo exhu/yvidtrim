@@ -11,7 +11,7 @@
 module yguilib.render.renderer;
 
 import glad2.gles2;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.render.internal.clip_stack : ClipStack;
 import yguilib.render.font : Font, defaultFontPtSize;
 import yguilib.render.internal.font_manager : FontManager;

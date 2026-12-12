@@ -8,12 +8,12 @@ import std.path : baseName;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
-import yguilib.events : AppEvent, ViewAppEventBuilder;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
+import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
 import yvidtrim.media.player : PlayerSession;
 import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
@@ -976,7 +976,7 @@ MediaInfo cloneMediaInfo(in MediaInfo src) {
 unittest {
   import std.string : indexOf;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1199,7 +1199,7 @@ unittest {
 
 unittest {
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1274,8 +1274,8 @@ unittest {
 unittest {
   import std.algorithm.searching : canFind;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget.text_edit_comp : TextEditPayload;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1565,7 +1565,7 @@ unittest {
 
 unittest {
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1728,17 +1728,17 @@ unittest {
 // Help/Info overlay scroll keys & wheel are kept from MainController by the
 // modal barrier (no shuttle), while j/k drive shuttle once Help is closed.
 unittest {
-  import yguilib.widget.widget_view : findWidgetView;
+  import yguilib.widgets.widget_view : findWidgetView;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.scrollable_textbox : scrollableTextBoxKeySystem,
     ScrollableTextBoxEvents,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
-  import yguilib.widget.scroll_comp : ScrollableArea;
-  import yguilib.widget.system : WidgetSystemContext;
+  import yguilib.widgets.widget : Widget;
+  import yguilib.widgets.scroll_comp : ScrollableArea;
+  import yguilib.widgets.system : WidgetSystemContext;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
   import yvidtrim.view : MainViewParams;
@@ -1899,7 +1899,7 @@ unittest {
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
   // Wheel view event over helpBox scrolls (dispatched by InputSystem).
-  import yguilib.widget.input_comp : MouseEvent;
+  import yguilib.widgets.input_comp : MouseEvent;
 
   assert(dispatch(
     ViewAppEventBuilder(ui.getEvents().set!ScrollableTextBoxEvents().mouseWheel)
@@ -1930,7 +1930,7 @@ unittest {
 // Seek busy indicator debounce, animation timer, and presentation/EOS cleanup.
 unittest {
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
@@ -1990,7 +1990,7 @@ unittest {
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.video.frame : VideoEos;
-  import yguilib.widget.video_comp : VideoPresented;
+  import yguilib.widgets.video_comp : VideoPresented;
 
   AppEvent presentedEv(long ptsUs, uint gen) {
     return events.videoPresented.make(null, VideoPresented(ptsUs, gen));
@@ -2070,7 +2070,7 @@ unittest {
 // the thumb on every timer tick, not only on videoPresented/keyframe events.
 unittest {
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;

@@ -16,20 +16,20 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   assignBuilderTracker, updateCompositeEntries;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.internal.layout_axis : Axis;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.internal.layout_axis : Axis;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent;
-import yguilib.widget.virtlist_comp : VirtListChange, VirtListComponent,
+import yguilib.widgets.virtlist_comp : VirtListChange, VirtListComponent,
   VirtListProvider;
-import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Event set of the virtual list control (prefix `"yguilib.virtlist"`),
@@ -1096,12 +1096,12 @@ version (unittest) {
   import yguilib.controller : DefaultController;
   import yguilib.controls.scrollbars : registerScrollbars,
     ScrollbarWidgetView;
-  import yguilib.widget.test_fixture : calcAbsRect, verifyAllNamed;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : calcAbsRect, verifyAllNamed;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.timers : TimerId, invalidTimerId;
   import yguilib.timers : TimerMode;
-  import yguilib.widget.layout_comp : Dimension, SizingMode;
+  import yguilib.widgets.layout_comp : Dimension, SizingMode;
 
 private:
   final class DemoTestRowProvider : VirtListProvider {

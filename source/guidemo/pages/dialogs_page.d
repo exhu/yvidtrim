@@ -20,9 +20,9 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Event ids emitted by the Page 15 widgets and dialogs.
 struct DialogsPageEvents {

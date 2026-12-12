@@ -9,12 +9,12 @@ import guidemo.common : makeSectionCard;
 import guidemo.model : TextEditPageModel;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
-import yguilib.widget.text_edit_comp : TextEditModel;
+import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
 
 /// Event ids emitted by the Page 13 text edits.
 struct TextEditPageEvents {

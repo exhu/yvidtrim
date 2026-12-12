@@ -9,10 +9,10 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.layout_comp : Dimension, SizingMode;
-import yguilib.widget.video_comp : VideoStream;
-import yguilib.widget.virtlist_comp : VirtListComponent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.layout_comp : Dimension, SizingMode;
+import yguilib.widgets.video_comp : VideoStream;
+import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
@@ -735,7 +735,7 @@ unittest {
 }
 
 unittest {
-  import yguilib.widget.widget_view : findWidgetView;
+  import yguilib.widgets.widget_view : findWidgetView;
   import yguilib.controls.dialog : isDialogOpen;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,

@@ -1,8 +1,8 @@
 module yguilib.events.payload;
 
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.widget : Widget;
+import yguilib.widgets.widget : Widget;
 
 /// Returns a non-zero 64-bit CTFE hash of `T.mangleof` for cross-DSO
 /// payload type tagging (`TypeInfo` identity can differ across plugins).
@@ -198,7 +198,7 @@ unittest {
   import core.thread : Thread;
   import yguilib.events.event_id : EventName, EventRegistry;
   import yguilib.events.internal.message_bus : MessageBus;
-  import yguilib.widget.text_edit_comp : TextEditPayload;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
 
   // 1. Payload type mismatch asserts; peek returns null; clear resets.
   ViewPayload vp;

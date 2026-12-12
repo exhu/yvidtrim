@@ -23,23 +23,23 @@ module guidemo.hover_button_system;
 import std.math : PI, sin;
 import std.typecons : Nullable;
 import yguilib.controls.button : ButtonConfig;
-import yguilib.events : AppEvent, ViewAppEventBuilder;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor,
   normalizedIn;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : isEffectivelyVisible, Widget, WidgetComponent;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors, Border,
+import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetComponent;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, Border,
   TextLabel;
-import yguilib.widget.layout_comp : Anchor, Insets, Size;
-import yguilib.widget.system : SystemEventResult, SystemPhase, WidgetSystem,
+import yguilib.widgets.layout_comp : Anchor, Insets, Size;
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widget.tooltip_comp : Tooltip;
-import yguilib.widget.visible : VisibleWidget;
-import yguilib.widget.widget_view : passViewEvent;
+import yguilib.widgets.tooltip_comp : Tooltip;
+import yguilib.widgets.visible : VisibleWidget;
+import yguilib.widgets.widget_view : passViewEvent;
 
 /// Widget construction styling options (same fields as a plain button).
 alias HoverButtonConfig = ButtonConfig;
@@ -811,7 +811,7 @@ version (unittest) {
   import yguilib.controller : Controller;
   import yguilib.events.event_id : EventRegistry;
   import yguilib.object_registry : ObjectRegistry;
-  import yguilib.widget.widget_view : WidgetView, WidgetViewController;
+  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
 
   /// Headless `WidgetSystemHost` recording sent events and active timers.
   private final class TestHost : WidgetSystemHost {

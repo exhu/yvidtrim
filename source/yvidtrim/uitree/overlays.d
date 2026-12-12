@@ -26,13 +26,13 @@ import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.text_edit_comp : TextEditModel;
-import yguilib.widget.layout_comp : AlignItems, Dimension, FlexDirection,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.text_edit_comp : TextEditModel;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
-import yguilib.widget.virtlist_comp : VirtListProvider;
+import yguilib.widgets.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.version_info : yvidtrimAboutText;
 
@@ -643,7 +643,7 @@ ColorF progressFillColor(const ExportProgressState state) {
 
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.widget.widget_view : findWidgetView;
+  import yguilib.widgets.widget_view : findWidgetView;
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,

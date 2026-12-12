@@ -7,8 +7,8 @@ module yguilib.controls.internal.composite_view;
 import std.typecons : Nullable;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.widget_view : WidgetView;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_view : WidgetView;
 
 package(yguilib):
 
@@ -150,7 +150,7 @@ void ensureDefaultModelTracker(M : VersionedModel)(
 
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.widget_view : WidgetViewBase;
+  import yguilib.widgets.widget_view : WidgetViewBase;
 
   final class DummyModel : VersionedModel {
     int count = 0;
@@ -307,7 +307,7 @@ unittest {
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.object_registry : ObjectRegistry;
-  import yguilib.widget.widget_view : WidgetViewController;
+  import yguilib.widgets.widget_view : WidgetViewController;
 
   final class DummyRegistry : UiRegistry {
     ObjectRegistry!WidgetViewController ctrls;

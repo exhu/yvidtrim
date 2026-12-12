@@ -8,7 +8,7 @@ import core.time : MonoTime, ticksToNSecs;
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : RingBuffer;
 import yguilib.clibs.sdl3;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 
 /**
  * Snapshot of event queue activity recorded by $(D MessageBus).

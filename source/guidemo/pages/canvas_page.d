@@ -36,9 +36,9 @@ import yguilib.render.render_target : RenderTarget;
 import yguilib.render.texture : Texture;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.switcher_comp : SwitcherModel;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Page 10 widget container showcasing Canvas paths, paints and clips.
 final class CanvasPage {

@@ -126,17 +126,17 @@
   them via properties or methods.
 
 ## 5. D Modules, Architecture & Assets
-- **No umbrella root `package.d`:** Consumers must import subsystems or
-  modules explicitly (e.g., `import yguilib.render.renderer;`,
-  `import yguilib.controls.scrollbars;`).
-- **No `public import` re-exports:** Never use `public import` (in
-  `package.d` or any other module) to re-export symbols from other modules.
-- **Refrain from `package.d`:** A subsystem is a named `.d` module. When
-  splitting one into smaller or private parts, either add a private module to
-  `yguilib/internal/`, or create a category directory and move the module to
-  `yguilib/<category>/<name>.d`, with its internals in
-  `yguilib/<category>/internal/` (e.g., `yguilib.render.renderer` and
-  `yguilib.render.internal`).
+- **No `package.d` files:** Every subsystem is a named `.d` module, and
+  consumers import modules explicitly (e.g., `import yguilib.render.renderer;`,
+  `import yguilib.controls.scrollbars;`). When a subsystem needs multiple
+  modules, it becomes a category package (`library.category.module`); if it
+  was a single module, the module name is kept and the directory takes a
+  category name (e.g., `yguilib.widget` becomes `yguilib.widgets.widget`).
+  The general package/directory structure is fixed to
+  `library.category[.internal].module`, `library.internal.module`, or
+  `library.module`.
+- **No `public import` re-exports:** Never use `public import` to re-export
+  symbols from other modules.
 - **Internal boundaries:** Place volatile logic, wire formats, OS bindings,
   and concrete drivers in `internal/`. Never mark internal symbols `public`;
   use `package(<root_pkg>)` or file-level `private`.

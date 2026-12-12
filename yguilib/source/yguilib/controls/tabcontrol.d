@@ -16,24 +16,24 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
   applyButtonRestColors;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors,
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors,
   defaultDisabledColors;
-import yguilib.widget.data_comp : WidgetArrayProvider;
-import yguilib.widget.internal.layout_axis : Axis;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.data_comp : WidgetArrayProvider;
+import yguilib.widgets.internal.layout_axis : Axis;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent;
-import yguilib.widget.scroll_comp : ScrollableArea;
-import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.scroll_comp : ScrollableArea;
+import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Payload emitted when a tab is selected in `TabControl`.
@@ -1263,7 +1263,7 @@ TabControlWidgetViewController registerTabControl(UiSystem ui) {
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);
@@ -1563,13 +1563,13 @@ unittest {
 // size, names, caption tooltip, active/inactive colours, and a headless
 // ButtonSystem press sending the renamed, index-carrying event.
 unittest {
-  import yguilib.widget.button_comp : ButtonComponent;
-  import yguilib.widget.internal.button_system : ButtonSystem;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.button_comp : ButtonComponent;
+  import yguilib.widgets.internal.button_system : ButtonSystem;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.layout_comp : SizingMode;
-  import yguilib.widget.system : WidgetSystemContext;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.layout_comp : SizingMode;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new UiSystemImpl(null);
   const tcEv = ui.getEvents().set!TabControlEvents();
@@ -1691,7 +1691,7 @@ unittest {
 // Covers bindModel rebinding, unregistered vertical fallback, controller
 // super.handleEvent fallback, vertical mode, 0 tabs, and unknown child.
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
 
   auto ui = new UiSystemImpl(null);

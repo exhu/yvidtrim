@@ -96,7 +96,7 @@ import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder, DebugDrawState;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
-import yguilib.widget : Widget;
+import yguilib.widgets.widget : Widget;
 
 import guidemo.commands : registerGuidemoCommands;
 import guidemo.controller : DemoController, DemoControllerParams;

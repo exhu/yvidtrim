@@ -17,10 +17,10 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Border;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : Border;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Checkable demo commands shared by the checkbox, toggle button and menu.
 struct PopupMenuDemoCommands {

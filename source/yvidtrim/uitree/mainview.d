@@ -10,15 +10,15 @@ import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
-import yguilib.widget.switcher_comp : SwitcherModel;
-import yguilib.widget.text_edit_comp : TextEditPayload;
-import yguilib.widget.tooltip_comp : Tooltip;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.switcher_comp : SwitcherModel;
+import yguilib.widgets.text_edit_comp : TextEditPayload;
+import yguilib.widgets.tooltip_comp : Tooltip;
 import yguilib.video.frame : VideoEos;
-import yguilib.widget.video_comp : VideoFit, VideoPresented,
+import yguilib.widgets.video_comp : VideoFit, VideoPresented,
   VideoStream;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
@@ -494,7 +494,7 @@ unittest {
   import yguilib.controls.dialog : closeAllDialogs, showDialog;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
 
   auto ui = makeHeadlessUiSystem();

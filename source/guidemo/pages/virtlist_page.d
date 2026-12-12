@@ -18,11 +18,11 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
-import yguilib.widget.virtlist_comp : VirtListComponent;
+import yguilib.widgets.virtlist_comp : VirtListComponent;
 
 /// Event ids emitted by Page 7 VirtLists and action buttons.
 struct VirtListPageEvents {

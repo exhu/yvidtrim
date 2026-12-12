@@ -11,10 +11,10 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : Background, Border, TextLabel;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
   JustifyContent, Size;
 
 /// Event ids emitted by Page 3 buttons.

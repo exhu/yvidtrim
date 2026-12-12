@@ -6,7 +6,7 @@ module yguilib.app;
 import yguilib.internal.logger : setupSdlLogger;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
+import yguilib.widgets.widget : Widget;
 import yguilib.window : Window;
 import std.logger : LogLevel;
 

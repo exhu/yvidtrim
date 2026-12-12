@@ -2,9 +2,9 @@ module yguilib.uisystem;
 import yguilib.controller : Controller;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
-import yguilib.widget : Widget;
-import yguilib.widget.widget_view : WidgetViewController, WidgetView;
-import yguilib.widget.system : WidgetSystem, WidgetSystemHost;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
+import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
 import yguilib.window : Window;
 import yguilib.object_registry : ObjectRegistry;
 
@@ -15,7 +15,7 @@ interface UiRegistry {
 
 /**
  * Explicit keyboard focus control. The focus tree comes from the widget
- * tree (`Focus` components); see `yguilib.widget.input_comp.Focus`.
+ * tree (`Focus` components); see `yguilib.widgets.input_comp.Focus`.
  * Main-thread only.
  */
 interface FocusControl {
@@ -87,7 +87,7 @@ interface UiSystem : WidgetSystemHost {
 
   /**
    * True while the focused widget is an enabled text edit
-   * (`yguilib.widget.text_edit_comp.TextEditComponent`). While it is true
+   * (`yguilib.widgets.text_edit_comp.TextEditComponent`). While it is true
    * the text edit captures text, IME and plain keys before controllers
    * (capture pass), so 1-key shortcuts need no check of their own.
    * Main-thread only.
@@ -133,7 +133,7 @@ interface UiSystem : WidgetSystemHost {
    * one dialog is interactive at a time.
    */
   final Widget getDialogLayer() {
-    import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
+    import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
     return layerWidget!DialogLayerComponent();
   }
 
@@ -143,14 +143,14 @@ interface UiSystem : WidgetSystemHost {
    * the menu; its backdrop is usually transparent.
    */
   final Widget getPopupMenuLayer() {
-    import yguilib.widget.popup_menu_comp : PopupMenuLayerComponent;
+    import yguilib.widgets.popup_menu_comp : PopupMenuLayerComponent;
     return layerWidget!PopupMenuLayerComponent();
   }
 
   /// Returns the shared tooltip layer (`TooltipLayerComponent`), or null
   /// when none exists.
   final Widget getTooltipLayer() {
-    import yguilib.widget.tooltip_comp : TooltipLayerComponent;
+    import yguilib.widgets.tooltip_comp : TooltipLayerComponent;
     return layerWidget!TooltipLayerComponent();
   }
 

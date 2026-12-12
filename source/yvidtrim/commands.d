@@ -201,7 +201,7 @@ version (unittest) {
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controller : Controller, HandleResult;
-  import yguilib.events : AppEvent;
+  import yguilib.events.app_event : AppEvent;
 
   /// Returns the event of a command as fired by a button press.
   AppEvent fireForTest(CommandDef def) {

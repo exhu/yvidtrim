@@ -9,41 +9,41 @@ import yguilib.clibs.sdl3;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
-import yguilib.widget.internal.button_system : ButtonSystem;
-import yguilib.widget.internal.checkbox_system : CheckboxSystem;
+import yguilib.widgets.internal.button_system : ButtonSystem;
+import yguilib.widgets.internal.checkbox_system : CheckboxSystem;
 import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
 import yguilib.controller : Controller, DefaultController, Effects,
   HandleResult;
-import yguilib.controller.internal.controller_stack : ControllerStackStorage;
+import yguilib.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.internal.control_events : registerControlEvents;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.widget_view : WidgetViewController, WidgetView;
-import yguilib.widget.internal.focus_ring_system : FocusRingSystem;
-import yguilib.widget.internal.focus_system : FocusSystem;
-import yguilib.widget.internal.input_system;
-import yguilib.widget.internal.layout_system : LayoutSystem;
-import yguilib.widget.internal.system_pipeline : WidgetSystemPipeline;
-import yguilib.widget.internal.widget_painter : WidgetPainterSystem;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
+import yguilib.widgets.internal.focus_ring_system : FocusRingSystem;
+import yguilib.widgets.internal.focus_system : FocusSystem;
+import yguilib.widgets.internal.input_system;
+import yguilib.widgets.internal.layout_system : LayoutSystem;
+import yguilib.widgets.internal.system_pipeline : WidgetSystemPipeline;
+import yguilib.widgets.internal.widget_painter : WidgetPainterSystem;
 debug {
-  import yguilib.widget.internal.debug_draw_system : DebugDrawSystem;
+  import yguilib.widgets.internal.debug_draw_system : DebugDrawSystem;
 }
-import yguilib.widget.internal.data_system: DataSystem;
-import yguilib.widget.internal.dialog_layer_system : DialogLayerSystem;
-import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
-import yguilib.widget.internal.scroll_system : ScrollSystem;
-import yguilib.widget.internal.switcher_system : SwitcherSystem;
-import yguilib.widget.internal.text_edit_system : TextEditSystem,
+import yguilib.widgets.internal.data_system: DataSystem;
+import yguilib.widgets.internal.dialog_layer_system : DialogLayerSystem;
+import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
+import yguilib.widgets.internal.scroll_system : ScrollSystem;
+import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+import yguilib.widgets.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
-import yguilib.widget.internal.tooltip_system : TooltipSystem;
-import yguilib.widget.internal.virtlist_system : VirtListSystem;
-import yguilib.widget.internal.video_system : VideoSystem;
-import yguilib.widget.system : SystemEventResult, WidgetSystem;
+import yguilib.widgets.internal.tooltip_system : TooltipSystem;
+import yguilib.widgets.internal.virtlist_system : VirtListSystem;
+import yguilib.widgets.internal.video_system : VideoSystem;
+import yguilib.widgets.system : SystemEventResult, WidgetSystem;
 import yguilib.window : Window;
 import yguilib.internal.timer_service : TimerEntry, TimerService;
 
@@ -1293,7 +1293,7 @@ unittest {
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
-  import yguilib.widget.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
 
   final class FloodController : DefaultController {
     PointF[] motionPoints;
@@ -1466,7 +1466,7 @@ unittest {
 // Verifies dirty flag optimization gating in updateAndRender.
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background;
 
   yguilib_sdl3_init();
   scope (exit) yguilib_sdl3_quit();
@@ -1508,8 +1508,8 @@ unittest {
 // Verifies end-to-end custom WidgetSystem registration, lookup, and execution.
 unittest {
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget : WidgetComponent;
-  import yguilib.widget.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.widget : WidgetComponent;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
 
   final class CounterComponent : WidgetComponent {
     int count;
@@ -1589,7 +1589,7 @@ unittest {
 
 // Verifies widgetViewControllers and widgetViews registries on UiSystem.
 unittest {
-  import yguilib.widget.widget_view : WidgetViewBase;
+  import yguilib.widgets.widget_view : WidgetViewBase;
 
   class DummyController : WidgetViewController {
     string name;
@@ -1647,7 +1647,7 @@ unittest {
 // pipeline.
 unittest {
   import yguilib.render.render_types : RectF;
-  import yguilib.widget.widget_view : WidgetViewBase;
+  import yguilib.widgets.widget_view : WidgetViewBase;
 
   class TestView : WidgetViewBase {
     override void translateEventForViewWidget(
@@ -1690,7 +1690,7 @@ unittest {
 unittest {
   import std.json : parseJSON;
   import yguilib.controller : DefaultController;
-  import yguilib.widget.widget_view : WidgetViewBase, WidgetViewControllerBase;
+  import yguilib.widgets.widget_view : WidgetViewBase, WidgetViewControllerBase;
 
   class DumpTestView : WidgetViewBase {
     override void translateEventForViewWidget(
@@ -1859,7 +1859,7 @@ unittest {
 // unregisterWidgetSystem().
 unittest {
   import yguilib.timers : invalidTimerId;
-  import yguilib.widget.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
 
   final class MultiTimerSystem : WidgetSystem {
     TimerId t1 = invalidTimerId;
@@ -1996,7 +1996,7 @@ unittest {
   import std.path : buildPath;
   import yguilib.render.image : Image;
   import yguilib.render.render_types : ColorF, RectF;
-  import yguilib.widget.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background;
 
   yguilib_sdl3_init();
   scope (exit) yguilib_sdl3_quit();
@@ -2043,7 +2043,7 @@ unittest {
 // Verifies widgetSystem events reach their system directly: a top
 // controller that consumes everything never sees or blocks them.
 unittest {
-  import yguilib.widget.system : SystemEventResult, WidgetSystemContext;
+  import yguilib.widgets.system : SystemEventResult, WidgetSystemContext;
 
   final class ConsumeAllController : DefaultController {
     AppEvent.Kind[] seen;
@@ -2142,7 +2142,7 @@ unittest {
 
 version (unittest) {
 private:
-  import yguilib.widget.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
 
   /// Records the dispatch passes of user events into a shared log.
   final class OrderLogSystem : WidgetSystem {
@@ -2264,8 +2264,8 @@ unittest {
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
-  import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.text_edit_comp : TextEditModel;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
 
   string[] log;
   auto ui = new UiSystemImpl(null);
@@ -2370,7 +2370,7 @@ private:
     import yguilib.controls.dialog : DialogCardBuilder;
     import yguilib.controls.ui_layers : createDialogLayer;
     import yguilib.render.render_types : RectF;
-    import yguilib.widget.builder : WidgetBuilder;
+    import yguilib.widgets.builder : WidgetBuilder;
 
     ModalHarness h;
     h.ui = new UiSystemImpl(null);
@@ -2395,7 +2395,7 @@ private:
   /// Drains the queued events; returns the widgets that sent
   /// `DialogLayerEvents.cancel`, in order.
   Widget[] drainCancelSenders(UiSystemImpl ui) {
-    import yguilib.widget.dialog_layer_comp : DialogLayerEvents;
+    import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 
     const cancel = ui.getEvents().set!DialogLayerEvents().cancel;
     Widget[] senders;
@@ -2418,7 +2418,7 @@ private:
 // user, window) still reach every controller.
 unittest {
   import yguilib.controls.dialog : closeDialog, showDialog;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto h = makeModalHarness();
   string[] log;
@@ -2538,7 +2538,7 @@ unittest {
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
-  import yguilib.widget.text_edit_comp : TextEditModel;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
 
   auto h = makeModalHarness();
   auto model = new TextEditModel();
@@ -2582,7 +2582,7 @@ unittest {
   import yguilib.controls.button : ButtonBuilder;
   import yguilib.events.event_id : EventIdMap;
   import yguilib.render.render_types : RectF;
-  import yguilib.widget.builder : WidgetBuilder;
+  import yguilib.widgets.builder : WidgetBuilder;
 
   static struct BaseEvents {
     EventId baseClick;
@@ -2905,17 +2905,17 @@ unittest {
     ScrollbarModel, ScrollbarWidgetView, scrollbarWidgetViewName;
   import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
     TabsModel, TabControlWidgetView, tabControlWidgetViewName;
-  import yguilib.widget.test_fixture : calcAbsRect;
+  import yguilib.widgets.test_fixture : calcAbsRect;
   import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.controls.virtlist : registerVirtList, VirtListBuilder,
     VirtListModel;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : PointF, RectF;
-  import yguilib.widget.builder : WidgetBuilder;
-  import yguilib.widget.layout_comp : FlexDirection;
-  import yguilib.widget.text_edit_comp : TextEditModel;
-  import yguilib.widget.virtlist_comp : VirtListProvider;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.layout_comp : FlexDirection;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
+  import yguilib.widgets.virtlist_comp : VirtListProvider;
 
   final class ModalRowProvider : VirtListProvider {
     UiSystem ui;

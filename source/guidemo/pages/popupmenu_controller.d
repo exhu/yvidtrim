@@ -11,11 +11,11 @@ import guidemo.pages.popupmenu_page : PopupMenuDemoCommands, PopupMenuPage,
   PopupMenuPageEvents;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF;
-import yguilib.widget.input_comp : MouseEvent;
+import yguilib.widgets.input_comp : MouseEvent;
 
 /// Parameters for constructing PopupMenuPageController.
 alias PopupMenuPageControllerParams =
@@ -198,9 +198,9 @@ version (unittest) {
   import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
   import yguilib.uisystem : UiSystem;
-  import yguilib.widget : Widget;
-  import yguilib.widget.system : WidgetSystem;
-  import yguilib.widget.widget_view : WidgetView, WidgetViewController;
+  import yguilib.widgets.widget : Widget;
+  import yguilib.widgets.system : WidgetSystem;
+  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
   import std.traits : ReturnType;
 
   /// The main window type, named without importing the window module.
@@ -393,7 +393,7 @@ version (unittest) {
 
   /// Right (or other) mouse press view event `id` at window `(x, y)`.
   AppEvent pressEvent(EventId id, ubyte button, float x, float y) {
-    import yguilib.events : ViewAppEventBuilder;
+    import yguilib.events.app_event : ViewAppEventBuilder;
 
     MouseEvent.PackParams p;
     p.withButtons(button).withInside(true).withWindowPos(x, y);
@@ -421,7 +421,7 @@ unittest {
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controls.tabcontrol : TabsModel;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new StackUi();
   const cmds = registerGuidemoCommands(ui);

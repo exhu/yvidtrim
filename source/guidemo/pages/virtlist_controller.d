@@ -13,7 +13,7 @@ import guidemo.pages.virtlist_page : VirtListPage, VirtListPageEvents,
   vListDefaultCount;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.virtlist : VirtListModel;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
@@ -359,9 +359,9 @@ private:
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.virtlist : registerVirtList;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   VirtListPageController makeController(
     UiSystem ui,
@@ -487,8 +487,8 @@ unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.controls.virtlist : registerVirtList;
   import yguilib.app : App;
-  import yguilib.events : ViewAppEventBuilder;
-  import yguilib.widget : Widget;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.widget : Widget;
 
   auto app = App.makeAppWithTitleWh("virtlist_page_test", 1280, 720);
   auto ui = app.getUi();

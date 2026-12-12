@@ -6,7 +6,7 @@
  */
 module yguilib.commands.registry;
 
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, modGroupsEqual,
   Scancode;

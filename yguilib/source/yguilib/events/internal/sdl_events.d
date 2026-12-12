@@ -4,7 +4,7 @@ package(yguilib):
 
 import std.typecons : Nullable;
 import yguilib.clibs.sdl3;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 
 Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {

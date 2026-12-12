@@ -8,10 +8,10 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.widget.drawing_comp : TextLabel;
+import yguilib.widgets.drawing_comp : TextLabel;
 
 /// Parameters for constructing TextLabelPageController.
 alias TextLabelPageControllerParams =
@@ -100,7 +100,7 @@ private:
 
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   auto demoModel = new DemoModel();

@@ -36,22 +36,22 @@ import yguilib.controls.internal.common : EventChoice, emitViewEvent,
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.data_comp : WidgetArrayComponent,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widget.drawing_comp : Border, TextLabel;
-import yguilib.widget.input_comp : MouseEvent;
-import yguilib.widget.internal.switcher_system : selectSwitcherChild;
-import yguilib.widget.layout_comp : AlignItems, Dimension, Insets,
+import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.internal.switcher_system : selectSwitcherChild;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
-import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
-import yguilib.widget.popup_menu_comp : PopupMenuCheckComponent,
+import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
+import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
   PopupMenuInputSink, PopupMenuLayerComponent, PopupMenuStyle;
 
 /// Payload emitted when a popup menu item is activated.
@@ -1106,11 +1106,11 @@ private:
 }
 
 version (unittest) {
-  import yguilib.widget.internal.collect_visible : VisibleWidgetsCollector;
-  import yguilib.widget.internal.data_system : DataSystem;
-  import yguilib.widget.internal.layout_system : LayoutSystem;
-  import yguilib.widget.internal.popup_menu_system : PopupMenuSystem;
-  import yguilib.widget.system : WidgetSystem, WidgetSystemContext;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.data_system : DataSystem;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
+  import yguilib.widgets.system : WidgetSystem, WidgetSystemContext;
 
   /// Headless stand-in for one pipeline frame: collect, DataSystem
   /// preLayout, LayoutSystem and PopupMenuSystem layout.
@@ -1172,7 +1172,7 @@ version (unittest) {
 
 // Tree shape, names and row creation on the first frame after open.
 unittest {
-  import yguilib.widget.test_fixture : verifyAllNamed;
+  import yguilib.widgets.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -1293,7 +1293,7 @@ unittest {
 
 // items(...) shrinks and grows: rows are reused, surplus rows hidden.
 unittest {
-  import yguilib.widget.test_fixture : verifyAllNamed;
+  import yguilib.widgets.test_fixture : verifyAllNamed;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -1378,11 +1378,11 @@ version (unittest) {
   import yguilib.controller : Controller;
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.internal.focus_system : FocusSystem;
-  import yguilib.widget.internal.input_system : InputSystem;
-  import yguilib.widget.internal.text_edit_system : TextEditSystem;
-  import yguilib.widget.text_edit_comp : TextEditComponent, TextEditModel;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.internal.focus_system : FocusSystem;
+  import yguilib.widgets.internal.input_system : InputSystem;
+  import yguilib.widgets.internal.text_edit_system : TextEditSystem;
+  import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
+  import yguilib.widgets.visible : VisibleWidget;
 
   /// Headless UiSystem queueing sent events, mirroring the controller stack
   /// and focusing through its own `FocusSystem`.
@@ -1694,7 +1694,7 @@ version (unittest) {
 
     /// Window-space center of row `i`.
     PointF rowCenter(size_t i) {
-      import yguilib.widget.test_fixture : calcAbsRect;
+      import yguilib.widgets.test_fixture : calcAbsRect;
 
       const RectF r = calcAbsRect(panel.getChildren()[i]);
       return PointF(r.x + r.width / 2, r.y + r.height / 2);
@@ -1925,7 +1925,7 @@ unittest {
   // Separator: same.
   h.click(h.rowCenter(2), leftMouseButton);
   // Panel padding (top edge): swallowed, menu stays open.
-  import yguilib.widget.test_fixture : calcAbsRect;
+  import yguilib.widgets.test_fixture : calcAbsRect;
 
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);
@@ -2016,7 +2016,7 @@ unittest {
   h.key(Keycode.down, Scancode.down);
   assert(h.editComp.getDisplayText() == "helloX");
   // A press on the panel padding and hovering keep the focus.
-  import yguilib.widget.test_fixture : calcAbsRect;
+  import yguilib.widgets.test_fixture : calcAbsRect;
 
   const RectF pr = calcAbsRect(h.panel);
   h.click(PointF(pr.x + pr.width / 2, pr.y + 1), leftMouseButton);
@@ -2103,7 +2103,7 @@ unittest {
 // without a backdrop event swallows presses without closing.
 unittest {
   import yguilib.controls.ui_layers : PopupMenuLayerBuilder;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
 
   auto ui = new HarnessUi();
   AppEvent layerEvent(Widget layer, string name) {

@@ -6,10 +6,10 @@ import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Event set of the Hello World example (prefix `"helloworld"`), registered
 /// by `HelloView`.
@@ -123,7 +123,7 @@ private:
 unittest {
   import helloworld.model : helloTextPalette;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : FlexDirection, SizingMode;
+  import yguilib.widgets.layout_comp : FlexDirection, SizingMode;
 
   auto ui = makeHeadlessUiSystem();
   auto tracker = ModelTracker!HelloModel(new HelloModel());

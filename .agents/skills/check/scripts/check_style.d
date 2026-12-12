@@ -711,7 +711,7 @@ void checkHandleEventFallback(
   const FileSpan[] diffSpans,
   ref Issue[] issues
 ) {
-  if (filePath.canFind("yguilib/source/yguilib/controller/")
+  if (filePath.endsWith("yguilib/source/yguilib/controller.d")
     || filePath.canFind("yguilib/source/yguilib/internal/")) {
     return;
   }
@@ -808,7 +808,7 @@ void checkClassTimerPairs(
     "yguilib/timers.d",
     "internal/timer_service.d",
     "internal/uisystem_impl.d",
-    "controller/package.d"
+    "yguilib/controller.d"
   ];
   if (pathEndsWithAny(filePath, infraFiles)) {
     return;

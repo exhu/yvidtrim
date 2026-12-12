@@ -8,10 +8,10 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
 import guidemo.pages.knob_page : KnobPage, KnobPageEvents;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.widget.input_comp : MouseEvent;
+import yguilib.widgets.input_comp : MouseEvent;
 
 /// Value change per pixel of horizontal relative drag motion.
 enum float knobSensitivity = 0.01f;
@@ -104,9 +104,9 @@ private:
 
 unittest {
   import std.math : isClose;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   auto root = new Widget(ui.nextWidgetId());

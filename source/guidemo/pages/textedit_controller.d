@@ -9,9 +9,9 @@ import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageEvents,
   TextEditPageTrackers;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.widget.text_edit_comp : TextEditModel, TextEditPayload,
+import yguilib.widgets.text_edit_comp : TextEditModel, TextEditPayload,
   TextSelection;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
@@ -231,9 +231,9 @@ TextEditPayload sanitizedFileName(const TextEditPayload p) {
 
 unittest {
   import yguilib.controls.text_input : registerTextInput;
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerTextInput(ui));

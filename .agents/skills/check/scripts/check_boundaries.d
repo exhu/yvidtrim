@@ -4,9 +4,8 @@
  * Enforces AGENTS.md and codestyle.md:
  *  - yguilib independence (must never import yvidtrim or guidemo)
  *  - Internal directory encapsulation (no public symbols in internal/)
- *  - No umbrella root package.d or public import re-exports
- *  - Package directory rule (no single-module package.d dirs without
- *    internal/)
+ *  - No package.d files (use category/module_name.d) or public import
+ *    re-exports
  *  - Direct C wrapper abstraction (D only imports clibs.*)
  *  - GLES only via glad2.gles2; no D import of C sources or headers
  *  - Controllers never import App/Window or create their View
@@ -27,9 +26,8 @@ import std.typecons : Nullable, nullable;
 enum BoundaryViolationType {
   yguilibIndependence,
   internalPublicSymbol,
-  umbrellaRootImport,
+  packageDFile,
   publicImportReexport,
-  singleModulePackageDir,
   directCImport,
   docLineLimit,
   glesImport,
@@ -184,75 +182,21 @@ void checkInternalEncapsulation(
 }
 
 /**
- * Verifies no umbrella root package.d exists.
+ * Verifies that no package.d file exists anywhere under `baseDir`.
+ * Every subsystem must be a named module (`category/module_name.d`).
  */
-void checkRootPackageUmbrellas(ref BoundaryViolation[] violations) {
-  string[] rootPackages = [
-    "source/yvidtrim/package.d",
-    "yguilib/source/yguilib/package.d"
-  ];
-  foreach (pkg; rootPackages) {
-    if (exists(pkg)) {
-      violations ~= BoundaryViolation(
-        pkg,
-        1,
-        BoundaryViolationType.umbrellaRootImport,
-        "Monolithic root package.d is prohibited. Subsystems must be imported "
-        ~ "explicitly."
-      );
-    }
-  }
-}
-
-/**
- * Checks package directory rules (single-module package.d dirs without
- * internal/ are prohibited; multi-module packages do not require package.d).
- */
-void checkDomainFacades(string baseDir, ref BoundaryViolation[] violations) {
+void checkNoPackageD(string baseDir, ref BoundaryViolation[] violations) {
   if (!exists(baseDir)) {
     return;
   }
-
-  // Group D files by directory
-  string[][string] dirFiles;
   foreach (entry; dirEntries(baseDir, SpanMode.depth)) {
-    if (entry.isFile && extension(entry.name) == ".d") {
-      string dir = dirName(entry.name);
-      dirFiles[dir] ~= baseName(entry.name);
-    }
-  }
-
-  import std.algorithm : canFind;
-
-  foreach (dir, files; dirFiles) {
-    // Skip root package directories, internal directories, clibs, and pages
-    if (dir == "yguilib/source/yguilib" || dir == "source/yvidtrim"
-      || dir == "source/guidemo" || dir.canFind("/internal")
-      || dir.canFind("/clibs") || dir.canFind("/pages")) {
-      continue;
-    }
-
-    bool hasPackageD = false;
-    size_t moduleCount = 0;
-    foreach (f; files) {
-      if (f == "package.d") {
-        hasPackageD = true;
-      } else {
-        moduleCount++;
-      }
-    }
-
-    bool hasInternalDir = exists(dir ~ "/internal") && isDir(dir ~ "/internal");
-
-    // Rule: do not create a directory for a single module file as package.d,
-    // unless it encapsulates an internal/ implementation directory.
-    if (moduleCount == 0 && hasPackageD && !hasInternalDir) {
+    if (entry.isFile && baseName(entry.name) == "package.d") {
       violations ~= BoundaryViolation(
-        dir ~ "/package.d",
+        entry.name,
         1,
-        BoundaryViolationType.singleModulePackageDir,
-        "Directory contains only package.d without internal modules. "
-        ~ "A single module file should be used instead."
+        BoundaryViolationType.packageDFile,
+        "package.d files are prohibited. Use a named module with "
+        ~ "category/module_name.d instead."
       );
     }
   }
@@ -803,8 +747,8 @@ int main(string[] args) {
       ~ "Rules:\n"
       ~ "  1 yguilib independence\n"
       ~ "  2 internal/ encapsulation (no public symbols)\n"
-      ~ "  3 no umbrella package.d or public import re-exports\n"
-      ~ "  4 package directory rule\n"
+      ~ "  3 no package.d files (use category/module_name.d)\n"
+      ~ "  4 no public import re-exports\n"
       ~ "  5 no direct D import of C sources or headers (use clibs/)\n"
       ~ "  6 ARCHITECTURE.md size limit\n"
       ~ "  7 GLES only via glad2.gles2\n"
@@ -820,8 +764,9 @@ int main(string[] args) {
   BoundaryViolation[] violations;
   BoundaryViolation[] warnings;
 
-  // 1. Root package umbrella check
-  checkRootPackageUmbrellas(violations);
+  // 1. No package.d files anywhere
+  checkNoPackageD("yguilib/source", violations);
+  checkNoPackageD("source", violations);
 
   // 2. Scan all files in project
   string[] clibDirs = findClibsDirs();
@@ -848,12 +793,7 @@ int main(string[] args) {
     }
   }
 
-  // 3. Domain facades check
-  checkDomainFacades("yguilib/source/yguilib", violations);
-  checkDomainFacades("source/yvidtrim", violations);
-  checkDomainFacades("source/guidemo", violations);
-
-  // 4. ARCHITECTURE.md size limit check
+  // 3. ARCHITECTURE.md size limit check
   checkArchitectureLineLimit(violations);
 
   // 5. DUB test target coverage

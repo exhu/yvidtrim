@@ -6,14 +6,14 @@ module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.render.render_types : ColorF, WidgetColors;
-import yguilib.events : ViewAppEventBuilder;
+import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.drawing_comp : applyBgAndBorderColors, applyColors,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors,
   defaultDisabledColors;
-import yguilib.widget.internal.layout_axis : Axis;
+import yguilib.widgets.internal.layout_axis : Axis;
 
 package(yguilib):
 
@@ -214,9 +214,9 @@ unittest {
 
 unittest {
   import yguilib.controller : HandleResult;
-  import yguilib.widget.test_fixture : RecordingUiSystem;
-  import yguilib.events : AppEvent;
-  import yguilib.widget.widget_view : findWidgetView, WidgetViewBase,
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
     WidgetViewControllerBase;
 
   static final class SampleView : WidgetViewBase {

@@ -11,7 +11,7 @@
  * in (`Controller.inputUnderModal`); composite controls inside dialogs rely
  * on `WidgetSystem`s (scoped to the active modal) plus `AppEvent.Kind.view`
  * events instead of `inputUnderModal = true`. Esc becomes a
- * `dialogCancelEvent` (`yguilib.widget.dialog_layer_comp`) view event from
+ * `dialogCancelEvent` (`yguilib.widgets.dialog_layer_comp`) view event from
  * the top dialog; its owner decides whether to close it.
  *
  * ```
@@ -31,11 +31,11 @@ import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widget.drawing_comp : BoxShadow;
-import yguilib.widget.internal.dialog_layer_system : syncDialogLayer;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widgets.drawing_comp : BoxShadow;
+import yguilib.widgets.internal.dialog_layer_system : syncDialogLayer;
 
 /// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
 /// by `registerControlEvents`. The Esc cancel event is
@@ -199,7 +199,7 @@ struct DialogCardBuilder {
   }
 
 private:
-  import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+  import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
   string widgetName = null;
   float cardWidth = 480.0f;
@@ -243,8 +243,8 @@ struct DialogHeaderBuilder {
 
   /// Builds the header under `card` (a dialog card) and returns it.
   Widget build(UiSystem ui, Widget card) {
-    import yguilib.widget.drawing_comp : TextLabel;
-    import yguilib.widget.layout_comp : AlignItems, JustifyContent;
+    import yguilib.widgets.drawing_comp : TextLabel;
+    import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
     assert(ui !is null, "ui must not be null");
     assert(card !is null, "card must not be null");
@@ -406,7 +406,7 @@ private:
  * component and requests a layout update.
  */
 void attachFlexFillSize(Widget w) {
-  import yguilib.widget.layout_comp : Dimension, Size, SizingMode;
+  import yguilib.widgets.layout_comp : Dimension, Size, SizingMode;
 
   assert(w !is null, "w must not be null");
   auto sz = new Size();
@@ -590,7 +590,7 @@ unittest {
 
 // DialogCardBuilder: fixed size, padding, gap, rounded bg, border, hidden.
 unittest {
-  import yguilib.widget.layout_comp : AlignItems, FlexDirection,
+  import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
     SizingMode;
 
   auto h = makeHarness();
@@ -664,7 +664,7 @@ unittest {
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.
 unittest {
-  import yguilib.widget.layout_comp : SizingMode;
+  import yguilib.widgets.layout_comp : SizingMode;
 
   auto h = makeHarness();
   TextDialogBuilder tb;

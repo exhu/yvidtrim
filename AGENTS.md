@@ -31,10 +31,10 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
 - **Independence**: `yguilib/` must not depend on `source/yvidtrim/`,
   `source/guidemo/`, or `yvidtrim-clibs/`.
 - **Widget components & systems**: `yguilib`-provided widget components
-  live in `yguilib/source/yguilib/widget/` as built-in fields on
+  live in `yguilib/source/yguilib/widgets/` as built-in fields on
   `WidgetComponents`, and their `WidgetSystem`s live in
-  `yguilib/source/yguilib/widget/internal/`. `yguilib/source/yguilib/controls/`
-  holds high-level builders and composite controls (`yguilib.widget` must not
+  `yguilib/source/yguilib/widgets/internal/`. `yguilib/source/yguilib/controls/`
+  holds high-level builders and composite controls (`yguilib.widgets` must not
   import `yguilib.controls`). `CustomDraw` and custom components
   (`WidgetComponents.set`/`get`/`has`) are for user/application extensions,
   not `yguilib`-provided widgets. Shared code needed across `yguilib`

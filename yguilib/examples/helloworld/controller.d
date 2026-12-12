@@ -3,7 +3,7 @@ module helloworld.controller;
 import helloworld.model : HelloModel, helloTextPalette;
 import helloworld.view : HelloEvents, HelloView;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 
@@ -54,7 +54,7 @@ private:
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();

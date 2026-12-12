@@ -8,7 +8,7 @@ version (unittest):
 
 import glad2.gles2;
 import yguilib.internal.assets : defaultTtfFontData;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer;
 import yguilib.render.font : Font, defaultFontPtSize;
 import yguilib.render.internal.font_manager : FontManager;

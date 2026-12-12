@@ -11,11 +11,11 @@ import guidemo.pages.virtlist_items : HorizontalItemData, HorizontalItemKind,
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.layout_comp : AlignItems, Dimension,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.layout_comp : AlignItems, Dimension,
   JustifyContent, SizingMode;
-import yguilib.widget.virtlist_comp : VirtListProvider;
+import yguilib.widgets.virtlist_comp : VirtListProvider;
 
 /**
  * Single-template heterogeneous provider for the vertical 10,000-item media

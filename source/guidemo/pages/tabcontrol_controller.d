@@ -9,7 +9,7 @@ import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
   TabControlPageTrackers, getDefaultDynamicTabNames;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.tabcontrol : TabsModel;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
@@ -217,9 +217,9 @@ private:
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : UiSystem, makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   TabControlPageController makeController(
     UiSystem ui,

@@ -2,9 +2,9 @@
  * checkbox.d - Checkbox control: `CheckboxBuilder`.
  *
  * The `CheckboxComponent` (with `CheckboxStyle`) is in
- * `yguilib.widget.checkbox_comp`; its behaviour (pointer/keyboard activation,
+ * `yguilib.widgets.checkbox_comp`; its behaviour (pointer/keyboard activation,
  * disabled visuals, `CommandStateModel` enabled/checked sync) is driven by
- * `CheckboxSystem` in `yguilib.widget.internal.checkbox_system` and painted by
+ * `CheckboxSystem` in `yguilib.widgets.internal.checkbox_system` and painted by
  * `WidgetPainterSystem`.
  */
 module yguilib.controls.checkbox;
@@ -14,12 +14,12 @@ import yguilib.controls.internal.common : orDefault;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.checkbox_comp : CheckboxComponent, CheckboxStyle;
-import yguilib.widget.drawing_comp : TextLabel;
-import yguilib.widget.layout_comp : Anchor, Insets, Size;
-import yguilib.widget.tooltip_comp : Tooltip;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.checkbox_comp : CheckboxComponent, CheckboxStyle;
+import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.layout_comp : Anchor, Insets, Size;
+import yguilib.widgets.tooltip_comp : Tooltip;
 
 /// Fluent builder for checkbox widgets.
 struct CheckboxBuilder {
@@ -234,16 +234,16 @@ private:
 version (unittest) {
   import yguilib.commands.registry : CommandInfo, CommandPhase, CommandSource,
     KeyBinding;
-  import yguilib.events : AppEvent;
+  import yguilib.events.app_event : AppEvent;
   import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : PointF;
-  import yguilib.widget.checkbox_comp : getCheckboxChecked, setCheckboxChecked;
-  import yguilib.widget.internal.checkbox_system : CheckboxSystem;
-  import yguilib.widget.internal.layout_content_size : calcContentSize;
-  import yguilib.widget.system : WidgetSystemContext;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.checkbox_comp : getCheckboxChecked, setCheckboxChecked;
+  import yguilib.widgets.internal.checkbox_system : CheckboxSystem;
+  import yguilib.widgets.internal.layout_content_size : calcContentSize;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.visible : VisibleWidget;
 
   AppEvent cbMouseEv(AppEvent.Kind kind, float x, float y) {
     auto ev = AppEvent(kind);

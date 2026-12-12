@@ -229,9 +229,9 @@ InvariantViolation[] checkWidgetInvariants(string[] files) {
         );
       }
 
-      // Invariant: children ~= outside widget/package.d
+      // Invariant: children ~= outside widgets/widget.d
       if (trimmed.canFind(".children ~=") &&
-          !file.endsWith("widget/package.d")) {
+          !file.endsWith("widgets/widget.d")) {
         violations ~= InvariantViolation(
           file,
           idx + 1,
@@ -296,7 +296,7 @@ CustomBuilderInfo[] scanCustomBuilders(string[] files) {
 BuilderChain[] scanBuilderChains(string[] files) {
   BuilderChain[] chains;
   foreach (file; files) {
-    if (!exists(file) || !isFile(file) || file.endsWith("widget/builder.d")) {
+    if (!exists(file) || !isFile(file) || file.endsWith("widgets/builder.d")) {
       continue;
     }
     chains ~= scanFileBuilderChains(file, readText(file).splitLines());

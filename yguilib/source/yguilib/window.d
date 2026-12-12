@@ -4,10 +4,10 @@ import std.math : isFinite;
 
 import glad2.gles2;
 import yguilib.clibs.sdl3;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 
 // TODO support minimum width and height based on view's Size component.
 class Window {

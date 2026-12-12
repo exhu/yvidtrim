@@ -9,7 +9,7 @@ import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageEvents,
   ScrollbarsPageTrackers, playgroundDefaultWidth;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 
@@ -216,9 +216,9 @@ private:
 }
 
 unittest {
-  import yguilib.events : ViewAppEventBuilder;
+  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : UiSystem, makeHeadlessUiSystem;
-  import yguilib.widget : Widget;
+  import yguilib.widgets.widget : Widget;
 
   ScrollbarsPageController makeController(
     UiSystem ui,

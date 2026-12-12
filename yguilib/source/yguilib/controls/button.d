@@ -2,9 +2,9 @@
  * button.d - Plain push button control: `ButtonBuilder` and `createButton`.
  *
  * The `ButtonComponent` (with `ButtonStyle`, `ButtonTrigger`, `ButtonRepeat`)
- * is in `yguilib.widget.button_comp`; its behaviour (press animation, action
+ * is in `yguilib.widgets.button_comp`; its behaviour (press animation, action
  * events, repeat, keyboard, disabled state, timers) is implemented by
- * `ButtonSystem` in `yguilib.widget.internal.button_system`, which processes
+ * `ButtonSystem` in `yguilib.widgets.internal.button_system`, which processes
  * every visible widget carrying the component. This module's tests cover the
  * builder together with that system.
  */
@@ -13,21 +13,21 @@ module yguilib.controls.button;
 import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
-import yguilib.events : AppEvent;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.uisystem : UiSystem;
-import yguilib.widget : Widget, WidgetUpdateScope;
-import yguilib.widget.builder : WidgetBuilder;
-import yguilib.widget.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,
   ButtonTrigger, applyButtonRestColors;
-import yguilib.widget.drawing_comp : Border, TextLabel, applyColors;
-import yguilib.widget.internal.button_system : ButtonSystem;
-import yguilib.widget.layout_comp : Anchor, Insets, Size;
-import yguilib.widget.system : SystemEventResult, SystemPhase,
+import yguilib.widgets.drawing_comp : Border, TextLabel, applyColors;
+import yguilib.widgets.internal.button_system : ButtonSystem;
+import yguilib.widgets.layout_comp : Anchor, Insets, Size;
+import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystemContext;
-import yguilib.widget.tooltip_comp : Tooltip;
+import yguilib.widgets.tooltip_comp : Tooltip;
 
 /// Widget construction styling options (caption, colours, shape, padding,
 /// action).
@@ -421,7 +421,7 @@ void applyButtonFace(WidgetBuilder b, in ButtonConfig config) {
 // Unit tests for the common builder setters and the button face style
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background;
 
   auto testUi = new UiSystemImpl(null);
 
@@ -495,10 +495,10 @@ version (unittest) private AppEvent mouseEv(
 
 // Unit tests for ButtonBuilder, enabled state, and ButtonSystem
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import std.math : isClose;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.visible : VisibleWidget;
 
   bool colorClose(ColorF a, ColorF b) {
     return isClose(a.r, b.r) && isClose(a.g, b.g) && isClose(a.b, b.b) &&
@@ -724,10 +724,10 @@ unittest {
 // Unit tests for ButtonTrigger.press, applyButtonRestColors, builder setters
 // and view-event routing through parent ViewComponents
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget : ViewComponent;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.widget : ViewComponent;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
@@ -872,9 +872,9 @@ unittest {
 // Unit tests for ButtonRepeat: builder, delay/interval timeline, drag-off
 // skip and stop conditions (release, disable, widget release, hide)
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
@@ -994,9 +994,9 @@ unittest {
 
 // Edge-case tests: preLayout sync, disable mid-repeat, second press, leave
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
@@ -1084,9 +1084,9 @@ version (unittest) private AppEvent keyEv(
 // Keyboard: focusable default, Enter/Space/keypad Enter act only on the
 // focused enabled button, press/release triggers and key repeat.
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.visible : VisibleWidget;
 
   enum AppEvent.Kind down = AppEvent.Kind.keyDown;
   enum AppEvent.Kind up = AppEvent.Kind.keyUp;
@@ -1199,9 +1199,9 @@ unittest {
 // Keyboard on press-trigger buttons with ButtonRepeat: fires on keyDown,
 // repeats while held, stops on keyUp.
 unittest {
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto host = new MockWidgetSystemHost();
   auto testUi = new UiSystemImpl(null);
@@ -1248,10 +1248,10 @@ unittest {
   import yguilib.commands.registry : CommandInfo, CommandPayload, CommandPhase,
     CommandSource, KeyBinding;
   import yguilib.events.keyboard : KeyChord;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widget.tooltip_comp : Tooltip;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.tooltip_comp : Tooltip;
+  import yguilib.widgets.visible : VisibleWidget;
 
   static struct Cmds {
     CommandDef play;
@@ -1370,8 +1370,8 @@ unittest {
 unittest {
   import yguilib.commands.registry : CommandInfo;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.test_fixture : MockWidgetSystemHost;
-  import yguilib.widget.visible : VisibleWidget;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.visible : VisibleWidget;
 
   struct ToggleCmds {
     CommandDef loop;
