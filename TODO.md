@@ -1,10 +1,10 @@
 - styles: move `WidgetColors` (now in `render/render_types.d`) and all
   styling constants used to draw yguilib widgets (e.g. `defaultDisabledColors`,
-  `ButtonStyle`/tab/scrollbar/tooltip default colors, the CGA palette enums,
+  `ButtonStyle`/tab/scrollbar/tooltip default colors,
   default sizes/radii/paddings) into a new styling module (e.g.
   `yguilib/style.d`) as the single source of widget look, so reskinning can
   be implemented later; update the `yguilib.common` rule in `AGENTS.md` and
-  `gui-widget/SKILL.md` accordingly.
+  `gui-widget/SKILL.md` accordingly. keep the CGA palette enums in render.
 
 - yvidtrim: add reencoding export path, so that there's smartcut, and completely
 reencoding path with container and codec selection, crop, scale etc.
