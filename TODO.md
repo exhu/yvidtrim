@@ -1,5 +1,6 @@
-- yvidtrim: add reencoding export path, so that there's smartcut, and completely
-reencoding path with container and codec selection, crop, scale etc.
+- yvidtrim: add reencoding export path: if there's only in/out points are set, then we do smart cut by reencoding only what is necessary between keyframes preserving as much original encoding stream as possible -- keep it as it is now, but add another export path, when there are changes like scale, crop, etc. modification applied (future features) so that there's smartcut, and completely
+reencoding path with container and codec selection, crop, scale etc possible. As the first reencoding
+option add a checkbox to export options dialog: "reencode using ffmpeg defaults to container: .mp4, .webm" and a combobox/drop-down list with those two, which is disabled if the checkbox is not marked (default). This option requires implementing a new control (composite widget): combobox in `yguilib.controls`, and new D module `yvitrim.reencode` (we have `yvidtrim.smartcut` for export path without reencoding).
 
 - excessive helpers in registry.d, think if they are necessary, because they just wrap
 a function call, e.g.
