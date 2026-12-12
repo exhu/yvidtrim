@@ -11,7 +11,7 @@ import yguilib.widgets.data_comp : WidgetArrayComponent,
 import yguilib.widgets.drawing_comp : Background, BoxShadow, Border,
   CustomDraw, DebugDrawComponent, TextLabel;
 import yguilib.widgets.input_comp : CursorCapture, DefaultButton, Focus,
-  MouseEvent;
+  MouseEvent, ViewportCapture;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
@@ -613,6 +613,28 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Configures persistent viewport capture (`contextName` may be empty to
+  /// use `capturedInputContext`). Sets `handleInput = true` when
+  /// `captureOnClick` is true.
+  WidgetBuilder viewportCapture(string contextName, bool captureOnClick) {
+    auto vc = ensureViewportCapture();
+    vc.contextName = contextName;
+    vc.captureOnClick = captureOnClick;
+    if (captureOnClick) {
+      fWidget.handleInput = true;
+    }
+    return this;
+  }
+
+  /// Sets the view event ids sent when persistent viewport capture starts
+  /// (`entered`) and ends (`left`). Either id may be null.
+  WidgetBuilder onViewportCapture(EventId entered, EventId left) {
+    auto vc = ensureViewportCapture();
+    vc.captureEntered = checkedId(entered);
+    vc.captureLeft = checkedId(left);
+    return this;
+  }
+
   /// Attaches a ViewComponent marking this widget as a view boundary.
   WidgetBuilder getView() {
     ensureView();
@@ -980,6 +1002,13 @@ private:
     return fWidget.components.mouseEvent;
   }
 
+  ViewportCapture ensureViewportCapture() {
+    if (fWidget.components.viewportCapture is null) {
+      fWidget.components.viewportCapture = new ViewportCapture();
+    }
+    return fWidget.components.viewportCapture;
+  }
+
   ViewComponent ensureView() {
     if (fWidget.components.view is null) {
       fWidget.components.view = new ViewComponent();
@@ -1198,6 +1227,8 @@ unittest {
   const scrolledEv = ui.getEvents().register("test.scrolled");
   const focusInEv = ui.getEvents().register("test.featureFocusIn");
   const focusOutEv = ui.getEvents().register("test.featureFocusOut");
+  const capEnterEv = ui.getEvents().register("test.capEnter");
+  const capLeaveEv = ui.getEvents().register("test.capLeave");
   auto arrProvider = new DummyArrayProvider();
   auto extra = new ExtraDataComponent(42);
   auto featureWidget = WidgetBuilder.make(ui)
@@ -1215,11 +1246,19 @@ unittest {
     .focusModalRoot(true)
     .onFocusIn(focusInEv)
     .onFocusOut(focusOutEv)
+    .viewportCapture("vp3d", true)
+    .onViewportCapture(capEnterEv, capLeaveEv)
     .defaultButton(true)
     .component(extra)
     .build();
 
   assert(featureWidget.clipChildren);
+  assert(featureWidget.handleInput);
+  assert(featureWidget.components.viewportCapture !is null);
+  assert(featureWidget.components.viewportCapture.contextName == "vp3d");
+  assert(featureWidget.components.viewportCapture.captureOnClick);
+  assert(featureWidget.components.viewportCapture.captureEntered == capEnterEv);
+  assert(featureWidget.components.viewportCapture.captureLeft == capLeaveEv);
   assert(featureWidget.components.scrollableArea.offset == PointF(10, 20));
   assert(!featureWidget.components.scrollableArea.clampOffset);
   assert(featureWidget.components.scrollableArea.scrollChangedEvent ==

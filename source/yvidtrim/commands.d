@@ -218,15 +218,20 @@ version (unittest) {
   HandleResult dispatchKeyForTest(
     Controller ctrl, UiSystem ui, in AppEvent key
   ) {
+    import yguilib.commands.context : globalInputContext;
+
     assert(key.isKeyboardEvent(), "key event expected");
     const bool down = key.getKind() == AppEvent.Kind.keyDown;
     const b = ui.getCommands().findKeyBinding(key.getKeyData(), !down);
-    const bool fires = b !is null
-      && ui.getCommands().getStateModel().getEnabled(b.command)
-      && (b.underModal || !ui.getModalActive());
+    const bool contextActive = b !is null && (
+      b.context == globalInputContext ||
+      (!ui.hasBlockingInputContext() && ui.hasInputContext(b.context))
+    );
+    const bool fires = contextActive
+      && ui.getCommands().getStateModel().getEnabled(b.command);
     if (!fires) {
-      const bool blocked = ui.getModalActive() && !ctrl.getInputUnderModal();
-      return blocked ? HandleResult.nothing() : ctrl.handleEvent(key);
+      return ui.hasBlockingInputContext()
+        ? HandleResult.nothing() : ctrl.handleEvent(key);
     }
     if (down && key.getKeyData().repeat && !b.repeat) {
       return HandleResult.consumed();
@@ -287,10 +292,15 @@ unittest {
     kd(Keycode.right, Scancode.right, 0), false
   );
   assert(right !is null && right.repeat);
+  import yguilib.commands.context : mainInputContext;
+
   const esc = reg.findKeyBinding(
     kd(Keycode.escape, Scancode.escape, 0), false
   );
-  assert(esc !is null && esc.command == cmds.escape.id && !esc.underModal);
+  assert(
+    esc !is null && esc.command == cmds.escape.id &&
+      esc.context == mainInputContext
+  );
   // `?` typed with Shift, and as its own keycode.
   assert(reg.findKeyBinding(
     kd(Keycode.question, Scancode.slash, Keymod.shift), false

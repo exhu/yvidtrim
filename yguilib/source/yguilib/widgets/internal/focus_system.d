@@ -5,7 +5,7 @@ package(yguilib):
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.render.render_types : PointF;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -59,6 +59,9 @@ final class FocusSystem : WidgetSystem {
       return SystemEventResult(false, false);
     }
     rememberRoot(ctx.root);
+    if (host !is null && host.getCapturedWidget() !is null) {
+      return handleCapturedKeyEvent(event);
+    }
     const FocusKeyAction action = focusKeyActionFromEvent(event);
     if (fFocused is null && action == FocusKeyAction.none) {
       return SystemEventResult(false, false);
@@ -79,6 +82,9 @@ final class FocusSystem : WidgetSystem {
     ref WidgetSystemContext ctx
   ) {
     if (event.getKind() != AppEvent.Kind.mouseButtonDown) {
+      return SystemEventResult(false, false);
+    }
+    if (host !is null && host.getCapturedWidget() !is null) {
       return SystemEventResult(false, false);
     }
     rememberRoot(ctx.root);
@@ -167,6 +173,29 @@ final class FocusSystem : WidgetSystem {
   }
 
 private:
+  SystemEventResult handleCapturedKeyEvent(in AppEvent event) {
+    if (event.getKind() != AppEvent.Kind.keyDown || event.getKeyData().repeat) {
+      return SystemEventResult(false, false);
+    }
+    const KeyChord plainEsc = KeyChord(
+      Keycode.escape, Scancode.escape, Keymod.none
+    );
+    if (plainEsc.matchesKeyDown(event)) {
+      host.leaveCapturedMode();
+      return SystemEventResult(true, true);
+    }
+    const FocusKeyAction action = focusKeyActionFromEvent(event);
+    if (action == FocusKeyAction.nextGroup ||
+        action == FocusKeyAction.prevGroup) {
+      host.leaveCapturedMode();
+      tree.rebuildFromRoot(treeRootForWidget(fFocused));
+      dropInvalidFocus();
+      runKeyAction(action);
+      return SystemEventResult(true, true);
+    }
+    return SystemEventResult(false, false);
+  }
+
   void rememberRoot(Widget root) {
     if (root !is null) {
       fLastRoot = root;
@@ -1021,4 +1050,81 @@ unittest {
   assert(ui.getFocusedWidget() is null);
   ui.clearFocus();
   assert(ui.getFocusedWidget() is null);
+}
+
+// Persistent viewport capture: Esc leaves, F6 leaves and jumps group,
+// Tab passes through to CommandKeySystem, and clicks do not steal focus.
+unittest {
+  auto tb = new FocusTestBed();
+  const RectF r = RectF(0, 0, 50, 50);
+  Widget g1 = tb.group(tb.root);
+  Widget vp = tb.focusable(g1, r);
+  vp.handleInput = true;
+  Widget g2 = tb.group(tb.root);
+  Widget btn = tb.focusable(g2, RectF(100, 0, 50, 50));
+  btn.handleInput = true;
+
+  tb.visible = [
+    VisibleWidget(tb.root, RectF(0, 0, 400, 400), false, RectF.init),
+    VisibleWidget(vp, r, false, RectF.init),
+    VisibleWidget(btn, RectF(100, 0, 50, 50), false, RectF.init),
+  ];
+
+  // Enter capture on vp.
+  tb.host.enterCapturedMode(vp);
+  tb.fs.clearFocus();
+
+  // Tab and Shift+Tab pass through unconsumed while captured.
+  const auto tabRes = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.none, false)
+  ));
+  assert(!tabRes.consumed);
+  assert(tb.host.getCapturedWidget() is vp);
+
+  const auto shiftTabRes = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lshift, false)
+  ));
+  assert(!shiftTabRes.consumed);
+  assert(tb.host.getCapturedWidget() is vp);
+
+  // Repeat Esc or Ctrl+Esc does not leave capture.
+  const auto repEsc = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, Keymod.none, true)
+  ));
+  assert(!repEsc.consumed);
+  assert(tb.host.getCapturedWidget() is vp);
+
+  const auto ctrlEsc = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, Keymod.lctrl, false)
+  ));
+  assert(!ctrlEsc.consumed);
+  assert(tb.host.getCapturedWidget() is vp);
+
+  // Click over sibling btn while captured does not focus btn.
+  assert(tb.click(120, 20) is null);
+  assert(tb.host.getCapturedWidget() is vp);
+
+  // Plain Esc leaves capture and consumes.
+  const auto escRes = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, Keymod.none, false)
+  ));
+  assert(escRes.consumed);
+  assert(tb.host.getCapturedWidget() is null);
+
+  // Re-enter capture and press F6: leaves capture and moves to next group.
+  tb.fs.focusWidget(vp);
+  tb.host.enterCapturedMode(vp);
+  const auto f6Res = tb.send(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.f6, Scancode.f6, Keymod.none, false)
+  ));
+  assert(f6Res.consumed);
+  assert(tb.host.getCapturedWidget() is null);
+  assert(tb.fs.getFocusedWidget() is btn);
+  assert(tb.fs.getFocusVisible());
 }

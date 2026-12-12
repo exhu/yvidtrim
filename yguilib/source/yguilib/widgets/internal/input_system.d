@@ -35,7 +35,7 @@ final class InputSystem : WidgetSystem {
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.postLayout;
+    return SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout;
   }
 
   override void onRegister(WidgetSystemHost newHost) {
@@ -64,7 +64,12 @@ final class InputSystem : WidgetSystem {
     return SystemEventResult(false, updateView);
   }
 
+  override void preLayout(ref WidgetSystemContext ctx) {
+    leaveIfPersistentCaptureInactive();
+  }
+
   override void postLayout(ref WidgetSystemContext ctx) {
+    leaveIfPersistentCaptureInactive();
     syncCursorCapture();
     refreshHover(ctx.visibleWidgets);
   }
@@ -73,6 +78,9 @@ final class InputSystem : WidgetSystem {
     if (w is null) {
       return;
     }
+    if (fPersistentCapture is w) {
+      fPersistentCapture = null;
+    }
     hoveredWidgets.compact((const ref HoverEntry e) => e.widget !is w);
     hoverScratch.compact((const ref HoverEntry e) => e.widget !is w);
     foreach (ref pw; pressedWidgets) {
@@ -80,6 +88,25 @@ final class InputSystem : WidgetSystem {
         pw = null;
       }
     }
+    syncCursorCapture();
+  }
+
+  /// Engages persistent relative mouse capture for `w` (must not be null).
+  void setPersistentCapture(Widget w) {
+    assert(w !is null);
+    fPersistentCapture = w;
+    fPersistentWindowId = lastWindowId;
+    fPersistentOrigin = hasLastMousePos ? lastMousePos : lastPressPos;
+    syncCursorCapture();
+  }
+
+  /// Disengages persistent relative mouse capture (no-op if not active).
+  void clearPersistentCapture() {
+    if (fPersistentCapture is null) {
+      return;
+    }
+    fPersistentCapture = null;
+    pressedWidgets[] = null;
     syncCursorCapture();
   }
 
@@ -145,6 +172,10 @@ private:
     const p = PointF(event.getMouse().x, event.getMouse().y);
     const ubyte btn = event.getMouse().button;
 
+    if (fPersistentCapture !is null) {
+      dispatchPersistentMouseButton(event.getKind(), btn, widgets);
+      return;
+    }
     if (event.getKind() == AppEvent.Kind.mouseButtonDown) {
       handleMouseDown(p, btn, widgets);
     } else if (event.getKind() == AppEvent.Kind.mouseButtonUp) {
@@ -163,6 +194,15 @@ private:
       // Widgets without `handleInput` are transparent to the pointer.
       if (!w.handleInput)
         continue;
+
+      if (btn == 1 && w.inputEnabled &&
+          w.components.viewportCapture !is null &&
+          w.components.viewportCapture.captureOnClick &&
+          host !is null) {
+        lastPressPos = p;
+        host.enterCapturedMode(w);
+        return;
+      }
 
       // The first hittable widget is the target and always blocks; a
       // disabled one (or one without MouseEvent) swallows the press.
@@ -216,6 +256,10 @@ private:
   }
 
   void handleMouseWheel(in AppEvent event, VisibleWidgets widgets) {
+    if (fPersistentCapture !is null) {
+      dispatchPersistentMouseWheel(event, widgets);
+      return;
+    }
     if (hasCursorLock)
       return;
     const p = PointF(event.getWheel().mouseX, event.getWheel().mouseY);
@@ -259,6 +303,10 @@ private:
   //   hit-test candidates when thousands of widgets are visible.
   void handleMouseMotion(in AppEvent event, VisibleWidgets widgets) {
     const rel = PointF(event.getMouse().xrel, event.getMouse().yrel);
+    if (fPersistentCapture !is null) {
+      dispatchPersistentMouseMotion(rel, widgets);
+      return;
+    }
     if (hasCursorLock) {
       // Locked: position stays at the press point, only deltas matter;
       // hover state is frozen. Each motion event is dispatched on its own.
@@ -330,10 +378,102 @@ private:
     return WidgetHitInfo(targetRect, targetRect.contains(p));
   }
 
+  bool isPersistentCaptureActive() const {
+    return fPersistentCapture !is null &&
+      !fPersistentCapture.getReleased() &&
+      fPersistentCapture.inputEnabled &&
+      isEffectivelyVisible(fPersistentCapture);
+  }
+
+  void leaveIfPersistentCaptureInactive() {
+    if (fPersistentCapture !is null && !isPersistentCaptureActive()) {
+      if (host !is null) {
+        host.leaveCapturedMode();
+      } else {
+        clearPersistentCapture();
+      }
+    }
+  }
+
+  void dispatchPersistentMouseMotion(PointF rel, VisibleWidgets widgets) {
+    if (!isPersistentCaptureActive()) {
+      return;
+    }
+    auto me = fPersistentCapture.components.mouseEvent;
+    if (me is null || me.mouseMove.isNull) {
+      return;
+    }
+    const PointF p = fPersistentOrigin;
+    const WidgetHitInfo hit = resolveWidgetRectAndHit(
+      widgets, fPersistentCapture, p
+    );
+    const float lx = p.x - hit.targetRect.x;
+    const float ly = p.y - hit.targetRect.y;
+    auto val = MouseEvent.AppEventViewValue.pack(
+      MouseEvent.PackParams(lx, ly, 0, true, rel.x, rel.y, p.x, p.y)
+    );
+    sendMouseEvent(fPersistentCapture, me.mouseMove, val);
+  }
+
+  void dispatchPersistentMouseButton(
+    AppEvent.Kind kind,
+    ubyte btn,
+    VisibleWidgets widgets
+  ) {
+    if (!isPersistentCaptureActive()) {
+      return;
+    }
+    auto me = fPersistentCapture.components.mouseEvent;
+    if (me is null) {
+      return;
+    }
+    const EventId evId = kind == AppEvent.Kind.mouseButtonDown
+      ? me.mouseDown
+      : me.mouseUp;
+    if (evId.isNull) {
+      return;
+    }
+    const PointF p = fPersistentOrigin;
+    const WidgetHitInfo hit = resolveWidgetRectAndHit(
+      widgets, fPersistentCapture, p
+    );
+    const float lx = p.x - hit.targetRect.x;
+    const float ly = p.y - hit.targetRect.y;
+    auto val = MouseEvent.AppEventViewValue.pack(
+      MouseEvent.PackParams(lx, ly, btn, true, 0.0f, 0.0f, p.x, p.y)
+    );
+    sendMouseEvent(fPersistentCapture, evId, val);
+  }
+
+  void dispatchPersistentMouseWheel(in AppEvent event, VisibleWidgets widgets) {
+    if (!isPersistentCaptureActive()) {
+      return;
+    }
+    auto me = fPersistentCapture.components.mouseEvent;
+    if (me is null || me.mouseWheel.isNull) {
+      return;
+    }
+    const PointF p = fPersistentOrigin;
+    const WidgetHitInfo hit = resolveWidgetRectAndHit(
+      widgets, fPersistentCapture, p
+    );
+    const float lx = p.x - hit.targetRect.x;
+    const float ly = p.y - hit.targetRect.y;
+    auto val = MouseEvent.AppEventViewValue.pack(
+      MouseEvent.PackParams(
+        lx, ly, 0, true, event.getWheel().x, event.getWheel().y, p.x, p.y
+      )
+    );
+    sendMouseEvent(fPersistentCapture, me.mouseWheel, val);
+  }
+
   // Applies the strongest CursorCapture mode wanted by active pressed
-  // widgets. SDL return values are ignored (they fail in headless tests).
+  // widgets or persistent viewport capture. SDL return values are ignored
+  // (they fail in headless tests).
   void syncCursorCapture() {
-    CursorCapture wanted = CursorCapture.none;
+    CursorCapture wanted = fPersistentCapture !is null
+      ? CursorCapture.lock
+      : CursorCapture.none;
     foreach (ref pw; pressedWidgets) {
       if (pw is null) {
         continue;
@@ -355,8 +495,12 @@ private:
     }
     if (shouldLock && !hasCursorLock) {
       hasCursorLock = true;
-      lockWindowId = lastWindowId;
-      lockOrigin = lastPressPos;
+      lockWindowId = fPersistentCapture !is null
+        ? fPersistentWindowId
+        : lastWindowId;
+      lockOrigin = fPersistentCapture !is null
+        ? fPersistentOrigin
+        : lastPressPos;
       yguilib_sdl3_set_relative_mouse_mode(lockWindowId, 1);
     } else if (!shouldLock && hasCursorLock) {
       hasCursorLock = false;
@@ -470,6 +614,7 @@ private:
   }
 
   void clearInputState() {
+    fPersistentCapture = null;
     hoveredWidgets.clear();
     hoverScratch.clear();
     pressedWidgets[] = null;
@@ -477,6 +622,9 @@ private:
     syncCursorCapture();
   }
 
+  Widget fPersistentCapture;
+  PointF fPersistentOrigin;
+  uint fPersistentWindowId = 0;
   ReusableArray!HoverEntry hoveredWidgets;
   ReusableArray!HoverEntry hoverScratch;
   Widget[maxMouseButtons] pressedWidgets;
@@ -1163,7 +1311,9 @@ unittest {
   auto inputSys = new InputSystem(testUi);
 
   assert(inputSys.getPriority() == WidgetSystem.inputSystemPriority);
-  assert(inputSys.getPhases() == (SystemPhase.event | SystemPhase.postLayout));
+  assert(inputSys.getPhases() == (
+    SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout
+  ));
 
   WidgetSystemContext ctx;
   ctx.host = testUi;
@@ -1808,4 +1958,128 @@ unittest {
   );
   inputSys.handleEventAndUpdateView(wheelBehindDialog, visWithDialog);
   assert(testUi.sentEvents.length == 0);
+}
+
+// Persistent viewport capture: relative motion, direct button/wheel routing,
+// no sibling hover leaks, captureOnClick, and postLayout auto-leave.
+unittest {
+  import yguilib.widgets.input_comp : ViewportCapture;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost();
+  auto inputSys = new InputSystem(testUi);
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 400, 300));
+  auto vp = fix.makeChildWithRect(root, RectF(10, 10, 180, 180));
+  vp.handleInput = true;
+  vp.components.viewportCapture = new ViewportCapture();
+  vp.components.viewportCapture.captureOnClick = true;
+  vp.components.mouseEvent = new MouseEvent();
+  vp.components.mouseEvent.mouseMove = testUi.evId("vpMove");
+  vp.components.mouseEvent.mouseDown = testUi.evId("vpDown");
+  vp.components.mouseEvent.mouseUp = testUi.evId("vpUp");
+  vp.components.mouseEvent.mouseWheel = testUi.evId("vpWheel");
+
+  auto sibling = fix.makeChildWithRect(root, RectF(210, 10, 100, 100));
+  sibling.handleInput = true;
+  sibling.components.mouseEvent = new MouseEvent();
+  sibling.components.mouseEvent.mouseEnter = testUi.evId("sibEnter");
+  sibling.components.mouseEvent.mouseMove = testUi.evId("sibMove");
+  sibling.components.mouseEvent.mouseDown = testUi.evId("sibDown");
+  sibling.components.mouseEvent.mouseWheel = testUi.evId("sibWheel");
+
+  VisibleWidgets vis = [
+    VisibleWidget(root, RectF(0, 0, 400, 300), false, RectF.init),
+    VisibleWidget(vp, RectF(10, 10, 180, 180), false, RectF.init),
+    VisibleWidget(sibling, RectF(210, 10, 100, 100), false, RectF.init),
+  ];
+
+  // Right-click does not trigger captureOnClick.
+  inputSys.handleEventAndUpdateView(
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonDown,
+      AppEvent.MouseData(1, 50.0f, 50.0f, 0, 0, 0, 3, true, 1)
+    ),
+    vis
+  );
+  assert(testUi.capturedWidget is null);
+
+  // Left-click on captureOnClick widget requests enterCapturedMode.
+  testUi.sentEvents = null;
+  inputSys.handleEventAndUpdateView(
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonDown,
+      AppEvent.MouseData(1, 50.0f, 50.0f, 0, 0, 0, 1, true, 1)
+    ),
+    vis
+  );
+  assert(testUi.capturedWidget is vp);
+  assert(testUi.sentEvents.length == 0);
+
+  // Engage persistent capture on InputSystem.
+  inputSys.setPersistentCapture(vp);
+  assert(inputSys.isCursorCaptured());
+  assert(inputSys.isCursorLocked());
+
+  // Motion over sibling coordinates goes to vp with relX/relY; no hover leak.
+  inputSys.handleEventAndUpdateView(
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseMotion,
+      AppEvent.MouseData(1, 250.0f, 50.0f, 0, 12.5f, -7.5f, 0, false, 0)
+    ),
+    vis
+  );
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].getView().id == testUi.evId("vpMove"));
+  assert(testUi.sentEvents[0].getView().widget is vp);
+  auto mv = testUi.sentEvents[0].getView()
+    .payload.get!(MouseEvent.AppEventViewValue)();
+  assert(mv.relX == 12.5f && mv.relY == -7.5f);
+
+  // Button down/up & wheel over sibling coordinates route directly to vp.
+  testUi.sentEvents = null;
+  inputSys.handleEventAndUpdateView(
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonDown,
+      AppEvent.MouseData(1, 250.0f, 50.0f, 0, 0, 0, 1, true, 1)
+    ),
+    vis
+  );
+  inputSys.handleEventAndUpdateView(
+    AppEvent.mouseEvent(
+      AppEvent.Kind.mouseButtonUp,
+      AppEvent.MouseData(1, 250.0f, 50.0f, 0, 0, 0, 1, false, 1)
+    ),
+    vis
+  );
+  inputSys.handleEventAndUpdateView(
+    AppEvent.wheelEvent(
+      AppEvent.WheelData(1, 0.0f, 3.0f, 250.0f, 50.0f, 1, 0, 3)
+    ),
+    vis
+  );
+  assert(testUi.sentEvents.length == 3);
+  assert(testUi.sentEvents[0].getView().id == testUi.evId("vpDown"));
+  assert(testUi.sentEvents[1].getView().id == testUi.evId("vpUp"));
+  assert(testUi.sentEvents[2].getView().id == testUi.evId("vpWheel"));
+
+  // postLayout auto-leaves when captured widget becomes hidden or disabled.
+  vp.visible = false;
+  WidgetSystemContext ctx;
+  ctx.host = testUi;
+  ctx.visibleWidgets = vis;
+  inputSys.postLayout(ctx);
+  assert(testUi.capturedWidget is null);
+
+  vp.visible = true;
+  testUi.enterCapturedMode(vp);
+  inputSys.setPersistentCapture(vp);
+  vp.inputEnabled = false;
+  inputSys.postLayout(ctx);
+  assert(testUi.capturedWidget is null);
+
+  inputSys.clearPersistentCapture();
+  assert(!inputSys.isCursorCaptured());
+  assert(!inputSys.isCursorLocked());
 }

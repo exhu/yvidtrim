@@ -165,8 +165,23 @@ class MockWidgetSystemHost : WidgetSystemHost {
     focused = null;
   }
 
+  override void enterCapturedMode(Widget target) {
+    capturedWidget = target;
+  }
+
+  override void leaveCapturedMode() {
+    capturedWidget = null;
+  }
+
+  /// Returns the widget last passed to `enterCapturedMode` (null when none).
+  override Widget getCapturedWidget() {
+    return capturedWidget;
+  }
+
   /// Widget recorded by `focusWidget`; null when none.
   Widget focused;
+  /// Widget recorded by `enterCapturedMode`; null when none.
+  Widget capturedWidget;
   /// In-process clipboard text; null when empty.
   string clipboard;
   /// Ids of the started, not yet stopped timers.

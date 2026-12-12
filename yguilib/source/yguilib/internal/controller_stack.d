@@ -135,10 +135,6 @@ unittest {
       }
     }
 
-    override bool getInputUnderModal() const {
-      return false;
-    }
-
     override void onWidgetReleased(Widget w) {
     }
   }

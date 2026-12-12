@@ -197,6 +197,7 @@ version (unittest) {
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
+  import yguilib.commands.context : InputContext, InputMode;
   import yguilib.uisystem : UiSystem;
   import yguilib.widgets.widget : Widget;
   import yguilib.widgets.system : WidgetSystem;
@@ -291,6 +292,18 @@ version (unittest) {
       inner.focusWidget(w);
     }
 
+    override void enterCapturedMode(Widget target) {
+      inner.enterCapturedMode(target);
+    }
+
+    override void leaveCapturedMode() {
+      inner.leaveCapturedMode();
+    }
+
+    override Widget getCapturedWidget() {
+      return inner.getCapturedWidget();
+    }
+
     override bool focusGroupWithName(string name) {
       return inner.focusGroupWithName(name);
     }
@@ -331,6 +344,30 @@ version (unittest) {
       return inner.getCommands();
     }
 
+    override void pushInputContext(string name, bool blocksLower) {
+      inner.pushInputContext(name, blocksLower);
+    }
+
+    override bool popInputContext(string name) {
+      return inner.popInputContext(name);
+    }
+
+    override bool hasInputContext(string name) const {
+      return inner.hasInputContext(name);
+    }
+
+    override bool hasBlockingInputContext() const {
+      return inner.hasBlockingInputContext();
+    }
+
+    override const(InputContext)[] getInputContexts() const {
+      return inner.getInputContexts();
+    }
+
+    override InputMode getInputMode() {
+      return inner.getInputMode();
+    }
+
     override EventRegistry getEvents() {
       return inner.getEvents();
     }
@@ -363,10 +400,6 @@ version (unittest) {
 
     override bool getTextInputActive() {
       return inner.getTextInputActive();
-    }
-
-    override bool getModalActive() {
-      return inner.getModalActive();
     }
 
     override string dumpInfo() {

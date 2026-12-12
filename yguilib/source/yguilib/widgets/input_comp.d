@@ -183,6 +183,23 @@ final class MouseEvent : WidgetComponent {
   CursorCapture cursorCapture = CursorCapture.none;
 }
 
+/**
+ * Marks a widget (such as a 3D viewport or game canvas) as supporting
+ * persistent viewport capture mode (`UiSystem.enterCapturedMode`).
+ */
+final class ViewportCapture : WidgetComponent {
+  /// Input context name pushed while captured; empty uses
+  /// `capturedInputContext` (`"captured"`).
+  string contextName;
+  /// When true, a left-button press on this widget requests entering
+  /// captured mode.
+  bool captureOnClick;
+  /// View event id sent to this widget when capture starts (null = none).
+  EventId captureEntered;
+  /// View event id sent to this widget when capture ends (null = none).
+  EventId captureLeft;
+}
+
 unittest {
   // packLocal
   auto localVal = MouseEvent.AppEventViewValue.packLocal(12.5f, 34.0f, 1, true);
@@ -224,4 +241,9 @@ unittest {
   assert(defBtn !is null);
   auto kb = new KeyboardEvent();
   assert(kb !is null);
+  auto vc = new ViewportCapture();
+  assert(vc.contextName.length == 0);
+  assert(!vc.captureOnClick);
+  assert(vc.captureEntered.isNull);
+  assert(vc.captureLeft.isNull);
 }

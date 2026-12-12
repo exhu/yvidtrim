@@ -23,8 +23,46 @@ enum yguilib_sdl3_EventType : int {
   keyUp,
   textEditing,
   textInput,
+  gamepadAdded,
+  gamepadRemoved,
+  gamepadButtonDown,
+  gamepadButtonUp,
+  gamepadAxisMotion,
   wake,
   unknown,
+}
+
+/// Directly mapped to SDL3 SDL_GamepadButton values (standard subset).
+enum yguilib_sdl3_GamepadButton : int {
+  invalid = -1,
+  south = 0,
+  east,
+  west,
+  north,
+  back,
+  guide,
+  start,
+  leftStick,
+  rightStick,
+  leftShoulder,
+  rightShoulder,
+  dpadUp,
+  dpadDown,
+  dpadLeft,
+  dpadRight,
+  count,
+}
+
+/// Directly mapped to SDL3 SDL_GamepadAxis values.
+enum yguilib_sdl3_GamepadAxis : int {
+  invalid = -1,
+  leftX = 0,
+  leftY,
+  rightX,
+  rightY,
+  leftTrigger,
+  rightTrigger,
+  count,
 }
 
 extern(C) struct yguilib_sdl3_Rect {
@@ -101,6 +139,27 @@ extern(C) struct yguilib_sdl3_TextInputEvent {
   const(char)* text;
 }
 
+extern(C) struct yguilib_sdl3_GamepadDeviceEvent {
+  yguilib_sdl3_EventType type;
+  uint gamepadId;
+}
+
+extern(C) struct yguilib_sdl3_GamepadButtonEvent {
+  yguilib_sdl3_EventType type;
+  uint gamepadId;
+  int button;
+  ubyte down;
+  ubyte[3] padding;
+}
+
+extern(C) struct yguilib_sdl3_GamepadAxisEvent {
+  yguilib_sdl3_EventType type;
+  uint gamepadId;
+  int axis;
+  short value;
+  short padding;
+}
+
 extern(C) union yguilib_sdl3_Event {
   yguilib_sdl3_EventType type;
   yguilib_sdl3_WindowEvent window;
@@ -110,6 +169,9 @@ extern(C) union yguilib_sdl3_Event {
   yguilib_sdl3_KeyEvent key;
   yguilib_sdl3_TextEditingEvent textEditing;
   yguilib_sdl3_TextInputEvent textInput;
+  yguilib_sdl3_GamepadDeviceEvent gamepadDevice;
+  yguilib_sdl3_GamepadButtonEvent gamepadButton;
+  yguilib_sdl3_GamepadAxisEvent gamepadAxis;
 }
 
 static assert(yguilib_sdl3_Rect.sizeof == 16);
@@ -126,6 +188,12 @@ static assert(yguilib_sdl3_KeyEvent.sizeof == 20);
 static assert(yguilib_sdl3_KeyEvent.padding.offsetof == 19);
 static assert(yguilib_sdl3_TextEditingEvent.text.offsetof == 8);
 static assert(yguilib_sdl3_TextInputEvent.text.offsetof == 8);
+static assert(yguilib_sdl3_GamepadDeviceEvent.sizeof == 8);
+static assert(yguilib_sdl3_GamepadDeviceEvent.gamepadId.offsetof == 4);
+static assert(yguilib_sdl3_GamepadButtonEvent.sizeof == 16);
+static assert(yguilib_sdl3_GamepadButtonEvent.down.offsetof == 12);
+static assert(yguilib_sdl3_GamepadAxisEvent.sizeof == 16);
+static assert(yguilib_sdl3_GamepadAxisEvent.value.offsetof == 12);
 
 static if ((void*).sizeof == 8) {
   static assert(yguilib_sdl3_TextEditingEvent.sizeof == 24);
@@ -818,6 +886,9 @@ extern(C) nothrow @nogc {
 
   /// Warps mouse cursor inside windowId. Returns 0 on success or -1.
   int yguilib_sdl3_warp_mouse_in_window(uint windowId, float x, float y);
+
+  /// Returns borrowed UTF-8 name of an open gamepad, or null if unknown/closed.
+  const(char)* yguilib_sdl3_get_gamepad_name(uint gamepadId);
 }
 
 unittest {
@@ -840,4 +911,13 @@ unittest {
   assert(yguilib_sdl3_set_window_fullscreen(null, 1) == -1);
   assert(yguilib_sdl3_is_window_fullscreen(null) == 0);
   assert(yguilib_sdl3_get_key_from_name(null) == 0);
+  assert(yguilib_sdl3_GamepadButton.invalid == -1);
+  assert(yguilib_sdl3_GamepadButton.south == 0);
+  assert(yguilib_sdl3_GamepadButton.dpadRight == 14);
+  assert(yguilib_sdl3_GamepadButton.count == 15);
+  assert(yguilib_sdl3_GamepadAxis.invalid == -1);
+  assert(yguilib_sdl3_GamepadAxis.leftX == 0);
+  assert(yguilib_sdl3_GamepadAxis.rightTrigger == 5);
+  assert(yguilib_sdl3_GamepadAxis.count == 6);
+  assert(yguilib_sdl3_get_gamepad_name(0) is null);
 }

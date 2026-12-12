@@ -1,20 +1,3 @@
-- input modes on top of the command registry: UiSystem must know the input
-  state (normal, widget focus, modal dialog, captured viewport) and route
-  bindings accordingly.
-  -- input context stack (e.g. global, main, dialog, captured): each context
-  declares whether it blocks lower ones; bindings are scoped to contexts.
-  Replaces `getModalActive`/`Controller.getInputUnderModal` and the binding
-  `underModal` flag (screenshot/debug draw become global bindings).
-  -- captured mode: a widget (3d viewport, game view) captures mouse and keys
-  persistently (relative mouse, beyond the current press-only
-  `CursorCapture.lock`); Esc/F6 leave it and restore focus navigation; some
-  bindings (e.g. spell shortcuts) still work while captured, others
-  (inventory, spell navigation panels) are separate contexts. Needs a
-  game-like guidemo page.
-  -- mouse and gamepad bindings to commands (gamepad events need SDL wrapper
-  support first, see `wrap-c-lib`).
-  -- user-rebindable keys.
-
 - yvidtrim: add reencoding export path, so that there's smartcut, and completely reencoding path with container
 and codec selection, crop, scale etc.
 

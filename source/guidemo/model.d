@@ -26,6 +26,7 @@ enum DemoPage : size_t {
   textEdit,
   popupMenu,
   dialogs,
+  inputModes,
 }
 
 /// Display metadata for a single guidemo page.
@@ -51,6 +52,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.textEdit: DemoPageMeta("Text Edit", "Text Edit"),
   DemoPage.popupMenu: DemoPageMeta("Popup Menu", "Popup Menu"),
   DemoPage.dialogs: DemoPageMeta("Dialogs", "Dialogs"),
+  DemoPage.inputModes: DemoPageMeta("Input Modes", "Input Modes"),
 ];
 
 /// Model holding shared global state for the demo.

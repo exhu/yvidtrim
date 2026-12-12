@@ -6,6 +6,8 @@ import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
+import yguilib.commands.context : capturedInputContext, dialogInputContext,
+  InputContext, InputContextStack, InputMode;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
@@ -17,13 +19,14 @@ import yguilib.controller : Controller, DefaultController, Effects,
   HandleResult;
 import yguilib.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.internal.control_events : registerControlEvents;
-import yguilib.events.app_event : AppEvent;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
-import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
+import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
+  WidgetView;
 import yguilib.widgets.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widgets.internal.focus_system : FocusSystem;
 import yguilib.widgets.internal.input_system;
@@ -54,11 +57,13 @@ class UiSystemImpl : UiSystem {
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
     fCommands = new CommandRegistry(fEvents, &sendAppEvent);
+    fInputContexts = new InputContextStack();
     messageBus = MessageBus(this);
     pipeline = new WidgetSystemPipeline(this);
     focusSystem = new FocusSystem();
     pipeline.registerSystem(focusSystem);
-    pipeline.registerSystem(new InputSystem(this));
+    inputSystem = new InputSystem(this);
+    pipeline.registerSystem(inputSystem);
     pipeline.registerSystem(new LayoutSystem());
     pipeline.registerSystem(new VirtListSystem(this));
     pipeline.registerSystem(new ScrollSystem(this));
@@ -76,12 +81,17 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new ButtonSystem());
     pipeline.registerSystem(new CheckboxSystem());
     pipeline.registerSystem(new SwitcherSystem());
-    pipeline.registerSystem(new DialogLayerSystem(fEvents, &getDialogLayer));
+    pipeline.registerSystem(new DialogLayerSystem(
+      fEvents,
+      &getDialogLayer,
+      () { popInputContext(dialogInputContext); }
+    ));
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new VideoSystem());
-    pipeline.registerSystem(new CommandKeySystem(fCommands, &getModalActive));
+    fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
+    pipeline.registerSystem(fCommandKeySystem);
     registerControlEvents(fEvents);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
@@ -90,8 +100,11 @@ class UiSystemImpl : UiSystem {
   invariant {
     assert(fEvents !is null);
     assert(fCommands !is null);
+    assert(fInputContexts !is null);
+    assert(fCommandKeySystem !is null);
     assert(pipeline !is null);
     assert(focusSystem !is null);
+    assert(inputSystem !is null);
     assert(fWidgetViewControllers !is null);
     assert(fWidgetViews !is null);
   }
@@ -102,6 +115,121 @@ class UiSystemImpl : UiSystem {
 
   override CommandRegistry getCommands() {
     return fCommands;
+  }
+
+  override void pushInputContext(string name, bool blocksLower) {
+    fInputContexts.push(name, blocksLower);
+    fCommandKeySystem.releaseInactiveHeld();
+  }
+
+  override bool popInputContext(string name) {
+    const bool popped = fInputContexts.pop(name);
+    if (popped) {
+      fCommandKeySystem.releaseInactiveHeld();
+    }
+    return popped;
+  }
+
+  override bool hasInputContext(string name) const {
+    return fInputContexts.has(name);
+  }
+
+  override bool hasBlockingInputContext() const {
+    return fInputContexts.hasBlocking();
+  }
+
+  override const(InputContext)[] getInputContexts() const {
+    return fInputContexts.getEntries();
+  }
+
+  override InputMode getInputMode() {
+    if (hasInputContext(dialogInputContext)) {
+      return InputMode.modalDialog;
+    }
+    if (fCapturedWidget !is null || hasInputContext(capturedInputContext)) {
+      return InputMode.capturedViewport;
+    }
+    if (getFocusedWidget() !is null) {
+      return InputMode.widgetFocus;
+    }
+    return InputMode.normal;
+  }
+
+  override void enterCapturedMode(Widget target) {
+    assert(target !is null, "captured viewport target must not be null");
+    assert(!target.getReleased(), "captured target must not be released");
+    auto vp = target.components.viewportCapture;
+    assert(vp !is null, "captured target must have ViewportCapture");
+
+    if (!target.inputEnabled || !isEffectivelyVisible(target) ||
+        hasInputContext(dialogInputContext)) {
+      import std.logger : tracef;
+
+      tracef("enterCapturedMode: skipped for '%s' (uId %d)",
+        target.name, target.uId);
+      return;
+    }
+    if (target is fCapturedWidget) {
+      return;
+    }
+    if (fCapturedWidget !is null) {
+      leaveCapturedMode();
+    }
+
+    fPreCaptureFocus = focusSystem.getFocusedWidget();
+    focusSystem.clearFocus();
+    fCapturedWidget = target;
+    fCapturedContext = vp.contextName.length > 0
+      ? vp.contextName
+      : capturedInputContext;
+    pushInputContext(fCapturedContext, true);
+    inputSystem.setPersistentCapture(target);
+    if (!vp.captureEntered.isNull) {
+      passViewEvent(
+        this,
+        target,
+        ViewAppEventBuilder(vp.captureEntered).widget(target).build()
+      );
+    }
+  }
+
+  override void leaveCapturedMode() {
+    if (fCapturedWidget is null) {
+      return;
+    }
+    Widget prev = fCapturedWidget;
+    const string ctx = fCapturedContext;
+    Widget prevFocus = fPreCaptureFocus;
+    fCapturedWidget = null;
+    fCapturedContext = null;
+    fPreCaptureFocus = null;
+
+    inputSystem.clearPersistentCapture();
+    popInputContext(ctx);
+
+    const bool prevAlive = !prev.getReleased() &&
+      !releasingWidgets.contains(prev);
+    if (prevAlive) {
+      focusSystem.focusWidget(prev);
+    }
+    if (focusSystem.getFocusedWidget() is null && prevFocus !is null &&
+        !prevFocus.getReleased() && !releasingWidgets.contains(prevFocus)) {
+      focusSystem.focusWidget(prevFocus);
+    }
+    if (prevAlive && prev.components.viewportCapture !is null &&
+        !prev.components.viewportCapture.captureLeft.isNull) {
+      passViewEvent(
+        this,
+        prev,
+        ViewAppEventBuilder(prev.components.viewportCapture.captureLeft)
+          .widget(prev)
+          .build()
+      );
+    }
+  }
+
+  override Widget getCapturedWidget() {
+    return fCapturedWidget;
   }
 
   override uint nextWidgetId() {
@@ -236,14 +364,6 @@ class UiSystemImpl : UiSystem {
     return acceptsTextInput(focusSystem.getFocusedWidget());
   }
 
-  /// O(tree depth): checks only the dialog layer (the one modal root that
-  /// yguilib builds), so it is cheap enough for every mouse motion.
-  override bool getModalActive() {
-    import yguilib.internal.common : isShownModalRoot;
-
-    return isShownModalRoot(getDialogLayer());
-  }
-
   override void releaseWidget(Widget w) {
     if (w is null || w.getReleased() || releasingWidgets.contains(w)) {
       return;
@@ -260,6 +380,12 @@ class UiSystemImpl : UiSystem {
 
     // 2. Clean up references to w in Window, registries, controllers,
     // and pipeline
+    if (w is fPreCaptureFocus) {
+      fPreCaptureFocus = null;
+    }
+    if (w is fCapturedWidget) {
+      leaveCapturedMode();
+    }
     if (fMainWindow !is null && fMainWindow.rootWidget is w) {
       fMainWindow.rootWidget = null;
     }
@@ -319,6 +445,7 @@ class UiSystemImpl : UiSystem {
   }
 
   override string dumpInfo() {
+    import std.conv : to;
     import std.json : JSONValue;
     import yguilib.internal.serhelpers : serializeToJson, shortTypeName;
 
@@ -326,11 +453,20 @@ class UiSystemImpl : UiSystem {
     root["type"] = JSONValue("UiSystem");
 
     JSONValue[string] fields;
+    fields["inputMode"] = JSONValue(to!string(getInputMode()));
+    JSONValue[] contextList;
+    foreach (ctx; getInputContexts()) {
+      JSONValue[string] ctxJson;
+      ctxJson["name"] = JSONValue(ctx.name);
+      ctxJson["blocksLower"] = JSONValue(ctx.blocksLower);
+      contextList ~= JSONValue(ctxJson);
+    }
+    fields["inputContexts"] = JSONValue(contextList);
+
     JSONValue[] controllerList;
     foreach (ctrl; controllers) {
       JSONValue[string] ctrlJson;
       ctrlJson["type"] = JSONValue(shortTypeName(ctrl));
-      ctrlJson["inputUnderModal"] = JSONValue(ctrl.getInputUnderModal());
       controllerList ~= JSONValue(ctrlJson);
     }
     fields["controllers"] = JSONValue(controllerList);
@@ -383,6 +519,10 @@ protected:
   }
 
 package(yguilib):
+  InputContextStack getInputContextStack() {
+    return fInputContexts;
+  }
+
   WidgetSystemPipeline getSystemPipeline() {
     return pipeline;
   }
@@ -551,8 +691,8 @@ private:
    * Dispatches a discrete event in three passes:
    * 1. capture: `SystemPhase.capture` widget systems; consumed -> done.
    * 2. controllers from newest (active) to oldest, stopping on `consume`.
-   *    Modal barrier: while `getModalActive()`, input events (keyboard, text,
-   *    mouse, wheel) skip controllers whose `inputUnderModal` is false.
+   *    Blocking barrier: while `hasBlockingInputContext()`, raw input events
+   *    (keyboard, text, mouse, wheel) skip all controllers.
    * 3. bubble: `SystemPhase.event` widget systems, unless a controller
    *    consumed the event.
    * Without a consuming controller, `windowClose`/`appQuit` then quit.
@@ -568,6 +708,10 @@ private:
     );
     EventBatchResult batch;
     batch.needRender = handleMainWindowEvent(event);
+    if (event.getKind() == AppEvent.Kind.windowFocusLost &&
+        fCapturedWidget !is null) {
+      leaveCapturedMode();
+    }
 
     const SystemEventResult captured = pipeline.handleCaptureEvent(
       event,
@@ -620,17 +764,19 @@ private:
     AppEvent event,
     ref EventStepLists lists
   ) {
+    const bool inputBlocked = (event.isKeyboardEvent() ||
+      event.isMouseEvent() || event.isGamepadEvent()) &&
+      hasBlockingInputContext();
+    if (inputBlocked) {
+      return ControllerPassResult(false, false, false);
+    }
+
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
-    const bool modalBarrier = (event.isKeyboardEvent() ||
-      event.isMouseEvent()) && getModalActive();
 
     bool update = false;
     foreach_reverse (c; activeBuf[]) {
       if (c is null) {
-        continue;
-      }
-      if (modalBarrier && !c.getInputUnderModal()) {
         continue;
       }
 
@@ -783,12 +929,18 @@ private:
 
   EventRegistry fEvents;
   CommandRegistry fCommands;
+  InputContextStack fInputContexts;
+  CommandKeySystem fCommandKeySystem;
   ControllerStackStorage controllers;
   MessageBus messageBus;
   TimerService timerService;
   Window fMainWindow;
   WidgetSystemPipeline pipeline;
   FocusSystem focusSystem;
+  InputSystem inputSystem;
+  Widget fCapturedWidget;
+  string fCapturedContext;
+  Widget fPreCaptureFocus;
   ObjectRegistry!WidgetViewController fWidgetViewControllers;
   ObjectRegistry!WidgetView fWidgetViews;
   SmallBuffer!(Widget, 16) releasingWidgets;
@@ -1732,13 +1884,18 @@ unittest {
   assert(doc["type"].str == "UiSystem");
   auto fields = doc["fields"];
 
+  assert(fields["inputMode"].str == "normal");
+  assert(fields["inputContexts"].array.length == 1);
+  assert(fields["inputContexts"].array[0]["name"].str == "main");
+  assert(fields["inputContexts"].array[0]["blocksLower"].boolean == false);
+
   // Controllers: check DefaultController is in the stack
   assert(fields["controllers"].array.length >= 1);
   bool foundCtrl = false;
   foreach (c; fields["controllers"].array) {
     if (c["type"].str == "DefaultController") {
       foundCtrl = true;
-      assert(c["inputUnderModal"].boolean == false);
+      assert("inputUnderModal" !in c.object);
     }
   }
   assert(foundCtrl);
@@ -2201,11 +2358,6 @@ private:
       this.consumeId = consumeId;
     }
 
-    /// Opts in to input events under the modal barrier.
-    void optInModalInput() {
-      setInputUnderModal(true);
-    }
-
     override HandleResult handleEvent(AppEvent ev) {
       seen ~= ev.getKind();
       if (ev.getKind() == AppEvent.Kind.user) {
@@ -2413,9 +2565,9 @@ private:
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 }
 
-// Modal barrier: while a dialog is shown, input events skip controllers
-// that did not opt in; opted-in controllers and non-input events (view,
-// user, window) still reach every controller.
+// Blocking barrier: while a dialog is shown, raw input events skip
+// controllers; non-input events (view, user, window) still reach every
+// controller.
 unittest {
   import yguilib.controls.dialog : closeDialog, showDialog;
   import yguilib.events.app_event : ViewAppEventBuilder;
@@ -2423,10 +2575,7 @@ unittest {
   auto h = makeModalHarness();
   string[] log;
   auto plain = new OrderLogController(h.ui, &log, nullEventId);
-  auto tool = new OrderLogController(h.ui, &log, nullEventId);
-  tool.optInModalInput();
   h.ui.pushController(plain);
-  h.ui.pushController(tool);
   UiSystemImpl.EventStepLists dirty;
 
   AppEvent[] inputs = [
@@ -2450,41 +2599,36 @@ unittest {
     ),
   ];
 
-  // No dialog: every event reaches both controllers.
-  assert(!h.ui.getModalActive());
+  // No dialog: every event reaches the controller.
+  assert(!h.ui.hasBlockingInputContext());
   foreach (ev; inputs ~ others) {
     h.ui.dispatchDiscreteEvent(ev, dirty);
   }
   assert(plain.seen.length == inputs.length + others.length);
-  assert(tool.seen.length == inputs.length + others.length);
 
-  // Dialog shown: input reaches only the opted-in controller.
+  // Dialog shown: raw input skips controllers; view/user/window still arrive.
   showDialog(h.ui, h.a);
-  assert(h.ui.getModalActive());
+  assert(h.ui.hasBlockingInputContext());
   plain.seen = null;
-  tool.seen = null;
   foreach (ev; inputs) {
     h.ui.dispatchDiscreteEvent(ev, dirty);
   }
   assert(plain.seen.length == 0);
-  assert(tool.seen.length == inputs.length);
   foreach (ev; others) {
     h.ui.dispatchDiscreteEvent(ev, dirty);
   }
   assert(plain.seen.length == others.length);
-  assert(tool.seen.length == inputs.length + others.length);
 
   // Nested dialogs keep the barrier; closing the last one lifts it.
   showDialog(h.ui, h.b);
-  assert(h.ui.getModalActive());
+  assert(h.ui.hasBlockingInputContext());
   closeDialog(h.ui, h.b);
-  assert(h.ui.getModalActive());
+  assert(h.ui.hasBlockingInputContext());
   closeDialog(h.ui, h.a);
-  assert(!h.ui.getModalActive());
+  assert(!h.ui.hasBlockingInputContext());
   plain.seen = null;
   h.ui.dispatchDiscreteEvent(inputs[0], dirty);
   assert(plain.seen == [AppEvent.Kind.keyDown]);
-  h.ui.popController();
   h.ui.popController();
 }
 
@@ -2895,8 +3039,8 @@ unittest {
 }
 
 // Composite controls (ScrollableTextBox, Scrollbar, TabControl, VirtList,
-// TextInput) default to inputUnderModal == false, function inside a modal
-// dialog, and remain blocked behind it.
+// TextInput) function inside a modal dialog via widget systems and view
+// events, and remain blocked behind it.
 unittest {
   import yguilib.controls.dialog : DialogCardBuilder, closeDialog, showDialog;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
@@ -2961,11 +3105,6 @@ unittest {
   auto tabCtrl = registerTabControl(ui);
   auto vlCtrl = registerVirtList(ui);
   auto tiCtrl = registerTextInput(ui);
-  assert(!stbCtrl.getInputUnderModal());
-  assert(!sbCtrl.getInputUnderModal());
-  assert(!tabCtrl.getInputUnderModal());
-  assert(!vlCtrl.getInputUnderModal());
-  assert(!tiCtrl.getInputUnderModal());
   ui.pushController(stbCtrl);
   ui.pushController(sbCtrl);
   ui.pushController(tabCtrl);
@@ -3130,7 +3269,7 @@ unittest {
 
   showDialog(ui, card);
   step();
-  assert(ui.getModalActive());
+  assert(ui.hasBlockingInputContext());
 
   auto sbView = cast(ScrollbarWidgetView)
     ui.getWidgetViews().findByName(scrollbarWidgetViewName);
@@ -3163,7 +3302,7 @@ unittest {
   assert(!behindTi.components.textEdit.isEditing());
   assert(behindTi.components.textEdit.getDisplayText() == "behind");
 
-  // 2. Inside-dialog controls all function with inputUnderModal == false.
+  // 2. Inside-dialog controls all function via widget systems + view events.
   wheelAt(centerOf(modalStb));
   assert(modalStbModel.scrollOffsetY > 0.0f);
   const float afterWheel = modalStbModel.scrollOffsetY;
@@ -3192,5 +3331,210 @@ unittest {
   assert(modalTi.components.textEdit.getDisplayText().canFind("x"));
 
   closeDialog(ui, card);
-  assert(!ui.getModalActive());
+  assert(!ui.hasBlockingInputContext());
+}
+
+// Persistent viewport capture lifecycle: InputMode, view events, focus
+// restore, Esc/F6/Tab, and auto-leave triggers (windowFocusLost, release,
+// hide/disable, showDialog).
+unittest {
+  import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
+    KeyBinding;
+  import yguilib.controls.dialog : DialogCardBuilder, closeDialog, showDialog;
+  import yguilib.controls.ui_layers : createDialogLayer;
+  import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.system : WidgetSystemContext;
+
+  struct CapCmds {
+    CommandDef tab;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto root = WidgetBuilder.make(ui)
+    .name("root")
+    .bounds(0, 0, 400, 300)
+    .build();
+
+  const capEnterEv = ui.getEvents().register("test.vp.enter");
+  const capLeaveEv = ui.getEvents().register("test.vp.leave");
+  const vpMoveEv = ui.getEvents().register("test.vp.move");
+  immutable CommandInfo[] capInfos = [CommandInfo("tab", "Tab")];
+  const cmds = ui.getCommands().registerSet!CapCmds("test.vp", capInfos);
+  KeyBinding tabBind;
+  tabBind.chord = KeyChord(Keycode.tab, Scancode.tab, Keymod.none);
+  tabBind.context = capturedInputContext;
+  tabBind.command = cmds.tab.id;
+  tabBind.release = true;
+  ui.getCommands().bindKey(tabBind);
+
+  auto g1 = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("group1")
+    .bounds(0, 0, 200, 200)
+    .focusRoot(true)
+    .focusSkip(true)
+    .build();
+  auto vp = WidgetBuilder.make(ui)
+    .parent(g1)
+    .name("viewport")
+    .bounds(10, 10, 180, 180)
+    .focus(false)
+    .viewportCapture("", true)
+    .onViewportCapture(capEnterEv, capLeaveEv)
+    .onMouseMove(vpMoveEv)
+    .build();
+
+  auto g2 = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("group2")
+    .bounds(200, 0, 200, 200)
+    .focusRoot(true)
+    .focusSkip(true)
+    .build();
+  auto otherBtn = WidgetBuilder.make(ui)
+    .parent(g2)
+    .name("otherBtn")
+    .bounds(10, 10, 80, 30)
+    .focus(false)
+    .build();
+
+  auto vpNoFocus = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("vpNoFocus")
+    .bounds(210, 60, 100, 100)
+    .viewportCapture("customCtx", false)
+    .build();
+
+  auto dialogLayer = createDialogLayer(ui, root);
+  DialogCardBuilder dcb;
+  auto card = dcb.name("capCard")
+    .build(ui, dialogLayer);
+
+  ui.takeQueuedForTest();
+
+  // 1. Enter/leave lifecycle, InputMode, focus clear/restore, view events.
+  ui.focusWidget(otherBtn);
+  assert(ui.getInputMode() == InputMode.widgetFocus);
+  ui.enterCapturedMode(vp);
+  assert(ui.getCapturedWidget() is vp);
+  assert(ui.getInputMode() == InputMode.capturedViewport);
+  assert(ui.hasInputContext(capturedInputContext));
+  assert(ui.hasBlockingInputContext());
+  assert(ui.getFocusedWidget() is null);
+  assert(ui.inputSystem.isCursorLocked());
+  auto evs = ui.takeQueuedForTest();
+  assert(evs.length == 1 && evs[0].getView().id == capEnterEv);
+
+  // Idempotent re-enter is a no-op.
+  ui.enterCapturedMode(vp);
+  assert(ui.takeQueuedForTest().length == 0);
+
+  // Tab passes through FocusSystem to CommandKeySystem in "captured".
+  ui.dispatchForTest(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.none, false)
+  ));
+  evs = ui.takeQueuedForTest();
+  assert(evs.length == 0);
+
+  // Esc leaves capture, releases held Tab binding, restores focus to vp,
+  // and posts captureLeft.
+  ui.dispatchForTest(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.escape, Scancode.escape, Keymod.none, false)
+  ));
+  assert(ui.getCapturedWidget() is null);
+  assert(!ui.hasInputContext(capturedInputContext));
+  assert(ui.getFocusedWidget() is vp);
+  assert(ui.getFocusVisible());
+  assert(ui.getInputMode() == InputMode.widgetFocus);
+  assert(!ui.inputSystem.isCursorLocked());
+  evs = ui.takeQueuedForTest();
+  bool sawRelease = false;
+  bool sawLeft = false;
+  foreach (ev; evs) {
+    if (cmds.tab.matches(ev) &&
+        cmds.tab.payload(ev).phase == CommandPhase.release) {
+      sawRelease = true;
+    }
+    if (ev.getKind() == AppEvent.Kind.view &&
+        ev.getView().id == capLeaveEv) {
+      sawLeft = true;
+    }
+  }
+  assert(sawRelease);
+  assert(sawLeft);
+
+  // 2. F6 leaves capture and moves focus to the next group (otherBtn).
+  ui.enterCapturedMode(vp);
+  ui.takeQueuedForTest();
+  ui.dispatchForTest(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.f6, Scancode.f6, Keymod.none, false)
+  ));
+  assert(ui.getCapturedWidget() is null);
+  assert(ui.getFocusedWidget() is otherBtn);
+  assert(ui.getFocusVisible());
+  ui.takeQueuedForTest();
+
+  // 3. Non-focusable viewport with custom context restores pre-capture focus.
+  ui.enterCapturedMode(vpNoFocus);
+  assert(ui.getCapturedWidget() is vpNoFocus);
+  assert(ui.getInputMode() == InputMode.capturedViewport);
+  assert(ui.hasInputContext("customCtx"));
+  ui.leaveCapturedMode();
+  assert(ui.getCapturedWidget() is null);
+  assert(!ui.hasInputContext("customCtx"));
+  assert(ui.getFocusedWidget() is otherBtn);
+
+  // 4. Auto-leave on windowFocusLost.
+  ui.enterCapturedMode(vp);
+  ui.takeQueuedForTest();
+  ui.dispatchForTest(AppEvent.windowEvent(
+    AppEvent.Kind.windowFocusLost,
+    AppEvent.WindowData(1, 400, 300)
+  ));
+  assert(ui.getCapturedWidget() is null);
+  ui.takeQueuedForTest();
+
+  // 5. Auto-leave on showDialog (and cannot enter while dialog is open).
+  ui.enterCapturedMode(vp);
+  ui.takeQueuedForTest();
+  showDialog(ui, card);
+  assert(ui.getCapturedWidget() is null);
+  assert(ui.getInputMode() == InputMode.modalDialog);
+  ui.enterCapturedMode(vp);
+  assert(ui.getCapturedWidget() is null);
+  closeDialog(ui, card);
+
+  // 6. Auto-leave on hide/disable via preLayout / postLayout.
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  ctx.root = root;
+
+  ui.enterCapturedMode(vp);
+  assert(ui.getCapturedWidget() is vp);
+  vp.visible = false;
+  vp.update(WidgetUpdateScope.layout);
+  ui.inputSystem.postLayout(ctx);
+  assert(ui.getCapturedWidget() is null);
+  vp.visible = true;
+  vp.update(WidgetUpdateScope.layout);
+
+  ui.enterCapturedMode(vp);
+  assert(ui.getCapturedWidget() is vp);
+  vp.inputEnabled = false;
+  vp.update(WidgetUpdateScope.visuals);
+  ui.inputSystem.preLayout(ctx);
+  assert(ui.getCapturedWidget() is null);
+  vp.inputEnabled = true;
+
+  // 7. Auto-leave on widget release.
+  ui.enterCapturedMode(vp);
+  assert(ui.getCapturedWidget() is vp);
+  ui.releaseWidget(vp);
+  assert(ui.getCapturedWidget() is null);
+  assert(!ui.hasInputContext(capturedInputContext));
+  assert(!ui.inputSystem.isCursorLocked());
 }

@@ -142,14 +142,6 @@ interface Controller {
 
   void onPush();
   void onPop();
-  /**
-   * True if this controller still receives input events (keyboard, text,
-   * mouse, wheel) while a modal scope is active (`UiSystem.modalActive`,
-   * e.g. a dialog is shown). Other events (window, quit, user, view) reach
-   * every controller regardless. Used by global tools such as screenshot
-   * and debug-draw shortcuts.
-   */
-  bool getInputUnderModal() const;
 
   /// Called when a widget is released so controllers can clean up references.
   void onWidgetReleased(Widget w);
@@ -193,11 +185,6 @@ class DefaultController : Controller {
   override void onPop() {
   }
 
-  /// False by default; see `inputUnderModal(bool)`.
-  override bool getInputUnderModal() const {
-    return fInputUnderModal;
-  }
-
   override void onWidgetReleased(Widget w) {
   }
 
@@ -235,19 +222,12 @@ protected:
     }
   }
 
-  /// Opts this controller in (`true`) or out of input events while a modal
-  /// scope is active (see `Controller.inputUnderModal`).
-  void setInputUnderModal(bool enabled) {
-    fInputUnderModal = enabled;
-  }
-
 private:
   invariant {
     assert(fUiSystem !is null);
   }
 
   UiSystem fUiSystem;
-  bool fInputUnderModal = false;
 }
 
 // Verifies Effects, HandleResult helpers, and DefaultController fallbacks.
@@ -292,10 +272,6 @@ unittest {
     UiSystem getHost() {
       return getUiSystem();
     }
-
-    void optInModalInput() {
-      setInputUnderModal(true);
-    }
   }
 
   auto ui = new UiSystemImpl(null);
@@ -304,9 +280,6 @@ unittest {
   assert(ctrl.update() == Effects());
   assert(ctrl.onTimer(invalidTimerId, 0.016f) == Effects());
   assert(ctrl.updateView());
-  assert(!ctrl.getInputUnderModal());
-  ctrl.optInModalInput();
-  assert(ctrl.getInputUnderModal());
 
   // Quit is the dispatcher's default, not the controller's.
   const HandleResult closeRes = ctrl.handleEvent(

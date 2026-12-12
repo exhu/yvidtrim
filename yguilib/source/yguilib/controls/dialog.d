@@ -7,12 +7,13 @@
  * Only one dialog is visible at a time: showing a dialog hides the current
  * top one, closing the top one shows the previous one again.
  *
- * While a dialog is shown, raw input events skip controllers that do not opt
- * in (`Controller.inputUnderModal`); composite controls inside dialogs rely
- * on `WidgetSystem`s (scoped to the active modal) plus `AppEvent.Kind.view`
- * events instead of `inputUnderModal = true`. Esc becomes a
- * `dialogCancelEvent` (`yguilib.widgets.dialog_layer_comp`) view event from
- * the top dialog; its owner decides whether to close it.
+ * While a dialog is shown, `dialogInputContext` (`blocksLower = true`) is
+ * pushed on the input context stack, so raw input events skip controllers
+ * and only dialog/global bindings fire; composite controls inside dialogs
+ * rely on `WidgetSystem`s (scoped to the active modal) plus
+ * `AppEvent.Kind.view` events. Esc becomes a `dialogCancelEvent`
+ * (`yguilib.widgets.dialog_layer_comp`) view event from the top dialog; its
+ * owner decides whether to close it.
  *
  * ```
  * dialogLayer (backdrop, visible while the stack is non-empty)
@@ -22,6 +23,7 @@
  */
 module yguilib.controls.dialog;
 
+import yguilib.commands.context : dialogInputContext;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
@@ -90,9 +92,15 @@ void showDialog(UiSystem ui, Widget dialog) {
   assert(dialog.getParent()
     is layer, "dialog must be a child of the dialog layer");
   closeOpenPopupMenu(ui);
+  if (ui.getCapturedWidget() !is null) {
+    ui.leaveCapturedMode();
+  }
   auto comp = layer.components.dialogLayer;
   comp.push(dialog);
   syncDialogLayer(layer, comp, null);
+  if (!ui.hasInputContext(dialogInputContext)) {
+    ui.pushInputContext(dialogInputContext, true);
+  }
 }
 
 /**
@@ -109,6 +117,9 @@ void closeDialog(UiSystem ui, Widget dialog) {
     return;
   }
   syncDialogLayer(layer, comp, null);
+  if (comp.getTop() is null) {
+    ui.popInputContext(dialogInputContext);
+  }
 }
 
 /// Closes every open dialog and hides the dialog layer. The dialog layer
@@ -118,6 +129,7 @@ void closeAllDialogs(UiSystem ui) {
   auto comp = layer.components.dialogLayer;
   comp.clear();
   syncDialogLayer(layer, comp, null);
+  ui.popInputContext(dialogInputContext);
 }
 
 /// Returns the visible (top) dialog, or null when no dialog is open or no
@@ -504,6 +516,8 @@ version (unittest) {
     }
     assert(h.layer.visible == (expected !is null));
     assert(activeDialog(h.ui) is expected);
+    assert(h.ui.hasInputContext(dialogInputContext) == (expected !is null));
+    assert(h.ui.hasBlockingInputContext() == (expected !is null));
   }
 }
 

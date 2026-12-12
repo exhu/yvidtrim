@@ -5,6 +5,8 @@ package(yguilib):
 import std.typecons : Nullable;
 import yguilib.clibs.sdl3;
 import yguilib.events.app_event : AppEvent;
+import yguilib.events.gamepad : GamepadAxis, GamepadButton,
+  normalizeGamepadAxis;
 import yguilib.events.keyboard : Keycode, Scancode;
 
 Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
@@ -60,6 +62,13 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
     case yguilib_sdl3_EventType.textEditing:
     case yguilib_sdl3_EventType.textInput:
       return Nullable!AppEvent(makeTextEvent(sdlEv));
+
+    case yguilib_sdl3_EventType.gamepadAdded:
+    case yguilib_sdl3_EventType.gamepadRemoved:
+    case yguilib_sdl3_EventType.gamepadButtonDown:
+    case yguilib_sdl3_EventType.gamepadButtonUp:
+    case yguilib_sdl3_EventType.gamepadAxisMotion:
+      return Nullable!AppEvent(makeGamepadEvent(sdlEv));
 
     case yguilib_sdl3_EventType.none:
     case yguilib_sdl3_EventType.wake:
@@ -226,6 +235,62 @@ AppEvent makeKeyEvent(
       cast(Scancode)sdlEv.key.scancode,
       sdlEv.key.mod,
       sdlEv.key.repeat != 0
+    )
+  );
+}
+
+AppEvent makeGamepadEvent(in yguilib_sdl3_Event sdlEv) {
+  switch (sdlEv.type) {
+    case yguilib_sdl3_EventType.gamepadAdded:
+      return AppEvent.gamepadDeviceEvent(
+        AppEvent.Kind.gamepadAdded,
+        AppEvent.GamepadDeviceData(sdlEv.gamepadDevice.gamepadId)
+      );
+    case yguilib_sdl3_EventType.gamepadRemoved:
+      return AppEvent.gamepadDeviceEvent(
+        AppEvent.Kind.gamepadRemoved,
+        AppEvent.GamepadDeviceData(sdlEv.gamepadDevice.gamepadId)
+      );
+    case yguilib_sdl3_EventType.gamepadButtonDown:
+      return makeGamepadButtonEvent(AppEvent.Kind.gamepadButtonDown, sdlEv);
+    case yguilib_sdl3_EventType.gamepadButtonUp:
+      return makeGamepadButtonEvent(AppEvent.Kind.gamepadButtonUp, sdlEv);
+    case yguilib_sdl3_EventType.gamepadAxisMotion:
+      return makeGamepadAxisEvent(sdlEv);
+    default:
+      assert(false, "Unexpected gamepad event type");
+  }
+}
+
+AppEvent makeGamepadButtonEvent(
+  AppEvent.Kind kind,
+  in yguilib_sdl3_Event sdlEv
+) {
+  const int raw = sdlEv.gamepadButton.button;
+  const GamepadButton btn = (raw >= 0 && raw < cast(int) GamepadButton.count)
+    ? cast(GamepadButton) raw
+    : GamepadButton.invalid;
+  return AppEvent.gamepadButtonEvent(
+    kind,
+    AppEvent.GamepadButtonData(
+      sdlEv.gamepadButton.gamepadId,
+      btn,
+      sdlEv.gamepadButton.down != 0
+    )
+  );
+}
+
+AppEvent makeGamepadAxisEvent(in yguilib_sdl3_Event sdlEv) {
+  const int raw = sdlEv.gamepadAxis.axis;
+  const GamepadAxis axis = (raw >= 0 && raw < cast(int) GamepadAxis.count)
+    ? cast(GamepadAxis) raw
+    : GamepadAxis.invalid;
+  return AppEvent.gamepadAxisEvent(
+    AppEvent.GamepadAxisData(
+      sdlEv.gamepadAxis.gamepadId,
+      axis,
+      sdlEv.gamepadAxis.value,
+      normalizeGamepadAxis(sdlEv.gamepadAxis.value)
     )
   );
 }
@@ -497,4 +562,56 @@ unittest {
     ignSdl.type = ignored;
     assert(appEventFromSdlEvent(ignSdl).isNull);
   }
+
+  yguilib_sdl3_Event gpAddedSdl;
+  gpAddedSdl.gamepadDevice.type = yguilib_sdl3_EventType.gamepadAdded;
+  gpAddedSdl.gamepadDevice.gamepadId = 5;
+  auto gpAddedApp = appEventFromSdlEvent(gpAddedSdl);
+  assert(!gpAddedApp.isNull);
+  assert(gpAddedApp.get().getKind() == AppEvent.Kind.gamepadAdded);
+  assert(gpAddedApp.get().getGamepadDevice().gamepadId == 5);
+
+  yguilib_sdl3_Event gpRemovedSdl;
+  gpRemovedSdl.gamepadDevice.type = yguilib_sdl3_EventType.gamepadRemoved;
+  gpRemovedSdl.gamepadDevice.gamepadId = 5;
+  auto gpRemovedApp = appEventFromSdlEvent(gpRemovedSdl);
+  assert(!gpRemovedApp.isNull);
+  assert(gpRemovedApp.get().getKind() == AppEvent.Kind.gamepadRemoved);
+  assert(gpRemovedApp.get().getGamepadDevice().gamepadId == 5);
+
+  yguilib_sdl3_Event gpBtnDownSdl;
+  gpBtnDownSdl.gamepadButton.type = yguilib_sdl3_EventType.gamepadButtonDown;
+  gpBtnDownSdl.gamepadButton.gamepadId = 5;
+  gpBtnDownSdl.gamepadButton.button = cast(int) GamepadButton.south;
+  gpBtnDownSdl.gamepadButton.down = 1;
+  auto gpBtnDownApp = appEventFromSdlEvent(gpBtnDownSdl);
+  assert(!gpBtnDownApp.isNull);
+  assert(gpBtnDownApp.get().getKind() == AppEvent.Kind.gamepadButtonDown);
+  assert(gpBtnDownApp.get().getGamepadButton().gamepadId == 5);
+  assert(gpBtnDownApp.get().getGamepadButton().button == GamepadButton.south);
+  assert(gpBtnDownApp.get().getGamepadButton().down);
+
+  yguilib_sdl3_Event gpBtnUpSdl;
+  gpBtnUpSdl.gamepadButton.type = yguilib_sdl3_EventType.gamepadButtonUp;
+  gpBtnUpSdl.gamepadButton.gamepadId = 5;
+  gpBtnUpSdl.gamepadButton.button = 99;
+  gpBtnUpSdl.gamepadButton.down = 0;
+  auto gpBtnUpApp = appEventFromSdlEvent(gpBtnUpSdl);
+  assert(!gpBtnUpApp.isNull);
+  assert(gpBtnUpApp.get().getKind() == AppEvent.Kind.gamepadButtonUp);
+  assert(gpBtnUpApp.get().getGamepadButton().button == GamepadButton.invalid);
+  assert(!gpBtnUpApp.get().getGamepadButton().down);
+
+  yguilib_sdl3_Event gpAxisSdl;
+  gpAxisSdl.gamepadAxis.type = yguilib_sdl3_EventType.gamepadAxisMotion;
+  gpAxisSdl.gamepadAxis.gamepadId = 5;
+  gpAxisSdl.gamepadAxis.axis = cast(int) GamepadAxis.leftX;
+  gpAxisSdl.gamepadAxis.value = short.min;
+  auto gpAxisApp = appEventFromSdlEvent(gpAxisSdl);
+  assert(!gpAxisApp.isNull);
+  assert(gpAxisApp.get().getKind() == AppEvent.Kind.gamepadAxisMotion);
+  assert(gpAxisApp.get().getGamepadAxis().gamepadId == 5);
+  assert(gpAxisApp.get().getGamepadAxis().axis == GamepadAxis.leftX);
+  assert(gpAxisApp.get().getGamepadAxis().value == short.min);
+  assert(gpAxisApp.get().getGamepadAxis().normalized == -1.0f);
 }

@@ -657,6 +657,7 @@ private:
 unittest {
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.controller : Controller;
+  import yguilib.commands.context : InputContext, InputMode;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
@@ -714,10 +715,12 @@ unittest {
       return false;
     }
     override void clearFocus() {}
-    override bool getTextInputActive() {
-      return false;
+    override void enterCapturedMode(Widget target) {}
+    override void leaveCapturedMode() {}
+    override Widget getCapturedWidget() {
+      return null;
     }
-    override bool getModalActive() {
+    override bool getTextInputActive() {
       return false;
     }
     override void setClipboardText(string text) {}
@@ -745,6 +748,22 @@ unittest {
         commandHost = makeHeadlessUiSystem();
       }
       return commandHost.getCommands();
+    }
+    override void pushInputContext(string name, bool blocksLower) {}
+    override bool popInputContext(string name) {
+      return false;
+    }
+    override bool hasInputContext(string name) const {
+      return false;
+    }
+    override bool hasBlockingInputContext() const {
+      return false;
+    }
+    override const(InputContext)[] getInputContexts() const {
+      return null;
+    }
+    override InputMode getInputMode() {
+      return InputMode.normal;
     }
     override void requestScreenshot(string path) {}
     override void mainEventLoop() {}

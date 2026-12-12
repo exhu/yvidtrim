@@ -348,7 +348,6 @@ unittest {
     override Effects onTimer(TimerId id, float dt) { return Effects(); }
     override void onPush() {}
     override void onPop() {}
-    override bool getInputUnderModal() const { return false; }
     override void onWidgetReleased(Widget w) {}
   }
   final class DummySys : WidgetSystem {

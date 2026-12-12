@@ -9,13 +9,21 @@
  */
 module yguilib.utils.debugdraw;
 
+import yguilib.commands.context : globalInputContext;
+import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
+  KeyBinding;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
-import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
-  Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.drawing_comp : DebugDrawComponent;
+
+/// Command set of `DebugDrawController` (prefix `"yguilib.debugdraw"`).
+struct DebugDrawCommands {
+  /// Cycles through the configured debug draw targets.
+  CommandDef cycle;
+}
 
 /// Current debug draw mode of a `DebugDrawController`.
 struct DebugDrawState {
@@ -100,11 +108,13 @@ private:
 }
 
 /**
- * Cycles the debug draw mode on a matching shortcut (consuming the event and
- * returning `update`) and keeps a single recursive `DebugDrawComponent` on
- * the currently resolved target widget. Targets are resolved again on every
- * `update()`, so the overlay follows a target that changes widgets. Other
- * events pass through untouched. Debug draw only renders in debug builds.
+ * Cycles the debug draw mode on a matching global command shortcut
+ * (registered under `"yguilib.debugdraw"` in `globalInputContext`) and keeps
+ * a single recursive `DebugDrawComponent` on the currently resolved target
+ * widget. Targets are resolved again on every `update()`, so the overlay
+ * follows a target that changes widgets. Only one `DebugDrawController`
+ * should be created per `UiSystem`. Other events pass through untouched.
+ * Debug draw only renders in debug builds.
  */
 final class DebugDrawController : DefaultController {
   @disable this();
@@ -112,11 +122,23 @@ final class DebugDrawController : DefaultController {
   /// Creates the controller from the `builder` settings.
   this(ref DebugDrawControllerBuilder builder) {
     super(builder.fUiSystem);
-    // A global tool: keeps working while a dialog is shown.
-    setInputUnderModal(true);
-    fShortcuts = builder.fShortcuts.length > 0
-      ? builder.fShortcuts.dup
+    auto cmds = builder.fUiSystem.getCommands();
+    fCommands = cmds.registerSet!DebugDrawCommands(
+      "yguilib.debugdraw",
+      [CommandInfo("cycle", "Cycle debug draw")]
+    );
+    const KeyChord[] shortcuts = builder.fShortcuts.length > 0
+      ? builder.fShortcuts
       : [KeyChord(Keycode.f12, Scancode.f12, Keymod.lalt)];
+    if (cmds.bindings(fCommands.cycle.id).length == 0) {
+      foreach (chord; shortcuts) {
+        KeyBinding b;
+        b.chord = chord;
+        b.command = fCommands.cycle.id;
+        b.context = globalInputContext;
+        cmds.bindKey(b);
+      }
+    }
     fTargets = builder.fTargets.length > 0
       ? builder.fTargets.dup
       : [DebugDrawTarget("all", &getMainRootWidget)];
@@ -127,7 +149,6 @@ final class DebugDrawController : DefaultController {
   }
 
   invariant {
-    assert(fShortcuts.length > 0);
     assert(fTargets.length > 0);
     assert(fComponent !is null);
   }
@@ -143,11 +164,12 @@ final class DebugDrawController : DefaultController {
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (!matchesAnyChord(fShortcuts, ev)) {
-      return super.handleEvent(ev);
+    if (fCommands.cycle.matches(ev) &&
+        fCommands.cycle.payload(ev).phase == CommandPhase.press) {
+      cycleMode();
+      return HandleResult.consumedUpdate();
     }
-    cycleMode();
-    return HandleResult.consumedUpdate();
+    return super.handleEvent(ev);
   }
 
   override Effects update() {
@@ -161,7 +183,7 @@ final class DebugDrawController : DefaultController {
   }
 
 private:
-  KeyChord[] fShortcuts;
+  DebugDrawCommands fCommands;
   DebugDrawTarget[] fTargets;
   void delegate(DebugDrawState) fOnChange;
   DebugDrawComponent fComponent;
@@ -241,21 +263,27 @@ struct DebugDrawTarget {
 }
 
 version (unittest) {
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  /// Returns a plain Alt+F12 key-down event.
-  AppEvent altF12Event() {
+  /// Returns a key-down event for `kc`/`sc` with modifiers `mod`.
+  AppEvent keyDownEvent(Keycode kc, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
       AppEvent.Kind.keyDown,
-      AppEvent.KeyData(1, Keycode.f12, Scancode.f12, Keymod.lalt, false)
+      AppEvent.KeyData(1, kc, sc, mod, false)
     );
   }
 
-  /// Presses Alt+F12 on `ctrl` and runs its `update()`.
-  void pressAndUpdate(DebugDrawController ctrl) {
-    const HandleResult res = ctrl.handleEvent(altF12Event());
-    assert(res.consume);
-    assert(res.effects.update);
+  /// Dispatches a key-down event and any resulting queued command events.
+  void dispatchKey(UiSystemImpl ui, Keycode kc, Scancode sc, ushort mod) {
+    ui.dispatchForTest(keyDownEvent(kc, sc, mod));
+    foreach (ev; ui.takeQueuedForTest()) {
+      ui.dispatchForTest(ev);
+    }
+  }
+
+  /// Presses Alt+F12 through `ui` and runs `ctrl.update()`.
+  void pressAndUpdate(UiSystemImpl ui, DebugDrawController ctrl) {
+    dispatchKey(ui, Keycode.f12, Scancode.f12, Keymod.lalt);
     ctrl.update();
   }
 }
@@ -268,34 +296,36 @@ unittest {
   assert(DebugDrawState(true, 1, false, "pages").getLabel() == "pages");
 }
 
-// Default: Alt+F12, headless target "all" is null-safe; others pass through.
+// Default: Alt+F12, headless target "all" is null-safe; works under modal.
 unittest {
-  auto ui = makeHeadlessUiSystem();
+  import yguilib.commands.context : dialogInputContext;
+
+  auto ui = new UiSystemImpl(null);
   auto ctrl = DebugDrawControllerBuilder.make(ui).build();
-  assert(ctrl.getInputUnderModal());
+  ui.pushController(ctrl);
   assert(ctrl.getState().getLabel() == "off");
 
-  const HandleResult plain = ctrl.handleEvent(AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.f12, Scancode.f12, 0, false)
-  ));
-  assert(!plain.consume);
+  dispatchKey(ui, Keycode.f12, Scancode.f12, 0);
+  assert(ctrl.getState().getLabel() == "off");
   const HandleResult closeRes =
     ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose));
   assert(!closeRes.consume);
   assert(!closeRes.isQuit());
 
-  pressAndUpdate(ctrl);
+  pressAndUpdate(ui, ctrl);
   assert(ctrl.getState().getLabel() == "all");
-  pressAndUpdate(ctrl);
+  // Global command still fires while a blocking dialog context is active.
+  ui.pushInputContext(dialogInputContext, true);
+  pressAndUpdate(ui, ctrl);
   assert(ctrl.getState().getLabel() == "all+hidden");
-  pressAndUpdate(ctrl);
+  ui.popInputContext(dialogInputContext);
+  pressAndUpdate(ui, ctrl);
   assert(ctrl.getState().getLabel() == "off");
 }
 
 // Full cycle over two targets moves one component; callback fires.
 unittest {
-  auto ui = makeHeadlessUiSystem();
+  auto ui = new UiSystemImpl(null);
   auto a = new Widget(ui.nextWidgetId());
   auto b = new Widget(ui.nextWidgetId());
   string[] labels;
@@ -305,15 +335,13 @@ unittest {
     .withTarget("pages", () => b)
     .withChangeCallback((DebugDrawState s) { labels ~= s.getLabel(); })
     .build();
+  ui.pushController(ctrl);
 
   // Custom shortcuts replace Alt+F12.
-  assert(!ctrl.handleEvent(altF12Event()).consume);
-  const AppEvent f1 = AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.f1, Scancode.f1, 0, false)
-  );
+  dispatchKey(ui, Keycode.f12, Scancode.f12, Keymod.lalt);
+  assert(ctrl.getState().getLabel() == "off");
 
-  assert(ctrl.handleEvent(f1).consume);
+  dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
   assert(ctrl.update() == Effects.withView());
   auto comp = a.components.debugDraw;
   assert(comp !is null && comp.enabled && comp.recursive);
@@ -321,21 +349,21 @@ unittest {
   assert(b.components.debugDraw is null);
   assert(ctrl.update() == Effects());
 
-  ctrl.handleEvent(f1);
+  dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
   ctrl.update();
   assert(a.components.debugDraw is comp && comp.drawHidden);
 
-  ctrl.handleEvent(f1);
+  dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
   ctrl.update();
   assert(a.components.debugDraw is null);
   assert(b.components.debugDraw is comp && !comp.drawHidden);
   assert(ctrl.getState().targetIndex == 1);
 
-  ctrl.handleEvent(f1);
+  dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
   ctrl.update();
   assert(b.components.debugDraw is comp && comp.drawHidden);
 
-  ctrl.handleEvent(f1);
+  dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
   ctrl.update();
   assert(a.components.debugDraw is null);
   assert(b.components.debugDraw is null);
@@ -344,15 +372,16 @@ unittest {
 
 // Follows the resolver to another widget; a null resolver clears it.
 unittest {
-  auto ui = makeHeadlessUiSystem();
+  auto ui = new UiSystemImpl(null);
   auto p1 = new Widget(ui.nextWidgetId());
   auto p2 = new Widget(ui.nextWidgetId());
   Widget current = p1;
   auto ctrl = DebugDrawControllerBuilder.make(ui)
     .withTarget("page", () => current)
     .build();
+  ui.pushController(ctrl);
 
-  pressAndUpdate(ctrl);
+  pressAndUpdate(ui, ctrl);
   assert(p1.components.debugDraw !is null);
 
   current = p2;
@@ -372,15 +401,16 @@ unittest {
 
 // A released widget is dropped and not touched again.
 unittest {
-  auto ui = makeHeadlessUiSystem();
+  auto ui = new UiSystemImpl(null);
   auto w1 = new Widget(ui.nextWidgetId());
   auto w2 = new Widget(ui.nextWidgetId());
   Widget current = w1;
   auto ctrl = DebugDrawControllerBuilder.make(ui)
     .withTarget("page", () => current)
     .build();
+  ui.pushController(ctrl);
 
-  pressAndUpdate(ctrl);
+  pressAndUpdate(ui, ctrl);
   assert(w1.components.debugDraw !is null);
 
   w1.release();

@@ -57,6 +57,30 @@ _Static_assert(
   "TextInputEvent.text offset"
 );
 _Static_assert(
+  sizeof(yguilib_sdl3_GamepadDeviceEvent) == 8,
+  "GamepadDeviceEvent size"
+);
+_Static_assert(
+  offsetof(yguilib_sdl3_GamepadDeviceEvent, gamepad_id) == 4,
+  "GamepadDeviceEvent.gamepad_id offset"
+);
+_Static_assert(
+  sizeof(yguilib_sdl3_GamepadButtonEvent) == 16,
+  "GamepadButtonEvent size"
+);
+_Static_assert(
+  offsetof(yguilib_sdl3_GamepadButtonEvent, down) == 12,
+  "GamepadButtonEvent.down offset"
+);
+_Static_assert(
+  sizeof(yguilib_sdl3_GamepadAxisEvent) == 16,
+  "GamepadAxisEvent size"
+);
+_Static_assert(
+  offsetof(yguilib_sdl3_GamepadAxisEvent, value) == 12,
+  "GamepadAxisEvent.value offset"
+);
+_Static_assert(
   sizeof(yguilib_sdl3_Event) == (sizeof(void *) == 8 ? 40 : 36),
   "Event union size"
 );
@@ -93,6 +117,39 @@ _Static_assert(
   "Keymod.shift"
 );
 
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_BUTTON_INVALID == -1,
+  "GamepadButton.invalid"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_BUTTON_SOUTH == 0,
+  "GamepadButton.south"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_RIGHT == 14,
+  "GamepadButton.dpadRight"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_BUTTON_COUNT == 15,
+  "GamepadButton.count"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_AXIS_INVALID == -1,
+  "GamepadAxis.invalid"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_AXIS_LEFTX == 0,
+  "GamepadAxis.leftX"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_AXIS_RIGHT_TRIGGER == 5,
+  "GamepadAxis.rightTrigger"
+);
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_AXIS_COUNT == 6,
+  "GamepadAxis.count"
+);
+
 static void test_clipboard(void) {
   assert(yguilib_sdl3_set_clipboard_text(NULL) == -1);
   const char *sample = "h\xc3\xa9llo";
@@ -108,9 +165,10 @@ static void test_clipboard(void) {
 }
 
 int main(void) {
-  // Not initialized yet: clipboard calls must fail cleanly.
+  // Not initialized yet: clipboard and gamepad calls must fail cleanly.
   assert(yguilib_sdl3_set_clipboard_text("x") == -1);
   assert(yguilib_sdl3_get_clipboard_text() == NULL);
+  assert(yguilib_sdl3_get_gamepad_name(0) == NULL);
 
   int init_res = yguilib_sdl3_init();
   assert(init_res == 0);
@@ -172,6 +230,13 @@ int main(void) {
   assert(YGUILIB_SDL3_EVENT_WINDOW_LEAVE_FULLSCREEN > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_FOCUS_LOST > 0);
   assert(YGUILIB_SDL3_EVENT_MOUSE_WHEEL > 0);
+  assert(YGUILIB_SDL3_EVENT_GAMEPAD_ADDED > 0);
+  assert(YGUILIB_SDL3_EVENT_GAMEPAD_REMOVED > 0);
+  assert(YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_DOWN > 0);
+  assert(YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_UP > 0);
+  assert(YGUILIB_SDL3_EVENT_GAMEPAD_AXIS_MOTION > 0);
+  assert(yguilib_sdl3_get_gamepad_name(0) == NULL);
+  assert(yguilib_sdl3_get_gamepad_name(999999) == NULL);
 
   assert(yguilib_sdl3_set_window_fullscreen(NULL, 1) == -1);
   assert(yguilib_sdl3_is_window_fullscreen(NULL) == 0);

@@ -67,6 +67,18 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
 
   /// Returns `true` if `id` refers to a currently active timer.
   bool isTimerActive(TimerId id) const;
+
+  /// Enters persistent viewport capture mode for `target` (must be non-null,
+  /// not released, and carry a `ViewportCapture` component). Main-thread only.
+  void enterCapturedMode(Widget target);
+
+  /// Leaves persistent viewport capture mode (no-op when not capturing).
+  /// Main-thread only.
+  void leaveCapturedMode();
+
+  /// Returns the currently captured viewport widget, or null when none.
+  /// Main-thread only.
+  Widget getCapturedWidget();
 }
 
 /// Flags indicating which pipeline phases a WidgetSystem participates in.

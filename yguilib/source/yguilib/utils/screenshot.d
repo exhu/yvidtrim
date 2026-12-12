@@ -9,11 +9,19 @@
 module yguilib.utils.screenshot;
 
 import std.datetime.systime : SysTime;
+import yguilib.commands.context : globalInputContext;
+import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
+  KeyBinding;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
-import yguilib.events.keyboard : KeyChord, Keycode, Keymod, matchesAnyChord,
-  Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
+
+/// Command set of `ScreenshotController` (prefix `"yguilib.screenshot"`).
+struct ScreenshotCommands {
+  /// Captures a screenshot of the main window.
+  CommandDef capture;
+}
 
 /// Fluent builder for `ScreenshotController`.
 struct ScreenshotControllerBuilder {
@@ -71,10 +79,11 @@ private:
 }
 
 /**
- * Requests a main window screenshot on a matching shortcut and consumes the
- * key event. Saves to `<dir>/<prefix>-YYYYMMDD-HHMMSS.png`, adding `-2`,
- * `-3`, ... before the extension if that file exists. Other events pass
- * through untouched.
+ * Requests a main window screenshot on a matching global command shortcut
+ * (registered under `"yguilib.screenshot"` in `globalInputContext`). Saves to
+ * `<dir>/<prefix>-YYYYMMDD-HHMMSS.png`, adding `-2`, `-3`, ... before the
+ * extension if that file exists. Only one `ScreenshotController` should be
+ * created per `UiSystem`. Other events pass through untouched.
  */
 final class ScreenshotController : DefaultController {
   @disable this();
@@ -82,31 +91,43 @@ final class ScreenshotController : DefaultController {
   /// Creates the controller from the `builder` settings.
   this(ref ScreenshotControllerBuilder builder) {
     super(builder.fUiSystem);
-    // A global tool: keeps working while a dialog is shown.
-    setInputUnderModal(true);
-    fShortcuts = builder.fShortcuts.length > 0
-      ? builder.fShortcuts.dup
+    auto cmds = builder.fUiSystem.getCommands();
+    fCommands = cmds.registerSet!ScreenshotCommands(
+      "yguilib.screenshot",
+      [CommandInfo("capture", "Take screenshot")]
+    );
+    const KeyChord[] shortcuts = builder.fShortcuts.length > 0
+      ? builder.fShortcuts
       : [KeyChord(Keycode.f12, Scancode.f12, Keymod.none)];
+    if (cmds.bindings(fCommands.capture.id).length == 0) {
+      foreach (chord; shortcuts) {
+        KeyBinding b;
+        b.chord = chord;
+        b.command = fCommands.capture.id;
+        b.context = globalInputContext;
+        cmds.bindKey(b);
+      }
+    }
     fDirectory = builder.fDirectory;
     fPrefix = builder.fPrefix;
   }
 
   invariant {
-    assert(fShortcuts.length > 0);
     assert(fDirectory.length > 0);
     assert(fPrefix.length > 0);
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (!matchesAnyChord(fShortcuts, ev)) {
-      return super.handleEvent(ev);
+    if (fCommands.capture.matches(ev) &&
+        fCommands.capture.payload(ev).phase == CommandPhase.press) {
+      requestScreenshotNow();
+      return HandleResult.consumed();
     }
-    requestScreenshotNow();
-    return HandleResult.consumed();
+    return super.handleEvent(ev);
   }
 
 private:
-  KeyChord[] fShortcuts;
+  ScreenshotCommands fCommands;
   string fDirectory;
   string fPrefix;
 
@@ -200,6 +221,16 @@ version (unittest) {
     );
   }
 
+  /// Dispatches a key-down event and any resulting queued command events.
+  void dispatchKey(
+    ScreenshotRecordingUiSystem ui, Keycode kc, Scancode sc, ushort mod
+  ) {
+    ui.dispatchForTest(keyDownEvent(kc, sc, mod));
+    foreach (ev; ui.takeQueuedForTest()) {
+      ui.dispatchForTest(ev);
+    }
+  }
+
   /// Returns a fresh, not yet created temporary directory path.
   string tempDirPathFromName(string name) {
     import std.conv : to;
@@ -213,19 +244,17 @@ version (unittest) {
   }
 }
 
-// Default F12 shortcut: one path in ".", consumed; modifiers are ignored.
+// Default F12 shortcut: one path in ".", fires even under a blocking context.
 unittest {
   import std.algorithm.searching : endsWith, startsWith;
   import std.path : buildPath;
+  import yguilib.commands.context : dialogInputContext;
 
   auto ui = new ScreenshotRecordingUiSystem();
   auto ctrl = ScreenshotControllerBuilder.make(ui).build();
-  assert(ctrl.getInputUnderModal());
+  ui.pushController(ctrl);
 
-  const HandleResult res =
-    ctrl.handleEvent(keyDownEvent(Keycode.f12, Scancode.f12, 0));
-  assert(res.consume);
-  assert(res.effects == Effects());
+  dispatchKey(ui, Keycode.f12, Scancode.f12, 0);
   assert(ui.screenshotPaths.length == 1);
   assert(ui.screenshotPaths[0].startsWith(buildPath(".", "screenshot-")));
   assert(ui.screenshotPaths[0].endsWith(".png"));
@@ -241,17 +270,18 @@ unittest {
     assert(name[20 .. 26].all!isDigit);
   }
 
-  const HandleResult ctrlRes = ctrl.handleEvent(
-    keyDownEvent(Keycode.f12, Scancode.f12, Keymod.lctrl)
-  );
-  assert(!ctrlRes.consume);
-  const HandleResult otherRes =
-    ctrl.handleEvent(keyDownEvent(Keycode.a, Scancode.a, 0));
-  assert(!otherRes.consume);
+  // Global command still fires while a blocking dialog context is active.
+  ui.pushInputContext(dialogInputContext, true);
+  dispatchKey(ui, Keycode.f12, Scancode.f12, 0);
+  assert(ui.screenshotPaths.length == 2);
+  ui.popInputContext(dialogInputContext);
+
+  dispatchKey(ui, Keycode.f12, Scancode.f12, Keymod.lctrl);
+  dispatchKey(ui, Keycode.a, Scancode.a, 0);
   const HandleResult closeRes =
     ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose));
   assert(!closeRes.isQuit());
-  assert(ui.screenshotPaths.length == 1);
+  assert(ui.screenshotPaths.length == 2);
 }
 
 // Custom shortcuts, directory (created on demand) and prefix.
@@ -275,14 +305,15 @@ unittest {
     .withDirectory(dir)
     .withPrefix("shot")
     .build();
+  ui.pushController(ctrl);
 
   // F12 is not active once custom shortcuts are given.
-  ctrl.handleEvent(keyDownEvent(Keycode.f12, Scancode.f12, 0));
-  ctrl.handleEvent(keyDownEvent(Keycode.s, Scancode.s, 0));
+  dispatchKey(ui, Keycode.f12, Scancode.f12, 0);
+  dispatchKey(ui, Keycode.s, Scancode.s, 0);
   assert(ui.screenshotPaths.length == 0);
 
-  ctrl.handleEvent(keyDownEvent(Keycode.s, Scancode.s, Keymod.rctrl));
-  ctrl.handleEvent(keyDownEvent(Keycode.p, Scancode.p, Keymod.lshift));
+  dispatchKey(ui, Keycode.s, Scancode.s, Keymod.rctrl);
+  dispatchKey(ui, Keycode.p, Scancode.p, Keymod.lshift);
   assert(ui.screenshotPaths.length == 2);
   assert(exists(dir) && isDir(dir));
   foreach (p; ui.screenshotPaths) {

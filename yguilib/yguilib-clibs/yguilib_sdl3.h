@@ -26,9 +26,45 @@ typedef enum yguilib_sdl3_EventType {
   YGUILIB_SDL3_EVENT_KEY_UP,
   YGUILIB_SDL3_EVENT_TEXT_EDITING,
   YGUILIB_SDL3_EVENT_TEXT_INPUT,
+  YGUILIB_SDL3_EVENT_GAMEPAD_ADDED,
+  YGUILIB_SDL3_EVENT_GAMEPAD_REMOVED,
+  YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_DOWN,
+  YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_UP,
+  YGUILIB_SDL3_EVENT_GAMEPAD_AXIS_MOTION,
   YGUILIB_SDL3_EVENT_WAKE,
   YGUILIB_SDL3_EVENT_UNKNOWN,
 } yguilib_sdl3_EventType;
+
+typedef enum yguilib_sdl3_GamepadButton {
+  YGUILIB_SDL3_GAMEPAD_BUTTON_INVALID = -1,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_SOUTH = 0,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_EAST,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_WEST,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_NORTH,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_BACK,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_GUIDE,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_START,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_LEFT_STICK,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_RIGHT_STICK,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_LEFT_SHOULDER,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_UP,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_DOWN,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_LEFT,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_RIGHT,
+  YGUILIB_SDL3_GAMEPAD_BUTTON_COUNT,
+} yguilib_sdl3_GamepadButton;
+
+typedef enum yguilib_sdl3_GamepadAxis {
+  YGUILIB_SDL3_GAMEPAD_AXIS_INVALID = -1,
+  YGUILIB_SDL3_GAMEPAD_AXIS_LEFTX = 0,
+  YGUILIB_SDL3_GAMEPAD_AXIS_LEFTY,
+  YGUILIB_SDL3_GAMEPAD_AXIS_RIGHTX,
+  YGUILIB_SDL3_GAMEPAD_AXIS_RIGHTY,
+  YGUILIB_SDL3_GAMEPAD_AXIS_LEFT_TRIGGER,
+  YGUILIB_SDL3_GAMEPAD_AXIS_RIGHT_TRIGGER,
+  YGUILIB_SDL3_GAMEPAD_AXIS_COUNT,
+} yguilib_sdl3_GamepadAxis;
 
 typedef struct yguilib_sdl3_Rect {
   int32_t x;
@@ -102,6 +138,27 @@ typedef struct yguilib_sdl3_TextInputEvent {
   const char *text;
 } yguilib_sdl3_TextInputEvent;
 
+typedef struct yguilib_sdl3_GamepadDeviceEvent {
+  yguilib_sdl3_EventType type;
+  uint32_t gamepad_id;
+} yguilib_sdl3_GamepadDeviceEvent;
+
+typedef struct yguilib_sdl3_GamepadButtonEvent {
+  yguilib_sdl3_EventType type;
+  uint32_t gamepad_id;
+  int32_t button;
+  uint8_t down;
+  uint8_t padding[3];
+} yguilib_sdl3_GamepadButtonEvent;
+
+typedef struct yguilib_sdl3_GamepadAxisEvent {
+  yguilib_sdl3_EventType type;
+  uint32_t gamepad_id;
+  int32_t axis;
+  int16_t value;
+  int16_t padding;
+} yguilib_sdl3_GamepadAxisEvent;
+
 typedef union yguilib_sdl3_Event {
   yguilib_sdl3_EventType type;
   yguilib_sdl3_WindowEvent window;
@@ -111,6 +168,9 @@ typedef union yguilib_sdl3_Event {
   yguilib_sdl3_KeyEvent key;
   yguilib_sdl3_TextEditingEvent text_editing;
   yguilib_sdl3_TextInputEvent text_input;
+  yguilib_sdl3_GamepadDeviceEvent gamepad_device;
+  yguilib_sdl3_GamepadButtonEvent gamepad_button;
+  yguilib_sdl3_GamepadAxisEvent gamepad_axis;
 } yguilib_sdl3_Event;
 
 /**
@@ -419,6 +479,14 @@ int yguilib_sdl3_set_relative_mouse_mode(uint32_t window_id, int enabled);
  * @return 0 on success, or -1 on failure.
  */
 int yguilib_sdl3_warp_mouse_in_window(uint32_t window_id, float x, float y);
+
+/**
+ * Gets the human-readable name for an open gamepad.
+ *
+ * @param gamepad_id Gamepad instance ID.
+ * @return Borrowed UTF-8 name string, or NULL if unknown or closed.
+ */
+const char *yguilib_sdl3_get_gamepad_name(uint32_t gamepad_id);
 
 #ifdef __cplusplus
 }

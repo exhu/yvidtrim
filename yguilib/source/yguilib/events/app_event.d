@@ -1,6 +1,7 @@
 module yguilib.events.app_event;
 
 import yguilib.events.event_id : EventId;
+import yguilib.events.gamepad : GamepadAxis, GamepadButton;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.events.payload : ViewPayload;
 import yguilib.widgets.widget : Widget;
@@ -52,6 +53,16 @@ struct AppEvent {
     textEditing,
     /// Text input entered.
     textInput,
+    /// Gamepad device connected.
+    gamepadAdded,
+    /// Gamepad device disconnected.
+    gamepadRemoved,
+    /// Gamepad button pressed.
+    gamepadButtonDown,
+    /// Gamepad button released.
+    gamepadButtonUp,
+    /// Gamepad axis moved.
+    gamepadAxisMotion,
     /// Application quit requested.
     appQuit,
     /// Internal event for one WidgetSystem (see `SystemData.target`).
@@ -81,6 +92,16 @@ struct AppEvent {
     switch (fKind) {
       case Kind.mouseMotion, Kind.mouseButtonDown, Kind.mouseButtonUp,
         Kind.mouseWheel:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  bool isGamepadEvent() const nothrow @safe {
+    switch (fKind) {
+      case Kind.gamepadAdded, Kind.gamepadRemoved, Kind.gamepadButtonDown,
+        Kind.gamepadButtonUp, Kind.gamepadAxisMotion:
         return true;
       default:
         return false;
@@ -234,6 +255,47 @@ struct AppEvent {
     int editLength = 0;
   }
 
+  /// Gamepad device connection payload.
+  struct GamepadDeviceData {
+    /// SDL gamepad instance ID.
+    /// Valid when: Kind.gamepadAdded or Kind.gamepadRemoved.
+    uint gamepadId = 0;
+  }
+
+  /// Gamepad button payload.
+  struct GamepadButtonData {
+    /// SDL gamepad instance ID.
+    /// Valid when: Kind.gamepadButtonDown or Kind.gamepadButtonUp.
+    uint gamepadId = 0;
+
+    /// Gamepad button identifier.
+    /// Valid when: Kind.gamepadButtonDown or Kind.gamepadButtonUp.
+    GamepadButton button = GamepadButton.invalid;
+
+    /// True when the button is pressed, false when released.
+    /// Valid when: Kind.gamepadButtonDown or Kind.gamepadButtonUp.
+    bool down = false;
+  }
+
+  /// Gamepad axis motion payload.
+  struct GamepadAxisData {
+    /// SDL gamepad instance ID.
+    /// Valid when: Kind.gamepadAxisMotion.
+    uint gamepadId = 0;
+
+    /// Gamepad axis identifier.
+    /// Valid when: Kind.gamepadAxisMotion.
+    GamepadAxis axis = GamepadAxis.invalid;
+
+    /// Raw signed 16-bit axis value (`short.min..short.max`).
+    /// Valid when: Kind.gamepadAxisMotion.
+    short value = 0;
+
+    /// Normalized axis value in `-1.0f..1.0f`.
+    /// Valid when: Kind.gamepadAxisMotion.
+    float normalized = 0.0f;
+  }
+
   /// User custom event payload.
   struct UserData {
     /// Registered custom event identifier.
@@ -331,6 +393,36 @@ struct AppEvent {
     return payload.textData;
   }
 
+  /// Gamepad device connection details.
+  /// Valid when: Kind.gamepadAdded or Kind.gamepadRemoved.
+  ref inout(GamepadDeviceData) getGamepadDevice() inout {
+    assert(
+      getKind() == Kind.gamepadAdded || getKind() == Kind.gamepadRemoved,
+      "AppEvent.gamepadDevice accessed for wrong Kind"
+    );
+    return payload.gamepadDevice;
+  }
+
+  /// Gamepad button details.
+  /// Valid when: Kind.gamepadButtonDown or Kind.gamepadButtonUp.
+  ref inout(GamepadButtonData) getGamepadButton() inout {
+    assert(
+      getKind() == Kind.gamepadButtonDown || getKind() == Kind.gamepadButtonUp,
+      "AppEvent.gamepadButton accessed for wrong Kind"
+    );
+    return payload.gamepadButton;
+  }
+
+  /// Gamepad axis motion details.
+  /// Valid when: Kind.gamepadAxisMotion.
+  ref inout(GamepadAxisData) getGamepadAxis() inout {
+    assert(
+      getKind() == Kind.gamepadAxisMotion,
+      "AppEvent.gamepadAxis accessed for wrong Kind"
+    );
+    return payload.gamepadAxis;
+  }
+
   /// User event details.
   /// Valid when: Kind.user.
   ref inout(UserData) getUser() inout {
@@ -415,6 +507,29 @@ struct AppEvent {
     return ev;
   }
 
+  /// Constructs gamepad device events with GamepadDeviceData payload.
+  static AppEvent gamepadDeviceEvent(Kind kind, GamepadDeviceData data) {
+    assert(kind == Kind.gamepadAdded || kind == Kind.gamepadRemoved);
+    auto ev = AppEvent(kind);
+    ev.payload.gamepadDevice = data;
+    return ev;
+  }
+
+  /// Constructs gamepad button events with GamepadButtonData payload.
+  static AppEvent gamepadButtonEvent(Kind kind, GamepadButtonData data) {
+    assert(kind == Kind.gamepadButtonDown || kind == Kind.gamepadButtonUp);
+    auto ev = AppEvent(kind);
+    ev.payload.gamepadButton = data;
+    return ev;
+  }
+
+  /// Constructs gamepad axis motion events with GamepadAxisData payload.
+  static AppEvent gamepadAxisEvent(GamepadAxisData data) {
+    auto ev = AppEvent(Kind.gamepadAxisMotion);
+    ev.payload.gamepadAxis = data;
+    return ev;
+  }
+
   static AppEvent userEvent(UserData data) {
     auto ev = AppEvent(Kind.user);
     ev.payload.user = data;
@@ -465,6 +580,12 @@ package(yguilib):
       return payload.keyData == other.payload.keyData;
     case Kind.textEditing, Kind.textInput:
       return payload.textData == other.payload.textData;
+    case Kind.gamepadAdded, Kind.gamepadRemoved:
+      return payload.gamepadDevice == other.payload.gamepadDevice;
+    case Kind.gamepadButtonDown, Kind.gamepadButtonUp:
+      return payload.gamepadButton == other.payload.gamepadButton;
+    case Kind.gamepadAxisMotion:
+      return payload.gamepadAxis == other.payload.gamepadAxis;
     case Kind.widgetSystem:
       return payload.system.target is other.payload.system.target &&
         payload.system.widget is other.payload.system.widget &&
@@ -507,6 +628,9 @@ private:
     WheelData wheel;
     KeyData keyData;
     TextData textData;
+    GamepadDeviceData gamepadDevice;
+    GamepadButtonData gamepadButton;
+    GamepadAxisData gamepadAxis;
     UserData user;
     ViewData view;
     SystemData system;
@@ -830,4 +954,77 @@ unittest {
 
   assert(ev4.getView().payload.get!ClassRefPayload().obj !is null);
   assert(ev4.getView().payload.get!ClassRefPayload().obj.id == 777);
+}
+
+// Gamepad events: factories, getters, isGamepadEvent, and equalsContent.
+unittest {
+  const AppEvent added = AppEvent.gamepadDeviceEvent(
+    AppEvent.Kind.gamepadAdded,
+    AppEvent.GamepadDeviceData(3)
+  );
+  assert(added.getKind() == AppEvent.Kind.gamepadAdded);
+  assert(added.isGamepadEvent());
+  assert(!added.isKeyboardEvent() && !added.isMouseEvent());
+  assert(added.getGamepadDevice().gamepadId == 3);
+  assert(added.equalsContent(AppEvent.gamepadDeviceEvent(
+    AppEvent.Kind.gamepadAdded,
+    AppEvent.GamepadDeviceData(3)
+  )));
+  assert(!added.equalsContent(AppEvent.gamepadDeviceEvent(
+    AppEvent.Kind.gamepadAdded,
+    AppEvent.GamepadDeviceData(4)
+  )));
+
+  const AppEvent removed = AppEvent.gamepadDeviceEvent(
+    AppEvent.Kind.gamepadRemoved,
+    AppEvent.GamepadDeviceData(3)
+  );
+  assert(removed.getKind() == AppEvent.Kind.gamepadRemoved);
+  assert(removed.isGamepadEvent());
+  assert(removed.getGamepadDevice().gamepadId == 3);
+  assert(!added.equalsContent(removed));
+
+  const AppEvent btnDown = AppEvent.gamepadButtonEvent(
+    AppEvent.Kind.gamepadButtonDown,
+    AppEvent.GamepadButtonData(3, GamepadButton.south, true)
+  );
+  assert(btnDown.getKind() == AppEvent.Kind.gamepadButtonDown);
+  assert(btnDown.isGamepadEvent());
+  assert(btnDown.getGamepadButton().gamepadId == 3);
+  assert(btnDown.getGamepadButton().button == GamepadButton.south);
+  assert(btnDown.getGamepadButton().down);
+  assert(btnDown.equalsContent(AppEvent.gamepadButtonEvent(
+    AppEvent.Kind.gamepadButtonDown,
+    AppEvent.GamepadButtonData(3, GamepadButton.south, true)
+  )));
+  assert(!btnDown.equalsContent(AppEvent.gamepadButtonEvent(
+    AppEvent.Kind.gamepadButtonDown,
+    AppEvent.GamepadButtonData(3, GamepadButton.east, true)
+  )));
+
+  const AppEvent btnUp = AppEvent.gamepadButtonEvent(
+    AppEvent.Kind.gamepadButtonUp,
+    AppEvent.GamepadButtonData(3, GamepadButton.south, false)
+  );
+  assert(btnUp.getKind() == AppEvent.Kind.gamepadButtonUp);
+  assert(btnUp.isGamepadEvent());
+  assert(!btnUp.getGamepadButton().down);
+
+  const AppEvent axisEv = AppEvent.gamepadAxisEvent(
+    AppEvent.GamepadAxisData(3, GamepadAxis.leftX, 16384, 0.5f)
+  );
+  assert(axisEv.getKind() == AppEvent.Kind.gamepadAxisMotion);
+  assert(axisEv.isGamepadEvent());
+  assert(axisEv.getGamepadAxis().gamepadId == 3);
+  assert(axisEv.getGamepadAxis().axis == GamepadAxis.leftX);
+  assert(axisEv.getGamepadAxis().value == 16384);
+  assert(axisEv.getGamepadAxis().normalized == 0.5f);
+  assert(axisEv.equalsContent(AppEvent.gamepadAxisEvent(
+    AppEvent.GamepadAxisData(3, GamepadAxis.leftX, 16384, 0.5f)
+  )));
+  assert(!axisEv.equalsContent(AppEvent.gamepadAxisEvent(
+    AppEvent.GamepadAxisData(3, GamepadAxis.leftY, 16384, 0.5f)
+  )));
+
+  assert(!AppEvent(AppEvent.Kind.update).isGamepadEvent());
 }

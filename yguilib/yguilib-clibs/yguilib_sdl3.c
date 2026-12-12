@@ -23,8 +23,105 @@ _Static_assert(
   "yguilib_sdl3_LogPriority must match SDL_LogPriority"
 );
 
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_BUTTON_INVALID == SDL_GAMEPAD_BUTTON_INVALID &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_SOUTH == SDL_GAMEPAD_BUTTON_SOUTH &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_EAST == SDL_GAMEPAD_BUTTON_EAST &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_WEST == SDL_GAMEPAD_BUTTON_WEST &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_NORTH == SDL_GAMEPAD_BUTTON_NORTH &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_BACK == SDL_GAMEPAD_BUTTON_BACK &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_GUIDE == SDL_GAMEPAD_BUTTON_GUIDE &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_START == SDL_GAMEPAD_BUTTON_START &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_LEFT_STICK == SDL_GAMEPAD_BUTTON_LEFT_STICK &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_RIGHT_STICK ==
+      SDL_GAMEPAD_BUTTON_RIGHT_STICK &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_LEFT_SHOULDER ==
+      SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_RIGHT_SHOULDER ==
+      SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_UP == SDL_GAMEPAD_BUTTON_DPAD_UP &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_DOWN == SDL_GAMEPAD_BUTTON_DPAD_DOWN &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_LEFT == SDL_GAMEPAD_BUTTON_DPAD_LEFT &&
+    YGUILIB_SDL3_GAMEPAD_BUTTON_DPAD_RIGHT == SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+  "yguilib_sdl3_GamepadButton must match SDL_GamepadButton"
+);
+
+_Static_assert(
+  YGUILIB_SDL3_GAMEPAD_AXIS_INVALID == SDL_GAMEPAD_AXIS_INVALID &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_LEFTX == SDL_GAMEPAD_AXIS_LEFTX &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_LEFTY == SDL_GAMEPAD_AXIS_LEFTY &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_RIGHTX == SDL_GAMEPAD_AXIS_RIGHTX &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_RIGHTY == SDL_GAMEPAD_AXIS_RIGHTY &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_LEFT_TRIGGER == SDL_GAMEPAD_AXIS_LEFT_TRIGGER &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_RIGHT_TRIGGER ==
+      SDL_GAMEPAD_AXIS_RIGHT_TRIGGER &&
+    YGUILIB_SDL3_GAMEPAD_AXIS_COUNT == SDL_GAMEPAD_AXIS_COUNT,
+  "yguilib_sdl3_GamepadAxis must match SDL_GamepadAxis"
+);
+
+#define YGUILIB_MAX_GAMEPADS 16
+
+typedef struct yguilib_GamepadSlot {
+  SDL_JoystickID id;
+  SDL_Gamepad *handle;
+} yguilib_GamepadSlot;
+
 static int g_sdl_initialized = 0;
 static uint32_t g_wake_event_type = 0;
+static yguilib_GamepadSlot g_gamepads[YGUILIB_MAX_GAMEPADS];
+
+static void open_gamepad_slot(SDL_JoystickID id) {
+  if (id == 0) {
+    return;
+  }
+  for (int i = 0; i < YGUILIB_MAX_GAMEPADS; ++i) {
+    if (g_gamepads[i].handle && g_gamepads[i].id == id) {
+      return;
+    }
+  }
+  for (int i = 0; i < YGUILIB_MAX_GAMEPADS; ++i) {
+    if (!g_gamepads[i].handle) {
+      SDL_Gamepad *const gp = SDL_OpenGamepad(id);
+      if (gp) {
+        g_gamepads[i].id = id;
+        g_gamepads[i].handle = gp;
+      } else {
+        SDL_Log(
+          "yguilib: SDL_OpenGamepad(%u) failed: %s",
+          (unsigned)id,
+          SDL_GetError()
+        );
+      }
+      return;
+    }
+  }
+  SDL_Log(
+    "yguilib: gamepad table full (%d), ignoring gamepad %u",
+    YGUILIB_MAX_GAMEPADS,
+    (unsigned)id
+  );
+}
+
+static void close_gamepad_slot(SDL_JoystickID id) {
+  for (int i = 0; i < YGUILIB_MAX_GAMEPADS; ++i) {
+    if (g_gamepads[i].handle && g_gamepads[i].id == id) {
+      SDL_CloseGamepad(g_gamepads[i].handle);
+      g_gamepads[i].handle = NULL;
+      g_gamepads[i].id = 0;
+      return;
+    }
+  }
+}
+
+static void close_all_gamepads(void) {
+  for (int i = 0; i < YGUILIB_MAX_GAMEPADS; ++i) {
+    if (g_gamepads[i].handle) {
+      SDL_CloseGamepad(g_gamepads[i].handle);
+      g_gamepads[i].handle = NULL;
+      g_gamepads[i].id = 0;
+    }
+  }
+}
 
 static void fill_window_size_and_scale(
   uint32_t window_id,
@@ -167,6 +264,49 @@ static int convert_key_text_event(
   }
 }
 
+static int convert_gamepad_event(
+  const SDL_Event *src,
+  yguilib_sdl3_Event *dst
+) {
+  switch (src->type) {
+    case SDL_EVENT_GAMEPAD_ADDED:
+      open_gamepad_slot(src->gdevice.which);
+      dst->type = YGUILIB_SDL3_EVENT_GAMEPAD_ADDED;
+      dst->gamepad_device.gamepad_id = (uint32_t)src->gdevice.which;
+      return 1;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+      close_gamepad_slot(src->gdevice.which);
+      dst->type = YGUILIB_SDL3_EVENT_GAMEPAD_REMOVED;
+      dst->gamepad_device.gamepad_id = (uint32_t)src->gdevice.which;
+      return 1;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+      const int is_down = (src->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) ? 1 : 0;
+      dst->type = is_down
+        ? YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_DOWN
+        : YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_UP;
+      dst->gamepad_button.gamepad_id = (uint32_t)src->gbutton.which;
+      dst->gamepad_button.button =
+        (src->gbutton.button < (uint8_t)YGUILIB_SDL3_GAMEPAD_BUTTON_COUNT)
+        ? (int32_t)src->gbutton.button
+        : (int32_t)YGUILIB_SDL3_GAMEPAD_BUTTON_INVALID;
+      dst->gamepad_button.down = (uint8_t)is_down;
+      return 1;
+    }
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      dst->type = YGUILIB_SDL3_EVENT_GAMEPAD_AXIS_MOTION;
+      dst->gamepad_axis.gamepad_id = (uint32_t)src->gaxis.which;
+      dst->gamepad_axis.axis =
+        (src->gaxis.axis < (uint8_t)YGUILIB_SDL3_GAMEPAD_AXIS_COUNT)
+        ? (int32_t)src->gaxis.axis
+        : (int32_t)YGUILIB_SDL3_GAMEPAD_AXIS_INVALID;
+      dst->gamepad_axis.value = src->gaxis.value;
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 static int convert_sdl_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
   SDL_zerop(dst);
   if (g_wake_event_type != 0 && src->type == g_wake_event_type) {
@@ -178,7 +318,7 @@ static int convert_sdl_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
     return 1;
   }
   if (convert_window_event(src, dst) || convert_mouse_event(src, dst)
-    || convert_key_text_event(src, dst)) {
+    || convert_key_text_event(src, dst) || convert_gamepad_event(src, dst)) {
     return 1;
   }
   dst->type = YGUILIB_SDL3_EVENT_UNKNOWN;
@@ -202,7 +342,14 @@ int yguilib_sdl3_init(void) {
     if (!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO)) {
       return -1;
     }
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+      SDL_Log(
+        "yguilib: SDL_INIT_GAMEPAD failed (%s), continuing without",
+        SDL_GetError()
+      );
+    }
     if (register_wake_event() == 0) {
+      close_all_gamepads();
       SDL_Quit();
       return -1;
     }
@@ -213,6 +360,7 @@ int yguilib_sdl3_init(void) {
 
 void yguilib_sdl3_quit(void) {
   if (g_sdl_initialized) {
+    close_all_gamepads();
     SDL_Quit();
     g_sdl_initialized = 0;
     g_wake_event_type = 0;
@@ -566,4 +714,17 @@ int yguilib_sdl3_warp_mouse_in_window(uint32_t window_id, float x, float y) {
   }
   SDL_WarpMouseInWindow(win, x, y);
   return 0;
+}
+
+const char *yguilib_sdl3_get_gamepad_name(uint32_t gamepad_id) {
+  if (!g_sdl_initialized || gamepad_id == 0) {
+    return NULL;
+  }
+  for (int i = 0; i < YGUILIB_MAX_GAMEPADS; ++i) {
+    if (g_gamepads[i].handle
+        && g_gamepads[i].id == (SDL_JoystickID)gamepad_id) {
+      return SDL_GetGamepadName(g_gamepads[i].handle);
+    }
+  }
+  return NULL;
 }

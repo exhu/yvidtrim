@@ -244,9 +244,10 @@ unittest {
   auto b = page.getFileDialog();
 
   // Dispatches like the event loop: the page controller first; while a
-  // dialog is shown the modal barrier keeps input from both controllers.
+  // dialog is shown the blocking context keeps raw input from both controllers.
   HandleResult dispatch(AppEvent ev) {
-    if ((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive()) {
+    if ((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
+        ui.hasBlockingInputContext()) {
       return HandleResult.nothing();
     }
     const HandleResult r = ctrl.handleEvent(ev);
@@ -271,7 +272,7 @@ unittest {
   // dialog instead.
   HandleResult pressEsc() {
     const HandleResult r = dispatch(esc);
-    if (!ui.getModalActive()) {
+    if (!ui.hasBlockingInputContext()) {
       return r;
     }
     assert(!r.consume);
@@ -348,7 +349,7 @@ unittest {
     "Page 15: Dialogs | Last: A: closed by Esc | Backdrop click: ignored");
 
   // Without an open dialog Esc (bound to quit) quits via DemoController.
-  assert(!ui.getModalActive());
+  assert(!ui.hasBlockingInputContext());
   assert(ui.getCommands().findKeyBinding(
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false), false
   ).command == cmds.quit.id);

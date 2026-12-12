@@ -1350,7 +1350,8 @@ unittest {
   // included, then syncs the view (shows/hides the overlay dialogs).
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
-    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive())) {
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
+        ui.hasBlockingInputContext())) {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
@@ -1375,7 +1376,7 @@ unittest {
   dispatch(question);
   assert(!shuttle.getState().playing);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
-  assert(ui.getModalActive());
+  assert(ui.hasBlockingInputContext());
 
   // The modal barrier blocks player keys and `?` while Help is open.
   assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
@@ -1388,7 +1389,7 @@ unittest {
   // Esc arrives as the dialog layer's cancel event and closes Help.
   dispatchView(dialogCancelEv);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
-  assert(!ui.getModalActive());
+  assert(!ui.hasBlockingInputContext());
 
   // Help button opens Help (a second press keeps it open), backdrop click
   // dismisses it; the backdrop event comes from the shared dialog layer.
@@ -1436,7 +1437,7 @@ unittest {
   assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
   assert(modelTracker.getModel().exportProgress == 0.5);
   assert(!modelTracker.getModel().exportFinished);
-  assert(ui.getModalActive());
+  assert(ui.hasBlockingInputContext());
 
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   dispatchView(dialogCancelEv);
@@ -1451,7 +1452,7 @@ unittest {
   // Cancel (Esc) now dismisses the Export overlay (as does Close).
   dispatchView(dialogCancelEv);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
-  assert(!ui.getModalActive());
+  assert(!ui.hasBlockingInputContext());
 
   // G opens the jump dialog preset with the current time; Esc closes it.
   dispatch(keyEv(Keycode.g, Scancode.g, 0));
@@ -1642,7 +1643,8 @@ unittest {
   // included, then syncs the view (shows/hides the overlay dialogs).
   HandleResult dispatch(AppEvent ev) {
     HandleResult res;
-    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) && ui.getModalActive())) {
+    if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
+        ui.hasBlockingInputContext())) {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
@@ -1829,7 +1831,7 @@ unittest {
       return HandleResult.consumed();
     }
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
-      ui.getModalActive();
+      ui.hasBlockingInputContext();
     if (!blocked) {
       auto res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
@@ -2309,7 +2311,7 @@ unittest {
     dispatchKeyForTest(ctrl, ui, ctrlComma);
     assert(modelTracker.getModel().activeOverlay == OverlayKind.options);
     view.update();
-    assert(ui.getModalActive());
+    assert(ui.hasBlockingInputContext());
 
     // Toggling keepAudio updates OptionsModel, CommandStateModel, and plan.
     ctrl.handleEvent(fireForTest(cmds.keepAudio));
@@ -2324,7 +2326,7 @@ unittest {
     );
     assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
     view.update();
-    assert(!ui.getModalActive());
+    assert(!ui.hasBlockingInputContext());
 
     // Toggle loop / mute sync CommandStateModel checked state.
     ctrl.handleEvent(fireForTest(cmds.toggleLoop));

@@ -871,6 +871,14 @@ version (unittest) {
       return views;
     }
 
+    override void enterCapturedMode(Widget target) {}
+
+    override void leaveCapturedMode() {}
+
+    override Widget getCapturedWidget() {
+      return null;
+    }
+
     override void focusWidget(Widget w) {
     }
 

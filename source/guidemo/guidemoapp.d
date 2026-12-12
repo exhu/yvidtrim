@@ -52,6 +52,12 @@
  *    - Nested modal dialogs on the shared dialog layer: dialog B hides
  *      dialog A and restates its context; closing B shows A again; Esc or
  *      Close closes the top dialog; backdrop click closes or is ignored.
+ * 10. commands/context.d, commands/registry.d, commands/bindings_json.d &
+ *     ViewportCapture:
+ *    - Game-like arena (Page 16): persistent captured viewport mode,
+ *      relative mouse aim, WASD + gamepad movement, spell/mouse/gamepad
+ *      bindings, blocking "inventory"/"spells" contexts, live InputMode &
+ *      InputContextStack HUD, interactive key rebinding & JSON export/import.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -65,7 +71,8 @@
  *                 Page 8: Knob / cursor lock, Page 9: Button,
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
  *                 Page 12: Video, Page 13: Text Edit,
- *                 Page 14: Popup Menu, Page 15: Dialogs via Ctrl+Tab)
+ *                 Page 14: Popup Menu, Page 15: Dialogs,
+ *                 Page 16: Input Modes via Ctrl+Tab)
  *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
  *   While a text edit has focus, [Q]/[Esc] and [1-9,0] type into it.
  *   While a popup menu is open it takes every key ([Esc] closes it).
@@ -117,6 +124,8 @@ import guidemo.pages.dialogs_controller : DialogsPageController;
 import guidemo.pages.dialogs_page : DialogsPage;
 import guidemo.pages.gamepad_controller : GamepadPageController;
 import guidemo.pages.gamepad_page : GamepadPage;
+import guidemo.pages.input_modes_controller : InputModesPageController;
+import guidemo.pages.input_modes_page : InputModesPage, InputModesPageModel;
 import guidemo.pages.knob_controller : KnobPageController;
 import guidemo.pages.knob_page : KnobPage;
 import guidemo.pages.layout_painter_controller : LayoutPainterPageController;
@@ -291,6 +300,7 @@ Widget[] registerDemoPages(
   roots ~= registerTextEditPage(ui, demoTracker, rootWidget);
   roots ~= registerPopupMenuPage(ui, demoTracker, rootWidget);
   roots ~= registerDialogsPage(ui, demoTracker, rootWidget);
+  roots ~= registerInputModesPage(ui, demoTracker, rootWidget);
   assert(roots.length == getPageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -513,5 +523,19 @@ Widget registerDialogsPage(
     DialogsPage,
     DialogsPageController,
     DialogsPageModel
+  )(ui, demoTracker, rootWidget).getRootWidget();
+}
+
+/// Creates Page 16 (Input Modes arena) and pushes its controller. Returns
+/// the page root.
+Widget registerInputModesPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  return registerSimplePage!(
+    InputModesPage,
+    InputModesPageController,
+    InputModesPageModel
   )(ui, demoTracker, rootWidget).getRootWidget();
 }

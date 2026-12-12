@@ -1,5 +1,6 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
+import yguilib.commands.context : InputContext, InputMode;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.widgets.widget : Widget;
@@ -40,8 +41,9 @@ interface UiSystem : WidgetSystemHost {
   /**
    * Controllers form an ordered list of event handlers, newest first:
    * discrete events go to the newest controller first and stop at the
-   * first that consumes them. Not a modal stack: modality comes from the
-   * dialog layer (see `modalActive` and `Controller.inputUnderModal`).
+   * first that consumes them. Not a modal stack: modality comes from
+   * blocking input contexts (e.g. `dialogInputContext` pushed by the
+   * dialog layer; see `hasBlockingInputContext()`).
    *
    * Removes the newest controller (no-op when the list is empty).
    */
@@ -70,6 +72,23 @@ interface UiSystem : WidgetSystemHost {
   /// key bindings, labels and shortcut text. Main-thread only.
   CommandRegistry getCommands();
 
+  /// Pushes an input context onto the context stack. Asserts `name` is
+  /// non-empty and not `globalInputContext`. Releases held key bindings
+  /// whose context becomes inactive. Main-thread only.
+  void pushInputContext(string name, bool blocksLower);
+  /// Pops the topmost input context matching `name`; returns false if not
+  /// found or if it is the base `mainInputContext`. Releases held key
+  /// bindings whose context becomes inactive. Main-thread only.
+  bool popInputContext(string name);
+  /// True if `name` is `globalInputContext` or present on the context stack.
+  bool hasInputContext(string name) const;
+  /// True if any entry on the input context stack has `blocksLower == true`.
+  bool hasBlockingInputContext() const;
+  /// Returns the input context stack entries from bottom to top.
+  const(InputContext)[] getInputContexts() const;
+  /// Returns the coarse classification of the current UI input mode.
+  InputMode getInputMode();
+
   void mainEventLoop();
   uint nextWidgetId();
   Widget makeWidget();
@@ -93,15 +112,6 @@ interface UiSystem : WidgetSystemHost {
    * Main-thread only.
    */
   bool getTextInputActive();
-
-  /**
-   * True while the modal dialog layer (`getDialogLayer()`, an input-enabled
-   * `Focus.modalRoot`) is shown, i.e. a dialog is open. While it is true,
-   * input events (keyboard, text, mouse, wheel) skip controllers whose
-   * `Controller.inputUnderModal` is false (the modal barrier). Main-thread
-   * only.
-   */
-  bool getModalActive();
 
   /// Returns a JSON string with debugging info (controller stack, registered
   /// views and view controllers, main window and root widget name/uId) in the

@@ -710,11 +710,10 @@ EventIdMap suppressedEventMap(in PopupMenuEvents ev) {
 
 /**
  * Interaction controller of one `PopupMenu`. It is on the controller stack
- * only while the menu is open, keeping `inputUnderModal = false` and relying
- * on `PopupMenuSystem` (capture pass via `handleInputEvent`) plus internal
- * `AppEvent.Kind.view` events: it consumes keyboard, text and wheel events
- * and the menu's internal view events; raw mouse events pass on to
- * `InputSystem`.
+ * only while the menu is open, relying on `PopupMenuSystem` (capture pass
+ * via `handleInputEvent`) plus internal `AppEvent.Kind.view` events: it
+ * consumes keyboard, text and wheel events and the menu's internal view
+ * events; raw mouse events pass on to `InputSystem`.
  */
 final class PopupMenuController : DefaultController {
   this(UiSystem ui, PopupMenu menu) {
@@ -1585,14 +1584,13 @@ version (unittest) {
           return;
         }
       }
-      const bool modalBarrier = (ev.isKeyboardEvent() ||
-        ev.isMouseEvent()) && ui.getModalActive();
-      foreach_reverse (c; ui.stack.dup) {
-        if (modalBarrier && !c.getInputUnderModal()) {
-          continue;
-        }
-        if (c.handleEvent(ev).consume) {
-          return;
+      const bool inputBlocked = (ev.isKeyboardEvent() ||
+        ev.isMouseEvent()) && ui.hasBlockingInputContext();
+      if (!inputBlocked) {
+        foreach_reverse (c; ui.stack.dup) {
+          if (c.handleEvent(ev).consume) {
+            return;
+          }
         }
       }
       WidgetSystem[3] systems = [ui.focusSys, input, textSys];
@@ -2148,7 +2146,7 @@ unittest {
 
 // Modal safety: showDialog closes any open PopupMenu so it cannot swallow
 // input behind the dialog; a PopupMenu opened inside an active modal dialog
-// still works with inputUnderModal == false via capture + view events.
+// still works via capture + view events.
 unittest {
   import yguilib.controls.dialog : DialogCardBuilder, closeDialog, showDialog;
   import yguilib.controls.ui_layers : createDialogLayer;
@@ -2164,8 +2162,6 @@ unittest {
     .build(h.ui, dialogLayer);
   h.step();
 
-  assert(!h.menu.menuController.getInputUnderModal());
-
   // 1. Open menu, then show a modal dialog: menu closes and stops capturing.
   h.open(PointF(20, 20));
   assert(h.menu.isOpen());
@@ -2173,7 +2169,7 @@ unittest {
 
   showDialog(h.ui, card);
   h.step();
-  assert(h.ui.getModalActive());
+  assert(h.ui.hasBlockingInputContext());
   assert(!h.menu.isOpen());
   assert(!h.menuControllerOnStack());
   assert(h.ui.findWidgetSystem!PopupMenuSystem().getOpenMenu() is null);
@@ -2205,7 +2201,7 @@ unittest {
   assert(h.below.viewEventsNamed("yguilib.popupmenu.closed").length == 1);
 
   closeDialog(h.ui, card);
-  assert(!h.ui.getModalActive());
+  assert(!h.ui.hasBlockingInputContext());
 }
 
 // Checkable and command-bound popup menu items: state sync, checkmark column,

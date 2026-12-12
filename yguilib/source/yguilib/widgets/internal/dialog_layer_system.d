@@ -36,6 +36,12 @@ void syncDialogLayer(
   selectSwitcherChild(layer, comp.getTop(), excluded);
 }
 
+/// Returns the shared dialog layer, or null when none exists.
+alias DialogLayerSource = Widget delegate();
+
+/// Invoked when releasing a dialog empties the dialog stack.
+alias DialogEmptyCallback = void delegate();
+
 /**
  * Drops a released dialog from its parent layer's dialog stack and shows
  * the new top dialog (or hides the layer when the stack becomes empty).
@@ -51,17 +57,25 @@ final class DialogLayerSystem : WidgetSystem {
   @disable this();
 
   /// `layerSource` returns the shared dialog layer, or null when none
-  /// exists (e.g. `UiSystem.dialogLayer`). Registers `DialogLayerEvents` in
+  /// exists (e.g. `UiSystem.getDialogLayer`). `onEmpty` is called when
+  /// releasing a dialog empties the stack. Registers `DialogLayerEvents` in
   /// `registry`.
-  this(EventRegistry registry, Widget delegate() layerSource) {
+  this(
+    EventRegistry registry,
+    DialogLayerSource layerSource,
+    DialogEmptyCallback onEmpty
+  ) {
     assert(registry !is null);
     assert(layerSource !is null, "layerSource must not be null");
+    assert(onEmpty !is null, "onEmpty must not be null");
     fLayerSource = layerSource;
+    fOnEmpty = onEmpty;
     fEvents = registry.registerSet!DialogLayerEvents("yguilib.dialog");
   }
 
   invariant {
     assert(fLayerSource !is null);
+    assert(fOnEmpty !is null);
   }
 
   override SystemPhase getPhases() const nothrow @safe {
@@ -106,10 +120,14 @@ final class DialogLayerSystem : WidgetSystem {
       return;
     }
     syncDialogLayer(layer, comp, w);
+    if (comp.getTop() is null) {
+      fOnEmpty();
+    }
   }
 
 private:
-  Widget delegate() fLayerSource;
+  DialogLayerSource fLayerSource;
+  DialogEmptyCallback fOnEmpty;
   DialogLayerEvents fEvents;
 }
 
@@ -140,20 +158,26 @@ unittest {
   syncDialogLayer(layer, comp, null);
   assert(layer.visible && !a.visible && b.visible);
 
+  uint emptyCalls = 0;
   auto sys = new DialogLayerSystem(
-    new EventRegistry(), delegate Widget() { return layer; }
+    new EventRegistry(),
+    delegate Widget() { return layer; },
+    () { emptyCalls++; }
   );
   sys.onWidgetReleased(b);
   assert(!comp.contains(b));
   assert(comp.getTop() is a);
   assert(layer.visible && a.visible);
+  assert(emptyCalls == 0);
 
   // A widget that is not stacked changes nothing.
   sys.onWidgetReleased(b);
   sys.onWidgetReleased(layer);
   assert(layer.visible && a.visible);
+  assert(emptyCalls == 0);
 
   sys.onWidgetReleased(a);
   assert(comp.getTop() is null);
   assert(!layer.visible);
+  assert(emptyCalls == 1);
 }

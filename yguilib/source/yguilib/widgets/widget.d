@@ -94,6 +94,7 @@ struct WidgetComponents {
   DefaultButton defaultButton;
   KeyboardEvent keyboardEvent;
   MouseEvent mouseEvent;
+  ViewportCapture viewportCapture;
 
   import yguilib.widgets.virtlist_comp : VirtListComponent;
 

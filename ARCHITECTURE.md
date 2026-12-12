@@ -32,7 +32,7 @@ yvidtrim/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
 │   │   ├── uisystem.d, model.d, timers.d # UiSystem; ModelTracker; TimerId
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
-│   │   ├── commands/      # final CommandRegistry; command_key_system
+│   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
 │   │   │   ├── button.d, checkbox.d  # ButtonBuilder; CheckboxBuilder
 │   │   │   ├── internal/             # common (arrows, view events),
@@ -44,7 +44,7 @@ yvidtrim/
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
-│   │   ├── events/        # app_event, event_id, keyboard, payload, MessageBus
+│   │   ├── events/        # app_event, event_id, keyboard, mouse, gamepad, ...
 │   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
 │   │   │   ├── canvas.d, canvas_types.d, path2d.d # Canvas; *_test.d (GL)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
@@ -99,10 +99,10 @@ Phase 1: UiSystemImpl.drainMessageBus()
   └─► dispatchDiscreteEvent: each pass stops on consume, ends the event
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
-           ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6
+           ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
            ├─► Button/TextEdit ──► Enter/Space; text/IME, clipboard, plain keys
            ├─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
-           └─► CommandKeySystem (100) ──► key bindings fire commands
+           └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
            ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
@@ -128,8 +128,12 @@ focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
 `FocusControl` focuses widgets/groups; `WidgetSystemHost.getClipboardText`.
 Enter (Space only after keyboard focus: `getFocusVisible`) presses a focused
 `ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
-**Commands**: `CommandKeySystem` fires bindings as `CommandPayload` view events
-(`repeat`/`release`); yvidtrim keys and `.command()` buttons: `handleCommand`.
+**Commands & input modes**: `UiSystem` tracks `InputMode` (`normal`,
+`widgetFocus`, `modalDialog`, `capturedViewport`) and an `InputContextStack`
+(`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on
+`global`). `CommandKeySystem` fires key, mouse, and SDL3 gamepad bindings
+matching active contexts as `CommandPayload` (`CommandSource`, `phase`,
+`repeat`); `CommandBindingsModel` notifies on user rebinds & JSON overrides.
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `TextEditEvents.edited` (`TextEditPayload` payload):
@@ -140,15 +144,11 @@ reverts. In a session only a model text change resets the draft.
 overlays carry `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered
 by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
-**Dialogs** (`dialog.d`): `showDialog` stack in layer, top shown (nested restate
-context; backdrop = layer view event; yvidtrim overlays). Shown =
-`getModalActive`: input skips controllers unless `getInputUnderModal` (e.g.
-screenshot), bindings unless `underModal`; Esc: `DialogLayerEvents.cancel`.
-**Cursor capture** (`MouseEvent.cursorCapture`; `WidgetBuilder.onMouseDrag`)
-is applied by `InputSystem.syncCursorCapture` while a press on it is held:
-`none` (outside drag/release lost); `capture` (`SDL_CaptureMouse`); `lock`
-(relative mode, hidden cursor, unbounded `relX/relY` in `mouseDrag`, coords
-pinned to the press point, cursor warped back on release; `knob_page.d`).
+**Dialogs** (`dialog.d`): `showDialog` stack pushes blocking `dialog` context
+(`global` bindings still fire); Esc cancels. **Cursor & viewport capture**:
+`MouseEvent.cursorCapture` (`none`/`capture`/`lock`) applies while pressed.
+`ViewportCapture` (`enterCapturedMode`/`leaveCapturedMode`) enables persistent
+relative mouse capture & `"captured"` context; Esc/F6 exits and restores focus.
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
