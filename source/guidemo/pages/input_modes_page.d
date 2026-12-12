@@ -9,12 +9,14 @@ import guidemo.common : makeSectionCard;
 import yguilib.commands.context : InputContext, InputMode,
   capturedInputContext;
 import yguilib.commands.registry : CommandBindingsModel, CommandDef,
-  CommandInfo, CommandRegistry, GamepadBinding, KeyBinding, MouseBinding;
+  CommandInfo, CommandRegistry, GamepadBinding, InputTrigger, KeyBinding,
+  MouseBinding;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadButton;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.mouse : MouseButton, MouseChord;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.canvas_types : FillStyle, LineCap, StrokeStyle;
@@ -138,6 +140,8 @@ struct InputModesPageEvents {
   EventId rebind3;
   EventId rebind4;
   EventId rebind5;
+  ViewEventDef!InputTrigger rebindCaptured;
+  EventId rebindCancelled;
   EventId resetDefaultsBtn;
   EventId exportJsonBtn;
   EventId importJsonBtn;

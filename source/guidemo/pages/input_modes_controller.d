@@ -18,14 +18,17 @@ import yguilib.commands.context : InputMode, capturedInputContext;
 import yguilib.commands.registry : CommandBindingsModel, CommandPayload,
   CommandPhase, CommandSource, InputBinding, InputTrigger;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.events.app_event : AppEvent;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadAxis, GamepadButton;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.mouse : MouseButton, MouseChord;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.timers : TimerId, TimerMode, invalidTimerId;
 import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
+  WidgetSystemContext;
 
 /// Parameters for constructing `InputModesPageController`.
 alias InputModesPageControllerParams =
@@ -42,6 +45,10 @@ final class InputModesPageController : DefaultController {
     super(params.ui);
     fCommands = params.page.getCommands();
     fEvents = params.ui.getEvents().set!InputModesPageEvents();
+    fRebindCapture = new RebindCaptureSystem(
+      fEvents.rebindCaptured, fEvents.rebindCancelled
+    );
+    params.ui.registerWidgetSystem(fRebindCapture);
     demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
     tracker = ModelTracker!InputModesPageModel.from(params.getTrackers());
     bindingsTracker = ModelTracker!CommandBindingsModel(
@@ -57,10 +64,12 @@ final class InputModesPageController : DefaultController {
 
   invariant {
     assert(page !is null);
+    assert(fRebindCapture !is null);
   }
 
   override void onPop() {
     cleanupActiveModes();
+    getUiSystem().unregisterWidgetSystem(fRebindCapture);
     super.onPop();
   }
 
@@ -112,12 +121,6 @@ final class InputModesPageController : DefaultController {
   override HandleResult handleEvent(AppEvent ev) {
     if (!isPageActive(demoTracker.getModel(), DemoPage.inputModes)) {
       return super.handleEvent(ev);
-    }
-    if (tracker.getModel().rebindTargetIndex >= 0) {
-      const auto r = handleRebindListenEvent(ev);
-      if (r.consume) {
-        return r;
-      }
     }
     const auto kind = ev.getKind();
     if (kind == AppEvent.Kind.keyDown) {
@@ -210,6 +213,16 @@ private:
       return HandleResult.consumedUpdate();
     }
     if (handleOverlayButtonEvents(id)) {
+      return HandleResult.consumedUpdate();
+    }
+    if (fEvents.rebindCaptured.matches(ev)) {
+      if (tracker.getModel().rebindTargetIndex >= 0) {
+        applyRebindTrigger(fEvents.rebindCaptured.payload(ev));
+      }
+      return HandleResult.consumedUpdate();
+    }
+    if (id == fEvents.rebindCancelled) {
+      cancelRebindListening(true);
       return HandleResult.consumedUpdate();
     }
     if (handleRebindButtonEvents(id)) {
@@ -536,6 +549,7 @@ private:
       getUiSystem().leaveCapturedMode();
     }
     getUiSystem().pushInputContext(rebindInputContext, true);
+    fRebindCapture.setListening(true);
     const string label = getUiSystem().getCommands().label(
       fCommands.rebindableAt(index).id
     );
@@ -549,6 +563,7 @@ private:
   }
 
   void cancelRebindListening(bool updateStatus) {
+    fRebindCapture.setListening(false);
     getUiSystem().popInputContext(rebindInputContext);
     if (tracker.getModel().rebindTargetIndex >= 0 || updateStatus) {
       auto m = tracker.edit();
@@ -558,39 +573,6 @@ private:
       }
       tracker.commit(m);
     }
-  }
-
-  HandleResult handleRebindListenEvent(in AppEvent ev) {
-    const auto kind = ev.getKind();
-    if (kind == AppEvent.Kind.keyDown) {
-      const auto k = ev.getKeyData();
-      if (k.repeat || isPureModifierKey(k.key, k.scancode)) {
-        return HandleResult.consumed();
-      }
-      if (k.key == Keycode.escape || k.scancode == Scancode.escape) {
-        cancelRebindListening(true);
-        return HandleResult.consumedUpdate();
-      }
-      const ushort mods = cast(ushort) (k.mod & relevantModsMask);
-      applyRebindTrigger(InputTrigger.fromKey(KeyChord(k.key, k.scancode, mods)));
-      return HandleResult.consumedUpdate();
-    }
-    if (kind == AppEvent.Kind.mouseButtonDown) {
-      const auto md = ev.getMouse();
-      const auto btn = cast(MouseButton) md.button;
-      if (btn != MouseButton.none) {
-        applyRebindTrigger(InputTrigger.fromMouse(MouseChord(btn, Keymod.none)));
-        return HandleResult.consumedUpdate();
-      }
-    }
-    if (kind == AppEvent.Kind.gamepadButtonDown) {
-      const auto gd = ev.getGamepadButton();
-      if (gd.button != GamepadButton.invalid) {
-        applyRebindTrigger(InputTrigger.fromGamepad(gd.button));
-        return HandleResult.consumedUpdate();
-      }
-    }
-    return HandleResult.nothing();
   }
 
   void applyRebindTrigger(in InputTrigger trigger) {
@@ -608,6 +590,7 @@ private:
     const auto res = reg.rebindCommand(b, true);
 
     getUiSystem().popInputContext(rebindInputContext);
+    fRebindCapture.setListening(false);
     auto m = tracker.edit();
     m.rebindTargetIndex = -1;
     if (!res.displacedCommand.isNull) {
@@ -722,6 +705,7 @@ private:
 
   void cleanupActiveModes() {
     stopAnimTimer();
+    fRebindCapture.setListening(false);
     if (getUiSystem().getCapturedWidget() is page.getArenaViewport()) {
       getUiSystem().leaveCapturedMode();
     }
@@ -770,20 +754,6 @@ private:
     }
   }
 
-  static bool isPureModifierKey(Keycode key, Scancode sc) {
-    return key == Keycode.lctrl || key == Keycode.rctrl ||
-      key == Keycode.lshift || key == Keycode.rshift ||
-      key == Keycode.lalt || key == Keycode.ralt ||
-      key == Keycode.lgui || key == Keycode.rgui ||
-      sc == Scancode.lctrl || sc == Scancode.rctrl ||
-      sc == Scancode.lshift || sc == Scancode.rshift ||
-      sc == Scancode.lalt || sc == Scancode.ralt ||
-      sc == Scancode.lgui || sc == Scancode.rgui;
-  }
-
-  enum ushort relevantModsMask =
-    Keymod.ctrl | Keymod.alt | Keymod.shift | Keymod.gui;
-
   static float clampFloat(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
   }
@@ -798,6 +768,7 @@ private:
 
   const InputModesCommands fCommands;
   const InputModesPageEvents fEvents;
+  RebindCaptureSystem fRebindCapture;
   ModelTracker!DemoModel demoTracker;
   ModelTracker!InputModesPageModel tracker;
   ModelTracker!CommandBindingsModel bindingsTracker;
@@ -805,6 +776,109 @@ private:
   TimerId animTimer = invalidTimerId;
   InputMode lastInputMode;
   string lastContextChain;
+}
+
+private:
+
+/// Capture-pass system that intercepts the next key, mouse, or gamepad button
+/// press while Page 16 is in interactive rebind-listening mode. Runs before
+/// `FocusSystem` (-100), `ButtonSystem` (0), `CommandKeySystem` (100), and
+/// `UiSystemImpl.dispatchToControllers` (which blocks raw input under the
+/// blocking `rebindInputContext`).
+final class RebindCaptureSystem : WidgetSystem {
+  @disable this();
+
+  this(
+    ViewEventDef!InputTrigger capturedEvent,
+    EventId cancelledEvent
+  ) {
+    assert(!capturedEvent.id.isNull, "capturedEvent must not be null");
+    assert(!cancelledEvent.isNull, "cancelledEvent must not be null");
+    fCapturedEvent = capturedEvent;
+    fCancelledEvent = cancelledEvent;
+  }
+
+  /// Enables or disables raw input capture for rebinding.
+  void setListening(bool enabled) {
+    fListening = enabled;
+  }
+
+  /// True while capturing the next trigger press.
+  bool getListening() const {
+    return fListening;
+  }
+
+  override SystemPhase getPhases() const nothrow @safe {
+    return SystemPhase.capture;
+  }
+
+  override int getCapturePriority() const nothrow @safe {
+    return -150;
+  }
+
+  override SystemEventResult handleCaptureEvent(
+    in AppEvent ev,
+    ref WidgetSystemContext ctx
+  ) {
+    if (!fListening) {
+      return SystemEventResult(false, false);
+    }
+    const auto kind = ev.getKind();
+    if (kind == AppEvent.Kind.keyDown) {
+      const auto k = ev.getKeyData();
+      if (k.repeat || isPureModifierKey(k.key, k.scancode)) {
+        return SystemEventResult(true, false);
+      }
+      fListening = false;
+      if (k.key == Keycode.escape || k.scancode == Scancode.escape) {
+        host.sendAppEvent(ViewAppEventBuilder(fCancelledEvent).build());
+        return SystemEventResult(true, false);
+      }
+      const ushort mods = cast(ushort) (k.mod & relevantModsMask);
+      const auto trig = InputTrigger.fromKey(KeyChord(k.key, k.scancode, mods));
+      host.sendAppEvent(fCapturedEvent.make(null, trig));
+      return SystemEventResult(true, false);
+    }
+    if (kind == AppEvent.Kind.mouseButtonDown) {
+      const auto md = ev.getMouse();
+      const auto btn = cast(MouseButton) md.button;
+      if (btn != MouseButton.none) {
+        fListening = false;
+        const auto trig = InputTrigger.fromMouse(MouseChord(btn, Keymod.none));
+        host.sendAppEvent(fCapturedEvent.make(null, trig));
+        return SystemEventResult(true, false);
+      }
+    }
+    if (kind == AppEvent.Kind.gamepadButtonDown) {
+      const auto gd = ev.getGamepadButton();
+      if (gd.button != GamepadButton.invalid) {
+        fListening = false;
+        const auto trig = InputTrigger.fromGamepad(gd.button);
+        host.sendAppEvent(fCapturedEvent.make(null, trig));
+        return SystemEventResult(true, false);
+      }
+    }
+    return SystemEventResult(false, false);
+  }
+
+private:
+  static bool isPureModifierKey(Keycode key, Scancode sc) {
+    return key == Keycode.lctrl || key == Keycode.rctrl ||
+      key == Keycode.lshift || key == Keycode.rshift ||
+      key == Keycode.lalt || key == Keycode.ralt ||
+      key == Keycode.lgui || key == Keycode.rgui ||
+      sc == Scancode.lctrl || sc == Scancode.rctrl ||
+      sc == Scancode.lshift || sc == Scancode.rshift ||
+      sc == Scancode.lalt || sc == Scancode.ralt ||
+      sc == Scancode.lgui || sc == Scancode.rgui;
+  }
+
+  enum ushort relevantModsMask =
+    Keymod.ctrl | Keymod.alt | Keymod.shift | Keymod.gui;
+
+  const ViewEventDef!InputTrigger fCapturedEvent;
+  const EventId fCancelledEvent;
+  bool fListening = false;
 }
 
 // Headless test: capture entry/leave, movement, spells, mouse, gamepad, timer.
@@ -977,10 +1051,10 @@ unittest {
   assert(pageTracker.getModel().activeOverlay == InputModesOverlay.none);
 }
 
-// Headless test: interactive rebind (swap + cancel), reset, JSON round-trip.
+// Headless test: interactive rebind capture (key/mouse/gamepad/cancel),
+// reset, JSON round-trip, and unregister on controller pop.
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
@@ -999,30 +1073,90 @@ unittest {
     .withTrackers(pageTracker)
     .withPage(page);
   auto ctrl = new InputModesPageController(params);
+  ui.pushController(ctrl);
   const events = ui.getEvents().set!InputModesPageEvents();
 
-  // Start rebinding Spell 1, then press Esc to cancel.
+  auto capSys = ui.findWidgetSystem!RebindCaptureSystem();
+  assert(capSys !is null);
+  assert(!capSys.getListening());
+  WidgetSystemContext ctx;
+  ctx.root = root;
+
+  // Idle capture system ignores input.
+  const auto keyQ = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.q, Scancode.q, Keymod.none, false)
+  );
+  assert(!capSys.handleCaptureEvent(keyQ, ctx).consumed);
+
+  // Start rebinding Spell 1: pure modifier is consumed, stays listening.
   ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
   assert(ui.hasInputContext(rebindInputContext));
+  assert(ui.hasBlockingInputContext());
+  assert(capSys.getListening());
   assert(pageTracker.getModel().rebindTargetIndex == 0);
-  ctrl.handleEvent(AppEvent.keyEvent(
+  const auto shiftDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.lshift, Scancode.lshift, Keymod.lshift, false)
+  );
+  assert(capSys.handleCaptureEvent(shiftDown, ctx).consumed);
+  assert(capSys.getListening());
+
+  // Esc cancels capture and delivers rebindCancelled view event.
+  const auto escDown = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, Keymod.none, false)
-  ));
+  );
+  assert(capSys.handleCaptureEvent(escDown, ctx).consumed);
+  assert(!capSys.getListening());
+  ctrl.handleEvent(ViewAppEventBuilder(events.rebindCancelled).build());
   assert(!ui.hasInputContext(rebindInputContext));
   assert(pageTracker.getModel().rebindTargetIndex == -1);
 
-  // Rebind Spell 1 to key 'Q' and verify live shortcut label update.
+  // Rebind Spell 1 to key 'Q' through capture -> view event.
   ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
-  ctrl.handleEvent(AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.q, Scancode.q, Keymod.none, false)
+  assert(capSys.getListening());
+  assert(capSys.handleCaptureEvent(keyQ, ctx).consumed);
+  assert(!capSys.getListening());
+  ctrl.handleEvent(events.rebindCaptured.make(
+    null, InputTrigger.fromKey(KeyChord(Keycode.q, Scancode.q, Keymod.none))
   ));
   assert(!ui.hasInputContext(rebindInputContext));
   ctrl.updateView();
   assert(page.getShortcutCaption(0).canFind("Q"));
 
-  // Export override JSON, reset defaults, then re-import JSON.
+  // Rebind Spell 1 to mouse RMB and gamepad X through capture.
+  ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
+  const auto rmbDown = AppEvent.mouseEvent(
+    AppEvent.Kind.mouseButtonDown,
+    AppEvent.MouseData(1, 0, 10, 10, 0, 0, MouseButton.right, 1)
+  );
+  assert(capSys.handleCaptureEvent(rmbDown, ctx).consumed);
+  assert(!capSys.getListening());
+  ctrl.handleEvent(events.rebindCaptured.make(
+    null, InputTrigger.fromMouse(MouseChord(MouseButton.right, Keymod.none))
+  ));
+  ctrl.updateView();
+  assert(page.getShortcutCaption(0).canFind("RMB"));
+
+  ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
+  const auto padDown = AppEvent.gamepadButtonEvent(
+    AppEvent.Kind.gamepadButtonDown,
+    AppEvent.GamepadButtonData(1, GamepadButton.west, true)
+  );
+  assert(capSys.handleCaptureEvent(padDown, ctx).consumed);
+  assert(!capSys.getListening());
+  ctrl.handleEvent(events.rebindCaptured.make(
+    null, InputTrigger.fromGamepad(GamepadButton.west)
+  ));
+  ctrl.updateView();
+  assert(page.getShortcutCaption(0).canFind("Pad X"));
+
+  // Rebind back to 'Q', export override JSON, reset defaults, then re-import.
+  ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
+  ctrl.handleEvent(events.rebindCaptured.make(
+    null, InputTrigger.fromKey(KeyChord(Keycode.q, Scancode.q, Keymod.none))
+  ));
   ctrl.handleEvent(ViewAppEventBuilder(events.exportJsonBtn).build());
   assert(pageTracker.getModel().exportedJson.length > 0);
 
@@ -1034,4 +1168,8 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(events.importJsonBtn).build());
   ctrl.updateView();
   assert(page.getShortcutCaption(0).canFind("Q"));
+
+  // Popping the controller unregisters the capture system.
+  ui.popController();
+  assert(ui.findWidgetSystem!RebindCaptureSystem() is null);
 }
