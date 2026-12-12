@@ -1,3 +1,5 @@
+- bug: focus frame does not resize with the control, e.g. when options dialog is visible in yvidtrim and the app window is resized, dialog frame properly shrinks, stays in the center, and the checkbox as well, but the focus frame of the checkbox does not.
+
 - simplify yguilib further: try to keep only yguilib.some_module structure,
 without long yguilib.widget.internal etc. Update codestyle.md.
 I don't like package.d at all. yguilib.internal feels ok, yguilib.render.internal
