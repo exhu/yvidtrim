@@ -1,13 +1,9 @@
-- yvidtrim: add reencoding export path, so that there's smartcut, and completely reencoding path with container
-and codec selection, crop, scale etc.
+- yvidtrim: define key bindings in a default json (make new file in
+  assets/key_bindings.json embedded via string import as other assets), read via
+  bindings_json.d ; bindings can be overriden by user via providing alternative
+  config in the default config path (which is user and platform dependent,
+  e.g. ~/.config/yvidtrim/key_bindings.json or ~/.local/... )
 
-- build widget library
--- combobox
--- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
-  optional context menu); still missing multiline edit and edit field focus
-  escape support
--- yes/no dialog
--- file selection dialog
 - styles: move `WidgetColors` (now in `render/render_types.d`) and all
   styling constants used to draw yguilib widgets (e.g. `defaultDisabledColors`,
   `ButtonStyle`/tab/scrollbar/tooltip default colors, the CGA palette enums,
@@ -16,9 +12,33 @@ and codec selection, crop, scale etc.
   be implemented later; update the `yguilib.common` rule in `AGENTS.md` and
   `gui-widget/SKILL.md` accordingly.
 
+- yvidtrim: add reencoding export path, so that there's smartcut, and completely
+reencoding path with container and codec selection, crop, scale etc.
+
+- excessive helpers in registry.d, think if they are necessary, because they just wrap
+a function call, e.g.
+
+  void bindKey(in KeyBinding b) {
+    bindInput(inputBindingFromKey(b));
+  }
+
+- thoroughly review components and widgets, probably there should not be Button
+and Checkbox components, as they are a composite system.
+
+- yguilib.render should be a separate 2d graphics library at some point, but it must play nicely
+with custom opengl code, so need to design carefully later, first it must have proper extension points
+to allow direct opengl, shaders usage, then it can be extracted into a lib.
+
+- build widget library
+-- combobox
+-- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
+  optional context menu); still missing multiline edit and edit field focus
+  escape support
+-- yes/no dialog
+-- file selection dialog
+
 - assets management (transparent mapping to embedded import string and file stream data)
 - extended font management (proper name, styles)
-- add modal dialog displayed by model on key (and closed by click)
 
 - invent a text format to construct widget trees to allow for visual editing
 

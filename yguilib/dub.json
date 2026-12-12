@@ -33,6 +33,7 @@
     {
       "name": "library",
       "targetType": "library",
+      "targetPath": "../_build",
       "excludedSourceFiles": [
         "source/yguilib/render/canvas_test.d",
         "source/yguilib/render/renderer_test.d",
