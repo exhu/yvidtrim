@@ -6,7 +6,8 @@
 module yguilib.widgets.tooltip_comp;
 
 import yguilib.internal.serhelpers : SerIgnore;
-import yguilib.style : TooltipStyle;
+import yguilib.style : defaultTooltipFadeInSec, defaultTooltipFadeOutSec,
+  TooltipStyle;
 import yguilib.widgets.widget : Widget, WidgetComponent;
 
 /// Component attached to a Widget to declare tooltip hint text.
@@ -72,8 +73,8 @@ final class Tooltip : WidgetComponent {
 /// Timing and pointer-dwell parameters for `TooltipSystem`.
 struct TooltipTiming {
   uint showDelayMs = 450;
-  float fadeInDuration = 0.12f;
-  float fadeOutDuration = 0.22f;
+  float fadeInDuration = defaultTooltipFadeInSec;
+  float fadeOutDuration = defaultTooltipFadeOutSec;
   float moveResetThreshold = 3.0f;
 }
 

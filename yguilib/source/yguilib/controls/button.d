@@ -13,7 +13,8 @@ module yguilib.controls.button;
 
 import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : ButtonShapeStyle, ButtonStyle, WidgetColors;
+import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
+  defaultButtonWidth, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -327,8 +328,8 @@ private:
     RectF rect,
     string defaultName
   ) {
-    const float initW = rect.width > 0.0f ? rect.width : 100.0f;
-    const float initH = rect.height > 0.0f ? rect.height : 36.0f;
+    const float initW = rect.width > 0.0f ? rect.width : defaultButtonWidth;
+    const float initH = rect.height > 0.0f ? rect.height : defaultButtonHeight;
     const string btnName = orDefault(widgetName, defaultName);
 
     auto b = WidgetBuilder.make(ui)

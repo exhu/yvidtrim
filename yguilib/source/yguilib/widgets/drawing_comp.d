@@ -1,7 +1,8 @@
 module yguilib.widgets.drawing_comp;
 
-import yguilib.render.render_types : BoxShadow, ColorF, PointF;
-import yguilib.style : defaultBackgroundRadius, defaultBorderRadius,
+import yguilib.render.render_types : ColorF, PointF;
+import yguilib.style : BoxShadow, defaultBackgroundRadius,
+  defaultBorderDashGap, defaultBorderDashLen, defaultBorderRadius,
   defaultBorderWidth, defaultTextLabelColor, WidgetColors;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
@@ -165,8 +166,8 @@ class Border : WidgetComponent {
   Style style;
   /// logical points
   float width = defaultBorderWidth;
-  float dashLen = 5.0f;
-  float gap = 2.0f;
+  float dashLen = defaultBorderDashLen;
+  float gap = defaultBorderDashGap;
   float cornerRadius = defaultBorderRadius;
 }
 

@@ -21,7 +21,7 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : TabButtonStyle, TabControlStyle;
+import yguilib.style : defaultTabGap, TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -1184,7 +1184,7 @@ private:
   Nullable!(ModelTracker!TabsModel) tabsTracker;
   EventId fEventId;
   FlexDirection flexDir = FlexDirection.row;
-  float flexGap = 10.0f;
+  float flexGap = defaultTabGap;
   JustifyContent flexJustify = JustifyContent.start;
   AlignItems flexAlign = AlignItems.center;
   TabControlStyle btnStyle;

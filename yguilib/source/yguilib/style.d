@@ -5,7 +5,7 @@
 module yguilib.style;
 
 import yguilib.render.font : defaultFontPtSize;
-import yguilib.render.render_types : BoxShadow, ColorF, PointF;
+import yguilib.render.render_types : black, ColorF, PointF;
 import yguilib.widgets.button_comp : ButtonRepeat;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : Insets;
@@ -15,6 +15,33 @@ struct WidgetColors {
   ColorF bg;
   ColorF border;
   ColorF text;
+}
+
+/// Drop shadow of a widget background (see `Background.shadow`).
+struct BoxShadow {
+  /// Shadow offset from the widget rect, logic units.
+  PointF offset;
+  /// Blur amount, logic units (see `render.canvas_types.Shadow.blur`).
+  float blur = 0;
+  /// Shadow colour; alpha 0 disables the shadow.
+  ColorF color = ColorF(0, 0, 0, 0);
+
+  /// True when the shadow would produce visible output.
+  bool isVisible() const nothrow @safe @nogc {
+    return color.a > 0
+      && (blur > 0 || offset.x != 0 || offset.y != 0);
+  }
+}
+
+unittest {
+  assert(!BoxShadow.init.isVisible());
+  BoxShadow s;
+  s.color = ColorF(0, 0, 0, 0.5f);
+  assert(!s.isVisible());
+  s.offset = PointF(2, 3);
+  assert(s.isVisible());
+  s.color.a = 0;
+  assert(!s.isVisible());
 }
 
 /// Shared disabled state palette for composite control buttons.
@@ -45,6 +72,30 @@ enum defaultBuilderBorderWidth = 1.0f;
 
 /// Default text colour of a `TextLabel` component.
 enum defaultTextLabelColor = ColorF(1, 1, 1, 1);
+
+/// Default dash and gap lengths of a dashed `Border`.
+enum defaultBorderDashLen = 5.0f;
+enum defaultBorderDashGap = 2.0f;
+
+/// Default size of a `Button` built with an empty rect.
+enum defaultButtonWidth = 100.0f;
+enum defaultButtonHeight = 36.0f;
+
+/// Default color around the fitted frame of a `VideoSurface`.
+enum defaultVideoLetterbox = black;
+
+/// Default tooltip fade durations in seconds.
+enum defaultTooltipFadeInSec = 0.12f;
+enum defaultTooltipFadeOutSec = 0.22f;
+
+/// Shape of the checkmark of checkboxes and checkable menu items. Points and
+/// stroke width are fractions of the box size.
+struct CheckmarkStyle {
+  PointF start = PointF(0.22f, 0.52f);
+  PointF corner = PointF(0.43f, 0.74f);
+  PointF end = PointF(0.79f, 0.28f);
+  float strokeWidth = 0.13f;
+}
 
 /// Visual style of the focus ring.
 struct FocusRingStyle {
@@ -196,6 +247,8 @@ struct TextEditStyle {
   ColorF selectionBg = ColorF(0.22f, 0.40f, 0.70f, 1.0f);
   ColorF caret = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
   ColorF preeditUnderline = ColorF(0.95f, 0.80f, 0.30f, 1.0f);
+  /// Thickness of the IME preedit underline in logical pixels.
+  float preeditUnderlineWidth = 1.0f;
   /// Font point size.
   float fontSize = defaultFontPtSize;
   /// Registered font name; empty uses the default font.
@@ -310,6 +363,9 @@ struct TabButtonStyle {
     return s;
   }
 }
+
+/// Default gap between the tab buttons of a `TabControl`.
+enum defaultTabGap = 10.0f;
 
 /// Visual styling and sizing configuration for buttons inside a TabControl.
 struct TabControlStyle {

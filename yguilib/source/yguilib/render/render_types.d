@@ -1,6 +1,6 @@
 /**
  * Plain value types shared by the Renderer, Canvas and widgets: points,
- * rects, colors (with a named CGA-like palette), box shadows, dash
+ * rects, colors (with a named CGA-like palette), dash
  * patterns and finite/bounds/color helpers (the 2D
  * transform is `yguilib.render.canvas_types.Transform2d`). No GL, no
  * allocation.
@@ -49,33 +49,6 @@ struct ColorF {
   float g = 0.0f;
   float b = 0.0f;
   float a = 1.0f;
-}
-
-/// Drop shadow of a widget background (see `Background.shadow`).
-struct BoxShadow {
-  /// Shadow offset from the widget rect, logic units.
-  PointF offset;
-  /// Blur amount, logic units (see `render.canvas_types.Shadow.blur`).
-  float blur = 0;
-  /// Shadow colour; alpha 0 disables the shadow.
-  ColorF color = ColorF(0, 0, 0, 0);
-
-  /// True when the shadow would produce visible output.
-  bool isVisible() const nothrow @safe @nogc {
-    return color.a > 0
-      && (blur > 0 || offset.x != 0 || offset.y != 0);
-  }
-}
-
-unittest {
-  assert(!BoxShadow.init.isVisible());
-  BoxShadow s;
-  s.color = ColorF(0, 0, 0, 0.5f);
-  assert(!s.isVisible());
-  s.offset = PointF(2, 3);
-  assert(s.isVisible());
-  s.color.a = 0;
-  assert(!s.isVisible());
 }
 
 // Named opaque `ColorF` constants (16-color CGA-like palette).

@@ -31,8 +31,8 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : BoxShadow, ColorF, RectF;
-import yguilib.style : DialogStyle;
+import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : BoxShadow, DialogStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;

@@ -3,9 +3,9 @@ module yguilib.widgets.builder;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;
-import yguilib.render.render_types : BoxShadow, ColorF, PointF, RectF;
-import yguilib.style : defaultBuilderBorderColor, defaultBuilderBorderWidth,
-  defaultRoundRadius, defaultTextLabelColor;
+import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.style : BoxShadow, defaultBuilderBorderColor,
+  defaultBuilderBorderWidth, defaultRoundRadius, defaultTextLabelColor;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetComponent,
   WidgetComponents, WidgetUpdateScope;
 import yguilib.widgets.data_comp : WidgetArrayComponent,

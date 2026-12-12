@@ -9,6 +9,7 @@ import yguilib.render.canvas_types : LineCap, LineJoin, Shadow, StrokeStyle;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
+import yguilib.style : CheckmarkStyle;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
@@ -416,23 +417,21 @@ private:
     if (c is null || boxRect.width <= 0.0f || boxRect.height <= 0.0f) {
       return;
     }
+    enum mark = CheckmarkStyle.init;
+    PointF inBox(in PointF p) {
+      return PointF(
+        boxRect.x + boxRect.width * p.x,
+        boxRect.y + boxRect.height * p.y
+      );
+    }
     scope Path2d path = new Path2d();
-    path.moveTo(PointF(
-      boxRect.x + boxRect.width * 0.22f,
-      boxRect.y + boxRect.height * 0.52f
-    ));
-    path.lineTo(PointF(
-      boxRect.x + boxRect.width * 0.43f,
-      boxRect.y + boxRect.height * 0.74f
-    ));
-    path.lineTo(PointF(
-      boxRect.x + boxRect.width * 0.79f,
-      boxRect.y + boxRect.height * 0.28f
-    ));
+    path.moveTo(inBox(mark.start));
+    path.lineTo(inBox(mark.corner));
+    path.lineTo(inBox(mark.end));
     c.save();
     scope(exit) c.restore();
     c.setStrokeStyle(StrokeStyle.solid(color));
-    c.setLineWidth(boxRect.width * 0.13f);
+    c.setLineWidth(boxRect.width * mark.strokeWidth);
     c.setLineCap(LineCap.round);
     c.setLineJoin(LineJoin.round);
     c.stroke(path);
@@ -478,8 +477,9 @@ private:
       r.drawTextWithFont(
         st.text[st.cursor .. $], PointF(x0 + cx + pw, y), tc, font
       );
+      const float lineH = comp.style.preeditUnderlineWidth;
       r.drawFillRect(
-        RectF(x0 + cx, y + textH - 1.0f, pw, 1.0f),
+        RectF(x0 + cx, y + textH - lineH, pw, lineH),
         comp.style.preeditUnderline
       );
     }

@@ -4,6 +4,7 @@ import std.math.traits : isFinite;
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
+import yguilib.style : defaultVirtListItemMainSize, VirtListStyle;
 import yguilib.widgets.widget : Widget, WidgetComponent;
 import yguilib.widgets.layout_comp : FlexDirection;
 
@@ -291,9 +292,9 @@ final class VirtListComponent : WidgetComponent {
   /// Layout direction: `column` (vertical) or `row` (horizontal).
   FlexDirection direction = FlexDirection.column;
   /// Gap between adjacent items along the main axis.
-  float gap = 4.0f;
+  float gap = VirtListStyle.init.itemGap;
   /// Default estimated main-axis size for unmeasured items.
-  float defaultItemMainSize = 48.0f;
+  float defaultItemMainSize = defaultVirtListItemMainSize;
   /// When true, stretches non-fixed item cross size to viewport cross size.
   bool stretchCrossAxis = false;
   /// Total number of items in the dataset.
