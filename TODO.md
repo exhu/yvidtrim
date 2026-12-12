@@ -1,7 +1,3 @@
-- change options dialog: make tabs (tabcontrol) at the top that switch options
-pages: "Basic", "Crop".  Move crop options to a new tab page "Crop", keep audio
-and reencode controls stay on the Basic page.
-
 - make C shortcut for Crop on the main screen (enters crop edit mode, after
 confirm/cancel returns to options Crop page, as if it is called from already
 opened options dialog before).

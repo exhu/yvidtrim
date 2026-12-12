@@ -16,8 +16,8 @@ import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.video_comp : VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
-import yvidtrim.model : CropRect, MainModel, OptionsModel, OverlayKind,
-  ViewportUiMode;
+import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
+  OverlayKind, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
@@ -137,6 +137,10 @@ public:
     assert(fWidgets.overlays.jumpEdit !is null);
     assert(fWidgets.overlays.jumpErrorLabel !is null);
     assert(fWidgets.overlays.optionsCard !is null);
+    assert(fWidgets.overlays.optionsTabControl !is null);
+    assert(fWidgets.overlays.optionsPageSwitcher !is null);
+    assert(fWidgets.overlays.optionsBasicPage !is null);
+    assert(fWidgets.overlays.optionsCropPage !is null);
     assert(fWidgets.overlays.optionsKeepAudioCheckbox !is null);
     assert(fWidgets.overlays.optionsCropCheckbox !is null);
     assert(fWidgets.overlays.optionsCropSelectBtn !is null);
@@ -291,6 +295,7 @@ private:
   }
 
   void syncOverlays(const MainModel m) {
+    syncOptionsTab(m.optionsTab);
     syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {
       updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
@@ -306,6 +311,28 @@ private:
       m.exportFinished ? "Close" : "Cancel"
     );
     syncExportProgress(m);
+  }
+
+  void syncOptionsTab(OptionsTab tab) {
+    const size_t idx = cast(size_t) tab;
+    if (tab != OptionsTab.basic) {
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
+    }
+    auto tabsTracker = &fWidgets.overlays.getOptionsTabsTracker();
+    if (tabsTracker.getModel().activeTab != idx) {
+      auto te = tabsTracker.edit();
+      te.activeTab = idx;
+      tabsTracker.commit(te);
+    }
+    auto swTracker = &fWidgets.overlays.getOptionsSwitcherTracker();
+    const auto sm = swTracker.getModel();
+    if (sm.selectNone || sm.activeName.length > 0 || sm.activeIndex != idx) {
+      auto se = swTracker.edit();
+      se.selectIndex(idx);
+      swTracker.commit(se);
+    }
+    fWidgets.overlays.optionsBasicPage.visible = (tab == OptionsTab.basic);
+    fWidgets.overlays.optionsCropPage.visible = (tab == OptionsTab.crop);
   }
 
   /// Shows the dialog card of `kind` on the shared dialog layer and closes
@@ -328,7 +355,11 @@ private:
       if (kind == OverlayKind.jumpTo) {
         fUi.focusWidget(fWidgets.overlays.jumpEdit);
       } else if (kind == OverlayKind.options) {
-        fUi.focusWidget(fWidgets.overlays.optionsKeepAudioCheckbox);
+        Widget targetFocus =
+          fTracker.getModel().optionsTab == OptionsTab.crop
+            ? fWidgets.overlays.optionsCropCheckbox
+            : fWidgets.overlays.optionsKeepAudioCheckbox;
+        fUi.focusWidget(targetFocus);
       }
     }
   }
@@ -1227,4 +1258,112 @@ unittest {
   assert(!view.fWidgets.cropOverlay.handleInput);
   assert(!view.fWidgets.cropHintPopup.visible);
   assert(!view.fWidgets.cropOverlayState.selectionActive);
+
+  // Options dialog tab syncs TabsModel, SwitcherModel, page visibility, and
+  // initial focus.
+  {
+    auto mc = modelTracker.edit();
+    mc.activeOverlay = OverlayKind.options;
+    mc.optionsTab = OptionsTab.basic;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(view.fWidgets.overlays.getOptionsTabsTracker().getModel().activeTab
+    == 0);
+  assert(
+    view.fWidgets.overlays.getOptionsSwitcherTracker().getModel().activeIndex
+      == 0
+  );
+  assert(view.fWidgets.overlays.optionsBasicPage.visible);
+  assert(!view.fWidgets.overlays.optionsCropPage.visible);
+  assert(ui.getFocusedWidget()
+    is view.fWidgets.overlays.optionsKeepAudioCheckbox);
+
+  {
+    auto mc = modelTracker.edit();
+    mc.optionsTab = OptionsTab.crop;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(view.fWidgets.overlays.getOptionsTabsTracker().getModel().activeTab
+    == 1);
+  assert(
+    view.fWidgets.overlays.getOptionsSwitcherTracker().getModel().activeIndex
+      == 1
+  );
+  assert(!view.fWidgets.overlays.optionsBasicPage.visible);
+  assert(view.fWidgets.overlays.optionsCropPage.visible);
+
+  // Reopening options on the Crop tab focuses the crop checkbox.
+  {
+    auto mc = modelTracker.edit();
+    mc.activeOverlay = OverlayKind.none;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  {
+    auto mc = modelTracker.edit();
+    mc.activeOverlay = OverlayKind.options;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(ui.getFocusedWidget() is view.fWidgets.overlays.optionsCropCheckbox);
+}
+
+// Live App layout & DataSystem test for tabbed Options dialog.
+unittest {
+  import yguilib.app : App;
+  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto app = App.makeAppWithTitleWh("opt_layout_test", 1280, 720);
+  auto ui = app.getUi();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  app.withRootWidget(view.getRootWidget());
+  view.update();
+
+  final class CheckCtrl : DefaultController {
+    this(UiSystem u) { super(u); }
+    TimerId openTid = invalidTimerId;
+    TimerId quitTid = invalidTimerId;
+    override void onPush() {
+      openTid = startTimer(20, TimerMode.oneShot);
+    }
+    override Effects onTimer(TimerId id, float dt) {
+      if (id == openTid) {
+        auto m = modelTracker.edit();
+        m.activeOverlay = OverlayKind.options;
+        modelTracker.commit(m);
+        view.update();
+        quitTid = startTimer(30, TimerMode.oneShot);
+      } else if (id == quitTid) {
+        sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+      }
+      return Effects();
+    }
+  }
+  ui.pushController(new CheckCtrl(ui));
+  app.run();
+
+  auto ow = view.fWidgets.overlays;
+  auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+  assert(tabs.getChildren().length == 2);
+  assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
+  assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
+  assert(ow.optionsCard.rect.width >= 430.0f);
+  assert(ow.optionsContainerCombo.rect.x + ow.optionsContainerCombo.rect.width
+    <= ow.optionsBasicPage.rect.width + 0.5f);
 }

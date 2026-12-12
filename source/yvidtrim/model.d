@@ -5,6 +5,12 @@ import yguilib.model : VersionedModel;
 import yvidtrim.reencode : ReencodeContainer;
 import yvidtrim.smartcut.runner : ExportStatus;
 
+/// Active tab page in the Export Options dialog.
+enum OptionsTab {
+  basic,
+  crop,
+}
+
 /// Active modal overlay shown over the main player window.
 enum OverlayKind {
   none,
@@ -93,6 +99,7 @@ final class MainModel : VersionedModel {
   string statusMessage;
 
   OverlayKind activeOverlay = OverlayKind.none;
+  OptionsTab optionsTab = OptionsTab.basic;
   string infoText;
   string helpText;
   /// Rejection note of the jump-to-timecode input; empty when none.
@@ -152,4 +159,5 @@ unittest {
   assert(opts.sourceWidth == 0 && opts.sourceHeight == 0);
   auto main = new MainModel();
   assert(!main.cropSelectionActive);
+  assert(main.optionsTab == OptionsTab.basic);
 }

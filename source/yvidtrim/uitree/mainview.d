@@ -10,6 +10,7 @@ import yguilib.style : WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
+import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
@@ -58,6 +59,8 @@ struct MainEvents {
   EventId exportUpdate;
   /// View event emitted when the Options "Select..." crop button is clicked.
   EventId cropSelectStart;
+  /// View event emitted when the Options dialog tab is switched.
+  ViewEventDef!TabIndex optionsTabSwitch;
   /// View event emitted when the Options crop X field commits (Enter).
   ViewEventDef!TextEditPayload cropXEdited;
   /// View event emitted when the Options crop Y field commits (Enter).
@@ -174,6 +177,7 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.exportLogChanged = events.exportLogChanged;
   ovEvents.exportAction = events.exportAction;
   ovEvents.cropSelectStart = events.cropSelectStart;
+  ovEvents.optionsTabSwitch = events.optionsTabSwitch.id;
   ovEvents.cropXEdited = events.cropXEdited.id;
   ovEvents.cropYEdited = events.cropYEdited.id;
   ovEvents.cropWEdited = events.cropWEdited.id;

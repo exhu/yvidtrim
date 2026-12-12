@@ -9,6 +9,7 @@ import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.combobox : ComboBoxEvents, ComboBoxSelection;
 import yguilib.controls.scrollbars : ScrollbarModel;
+import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
@@ -26,8 +27,8 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
   KeyframeIndex, MediaInfo;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
-import yvidtrim.model : CropRect, MainModel, OptionsModel, OverlayKind,
-  ViewportUiMode;
+import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
+  OverlayKind, ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
@@ -597,7 +598,23 @@ private:
     if (id == fEvents.exportLogChanged) {
       return true;
     }
+    if (fEvents.optionsTabSwitch.matches(ev)) {
+      setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
+      return true;
+    }
     return handleCropViewEvent(ev, id);
+  }
+
+  void setOptionsTab(size_t index) {
+    const OptionsTab nextTab = index == cast(size_t) OptionsTab.crop
+      ? OptionsTab.crop
+      : OptionsTab.basic;
+    if (fModelTracker.getModel().optionsTab == nextTab) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.optionsTab = nextTab;
+    fModelTracker.commit(m);
   }
 
   bool handleCropViewEvent(AppEvent ev, EventId id) {
@@ -2919,5 +2936,12 @@ unittest {
   assert(plan.steps[0].argv.canFind(
     "crop=301:151:0:0,pad=ceil(iw/2)*2:ceil(ih/2)*2"
   ));
+
+  // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop.
+  assert(mt.getModel().optionsTab == OptionsTab.basic);
+  ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(1)));
+  assert(mt.getModel().optionsTab == OptionsTab.crop);
+  ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(0)));
+  assert(mt.getModel().optionsTab == OptionsTab.basic);
   ctrl.onPop();
 }

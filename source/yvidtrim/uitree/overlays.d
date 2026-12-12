@@ -16,6 +16,7 @@ import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   DialogHeaderBuilder, TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
+import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
 import yguilib.events.event_id : EventId;
@@ -31,6 +32,7 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.text_edit_comp : TextEditModel;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListProvider;
@@ -229,6 +231,10 @@ struct OverlayWidgets {
   Widget jumpErrorLabel;
 
   Widget optionsCard;
+  Widget optionsTabControl;
+  Widget optionsPageSwitcher;
+  Widget optionsBasicPage;
+  Widget optionsCropPage;
   Widget optionsKeepAudioCheckbox;
   Widget optionsReencodeCheckbox;
   Widget optionsContainerCombo;
@@ -297,7 +303,20 @@ struct OverlayWidgets {
     return fCropHEditTracker.get;
   }
 
+  /// Tracked options dialog tab control model (initialized by `buildOverlays`).
+  ref ModelTracker!TabsModel getOptionsTabsTracker() return {
+    return fOptionsTabsTracker.get;
+  }
+
+  /// Tracked options dialog page switcher model (initialized by
+  /// `buildOverlays`).
+  ref ModelTracker!SwitcherModel getOptionsSwitcherTracker() return {
+    return fOptionsSwitcherTracker.get;
+  }
+
 private:
+  Nullable!(ModelTracker!TabsModel) fOptionsTabsTracker;
+  Nullable!(ModelTracker!SwitcherModel) fOptionsSwitcherTracker;
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
@@ -320,6 +339,7 @@ struct OverlayEvents {
   EventId cropYEdited;
   EventId cropWEdited;
   EventId cropHEdited;
+  EventId optionsTabSwitch;
 }
 
 /**
@@ -466,10 +486,10 @@ enum float reencodeRowGap = 8.0f;
 
 /// Builds the re-encode checkbox and its container combobox, which starts
 /// disabled (re-encoding is off by default).
-void buildReencodeRow(UiSystem ui, ref OverlayWidgets ow) {
+void buildReencodeRow(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
   auto row = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(parent)
     .name("optionsReencodeRow")
     .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
     .autoSize()
@@ -541,13 +561,14 @@ Widget buildCropField(
 
 void buildCropSection(
   UiSystem ui,
+  Widget parent,
   in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
 
   auto cropRow = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(parent)
     .name("optionsCropRow")
     .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
     .autoSize()
@@ -577,7 +598,7 @@ void buildCropSection(
     .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
 
   auto fieldsRow = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(parent)
     .name("optionsCropFieldsRow")
     .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
     .autoSize()
@@ -601,7 +622,7 @@ void buildCropSection(
   );
 
   ow.optionsCropWarnLabel = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(parent)
     .name("optionsCropWarnLabel")
     .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
     .fractionWidth(1.0f)
@@ -621,7 +642,7 @@ void buildCropSection(
     .command(cmds.cropPadEven)
     .fixedSize(optionsInnerWidth, 28.0f)
     .visible(false)
-    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
   followCardWidth(ow.optionsCropPadCheckbox);
 }
 
@@ -644,17 +665,52 @@ void buildOptionsOverlay(
     .closeEvent(events.close)
     .build(ui, ow.optionsCard);
 
+  auto tabsTracker = ModelTracker!TabsModel(
+    new TabsModel(["Basic", "Crop"], 0)
+  );
+  ow.fOptionsTabsTracker = ModelTracker!TabsModel.from(tabsTracker);
+  TabControlBuilder tb;
+  ow.optionsTabControl = tb
+    .name("optionsTabControl")
+    .modelTracker(ow.getOptionsTabsTracker())
+    .event(events.optionsTabSwitch)
+    .buttonSize(90.0f, 28.0f)
+    .gap(8.0f)
+    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 30.0f), ui);
+
+  auto switcherTracker = ModelTracker!SwitcherModel(new SwitcherModel());
+  ow.fOptionsSwitcherTracker = ModelTracker!SwitcherModel.from(switcherTracker);
+  ow.optionsPageSwitcher = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsPageSwitcher")
+    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .autoSize()
+    .flexDirection(FlexDirection.column)
+    .alignItems(AlignItems.stretch)
+    .switcher(ow.getOptionsSwitcherTracker())
+    .build();
+
+  ow.optionsBasicPage = WidgetBuilder.make(ui)
+    .parent(ow.optionsPageSwitcher)
+    .name("optionsBasicPage")
+    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .autoSize()
+    .flexDirection(FlexDirection.column)
+    .gap(DialogStyle.init.cardGap)
+    .alignItems(AlignItems.stretch)
+    .build();
+
   CheckboxBuilder keepCb;
   ow.optionsKeepAudioCheckbox = keepCb
     .name("optionsKeepAudioCheckbox")
     .text("Keep audio")
     .command(cmds.keepAudio)
     .fixedSize(optionsInnerWidth, 28.0f)
-    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
+    .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
   followCardWidth(ow.optionsKeepAudioCheckbox);
 
   WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
+    .parent(ow.optionsBasicPage)
     .name("optionsKeepAudioHint")
     .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
     .autoSize()
@@ -666,8 +722,19 @@ void buildOptionsOverlay(
     .ellipsis(true)
     .build();
 
-  buildReencodeRow(ui, ow);
-  buildCropSection(ui, events, ow);
+  buildReencodeRow(ui, ow.optionsBasicPage, ow);
+
+  ow.optionsCropPage = WidgetBuilder.make(ui)
+    .parent(ow.optionsPageSwitcher)
+    .name("optionsCropPage")
+    .rect(RectF(0, 0, optionsInnerWidth, 0))
+    .autoSize()
+    .flexDirection(FlexDirection.column)
+    .gap(DialogStyle.init.cardGap)
+    .alignItems(AlignItems.stretch)
+    .build();
+
+  buildCropSection(ui, ow.optionsCropPage, events, ow);
 }
 
 void buildExportOverlay(
@@ -938,6 +1005,9 @@ unittest {
   ev.cropYEdited = ui.getEvents().register("test.overlays.cropYEdited");
   ev.cropWEdited = ui.getEvents().register("test.overlays.cropWEdited");
   ev.cropHEdited = ui.getEvents().register("test.overlays.cropHEdited");
+  ev.optionsTabSwitch = ui.getEvents().register(
+    "test.overlays.optionsTabSwitch"
+  );
   auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 5);
   assert(layer.getChildren()[0] is ow.helpCard);
@@ -948,7 +1018,13 @@ unittest {
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
   assert(ow.optionsCard.name == "optionsCard");
+  assert(ow.optionsTabControl.name == "optionsTabControl");
+  assert(ow.optionsPageSwitcher.name == "optionsPageSwitcher");
+  assert(ow.optionsBasicPage.name == "optionsBasicPage");
+  assert(ow.optionsCropPage.name == "optionsCropPage");
   assert(ow.optionsKeepAudioCheckbox.name == "optionsKeepAudioCheckbox");
+  assert(ow.optionsKeepAudioCheckbox.getParent() is ow.optionsBasicPage);
+  assert(ow.optionsCropCheckbox.getParent().getParent() is ow.optionsCropPage);
   assert(ow.helpCard.name == "helpCard");
   assert(ow.infoCard.name == "infoCard");
   assert(ow.helpTextBox.name == "helpTextBox");
