@@ -31,8 +31,8 @@ import yguilib.widgets.button_comp : ButtonRepeat, ButtonTrigger,
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, Dimension,
-  FlexDirection, JustifyContent, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
+  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -1033,6 +1033,8 @@ struct ScrollbarBuilder {
     return this;
   }
 
+  mixin FluentBuilderSizing!ScrollbarBuilder;
+
   /**
    * Builds the Scrollbar composite Widget tree.
    *
@@ -1068,10 +1070,23 @@ struct ScrollbarBuilder {
       renameMap.set(id, id);
     }
 
+    const Dimension mainDim = BuilderSizeSpec.fixedOrAuto(
+      ax.isRow ? rect.width : rect.height
+    );
+    const Dimension crossDim = barThickness > 0.0f
+      ? Dimension(barThickness, SizingMode.fixed)
+      : BuilderSizeSpec.fixedOrAuto(ax.isRow ? rect.height : rect.width);
+    Size rootSize = fSizeSpec.resolve(
+      ax.isRow ? mainDim : crossDim,
+      ax.isRow ? crossDim : mainDim
+    );
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+
     Widget root = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
-      .rect(rect)
+      .rect(initRect)
+      .component(rootSize)
       .flexDirection(flexDir)
       .gap(cfg.gap)
       .justify(JustifyContent.start)
@@ -1081,7 +1096,7 @@ struct ScrollbarBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, rect, ax, barThickness, ev
+      ui, registry, root, rootName, initRect, ax, barThickness, ev
     ));
     return root;
   }
@@ -1960,4 +1975,38 @@ unittest {
   trackEv(page, sbEv.trackUp, 180.0f);
   assert(pageModel.value == 25);
   assert(ui.sentEvents.length == 0);
+}
+
+// ScrollbarBuilder default Size (cross-axis thickness) and fluent overrides
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  ScrollbarBuilder hb;
+  Widget hBar = hb
+    .direction(FlexDirection.row)
+    .thickness(18.0f)
+    .build(ui, null, RectF(0, 0, 240, 0), null);
+  assert(hBar.components.size !is null);
+  assert(hBar.components.size.width == Dimension(240.0f, SizingMode.fixed));
+  assert(hBar.components.size.height == Dimension(18.0f, SizingMode.fixed));
+  assert(hBar.rect.height == 18.0f);
+
+  ScrollbarBuilder vb;
+  Widget vBar = vb
+    .direction(FlexDirection.column)
+    .thickness(16.0f)
+    .fractionHeight(1.0f)
+    .minHeight(1.0f)
+    .build(ui, null, RectF(), null);
+  assert(vBar.components.size.width == Dimension(16.0f, SizingMode.fixed));
+  assert(vBar.components.size.height == Dimension(1.0f, SizingMode.fraction));
+  assert(vBar.components.size.minHeight == 1.0f);
+
+  ScrollbarBuilder ab;
+  Widget aBar = ab
+    .autoSize()
+    .build(ui, null, RectF(), null);
+  assert(aBar.components.size.width.mode == SizingMode.auto_);
+  assert(aBar.components.size.height.mode == SizingMode.auto_);
 }

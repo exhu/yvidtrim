@@ -15,7 +15,7 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent, Size, SizingMode;
+  JustifyContent, SizingMode;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Event ids of the guidemo shell (`DemoView`).
@@ -179,8 +179,8 @@ private:
       .modelTracker(tabsTracker)
       .event(fEvents.headerTabSwitch.id)
       .gap(10.0f)
+      .fractionWidth(1.0f)
       .build(ui, header, RectF(), registry);
-    tabControl.components.size = Size.fraction(1.0f, 0.0f);
   }
 
   void buildHeaderTitleBox(Widget header) {

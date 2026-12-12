@@ -18,8 +18,8 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  JustifyContent, SizingMode;
 
 /// Event ids emitted by Page 6 scrollbars and playground controls.
 struct ScrollbarsPageEvents {
@@ -257,6 +257,7 @@ private:
         playgroundScrollbar.rect.width == width) {
       return;
     }
+    playgroundScrollbar.ensureSize().width = Dimension(width, SizingMode.fixed);
     playgroundScrollbar.rect.width = width;
     playgroundScrollbar.update(WidgetUpdateScope.layout);
   }

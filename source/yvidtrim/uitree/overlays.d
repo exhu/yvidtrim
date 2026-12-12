@@ -13,8 +13,8 @@ import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
-import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
-  DialogHeaderBuilder, TextDialogBuilder, TextDialogWidgets;
+import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
+  TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.controls.text_input : TextInputBuilder;
@@ -366,16 +366,6 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
 
 private:
 
-/**
- * Replaces the fixed width of `w`, a child of a stretching card column, so
- * that it follows the card when the window clamps the card's size.
- */
-void followCardWidth(Widget w) {
-  assert(w !is null, "w must not be null");
-  w.components.size.width = Dimension(1.0f, SizingMode.fraction);
-  w.update(WidgetUpdateScope.layout);
-}
-
 void buildHelpOverlay(
   UiSystem ui,
   Widget layer,
@@ -455,8 +445,8 @@ void buildJumpOverlay(
     .tracker(ow.getJumpEditTracker())
     .editedEvent(jumpEditedEvent)
     .contextMenu(false)
+    .fractionWidth(1.0f)
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
-  followCardWidth(ow.jumpEdit);
 
   ow.jumpErrorLabel = WidgetBuilder.make(ui)
     .parent(ow.jumpCard)
@@ -640,10 +630,10 @@ void buildCropSection(
     .name("optionsCropPadCheckbox")
     .text("Pad to even (pad filter)")
     .command(cmds.cropPadEven)
-    .fixedSize(optionsInnerWidth, 28.0f)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
     .visible(false)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
-  followCardWidth(ow.optionsCropPadCheckbox);
 }
 
 void buildOptionsOverlay(
@@ -720,9 +710,9 @@ void buildOptionsOverlay(
     .name("optionsKeepAudioCheckbox")
     .text("Keep audio")
     .command(cmds.keepAudio)
-    .fixedSize(optionsInnerWidth, 28.0f)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
-  followCardWidth(ow.optionsKeepAudioCheckbox);
 
   WidgetBuilder.make(ui)
     .parent(ow.optionsBasicPage)
@@ -835,8 +825,11 @@ void buildExportLogList(
     .defaultItemSize(20.0f)
     .stretchCrossAxis(false)
     .style(listStyle)
+    .fractionWidth(1.0f)
+    .fractionHeight(1.0f)
+    .minWidth(1.0f)
+    .minHeight(1.0f)
     .build(ui, ow.exportCard, RectF(0, 0, 1056, 440), ui);
-  attachFlexFillSize(ow.exportVirtList);
 }
 
 void buildExportFooter(

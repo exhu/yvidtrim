@@ -387,8 +387,11 @@ struct TextDialogBuilder {
     dw.textBox = textBoxBuilder
       .name(prefix ~ "TextBox")
       .event(nullEventId)
+      .fractionWidth(1.0f)
+      .fractionHeight(1.0f)
+      .minWidth(1.0f)
+      .minHeight(1.0f)
       .build(ui, dw.card, RectF(0, 0, cardWidth - pad, bodyHeight), ui);
-    attachFlexFillSize(dw.textBox);
     return dw;
   }
 
@@ -400,24 +403,6 @@ private:
   float cardWidth = look.textCardWidth;
   float cardHeight = look.textCardHeight;
   ScrollableTextBoxBuilder textBoxBuilder;
-}
-
-/**
- * Makes `w` fill its flex parent: fraction width and height 1.0 with a 1px
- * minimum, so it takes the space left by its siblings. Replaces any `Size`
- * component and requests a layout update.
- */
-void attachFlexFillSize(Widget w) {
-  import yguilib.widgets.layout_comp : Dimension, Size, SizingMode;
-
-  assert(w !is null, "w must not be null");
-  auto sz = new Size();
-  sz.width = Dimension(1.0f, SizingMode.fraction);
-  sz.height = Dimension(1.0f, SizingMode.fraction);
-  sz.minWidth = 1.0f;
-  sz.minHeight = 1.0f;
-  w.components.size = sz;
-  w.update(WidgetUpdateScope.layout);
 }
 
 private:

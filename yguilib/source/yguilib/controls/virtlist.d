@@ -26,8 +26,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
+  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListChange, VirtListComponent,
   VirtListProvider;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
@@ -784,6 +784,8 @@ struct VirtListBuilder {
     return this;
   }
 
+  mixin FluentBuilderSizing!VirtListBuilder;
+
   /**
    * Builds the `VirtList` composite widget tree.
    *
@@ -816,10 +818,17 @@ struct VirtListBuilder {
     renameMap.set(ev.mainScroll, ev.mainScroll);
     renameMap.set(ev.crossScroll, ev.crossScroll);
 
+    Size rootSize = fSizeSpec.resolve(
+      BuilderSizeSpec.fixedOrAuto(rect.width),
+      BuilderSizeSpec.fixedOrAuto(rect.height)
+    );
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+
     Widget root = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
-      .rect(rect)
+      .rect(initRect)
+      .component(rootSize)
       .flexColumn()
       .gap(cfg.scrollbarGap)
       .justify(JustifyContent.start)
@@ -829,7 +838,7 @@ struct VirtListBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, rect, targetEvent, ev
+      ui, registry, root, rootName, initRect, targetEvent, ev
     ));
     return root;
   }
@@ -987,22 +996,18 @@ private:
       ? RectF(0, 0, spec.mainLen, spec.thickness)
       : RectF(0, 0, spec.thickness, spec.mainLen);
     ScrollbarBuilder sb;
-    Widget bar = sb
-      .name(spec.name)
+    sb.name(spec.name)
       .modelTracker(tracker)
       .event(spec.event)
       .direction(spec.dir)
       .thickness(spec.thickness)
-      .style(cfg.scrollbarStyle)
-      .build(ui, parent, sbRect, registry);
-    auto sz = ax.fillMainFixedCross(spec.thickness);
+      .style(cfg.scrollbarStyle);
     if (ax.isRow) {
-      sz.minWidth = 1.0f;
+      sb.fractionWidth(1.0f).minWidth(1.0f).fixedHeight(spec.thickness);
     } else {
-      sz.minHeight = 1.0f;
+      sb.fixedWidth(spec.thickness).fractionHeight(1.0f).minHeight(1.0f);
     }
-    bar.components.size = sz;
-    return bar;
+    return sb.build(ui, parent, sbRect, registry);
   }
 
   Widget buildCornerBox(
@@ -1486,4 +1491,28 @@ unittest {
   assert(sbView.incButton(mainSb).inputEnabled);
 
   ui.releaseWidget(listRoot);
+}
+
+// VirtListBuilder default Size and fluent sizing overrides
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  VirtListBuilder defB;
+  Widget defW = defB.build(ui, null, RectF(0, 0, 500, 300), null);
+  assert(defW.components.size !is null);
+  assert(defW.components.size.width == Dimension(500.0f, SizingMode.fixed));
+  assert(defW.components.size.height == Dimension(300.0f, SizingMode.fixed));
+
+  VirtListBuilder fillB;
+  Widget fillW = fillB
+    .fractionWidth(1.0f)
+    .fractionHeight(1.0f)
+    .minWidth(1.0f)
+    .minHeight(1.0f)
+    .build(ui, null, RectF(), null);
+  assert(fillW.components.size.width == Dimension(1.0f, SizingMode.fraction));
+  assert(fillW.components.size.height == Dimension(1.0f, SizingMode.fraction));
+  assert(fillW.components.size.minWidth == 1.0f);
+  assert(fillW.components.size.minHeight == 1.0f);
 }

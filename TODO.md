@@ -1,8 +1,3 @@
-- yguilib: attach `SizeComponent` consistently in composite builders (e.g.
-  `TabControlBuilder`, matching `buttonSize.height` on cross axis) and expose
-  fluent sizing methods (`.autoSize()`, `.fixedHeight()`, `.fractionWidth()`)
-  or a safe `Widget.ensureSize()` helper.
-
 - yguilib: decouple composite control sync (e.g. `TabControl`) from
   controller stack order and event consumption—either drive `TabsModel`
   visual sync in a `WidgetSystem` (like `SwitcherSystem`) or update

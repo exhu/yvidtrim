@@ -29,7 +29,8 @@ import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ComboBoxStyle, PopupMenuStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.combobox_comp : ComboBoxComponent;
-import yguilib.widgets.layout_comp : Dimension, Size, SizingMode;
+import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
+  SizingMode;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -254,8 +255,11 @@ struct ComboBoxBuilder {
   /// minimum) instead of fixing it.
   ref ComboBoxBuilder autoWidth() return {
     fAutoWidth = true;
+    fSizeSpec.setAutoWidth();
     return this;
   }
+
+  mixin FluentBuilderSizing!ComboBoxBuilder;
 
   /// Sets the visual style.
   ref ComboBoxBuilder style(in ComboBoxStyle s) return {
@@ -327,13 +331,15 @@ private:
   UiRegistry fRegistry;
   bool fAutoWidth;
 
-  Size sizeFor(RectF rect) const {
-    Size size = Size.fixed(rect.width, rect.height);
-    if (fAutoWidth) {
-      size.width = Dimension(0.0f, SizingMode.auto_);
-      size.minWidth = rect.width;
+  Size sizeFor(RectF rect) {
+    const Dimension defW = fAutoWidth
+      ? Dimension(0.0f, SizingMode.auto_)
+      : Dimension(rect.width, SizingMode.fixed);
+    Size sz = fSizeSpec.resolve(defW, Dimension(rect.height, SizingMode.fixed));
+    if (fAutoWidth && !fSizeSpec.hasCustomSize() && !fSizeSpec.hasMinWidth()) {
+      sz.minWidth = rect.width;
     }
-    return size;
+    return sz;
   }
 
   PopupMenu buildMenu(UiSystem ui, string menuName, float width) {
@@ -530,4 +536,18 @@ unittest {
   f.ui.releaseWidget(f.box);
   assert(panel.getReleased());
   assert(f.ui.getActiveControllerOrNull() is f.ctrl);
+}
+
+// ComboBoxBuilder fluent sizing overrides
+unittest {
+  auto f = new ComboFixture();
+  ComboBoxBuilder fb;
+  Widget fw = fb
+    .name("fracCombo")
+    .tracker(f.tracker)
+    .fractionWidth(1.0f)
+    .build(f.ui, null, RectF(0, 0, 120, 28));
+  assert(fw.components.size !is null);
+  assert(fw.components.size.width == Dimension(1.0f, SizingMode.fraction));
+  assert(fw.components.size.height == Dimension(28.0f, SizingMode.fixed));
 }

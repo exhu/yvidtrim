@@ -20,8 +20,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 
 /// Event ids emitted by Page 7 VirtLists and action buttons.
@@ -239,6 +239,7 @@ private:
     if (hListRoot is null || hListRoot.rect.width == width) {
       return;
     }
+    hListRoot.ensureSize().width = Dimension(width, SizingMode.fixed);
     hListRoot.rect.width = width;
     hListRoot.update(WidgetUpdateScope.layout);
   }

@@ -29,8 +29,8 @@ import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
+  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -992,6 +992,8 @@ struct TabControlBuilder {
     return this;
   }
 
+  mixin FluentBuilderSizing!TabControlBuilder;
+
   /**
    * Builds the TabControl composite Widget tree.
    *
@@ -1026,11 +1028,20 @@ struct TabControlBuilder {
 
     const Axis ax = Axis.of(flexDir);
     const string rootName = orDefault(widgetName, "tabControl");
+    const Dimension defaultW = ax.isRow
+      ? BuilderSizeSpec.fixedOrAuto(rect.width)
+      : Dimension(btnStyle.button.width, SizingMode.fixed);
+    const Dimension defaultH = ax.isRow
+      ? Dimension(btnStyle.button.height, SizingMode.fixed)
+      : BuilderSizeSpec.fixedOrAuto(rect.height);
+    Size rootSize = fSizeSpec.resolve(defaultW, defaultH);
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
 
     Widget root = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
-      .rect(rect)
+      .rect(initRect)
+      .component(rootSize)
       .flexDirection(flexDir)
       .gap(btnStyle.arrowGap)
       .justify(JustifyContent.start)
@@ -1040,7 +1051,7 @@ struct TabControlBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, rect, ax, targetEvent, ev
+      ui, registry, root, rootName, initRect, ax, targetEvent, ev
     ));
     return root;
   }
@@ -1747,4 +1758,39 @@ unittest {
     view.scrollViewport(vRoot).components.scrollableArea.offset.y == 34.0f
   );
   ui.releaseWidget(vRoot);
+}
+
+// TabControlBuilder default cross-axis Size and fluent sizing overrides
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  TabControlBuilder rowB;
+  Widget rowRoot = rowB
+    .buttonSize(110.0f, 28.0f)
+    .build(ui, null, RectF(0, 0, 400, 0), null);
+  assert(rowRoot.components.size !is null);
+  assert(rowRoot.components.size.width == Dimension(400.0f, SizingMode.fixed));
+  assert(rowRoot.components.size.height == Dimension(28.0f, SizingMode.fixed));
+  assert(rowRoot.rect.height == 28.0f);
+
+  TabControlBuilder fracB;
+  Widget fracRoot = fracB
+    .buttonSize(110.0f, 26.0f)
+    .fractionWidth(1.0f)
+    .build(ui, null, RectF(), null);
+  assert(fracRoot.components.size.width ==
+    Dimension(1.0f, SizingMode.fraction));
+  assert(fracRoot.components.size.height ==
+    Dimension(26.0f, SizingMode.fixed));
+  assert(fracRoot.rect.height == 26.0f);
+
+  TabControlBuilder colB;
+  Widget colRoot = colB
+    .direction(FlexDirection.column)
+    .buttonSize(130.0f, 30.0f)
+    .build(ui, null, RectF(0, 0, 0, 220), null);
+  assert(colRoot.components.size.width == Dimension(130.0f, SizingMode.fixed));
+  assert(colRoot.components.size.height == Dimension(220.0f, SizingMode.fixed));
+  assert(colRoot.rect.width == 130.0f);
 }

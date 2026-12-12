@@ -16,8 +16,8 @@ import yguilib.style : TabControlStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  JustifyContent, SizingMode;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Event ids emitted by Page 5 TabControls and mutation buttons.
@@ -182,6 +182,7 @@ private:
         dynamicTabControl.rect.width == width) {
       return;
     }
+    dynamicTabControl.ensureSize().width = Dimension(width, SizingMode.fixed);
     dynamicTabControl.rect.width = width;
     dynamicTabControl.update(WidgetUpdateScope.layout);
   }

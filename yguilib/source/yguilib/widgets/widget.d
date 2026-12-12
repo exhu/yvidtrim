@@ -605,6 +605,14 @@ final class Widget {
     return fReleased;
   }
 
+  /// Returns `components.size`, creating and attaching a new `Size` when null.
+  Size ensureSize() {
+    if (components.size is null) {
+      components.size = new Size();
+    }
+    return components.size;
+  }
+
   /// non-unique name to show in serialized form and to find in the tree.
   string name;
 
@@ -839,6 +847,13 @@ unittest {
 
   w.components.size = new Size();
   w.components.size.padding = Insets(2, 4, 6, 8);
+  assert(w.ensureSize() is w.components.size);
+
+  auto wNoSize = new Widget(99);
+  assert(wNoSize.components.size is null);
+  Size ensured = wNoSize.ensureSize();
+  assert(ensured !is null && wNoSize.components.size is ensured);
+  assert(wNoSize.ensureSize() is ensured);
   assert(w.getContentArea() == RectF(13, 7, 78, 62));
 
   w.rect = RectF(0, 0, 10, 10);

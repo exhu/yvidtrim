@@ -32,6 +32,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.layout_comp : BuilderSizeSpec, Dimension,
+  FluentBuilderSizing, Size, SizingMode;
 import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
 import yguilib.style : PopupMenuStyle, TextEditStyle;
@@ -276,6 +278,8 @@ struct TextInputBuilder {
     return this;
   }
 
+  mixin FluentBuilderSizing!TextInputBuilder;
+
   /// Builds the text input widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
@@ -294,11 +298,18 @@ struct TextInputBuilder {
     comp.selectionEvent = fSelectionEvent;
     comp.tracker.update();
     comp.resetDraftFromModel();
+    Size resolvedSize = fSizeSpec.resolve(
+      Dimension(rect.width, SizingMode.fixed),
+      Dimension(rect.height, SizingMode.fixed)
+    );
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(
+      rect, resolvedSize
+    );
     Widget w = WidgetBuilder.make(ui)
       .parent(parent)
       .name(orDefault(fName, "textInput"))
-      .rect(rect)
-      .fixedSize(rect.width, rect.height)
+      .rect(initRect)
+      .component(resolvedSize)
       .roundBg(fStyle.bg)
       .bgRadius(fStyle.cornerRadius)
       .roundBorder(fStyle.border)
@@ -512,6 +523,16 @@ unittest {
   TextInputBuilder db;
   auto d = db.tracker(tracker).build(ui, null, RectF(0, 0, 80, 24));
   assert(d.name == "textInput");
+
+  // Fluent single-axis sizing preserves fixed height and style padding.
+  TextInputBuilder fb;
+  auto fw = fb.tracker(tracker)
+    .fractionWidth(1.0f)
+    .contextMenu(false)
+    .build(ui, null, RectF(0, 0, 80, 26));
+  assert(fw.components.size.width == Dimension(1.0f, SizingMode.fraction));
+  assert(fw.components.size.height == Dimension(26.0f, SizingMode.fixed));
+  assert(fw.components.size.padding == TextEditStyle.init.padding);
   auto dc = d.components.textEdit;
   assert(dc.editedEvent.isNull && dc.selectionEvent.isNull);
   assert(d.components.view !is null);

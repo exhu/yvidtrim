@@ -69,6 +69,7 @@ TimelineWidgets buildTimelineBar(
     .direction(FlexDirection.row)
     .thickness(28.0f)
     .style(makeTimelineScrollbarStyle())
+    .autoSize()
     .build(ui, root, RectF(0, 0, 1280, 28), ui);
   attachFillAnchors(scrollbar);
 
@@ -147,7 +148,6 @@ void attachFillAnchors(Widget scrollbar) {
   anc.right = 0.0f;
   anc.bottom = 0.0f;
   scrollbar.components.anchor = anc;
-  scrollbar.components.size = Size.autoSize();
   scrollbar.update(WidgetUpdateScope.layout);
 }
 

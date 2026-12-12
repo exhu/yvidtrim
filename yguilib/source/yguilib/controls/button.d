@@ -27,7 +27,8 @@ import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat,
   ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : Border, TextLabel, applyColors;
 import yguilib.widgets.internal.button_system : ButtonSystem;
-import yguilib.widgets.layout_comp : Anchor, Insets, Size;
+import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
+  FluentBuilderSizing, Insets, Size, SizingMode;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystemContext;
 import yguilib.widgets.tooltip_comp : Tooltip;
@@ -103,24 +104,7 @@ struct ButtonBuilder {
     return this;
   }
 
-  /// Sets a custom `Size` component (`sz` must not be null).
-  ref ButtonBuilder size(Size sz) return {
-    assert(sz !is null, "sz must not be null");
-    customSize = sz;
-    return this;
-  }
-
-  /// Sets a fixed `w` x `h` size.
-  ref ButtonBuilder fixedSize(float w, float h) return {
-    customSize = Size.fixed(w, h);
-    return this;
-  }
-
-  /// Sizes the button to its content.
-  ref ButtonBuilder autoSize() return {
-    customSize = Size.autoSize();
-    return this;
-  }
+  mixin FluentBuilderSizing!ButtonBuilder;
 
   /// Sets a custom `Anchor` component (`a` must not be null).
   ref ButtonBuilder anchor(Anchor a) return {
@@ -311,7 +295,6 @@ struct ButtonBuilder {
 
 private:
   ButtonConfig config;
-  Size customSize = null;
   Anchor customAnchor = null;
   string widgetName = null;
   bool hasTooltip = false;
@@ -332,16 +315,19 @@ private:
     const float initH = rect.height > 0.0f ? rect.height : defaultButtonHeight;
     const string btnName = orDefault(widgetName, defaultName);
 
+    Size resolvedSize = fSizeSpec.resolve(
+      Dimension(initW, SizingMode.fixed),
+      Dimension(initH, SizingMode.fixed)
+    );
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(
+      rect, resolvedSize
+    );
+
     auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(btnName)
-      .rect(rect);
-
-    if (customSize !is null) {
-      b.component(customSize);
-    } else {
-      b.fixedSize(initW, initH);
-    }
+      .rect(initRect)
+      .component(resolvedSize);
     if (customAnchor !is null) {
       b.component(customAnchor);
     }
@@ -482,6 +468,14 @@ unittest {
   ButtonBuilder ab;
   auto autoBtn = ab.autoSize().build(testUi, null, RectF.init);
   assert(autoBtn.components.size !is null);
+  assert(autoBtn.components.size.width.mode == SizingMode.auto_);
+  assert(autoBtn.components.size.height.mode == SizingMode.auto_);
+
+  ButtonBuilder fracB;
+  auto fracBtn = fracB.fractionWidth(1.0f)
+    .build(testUi, null, RectF(0, 0, 0, 28));
+  assert(fracBtn.components.size.width == Dimension(1.0f, SizingMode.fraction));
+  assert(fracBtn.components.size.height == Dimension(28.0f, SizingMode.fixed));
 }
 
 version (unittest) private AppEvent mouseEv(

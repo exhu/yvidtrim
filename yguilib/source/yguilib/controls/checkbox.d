@@ -19,7 +19,8 @@ import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.layout_comp : Anchor, Insets, Size;
+import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
+  FluentBuilderSizing, Insets, Size, SizingMode;
 import yguilib.widgets.tooltip_comp : Tooltip;
 
 /// Fluent builder for checkbox widgets.
@@ -62,24 +63,7 @@ struct CheckboxBuilder {
     return this;
   }
 
-  /// Sets a custom `Size` component (`sz` must not be null).
-  ref CheckboxBuilder size(Size sz) return {
-    assert(sz !is null, "sz must not be null");
-    customSize = sz;
-    return this;
-  }
-
-  /// Sets a fixed `w` x `h` size.
-  ref CheckboxBuilder fixedSize(float w, float h) return {
-    customSize = Size.fixed(w, h);
-    return this;
-  }
-
-  /// Sizes the checkbox to fit its box, gap, caption, and padding.
-  ref CheckboxBuilder autoSize() return {
-    customSize = Size.autoSize();
-    return this;
-  }
+  mixin FluentBuilderSizing!CheckboxBuilder;
 
   /// Sets a custom `Anchor` component (`a` must not be null).
   ref CheckboxBuilder anchor(Anchor a) return {
@@ -161,10 +145,19 @@ struct CheckboxBuilder {
     }
     comp.checked = startChecked;
 
+    Size resolvedSize = fSizeSpec.resolve(
+      Dimension(0.0f, SizingMode.auto_),
+      Dimension(0.0f, SizingMode.auto_)
+    );
+    const RectF initRect = BuilderSizeSpec.resolveInitialRect(
+      rect, resolvedSize
+    );
+
     auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(orDefault(widgetName, "checkbox"))
-      .rect(rect)
+      .rect(initRect)
+      .component(resolvedSize)
       .padding(checkboxStyle.padding)
       .text(captionText)
       .textColor(startEnabled
@@ -176,11 +169,6 @@ struct CheckboxBuilder {
       .handleInput(true)
       .component(comp);
 
-    if (customSize !is null) {
-      b.component(customSize);
-    } else {
-      b.autoSize();
-    }
     if (customAnchor !is null) {
       b.component(customAnchor);
     }
@@ -204,7 +192,6 @@ private:
   string captionText = "";
   bool hasCaption = false;
   EventId actionEvent;
-  Size customSize = null;
   Anchor customAnchor = null;
   bool hasTooltip = false;
   string tooltipHint = null;
@@ -385,4 +372,20 @@ unittest {
   sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
   assert(ui.takeQueuedForTest().length == 0);
   sys.onUnregister();
+}
+
+// CheckboxBuilder fluent single-axis sizing preserves auto height
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  CheckboxBuilder cb;
+  Widget w = cb
+    .name("fracCb")
+    .text("Option")
+    .fractionWidth(1.0f)
+    .build(ui, null, RectF());
+  assert(w.components.size !is null);
+  assert(w.components.size.width == Dimension(1.0f, SizingMode.fraction));
+  assert(w.components.size.height.mode == SizingMode.auto_);
 }

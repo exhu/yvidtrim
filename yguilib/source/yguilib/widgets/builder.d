@@ -932,10 +932,7 @@ package(yguilib):
 
 private:
   Size ensureSize() {
-    if (fWidget.components.size is null) {
-      fWidget.components.size = new Size();
-    }
-    return fWidget.components.size;
+    return fWidget.ensureSize();
   }
 
   FlexContainer ensureFlex() {
