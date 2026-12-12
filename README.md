@@ -42,7 +42,9 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `M`: Toggle audio mute (`Mute` button, `MUTED` HUD badge)
 * `F`: Toggle fullscreen (`Full` button; `Esc` exits when no popup is open)
 * `V`: Cycle viewport UI (full UI, video-only, top-left/bottom-right timecode)
-* `Enter` / `Ctrl+Enter`: Dump smart-cut `ffmpeg` plan / run smart-cut export
+* `Enter` / `Ctrl+Enter`: Dump the `ffmpeg` export plan / run the export
+* `Ctrl+,`: Export options: keep audio, or re-encode with ffmpeg defaults to
+  `.mp4` / `.webm` instead of the default smart cut
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
 ### Custom key bindings

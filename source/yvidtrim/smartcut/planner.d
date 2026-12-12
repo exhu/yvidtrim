@@ -27,6 +27,8 @@ struct SmartCutPlan {
     fullReencode,
     hybridSmartCut,
     audioOnly,
+    /// Whole range re-encoded with ffmpeg's defaults (`yvidtrim.reencode`).
+    ffmpegDefaults,
   }
 
   Mode mode;
@@ -104,6 +106,15 @@ struct OutputPathRequest {
   long markOutUs;
   /// When true (default), keeps audio tracks; when false, strips audio (`-an`).
   bool keepAudio = true;
+  /// Output extension with its dot; empty keeps the input's (or the explicit
+  /// output's) extension.
+  string containerExt;
+
+  /// Sets the output extension, e.g. `".webm"` (empty keeps the source one).
+  ref OutputPathRequest withExtension(string v) return {
+    containerExt = v;
+    return this;
+  }
 
   /// Sets the source media path.
   ref OutputPathRequest withInputPath(string v) return {
@@ -160,22 +171,36 @@ string formatFilenameTimestamp(long us) {
  * Resolves output path using `<dir>/<stem>-<hhmmss_sss>-<hhmmss_sss>.<ext>`
  * unless `req.explicitOutput` is non-empty, avoiding collisions via `existsFn`
  * when `!req.overwrite`. `existsFn` must not be null.
+ *
+ * A non-empty `req.containerExt` replaces `<ext>`. An explicit output is
+ * returned as is when its extension already matches (ignoring case);
+ * otherwise its extension is swapped and collisions are avoided as above.
  */
 string resolveOutputPathWithCheck(
   in OutputPathRequest req,
   bool delegate(string) existsFn
 ) {
-  import std.conv : to;
-  import std.path : baseName, buildPath, dirName, extension, stripExtension;
+  import std.path : baseName, buildPath, dirName, extension, setExtension,
+    stripExtension;
+  import std.string : toLower;
 
   assert(existsFn !is null, "existsFn must not be null");
   if (req.explicitOutput.length > 0) {
-    return req.explicitOutput;
+    const string explicit = req.explicitOutput;
+    if (req.containerExt.length == 0
+        || toLower(extension(explicit)) == toLower(req.containerExt)) {
+      return explicit;
+    }
+    const string swapped = setExtension(explicit, req.containerExt);
+    return firstFreePath(
+      stripExtension(swapped), req.containerExt, req.overwrite, existsFn
+    );
   }
   const string dir =
     req.outputDir.length > 0 ? req.outputDir : dirName(req.inputPath);
   const string base = baseName(req.inputPath);
-  const string ext = extension(base);
+  const string ext =
+    req.containerExt.length > 0 ? req.containerExt : extension(base);
   const string stem = stripExtension(base);
   const string tIn = formatFilenameTimestamp(req.markInUs);
   const string tOut = formatFilenameTimestamp(req.markOutUs);
@@ -183,19 +208,9 @@ string resolveOutputPathWithCheck(
   const bool bareDir = req.outputDir.length == 0
     && dir == "."
     && !startsWithDotSlash(req.inputPath);
-  const string first = bareDir
-    ? (baseStem ~ ext)
-    : buildPath(dir, baseStem ~ ext);
-  if (req.overwrite || !existsFn(first)) {
-    return first;
-  }
-  for (size_t n = 2; ; ++n) {
-    const string numbered = baseStem ~ "_" ~ to!string(n) ~ ext;
-    const string candidate = bareDir ? numbered : buildPath(dir, numbered);
-    if (!existsFn(candidate)) {
-      return candidate;
-    }
-  }
+  return firstFreePath(
+    bareDir ? baseStem : buildPath(dir, baseStem), ext, req.overwrite, existsFn
+  );
 }
 
 /// Resolves output path against the real filesystem via `std.file.exists`.
@@ -207,40 +222,28 @@ string resolveOutputPath(in OutputPathRequest req) {
 
 /// Builds a frame-accurate smart-cut `SmartCutPlan` for `req`.
 SmartCutPlan buildSmartCutPlan(in SmartCutRequest req) {
-  import std.algorithm : max, min;
+  import std.algorithm : max;
 
   const string input =
     req.inputPath.length > 0 ? req.inputPath : req.mediaInfo.path;
-  const long fd =
-    req.mediaInfo.frameDurationUs > 0 ? req.mediaInfo.frameDurationUs : 40_000;
-  const long tStart = req.markInUs > 0 ? req.markInUs : 0;
-  const long clampedOut = req.markOutUs > tStart ? req.markOutUs : tStart;
+  const CutRange range =
+    cutRangeFromMarks(req.mediaInfo, req.markInUs, req.markOutUs);
+  const long tStart = range.startUs;
+  const long tEnd = range.endUs;
   const string output = req.outputPath.length > 0
     ? req.outputPath
     : resolveOutputPath(
       OutputPathRequest()
         .withInputPath(input)
         .withMarkInUs(tStart)
-        .withMarkOutUs(clampedOut)
+        .withMarkOutUs(req.markOutUs > tStart ? req.markOutUs : tStart)
     );
 
   if (!req.mediaInfo.hasVideo()) {
-    const long dur = req.mediaInfo.durationUs;
-    long tEnd = clampedOut + fd;
-    if (dur > 0) {
-      tEnd = clampedOut >= dur ? dur : min(dur, clampedOut + fd);
-    }
-    if (tEnd < tStart) {
-      tEnd = tStart;
-    }
     return buildAudioOnlyPlan(input, output, tStart, tEnd);
   }
 
-  const long dur = req.mediaInfo.durationUs;
-  long tEnd = dur > 0 ? min(dur, clampedOut + fd) : clampedOut + fd;
-  if (tEnd <= tStart) {
-    tEnd = dur > 0 ? min(dur, tStart + fd) : tStart + fd;
-  }
+  const long fd = frameDurationOrDefault(req.mediaInfo);
   const long eps = max(1_000L, fd / 2);
   return buildVideoPlan(req, input, output, tStart, tEnd, eps);
 }
@@ -306,9 +309,77 @@ string formatPlanForStdout(in SmartCutPlan plan) {
   return app.data;
 }
 
+package(yvidtrim):
+
+/// Source range to export, `startUs` to `endUs` (exclusive).
+struct CutRange {
+  long startUs;
+  long endUs;
+}
+
+/// Turns the inclusive In/Out marks into the exported range: the Out frame is
+/// included and the range is clamped to the media duration when known.
+CutRange cutRangeFromMarks(in MediaInfo info, long markInUs, long markOutUs) {
+  import std.algorithm : min;
+
+  const long fd = frameDurationOrDefault(info);
+  const long dur = info.durationUs;
+  const long tStart = markInUs > 0 ? markInUs : 0;
+  const long clampedOut = markOutUs > tStart ? markOutUs : tStart;
+  long tEnd = dur > 0 ? min(dur, clampedOut + fd) : clampedOut + fd;
+  if (!info.hasVideo()) {
+    return CutRange(tStart, tEnd < tStart ? tStart : tEnd);
+  }
+  if (tEnd <= tStart) {
+    tEnd = dur > 0 ? min(dur, tStart + fd) : tStart + fd;
+  }
+  return CutRange(tStart, tEnd);
+}
+
+/// Formats `us` (negative clamps to 0) as ffmpeg seconds.
+string formatSecondsUs(long us) {
+  import std.format : format;
+
+  const long clamped = us > 0 ? us : 0;
+  return format("%d.%06d", clamped / 1_000_000, clamped % 1_000_000);
+}
+
+/// Appends `-movflags +faststart` when `outputPath` is an MP4-family file.
+void appendFaststart(ref string[] argv, string outputPath) {
+  if (isFaststartOutput(outputPath)) {
+    argv ~= ["-movflags", "+faststart"];
+  }
+}
+
 private:
 
 enum string tmpDirToken = "<tmpdir>";
+
+long frameDurationOrDefault(in MediaInfo info) {
+  return info.frameDurationUs > 0 ? info.frameDurationUs : 40_000;
+}
+
+/// Returns `stemPath ~ ext`, or the first `stemPath_<n> ~ ext` (n from 2) not
+/// reported by `existsFn` when `!overwrite` and the former exists.
+string firstFreePath(
+  string stemPath,
+  string ext,
+  bool overwrite,
+  bool delegate(string) existsFn
+) {
+  import std.conv : to;
+
+  const string first = stemPath ~ ext;
+  if (overwrite || !existsFn(first)) {
+    return first;
+  }
+  for (size_t n = 2; ; ++n) {
+    const string candidate = stemPath ~ "_" ~ to!string(n) ~ ext;
+    if (!existsFn(candidate)) {
+      return candidate;
+    }
+  }
+}
 
 struct VideoCodecSpec {
   string encoder;
@@ -327,25 +398,12 @@ long absDiff(long a, long b) {
   return a >= b ? (a - b) : (b - a);
 }
 
-string formatSecondsUs(long us) {
-  import std.format : format;
-
-  const long clamped = us > 0 ? us : 0;
-  return format("%d.%06d", clamped / 1_000_000, clamped % 1_000_000);
-}
-
 bool isFaststartOutput(string path) {
   import std.path : extension;
   import std.string : toLower;
 
   const string ext = toLower(extension(path));
   return ext == ".mp4" || ext == ".m4v" || ext == ".mov" || ext == ".m4a";
-}
-
-void appendFaststart(ref string[] argv, string outputPath) {
-  if (isFaststartOutput(outputPath)) {
-    argv ~= ["-movflags", "+faststart"];
-  }
 }
 
 SmartCutPlan buildAudioOnlyPlan(

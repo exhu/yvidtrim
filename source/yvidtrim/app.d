@@ -123,7 +123,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   app.run();
 
   if (controller.shouldDumpOnExit()) {
-    writeln("# Unexported In/Out marks -- smart-cut command(s):");
+    writeln("# Unexported In/Out marks -- export command(s):");
     write(controller.formatExitDump());
     stdout.flush();
   }

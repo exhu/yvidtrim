@@ -42,9 +42,9 @@ struct YvidtrimCommands {
   CommandDef jumpMarkIn, jumpMarkOut;
   /// Moves the playhead to the start / end of the media.
   CommandDef jumpStart, jumpEnd;
-  /// Dumps the smart-cut commands to stdout.
+  /// Dumps the export commands to stdout.
   CommandDef dumpPlan;
-  /// Dumps the commands and runs the smart-cut export.
+  /// Dumps the commands and runs the export.
   CommandDef exportCut;
   /// Opens the "Jump to timecode" dialog.
   CommandDef jumpTo;
@@ -54,6 +54,8 @@ struct YvidtrimCommands {
   CommandDef options;
   /// Toggles keeping audio tracks in exported video.
   CommandDef keepAudio;
+  /// Toggles re-encoding with ffmpeg's defaults instead of the smart cut.
+  CommandDef reencode;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -86,12 +88,13 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("jumpMarkOut", "Jump to Mark Out"),
     CommandInfo("jumpStart", "Jump to start"),
     CommandInfo("jumpEnd", "Jump to end"),
-    CommandInfo("dumpPlan", "Dump smart-cut commands to stdout"),
-    CommandInfo("exportCut", "Export (smart cut)"),
+    CommandInfo("dumpPlan", "Dump export commands to stdout"),
+    CommandInfo("exportCut", "Export"),
     CommandInfo("jumpTo", "Jump to timecode"),
     CommandInfo("info", "Media Information"),
     CommandInfo("options", "Export Options"),
     CommandInfo("keepAudio", "Keep audio", true),
+    CommandInfo("reencode", "Re-encode with ffmpeg defaults", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);

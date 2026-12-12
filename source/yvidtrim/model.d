@@ -2,6 +2,7 @@
 module yvidtrim.model;
 
 import yguilib.model : VersionedModel;
+import yvidtrim.reencode : ReencodeContainer;
 import yvidtrim.smartcut.runner : ExportStatus;
 
 /// Active modal overlay shown over the main player window.
@@ -59,4 +60,8 @@ final class OptionsModel : VersionedModel {
   /// When true (default), exported video keeps audio tracks; when false,
   /// audio tracks are omitted via ffmpeg `-an`.
   bool keepAudio = true;
+  /// When true, export re-encodes with ffmpeg's defaults into
+  /// `reencodeContainer`; when false (default), export is a smart cut.
+  bool reencode;
+  ReencodeContainer reencodeContainer = ReencodeContainer.mp4;
 }

@@ -11,6 +11,7 @@ import guidemo.model : PopupMenuPageModel;
 import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
+import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
 import yguilib.events.event_id : EventId;
@@ -73,6 +74,7 @@ final class PopupMenuPage {
     // The menus' panels live on the shared popup menu layer, which must
     // exist before the page is built.
     buildMenus();
+    buildComboBox();
     syncPasteEnabled();
   }
 
@@ -195,6 +197,18 @@ private:
       .command(fCommands.wordWrap)
       .fixedSize(120.0f, 34.0f)
       .build(ui, card, RectF(350, 206, 120, 34));
+    editCard = card;
+  }
+
+  /// The selection only lives in the box's model; nothing observes it.
+  void buildComboBox() {
+    auto model = new ComboBoxModel();
+    model.items = ["Small", "Medium", "Large"];
+    auto boxTracker = ModelTracker!ComboBoxModel(model);
+    ComboBoxBuilder box;
+    box.name("popupMenuComboBox")
+      .tracker(boxTracker)
+      .build(ui, editCard, RectF(485, 208, 100, 30));
   }
 
   void buildFileSection() {
@@ -332,6 +346,7 @@ private:
   const PopupMenuDemoCommands fCommands;
   ModelTracker!PopupMenuPageModel tracker;
   Widget root;
+  Widget editCard;
   Widget editAreaW;
   Widget fileAreaW;
   Widget logLabel;

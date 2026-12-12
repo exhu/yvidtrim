@@ -3,6 +3,7 @@
  */
 module yvidtrim.view;
 
+import yguilib.controls.combobox : closeComboBoxMenu;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
@@ -14,11 +15,13 @@ import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.video_comp : VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
-import yvidtrim.model : MainModel, OverlayKind, ViewportUiMode;
+import yvidtrim.model : MainModel, OptionsModel, OverlayKind,
+  ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : MainEvents, MainViewWidgets,
   makeMainViewWidgets;
+import yvidtrim.uitree.overlays : optionsCardHeight, optionsCardWidth;
 
 version (unittest) {
   import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, muteOnColors;
@@ -224,6 +227,28 @@ public:
     }
   }
 
+  /// The export container combobox of the Options dialog.
+  Widget getContainerComboBox() {
+    return fWidgets.overlays.optionsContainerCombo;
+  }
+
+  /// Syncs the container combobox from `opt`: enabled only while
+  /// re-encoding, showing `opt.reencodeContainer`.
+  void syncExportOptions(const OptionsModel opt) {
+    Widget combo = fWidgets.overlays.optionsContainerCombo;
+    if (combo.inputEnabled != opt.reencode) {
+      combo.inputEnabled = opt.reencode;
+      combo.update(WidgetUpdateScope.visuals);
+    }
+    const size_t index = cast(size_t) opt.reencodeContainer;
+    if (fWidgets.overlays.getContainerTracker().getModel().selected == index) {
+      return;
+    }
+    auto ed = fWidgets.overlays.getContainerTracker().edit();
+    ed.selected = index;
+    fWidgets.overlays.getContainerTracker().commit(ed);
+  }
+
   /// Presets the jump-to-timecode field with text (also drops a pending
   /// edit draft, so the field shows text).
   void presetJumpText(string text) {
@@ -276,6 +301,9 @@ private:
   /// stays the source of truth for which overlay is open.
   void syncDialogs(OverlayKind kind) {
     Widget target = cardForOverlay(kind);
+    if (kind != OverlayKind.options) {
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
+    }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
         fWidgets.overlays.exportCard]) {
@@ -349,8 +377,8 @@ private:
     );
     applyCardSize(
       fWidgets.overlays.optionsCard,
-      clampCardDim(420.0f, winW - 32.0f, 220.0f),
-      clampCardDim(160.0f, winH - 32.0f, 140.0f)
+      clampCardDim(optionsCardWidth, winW - 32.0f, 220.0f),
+      clampCardDim(optionsCardHeight, winH - 32.0f, 180.0f)
     );
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);

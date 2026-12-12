@@ -16,7 +16,7 @@ yvidtrim/
 │   │   ├── app.d, commands.d, controller.d, model.d, view.d, assets.d
 │   │   ├── cli.d, user_config.d, version_info.d, timecode_parse.d # G-dialog
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
-│   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
+│   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
 │   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
@@ -34,7 +34,7 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
-│   │   │   ├── button.d, checkbox.d  # ButtonBuilder; CheckboxBuilder
+│   │   │   ├── button.d, checkbox.d, combobox.d # builders (combo: + menu)
 │   │   │   ├── internal/             # common (arrows, view events),
 │   │   │   │                         # composite_view, control_events
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel

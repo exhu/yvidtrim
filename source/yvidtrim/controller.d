@@ -1,12 +1,13 @@
 /**
  * Main player controller handling keyboard shortcuts, view events, timers,
- * and smart-cut stdout command dumping.
+ * and export (smart cut or re-encode) with stdout command dumping.
  */
 module yvidtrim.controller;
 
 import std.path : baseName;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controls.combobox : ComboBoxEvents, ComboBoxSelection;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
@@ -21,6 +22,8 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : MainModel, OptionsModel, OverlayKind, ViewportUiMode;
+import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
+  ReencodeContainer, ReencodeRequest;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
@@ -203,6 +206,7 @@ public:
     fCommands =
       params.ui.getCommands().getEventRegistry().set!YvidtrimCommands();
     fDialogEvents = params.ui.getEvents().set!DialogLayerEvents();
+    fComboEvents = params.ui.getEvents().set!ComboBoxEvents();
     fView = params.view;
     fShuttle = params.shuttle;
     fMediaInfo = params.mediaInfo;
@@ -310,9 +314,9 @@ public:
     return fShuttle.shouldDumpOnExit();
   }
 
-  /// Formats the smart-cut shell command(s) for the current marks.
+  /// Formats the export shell command(s) for the current marks.
   string formatExitDump() const {
-    return formatPlanForStdout(buildCurrentSmartCutPlan());
+    return formatPlanForStdout(buildCurrentExportPlan());
   }
 
 private:
@@ -322,6 +326,7 @@ private:
   const MainEvents fEvents;
   const YvidtrimCommands fCommands;
   const DialogLayerEvents fDialogEvents;
+  const ComboBoxEvents fComboEvents;
   MainView fView;
   ShuttleController fShuttle;
   MediaInfo fMediaInfo;
@@ -487,6 +492,8 @@ private:
       openOverlay(OverlayKind.options);
     } else if (id == fCommands.keepAudio.id) {
       toggleKeepAudio();
+    } else if (id == fCommands.reencode.id) {
+      toggleReencode();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -538,6 +545,13 @@ private:
       handleOverlayCancel();
       return true;
     }
+    // The only combobox is the export container one.
+    if (id == fComboEvents.changed.id) {
+      setReencodeContainer(
+        ev.getView().payload.get!ComboBoxSelection().index
+      );
+      return true;
+    }
     if (id == fEvents.jumpEdited.id) {
       handleJumpEdited(fEvents.jumpEdited.payload(ev).text);
       return true;
@@ -571,8 +585,11 @@ private:
     fShuttle.endDrag();
   }
 
-  SmartCutPlan buildCurrentSmartCutPlan() const {
+  /// Plans the export of the marked range: a re-encode when the options ask
+  /// for it, a smart cut otherwise.
+  SmartCutPlan buildCurrentExportPlan() const {
     const auto st = fShuttle.getState();
+    const auto opt = fOptionsTracker.getModel();
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
       OutputPathRequest()
@@ -582,7 +599,19 @@ private:
         .withOverwrite(fOverwrite)
         .withMarkInUs(st.markInUs)
         .withMarkOutUs(st.markOutUs)
+        .withExtension(opt.reencode
+          ? extensionFromContainer(opt.reencodeContainer) : "")
     );
+    if (opt.reencode) {
+      ReencodeRequest rr;
+      rr.withMediaInfo(infoCopy)
+        .withInputPath(infoCopy.path)
+        .withOutputPath(outPath)
+        .withMarkInUs(st.markInUs)
+        .withMarkOutUs(st.markOutUs)
+        .withKeepAudio(opt.keepAudio);
+      return buildReencodePlan(rr);
+    }
     SmartCutRequest req;
     req.withMediaInfo(infoCopy)
       .withKeyframes(fKeyframes)
@@ -590,12 +619,12 @@ private:
       .withOutputPath(outPath)
       .withMarkInUs(st.markInUs)
       .withMarkOutUs(st.markOutUs)
-      .withKeepAudio(fOptionsTracker.getModel().keepAudio);
+      .withKeepAudio(opt.keepAudio);
     return buildSmartCutPlan(req);
   }
 
   void dumpPlanToStdout() {
-    printPlanToStdout(buildCurrentSmartCutPlan());
+    printPlanToStdout(buildCurrentExportPlan());
     fShuttle.markExported();
   }
 
@@ -681,7 +710,7 @@ private:
       return;
     }
     fShuttle.pause();
-    SmartCutPlan plan = buildCurrentSmartCutPlan();
+    SmartCutPlan plan = buildCurrentExportPlan();
     printPlanToStdout(plan);
     fShuttle.markExported();
 
@@ -777,12 +806,33 @@ private:
     syncOptionsCommandState();
   }
 
+  void toggleReencode() {
+    auto opt = fOptionsTracker.edit();
+    opt.reencode = !opt.reencode;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  /// Applies the container chosen by combobox item `index`.
+  void setReencodeContainer(size_t index) {
+    const container = cast(ReencodeContainer) index;
+    if (fOptionsTracker.getModel().reencodeContainer == container) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.reencodeContainer = container;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  /// Mirrors `OptionsModel` into the command states and the view.
   void syncOptionsCommandState() {
+    const auto opt = fOptionsTracker.getModel();
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setEnabled(fCommands.keepAudio.id, fMediaInfo.hasVideo());
-    cmdState.setChecked(
-      fCommands.keepAudio.id, fOptionsTracker.getModel().keepAudio
-    );
+    cmdState.setChecked(fCommands.keepAudio.id, opt.keepAudio);
+    cmdState.setChecked(fCommands.reencode.id, opt.reencode);
+    fView.syncExportOptions(opt);
   }
 
   void syncFullscreenModel(bool enabled) {
@@ -2317,7 +2367,7 @@ unittest {
     ctrl.handleEvent(fireForTest(cmds.keepAudio));
     assert(!optTracker.getModel().keepAudio);
     assert(!cmdState.getChecked(cmds.keepAudio.id));
-    const planNoAudio = ctrl.buildCurrentSmartCutPlan();
+    const planNoAudio = ctrl.buildCurrentExportPlan();
     assert(canFind(planNoAudio.steps[0].argv, "-an"));
 
     // Dialog cancel closes Options modal.
@@ -2370,4 +2420,76 @@ unittest {
     ));
     ctrlA.onPop();
   }
+}
+
+// Re-encode option: the checkbox command enables the container combobox, a
+// container choice reaches `OptionsModel`, and the export plan follows both.
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.view : MainViewParams;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yguilib.widgets.widget : Widget;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+
+  MediaInfo info;
+  info.path = "/tmp/reencode_test.mkv";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  StreamInfo vs;
+  vs.kind = StreamKind.video;
+  vs.codecName = "h264";
+  info.streams ~= vs;
+  info.primaryVideoIndex = 0;
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(9_960_000).withHasVideo(true);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto optTracker = ModelTracker!OptionsModel(new OptionsModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker).withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker).withOptionsTracker(optTracker)
+    .withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+  Widget combo = view.getContainerComboBox();
+  assert(!combo.inputEnabled);
+  const before = ctrl.buildCurrentExportPlan();
+  assert(before.mode != SmartCutPlan.Mode.ffmpegDefaults);
+
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(optTracker.getModel().reencode && combo.inputEnabled);
+  assert(ui.getCommands().getStateModel().getChecked(cmds.reencode.id));
+  auto plan = ctrl.buildCurrentExportPlan();
+  assert(plan.mode == SmartCutPlan.Mode.ffmpegDefaults);
+  assert(plan.steps.length == 1 && plan.outputPath[$ - 4 .. $] == ".mp4");
+
+  const comboEvents = ui.getEvents().set!ComboBoxEvents();
+  ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
+    .widget(combo).viewWidget(combo)
+    .payload(ComboBoxSelection(1)).build());
+  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.webm);
+  plan = ctrl.buildCurrentExportPlan();
+  assert(plan.outputPath[$ - 5 .. $] == ".webm");
+
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(!combo.inputEnabled);
+  const after = ctrl.buildCurrentExportPlan();
+  assert(after.mode == before.mode && after.outputPath == before.outputPath);
+  ctrl.onPop();
 }

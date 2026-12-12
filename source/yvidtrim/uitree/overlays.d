@@ -1,16 +1,18 @@
 /**
  * Declarative modal dialog widget trees for Help (`?`), Media Info
- * (`Ctrl+Alt+I`), and Smart Cut Export Output & Progress (`Ctrl+Enter`),
+ * (`Ctrl+Alt+I`), and Export Output & Progress (`Ctrl+Enter`),
  * built as dialog cards on the shared dialog layer
  * (`UiSystem.getDialogLayer()`).
  */
 module yvidtrim.uitree.overlays;
 
 import std.string : leftJustify;
+import std.traits : EnumMembers;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
+import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
   DialogHeaderBuilder, TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
@@ -33,7 +35,13 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
+import yvidtrim.reencode : extensionFromContainer, ReencodeContainer;
 import yvidtrim.version_info : yvidtrimAboutText;
+
+/// Width of the Options dialog card.
+enum float optionsCardWidth = 420.0f;
+/// Height of the Options dialog card.
+enum float optionsCardHeight = 200.0f;
 
 /**
  * Complete keyboard shortcuts and mouse controls text for the Help popup.
@@ -101,8 +109,8 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.viewMode, "Cycle viewport UI (full / video / timecode corners)")
     ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
-    ~ line(c.dumpPlan, "Dump smart-cut ffmpeg commands to stdout")
-    ~ line(c.exportCut, "Dump commands to stdout and run smart-cut export")
+    ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
+    ~ line(c.exportCut, "Dump commands to stdout and run the export")
     ~ line(c.options, "Open Export Options popup")
     ~ line(c.info, "Open Media Information popup")
     ~ line(c.help, "Open Keyboard Shortcuts Help popup")
@@ -227,6 +235,8 @@ struct OverlayWidgets {
 
   Widget optionsCard;
   Widget optionsKeepAudioCheckbox;
+  Widget optionsReencodeCheckbox;
+  Widget optionsContainerCombo;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -258,7 +268,14 @@ struct OverlayWidgets {
     return fExportListTracker.get;
   }
 
+  /// Tracked container combobox model (initialized by `buildOverlays`);
+  /// items follow the `ReencodeContainer` members.
+  ref ModelTracker!ComboBoxModel getContainerTracker() return {
+    return fContainerTracker.get;
+  }
+
 private:
+  Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
@@ -399,13 +416,56 @@ void buildJumpOverlay(
     .build();
 }
 
-/// Width of the Options dialog card.
-enum float optionsCardWidth = 420.0f;
-/// Height of the Options dialog card.
-enum float optionsCardHeight = 160.0f;
 /// Content width of the Options dialog card.
 enum float optionsInnerWidth = optionsCardWidth -
   2.0f * DialogStyle.init.cardPadding;
+/// Width of the container combobox.
+enum float containerComboWidth = 90.0f;
+/// Height of the re-encode row.
+enum float reencodeRowHeight = 30.0f;
+/// Gap between the re-encode checkbox and the container combobox.
+enum float reencodeRowGap = 8.0f;
+
+/// Builds the re-encode checkbox and its container combobox, which starts
+/// disabled (re-encoding is off by default).
+void buildReencodeRow(UiSystem ui, ref OverlayWidgets ow) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  auto row = WidgetBuilder.make(ui)
+    .parent(ow.optionsCard)
+    .name("optionsReencodeRow")
+    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
+    .fractionWidth(1.0f)
+    .fixedHeight(reencodeRowHeight)
+    .flexRow()
+    .gap(reencodeRowGap)
+    .alignItems(AlignItems.center)
+    .build();
+
+  const float checkWidth =
+    optionsInnerWidth - containerComboWidth - reencodeRowGap;
+  CheckboxBuilder cb;
+  ow.optionsReencodeCheckbox = cb
+    .name("optionsReencodeCheckbox")
+    .text("Re-encode with ffmpeg defaults to:")
+    .command(cmds.reencode)
+    .fixedSize(checkWidth, 28.0f)
+    .build(ui, row, RectF(0, 0, checkWidth, 28.0f));
+  followCardWidth(ow.optionsReencodeCheckbox);
+
+  auto model = new ComboBoxModel();
+  foreach (container; EnumMembers!ReencodeContainer) {
+    model.items ~= extensionFromContainer(container);
+  }
+  auto tracker = ModelTracker!ComboBoxModel(model);
+  ow.fContainerTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ComboBoxBuilder combo;
+  ow.optionsContainerCombo = combo
+    .name("optionsContainerCombo")
+    .tracker(ow.getContainerTracker())
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  ow.optionsContainerCombo.inputEnabled = false;
+  ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
+}
 
 void buildOptionsOverlay(
   UiSystem ui,
@@ -447,6 +507,8 @@ void buildOptionsOverlay(
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
     .build();
+
+  buildReencodeRow(ui, ow);
 }
 
 void buildExportOverlay(
@@ -669,7 +731,8 @@ unittest {
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.scrollable_textbox : ScrollableTextBoxWidgetView,
     scrollableTextBoxWidgetViewName;
-  import yguilib.controls.ui_layers : createDialogLayer;
+  import yguilib.controls.ui_layers : createDialogLayer,
+    createPopupMenuLayer;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
@@ -702,6 +765,7 @@ unittest {
     .flexColumn()
     .build();
   auto layer = createDialogLayer(ui, root);
+  createPopupMenuLayer(ui, root);
 
   const closeEv = ui.getEvents().register("test.overlays.close");
   const logEv = ui.getEvents().register("test.overlays.exportLogChanged");

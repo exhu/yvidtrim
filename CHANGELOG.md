@@ -9,6 +9,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Export Options: re-encode with ffmpeg defaults to `.mp4` or `.webm` instead
+  of the smart cut.
+- `yguilib`: select-only combobox control.
+
 ## [0.10.0] - 2026-12-12
 
 ### Added

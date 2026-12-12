@@ -429,6 +429,15 @@ final class PopupMenu : PopupMenuInputSink {
     return state.highlighted;
   }
 
+  /// Highlights item `newValue`, or clears the highlight when null.
+  void setHighlighted(Nullable!size_t newValue) {
+    if (newValue == state.highlighted) {
+      return;
+    }
+    state.highlighted = newValue;
+    markRowsChanged();
+  }
+
   /// The menu's panel widget (root of the menu tree, a child of the shared
   /// popup menu layer); the `viewWidget` of its action and closed events.
   Widget getRootWidget() {
@@ -628,15 +637,6 @@ private:
       ev.getView().id == mouse.mouseDown;
   }
 
-  /// Highlights item `index`, or clears the highlight when null.
-  void highlightIndex(Nullable!size_t index) {
-    if (index == state.highlighted) {
-      return;
-    }
-    state.highlighted = index;
-    markRowsChanged();
-  }
-
   PopupMenuLayerComponent getLayerComponent() {
     auto comp = layer.components.popupMenuLayer;
     assert(comp !is null, "layer lacks PopupMenuLayerComponent");
@@ -800,13 +800,13 @@ private:
 
   void handleKeyDown(in AppEvent.KeyData k) {
     if (isKey(k, Keycode.down, Scancode.down)) {
-      menu.highlightIndex(menu.stepActivatable(menu.getHighlighted(), true));
+      menu.setHighlighted(menu.stepActivatable(menu.getHighlighted(), true));
     } else if (isKey(k, Keycode.up, Scancode.up)) {
-      menu.highlightIndex(menu.stepActivatable(menu.getHighlighted(), false));
+      menu.setHighlighted(menu.stepActivatable(menu.getHighlighted(), false));
     } else if (isKey(k, Keycode.home, Scancode.home)) {
-      menu.highlightIndex(menu.stepActivatable(Nullable!size_t.init, true));
+      menu.setHighlighted(menu.stepActivatable(Nullable!size_t.init, true));
     } else if (isKey(k, Keycode.end, Scancode.end)) {
-      menu.highlightIndex(menu.stepActivatable(Nullable!size_t.init, false));
+      menu.setHighlighted(menu.stepActivatable(Nullable!size_t.init, false));
     } else if (isKey(k, Keycode.return_, Scancode.return_) ||
         isKey(k, Keycode.kpEnter, Scancode.kpEnter)) {
       const Nullable!size_t h = menu.getHighlighted();
@@ -837,14 +837,14 @@ private:
     if (id == e.itemEnter) {
       hoveredRow = row;
       // Disabled items and separators show no highlight.
-      menu.highlightIndex(menu.isActivatable(row.get)
+      menu.setHighlighted(menu.isActivatable(row.get)
         ? row : Nullable!size_t.init);
     } else if (id == e.itemLeave) {
       if (hoveredRow == row) {
         hoveredRow.nullify();
       }
       if (menu.isHighlighted(row.get)) {
-        menu.highlightIndex(Nullable!size_t.init);
+        menu.setHighlighted(Nullable!size_t.init);
       }
     } else if (id == e.itemDown) {
       if (isActivationButton(val.buttons)) {
@@ -1274,18 +1274,18 @@ unittest {
   assert(label1.components.textLabel.color == st.text);
 
   Widget row0 = panel.getChildren()[0];
-  menu.highlightIndex(Nullable!size_t(0));
+  menu.setHighlighted(Nullable!size_t(0));
   assert(menu.getHighlighted().get == 0);
   frame.run();
   assert(row0.components.background.color == st.highlightBg);
   assert(row0.getChildren()[0].components.textLabel.color == st.highlightText);
-  menu.highlightIndex(Nullable!size_t.init);
+  menu.setHighlighted(Nullable!size_t.init);
   frame.run();
   assert(row0.components.background.color == ColorF(0, 0, 0, 0));
   assert(row0.getChildren()[0].components.textLabel.color == st.text);
 
   // Reopening clears the highlight.
-  menu.highlightIndex(Nullable!size_t(3));
+  menu.setHighlighted(Nullable!size_t(3));
   menu.close();
   menu.open(PointF(10, 10));
   assert(menu.getHighlighted().isNull);

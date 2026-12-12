@@ -1,5 +1,6 @@
 module yguilib.controls.internal.control_events;
 
+import yguilib.controls.combobox : ComboBoxEvents;
 import yguilib.controls.dialog : DialogEvents;
 import yguilib.controls.popup_menu : PopupMenuEvents;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
@@ -21,6 +22,7 @@ package(yguilib):
  */
 void registerControlEvents(EventRegistry registry) {
   assert(registry !is null);
+  registry.registerSet!ComboBoxEvents("yguilib.combobox");
   registry.registerSet!DialogEvents("yguilib.dialog");
   registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
   registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");

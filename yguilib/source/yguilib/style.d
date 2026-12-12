@@ -239,6 +239,14 @@ struct PopupMenuStyle {
   );
 }
 
+/// Visual style of a combobox: its button and drop-down menu.
+struct ComboBoxStyle {
+  ButtonStyle button;
+  PopupMenuStyle menu;
+  /// Appended to the caption to mark the drop-down.
+  string indicator = "  v";
+}
+
 /// Visual style of a text edit.
 struct TextEditStyle {
   ColorF bg = ColorF(0.10f, 0.11f, 0.14f, 1.0f);
