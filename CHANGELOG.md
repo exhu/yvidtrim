@@ -9,11 +9,28 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
 ### Added
 
-- Export Options: re-encode with ffmpeg defaults to `.mp4` or `.webm` instead
-  of the smart cut.
+- Interactive crop tool in `yvidtrim`, with drag handles, preview overlay, and
+  crop export support.
+- Export Options: re-encode with `ffmpeg` to `.mp4` or `.webm` instead of the
+  smart cut.
+- Configurable key bindings in `yvidtrim` via embedded defaults and user
+  `key_bindings.json` overrides.
+- `yguilib` input modes, context stack, viewport capture, gamepad and mouse
+  bindings, and runtime rebinding (`guidemo` Input Modes page).
 - `yguilib`: select-only combobox control.
+
+### Changed
+
+- Default D build switched to DUB (`ldc2`) with Meson reserved for C wrapper
+  libraries; added `tools/clean_repo.d`.
+- `yguilib`: removed remaining `package.d` modules and gathered built-in widget
+  styling into `yguilib.style`.
+- Sized the `yvidtrim` Export Options dialog and `yguilib` comboboxes to their
+  contents.
 
 ## [0.10.0] - 2026-12-12
 
