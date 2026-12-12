@@ -52,7 +52,8 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
 import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
-  PopupMenuInputSink, PopupMenuLayerComponent, PopupMenuStyle;
+  PopupMenuInputSink, PopupMenuLayerComponent;
+import yguilib.style : PopupMenuStyle;
 
 /// Payload emitted when a popup menu item is activated.
 struct MenuItem {

@@ -3,13 +3,15 @@ module yguilib.widgets.builder;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : BoxShadow, ColorF, PointF, RectF;
+import yguilib.style : defaultBuilderBorderColor, defaultBuilderBorderWidth,
+  defaultRoundRadius, defaultTextLabelColor;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetComponent,
   WidgetComponents, WidgetUpdateScope;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widgets.drawing_comp : Background, BoxShadow, Border,
-  CustomDraw, DebugDrawComponent, TextLabel;
+import yguilib.widgets.drawing_comp : Background, Border, CustomDraw,
+  DebugDrawComponent, TextLabel;
 import yguilib.widgets.input_comp : CursorCapture, DefaultButton, Focus,
   MouseEvent, ViewportCapture;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
@@ -386,7 +388,7 @@ final class WidgetBuilder {
 
   /// Sets a rounded background color (creating a round Background if absent).
   WidgetBuilder roundBg(ColorF color) {
-    Background b = ensureBg(Background.Style.round, 6.0f);
+    Background b = ensureBg(Background.Style.round, defaultRoundRadius);
     b.color = color;
     b.style = Background.Style.round;
     return this;
@@ -429,7 +431,7 @@ final class WidgetBuilder {
 
   /// Sets a rounded border color (creating a round Border if absent).
   WidgetBuilder roundBorder(ColorF color) {
-    Border b = ensureBorder(Border.Style.round, 6.0f);
+    Border b = ensureBorder(Border.Style.round, defaultRoundRadius);
     b.color = color;
     b.style = Border.Style.round;
     return this;
@@ -963,7 +965,9 @@ private:
 
   Border ensureBorder(Border.Style defaultStyle, float defaultRadius) {
     if (fWidget.components.border is null) {
-      auto b = new Border(ColorF(1, 1, 1, 1), 1.0f, defaultStyle);
+      auto b = new Border(
+        defaultBuilderBorderColor, defaultBuilderBorderWidth, defaultStyle
+      );
       b.cornerRadius = defaultRadius;
       fWidget.components.border = b;
     }
@@ -972,7 +976,8 @@ private:
 
   TextLabel ensureText() {
     if (fWidget.components.textLabel is null) {
-      fWidget.components.textLabel = new TextLabel("", ColorF(1, 1, 1, 1));
+      fWidget.components.textLabel =
+        new TextLabel("", defaultTextLabelColor);
     }
     return fWidget.components.textLabel;
   }

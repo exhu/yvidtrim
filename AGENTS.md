@@ -39,7 +39,9 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   (`WidgetComponents.set`/`get`/`has`) are for user/application extensions,
   not `yguilib`-provided widgets. Shared code needed across `yguilib`
   packages goes in `yguilib.common` (public API) or `yguilib.internal.common`
-  (internal-only) rather than being duplicated.
+  (internal-only) rather than being duplicated. The exception is built-in
+  widget look (colors, sizes, radii, paddings, `*Style` structs): it lives
+  in `yguilib.style`, not in `yguilib.common` or per module.
 - **Observed UI state**: changing UI-related state that others monitor by
   pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
   a `ModelTracker`; no hand-rolled revision counters. Setters skip

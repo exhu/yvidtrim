@@ -4,10 +4,10 @@
  */
 module yvidtrim.uitree.timeline;
 
-import yguilib.render.render_types : ColorF, RectF, WidgetColors;
+import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : ScrollbarStyle, WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarTrackClick, ScrollbarWidgetView,
-  scrollbarWidgetViewName;
+  ScrollbarTrackClick, ScrollbarWidgetView, scrollbarWidgetViewName;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;

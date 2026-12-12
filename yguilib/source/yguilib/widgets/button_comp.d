@@ -1,6 +1,6 @@
 /**
- * button_comp.d - `ButtonComponent` of a plain push button and its style,
- * trigger and auto-repeat settings. Processed by
+ * button_comp.d - `ButtonComponent` of a plain push button and its trigger
+ * and auto-repeat settings. Processed by
  * `yguilib.widgets.internal.button_system.ButtonSystem`; built by
  * `yguilib.controls.button.ButtonBuilder`.
  */
@@ -8,43 +8,13 @@ module yguilib.widgets.button_comp;
 
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandRegistry, CommandStateModel;
-import yguilib.render.render_types : ColorF, WidgetColors;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
+import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
 import yguilib.widgets.widget : Widget, WidgetComponent, WidgetUpdateScope;
-import yguilib.widgets.drawing_comp : applyColors, defaultDisabledColors;
+import yguilib.widgets.drawing_comp : applyColors;
 import yguilib.widgets.layout_comp : Insets;
-
-/// Press animation and state colours of a `Button`.
-struct ButtonStyle {
-  /// Resting colours; the builder's bg/border/text settings override them.
-  WidgetColors normal = WidgetColors(
-    ColorF(0.20f, 0.22f, 0.28f, 1.0f),
-    ColorF(0.35f, 0.38f, 0.48f, 1.0f),
-    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
-  );
-  /// Fully pressed colours (text colour is not animated).
-  WidgetColors pressed = WidgetColors(
-    ColorF(0.12f, 0.13f, 0.17f, 1.0f),
-    ColorF(0.55f, 0.60f, 0.75f, 1.0f),
-    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
-  );
-  /// Resting colours while a toggle/checkable button is checked.
-  WidgetColors checked = WidgetColors(
-    ColorF(0.16f, 0.44f, 0.62f, 1.0f),
-    ColorF(0.34f, 0.76f, 0.96f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-  );
-  /// Muted colours shown while the button is disabled.
-  WidgetColors disabled = defaultDisabledColors;
-  /// Caption sink distance in pixels when fully pressed.
-  float sinkPx = 2.0f;
-  /// Seconds to animate from normal to fully pressed.
-  float pressInSec = 0.06f;
-  /// Seconds to animate from fully pressed back to normal.
-  float pressOutSec = 0.15f;
-}
 
 /// When a button sends its `actionEvent`.
 enum ButtonTrigger { release, press }

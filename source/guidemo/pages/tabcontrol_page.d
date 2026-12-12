@@ -8,11 +8,11 @@ import guidemo.common : makeSectionCard;
 import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : TabControlPageModel;
-import yguilib.controls.tabcontrol : TabControlBuilder, TabControlStyle,
-  TabsModel;
+import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : TabControlStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;

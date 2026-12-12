@@ -1,6 +1,6 @@
 /**
- * text_edit_comp.d - Built-in single-line text edit component, model,
- * payload, and style types for `TextEditSystem` and `WidgetPainterSystem`.
+ * text_edit_comp.d - Built-in single-line text edit component, model and
+ * payload types for `TextEditSystem` and `WidgetPainterSystem`.
  */
 module yguilib.widgets.text_edit_comp;
 
@@ -8,13 +8,11 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.renderer : Renderer;
-import yguilib.render.font : defaultFontPtSize;
-import yguilib.render.render_types : ColorF;
 import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.style : TextEditStyle;
 import yguilib.widgets.widget : WidgetComponent;
 import yguilib.widgets.internal.text_edit_state : CaretOffsets,
   TextEditState;
-import yguilib.widgets.layout_comp : Insets;
 
 /// Model of a text edit: text, cursor and selection in UTF-8 byte indices.
 final class TextEditModel : VersionedModel {
@@ -40,27 +38,6 @@ struct TextSelection {
   size_t cursor;
   size_t selStart;
   size_t selEnd;
-}
-
-/// Visual style of a text edit.
-struct TextEditStyle {
-  ColorF bg = ColorF(0.10f, 0.11f, 0.14f, 1.0f);
-  ColorF border = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
-  ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-  ColorF selectionBg = ColorF(0.22f, 0.40f, 0.70f, 1.0f);
-  ColorF caret = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-  ColorF preeditUnderline = ColorF(0.95f, 0.80f, 0.30f, 1.0f);
-  /// Font point size.
-  float fontSize = defaultFontPtSize;
-  /// Registered font name; empty uses the default font.
-  string font;
-  float cornerRadius = 4.0f;
-  float borderWidth = 1.0f;
-  Insets padding = Insets(4.0f, 6.0f, 4.0f, 6.0f);
-  /// Caret width in logical pixels.
-  float caretWidth = 1.0f;
-  /// Caret blink half-period in milliseconds.
-  uint blinkMs = 530;
 }
 
 /// Event set of `TextEditSystem` (prefix `"yguilib.textedit"`), registered by

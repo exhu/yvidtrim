@@ -14,21 +14,22 @@ import yguilib.controls.internal.composite_view : assignBuilderModel,
   ensureViewWidgetRegistered, entryField, findEntry, findOwningView,
   resolveBuilderRegistry, updateCompositeEntries;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
+  ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : PointF, RectF;
+import yguilib.style : ScrollableTextBoxStyle;
 import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, Dimension,
-  FlexDirection, Insets, JustifyContent, Size, SizingMode;
+  FlexDirection, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.internal.scroll_textbox_key_system :
   ScrollableTextBoxKeySystem;
@@ -59,12 +60,6 @@ enum scrollableTextBoxWidgetViewName = "ScrollableTextBoxWidgetView";
 /// Registered name of `ScrollableTextBoxWidgetViewController` in `UiRegistry`.
 enum scrollableTextBoxWidgetViewControllerName =
   "ScrollableTextBoxWidgetViewController";
-
-/// Default line step increment in logical points for `j`/`k`/arrow keys.
-enum defaultScrollableTextBoxLineStep = 24.0f;
-
-/// Default wheel step increment in logical points per wheel notch.
-enum defaultScrollableTextBoxWheelStep = 40.0f;
 
 /// Programmatic scroll request stored in `ScrollableTextBoxModel`.
 struct ScrollableTextBoxScrollRequest {
@@ -140,23 +135,6 @@ package(yguilib):
 
 private:
   ScrollableTextBoxScrollRequest fPendingScroll;
-}
-
-/// Visual styling and scroll configuration for `ScrollableTextBox`.
-struct ScrollableTextBoxStyle {
-  float scrollbarThickness = 18.0f;
-  float scrollbarGap = 6.0f;
-  float lineStep = defaultScrollableTextBoxLineStep;
-  float wheelStep = defaultScrollableTextBoxWheelStep;
-  float cornerRadius = 6.0f;
-  float borderWidth = 1.0f;
-  float fontSize = 13.0f;
-  Insets viewportPadding = Insets.all(10.0f);
-  ColorF viewportBg = ColorF(0.07f, 0.09f, 0.12f, 1.0f);
-  ColorF viewportBorder = ColorF(0.22f, 0.26f, 0.34f, 1.0f);
-  ColorF textColor = ColorF(0.88f, 0.91f, 0.96f, 1.0f);
-  TextLabel.Alignment textAlign = TextLabel.Alignment.left;
-  ScrollbarStyle scrollbarStyle;
 }
 
 /// Parameters for registering a constructed `ScrollableTextBox` with

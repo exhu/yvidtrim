@@ -1004,12 +1004,13 @@ RectF absContentRectFromContext(Widget w, ref WidgetSystemContext ctx) {
 
 version (unittest) {
   import yguilib.model : ModelTracker;
+  import yguilib.style : TextEditStyle;
   import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.input_comp : CursorCapture;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost;
   import yguilib.widgets.text_edit_comp : TextEditModel, TextEditPayload,
-    TextEditStyle, TextSelection;
+    TextSelection;
   import yguilib.widgets.visible : VisibleWidget;
 
   AppEvent keyDownEv(Keycode kc, Scancode sc, ushort mod) {

@@ -5,14 +5,14 @@
 module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
-import yguilib.render.render_types : ColorF, WidgetColors;
+import yguilib.render.render_types : ColorF;
+import yguilib.style : defaultDisabledColors, WidgetColors;
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors,
-  defaultDisabledColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors;
 import yguilib.widgets.internal.layout_axis : Axis;
 
 package(yguilib):

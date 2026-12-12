@@ -1,8 +1,9 @@
 /**
  * button.d - Plain push button control: `ButtonBuilder` and `createButton`.
  *
- * The `ButtonComponent` (with `ButtonStyle`, `ButtonTrigger`, `ButtonRepeat`)
- * is in `yguilib.widgets.button_comp`; its behaviour (press animation, action
+ * The `ButtonComponent` (with `ButtonTrigger`, `ButtonRepeat`) is in
+ * `yguilib.widgets.button_comp` and its `ButtonStyle` in `yguilib.style`; its
+ * behaviour (press animation, action
  * events, repeat, keyboard, disabled state, timers) is implemented by
  * `ButtonSystem` in `yguilib.widgets.internal.button_system`, which processes
  * every visible widget carrying the component. This module's tests cover the
@@ -11,7 +12,8 @@
 module yguilib.controls.button;
 
 import yguilib.commands.registry : CommandDef, CommandRegistry;
-import yguilib.render.render_types : ColorF, RectF, WidgetColors;
+import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : ButtonShapeStyle, ButtonStyle, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -20,7 +22,7 @@ import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat, ButtonStyle,
+import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat,
   ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : Border, TextLabel, applyColors;
 import yguilib.widgets.internal.button_system : ButtonSystem;
@@ -33,15 +35,15 @@ import yguilib.widgets.tooltip_comp : Tooltip;
 /// action).
 struct ButtonConfig {
   string text = "Button";
-  ColorF normalBg = ColorF(0.20f, 0.22f, 0.28f, 1.0f);
-  ColorF borderColor = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
-  ColorF textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ColorF normalBg = ButtonStyle.init.normal.bg;
+  ColorF borderColor = ButtonStyle.init.normal.border;
+  ColorF textColor = ButtonStyle.init.normal.text;
   /// Corner radius; 0 gives a rectangular background and border.
-  float cornerRadius = 6.0f;
+  float cornerRadius = ButtonShapeStyle.init.cornerRadius;
   /// Border width; 0 omits the border.
-  float borderWidth = 1.0f;
-  float fontSize = 13.0f;
-  Insets padding = Insets(6.0f, 14.0f, 6.0f, 14.0f);
+  float borderWidth = ButtonShapeStyle.init.borderWidth;
+  float fontSize = ButtonShapeStyle.init.fontSize;
+  Insets padding = ButtonShapeStyle.init.padding;
   /// View event id sent on click (null = none).
   EventId actionEvent;
 }

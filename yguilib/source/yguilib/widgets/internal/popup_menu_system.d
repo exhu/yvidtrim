@@ -10,8 +10,9 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : PointF;
 import yguilib.widgets.widget : Widget;
+import yguilib.style : PopupMenuStyle;
 import yguilib.widgets.popup_menu_comp : PopupMenuInputSink,
-  PopupMenuLayerComponent, PopupMenuStyle;
+  PopupMenuLayerComponent;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 

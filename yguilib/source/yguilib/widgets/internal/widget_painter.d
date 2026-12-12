@@ -808,9 +808,10 @@ unittest {
 unittest {
   import yguilib.model : ModelTracker;
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.style : TextEditStyle;
   import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widgets.layout_comp : Insets, Size;
-  import yguilib.widgets.text_edit_comp : TextEditModel, TextEditStyle;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
 
   auto gw = GlTestWindow("test_widget_painter_text_edit");
   scope(exit) gw.destroy();

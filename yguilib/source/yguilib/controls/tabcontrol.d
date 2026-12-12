@@ -20,17 +20,16 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
+import yguilib.render.render_types : PointF, RectF;
+import yguilib.style : TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
-  applyButtonRestColors;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors,
-  defaultDisabledColors;
+import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
@@ -76,64 +75,6 @@ final class TabsModel : VersionedModel {
   }
 }
 
-/// Default visual dimensions and font metrics for header tab buttons.
-enum defaultTabButtonWidth = 138.0f;
-enum defaultTabButtonHeight = 30.0f;
-enum defaultTabButtonRadius = 4.0f;
-enum defaultTabButtonFontSize = 13.0f;
-
-/// Visual colors for active and inactive tab buttons.
-enum tabActiveBg = ColorF(0.20f, 0.45f, 0.85f, 1.0f);
-enum tabActiveBorder = ColorF(0.40f, 0.70f, 1.0f, 1.0f);
-enum tabActiveText = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
-
-enum tabInactiveBg = ColorF(0.16f, 0.18f, 0.23f, 1.0f);
-enum tabInactiveBorder = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
-enum tabInactiveText = ColorF(0.80f, 0.85f, 0.95f, 1.0f);
-
-/// Color triplets for active and inactive tab button states.
-enum tabActiveColors = WidgetColors(
-  tabActiveBg,
-  tabActiveBorder,
-  tabActiveText
-);
-enum tabInactiveColors = WidgetColors(
-  tabInactiveBg,
-  tabInactiveBorder,
-  tabInactiveText
-);
-
-/// Visual styling and sizing configuration for tab buttons.
-struct TabButtonStyle {
-  float width = defaultTabButtonWidth;
-  float height = defaultTabButtonHeight;
-  float cornerRadius = defaultTabButtonRadius;
-  float fontSize = defaultTabButtonFontSize;
-  Insets padding = Insets(5, 8, 5, 8);
-  WidgetColors active = tabActiveColors;
-  WidgetColors inactive = tabInactiveColors;
-  /// Pressed colours, press timing and caption sink of tab and arrow
-  /// buttons (`normal` is replaced by `active` / `inactive`).
-  ButtonStyle press = ButtonStyle.init;
-
-  /// Returns `press` with its resting colours replaced by `normal`.
-  ButtonStyle pressStyleWith(in WidgetColors normal) const {
-    ButtonStyle s = press;
-    s.normal = normal;
-    return s;
-  }
-}
-
-/// Visual styling and sizing configuration for buttons inside a TabControl.
-struct TabControlStyle {
-  TabButtonStyle button;
-  WidgetColors disabled = defaultDisabledColors;
-  float arrowButtonSize = 26.0f;
-  float arrowGap = 6.0f;
-  /// Auto-repeat of the scroll arrows while held (tab buttons never repeat).
-  ButtonRepeat arrowRepeat = ButtonRepeat(true);
-}
-
 /**
  * WidgetArrayProvider creating and updating styled tab buttons synchronized
  * with a TabsModel.
@@ -167,7 +108,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .fontSize(bs.fontSize)
       .padding(bs.padding.top, bs.padding.left)
       .style(bs.pressStyleWith(bs.inactive))
-      .border(bs.inactive.border, 1.0f)
+      .border(bs.inactive.border, bs.borderWidth)
       .disabledColors(style.disabled)
       .captionTooltip()
       .trigger(ButtonTrigger.press)
@@ -1172,9 +1113,9 @@ private:
       .fixedSize(spec.width, spec.height)
       .radius(bs.cornerRadius)
       .fontSize(bs.fontSize)
-      .padding(2.0f, 4.0f)
+      .padding(btnStyle.arrowPadding.top, btnStyle.arrowPadding.left)
       .style(bs.pressStyleWith(bs.inactive))
-      .border(bs.inactive.border, 1.0f)
+      .border(bs.inactive.border, bs.borderWidth)
       .disabledColors(btnStyle.disabled)
       .trigger(ButtonTrigger.press)
       .repeat(btnStyle.arrowRepeat)
@@ -1260,6 +1201,12 @@ TabControlWidgetViewController registerTabControl(UiSystem ui) {
     TabControlWidgetView,
     TabControlWidgetViewController
   )(ui);
+}
+
+version (unittest) {
+  import yguilib.style : defaultTabButtonHeight, defaultTabButtonWidth,
+    tabActiveBg, tabActiveBorder, tabActiveColors, tabActiveText,
+    tabInactiveBg, tabInactiveBorder, tabInactiveColors, tabInactiveText;
 }
 
 unittest {

@@ -1,6 +1,8 @@
 module yguilib.widgets.drawing_comp;
 
-import yguilib.render.render_types : ColorF, PointF, WidgetColors;
+import yguilib.render.render_types : BoxShadow, ColorF, PointF;
+import yguilib.style : defaultBackgroundRadius, defaultBorderRadius,
+  defaultBorderWidth, defaultTextLabelColor, WidgetColors;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -9,33 +11,6 @@ import colors = yguilib.render.render_types;
 
 package(yguilib) import yguilib.widgets.internal.layout_text :
   TextAlignment, sanitizeSingleLine;
-
-/// Drop shadow of a widget background (see `Background.shadow`).
-struct BoxShadow {
-  /// Shadow offset from the widget rect, logic units.
-  PointF offset;
-  /// Blur amount, logic units (see `render.canvas_types.Shadow.blur`).
-  float blur = 0;
-  /// Shadow colour; alpha 0 disables the shadow.
-  ColorF color = ColorF(0, 0, 0, 0);
-
-  /// True when the shadow would produce visible output.
-  bool isVisible() const nothrow @safe @nogc {
-    return color.a > 0
-      && (blur > 0 || offset.x != 0 || offset.y != 0);
-  }
-}
-
-unittest {
-  assert(!BoxShadow.init.isVisible());
-  BoxShadow s;
-  s.color = ColorF(0, 0, 0, 0.5f);
-  assert(!s.isVisible());
-  s.offset = PointF(2, 3);
-  assert(s.isVisible());
-  s.color.a = 0;
-  assert(!s.isVisible());
-}
 
 class Background : WidgetComponent {
   enum Style {
@@ -56,7 +31,7 @@ class Background : WidgetComponent {
   }
 
   static Background rect(ColorF color) {
-    return new Background(color, Style.rect, 15.0f);
+    return new Background(color, Style.rect, defaultBackgroundRadius);
   }
 
   static Background round(ColorF color, float cornerRadius) {
@@ -65,7 +40,7 @@ class Background : WidgetComponent {
 
   ColorF color;
   Style style;
-  float cornerRadius = 15.0f;
+  float cornerRadius = defaultBackgroundRadius;
   /// Optional drop shadow drawn under the background shape.
   BoxShadow shadow;
 }
@@ -114,7 +89,7 @@ class TextLabel : WidgetComponent {
   // 0 or infinity must fallback to defaultFontPtSize
   float fontSize = defaultFontPtSize;
   string caption = "TextLabel";
-  ColorF color = ColorF(1, 1, 1, 1);
+  ColorF color = defaultTextLabelColor;
   /// When true, enables line wrapping and preserves explicit line breaks.
   /// When false, newlines ('\r\n', '\n', '\r') are replaced with spaces.
   bool multiline;
@@ -189,10 +164,10 @@ class Border : WidgetComponent {
   ColorF color;
   Style style;
   /// logical points
-  float width = 2.0f;
+  float width = defaultBorderWidth;
   float dashLen = 5.0f;
   float gap = 2.0f;
-  float cornerRadius = 10.0f;
+  float cornerRadius = defaultBorderRadius;
 }
 
 /**
@@ -460,13 +435,6 @@ unittest {
   assert(tl.multiline);
   assert(!tl.overflowEllipsis);
 }
-
-/// Shared disabled state palette for composite control buttons.
-enum defaultDisabledColors = WidgetColors(
-  ColorF(0.11f, 0.12f, 0.15f, 1.0f),
-  ColorF(0.19f, 0.21f, 0.25f, 1.0f),
-  ColorF(0.39f, 0.42f, 0.48f, 1.0f)
-);
 
 /// Applies background, border, and text colors to `w`.
 /// `w` is allowed to be null (no-op).

@@ -2,8 +2,8 @@
  * text_input.d - Fluent builder for single-line text input controls, plus
  * the optional right-click Cut/Copy/Paste `PopupMenu` wiring.
  *
- * `TextEditModel`, `TextEditPayload`, `TextEditStyle`, and
- * `TextEditComponent` live in `yguilib.widgets.text_edit_comp`; the built-in
+ * `TextEditStyle` lives in `yguilib.style`; `TextEditModel`, `TextEditPayload`
+ * and `TextEditComponent` in `yguilib.widgets.text_edit_comp`; the built-in
  * `TextEditSystem` (`yguilib.widgets.internal.text_edit_system`) drives
  * editing and clipboard shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`,
  * `Ctrl+Insert`, `Shift+Insert`, `Shift+Delete`) for every text input, and
@@ -34,9 +34,8 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
-import yguilib.widgets.popup_menu_comp : PopupMenuStyle;
-import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel,
-  TextEditStyle;
+import yguilib.style : PopupMenuStyle, TextEditStyle;
+import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 

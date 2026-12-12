@@ -15,17 +15,18 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
-  ScrollbarStyle, ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
+  ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
+import yguilib.style : defaultVirtListItemMainSize, VirtListStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
 import yguilib.widgets.virtlist_comp : VirtListChange, VirtListComponent,
   VirtListProvider;
@@ -50,9 +51,6 @@ enum virtListWidgetViewName = "VirtListWidgetView";
 
 /// Registered name of `VirtListWidgetViewController` in `UiRegistry`.
 enum virtListWidgetViewControllerName = "VirtListWidgetViewController";
-
-/// Default main-axis size in logical points for unmeasured `VirtList` items.
-enum defaultVirtListItemMainSize = 48.0f;
 
 /// Default step increment in logical points for the cross-axis scrollbar.
 enum defaultVirtListCrossStep = 24.0f;
@@ -162,21 +160,6 @@ private:
   VirtListChange[] pendingChanges;
   bool fHasPendingScrollIndex = false;
   size_t pendingScrollIndex = 0;
-}
-
-/// Visual styling and layout configuration for a `VirtList` composite control.
-struct VirtListStyle {
-  float scrollbarThickness = 18.0f;
-  float scrollbarGap = 4.0f;
-  float itemGap = 4.0f;
-  float defaultItemMainSize = defaultVirtListItemMainSize;
-  float cornerRadius = 6.0f;
-  Insets viewportPadding = Insets.all(4.0f);
-  ColorF viewportBg = ColorF(0.08f, 0.10f, 0.13f, 1.0f);
-  ColorF viewportBorder = ColorF(0.24f, 0.30f, 0.40f, 1.0f);
-  ColorF cornerBg = ColorF(0.10f, 0.12f, 0.15f, 1.0f);
-  ColorF cornerBorder = ColorF(0.20f, 0.23f, 0.29f, 1.0f);
-  ScrollbarStyle scrollbarStyle;
 }
 
 /// Main and cross scrollbar trackers passed when registering a `VirtList`.
@@ -978,7 +961,7 @@ private:
       .roundBg(cfg.viewportBg)
       .bgRadius(cfg.cornerRadius)
       .border(cfg.viewportBorder)
-      .borderWidth(1.0f)
+      .borderWidth(cfg.viewportBorderWidth)
       .virtList(listProvider)
       .virtListCount(listTracker.get.getModel().itemsCount)
       .virtListDirection(listDirection)
@@ -1036,7 +1019,7 @@ private:
       .roundBg(cfg.cornerBg)
       .bgRadius(cfg.scrollbarStyle.cornerRadius)
       .border(cfg.cornerBorder)
-      .borderWidth(1.0f)
+      .borderWidth(cfg.cornerBorderWidth)
       .build();
   }
 

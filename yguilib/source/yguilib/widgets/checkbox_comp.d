@@ -1,8 +1,7 @@
 /**
- * checkbox_comp.d - `CheckboxComponent` of a checkbox control and its visual
- * style. Processed by `yguilib.widgets.internal.checkbox_system.CheckboxSystem`
- * and painted by `WidgetPainterSystem`; built by
- * `yguilib.controls.checkbox.CheckboxBuilder`.
+ * checkbox_comp.d - `CheckboxComponent` of a checkbox control. Processed by
+ * `yguilib.widgets.internal.checkbox_system.CheckboxSystem` and painted by
+ * `WidgetPainterSystem`; built by `yguilib.controls.checkbox.CheckboxBuilder`.
  */
 module yguilib.widgets.checkbox_comp;
 
@@ -11,49 +10,8 @@ import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF;
+import yguilib.style : CheckboxStyle;
 import yguilib.widgets.widget : Widget, WidgetComponent, WidgetUpdateScope;
-import yguilib.widgets.drawing_comp : defaultDisabledColors;
-import yguilib.widgets.layout_comp : Insets;
-
-/// Visual styling options of a `Checkbox`.
-struct CheckboxStyle {
-  /// Side length of the square checkbox box in logical pixels.
-  float boxSize = 18.0f;
-  /// Corner radius of the checkbox box in logical pixels.
-  float boxRadius = 3.0f;
-  /// Horizontal gap between the box and the caption in logical pixels.
-  float boxGap = 8.0f;
-  /// Border width of the checkbox box in logical pixels.
-  float borderWidth = 1.5f;
-  /// Caption font size in points.
-  float fontSize = 13.0f;
-  /// Outer padding of the checkbox widget.
-  Insets padding = Insets(4.0f, 4.0f, 4.0f, 4.0f);
-
-  /// Box fill colour when unchecked.
-  ColorF boxBg = ColorF(0.14f, 0.16f, 0.21f, 1.0f);
-  /// Box border colour when unchecked.
-  ColorF boxBorder = ColorF(0.42f, 0.46f, 0.56f, 1.0f);
-  /// Box fill colour while pressed.
-  ColorF pressedBoxBg = ColorF(0.10f, 0.12f, 0.16f, 1.0f);
-  /// Box fill colour when checked.
-  ColorF checkedBoxBg = ColorF(0.16f, 0.44f, 0.62f, 1.0f);
-  /// Box border colour when checked.
-  ColorF checkedBoxBorder = ColorF(0.34f, 0.76f, 0.96f, 1.0f);
-  /// Checkmark stroke colour when checked.
-  ColorF checkColor = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
-  /// Caption text colour when enabled.
-  ColorF textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-
-  /// Muted box fill colour when disabled.
-  ColorF disabledBoxBg = defaultDisabledColors.bg;
-  /// Muted box border colour when disabled.
-  ColorF disabledBoxBorder = defaultDisabledColors.border;
-  /// Muted checkmark colour when disabled.
-  ColorF disabledCheckColor = defaultDisabledColors.text;
-  /// Muted caption colour when disabled.
-  ColorF disabledTextColor = defaultDisabledColors.text;
-}
 
 /// Built-in component marking a widget as a checkbox handled by
 /// `CheckboxSystem` and painted by `WidgetPainterSystem`.

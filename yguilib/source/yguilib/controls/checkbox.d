@@ -1,9 +1,9 @@
 /**
  * checkbox.d - Checkbox control: `CheckboxBuilder`.
  *
- * The `CheckboxComponent` (with `CheckboxStyle`) is in
- * `yguilib.widgets.checkbox_comp`; its behaviour (pointer/keyboard activation,
- * disabled visuals, `CommandStateModel` enabled/checked sync) is driven by
+ * The `CheckboxComponent` is in `yguilib.widgets.checkbox_comp` and its
+ * `CheckboxStyle` in `yguilib.style`; its behaviour (pointer/keyboard
+ * activation, disabled visuals, `CommandStateModel` sync) is driven by
  * `CheckboxSystem` in `yguilib.widgets.internal.checkbox_system` and painted by
  * `WidgetPainterSystem`.
  */
@@ -13,10 +13,11 @@ import yguilib.commands.registry : CommandDef;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.events.event_id : EventId;
 import yguilib.render.render_types : RectF;
+import yguilib.style : CheckboxStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.checkbox_comp : CheckboxComponent, CheckboxStyle;
+import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : Anchor, Insets, Size;
 import yguilib.widgets.tooltip_comp : Tooltip;

@@ -21,14 +21,14 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
+import yguilib.render.render_types : PointF, RectF;
+import yguilib.style : ButtonStyle, ScrollbarStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonRepeat, ButtonStyle, ButtonTrigger,
+import yguilib.widgets.button_comp : ButtonRepeat, ButtonTrigger,
   applyButtonRestColors;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors,
-  defaultDisabledColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.internal.layout_axis : Axis;
 import yguilib.widgets.layout_comp : AlignItems, Dimension,
@@ -205,40 +205,6 @@ final class ScrollbarModel : VersionedModel {
     this.trackClick = mode;
     return this;
   }
-}
-
-/// Visual styling and sizing configuration for a Scrollbar.
-struct ScrollbarStyle {
-  float thickness = 22.0f;
-  float arrowButtonSize = 22.0f;
-  float gap = 2.0f;
-  float trackPadding = 2.0f;
-  float minThumbSize = 20.0f;
-  float cornerRadius = 4.0f;
-  float thumbCornerRadius = 3.0f;
-  float fontSize = 11.0f;
-
-  ColorF trackBg = ColorF(0.10f, 0.12f, 0.15f, 1.0f);
-  ColorF trackBorder = ColorF(0.20f, 0.23f, 0.29f, 1.0f);
-
-  WidgetColors arrow = WidgetColors(
-    ColorF(0.16f, 0.19f, 0.25f, 1.0f),
-    ColorF(0.28f, 0.33f, 0.42f, 1.0f),
-    ColorF(0.88f, 0.92f, 0.98f, 1.0f)
-  );
-  WidgetColors thumb = WidgetColors(
-    ColorF(0.32f, 0.46f, 0.68f, 1.0f),
-    ColorF(0.45f, 0.62f, 0.88f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-  );
-  WidgetColors thumbDrag = WidgetColors(
-    ColorF(0.42f, 0.62f, 0.92f, 1.0f),
-    ColorF(0.62f, 0.80f, 1.0f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-  );
-  WidgetColors disabled = defaultDisabledColors;
-  /// Auto-repeat of the dec/inc arrow buttons while held.
-  ButtonRepeat arrowRepeat = ButtonRepeat(true, 400, 50);
 }
 
 /// Parameters for registering a constructed Scrollbar with
@@ -1216,12 +1182,11 @@ private:
       .fixedSize(spec.width, spec.height)
       .radius(cfg.cornerRadius)
       .fontSize(cfg.fontSize)
-      // 1 px vertical padding gives the 1 px caption sink room to move.
-      .padding(1.0f, 0.0f)
+      .padding(cfg.arrowPadding.top, cfg.arrowPadding.left)
       .style(bs)
-      .border(cfg.arrow.border, 1.0f)
+      .border(cfg.arrow.border, cfg.arrowBorderWidth)
       .disabledColors(cfg.disabled)
-      .sink(1.0f)
+      .sink(cfg.arrowSinkPx)
       .trigger(ButtonTrigger.press)
       .repeat(cfg.arrowRepeat)
       .action(spec.event)
@@ -1254,7 +1219,7 @@ private:
       .roundBg(cfg.trackBg)
       .bgRadius(cfg.cornerRadius)
       .border(cfg.trackBorder)
-      .borderWidth(1.0f)
+      .borderWidth(cfg.trackBorderWidth)
       .scrollableArea()
       .scrollClamp(false)
       .onScrollChanged(spec.ev.trackChanged)
@@ -1284,7 +1249,7 @@ private:
       .roundBg(cfg.thumb.bg)
       .bgRadius(cfg.thumbCornerRadius)
       .border(cfg.thumb.border)
-      .borderWidth(1.0f)
+      .borderWidth(cfg.thumbBorderWidth)
       .onMouseDown(spec.ev.thumbDown)
       .onMouseDrag(spec.ev.thumbDrag, CursorCapture.capture)
       .onMouseUp(spec.ev.thumbUp);

@@ -5,15 +5,14 @@
  */
 module yguilib.widgets.internal.tooltip_system;
 
-import yguilib.render.render_types : ColorF, PointF, RectF, WidgetColors;
+import yguilib.render.render_types : BoxShadow, ColorF, PointF, RectF;
 import yguilib.events.app_event : AppEvent;
+import yguilib.style : TooltipStyle, WidgetColors;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
-import yguilib.widgets.drawing_comp : BoxShadow;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widgets.tooltip_comp : TooltipLayerComponent, TooltipStyle,
-  TooltipTiming;
+import yguilib.widgets.tooltip_comp : TooltipLayerComponent, TooltipTiming;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
 
 package(yguilib):

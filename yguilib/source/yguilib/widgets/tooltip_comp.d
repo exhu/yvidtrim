@@ -5,11 +5,9 @@
  */
 module yguilib.widgets.tooltip_comp;
 
-import yguilib.render.render_types : ColorF, PointF, WidgetColors;
 import yguilib.internal.serhelpers : SerIgnore;
+import yguilib.style : TooltipStyle;
 import yguilib.widgets.widget : Widget, WidgetComponent;
-import yguilib.widgets.drawing_comp : BoxShadow;
-import yguilib.widgets.layout_comp : Insets;
 
 /// Component attached to a Widget to declare tooltip hint text.
 final class Tooltip : WidgetComponent {
@@ -69,28 +67,6 @@ final class Tooltip : WidgetComponent {
     }
     return "";
   }
-}
-
-/// Visual styling and positioning options for a tooltip popup layer.
-struct TooltipStyle {
-  WidgetColors colors = WidgetColors(
-    ColorF(0.10f, 0.12f, 0.16f, 0.94f),
-    ColorF(0.36f, 0.42f, 0.54f, 0.96f),
-    ColorF(0.95f, 0.96f, 0.98f, 1.0f)
-  );
-  float cornerRadius = 5.0f;
-  float borderWidth = 1.0f;
-  float fontSize = 12.0f;
-  Insets padding = Insets.vh(6.0f, 10.0f);
-  float maxWidth = 360.0f;
-  float maxHeight = float.infinity;
-  float edgeMargin = 8.0f;
-  float flipGap = 8.0f;
-  PointF cursorOffset = PointF(12.0f, 18.0f);
-  /// Drop shadow at full opacity (fades with the popup; alpha 0 disables).
-  BoxShadow shadow = BoxShadow(
-    PointF(2.0f, 3.0f), 6.0f, ColorF(0, 0, 0, 0.4f)
-  );
 }
 
 /// Timing and pointer-dwell parameters for `TooltipSystem`.

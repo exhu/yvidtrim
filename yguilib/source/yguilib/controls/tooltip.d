@@ -11,8 +11,8 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
-import yguilib.widgets.tooltip_comp : TooltipLayerComponent, TooltipStyle,
-  TooltipTiming;
+import yguilib.style : TooltipStyle;
+import yguilib.widgets.tooltip_comp : TooltipLayerComponent, TooltipTiming;
 
 /// Fluent builder for creating a topmost tooltip layer and its popup child.
 struct TooltipLayerBuilder {

@@ -12,12 +12,10 @@ import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.dialog : attachFlexFillSize, DialogCardBuilder,
-  dialogCardPadding, DialogHeaderBuilder, TextDialogBuilder,
-  TextDialogWidgets;
+  DialogHeaderBuilder, TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.text_input : TextInputBuilder;
-import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
-  VirtListStyle;
+import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;
@@ -25,6 +23,7 @@ import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : DialogStyle, VirtListStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -351,7 +350,8 @@ enum float jumpEditHeight = 32.0f;
 /// Width of the jump card.
 enum float jumpCardWidth = 420.0f;
 /// Content width of the jump card.
-enum float jumpInnerWidth = jumpCardWidth - 2.0f * dialogCardPadding;
+enum float jumpInnerWidth = jumpCardWidth -
+  2.0f * DialogStyle.init.cardPadding;
 /// Height of the red rejection note under the jump field.
 enum float jumpErrorHeight = 18.0f;
 /// Colour of the rejection note under the jump field.
@@ -404,7 +404,8 @@ enum float optionsCardWidth = 420.0f;
 /// Height of the Options dialog card.
 enum float optionsCardHeight = 160.0f;
 /// Content width of the Options dialog card.
-enum float optionsInnerWidth = optionsCardWidth - 2.0f * dialogCardPadding;
+enum float optionsInnerWidth = optionsCardWidth -
+  2.0f * DialogStyle.init.cardPadding;
 
 void buildOptionsOverlay(
   UiSystem ui,

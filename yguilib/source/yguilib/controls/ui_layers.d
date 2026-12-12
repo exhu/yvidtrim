@@ -24,6 +24,8 @@ import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : defaultContentBgColor, defaultPopupMenuBackdropColor,
+  DialogStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -40,12 +42,6 @@ struct UiLayerEvents {
   /// Default view event the popup menu layer emits on a backdrop mouse-down.
   EventId popupMenuBackdropDown;
 }
-
-/// Default dialog backdrop colour: a semitransparent dim.
-enum ColorF defaultDialogBackdropColor = ColorF(0.02f, 0.03f, 0.05f, 0.72f);
-
-/// Default popup menu backdrop colour: fully transparent (no background).
-enum ColorF defaultPopupMenuBackdropColor = ColorF(0.0f, 0.0f, 0.0f, 0.0f);
 
 /**
  * Fluent builder for the shared modal dialog layer
@@ -103,7 +99,7 @@ struct DialogLayerBuilder {
 
 private:
   string widgetName = null;
-  ColorF backdrop = defaultDialogBackdropColor;
+  ColorF backdrop = DialogStyle.init.backdrop;
   EventChoice mouseDownEvent;
 }
 
@@ -155,9 +151,6 @@ private:
   ColorF backdrop = defaultPopupMenuBackdropColor;
   EventChoice mouseDownEvent;
 }
-
-/// Default content layer background colour: transparent (no background).
-enum ColorF defaultContentBgColor = ColorF(0.0f, 0.0f, 0.0f, 0.0f);
 
 /**
  * Fluent builder for the full-window application content layer (child 0 of
@@ -401,7 +394,7 @@ unittest {
   assert(layer.components.switcher.hideWhenEmpty);
   assert(layer.components.switcher.activeChild(layer) is null);
   assert(layer.components.background !is null);
-  assert(layer.components.background.color == defaultDialogBackdropColor);
+  assert(layer.components.background.color == DialogStyle.init.backdrop);
   assert(layer.components.mouseEvent.mouseDown ==
     ui.getEvents().set!UiLayerEvents().dialogBackdropDown);
 }

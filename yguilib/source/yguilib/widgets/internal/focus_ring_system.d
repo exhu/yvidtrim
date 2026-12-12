@@ -3,7 +3,8 @@ module yguilib.widgets.internal.focus_ring_system;
 package(yguilib):
 
 import yguilib.render.renderer : Renderer;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
+import yguilib.style : FocusRingStyle;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.internal.focus_system : FocusSystem;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
@@ -18,9 +19,9 @@ import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
  * Runs after WidgetPainterSystem and before DebugDrawSystem
  * (`focusRingSystemPriority`) and is registered in release builds too. The
  * ring is drawn inside the widget's `VisibleWidget.absRect` (shrunk by
- * `inset`), clipped to its ancestor `clipRect`; a focused widget that is not
- * in `ctx.visibleWidgets` (culled or hidden) gets no ring. FocusSystem marks
- * the widgets for redraw when focus or focus-visible changes.
+ * `style.inset`), clipped to its ancestor `clipRect`; a focused widget that
+ * is not in `ctx.visibleWidgets` (culled or hidden) gets no ring. FocusSystem
+ * marks the widgets for redraw when focus or focus-visible changes.
  */
 final class FocusRingSystem : WidgetSystem {
   /// Creates the system reading focus state from `focusSystem`.
@@ -72,31 +73,24 @@ final class FocusRingSystem : WidgetSystem {
   }
 
   /// Returns the outer ring rectangle for a widget at `absRect` (`absRect`
-  /// shrunk by `inset` on each side; a negative inset grows it).
+  /// shrunk by `style.inset` on each side; a negative inset grows it).
   RectF ringRectFromAbsRect(in RectF absRect) const {
     return RectF(
-      absRect.x + inset,
-      absRect.y + inset,
-      absRect.width - 2.0f * inset,
-      absRect.height - 2.0f * inset
+      absRect.x + style.inset,
+      absRect.y + style.inset,
+      absRect.width - 2.0f * style.inset,
+      absRect.height - 2.0f * style.inset
     );
   }
 
-  /// Ring colour: a saturated mid-blue that reads on dark and light
-  /// backgrounds.
-  ColorF color = ColorF(0.25f, 0.62f, 1.0f, 1.0f);
-  /// Ring thickness in logic points (grows inwards from the ring rect).
-  float lineWidth = 2.0f;
-  /// Distance from the widget edge to the ring's outer edge (positive =
-  /// inside the widget, so ancestor clipping does not cut it).
-  float inset = 1.0f;
-  /// Corner radius of the ring (0 draws a square outline).
-  float cornerRadius = 3.0f;
+  /// Look of the ring.
+  FocusRingStyle style;
 
 private:
   void drawRing(in VisibleWidget vw, Renderer r) {
     const RectF ring = ringRectFromAbsRect(vw.absRect);
-    if (ring.width <= 0.0f || ring.height <= 0.0f || lineWidth <= 0.0f) {
+    if (ring.width <= 0.0f || ring.height <= 0.0f ||
+        style.lineWidth <= 0.0f) {
       return;
     }
     if (vw.hasClip) {
@@ -107,10 +101,10 @@ private:
         r.popClipRect();
       }
     }
-    if (cornerRadius > 0.0f) {
-      r.drawRoundRect(ring, cornerRadius, lineWidth, color);
+    if (style.cornerRadius > 0.0f) {
+      r.drawRoundRect(ring, style.cornerRadius, style.lineWidth, style.color);
     } else {
-      r.drawRectWithWidth(ring, lineWidth, color);
+      r.drawRectWithWidth(ring, style.lineWidth, style.color);
     }
   }
 
@@ -185,10 +179,10 @@ unittest {
   assert(ring.getPriority() > WidgetSystem.painterSystemPriority);
   assert(ring.getPriority() < WidgetSystem.debugDrawSystemPriority);
   assert(ring.getPhases() == SystemPhase.render);
-  assert(ring.lineWidth > 0.0f && ring.color.a == 1.0f);
+  assert(ring.style.lineWidth > 0.0f && ring.style.color.a == 1.0f);
   assert(ring.ringRectFromAbsRect(RectF(10, 20, 40, 30)) ==
     RectF(11, 21, 38, 28));
-  ring.inset = -2.0f;
+  ring.style.inset = -2.0f;
   assert(ring.ringRectFromAbsRect(RectF(10, 20, 40, 30)) ==
     RectF(8, 18, 44, 34));
 
@@ -283,7 +277,7 @@ unittest {
   tb.ring.render(ctx);
   tb.tab();
   tb.ring.render(ctx);
-  tb.ring.cornerRadius = 0.0f;
+  tb.ring.style.cornerRadius = 0.0f;
   tb.ring.render(ctx);
   r.flush();
 }

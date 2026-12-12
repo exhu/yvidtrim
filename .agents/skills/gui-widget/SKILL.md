@@ -83,7 +83,10 @@ Use for multi-widget controls that encapsulate child widgets, translate child
 events, or synchronize dynamic children via `WidgetArrayProvider`,
 `ScrollableArea`, or `VirtListProvider` (see
 `yguilib/source/yguilib/controls/tabcontrol.d` and `virtlist.d`).
-- Define a `*Style` or `*Config` struct for visual defaults.
+- Define a `*Style` or `*Config` struct for visual defaults. Built-in
+  `yguilib` widget look (colors, sizes, radii, paddings, `*Style` structs)
+  lives in `yguilib.style`, not in `yguilib.common` or per module; app
+  widgets may still define their own `*Style`.
 - Define a fluent `*Builder` struct with
   `build(UiSystem ui, Widget parent, RectF rect)` (no default parameter
   values; see `codestyle.md`).
@@ -108,6 +111,9 @@ without manual controller registration.
   free of `yguilib.controls` imports; place code shared across `yguilib`
   packages in `yguilib.common` (public API) or `yguilib.internal.common`
   (internal-only) instead of duplicating it.
+- Built-in widget look (colors, sizes, radii, paddings, `*Style` structs)
+  lives in `yguilib.style`, not in `yguilib.common` or per module; app
+  widgets may still define their own `*Style`.
 - **User / application extensions**: `CustomDraw` and custom components
   (`WidgetComponents.set`/`get`/`has` via `WidgetBuilder.component(...)`) are
   for application-defined extensions, not `yguilib`-provided widgets.

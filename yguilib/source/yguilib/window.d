@@ -7,6 +7,7 @@ import yguilib.clibs.sdl3;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : defaultClearColor;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 
 // TODO support minimum width and height based on view's Size component.
@@ -161,7 +162,10 @@ package(yguilib):
         "Failed to load OpenGL ES functions via glad for window: " ~ getTitle()
       );
     }
-    clearWithColor(0.15f, 0.15f, 0.18f, 1.0f);
+    clearWithColor(
+      defaultClearColor.r, defaultClearColor.g, defaultClearColor.b,
+      defaultClearColor.a
+    );
     swapBuffers();
 
     int pw = width;

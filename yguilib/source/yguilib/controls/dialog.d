@@ -31,12 +31,12 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : BoxShadow, ColorF, RectF;
+import yguilib.style : DialogStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
-import yguilib.widgets.drawing_comp : BoxShadow;
 import yguilib.widgets.internal.dialog_layer_system : syncDialogLayer;
 
 /// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
@@ -46,32 +46,6 @@ struct DialogEvents {
   /// Default view event emitted by a dialog header Close button.
   EventId close;
 }
-
-/// Inner padding of a dialog card on every side.
-enum float dialogCardPadding = 16.0f;
-
-/// Gap between the children of a dialog card (header, body, ...).
-enum float dialogCardGap = 10.0f;
-
-/// Corner radius of a dialog card background.
-enum float dialogCardRadius = 8.0f;
-
-/// Height of a dialog header row.
-enum float dialogHeaderHeight = 30.0f;
-
-/// Default dialog card background colour.
-enum ColorF defaultDialogCardBg = ColorF(0.11f, 0.13f, 0.17f, 0.98f);
-
-/// Default dialog card border colour.
-enum ColorF defaultDialogCardBorder = ColorF(0.32f, 0.38f, 0.48f, 1.0f);
-
-/// Default dialog card drop shadow (right-bottom).
-enum BoxShadow defaultDialogCardShadow = BoxShadow(
-  PointF(4.0f, 6.0f), 16.0f, ColorF(0, 0, 0, 0.5f)
-);
-
-/// Default dialog header title colour.
-enum ColorF defaultDialogTitleColor = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
 
 /**
  * Shows `dialog` as the only visible dialog: hides the current top dialog,
@@ -149,8 +123,9 @@ bool isDialogOpen(UiSystem ui, const Widget dialog) {
 
 /**
  * Fluent builder for a dialog card: a fixed-size column flex container
- * (padding `dialogCardPadding`, gap `dialogCardGap`, children stretched)
- * with a rounded background (radius `dialogCardRadius`) and a 1px border.
+ * (padding `DialogStyle.cardPadding`, gap `DialogStyle.cardGap`, children
+ * stretched) with a rounded background (radius `DialogStyle.cardRadius`) and
+ * a border (width `DialogStyle.cardBorderWidth`).
  * It consumes clicks (`handleInput`) so they do not reach the layer
  * backdrop, and it is hidden until shown with `showDialog`.
  */
@@ -196,15 +171,15 @@ struct DialogCardBuilder {
       .rect(RectF(0, 0, cardWidth, cardHeight))
       .visible(false)
       .fixedSize(cardWidth, cardHeight)
-      .paddingAll(dialogCardPadding)
+      .paddingAll(look.cardPadding)
       .flexColumn()
-      .gap(dialogCardGap)
+      .gap(look.cardGap)
       .justify(JustifyContent.start)
       .alignItems(AlignItems.stretch)
       .roundBg(bg)
-      .bgRadius(dialogCardRadius)
+      .bgRadius(look.cardRadius)
       .border(border)
-      .borderWidth(1.0f)
+      .borderWidth(look.cardBorderWidth)
       .boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
       .handleInput(true)
       .build();
@@ -214,17 +189,17 @@ private:
   import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
   string widgetName = null;
-  float cardWidth = 480.0f;
-  float cardHeight = 320.0f;
-  ColorF bg = defaultDialogCardBg;
-  ColorF border = defaultDialogCardBorder;
-  BoxShadow cardShadow = defaultDialogCardShadow;
+  float cardWidth = look.cardWidth;
+  float cardHeight = look.cardHeight;
+  ColorF bg = look.cardBg;
+  ColorF border = look.cardBorder;
+  BoxShadow cardShadow = look.cardShadow;
 }
 
 /**
- * Fluent builder for a dialog header row (height `dialogHeaderHeight`): a
- * left-aligned title label (named `<name>Title`) and a Close button
- * emitting a view event.
+ * Fluent builder for a dialog header row (height
+ * `DialogStyle.headerHeight`): a left-aligned title label (named
+ * `<name>Title`) and a Close button emitting a view event.
  */
 struct DialogHeaderBuilder {
   /// Sets the header widget name (default `"dialogHeader"`).
@@ -264,11 +239,11 @@ struct DialogHeaderBuilder {
     auto header = WidgetBuilder.make(ui)
       .parent(card)
       .name(headerName)
-      .rect(RectF(0, 0, innerWidthOf(card), dialogHeaderHeight))
+      .rect(RectF(0, 0, innerWidthOf(card), look.headerHeight))
       .fractionWidth(1.0f)
-      .fixedHeight(dialogHeaderHeight)
+      .fixedHeight(look.headerHeight)
       .flexRow()
-      .gap(12.0f)
+      .gap(look.headerGap)
       .justify(JustifyContent.spaceBetween)
       .alignItems(AlignItems.center)
       .build();
@@ -276,13 +251,13 @@ struct DialogHeaderBuilder {
     WidgetBuilder.make(ui)
       .parent(header)
       .name(headerName ~ "Title")
-      .rect(RectF(0, 0, innerWidthOf(card), 24.0f))
+      .rect(RectF(0, 0, innerWidthOf(card), look.titleHeight))
       .fractionWidth(1.0f)
       .minWidth(1.0f)
       .autoHeight()
       .text(fTitle)
-      .textColor(defaultDialogTitleColor)
-      .fontSize(16.0f)
+      .textColor(look.titleColor)
+      .fontSize(look.titleFontSize)
       .textAlign(TextLabel.Alignment.left)
       .build();
 
@@ -297,12 +272,13 @@ struct DialogHeaderBuilder {
       ButtonBuilder btn;
       btn.name(orDefault(closeName, headerName ~ "CloseBtn"))
         .text("Close")
-        .fixedSize(76.0f, 28.0f)
-        .radius(4.0f)
-        .padding(4.0f, 10.0f)
-        .fontSize(12.5f)
+        .fixedSize(look.closeButtonWidth, look.closeButtonHeight)
+        .radius(look.closeButtonRadius)
+        .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
+        .fontSize(look.closeButtonFontSize)
         .action(closeId)
-        .build(ui, header, RectF(0, 0, 76, 28));
+        .build(ui, header,
+          RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
     }
     return header;
   }
@@ -391,9 +367,9 @@ struct TextDialogBuilder {
       hb.closeEvent(fCloseEvent);
     }
     dw.header = hb.build(ui, dw.card);
-    const float pad = 2.0f * dialogCardPadding;
-    const float bodyHeight = cardHeight - pad - dialogHeaderHeight -
-      dialogCardGap;
+    const float pad = 2.0f * look.cardPadding;
+    const float bodyHeight = cardHeight - pad - look.headerHeight -
+      look.cardGap;
     dw.textBox = textBoxBuilder
       .name(prefix ~ "TextBox")
       .event(nullEventId)
@@ -407,8 +383,8 @@ private:
   string fTitle = "";
   bool fCloseCustom;
   EventId fCloseEvent;
-  float cardWidth = 640.0f;
-  float cardHeight = 480.0f;
+  float cardWidth = look.textCardWidth;
+  float cardHeight = look.textCardHeight;
   ScrollableTextBoxBuilder textBoxBuilder;
 }
 
@@ -431,6 +407,9 @@ void attachFlexFillSize(Widget w) {
 }
 
 private:
+
+/// Look of the built-in dialog parts.
+enum look = DialogStyle.init;
 
 /// Returns the dialog layer (asserting it exists and has a dialog stack).
 Widget requireDialogLayer(UiSystem ui) {
@@ -470,7 +449,7 @@ DialogLayerComponent dialogStackOf(UiSystem ui) {
 float innerWidthOf(const Widget card) {
   import std.algorithm.comparison : max;
 
-  return max(0.0f, card.rect.width - 2.0f * dialogCardPadding);
+  return max(0.0f, card.rect.width - 2.0f * look.cardPadding);
 }
 
 ////// TESTS /////
@@ -626,20 +605,20 @@ unittest {
   assert(sz.height.mode == SizingMode.fixed && sz.height.value == 200.0f);
   auto flex = card.components.flexContainer;
   assert(flex.direction == FlexDirection.column);
-  assert(flex.gap == dialogCardGap);
+  assert(flex.gap == look.cardGap);
   assert(flex.alignItems == AlignItems.stretch);
-  assert(sz.padding.top == dialogCardPadding);
-  assert(sz.padding.left == dialogCardPadding);
+  assert(sz.padding.top == look.cardPadding);
+  assert(sz.padding.left == look.cardPadding);
   assert(card.components.background.color == bg);
-  assert(card.components.background.cornerRadius == dialogCardRadius);
+  assert(card.components.background.cornerRadius == look.cardRadius);
   assert(card.components.border.color == border);
   assert(card.components.border.width == 1.0f);
 
   DialogCardBuilder defaults;
   auto plain = defaults.build(h.ui, h.layer);
   assert(plain.name == "dialogCard");
-  assert(plain.components.background.color == defaultDialogCardBg);
-  assert(plain.components.background.shadow == defaultDialogCardShadow);
+  assert(plain.components.background.color == look.cardBg);
+  assert(plain.components.background.shadow == look.cardShadow);
 
   DialogCardBuilder flat;
   auto noShadow = flat.shadow(BoxShadow.init).build(h.ui, h.layer);
