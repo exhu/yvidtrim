@@ -1,8 +1,8 @@
 /**
  * Optional resource telemetry (peak texture, renderbuffer and heap usage)
- * compiled in only with `version (MemTelemetry)`, set by the Meson
- * `memtelemetry` option. Without the version every telemetry entry point
- * is an empty stub.
+ * compiled in only with `version (MemTelemetry)`, enabled in DUB `debug` and
+ * `unittest` build types. Without the version every telemetry entry point is
+ * an empty stub.
  *
  * Texture and renderbuffer tracking is main-thread only, like all GL
  * access.

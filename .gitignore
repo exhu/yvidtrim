@@ -16,6 +16,9 @@
 
 # DUB
 .dub
+dub.selections.json
+yguilib/dub.selections.json
+subprojects/glad2gles31d/dub.selections.json
 docs.json
 __dummy.html
 docs/
@@ -29,6 +32,8 @@ docs/
 
 # meson/cmake
 _build
+_clibs
+_bench
 _release
 *.wraplock
 subprojects/.wraplock

@@ -1,17 +1,71 @@
 {
-	"description": "video trimming app",
-	"license": "MIT",
-	"authors": [
-		"yur"
-	],
-	"copyright": "Copyright © 2026, yur",
-	"name": "yvidtrim",
-	"dependencies": {
-		"yguilib": { "path": "yguilib" },
-		"glad2gles31d": { "path": "subprojects/glad2gles31d" }
-	},
-	"stringImportPaths": [
-		"source",
-		"yguilib/assets"
-	]
+  "name": "yvidtrim",
+  "description": "video trimming app",
+  "license": "MIT",
+  "authors": [
+    "yur"
+  ],
+  "copyright": "Copyright © 2026, yur",
+  "targetType": "executable",
+  "targetName": "yvidtrim",
+  "targetPath": "_build",
+  "dependencies": {
+    "yguilib": { "path": "yguilib" },
+    "glad2gles31d": { "path": "subprojects/glad2gles31d" }
+  },
+  "sourcePaths": [
+    "source/yvidtrim"
+  ],
+  "importPaths": [
+    "source",
+    "_build/generated"
+  ],
+  "sourceFiles": [
+    "_build/generated/yvidtrim_build_version.d",
+    "_build/generated/yvidtrim_build_date.d"
+  ],
+  "mainSourceFile": "source/yvidtrim/app.d",
+  "stringImportPaths": [
+    "source",
+    "yguilib/assets"
+  ],
+  "preGenerateCommands": [
+    "rdmd $PACKAGE_DIR/tools/build_clibs.d",
+    "rdmd $PACKAGE_DIR/tools/gen_build_info.d"
+  ],
+  "lflags": [
+    "@$PACKAGE_DIR/_clibs/yvidtrim_clibs.rsp"
+  ],
+  "buildTypes": {
+    "debug": {
+      "buildOptions": ["debugMode", "debugInfo"],
+      "versions": ["MemTelemetry"]
+    },
+    "unittest": {
+      "buildOptions": ["unittests", "debugMode", "debugInfo"],
+      "versions": ["MemTelemetry"]
+    }
+  },
+  "subPackages": [
+    {
+      "name": "guidemo",
+      "targetType": "executable",
+      "targetName": "guidemo",
+      "targetPath": "_build",
+      "dependencies": {
+        "yguilib": { "path": "yguilib" }
+      },
+      "sourcePaths": [
+        "source/guidemo"
+      ],
+      "importPaths": [
+        "source"
+      ],
+      "mainSourceFile": "source/guidemo/guidemoapp.d",
+      "stringImportPaths": [
+        "source",
+        "assets"
+      ]
+    }
+  ]
 }

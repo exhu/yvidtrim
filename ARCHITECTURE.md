@@ -62,7 +62,7 @@ yvidtrim/
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
-└── subprojects/           # Meson subprojects (glad2gles31, glad2gles31d)
+└── subprojects/           # glad2gles31 (C/Meson), glad2gles31d (D/DUB)
 ```
 
 ## Architectural Invariants & Boundaries
@@ -241,7 +241,7 @@ a `PlaybackClock`. See documentation/video_playback_architecture.md.
 ### Adding a Private C Wrapper Library
 `<proj>-clibs/<proj>_<libname>.[h|c]` (opaque handles, `<proj>_<libname>_`
 prefix, NULL rules) + `_test.c`, both in `<proj>-clibs/meson.build`; matching
-`extern(C)` in `<pkg>/clibs/<libname>.d`, linked in `meson.build`.
+`extern(C)` in `<pkg>/clibs/<libname>.d`, linked via `tools/build_clibs.d`.
 ### Adding a Custom GUI Widget System & Component
 `MyComponent : WidgetComponent` + `MySystem : WidgetSystem` (`phases`, priority,
 phase overrides); `app.ui.registerWidgetSystem()`, `components.set(new C())`.

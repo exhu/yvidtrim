@@ -116,17 +116,15 @@ Edit `source/<proj>/clibs/<libname>.d`:
 - Declare matching `struct` definitions (opaque or value) and `enum` values.
 - Declare matching `extern(C)` functions.
 
-### 6. Link in Meson
-Consumers link through `<proj>_<libname>_dep`. Linking the library only into
-a test executable builds and passes tests, then fails to link as soon as
-application code calls the wrapper.
-- `yguilib`: in `yguilib/meson.build`, add the D binding to `yguilib_src` and
-  `<proj>_<libname>_dep` to `yguilib_deps`.
-- `yvidtrim`: in the root `meson.build`, add the D binding to
-  `yvidtrim_lib_src` (shared by the app and its tests) and the dep to the
-  `dependencies` of both the `yvidtrim` executable and `yvidtrim_test_exe`.
-- `dub.json` is for IDE/LSP only and needs no change: its `sourcePaths`
-  already pick up the new module. Never run `dub`.
+### 6. Link in DUB (`tools/build_clibs.d`)
+Meson builds the static C library into `_clibs/`, and `tools/build_clibs.d`
+writes the linker `.rsp` files consumed by DUB (`lflags`):
+- `yguilib`: in `tools/build_clibs.d`, add `libyguilib_<libname>.a` and its
+  `pkg-config` dependency name to `yguilib_clibs.rsp`.
+- `yvidtrim`: in `tools/build_clibs.d`, add `libyvidtrim_<libname>.a` and its
+  `pkg-config` dependency name to `yvidtrim_clibs.rsp`.
+- `dub.json` / `yguilib/dub.json` automatically discover the new D binding
+  under `source/<proj>/clibs/<libname>.d` via `sourcePaths`.
 
 ### 7. Update Docs, Build and Verify
 - Add the new wrapper to `ARCHITECTURE.md` (keep it under 250 lines).

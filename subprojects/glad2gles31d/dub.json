@@ -1,11 +1,32 @@
 {
   "name": "glad2gles31d",
   "description": "glad2 OpenGL ES 3.1 D bindings",
-  "targetType": "library",
   "sourcePaths": [
     "source"
   ],
   "importPaths": [
     "source"
+  ],
+  "preGenerateCommands": [
+    "rdmd $PACKAGE_DIR/../../tools/build_clibs.d"
+  ],
+  "lflags": [
+    "@$PACKAGE_DIR/../../_clibs/glad2gles31.rsp"
+  ],
+  "configurations": [
+    {
+      "name": "library",
+      "targetType": "library"
+    },
+    {
+      "name": "unittest",
+      "targetType": "executable",
+      "targetPath": "../../_build",
+      "targetName": "glad2gles31d_test",
+      "mainSourceFile": "test/test_glad.d",
+      "sourceFiles": [
+        "test/test_glad.d"
+      ]
+    }
   ]
 }

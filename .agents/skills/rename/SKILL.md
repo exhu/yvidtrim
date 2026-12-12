@@ -3,8 +3,8 @@ name: rename
 description: >-
   Safely rename D or C types (class, struct, interface, enum, alias, typedef)
   and symbols (variable, function, method, field, property, constant, enum
-  member), or rename/move D modules, updating imports, file paths, and
-  meson.build. Use for any project-wide or scoped rename or module move.
+  member), or rename/move D modules, updating imports and file paths. Use for
+  any project-wide or scoped rename or module move.
 ---
 
 # Rename (`rename`)
@@ -20,7 +20,7 @@ rdmd .agents/skills/rename/scripts/rename.d <mode> [options] <Old> <New>
 |----------|------------------------------------------|-----------------------|
 | `type`   | `PascalCase` types                       | `code`                |
 | `symbol` | variables, functions, members, constants | `member` `call` `bare`|
-| `module` | dotted D module paths and their files    | `code` `meson`        |
+| `module` | dotted D module paths and their files    | `code`                |
 
 All modes also report `comment`, `string`, and `doc` matches.
 
@@ -95,9 +95,9 @@ rdmd .agents/skills/rename/scripts/rename.d symbol \
 
 ## `module` Mode
 
-Reports the `.d` file move (`<src>.d` -> `<dst>.d`, or `package.d`), all
-`module`, `import`, and qualified references, and matching `meson.build` /
-`yguilib/meson.build` entries. It takes no path arguments.
+Reports the `.d` file move (`<src>.d` -> `<dst>.d`, or `package.d`) and all
+`module`, `import`, and qualified references (DUB discovers `.d` files by
+directory). It takes no path arguments.
 
 ```bash
 rdmd .agents/skills/rename/scripts/rename.d module \
@@ -135,7 +135,7 @@ All modes:
 - `--summary`: Print counts and warnings only (omit per-match lines).
 
 `module` only:
-- `--no-move`: Update code only; do not move the file or edit `meson.build`.
+- `--no-move`: Update code only; do not move the file.
 - `--exact`: Rename only the module itself, leaving its submodules and
   `package(...)` attributes; a `package.d` source moves to `<new>.d`.
 - `--as-package`: Map `NewModule` to `<path>/package.d`.

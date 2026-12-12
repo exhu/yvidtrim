@@ -1,7 +1,6 @@
 {
   "name": "yguilib",
   "description": "GUI library using SDL3 and OpenGL ES",
-  "targetType": "library",
   "dependencies": {
     "glad2gles31d": { "path": "../subprojects/glad2gles31d" }
   },
@@ -13,6 +12,73 @@
   ],
   "stringImportPaths": [
     "assets"
+  ],
+  "preGenerateCommands": [
+    "rdmd $PACKAGE_DIR/../tools/build_clibs.d"
+  ],
+  "lflags": [
+    "@$PACKAGE_DIR/../_clibs/yguilib_clibs.rsp"
+  ],
+  "buildTypes": {
+    "debug": {
+      "buildOptions": ["debugMode", "debugInfo"],
+      "versions": ["MemTelemetry"]
+    },
+    "unittest": {
+      "buildOptions": ["unittests", "debugMode", "debugInfo"],
+      "versions": ["MemTelemetry"]
+    }
+  },
+  "configurations": [
+    {
+      "name": "library",
+      "targetType": "library",
+      "excludedSourceFiles": [
+        "source/yguilib/render/canvas_test.d",
+        "source/yguilib/render/renderer_test.d",
+        "source/yguilib/render/video_test.d",
+        "source/yguilib/render/internal/gl_test_util.d"
+      ]
+    },
+    {
+      "name": "unittest",
+      "targetType": "executable",
+      "targetPath": "../_build",
+      "targetName": "yguilib_test",
+      "dflags": [
+        "-main"
+      ]
+    }
+  ],
+  "subPackages": [
+    {
+      "name": "helloworld",
+      "targetType": "executable",
+      "targetPath": "../_build",
+      "targetName": "helloworld",
+      "dependencies": {
+        "yguilib": { "path": "." }
+      },
+      "sourcePaths": [
+        "examples/helloworld"
+      ],
+      "importPaths": [
+        "examples"
+      ],
+      "mainSourceFile": "examples/helloworld/app.d"
+    },
+    {
+      "name": "textbench",
+      "targetType": "executable",
+      "targetPath": "../_build",
+      "targetName": "textbench",
+      "dependencies": {
+        "yguilib": { "path": "." }
+      },
+      "sourcePaths": [
+        "benchmarks/textbench"
+      ],
+      "mainSourceFile": "benchmarks/textbench/app.d"
+    }
   ]
 }
-

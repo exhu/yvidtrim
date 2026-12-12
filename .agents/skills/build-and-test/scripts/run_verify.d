@@ -1,40 +1,48 @@
 #!/usr/bin/env rdmd
 /**
- * Build and test verification runner for yvidtrim.
- * Wraps Meson and Ninja with diagnostics parsing and targeted test execution.
+ * Build and test verification runner for yvidtrim and yguilib.
+ * Uses Meson + Ninja for C wrapper libraries (`_clibs/`) and DUB + LDC2 for
+ * all D targets and unit tests (`_build/`).
  */
 module run_verify;
 
 import std.conv : to;
 import std.file : exists, readText;
 import std.getopt : defaultGetoptPrinter, getopt, GetoptResult;
-import std.path : buildPath, isAbsolute, pathSplitter;
+import std.path : baseName, buildPath, isAbsolute, pathSplitter;
 import std.process : spawnProcess, wait;
-import std.stdio : stderr, stdin, stdout, writeln, writefln;
-import std.string : splitLines;
+import std.stdio : File, stderr, stdin, stdout, writefln, writeln;
+import std.string : splitLines, startsWith;
 
-int runCommand(string[] cmd) {
-  writefln("==> Executing: %-(%s %)", cmd);
-  stdout.flush();
-  auto pid = spawnProcess(cmd, stdin, stdout, stderr);
-  return wait(pid);
+struct DubTarget {
+  string name;
+  string aliasName;
+  string rootDir;
+  string subPkg;
 }
 
-int setupMeson(
-  string buildDir,
-  string[] extraArgs,
-  bool forceReconfigure
-) {
-  bool configured = exists(buildPath(buildDir, "build.ninja"));
-  if (!configured) {
-    return runCommand(["meson", "setup", buildDir, "."] ~ extraArgs);
-  }
-  if (forceReconfigure) {
-    return runCommand(
-      ["meson", "setup", buildDir, ".", "--reconfigure"] ~ extraArgs
-    );
-  }
-  return 0;
+static immutable DubTarget[] dTestSuites = [
+  DubTarget(
+    "glad2gles31d", "glad2gles31d_test", "subprojects/glad2gles31d", null
+  ),
+  DubTarget("yguilib", "yguilib_test", "yguilib", null),
+  DubTarget("helloworld", "helloworld_test", "yguilib", ":helloworld"),
+  DubTarget("yvidtrim", "yvidtrim_test", null, null),
+  DubTarget("guidemo", "guidemo_test", null, ":guidemo"),
+];
+
+static immutable DubTarget[] dAppTargets = [
+  DubTarget("yvidtrim", null, null, null),
+  DubTarget("guidemo", null, null, ":guidemo"),
+  DubTarget("helloworld", null, "yguilib", ":helloworld"),
+];
+
+int runCommand(const(string)[] cmd) {
+  writefln("==> Executing: %-(%s %)", cmd);
+  stdout.flush();
+  auto devNull = File("/dev/null", "r");
+  auto pid = spawnProcess(cmd, devNull, stdout, stderr);
+  return wait(pid);
 }
 
 bool isSafeRelativePath(string relPath) {
@@ -49,67 +57,136 @@ bool isSafeRelativePath(string relPath) {
   return true;
 }
 
-void printFailedTestLog() {
-  string logPath = "_build/meson-logs/testlog.txt";
+void printFailedClibsTestLog() {
+  const string logPath = "_clibs/meson-logs/testlog.txt";
   if (!exists(logPath)) {
     return;
   }
-  writeln("\n--- Test Failure Log Excerpt ---");
-  string content = readText(logPath);
-  string[] lines = content.splitLines();
-  // Print last 40 lines of test log
-  size_t start = lines.length > 40 ? lines.length - 40 : 0;
+  writeln("\n--- C Test Failure Log Excerpt ---");
+  string[] lines = readText(logPath).splitLines();
+  const size_t start = lines.length > 40 ? lines.length - 40 : 0;
   foreach (line; lines[start .. $]) {
     writeln(line);
   }
-  writeln("--------------------------------\n");
+  writeln("----------------------------------\n");
+}
+
+int buildClibs(string buildType, bool reconfigure, bool clean) {
+  string[] cmd = ["rdmd", "tools/build_clibs.d", "--buildtype=" ~ buildType];
+  if (reconfigure) {
+    cmd ~= "--reconfigure";
+  }
+  if (clean) {
+    cmd ~= "--clean";
+  }
+  return runCommand(cmd);
+}
+
+string[] makeDubCmd(
+  string action,
+  DubTarget target,
+  string compiler,
+  string buildType,
+  bool force
+) {
+  string[] cmd = ["dub", action];
+  if (target.rootDir !is null) {
+    cmd ~= "--root=" ~ target.rootDir;
+  }
+  if (target.subPkg !is null) {
+    cmd ~= target.subPkg;
+  }
+  cmd ~= "--compiler=" ~ compiler;
+  if (buildType !is null) {
+    cmd ~= "--build=" ~ buildType;
+  }
+  if (force) {
+    cmd ~= "--force";
+  }
+  return cmd;
+}
+
+int runMesonClibsTests(string testName, int timeoutSec, bool verbose) {
+  string[] cmd = [
+    "timeout", to!string(timeoutSec), "meson", "test", "-C", "_clibs",
+  ];
+  if (verbose) {
+    cmd ~= "-v";
+  }
+  if (testName !is null) {
+    cmd ~= testName;
+  }
+  const int res = runCommand(cmd);
+  if (res != 0) {
+    stderr.writeln("Meson C tests failed.");
+    printFailedClibsTestLog();
+  }
+  return res;
+}
+
+int runDubTestSuite(
+  DubTarget suite,
+  string compiler,
+  int timeoutSec,
+  bool force
+) {
+  string[] dubCmd = makeDubCmd("test", suite, compiler, null, force);
+  string[] cmd = ["timeout", to!string(timeoutSec)] ~ dubCmd;
+  const int res = runCommand(cmd);
+  if (res != 0) {
+    stderr.writefln("DUB tests failed for %s.", suite.name);
+  }
+  return res;
 }
 
 int runBenchmark(
-  string benchPath,
+  string benchArgPath,
   string[] benchArgs,
   int benchRuns,
   int optTimeout,
+  string compiler,
   bool optReconfigure,
   bool optClean,
   bool optTestOnly,
   bool optBuildOnly
 ) {
-  int setupRes = setupMeson("_bench", ["-Dbenchmarks=true"], optReconfigure);
-  if (setupRes != 0) {
-    stderr.writeln("Meson setup/reconfigure failed for _bench.");
-    return setupRes;
-  }
-  if (optClean) {
-    int cleanRes = runCommand(["ninja", "-C", "_bench", "clean"]);
-    if (cleanRes != 0) {
-      stderr.writeln("Ninja clean failed for _bench.");
-      return cleanRes;
-    }
-  }
+  const string benchName = benchArgPath.startsWith("yguilib/")
+    ? baseName(benchArgPath)
+    : benchArgPath;
+
   if (!optTestOnly) {
-    int buildRes = runCommand(["ninja", "-C", "_bench"]);
-    if (buildRes != 0) {
+    const int cRes = buildClibs("release", optReconfigure, optClean);
+    if (cRes != 0) {
+      return cRes;
+    }
+    const auto target = DubTarget(
+      benchName, null, "yguilib", ":" ~ benchName
+    );
+    const int bRes = runCommand(
+      makeDubCmd("build", target, compiler, "release", optClean)
+    );
+    if (bRes != 0) {
       stderr.writeln("Benchmark build failed.");
-      return buildRes;
+      return bRes;
     }
     writeln("Benchmark build succeeded.");
   }
+
   if (!optBuildOnly) {
-    string benchBin = buildPath("_bench", benchPath);
+    const string benchBin = buildPath("_build", benchName);
     if (!exists(benchBin)) {
       stderr.writefln("Benchmark binary not found: %s", benchBin);
       return 1;
     }
-    int benchTimeout = optTimeout > 0 ? optTimeout : 120;
+    const int benchTimeout = optTimeout > 0 ? optTimeout : 120;
     foreach (i; 0 .. benchRuns) {
       if (benchRuns > 1) {
         writefln("\n=== Benchmark Run %d/%d ===", i + 1, benchRuns);
       }
       string[] benchCmd = [
-        "timeout", to!string(benchTimeout), benchBin
+        "timeout", to!string(benchTimeout), benchBin,
       ] ~ benchArgs;
-      int res = runCommand(benchCmd);
+      const int res = runCommand(benchCmd);
       if (res != 0) {
         stderr.writefln(
           "Benchmark failed on run %d (exit %d).", i + 1, res
@@ -127,30 +204,44 @@ struct RunTargetParams {
   string[] targetArgs;
   int expectExit;
   int timeoutSec;
+  string compiler;
   bool reconfigure;
   bool clean;
   bool testOnly;
 }
 
-int runBuiltTarget(in RunTargetParams p) {
-  int setupRes = setupMeson("_build", [], p.reconfigure);
-  if (setupRes != 0) {
-    stderr.writeln("Meson setup/reconfigure failed.");
-    return setupRes;
+int buildSingleApp(
+  string targetName,
+  string compiler,
+  bool reconfigure,
+  bool clean
+) {
+  const int cRes = buildClibs("debug", reconfigure, clean);
+  if (cRes != 0) {
+    return cRes;
   }
-  if (p.clean) {
-    int cleanRes = runCommand(["ninja", "-C", "_build", "clean"]);
-    if (cleanRes != 0) {
-      stderr.writeln("Ninja clean failed.");
-      return cleanRes;
+  foreach (t; dAppTargets) {
+    if (t.name == targetName) {
+      return runCommand(makeDubCmd("build", t, compiler, null, clean));
     }
   }
+  // Fallback: build all default D apps
+  foreach (t; dAppTargets) {
+    const int r = runCommand(makeDubCmd("build", t, compiler, null, clean));
+    if (r != 0) {
+      return r;
+    }
+  }
+  return 0;
+}
+
+int runBuiltTarget(in RunTargetParams p) {
   if (!p.testOnly) {
-    int buildRes = runCommand(["ninja", "-C", "_build"]);
+    const int buildRes = buildSingleApp(
+      baseName(p.targetPath), p.compiler, p.reconfigure, p.clean
+    );
     if (buildRes != 0) {
-      stderr.writeln(
-        "Ninja build failed. Review compiler diagnostics above."
-      );
+      stderr.writeln("Build failed. Review compiler diagnostics above.");
       return buildRes;
     }
     writeln("Build succeeded.");
@@ -159,13 +250,15 @@ int runBuiltTarget(in RunTargetParams p) {
 }
 
 int execBuiltTarget(in RunTargetParams p) {
-  string binPath = buildPath("_build", p.targetPath);
+  const string binPath = buildPath("_build", p.targetPath);
   if (!exists(binPath)) {
     stderr.writefln("Built binary not found: %s", binPath);
     return 1;
   }
   const int runTimeout = p.timeoutSec > 0 ? p.timeoutSec : 30;
-  string[] cmd = ["timeout", to!string(runTimeout), binPath] ~ p.targetArgs;
+  const(string)[] cmd = [
+    "timeout", to!string(runTimeout), binPath,
+  ] ~ p.targetArgs;
   const int res = runCommand(cmd);
   writefln("Target exited with %d (expected %d).", res, p.expectExit);
   if (res != p.expectExit) {
@@ -178,10 +271,6 @@ int execBuiltTarget(in RunTargetParams p) {
   return 0;
 }
 
-/**
- * Runs the static checkers via the `check` skill driver, which owns the list
- * of checks and their per-check timeouts. Returns 0 when all checkers pass.
- */
 int runChecks(bool styleAll, bool auditWidgets, bool keepGoing) {
   string[] cmd = ["rdmd", ".agents/skills/check/scripts/run_checks.d"];
   if (styleAll) {
@@ -200,7 +289,23 @@ int runChecks(bool styleAll, bool auditWidgets, bool keepGoing) {
   return res;
 }
 
+int runTargetedTest(
+  string testName,
+  string compiler,
+  int testTimeout,
+  bool verbose,
+  bool force
+) {
+  foreach (suite; dTestSuites) {
+    if (testName == suite.name || testName == suite.aliasName) {
+      return runDubTestSuite(suite, compiler, testTimeout, force);
+    }
+  }
+  return runMesonClibsTests(testName, testTimeout, verbose);
+}
+
 int main(string[] args) {
+  string optCompiler = "ldc2";
   bool optReconfigure = false;
   bool optBuildOnly = false;
   bool optTestOnly = false;
@@ -224,44 +329,37 @@ int main(string[] args) {
   try {
     helpInfo = getopt(
       args,
-      "reconfigure", "Reconfigure Meson build directory", &optReconfigure,
-      "build-only", "Compile with Ninja only without testing", &optBuildOnly,
-      "test-only", "Run tests only without rebuilding", &optTestOnly,
-      "verbose", "Run tests in verbose mode (-v)", &optVerbose,
-      "clean", "Run ninja clean before building", &optClean,
-      "checks",
-        "Run static checkers before build and tests",
-        &optChecks,
-      "checks-only",
-        "Run static checkers only; skip build and tests",
+      "compiler", "D compiler for DUB (default: ldc2)", &optCompiler,
+      "reconfigure", "Reconfigure Meson _clibs build directory",
+        &optReconfigure,
+      "build-only", "Build C libs and D targets without testing",
+        &optBuildOnly,
+      "test-only", "Run tests or target without rebuilding", &optTestOnly,
+      "verbose", "Run C tests in verbose mode (-v)", &optVerbose,
+      "clean", "Clean _clibs and force DUB rebuild", &optClean,
+      "checks", "Run static checkers before build and tests", &optChecks,
+      "checks-only", "Run static checkers only; skip build and tests",
         &optChecksOnly,
-      "style-all",
-        "Pass --all to check_style.d during --checks",
+      "style-all", "Pass --all to check_style.d during --checks",
         &optStyleAll,
-      "audit-widgets",
-        "Include the gui-widget audit in --checks",
+      "audit-widgets", "Include the gui-widget audit in --checks",
         &optAuditWidgets,
-      "keep-going",
-        "Run all static checkers instead of stopping early",
+      "keep-going", "Run all static checkers instead of stopping early",
         &optKeepGoing,
-      "test", "Run a specific test name", &optTestName,
+      "test", "Run a specific C or D test suite", &optTestName,
       "timeout",
         "Timeout in seconds (default: 300 tests, 120 bench, 30 run)",
         &optTimeout,
-      "bench", "Build and run benchmark under _bench/<path>", &optBench,
-      "bench-arg",
-        "Argument passed to benchmark (repeatable)",
-        &optBenchArgs,
-      "bench-runs",
-        "Number of sequential benchmark runs (default: 1)",
+      "bench", "Build (release) and run benchmark under _build/<name>",
+        &optBench,
+      "bench-arg", "Argument passed to benchmark (repeatable)", &optBenchArgs,
+      "bench-runs", "Number of sequential benchmark runs (default: 1)",
         &optBenchRuns,
       "run", "Build and run binary under _build/<path>", &optRun,
-      "run-arg",
-        "Argument passed to --run binary (repeatable; or after --)",
+      "run-arg", "Argument passed to --run binary (repeatable; or after --)",
         &optRunArgs,
-      "expect-exit",
-        "Expected exit code for --run binary (default: 0)",
-        &optExpectExit
+      "expect-exit", "Expected exit code for --run binary (default: 0)",
+        &optExpectExit,
     );
   } catch (Exception e) {
     stderr.writeln("Error: ", e.msg);
@@ -271,9 +369,9 @@ int main(string[] args) {
   if (helpInfo.helpWanted) {
     defaultGetoptPrinter(
       "Usage: run_verify.d [options] [-- target-args...]\n"
-      ~ "Runs Ninja build and Meson test suite with error reporting.\n\n"
-      ~ "Options:",
-      helpInfo.options
+      ~ "Builds C wrappers with Meson (_clibs/) and D targets/tests with "
+      ~ "DUB (_build/).\n\nOptions:",
+      helpInfo.options,
     );
     return 0;
   }
@@ -309,9 +407,8 @@ int main(string[] args) {
     return 1;
   }
 
-  // 0. Static checkers (before any build or benchmark)
   if (optChecks || optChecksOnly) {
-    int checkRes = runChecks(optStyleAll, optAuditWidgets, optKeepGoing);
+    const int checkRes = runChecks(optStyleAll, optAuditWidgets, optKeepGoing);
     if (checkRes != 0) {
       return checkRes;
     }
@@ -326,6 +423,7 @@ int main(string[] args) {
     rp.targetArgs = optRunArgs ~ (args.length > 1 ? args[1 .. $] : null);
     rp.expectExit = optExpectExit;
     rp.timeoutSec = optTimeout;
+    rp.compiler = optCompiler;
     rp.reconfigure = optReconfigure;
     rp.clean = optClean;
     rp.testOnly = optTestOnly;
@@ -334,63 +432,53 @@ int main(string[] args) {
 
   if (optBench !is null) {
     return runBenchmark(
-      optBench,
-      optBenchArgs,
-      optBenchRuns,
-      optTimeout,
-      optReconfigure,
-      optClean,
-      optTestOnly,
-      optBuildOnly
+      optBench, optBenchArgs, optBenchRuns, optTimeout, optCompiler,
+      optReconfigure, optClean, optTestOnly, optBuildOnly,
     );
   }
 
-  // 1. Setup or reconfigure _build
-  int setupRes = setupMeson("_build", [], optReconfigure);
-  if (setupRes != 0) {
-    stderr.writeln("Meson setup/reconfigure failed.");
-    return setupRes;
-  }
-
-  // 2. Clean if requested
-  if (optClean) {
-    int res = runCommand(["ninja", "-C", "_build", "clean"]);
-    if (res != 0) {
-      stderr.writeln("Ninja clean failed.");
-      return res;
-    }
-  }
-
-  // 3. Build step
+  // 1. Build C wrapper libraries into _clibs/
   if (!optTestOnly) {
-    int res = runCommand(["ninja", "-C", "_build"]);
-    if (res != 0) {
-      stderr.writeln(
-        "Ninja build failed. Review compiler diagnostics above."
-      );
-      return res;
+    const int cRes = buildClibs("debug", optReconfigure, optClean);
+    if (cRes != 0) {
+      return cRes;
     }
-    writeln("Build succeeded.");
   }
 
-  // 4. Test step
-  if (!optBuildOnly) {
-    int testTimeout = optTimeout > 0 ? optTimeout : 300;
-    string[] testCmd = [
-      "timeout", to!string(testTimeout), "meson", "test", "-C", "_build"
-    ];
-    if (optVerbose) {
-      testCmd ~= "-v";
+  // 2. Build D executables
+  if (!optTestOnly && optTestName is null) {
+    foreach (t; dAppTargets) {
+      const int bRes = runCommand(
+        makeDubCmd("build", t, optCompiler, null, optClean)
+      );
+      if (bRes != 0) {
+        stderr.writefln("DUB build failed for %s.", t.name);
+        return bRes;
+      }
     }
+    writeln("All builds succeeded.");
+  }
+
+  // 3. Test step
+  if (!optBuildOnly) {
+    const int testTimeout = optTimeout > 0 ? optTimeout : 300;
     if (optTestName !is null) {
-      testCmd ~= optTestName;
+      return runTargetedTest(
+        optTestName, optCompiler, testTimeout, optVerbose, optClean
+      );
     }
 
-    int res = runCommand(testCmd);
-    if (res != 0) {
-      stderr.writeln("Meson tests failed.");
-      printFailedTestLog();
-      return res;
+    const int cTestRes = runMesonClibsTests(null, testTimeout, optVerbose);
+    if (cTestRes != 0) {
+      return cTestRes;
+    }
+    foreach (suite; dTestSuites) {
+      const int dRes = runDubTestSuite(
+        suite, optCompiler, testTimeout, optClean
+      );
+      if (dRes != 0) {
+        return dRes;
+      }
     }
     writeln("All tests passed successfully.");
   }

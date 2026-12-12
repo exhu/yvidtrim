@@ -2,18 +2,17 @@
 name: build-and-test
 description: >-
   The preferred way to build, test, and verify yvidtrim and yguilib
-  (run_verify.d --checks: static checks, then Meson/Ninja build and
-  timeout-wrapped tests), plus built binary smoke runs (--run), _bench
-  benchmark runs, reconfigure, target selection, and failure log extraction.
+  (run_verify.d --checks: static checks, Meson C-library build/tests in
+  _clibs/, and DUB/LDC2 D builds/tests in _build/), plus built binary smoke
+  runs (--run), release benchmark runs (--bench), reconfigure, target
+  selection, and failure log extraction.
 ---
 
 # Build and Test Runner
 
 This skill provides a standardized tool to compile and test `yvidtrim` and
-`yguilib` according to
-[AGENTS.md](../../../AGENTS.md).
-Prefer it over raw chained `ninja && timeout ... meson test` commands; use
-`--checks` for standard verification.
+`yguilib` according to [AGENTS.md](../../../AGENTS.md). Prefer it over raw
+chained build/test commands; use `--checks` for standard verification.
 
 ## Core Script
 
@@ -25,28 +24,25 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d [options]
 
 ## Features
 
-- **Sequential Pipeline**: Runs `ninja -C _build` followed by
-  `timeout 300 meson test -C _build`.
-- **Targeted Testing**: Supports running individual tests (e.g. `--test
-  yguilib_test`).
+- **Sequential Pipeline**: Builds C wrapper libraries into `_clibs/` via
+  `tools/build_clibs.d` (Meson + Ninja), builds D targets (`yvidtrim`,
+  `guidemo`, `helloworld`) into `_build/` via `dub build --compiler=ldc2`,
+  and runs `meson test -C _clibs` plus all DUB test suites (`glad2gles31d`,
+  `yguilib`, `helloworld`, `yvidtrim`, `guidemo`) under `timeout`.
+- **Targeted Testing**: `--test <name>` runs a single D suite (`yguilib`,
+  `yvidtrim`, `guidemo`, `helloworld`, `glad2gles31d`, or their `*_test`
+  aliases) or forwards `<name>` to `meson test -C _clibs` for C wrapper tests.
 - **Built Binary Smoke Runs**: `--run <path>` executes `_build/<path>` under
   `timeout` (default `30`s), forwarding `--run-arg` and trailing `-- <args...>`,
   and checks `--expect-exit` (default `0`).
-- **Benchmark Mode**: Configures `_bench` with `-Dbenchmarks=true`, compiles
-  via `ninja -C _bench`, and executes `_bench/<path>` under `timeout` (default
-  `120`s) with repeatable runs (`--bench-runs`).
-- **Failure Diagnostics**: Automatically inspects `testlog.txt` when a test
-  fails and prints the failure log excerpt and stack trace.
-- **Environment Management**: Supports reconfiguring Meson (`--reconfigure`) and
-  cleaning build artifacts (`--clean`).
-- **Static Checks**: `--checks` runs the `check` skill driver
-  (`run_checks.d`: line length, codestyle, null safety, boundaries, assets)
-  before the build. Each check runs under `timeout 120`; the first failure
-  stops the run unless `--keep-going` is set. `--style-all` and
-  `--audit-widgets` are forwarded to the driver. The boundaries check already
-  verifies `ARCHITECTURE.md < 250` lines (no `wc -l` needed). `--checks-only`
-  runs the checkers and skips the build and tests. To run a subset, call
-  `run_checks.d --only ...` directly.
+- **Benchmark Mode**: Builds `yguilib:<name>` with `--build=release` (and
+  release C libs) into `_build/<name>` and executes it under `timeout`
+  (default `120`s) with repeatable runs (`--bench-runs`).
+- **Failure Diagnostics**: Automatically prints the tail of
+  `_clibs/meson-logs/testlog.txt` when a C wrapper test fails.
+- **Static Checks**: `--checks` runs `run_checks.d` (line length, codestyle,
+  null safety, boundaries, assets) before the build. `--checks-only` runs
+  checkers and skips build/tests.
 
 ## CLI Usage
 
@@ -69,24 +65,18 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d \
 rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks-only
 ```
 
-### Run Tests Only (Skip Recompilation)
+### Run a Specific Test Suite
 ```bash
-rdmd .agents/skills/build-and-test/scripts/run_verify.d --test-only
-```
-
-### Run a Specific Test Target with Verbose Output
-```bash
+rdmd .agents/skills/build-and-test/scripts/run_verify.d --test yguilib
 rdmd .agents/skills/build-and-test/scripts/run_verify.d \
-  --test yguilib_test --verbose
+  --test yvidtrim_ffmpeg --verbose
 ```
 
 ### Run a Built Binary (CLI Smoke Tests)
 ```bash
-# Positive smoke test (skip rebuild after --checks)
 rdmd .agents/skills/build-and-test/scripts/run_verify.d \
   --run yvidtrim --test-only -- --version
 
-# Negative smoke test expecting exit code 1
 rdmd .agents/skills/build-and-test/scripts/run_verify.d \
   --run yvidtrim --test-only --expect-exit 1 -- -d /nonexistent clip.mp4
 ```
@@ -94,7 +84,7 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d \
 ### Build and Run a Benchmark
 ```bash
 rdmd .agents/skills/build-and-test/scripts/run_verify.d \
-  --bench yguilib/textbench --bench-arg batch --bench-runs 2
+  --bench textbench --bench-arg batch --bench-runs 2
 ```
 
 ### Full Reconfigure, Clean, and Rebuild
@@ -104,45 +94,35 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --reconfigure --clean
 
 ## Options
 
-- `--reconfigure`: Reconfigure Meson build directory (`_build` or `_bench`).
-- `--build-only`: Compile with Ninja only without running tests/benchmark.
-- `--test-only`: Run tests or benchmark only without rebuilding.
-- `--verbose`: Run tests in verbose mode (`-v`).
-- `--clean`: Run `ninja clean` before building.
-- `--checks`: Run the static checkers before the build and tests (also before
-  `--bench`). Stops at the first failing checker unless `--keep-going` is set.
-- `--checks-only`: Run the static checkers only; skips build and tests. Cannot
-  be combined with `--build-only` or `--test-only`.
+- `--compiler <name>`: D compiler for DUB (default: `ldc2`).
+- `--reconfigure`: Reconfigure Meson `_clibs` build directory.
+- `--build-only`: Build C libs and D targets without running tests/benchmark.
+- `--test-only`: Run tests or target without rebuilding.
+- `--verbose`: Run C tests in verbose mode (`-v`).
+- `--clean`: Clean `_clibs` and force DUB rebuild.
+- `--checks`: Run static checkers before build and tests.
+- `--checks-only`: Run static checkers only; skip build and tests.
 - `--style-all`: Pass `--all` to `check_style.d` during `--checks`.
 - `--audit-widgets`: Include `gui_widget.d --audit` in `--checks`.
-- `--keep-going`: Run all static checkers instead of stopping at the first
-  failure.
-- `--test <name>`: Run a specific test name.
+- `--keep-going`: Run all static checkers instead of stopping early.
+- `--test <name>`: Run a specific C or D test suite.
 - `--timeout <sec>`: Timeout in seconds (default: `300` tests, `120` bench,
   `30` run).
 - `--run <path>`: Build and run binary under `_build/<path>`.
-- `--run-arg <arg>`: Argument passed to `--run` binary (repeatable; or pass
-  trailing arguments after `--`).
+- `--run-arg <arg>`: Argument passed to `--run` binary (repeatable; or after
+  `--`).
 - `--expect-exit <N>`: Expected exit code for `--run` binary (default: `0`).
-- `--bench <path>`: Build and run benchmark under `_bench/<path>`.
+- `--bench <name>`: Build (release) and run benchmark under `_build/<name>`.
 - `--bench-arg <arg>`: Argument passed to benchmark (repeatable).
 - `--bench-runs <N>`: Number of sequential benchmark runs (default: `1`).
 - `-h`, `--help`: Display help and options.
 
-## Adding Meson Unit Test Targets
+## Adding Unit Tests
 
-- Never define `version (unittest) void main() {}` inside library, widget, or
-  application modules—doing so causes duplicate `main` linker errors when
-  modules are combined into unified test binaries (`yguilib_test`,
-  `yvidtrim_test`, `guidemo_test`, `helloworld_test`).
-- Use the package's shared `test_main.d`
-  (`yguilib/source/yguilib/internal/test_main.d`,
-  `source/yvidtrim/test_main.d`, or `source/guidemo/test_main.d`) in
-  `meson.build` with `d_unittest : true`.
-- When adding a new module with `unittest` blocks, verify it is included in a
-  Meson test target and passes under `meson test -C _build`.
-- The boundaries check enforces this: rule 9 errors when a module with
-  `unittest` blocks is not quoted in `meson.build` or `yguilib/meson.build`,
-  and rule 10 errors when a `version (unittest)` block declares `main(` outside
-  `test_main.d`. After adding a module, run
-  `rdmd .agents/skills/check/scripts/run_checks.d --only boundaries`.
+- DUB automatically discovers `.d` modules under each package's `sourcePaths`
+  and supplies `-main` when running `dub test`.
+- Never define `version (unittest) void main() {}` in any module (enforced by
+  `check_boundaries.d` rule 10).
+- Place modules with `unittest` blocks inside a DUB-tested package tree
+  (`source/yvidtrim/`, `source/guidemo/`, `yguilib/source/`, or
+  `yguilib/examples/helloworld/`), enforced by `check_boundaries.d` rule 9.

@@ -1,5 +1,0 @@
-/// Generated build-time version constants (do not edit).
-module yvidtrim_build_version;
-
-enum string buildSemver = "@SEMVER@";
-enum string buildVcsTag = "@VCS_TAG@";

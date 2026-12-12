@@ -4,7 +4,7 @@ description: >-
   Static checks for yvidtrim and yguilib: 80-column and total line limits,
   codestyle.md rules for D and C, null-safety contracts, and architectural
   boundaries (yguilib independence, encapsulation, controller isolation,
-  ARCHITECTURE.md size, Meson unittest coverage). Use to verify code or docs
+  ARCHITECTURE.md size, DUB unittest coverage). Use to verify code or docs
   before finishing a change.
 ---
 
@@ -302,16 +302,15 @@ rdmd .agents/skills/check/scripts/check_boundaries.d [options]
    Files named `*controller*.d` under `source/` and `yguilib/examples/` must
    not import `yguilib.app` or `yguilib.window`, and must not create their
    View with `new <Name>View(`. `unittest` blocks are ignored.
-9. **Unittest Modules Built by a Meson Test**:
+9. **Unittest Modules Covered by DUB**:
    Every `.d` file under `yguilib/source`, `yguilib/examples`,
    `yguilib/benchmarks`, or `source` that has a top-level or nested `unittest`
-   block must appear as a quoted path in `meson.build` or
-   `yguilib/meson.build`. This is a heuristic: it matches quoted `*.d` strings
-   and does not evaluate Meson. A listed path that does not exist on disk is
-   reported as a warning (exit 0).
+   block must live inside a DUB-tested source root (`source/yvidtrim/`,
+   `source/guidemo/`, `yguilib/source/`, `yguilib/examples/helloworld/`, or
+   `subprojects/glad2gles31d/test/`).
 10. **No Ad-hoc Test `main`**:
    A `version (unittest)` block (braced or single-line, spacing optional) must
-   not declare or call `main(` in any `.d` file except `*/test_main.d`.
+   not declare or call `main(` in any `.d` file (DUB supplies `-main`).
    Comments and string literals are ignored.
 
 ### CLI Usage

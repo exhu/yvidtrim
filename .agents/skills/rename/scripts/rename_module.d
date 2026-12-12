@@ -1,7 +1,6 @@
 /**
  * Renames or moves a D module (e.g. a.b.c -> a.b.internal.c), updating
- * module declarations, imports, qualified references, file paths, and
- * meson.build source lists.
+ * module declarations, imports, qualified references, and file paths.
  */
 module rename_module;
 
@@ -201,48 +200,6 @@ void processTextFile(
   }
 }
 
-void processMesonFile(
-  string file,
-  const MovePlan plan,
-  const Options opts,
-  ref ScanSummary summary
-) {
-  if (plan.mesonDir != plan.dstRoot) {
-    return;
-  }
-
-  string content;
-  try {
-    content = readText(file);
-  } catch (Exception) {
-    return;
-  }
-
-  string needle = "'" ~ plan.srcRel ~ "'";
-  if (content.indexOf(needle) < 0) {
-    return;
-  }
-
-  auto lines = content.splitLines();
-  foreach (idx, l; lines) {
-    ptrdiff_t col = l.indexOf(needle);
-    if (col >= 0) {
-      summary.matches ~= Match(
-        file, idx + 1, cast(size_t)col + 1, MatchKind.meson, l
-      );
-    }
-  }
-
-  string repl = "'" ~ plan.dstRel ~ "'";
-  string updated = content.replace(needle, repl);
-  if (updated != content) {
-    summary.filesChanged++;
-    if (opts.apply) {
-      write(file, updated);
-    }
-  }
-}
-
 bool executeFileMove(const MovePlan plan) {
   string dstDir = dirName(plan.dstFile);
   if (!exists(dstDir)) {
@@ -330,8 +287,7 @@ int runModuleRename(string[] args) {
     helpInfo = getopt(
       args,
       "apply|a", "Apply edits and move file (default is dry-run)", &opts.apply,
-      "no-move", "Update code only; do not move .d file or edit meson.build",
-        &opts.noMove,
+      "no-move", "Update code only; do not move .d file", &opts.noMove,
       "exact", "Skip submodules and package(...); package.d moves to <new>.d",
         &opts.exact,
       "as-package", "Map NewModule to <path>/package.d", &opts.asPackage,
@@ -387,12 +343,6 @@ int runModuleRename(string[] args) {
     }
     if (f.endsWith(".d") || (opts.includeDocs && f.endsWith(".md"))) {
       processTextFile(f, oldMod, newMod, opts, summary);
-    } else if (!opts.noMove && summary.movePlan.found &&
-        baseName(f) == "meson.build") {
-      string expectedMeson = summary.movePlan.mesonDir ~ "meson.build";
-      if (f == expectedMeson) {
-        processMesonFile(f, summary.movePlan, opts, summary);
-      }
     }
   }
 

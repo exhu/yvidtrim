@@ -29,9 +29,9 @@ rdmd .agents/skills/manage-assets/scripts/manage_assets.d [options]
 2. **String Import Integrity**:
    Verifies that all `import("...")` expressions in every `assets.d` under
    `source/` and `yguilib/source/` refer to real files that exist on disk.
-3. **Meson String Import Directories**:
-   Verifies that `d_import_dirs` in `meson.build` points to the asset roots so
-   the D compiler can resolve string imports.
+3. **DUB String Import Directories**:
+   Verifies that `stringImportPaths` in `dub.json` and `yguilib/dub.json`
+   points to the asset roots so the D compiler can resolve string imports.
 
 ## CLI Usage
 

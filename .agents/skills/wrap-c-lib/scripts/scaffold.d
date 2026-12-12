@@ -241,28 +241,23 @@ void printMesonInstructions(
   writeln("------------------------------------------------------------");
   if (cfg.proj == "yguilib") {
     writefln(
-      "2. In yguilib/meson.build, add 'source/yguilib/clibs/%s.d' to " ~
-      "yguilib_src.",
-      cfg.libName,
-    );
-    writefln(
-      "3. In yguilib/meson.build, add %s to yguilib_deps, so every " ~
-      "consumer of yguilib_dep links it.",
-      depVar,
+      "2. In tools/build_clibs.d, add 'lib%s.a' and pkg-config '%s' to "
+      ~ "yguilib_clibs.rsp.",
+      prefix, cfg.depName,
     );
   } else {
     writefln(
-      "2. In the root meson.build, add 'source/%s/clibs/%s.d' to " ~
-      "%s_lib_src.",
-      cfg.proj, cfg.libName, cfg.proj,
-    );
-    writefln(
-      "3. Add %s to the dependencies of both the %s executable and " ~
-      "%s_test_exe.",
-      depVar, cfg.proj, cfg.proj,
+      "2. In tools/build_clibs.d, add 'lib%s.a' and pkg-config '%s' to "
+      ~ "yvidtrim_clibs.rsp.",
+      prefix, cfg.depName,
     );
   }
-  writeln("4. Run verification:");
+  writefln(
+    "   (DUB automatically discovers the D binding '%s/clibs/%s.d'.)",
+    cfg.proj == "yguilib" ? "yguilib/source/yguilib" : "source/" ~ cfg.proj,
+    cfg.libName,
+  );
+  writeln("3. Run verification:");
   writeln("   rdmd .agents/skills/build-and-test/scripts/run_verify.d " ~
     "--reconfigure --checks");
 }

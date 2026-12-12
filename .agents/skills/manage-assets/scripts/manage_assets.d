@@ -4,7 +4,7 @@
  * Enforces codestyle.md:
  *  - Asset directory structure: assets/<package_name>/...
  *  - Generates and verifies string import declarations in internal/assets.d
- *  - Confirms Meson d_import_dirs configuration
+ *  - Confirms DUB stringImportPaths configuration
  */
 module manage_assets;
 
@@ -93,25 +93,25 @@ void checkStringImports(ref size_t errorCount) {
   }
 }
 
-void checkMesonConfig() {
+void checkDubConfig() {
   import std.algorithm : canFind;
 
-  struct MesonAssetCheck {
-    string mesonPath;
+  struct DubAssetCheck {
+    string dubPath;
     string assetRoot;
   }
-  static immutable MesonAssetCheck[] checks = [
-    MesonAssetCheck("meson.build", "assets"),
-    MesonAssetCheck("yguilib/meson.build", "yguilib/assets"),
+  static immutable DubAssetCheck[] checks = [
+    DubAssetCheck("dub.json", "assets"),
+    DubAssetCheck("yguilib/dub.json", "yguilib/assets"),
   ];
   foreach (c; checks) {
-    if (!exists(c.mesonPath) || !exists(c.assetRoot)) {
+    if (!exists(c.dubPath) || !exists(c.assetRoot)) {
       continue;
     }
-    string mb = readText(c.mesonPath);
-    if (!mb.canFind("d_import_dirs") || !mb.canFind("assets")) {
-      writefln("%s: [warning] Missing 'assets' in d_import_dirs.",
-        c.mesonPath);
+    string dj = readText(c.dubPath);
+    if (!dj.canFind("stringImportPaths") || !dj.canFind("assets")) {
+      writefln("%s: [warning] Missing 'assets' in stringImportPaths.",
+        c.dubPath);
     }
   }
 }
@@ -209,7 +209,7 @@ int main(string[] args) {
     size_t errorCount = 0;
     checkAssetPlacements(errorCount);
     checkStringImports(errorCount);
-    checkMesonConfig();
+    checkDubConfig();
 
     if (errorCount > 0) {
       writefln("Asset audit completed with %d error(s).", errorCount);

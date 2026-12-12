@@ -10,10 +10,11 @@ constructed by code. The final goal is to build a reusable gui lib beyond this
 app with a visual WYSIWYG editor.
 
 ## How to build
-dub.json is used only for code completion, use meson+ninja to build:
+Build D targets with DUB (`ldc2`); Meson + Ninja builds only the private C
+wrapper libraries into `_clibs/` (invoked automatically by DUB):
 ```
-meson setup _build .
-ninja -C _build
+dub build --compiler=ldc2
+dub build :guidemo --compiler=ldc2
 ```
 
 ## Usage & Shortcuts
@@ -75,7 +76,8 @@ Each public symbol in a wrapper library is prefixed with the library name,
 e.g. `yvidtrim_sdl3_` for `yvidtrim_sdl3` library, or `yguilib_sdl3_` for
 `yguilib_sdl3`.
 
-This is why meson is used to build D code as well as the wrappers.
+Meson is used only to build and test these C wrapper libraries (in `_clibs/`);
+DUB builds all D code (in `_build/`) and invokes Meson automatically.
 
 ## yguilib
 `./yguilib` is an independent GUI library that uses SDL3 (via
@@ -91,7 +93,7 @@ Dependency on SDL3_image
 
 Build and run:
 ```bash
-ninja -C _build
+dub build :guidemo --compiler=ldc2
 ./_build/guidemo
 ```
 

@@ -10,8 +10,8 @@
  *  - Direct C wrapper abstraction (D only imports clibs.*)
  *  - GLES only via glad2.gles2; no D import of C sources or headers
  *  - Controllers never import App/Window or create their View
- *  - Every module with unittest blocks is listed by a Meson file
- *  - No version (unittest) main() outside test_main.d
+ *  - Every module with unittest blocks lives under a DUB-tested package root
+ *  - No version (unittest) main() in any D module (DUB supplies -main)
  */
 module check_boundaries;
 
@@ -703,66 +703,27 @@ void checkControllerIsolation(
 }
 
 /**
- * A quoted `*.d` path named by a Meson file, resolved relative to the
- * repository root. line is the 1-based line in mesonFile.
+ * Returns true when `path` sits inside a DUB-tested source root.
  */
-struct MesonListedFile {
-  string mesonFile;
-  size_t line;
-  string path;
-}
-
-/**
- * Returns the quoted `*.d` paths listed by meson.build and
- * yguilib/meson.build. This is a string match; Meson is not evaluated.
- */
-MesonListedFile[] mesonListedDFiles() {
-  import std.regex : ctRegex, matchAll;
-
-  auto quotedDRe = ctRegex!(r"'([^'\n]*\.d)'");
-  MesonListedFile[] listed;
-  foreach (string mesonFile; ["meson.build", "yguilib/meson.build"]) {
-    if (!exists(mesonFile)) {
-      continue;
-    }
-    const string dir = dirName(mesonFile);
-    string[] lines = readText(mesonFile).splitLines();
-    foreach (size_t idx, string line; lines) {
-      foreach (m; matchAll(line, quotedDRe)) {
-        const string rel = m[1];
-        listed ~= MesonListedFile(
-          mesonFile,
-          idx + 1,
-          dir == "." ? rel : dir ~ "/" ~ rel
-        );
-      }
-    }
-  }
-  return listed;
-}
-
-/**
- * Returns true when path appears in listed.
- */
-bool isListedPath(MesonListedFile[] listed, string path) {
-  foreach (const ref entry; listed) {
-    if (entry.path == path) {
-      return true;
-    }
-  }
-  return false;
+bool isInDubTestRoot(string path) {
+  string[] dubRoots = [
+    "yguilib/source/",
+    "yguilib/examples/helloworld/",
+    "source/yvidtrim/",
+    "source/guidemo/",
+    "subprojects/glad2gles31d/test/",
+  ];
+  return startsWithAny(path, dubRoots);
 }
 
 /**
  * Checks that every module with a unittest block under yguilib/source,
- * yguilib/examples, yguilib/benchmarks, or source/ is listed by a Meson file.
+ * yguilib/examples, yguilib/benchmarks, or source/ is covered by a DUB test
+ * package root.
  */
-void checkTestTargetCoverage(
-  MesonListedFile[] listed,
-  ref BoundaryViolation[] violations
-) {
+void checkTestTargetCoverage(ref BoundaryViolation[] violations) {
   string[] roots = [
-    "yguilib/source", "yguilib/examples", "yguilib/benchmarks", "source"
+    "yguilib/source", "yguilib/examples", "yguilib/benchmarks", "source",
   ];
   foreach (root; roots) {
     if (!exists(root)) {
@@ -773,50 +734,32 @@ void checkTestTargetCoverage(
         continue;
       }
       const string content = readText(entry.name);
-      if (!hasUnittestBlock(content) || isListedPath(listed, entry.name)) {
+      if (!hasUnittestBlock(content) || isInDubTestRoot(entry.name)) {
         continue;
       }
       violations ~= BoundaryViolation(
         entry.name,
         1,
         BoundaryViolationType.testTargetCoverage,
-        "Module has unittest blocks but no Meson test target lists it; add "
-        ~ "it to meson.build or yguilib/meson.build."
+        "Module has unittest blocks outside any DUB-tested source root; "
+        ~ "place it under a tested DUB package or add a subPackage."
       );
     }
   }
 }
 
 /**
- * Warns when a Meson file lists a `*.d` path that does not exist on disk.
- */
-void checkMesonPathsExist(
-  MesonListedFile[] listed,
-  ref BoundaryViolation[] warnings
-) {
-  foreach (const ref entry; listed) {
-    if (!exists(entry.path)) {
-      warnings ~= BoundaryViolation(
-        entry.mesonFile,
-        entry.line,
-        BoundaryViolationType.testTargetCoverage,
-        "Meson lists a missing file: " ~ entry.path
-      );
-    }
-  }
-}
-
-/**
- * Checks that no `version (unittest)` block declares main() outside
- * test_main.d. Both the braced form and a single-line declaration are
- * matched; comments and string literals are ignored.
+ * Checks that no `version (unittest)` block declares main() in any D file
+ * (DUB supplies `-main` automatically for `dub test`). Both the braced form
+ * and a single-line declaration are matched; comments and string literals
+ * are ignored.
  */
 void checkNoUnittestMain(
   string filePath,
   string content,
   ref BoundaryViolation[] violations
 ) {
-  if (extension(filePath) != ".d" || baseName(filePath) == "test_main.d") {
+  if (extension(filePath) != ".d") {
     return;
   }
   size_t p = 0;
@@ -837,7 +780,7 @@ void checkNoUnittestMain(
         filePath,
         lineNumberAt(content, p),
         BoundaryViolationType.unittestMain,
-        "version (unittest) must not declare main(); use test_main.d."
+        "version (unittest) must not declare main(); DUB supplies -main."
       );
     }
     p = condEnd;
@@ -866,8 +809,8 @@ int main(string[] args) {
       ~ "  6 ARCHITECTURE.md size limit\n"
       ~ "  7 GLES only via glad2.gles2\n"
       ~ "  8 controllers never import App/Window or create their View\n"
-      ~ "  9 unittest modules are listed by a Meson file\n"
-      ~ "  10 no version (unittest) main() outside test_main.d\n\n"
+      ~ "  9 unittest modules live under a DUB-tested source root\n"
+      ~ "  10 no version (unittest) main() in any D module\n\n"
       ~ "Options:",
       helpInfo.options
     );
@@ -913,10 +856,8 @@ int main(string[] args) {
   // 4. ARCHITECTURE.md size limit check
   checkArchitectureLineLimit(violations);
 
-  // 5. Meson test target coverage (warnings do not fail the run)
-  MesonListedFile[] listedFiles = mesonListedDFiles();
-  checkTestTargetCoverage(listedFiles, violations);
-  checkMesonPathsExist(listedFiles, warnings);
+  // 5. DUB test target coverage
+  checkTestTargetCoverage(violations);
 
   // Print results
   if (warnings.length > 0) {

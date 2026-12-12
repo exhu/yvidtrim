@@ -5,18 +5,20 @@ wrappers. Three code trees: `source/yvidtrim/` (the app), `source/guidemo/`
 (GUI showcase and testbed), and `yguilib/` (GUI library).
 
 ## Build & Test
-Meson + Ninja only (`dub.json` is for IDE/LSP; never run `dub`).
+DUB + `ldc2` for all D code (`_build/`); Meson + Ninja only for C wrapper
+libraries (`_clibs/`), invoked automatically by DUB `preGenerateCommands`.
 ```bash
-meson setup _build .                                # or --reconfigure
-ninja -C _build && timeout 300 meson test -C _build # verify every change
+dub build --compiler=ldc2                           # builds _build/yvidtrim
+dub build :guidemo --compiler=ldc2                  # builds _build/guidemo
+rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
 ```
-- Tests only via `meson test` (no ad-hoc `ldc2 -unittest`). Every module
-  with `unittest` blocks needs a Meson test target using the shared
-  `test_main.d`; no per-module `version (unittest) void main()`.
+- Tests run via `dub test --compiler=ldc2` (D) and `meson test -C _clibs` (C),
+  no ad-hoc `ldc2 -unittest`. DUB supplies `-main` automatically; never define
+  `version (unittest) void main()` in any module.
 - Prefer `rdmd .agents/skills/build-and-test/scripts/run_verify.d`
-  (`--checks` for static checks + build + tests; `--run <target> -- <args>`
-  for smoke-testing built `_build/<target>` binaries) over raw
-  `ninja && timeout ... meson test` or direct `./_build/...` commands.
+  (`--checks` for static checks + C/D build + all tests; `--run <target> --
+  <args>` for smoke-testing built `_build/<target>` binaries) over raw
+  chained build/test commands.
 - Always use a timeout and never tee test output to files: an assert in
   `scope(exit)` during unwinding can loop forever (100% CPU, fills `/tmp`).
   In GL tests, put `while (r.inTarget()) r.endTarget();` in a `scope(exit)`

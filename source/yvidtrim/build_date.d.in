@@ -1,4 +1,0 @@
-/// Generated build date (do not edit).
-module yvidtrim_build_date;
-
-enum string buildDate = "@BUILD_DATE@";
