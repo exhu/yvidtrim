@@ -38,11 +38,6 @@ import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.reencode : extensionFromContainer, ReencodeContainer;
 import yvidtrim.version_info : yvidtrimAboutText;
 
-/// Width of the Options dialog card.
-enum float optionsCardWidth = 420.0f;
-/// Height of the Options dialog card.
-enum float optionsCardHeight = 200.0f;
-
 /**
  * Complete keyboard shortcuts and mouse controls text for the Help popup.
  * The shortcut column of command lines comes from the key bindings of the
@@ -416,10 +411,12 @@ void buildJumpOverlay(
     .build();
 }
 
-/// Content width of the Options dialog card.
-enum float optionsInnerWidth = optionsCardWidth -
+/// Minimum width of the Options dialog card; wider content grows it.
+enum float optionsCardMinWidth = 360.0f;
+/// Initial width of the Options dialog rows, before layout.
+enum float optionsInnerWidth = optionsCardMinWidth -
   2.0f * DialogStyle.init.cardPadding;
-/// Width of the container combobox.
+/// Minimum width of the container combobox.
 enum float containerComboWidth = 90.0f;
 /// Height of the re-encode row.
 enum float reencodeRowHeight = 30.0f;
@@ -434,23 +431,20 @@ void buildReencodeRow(UiSystem ui, ref OverlayWidgets ow) {
     .parent(ow.optionsCard)
     .name("optionsReencodeRow")
     .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
-    .fractionWidth(1.0f)
-    .fixedHeight(reencodeRowHeight)
+    .autoSize()
+    .minHeight(reencodeRowHeight)
     .flexRow()
     .gap(reencodeRowGap)
     .alignItems(AlignItems.center)
     .build();
 
-  const float checkWidth =
-    optionsInnerWidth - containerComboWidth - reencodeRowGap;
   CheckboxBuilder cb;
   ow.optionsReencodeCheckbox = cb
     .name("optionsReencodeCheckbox")
     .text("Re-encode with ffmpeg defaults to:")
     .command(cmds.reencode)
-    .fixedSize(checkWidth, 28.0f)
-    .build(ui, row, RectF(0, 0, checkWidth, 28.0f));
-  followCardWidth(ow.optionsReencodeCheckbox);
+    .autoSize()
+    .build(ui, row, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   auto model = new ComboBoxModel();
   foreach (container; EnumMembers!ReencodeContainer) {
@@ -462,6 +456,7 @@ void buildReencodeRow(UiSystem ui, ref OverlayWidgets ow) {
   ow.optionsContainerCombo = combo
     .name("optionsContainerCombo")
     .tracker(ow.getContainerTracker())
+    .autoWidth()
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   ow.optionsContainerCombo.inputEnabled = false;
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
@@ -477,7 +472,7 @@ void buildOptionsOverlay(
 
   DialogCardBuilder cb;
   ow.optionsCard = cb.name("optionsCard")
-    .size(optionsCardWidth, optionsCardHeight)
+    .autoSize(optionsCardMinWidth)
     .build(ui, layer);
   DialogHeaderBuilder hb;
   hb.name("optionsHeader")
@@ -499,8 +494,8 @@ void buildOptionsOverlay(
     .parent(ow.optionsCard)
     .name("optionsKeepAudioHint")
     .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
-    .fractionWidth(1.0f)
-    .fixedHeight(20.0f)
+    .autoSize()
+    .minHeight(20.0f)
     .text("When off, exported video omits audio tracks (-an).")
     .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
     .fontSize(12.0f)

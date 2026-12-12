@@ -21,7 +21,6 @@ import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : MainEvents, MainViewWidgets,
   makeMainViewWidgets;
-import yvidtrim.uitree.overlays : optionsCardHeight, optionsCardWidth;
 
 version (unittest) {
   import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, muteOnColors;
@@ -375,10 +374,11 @@ private:
       clampCardDim(420.0f, winW - 32.0f, 220.0f),
       clampCardDim(168.0f, winH - 32.0f, 150.0f)
     );
-    applyCardSize(
+    // Sized by its content; only kept inside the window.
+    applyCardMaxSize(
       fWidgets.overlays.optionsCard,
-      clampCardDim(optionsCardWidth, winW - 32.0f, 220.0f),
-      clampCardDim(optionsCardHeight, winH - 32.0f, 180.0f)
+      clampCardDim(winW, winW - 32.0f, 220.0f),
+      clampCardDim(winH, winH - 32.0f, 180.0f)
     );
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
@@ -562,6 +562,19 @@ float clampCardDim(float desired, float avail, float minPref) {
     target = minPref;
   }
   return target;
+}
+
+void applyCardMaxSize(Widget card, float w, float h) {
+  if (card is null || card.components.size is null) {
+    return;
+  }
+  auto sz = card.components.size;
+  if (sz.maxWidth == w && sz.maxHeight == h) {
+    return;
+  }
+  sz.maxWidth = w;
+  sz.maxHeight = h;
+  card.update(WidgetUpdateScope.layout);
 }
 
 bool applyCardSize(Widget card, float w, float h) {

@@ -28,6 +28,8 @@ import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ComboBoxStyle, PopupMenuStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
+import yguilib.widgets.combobox_comp : ComboBoxComponent;
+import yguilib.widgets.layout_comp : Dimension, Size, SizingMode;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -126,7 +128,11 @@ private:
     }
     e.menu.items(items);
     const string caption = captionFromModel(m, e.indicator);
-    if (e.widget.components.textLabel.caption != caption) {
+    const string[] captions = captionsFromModel(m, e.indicator);
+    auto combo = e.widget.components.comboBox;
+    if (e.widget.components.textLabel.caption != caption
+        || combo.captions != captions) {
+      combo.captions = captions.dup;
       e.widget.components.textLabel.caption = caption;
       e.widget.update(WidgetUpdateScope.content);
     }
@@ -172,6 +178,10 @@ private:
       return HandleResult.consumed();
     }
     const PointF origin = absOriginOf(target);
+    // The drop-down is at least as wide as the button.
+    Widget panel = e.menu.getRootWidget();
+    panel.components.size.minWidth = target.rect.width;
+    panel.update(WidgetUpdateScope.layout);
     e.menu.open(PointF(origin.x, origin.y + target.rect.height));
     if (m.selected < m.items.length) {
       e.menu.setHighlighted(Nullable!size_t(m.selected));
@@ -240,6 +250,13 @@ struct ComboBoxBuilder {
     return this;
   }
 
+  /// Sizes the width to the widest item (the `build` rect width is the
+  /// minimum) instead of fixing it.
+  ref ComboBoxBuilder autoWidth() return {
+    fAutoWidth = true;
+    return this;
+  }
+
   /// Sets the visual style.
   ref ComboBoxBuilder style(in ComboBoxStyle s) return {
     fStyle = s;
@@ -277,13 +294,16 @@ struct ComboBoxBuilder {
     Widget w = bb.name(rootName)
       .style(fStyle.button)
       .text(captionFromModel(fTracker.get.getModel(), fStyle.indicator))
-      .fixedSize(rect.width, rect.height)
+      .size(sizeFor(rect))
       .action(ev.pressInternal)
       .build(ui, parent, rect);
     auto viewComp = new ViewComponent();
     viewComp.widgetViewName = comboBoxWidgetViewName;
     viewComp.renameIds.set(ev.pressInternal, ev.press);
     w.components.view = viewComp;
+    w.components.comboBox = new ComboBoxComponent();
+    w.components.comboBox.captions =
+      captionsFromModel(fTracker.get.getModel(), fStyle.indicator);
     w.update(WidgetUpdateScope.parentView);
 
     PopupMenu menu = buildMenu(ui, rootName ~ "Menu", rect.width);
@@ -305,6 +325,16 @@ private:
   string fName;
   EventChoice fChanged;
   UiRegistry fRegistry;
+  bool fAutoWidth;
+
+  Size sizeFor(RectF rect) const {
+    Size size = Size.fixed(rect.width, rect.height);
+    if (fAutoWidth) {
+      size.width = Dimension(0.0f, SizingMode.auto_);
+      size.minWidth = rect.width;
+    }
+    return size;
+  }
 
   PopupMenu buildMenu(UiSystem ui, string menuName, float width) {
     PopupMenuStyle menuStyle = fStyle.menu;
@@ -349,6 +379,16 @@ final class ComboBoxEntry {
   ModelTracker!ComboBoxModel tracker;
   EventId changedEvent;
   string indicator;
+}
+
+/// The button caption of every item of `m`.
+string[] captionsFromModel(const ComboBoxModel m, string indicator) {
+  string[] captions;
+  captions.reserve(m.items.length);
+  foreach (item; m.items) {
+    captions ~= item ~ indicator;
+  }
+  return captions;
 }
 
 /// Button caption: the selected item (none when out of range) and the

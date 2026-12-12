@@ -108,6 +108,7 @@ struct WidgetComponents {
 
   import yguilib.widgets.button_comp : ButtonComponent;
   import yguilib.widgets.checkbox_comp : CheckboxComponent;
+  import yguilib.widgets.combobox_comp : ComboBoxComponent;
   import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
     PopupMenuLayerComponent;
@@ -117,6 +118,7 @@ struct WidgetComponents {
   // interactive built-in components
   ButtonComponent button;
   CheckboxComponent checkbox;
+  ComboBoxComponent comboBox;
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
   PopupMenuCheckComponent popupMenuCheck;

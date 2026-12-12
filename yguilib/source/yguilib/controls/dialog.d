@@ -143,6 +143,14 @@ struct DialogCardBuilder {
     return this;
   }
 
+  /// Sizes the card to its flex content instead: at least `minWidth`
+  /// wide, as tall as its children.
+  ref DialogCardBuilder autoSize(float minWidth) return {
+    fAutoSize = true;
+    cardWidth = minWidth;
+    return this;
+  }
+
   /// Sets the background colour.
   ref DialogCardBuilder bgColor(ColorF color) return {
     bg = color;
@@ -165,12 +173,17 @@ struct DialogCardBuilder {
   /// allowed to be null in tests).
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
+    Size size = Size.fixed(cardWidth, cardHeight);
+    if (fAutoSize) {
+      size = Size.autoSize();
+      size.minWidth = cardWidth;
+    }
     return WidgetBuilder.make(ui)
       .parent(parent)
       .name(orDefault(widgetName, "dialogCard"))
       .rect(RectF(0, 0, cardWidth, cardHeight))
       .visible(false)
-      .fixedSize(cardWidth, cardHeight)
+      .component(size)
       .paddingAll(look.cardPadding)
       .flexColumn()
       .gap(look.cardGap)
@@ -186,11 +199,12 @@ struct DialogCardBuilder {
   }
 
 private:
-  import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+  import yguilib.widgets.layout_comp : AlignItems, JustifyContent, Size;
 
   string widgetName = null;
   float cardWidth = look.cardWidth;
   float cardHeight = look.cardHeight;
+  bool fAutoSize;
   ColorF bg = look.cardBg;
   ColorF border = look.cardBorder;
   BoxShadow cardShadow = look.cardShadow;

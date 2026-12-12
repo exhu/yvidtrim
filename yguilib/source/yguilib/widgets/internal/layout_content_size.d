@@ -83,6 +83,10 @@ PointF calcContentSize(Widget w, Renderer r) {
     availableWidth,
     availableHeight
   );
+  if (auto combo = w.components.comboBox) {
+    textSz.x = widestCaption(w.components.textLabel, r, combo.captions,
+      textSz.x);
+  }
   if (auto cb = w.components.checkbox) {
     import std.algorithm.comparison : max;
 
@@ -99,6 +103,29 @@ PointF calcContentSize(Widget w, Renderer r) {
     }
   }
   return textSz;
+}
+
+/// Width of the widest of `captions` in the font of `tl`, at least
+/// `minWidth`, rounded up so that the widest one is not ellipsized.
+/// `tl` and `r` may be null (returns `minWidth`).
+float widestCaption(
+  const TextLabel tl,
+  Renderer r,
+  const string[] captions,
+  float minWidth
+) {
+  import std.algorithm.comparison : max;
+  import std.math.rounding : ceil;
+  Font font = (tl is null || r is null)
+    ? null : r.font(tl.fontSize, tl.font);
+  if (font is null) {
+    return minWidth;
+  }
+  float width = minWidth;
+  foreach (caption; captions) {
+    width = max(width, r.measureTextWithFont(caption, font).x);
+  }
+  return ceil(width);
 }
 
 /// Computes intrinsic content size of a flex container's visible flow children.
