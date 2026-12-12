@@ -1,3 +1,18 @@
+- change options dialog: make tabs (tabcontrol) at the top that switch options
+pages: "Basic", "Crop".  Move crop options to a new tab page "Crop", keep audio
+and reencode controls stay on the Basic page.
+
+- make C shortcut for Crop on the main screen (enters crop edit mode, after
+confirm/cancel returns to options Crop page, as if it is called from already
+opened options dialog before).
+
+- add "Scale" tab page to options dialog. Put checkbox that enables scaling
+filter, two text fields for width and height; a warning and pad filter option
+like with crop.  Add checkbox "Keep aspect" (enabled by default), which changes
+alternative dimension value to match the original video aspect ratio when a new
+value is entered into any of the dimension text fields. Near the text field
+display original dimension of the source video.
+
 - yvidtrim: grow the reencoding export path (`yvidtrim.reencode`, today
   ffmpeg defaults to .mp4/.webm): codec selection, crop, scale etc. Such
   modifications (future features) require the reencoding path; with only
