@@ -1,9 +1,3 @@
-- yvidtrim: define key bindings in a default json (make new file in
-  assets/key_bindings.json embedded via string import as other assets), read via
-  bindings_json.d ; bindings can be overriden by user via providing alternative
-  config in the default config path (which is user and platform dependent,
-  e.g. ~/.config/yvidtrim/key_bindings.json or ~/.local/... )
-
 - styles: move `WidgetColors` (now in `render/render_types.d`) and all
   styling constants used to draw yguilib widgets (e.g. `defaultDisabledColors`,
   `ButtonStyle`/tab/scrollbar/tooltip default colors, the CGA palette enums,

@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "bindings": {
+    "yvidtrim.cmd.quit": ["Q"],
+    "yvidtrim.cmd.mute": ["M"],
+    "yvidtrim.cmd.fullscreen": ["F"],
+    "yvidtrim.cmd.viewMode": ["V"],
+    "yvidtrim.cmd.playPause": ["Space"],
+    "yvidtrim.cmd.shuttleK": [{"key": "K", "hold": true}],
+    "yvidtrim.cmd.shuttleJ": [{"key": "J", "hold": true}],
+    "yvidtrim.cmd.shuttleL": [{"key": "L", "hold": true}],
+    "yvidtrim.cmd.toggleLoop": ["Shift+L"],
+    "yvidtrim.cmd.stepFrameBack": [
+      {"key": "[", "repeat": true},
+      {"key": "Left", "repeat": true}
+    ],
+    "yvidtrim.cmd.stepFrameFwd": [
+      {"key": "]", "repeat": true},
+      {"key": "Right", "repeat": true}
+    ],
+    "yvidtrim.cmd.stepSecondBack": [{"key": "Shift+Left", "repeat": true}],
+    "yvidtrim.cmd.stepSecondFwd": [{"key": "Shift+Right", "repeat": true}],
+    "yvidtrim.cmd.markIn": ["I"],
+    "yvidtrim.cmd.markOut": ["O"],
+    "yvidtrim.cmd.jumpMarkIn": ["Shift+I"],
+    "yvidtrim.cmd.jumpMarkOut": ["Shift+O"],
+    "yvidtrim.cmd.jumpStart": ["Home"],
+    "yvidtrim.cmd.jumpEnd": ["End"],
+    "yvidtrim.cmd.dumpPlan": ["Return", "Keypad Enter"],
+    "yvidtrim.cmd.exportCut": ["Ctrl+Return", "Ctrl+Keypad Enter"],
+    "yvidtrim.cmd.info": ["Ctrl+Alt+I"],
+    "yvidtrim.cmd.options": ["Ctrl+,"],
+    "yvidtrim.cmd.help": ["?", "Shift+/"],
+    "yvidtrim.cmd.jumpTo": ["G"],
+    "yvidtrim.cmd.escape": ["Escape"]
+  }
+}

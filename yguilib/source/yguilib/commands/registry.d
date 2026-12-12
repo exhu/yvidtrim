@@ -10,8 +10,8 @@ import yguilib.commands.context : globalInputContext, mainInputContext;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.gamepad : GamepadButton, gamepadButtonName;
-import yguilib.events.keyboard : KeyChord, Keycode, Keymod, modGroupsEqual,
-  Scancode;
+import yguilib.events.keyboard : KeyChord, keyChordName, Keycode,
+  Keymod, modGroupsEqual, Scancode;
 import yguilib.events.mouse : MouseButton, MouseChord, mouseChordName;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : VersionedModel;
@@ -130,7 +130,7 @@ struct InputTrigger {
   string displayName() const {
     final switch (kind) {
     case InputTriggerKind.key:
-      return chordName(key);
+      return keyChordName(key);
     case InputTriggerKind.mouse:
       return mouseChordName(mouse);
     case InputTriggerKind.gamepad:
@@ -861,10 +861,22 @@ private:
       const size_t idx = findSameTrigger(
         other.bindings, b.trigger, b.context, b.release
       );
-      if (idx != size_t.max) {
-        other.bindings = other.bindings[0 .. idx] ~
-          other.bindings[idx + 1 .. $];
-        removed = true;
+      if (idx == size_t.max) {
+        continue;
+      }
+      other.bindings = other.bindings[0 .. idx] ~
+        other.bindings[idx + 1 .. $];
+      removed = true;
+      if (b.release) {
+        continue;
+      }
+      // A command that loses a held input loses its release binding too.
+      const size_t up = findSameTrigger(
+        other.bindings, b.trigger, b.context, true
+      );
+      if (up != size_t.max) {
+        other.bindings = other.bindings[0 .. up] ~
+          other.bindings[up + 1 .. $];
       }
     }
     return removed;
@@ -899,25 +911,6 @@ private:
   CommandStateModel fState;
   CommandBindingsModel fBindingsModel;
   Entry[] fEntries;
-}
-
-/// Returns the display name of `c`, for example `"Shift+Left"`, `"?"` or
-/// `"Ctrl+S"`. Modifiers come first in the order Ctrl, Alt, Shift, Gui.
-string chordName(in KeyChord c) {
-  string result;
-  if (c.mods & Keymod.ctrl) {
-    result ~= "Ctrl+";
-  }
-  if (c.mods & Keymod.alt) {
-    result ~= "Alt+";
-  }
-  if (c.mods & Keymod.shift) {
-    result ~= "Shift+";
-  }
-  if (c.mods & Keymod.gui) {
-    result ~= "Gui+";
-  }
-  return result ~ keyName(c.key, c.scancode);
 }
 
 private:
@@ -980,112 +973,6 @@ CommandInfo commandInfoFromInfos(
     }
   }
   assert(false, "missing CommandInfo for " ~ setName ~ "." ~ field);
-}
-
-struct KeyNameEntry {
-  Keycode key;
-  string name;
-}
-
-struct ScanNameEntry {
-  Scancode scancode;
-  string name;
-}
-
-immutable KeyNameEntry[] keycodeNames = [
-  {Keycode.return_, "Enter"}, {Keycode.kpEnter, "Enter"},
-  {Keycode.escape, "Esc"}, {Keycode.space, "Space"},
-  {Keycode.tab, "Tab"}, {Keycode.backspace, "Backspace"},
-  {Keycode.delete_, "Delete"}, {Keycode.insert, "Insert"},
-  {Keycode.home, "Home"}, {Keycode.end, "End"},
-  {Keycode.pageup, "PageUp"}, {Keycode.pagedown, "PageDown"},
-  {Keycode.left, "Left"}, {Keycode.right, "Right"},
-  {Keycode.up, "Up"}, {Keycode.down, "Down"},
-  {Keycode.question, "?"}, {Keycode.comma, ","},
-  {Keycode.period, "."}, {Keycode.slash, "/"},
-  {Keycode.leftbracket, "["}, {Keycode.rightbracket, "]"},
-  {Keycode.backslash, "\\"}, {Keycode.minus, "-"},
-  {Keycode.equals, "="}, {Keycode.plus, "+"},
-  {Keycode.semicolon, ";"}, {Keycode.apostrophe, "'"},
-  {Keycode.grave, "`"},
-];
-
-immutable ScanNameEntry[] scancodeNames = [
-  {Scancode.return_, "Enter"}, {Scancode.kpEnter, "Enter"},
-  {Scancode.escape, "Esc"}, {Scancode.space, "Space"},
-  {Scancode.tab, "Tab"}, {Scancode.backspace, "Backspace"},
-  {Scancode.delete_, "Delete"}, {Scancode.insert, "Insert"},
-  {Scancode.home, "Home"}, {Scancode.end, "End"},
-  {Scancode.pageup, "PageUp"}, {Scancode.pagedown, "PageDown"},
-  {Scancode.left, "Left"}, {Scancode.right, "Right"},
-  {Scancode.up, "Up"}, {Scancode.down, "Down"},
-  {Scancode.comma, ","}, {Scancode.period, "."},
-  {Scancode.slash, "/"}, {Scancode.leftbracket, "["},
-  {Scancode.rightbracket, "]"}, {Scancode.backslash, "\\"},
-  {Scancode.minus, "-"}, {Scancode.equals, "="},
-  {Scancode.semicolon, ";"}, {Scancode.apostrophe, "'"},
-  {Scancode.grave, "`"},
-];
-
-/// Name from the keycode when known, else from the scancode.
-string keyName(Keycode key, Scancode sc) {
-  import std.conv : to;
-
-  if (key != Keycode.unknown) {
-    if (key >= Keycode.a && key <= Keycode.z) {
-      return [cast(char) ('A' + (key - Keycode.a))].idup;
-    }
-    if (key >= Keycode.key0 && key <= Keycode.key9) {
-      return [cast(char) ('0' + (key - Keycode.key0))].idup;
-    }
-    if (key >= Keycode.f1 && key <= Keycode.f12) {
-      return "F" ~ (key - Keycode.f1 + 1).to!string;
-    }
-    foreach (const e; keycodeNames) {
-      if (e.key == key) {
-        return e.name;
-      }
-    }
-  }
-  if (sc >= Scancode.a && sc <= Scancode.z) {
-    return [cast(char) ('A' + (sc - Scancode.a))].idup;
-  }
-  if (sc >= Scancode.key1 && sc <= Scancode.key9) {
-    return [cast(char) ('1' + (sc - Scancode.key1))].idup;
-  }
-  if (sc == Scancode.key0) {
-    return "0";
-  }
-  if (sc >= Scancode.f1 && sc <= Scancode.f12) {
-    return "F" ~ (sc - Scancode.f1 + 1).to!string;
-  }
-  foreach (const e; scancodeNames) {
-    if (e.scancode == sc) {
-      return e.name;
-    }
-  }
-  return "Key" ~ (key != Keycode.unknown ? cast(uint) key : cast(uint) sc)
-    .to!string;
-}
-
-unittest {
-  assert(chordName(KeyChord(Keycode.space, Scancode.space, 0)) == "Space");
-  assert(chordName(KeyChord(Keycode.left, Scancode.left, Keymod.lshift))
-    == "Shift+Left");
-  assert(chordName(KeyChord(Keycode.question, Scancode.unknown, 0)) == "?");
-  assert(chordName(KeyChord(Keycode.unknown, Scancode.slash, Keymod.shift))
-    == "Shift+/");
-  assert(chordName(KeyChord(
-    Keycode.s, Scancode.s, Keymod.ctrl | Keymod.shift | Keymod.alt
-  )) == "Ctrl+Alt+Shift+S");
-  assert(chordName(KeyChord(Keycode.unknown, Scancode.j, 0)) == "J");
-  assert(chordName(KeyChord(Keycode.key5, Scancode.unknown, 0)) == "5");
-  assert(chordName(KeyChord(Keycode.f3, Scancode.f3, Keymod.gui))
-    == "Gui+F3");
-  assert(chordName(KeyChord(Keycode.leftbracket, Scancode.unknown, 0))
-    == "[");
-  assert(chordName(KeyChord(Keycode.kpEnter, Scancode.kpEnter, 0))
-    == "Enter");
 }
 
 version (unittest) {
@@ -1206,7 +1093,7 @@ unittest {
   assert(reg.findKeyBinding(k, true) !is null);
 }
 
-// Shortcut text lists each key name once (release bindings, Enter keys).
+// Shortcut text lists each key name once (release bindings).
 unittest {
   auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
   const set = reg.registerSet!TestCommands("test.cmd", testInfos);
@@ -1216,7 +1103,7 @@ unittest {
   reg.bindKey(rel);
   reg.bindKey(bind(set.play.id, Keycode.return_, Scancode.return_, 0));
   reg.bindKey(bind(set.play.id, Keycode.kpEnter, Scancode.kpEnter, 0));
-  assert(reg.shortcutText(set.play.id) == "K / Enter");
+  assert(reg.shortcutText(set.play.id) == "K / Return / Keypad Enter");
 }
 
 // Checkable commands: attribute, getChecked/setChecked, version tracking.

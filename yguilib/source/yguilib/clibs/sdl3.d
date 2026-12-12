@@ -878,6 +878,12 @@ extern(C) nothrow @nogc {
   /// Gets keycode from UTF-8 name; name must be non-null (0 if null/unknown).
   uint yguilib_sdl3_get_key_from_name(const(char)* name);
 
+  /// Returns non-null borrowed scancode name (empty if not found).
+  const(char)* yguilib_sdl3_get_scancode_name(uint scancode);
+
+  /// Gets scancode from UTF-8 name (0 if null/unknown).
+  uint yguilib_sdl3_get_scancode_from_name(const(char)* name);
+
   /// Enables/disables mouse capture. Returns 0 on success or -1 on failure.
   int yguilib_sdl3_capture_mouse(int enabled);
 

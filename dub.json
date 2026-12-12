@@ -27,6 +27,7 @@
   "mainSourceFile": "source/yvidtrim/app.d",
   "stringImportPaths": [
     "source",
+    "assets",
     "yguilib/assets"
   ],
   "preGenerateCommands": [

@@ -1,7 +1,9 @@
 /// Mouse button trigger types and formatting helpers.
 module yguilib.events.mouse;
 
-import yguilib.events.keyboard : Keymod, modGroupsEqual;
+import std.typecons : Nullable;
+import yguilib.events.keyboard : ChordText, chordTextFromName,
+  Keymod, modGroupsEqual, modPrefixFromMods;
 
 /// Mouse button index matching SDL3 mouse button numbering.
 enum MouseButton : ubyte {
@@ -84,20 +86,18 @@ string mouseChordName(in MouseChord c) {
   if (btnName.length == 0) {
     return "";
   }
-  string result;
-  if (c.mods & Keymod.ctrl) {
-    result ~= "Ctrl+";
+  return modPrefixFromMods(c.mods) ~ btnName;
+}
+
+/// Parses a name as `mouseChordName` formats it (case-insensitive), or
+/// returns null.
+Nullable!MouseChord mouseChordFromName(string name) nothrow @safe @nogc {
+  const ChordText text = chordTextFromName(name);
+  const MouseButton button = mouseButtonFromName(text.key);
+  if (button == MouseButton.none) {
+    return Nullable!MouseChord.init;
   }
-  if (c.mods & Keymod.alt) {
-    result ~= "Alt+";
-  }
-  if (c.mods & Keymod.shift) {
-    result ~= "Shift+";
-  }
-  if (c.mods & Keymod.gui) {
-    result ~= "Gui+";
-  }
-  return result ~ btnName;
+  return Nullable!MouseChord(MouseChord(button, text.mods));
 }
 
 private:
@@ -176,4 +176,13 @@ unittest {
     MouseButton.x1, Keymod.lctrl | Keymod.ralt | Keymod.lshift | Keymod.lgui
   )) == "Ctrl+Alt+Shift+Gui+Mouse4");
   assert(mouseChordName(noneChord) == "");
+}
+
+// mouseChordFromName reverses mouseChordName.
+unittest {
+  const c = mouseChordFromName("ctrl+RMB").get();
+  assert(c == MouseChord(MouseButton.right, Keymod.ctrl));
+  assert(mouseChordName(c) == "Ctrl+RMB");
+  assert(mouseChordFromName("Ctrl+Nope").isNull);
+  assert(mouseChordFromName("").isNull);
 }

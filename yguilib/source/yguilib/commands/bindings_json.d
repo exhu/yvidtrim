@@ -1,26 +1,35 @@
 /**
- * JSON serialization for user-rebound command binding overrides. Exports
- * only commands whose active bindings differ from defaults (including
- * explicit unbinds as empty arrays) and imports overrides safely without
- * throwing on malformed JSON or unknown commands.
+ * Command bindings as JSON: an application's default bindings, and the user
+ * overrides of them. Both use one format:
+ * ---
+ * {"version": 2, "bindings": {
+ *   "app.cmd.play": ["Space", {"mouse": "Ctrl+RMB"}, {"gamepad": "Pad A"}],
+ *   "app.cmd.step": [{"key": "Left", "repeat": true}],
+ *   "app.cmd.shuttle": [{"key": "L", "hold": true}]
+ * }}
+ * ---
+ * A string is short for `{"key": name}`. An entry may also set `context`,
+ * `release` (fire on release) and `hold` (bind both press and release).
+ * A command listed in an override file has exactly the listed bindings; `[]`
+ * unbinds it. Importing never throws on malformed input.
  */
 module yguilib.commands.bindings_json;
 
+import std.json : JSONType, JSONValue;
 import yguilib.commands.context : mainInputContext;
 import yguilib.commands.registry : CommandBindingsModel, CommandRegistry,
   InputBinding, InputTrigger, InputTriggerKind;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadButton, gamepadButtonFromName,
   gamepadButtonName;
-import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
-import yguilib.events.mouse : MouseButton, MouseChord, mouseButtonFromName,
-  mouseButtonName;
+import yguilib.events.keyboard : keyChordFromName, keyChordName;
+import yguilib.events.mouse : mouseChordFromName, mouseChordName;
 
-/// Summary of `importBindingOverridesJson`.
+/// Summary of a binding import.
 struct BindingImportResult {
-  /// Number of commands whose overrides were applied.
+  /// Number of commands whose bindings were applied.
   size_t applied;
-  /// Number of skipped malformed entries, unknown commands, or invalid inputs.
+  /// Number of skipped entries and commands, or 1 for an unusable document.
   size_t skipped;
 }
 
@@ -28,11 +37,11 @@ struct BindingImportResult {
 /// Only commands with `reg.hasCustomBindings(id)` are included; explicitly
 /// unbound commands serialize as `[]`.
 string exportBindingOverridesJson(const CommandRegistry reg) {
-  import std.json : JSONValue, toJSON;
+  import std.json : JSONOptions, toJSON;
 
   assert(reg !is null, "reg must not be null");
   const events = reg.getEventRegistry();
-  JSONValue[string] overrides;
+  JSONValue[string] bindings;
   foreach (const id; reg.registeredCommandIds()) {
     if (!reg.hasCustomBindings(id)) {
       continue;
@@ -41,40 +50,71 @@ string exportBindingOverridesJson(const CommandRegistry reg) {
     foreach (const ref b; reg.bindings(id)) {
       arr ~= bindingToJson(b);
     }
-    overrides[events.name(id)] = JSONValue(arr);
+    bindings[events.name(id)] = JSONValue(arr);
   }
   JSONValue[string] root;
-  root["version"] = JSONValue(1);
-  root["overrides"] = JSONValue(overrides);
+  root["version"] = JSONValue(bindingJsonVersion);
+  root["bindings"] = JSONValue(bindings);
   const JSONValue doc = JSONValue(root);
-  return toJSON(doc, true);
+  return toJSON(doc, true, JSONOptions.doNotEscapeSlashes);
 }
 
-/// Parses JSON binding overrides produced by `exportBindingOverridesJson`
-/// and applies them to `reg`. Logs warnings and skips malformed JSON,
-/// unknown commands, or invalid bindings without throwing. Notifies
-/// `CommandBindingsModel` once if at least one command override is applied.
+/// Adds the bindings of `json` to `reg` as defaults, with `reg.bindInput`.
+/// Its commands must be registered, and, as for `bindInput`, no input may be
+/// bound twice. Omitted fields are false, and the context is
+/// `mainInputContext`.
+BindingImportResult bindDefaultBindingsJson(
+  CommandRegistry reg, string json
+) {
+  assert(reg !is null, "reg must not be null");
+  BindingImportResult result;
+  auto commands = readBindingsObject(json);
+  if (commands.type != JSONType.object) {
+    result.skipped = 1;
+    return result;
+  }
+  foreach (const name; sortedKeys(commands)) {
+    const EventId id = findCommand(reg, name);
+    if (id.isNull || commands[name].type != JSONType.array) {
+      warnSkipped(name, "unknown command or not an array");
+      result.skipped += 1;
+      continue;
+    }
+    foreach (const ref elem; commands[name].array) {
+      const parsed = parseEntry(elem, id, BindingTraits.init, name);
+      if (parsed.length == 0) {
+        result.skipped += 1;
+      }
+      foreach (const ref b; parsed) {
+        reg.bindInput(b);
+      }
+    }
+    result.applied += 1;
+  }
+  return result;
+}
+
+/**
+ * Replaces the bindings of each command listed in `json`; other commands
+ * keep theirs. An omitted context, `repeat` or `hold` is that of the
+ * command's defaults. An input given to a command is taken from any other;
+ * of two listed commands claiming one input, the first by name keeps it.
+ * Logs and skips what it cannot use. Notifies `CommandBindingsModel` once if
+ * at least one command is applied.
+ */
 BindingImportResult importBindingOverridesJson(
   CommandRegistry reg, string json
 ) {
-  import std.json : JSONException, JSONType, JSONValue, parseJSON;
-  import std.logger : warningf;
-
   assert(reg !is null, "reg must not be null");
-  JSONValue root;
-  try {
-    root = parseJSON(json);
-  } catch (JSONException e) {
-    warningf("importBindingOverridesJson: malformed JSON: %s", e.msg);
-    return BindingImportResult(0, 1);
-  }
-  if (!validateRootObject(root)) {
-    return BindingImportResult(0, 1);
-  }
-  const overridesVal = "overrides" in root.object;
   BindingImportResult result;
-  foreach (cmdName, arrVal; overridesVal.object) {
-    importCommandEntry(reg, cmdName, arrVal, result);
+  auto commands = readBindingsObject(json);
+  if (commands.type != JSONType.object) {
+    result.skipped = 1;
+    return result;
+  }
+  InputBinding[] claimed;
+  foreach (const name; sortedKeys(commands)) {
+    importCommandEntry(reg, name, commands[name], claimed, result);
   }
   if (result.applied > 0) {
     reg.getBindingsModel().notifyChanged();
@@ -84,297 +124,250 @@ BindingImportResult importBindingOverridesJson(
 
 private:
 
-enum int bindingJsonVersion = 1;
+enum int bindingJsonVersion = 2;
 
-auto bindingToJson(in InputBinding b) {
-  import std.json : JSONValue;
+/// Values of the fields an entry leaves out.
+struct BindingTraits {
+  string context = mainInputContext;
+  bool repeat;
+  bool hold;
+}
 
+JSONValue bindingToJson(in InputBinding b) {
   JSONValue[string] obj;
   obj["context"] = JSONValue(
     b.context.length == 0 ? mainInputContext : b.context
   );
   final switch (b.trigger.kind) {
   case InputTriggerKind.key:
-    obj["kind"] = JSONValue("key");
-    obj["key"] = JSONValue(cast(uint) b.trigger.key.key);
-    obj["scancode"] = JSONValue(cast(int) b.trigger.key.scancode);
-    obj["mods"] = JSONValue(cast(uint) b.trigger.key.mods);
-    obj["label"] = JSONValue(b.trigger.displayName());
+    obj["key"] = JSONValue(keyChordName(b.trigger.key));
     break;
   case InputTriggerKind.mouse:
-    obj["kind"] = JSONValue("mouse");
-    obj["button"] = JSONValue(mouseButtonName(b.trigger.mouse.button));
-    obj["mods"] = JSONValue(cast(uint) b.trigger.mouse.mods);
+    obj["mouse"] = JSONValue(mouseChordName(b.trigger.mouse));
     break;
   case InputTriggerKind.gamepad:
-    obj["kind"] = JSONValue("gamepad");
-    obj["button"] = JSONValue(gamepadButtonName(b.trigger.gamepad));
+    obj["gamepad"] = JSONValue(gamepadButtonName(b.trigger.gamepad));
     break;
   }
   obj["repeat"] = JSONValue(b.repeat);
   obj["release"] = JSONValue(b.release);
+  obj["hold"] = JSONValue(false);
   return JSONValue(obj);
 }
 
-bool validateRootObject(T)(const ref T root) {
-  import std.json : JSONType;
+/// Returns the `bindings` object of the document `json`, or a null value
+/// (with a warning) when the document is unusable.
+JSONValue readBindingsObject(string json) {
+  import std.json : parseJSON;
   import std.logger : warningf;
 
-  if (root.type != JSONType.object) {
-    warningf("importBindingOverridesJson: root must be a JSON object");
-    return false;
+  JSONValue root;
+  try {
+    root = parseJSON(json);
+  } catch (Exception e) {
+    warningf("key bindings: malformed JSON: %s", e.msg);
+    return JSONValue.init;
   }
-  if (const verVal = "version" in root.object) {
-    const ver = readJsonInt(*verVal);
-    if (ver.isNull || ver.get() != bindingJsonVersion) {
-      warningf("importBindingOverridesJson: unsupported version");
-      return false;
+  if (root.type != JSONType.object) {
+    warningf("key bindings: root must be a JSON object");
+    return JSONValue.init;
+  }
+  if (const ver = "version" in root.object) {
+    if (ver.type != JSONType.integer || ver.integer != bindingJsonVersion) {
+      warningf("key bindings: unsupported version");
+      return JSONValue.init;
     }
   }
-  const overridesVal = "overrides" in root.object;
-  if (overridesVal is null || overridesVal.type != JSONType.object) {
-    warningf("importBindingOverridesJson: missing or invalid 'overrides'");
-    return false;
+  const bindings = "bindings" in root.object;
+  if (bindings is null || bindings.type != JSONType.object) {
+    warningf("key bindings: missing or invalid 'bindings'");
+    return JSONValue.init;
   }
-  return true;
+  return root["bindings"];
 }
 
-void importCommandEntry(T)(
-  CommandRegistry reg,
-  string cmdName,
-  const ref T arrVal,
-  ref BindingImportResult result
-) {
-  import std.json : JSONType;
+string[] sortedKeys(ref JSONValue obj) {
+  import std.algorithm.sorting : sort;
+
+  string[] names = obj.object.keys;
+  names.sort();
+  return names;
+}
+
+/// Returns the id of the command `name`, or the null id.
+EventId findCommand(CommandRegistry reg, string name) {
+  const EventId id = reg.getEventRegistry().find(name);
+  return !id.isNull && reg.isCommandRegistered(id) ? id : EventId.init;
+}
+
+void warnSkipped(string command, string reason) {
   import std.logger : warningf;
 
-  const EventId id = reg.getEventRegistry().find(cmdName);
-  if (id.isNull || !reg.isCommandRegistered(id)) {
-    warningf("importBindingOverridesJson: unknown command '%s'", cmdName);
+  warningf("key bindings: skipped for '%s': %s", command, reason);
+}
+
+BindingTraits defaultTraits(const CommandRegistry reg, EventId id) {
+  BindingTraits traits;
+  bool press;
+  bool release;
+  const defaults = reg.defaultBindingsOf(id);
+  if (defaults.length > 0) {
+    traits.context = defaults[0].context;
+  }
+  foreach (const ref b; defaults) {
+    traits.repeat = traits.repeat || b.repeat;
+    press = press || !b.release;
+    release = release || b.release;
+  }
+  traits.hold = press && release;
+  return traits;
+}
+
+void importCommandEntry(
+  CommandRegistry reg,
+  string name,
+  const JSONValue entries,
+  ref InputBinding[] claimed,
+  ref BindingImportResult result
+) {
+  const EventId id = findCommand(reg, name);
+  if (id.isNull || entries.type != JSONType.array) {
+    warnSkipped(name, "unknown command or not an array");
     result.skipped += 1;
     return;
   }
-  if (arrVal.type != JSONType.array) {
-    warningf(
-      "importBindingOverridesJson: bindings for '%s' must be an array",
-      cmdName
-    );
-    result.skipped += 1;
-    return;
-  }
-  InputBinding[] parsed;
-  foreach (const ref elem; arrVal.array) {
-    const maybeBinding = parseBindingObject(elem, id, cmdName);
-    if (maybeBinding.isNull) {
+  const traits = defaultTraits(reg, id);
+  InputBinding[] accepted;
+  foreach (const ref elem; entries.array) {
+    const parsed = parseEntry(elem, id, traits, name);
+    if (parsed.length == 0) {
+      result.skipped += 1;
+    } else if (isClaimed(claimed, parsed)) {
+      warnSkipped(name, parsed[0].trigger.displayName() ~
+        " is already given to another command");
       result.skipped += 1;
     } else {
-      parsed ~= maybeBinding.get();
+      accepted ~= parsed;
     }
   }
-  if (arrVal.array.length == 0 || parsed.length > 0) {
-    reg.replaceAllCommandBindingsNoNotify(id, parsed);
+  if (entries.array.length == 0 || accepted.length > 0) {
+    reg.replaceAllCommandBindingsNoNotify(id, accepted);
+    claimed ~= accepted;
     result.applied += 1;
   }
 }
 
-auto parseBindingObject(T)(const ref T elem, EventId id, string cmdName) {
-  import std.json : JSONType;
-  import std.logger : warningf;
-  import std.typecons : Nullable;
+bool isClaimed(in InputBinding[] claimed, in InputBinding[] wanted) {
+  foreach (const ref w; wanted) {
+    foreach (const ref c; claimed) {
+      if (c.context == w.context && c.release == w.release &&
+          c.trigger.sameAs(w.trigger)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
-  alias Result = Nullable!InputBinding;
-  if (elem.type != JSONType.object) {
-    warningf("importBindingOverridesJson: non-object binding for '%s'",
-      cmdName);
-    return Result.init;
+/// Parses one entry of the command `id` into one binding, or the press and
+/// release pair of a held input. Returns none (with a warning) when invalid.
+InputBinding[] parseEntry(
+  const JSONValue elem, EventId id, in BindingTraits traits, string name
+) {
+  JSONValue[string] obj;
+  if (elem.type == JSONType.string) {
+    obj["key"] = JSONValue(elem.str);
+  } else if (elem.type == JSONType.object) {
+    foreach (const field, value; elem.object) {
+      obj[field] = value;
+    }
   }
-  const kindVal = readJsonStringField(elem, "kind");
-  if (kindVal.isNull) {
-    warningf("importBindingOverridesJson: missing 'kind' for '%s'", cmdName);
-    return Result.init;
-  }
-  const ctxOpt = readOptionalStringField(elem, "context", mainInputContext);
-  const repeatOpt = readOptionalBoolField(elem, "repeat", false);
-  const releaseOpt = readOptionalBoolField(elem, "release", false);
-  if (ctxOpt.isNull || repeatOpt.isNull || releaseOpt.isNull) {
-    warningf("importBindingOverridesJson: invalid metadata for '%s'", cmdName);
-    return Result.init;
-  }
-  const trigOpt = parseTriggerObject(elem, kindVal.get(), cmdName);
-  if (trigOpt.isNull || !trigOpt.get().isValid()) {
-    return Result.init;
+  if (!hasValidFields(obj)) {
+    warnSkipped(name, "invalid entry " ~ elem.toString());
+    return null;
   }
   InputBinding b;
-  b.trigger = trigOpt.get();
+  if (!readTrigger(obj, b.trigger)) {
+    warnSkipped(name, "unknown input " ~ elem.toString());
+    return null;
+  }
   b.command = id;
-  b.context = ctxOpt.get().length == 0 ? mainInputContext : ctxOpt.get();
-  b.repeat = b.trigger.kind == InputTriggerKind.key ? repeatOpt.get() : false;
-  b.release = releaseOpt.get();
-  return Result(b);
-}
-
-auto parseTriggerObject(T)(const ref T elem, string kind, string cmdName) {
-  import std.logger : warningf;
-  import std.typecons : Nullable;
-
-  alias Result = Nullable!InputTrigger;
-  if (kind == "key") {
-    return parseKeyTrigger(elem, cmdName);
+  b.context = "context" in obj ? obj["context"].str : traits.context;
+  if (b.context.length == 0) {
+    b.context = mainInputContext;
   }
-  if (kind == "mouse") {
-    return parseMouseTrigger(elem, cmdName);
-  }
-  if (kind == "gamepad") {
-    return parseGamepadTrigger(elem, cmdName);
-  }
-  warningf(
-    "importBindingOverridesJson: unknown kind '%s' for '%s'", kind, cmdName
+  const bool isKey = b.trigger.kind == InputTriggerKind.key;
+  b.repeat = isKey && readBool(obj, "repeat", traits.repeat);
+  b.release = readBool(obj, "release", false);
+  const bool hold = readBool(
+    obj, "hold", "release" !in obj && traits.hold
   );
-  return Result.init;
+  if (!hold) {
+    return [b];
+  }
+  InputBinding up = b;
+  up.release = true;
+  up.repeat = false;
+  return [b, up];
 }
 
-auto parseKeyTrigger(T)(const ref T elem, string cmdName) {
-  import std.logger : warningf;
-  import std.typecons : Nullable;
-
-  alias Result = Nullable!InputTrigger;
-  const keyOpt = readJsonIntField(elem, "key");
-  const scanOpt = readJsonIntField(elem, "scancode");
-  const modsOpt = readJsonIntField(elem, "mods");
-  if (keyOpt.isNull || scanOpt.isNull || modsOpt.isNull ||
-      keyOpt.get() < 0 || keyOpt.get() > uint.max ||
-      scanOpt.get() < 0 || scanOpt.get() > int.max ||
-      modsOpt.get() < 0 || modsOpt.get() > ushort.max) {
-    warningf("importBindingOverridesJson: invalid key trigger for '%s'",
-      cmdName);
-    return Result.init;
+/// True when `obj` has one input, known fields of the right types, and does
+/// not ask for both `hold` and `release`.
+bool hasValidFields(const JSONValue[string] obj) {
+  size_t inputs;
+  foreach (const field, value; obj) {
+    const bool isString = value.type == JSONType.string;
+    const bool isBool = value.type == JSONType.true_ ||
+      value.type == JSONType.false_;
+    switch (field) {
+    case "key", "mouse", "gamepad":
+      inputs += 1;
+      goto case;
+    case "context":
+      if (!isString) {
+        return false;
+      }
+      break;
+    case "repeat", "release", "hold":
+      if (!isBool) {
+        return false;
+      }
+      break;
+    default:
+      return false;
+    }
   }
-  const trig = InputTrigger.fromKey(KeyChord(
-    cast(Keycode) keyOpt.get(),
-    cast(Scancode) scanOpt.get(),
-    cast(ushort) modsOpt.get()
-  ));
-  if (!trig.isValid()) {
-    warningf("importBindingOverridesJson: empty key trigger for '%s'",
-      cmdName);
-    return Result.init;
-  }
-  return Result(trig);
+  return inputs == 1 &&
+    !(readBool(obj, "hold", false) && readBool(obj, "release", false));
 }
 
-auto parseMouseTrigger(T)(const ref T elem, string cmdName) {
-  import std.logger : warningf;
-  import std.typecons : Nullable;
-
-  alias Result = Nullable!InputTrigger;
-  const btnName = readJsonStringField(elem, "button");
-  const modsOpt = readJsonIntField(elem, "mods");
-  if (btnName.isNull || modsOpt.isNull ||
-      modsOpt.get() < 0 || modsOpt.get() > ushort.max) {
-    warningf("importBindingOverridesJson: invalid mouse trigger for '%s'",
-      cmdName);
-    return Result.init;
-  }
-  const MouseButton btn = mouseButtonFromName(btnName.get());
-  if (btn == MouseButton.none) {
-    warningf(
-      "importBindingOverridesJson: unknown mouse button '%s' for '%s'",
-      btnName.get(), cmdName
-    );
-    return Result.init;
-  }
-  return Result(
-    InputTrigger.fromMouse(MouseChord(btn, cast(ushort) modsOpt.get()))
-  );
+bool readBool(const JSONValue[string] obj, string field, bool fallback) {
+  const value = field in obj;
+  return value is null ? fallback : value.type == JSONType.true_;
 }
 
-auto parseGamepadTrigger(T)(const ref T elem, string cmdName) {
-  import std.logger : warningf;
-  import std.typecons : Nullable;
-
-  alias Result = Nullable!InputTrigger;
-  const btnName = readJsonStringField(elem, "button");
-  if (btnName.isNull) {
-    warningf("importBindingOverridesJson: invalid gamepad trigger for '%s'",
-      cmdName);
-    return Result.init;
+/// Sets `trigger` from the input field of `obj`; false when unknown.
+bool readTrigger(const JSONValue[string] obj, ref InputTrigger trigger) {
+  if (const key = "key" in obj) {
+    const chord = keyChordFromName(key.str);
+    if (!chord.isNull) {
+      trigger = InputTrigger.fromKey(chord.get());
+    }
+    return !chord.isNull;
   }
-  const GamepadButton btn = gamepadButtonFromName(btnName.get());
-  if (btn == GamepadButton.invalid) {
-    warningf(
-      "importBindingOverridesJson: unknown gamepad button '%s' for '%s'",
-      btnName.get(), cmdName
-    );
-    return Result.init;
+  if (const mouse = "mouse" in obj) {
+    const chord = mouseChordFromName(mouse.str);
+    if (!chord.isNull) {
+      trigger = InputTrigger.fromMouse(chord.get());
+    }
+    return !chord.isNull;
   }
-  return Result(InputTrigger.fromGamepad(btn));
-}
-
-auto readJsonInt(T)(const ref T val) {
-  import std.json : JSONType;
-  import std.typecons : Nullable;
-
-  if (val.type == JSONType.integer) {
-    return Nullable!long(val.integer);
+  const button = gamepadButtonFromName(obj["gamepad"].str);
+  if (button == GamepadButton.invalid) {
+    return false;
   }
-  if (val.type == JSONType.uinteger && val.uinteger <= cast(ulong) long.max) {
-    return Nullable!long(cast(long) val.uinteger);
-  }
-  return Nullable!long.init;
-}
-
-auto readJsonIntField(T)(const ref T obj, string field) {
-  import std.typecons : Nullable;
-
-  const p = field in obj.object;
-  if (p is null) {
-    return Nullable!long.init;
-  }
-  return readJsonInt(*p);
-}
-
-auto readJsonStringField(T)(const ref T obj, string field) {
-  import std.json : JSONType;
-  import std.typecons : Nullable;
-
-  const p = field in obj.object;
-  if (p is null || p.type != JSONType.string) {
-    return Nullable!string.init;
-  }
-  return Nullable!string(p.str);
-}
-
-auto readOptionalStringField(T)(
-  const ref T obj, string field, string fallback
-) {
-  import std.json : JSONType;
-  import std.typecons : Nullable;
-
-  const p = field in obj.object;
-  if (p is null) {
-    return Nullable!string(fallback);
-  }
-  if (p.type != JSONType.string) {
-    return Nullable!string.init;
-  }
-  return Nullable!string(p.str);
-}
-
-auto readOptionalBoolField(T)(const ref T obj, string field, bool fallback) {
-  import std.json : JSONType;
-  import std.typecons : Nullable;
-
-  const p = field in obj.object;
-  if (p is null) {
-    return Nullable!bool(fallback);
-  }
-  if (p.type == JSONType.true_) {
-    return Nullable!bool(true);
-  }
-  if (p.type == JSONType.false_) {
-    return Nullable!bool(false);
-  }
-  return Nullable!bool.init;
+  trigger = InputTrigger.fromGamepad(button);
+  return true;
 }
 
 version (unittest) {
@@ -383,7 +376,8 @@ version (unittest) {
     KeyBinding, MouseBinding;
   import yguilib.events.app_event : AppEvent;
   import yguilib.events.event_id : EventRegistry;
-  import yguilib.events.keyboard : Keymod;
+  import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
+  import yguilib.events.mouse : MouseButton, MouseChord;
   import yguilib.model : ModelTracker;
 
   struct JsonTestCommands {
@@ -433,9 +427,9 @@ unittest {
   // Unmodified registry exports empty overrides object.
   const emptyJson = exportBindingOverridesJson(reg1);
   const emptyDoc = parseJSON(emptyJson);
-  assert(emptyDoc["version"].integer == 1);
-  assert(emptyDoc["overrides"].type == JSONType.object);
-  assert(emptyDoc["overrides"].object.length == 0);
+  assert(emptyDoc["version"].integer == 2);
+  assert(emptyDoc["bindings"].type == JSONType.object);
+  assert(emptyDoc["bindings"].object.length == 0);
 
   // Modify play (key + mouse), markIn (gamepad in captured context),
   // explicitly unbind markOut; leave exportVid unmodified.
@@ -464,11 +458,11 @@ unittest {
 
   const exported = exportBindingOverridesJson(reg1);
   const doc = parseJSON(exported);
-  assert("app.cmd.play" in doc["overrides"].object);
-  assert("app.cmd.markIn" in doc["overrides"].object);
-  assert("app.cmd.markOut" in doc["overrides"].object);
-  assert("app.cmd.exportVid" !in doc["overrides"].object);
-  assert(doc["overrides"]["app.cmd.markOut"].array.length == 0);
+  assert("app.cmd.play" in doc["bindings"].object);
+  assert("app.cmd.markIn" in doc["bindings"].object);
+  assert("app.cmd.markOut" in doc["bindings"].object);
+  assert("app.cmd.exportVid" !in doc["bindings"].object);
+  assert(doc["bindings"]["app.cmd.markOut"].array.length == 0);
 
   // Round-trip into a fresh registry with identical defaults.
   JsonTestCommands set2;
@@ -506,27 +500,73 @@ unittest {
   assert(!tracker.update());
 
   const wrongVer = importBindingOverridesJson(
-    reg, `{"version": 99, "overrides": {}}`
+    reg, `{"version": 1, "overrides": {}}`
   );
   assert(wrongVer.applied == 0 && wrongVer.skipped == 1);
   assert(!tracker.update());
 
   const mixedJson = `{
-    "version": 1,
-    "overrides": {
+    "version": 2,
+    "bindings": {
       "app.cmd.doesNotExist": [],
       "app.cmd.play": [
-        {"context": "main", "kind": "unknownKind", "repeat": false,
-          "release": false},
-        {"context": "main", "kind": "mouse", "button": "NotAButton",
-          "mods": 0, "repeat": false, "release": false},
-        {"context": "main", "kind": "gamepad", "button": "Pad B",
-          "repeat": false, "release": false}
+        {"joystick": "X"},
+        {"mouse": "NotAButton"},
+        {"key": "NoSuchKey"},
+        {"key": "A", "repaet": true},
+        {"key": "A", "hold": true, "release": true},
+        7,
+        {"gamepad": "Pad B"}
       ]
     }
   }`;
   const mixRes = importBindingOverridesJson(reg, mixedJson);
-  assert(mixRes.applied == 1 && mixRes.skipped == 3);
+  assert(mixRes.applied == 1 && mixRes.skipped == 7);
   assert(tracker.update());
   assert(reg.shortcutText(set.play.id) == "Pad B");
+}
+
+// Omitted context, repeat and hold come from the command's defaults.
+unittest {
+  JsonTestCommands set;
+  auto reg = makeJsonTestRegistry(set);
+  const res = bindDefaultBindingsJson(reg, `{"bindings": {
+    "app.cmd.play": [{"key": "K", "hold": true}],
+    "app.cmd.markIn": [{"key": "Left", "repeat": true}]
+  }}`);
+  assert(res.applied == 2 && res.skipped == 0);
+  assert(!reg.hasCustomBindings(set.play.id));
+  assert(reg.defaultBindingsOf(set.play.id).length == 3);
+
+  const over = importBindingOverridesJson(reg, `{"bindings": {
+    "app.cmd.play": ["J"],
+    "app.cmd.markIn": ["A"]
+  }}`);
+  assert(over.applied == 2 && over.skipped == 0);
+  const play = reg.bindings(set.play.id);
+  assert(play.length == 2);
+  assert(!play[0].release && play[1].release);
+  assert(play[0].trigger.sameAs(play[1].trigger));
+  assert(reg.bindings(set.markIn.id)[0].repeat);
+}
+
+// Two overrides claiming one input: the first command by name keeps it.
+// A held input taken from a command takes its release binding too.
+unittest {
+  JsonTestCommands set;
+  auto reg = makeJsonTestRegistry(set);
+  bindDefaultBindingsJson(reg, `{"bindings": {
+    "app.cmd.exportVid": [{"key": "K", "hold": true}]
+  }}`);
+
+  const res = importBindingOverridesJson(reg, `{"bindings": {
+    "app.cmd.play": ["K"],
+    "app.cmd.markOut": ["K"]
+  }}`);
+  assert(res.applied == 1 && res.skipped == 1);
+  assert(reg.shortcutText(set.markOut.id) == "K");
+  // Every entry of play was rejected, so it keeps its default.
+  assert(reg.shortcutText(set.play.id) == "Space");
+  assert(reg.bindings(set.exportVid.id).length == 1);
+  assert(reg.shortcutText(set.exportVid.id) == "Ctrl+E");
 }

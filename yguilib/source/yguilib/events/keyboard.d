@@ -1,6 +1,8 @@
 module yguilib.events.keyboard;
+import std.typecons : Nullable;
 import yguilib.clibs.sdl3;
 import yguilib.events.app_event : AppEvent;
+
 /// alias for C's SDL_Scancode
 alias Scancode = yguilib_sdl3_Scancode;
 /// alias for C's SDL_Keycode
@@ -40,6 +42,62 @@ struct KeyChord {
     }
     return matches(ev.getKeyData());
   }
+}
+
+/**
+ * Returns the display name of `c`, for example `"Shift+Left"`, `"?"` or
+ * `"Ctrl+S"`: the modifiers in the order Ctrl, Alt, Shift, Gui, then the
+ * SDL name of the keycode, or of the scancode when the keycode has none.
+ */
+string keyChordName(in KeyChord c) {
+  import std.string : fromStringz;
+
+  string name;
+  if (c.key != Keycode.unknown) {
+    name = fromStringz(yguilib_sdl3_get_key_name(c.key)).idup;
+  }
+  if (name.length == 0 && c.scancode != Scancode.unknown) {
+    name = fromStringz(yguilib_sdl3_get_scancode_name(c.scancode)).idup;
+  }
+  return modPrefixFromMods(c.mods) ~ name;
+}
+
+/**
+ * Parses a chord written as `keyChordName` formats it (case-insensitive).
+ * Sets both the keycode and the scancode that SDL knows by the key name.
+ * Returns null when SDL knows neither.
+ */
+Nullable!KeyChord keyChordFromName(string name) {
+  import std.string : toStringz;
+
+  const ChordText text = chordTextFromName(name);
+  if (text.key.length == 0) {
+    return Nullable!KeyChord.init;
+  }
+  const KeyChord c = KeyChord(
+    keycodeFromKeyName(text.key),
+    cast(Scancode) yguilib_sdl3_get_scancode_from_name(text.key.toStringz()),
+    text.mods
+  );
+  if (c.key == Keycode.unknown && c.scancode == Scancode.unknown) {
+    return Nullable!KeyChord.init;
+  }
+  return Nullable!KeyChord(c);
+}
+
+/// Returns the keycode of a key name, or `Keycode.unknown`. A single
+/// character is its own keycode (SDL's lookup would turn "?" into "/" and
+/// "+" into "="); other names are looked up by SDL.
+private Keycode keycodeFromKeyName(string name) {
+  import std.string : toStringz;
+  import std.uni : toLower;
+  import std.utf : decode, stride;
+
+  if (stride(name, 0) == name.length) {
+    size_t i = 0;
+    return cast(Keycode) toLower(decode(name, i));
+  }
+  return cast(Keycode) yguilib_sdl3_get_key_from_name(name.toStringz());
 }
 
 /// True when any chord of `chords` `matchesKeyDown` `ev`.
@@ -202,7 +260,69 @@ bool modGroupsEqual(ushort a, ushort b) nothrow @safe @nogc {
   return modGroupsFromMods(a) == modGroupsFromMods(b);
 }
 
+package(yguilib):
+
+/// A chord name split into its modifiers and the key or button name.
+struct ChordText {
+  ushort mods;
+  string key;
+}
+
+/// Splits leading `Ctrl+`, `Alt+`, `Shift+` and `Gui+` off `name`, so that
+/// `"Ctrl++"` leaves the key `"+"`.
+ChordText chordTextFromName(string name) nothrow @safe @nogc {
+  ChordText result = ChordText(0, name);
+  bool found = true;
+  while (found) {
+    found = false;
+    foreach (const m; modNames) {
+      const size_t n = m.prefix.length;
+      if (result.key.length > n && startsWithIgnoreCase(result.key, m.prefix)) {
+        result.mods |= m.mods;
+        result.key = result.key[n .. $];
+        found = true;
+      }
+    }
+  }
+  return result;
+}
+
+/// Returns the `"Ctrl+Shift+"` style prefix of the modifier groups in `mods`.
+string modPrefixFromMods(ushort mods) nothrow @safe {
+  string result;
+  foreach (const m; modNames) {
+    if (mods & m.mods) {
+      result ~= m.prefix;
+    }
+  }
+  return result;
+}
+
 private:
+
+struct ModName {
+  ushort mods;
+  string prefix;
+}
+
+immutable ModName[] modNames = [
+  {Keymod.ctrl, "Ctrl+"}, {Keymod.alt, "Alt+"},
+  {Keymod.shift, "Shift+"}, {Keymod.gui, "Gui+"},
+];
+
+bool startsWithIgnoreCase(string text, string prefix) nothrow @safe @nogc {
+  import std.ascii : toLower;
+
+  if (text.length < prefix.length) {
+    return false;
+  }
+  foreach (i; 0 .. prefix.length) {
+    if (toLower(text[i]) != toLower(prefix[i])) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /// Bit flags for one modifier group, regardless of side.
 enum ModGroup : ubyte {
@@ -228,4 +348,38 @@ ubyte modGroupsFromMods(ushort mods) nothrow @safe @nogc {
     groups |= ModGroup.gui;
   }
   return groups;
+}
+
+// Chord names format and parse back through SDL key names.
+unittest {
+  assert(keyChordName(KeyChord(Keycode.space, Scancode.space, 0)) == "Space");
+  assert(keyChordName(KeyChord(Keycode.left, Scancode.left, Keymod.lshift))
+    == "Shift+Left");
+  assert(keyChordName(KeyChord(Keycode.question, Scancode.unknown, 0)) == "?");
+  assert(keyChordName(KeyChord(Keycode.unknown, Scancode.slash, Keymod.shift))
+    == "Shift+/");
+  assert(keyChordName(KeyChord(
+    Keycode.s, Scancode.s, Keymod.ctrl | Keymod.shift | Keymod.alt
+  )) == "Ctrl+Alt+Shift+S");
+  assert(keyChordName(KeyChord(Keycode.unknown, Scancode.j, 0)) == "J");
+  assert(keyChordName(KeyChord(Keycode.kpEnter, Scancode.kpEnter, 0))
+    == "Keypad Enter");
+
+  foreach (name; ["A", "5", "F12", "[", "Return", "Escape", "Keypad Enter",
+      "Ctrl+,", "Shift+/", "Ctrl+Alt+I", "Ctrl++", "PageUp", "?"]) {
+    const c = keyChordFromName(name);
+    assert(!c.isNull, name);
+    assert(keyChordName(c.get()) == name, name);
+  }
+
+  const q = keyChordFromName("ctrl+q").get();
+  assert(q == KeyChord(Keycode.q, Scancode.q, Keymod.ctrl));
+  // "?" has no scancode of its own.
+  const question = keyChordFromName("?").get();
+  assert(question.key == Keycode.question);
+  assert(question.scancode == Scancode.unknown);
+
+  assert(keyChordFromName("").isNull);
+  assert(keyChordFromName("Ctrl+").isNull);
+  assert(keyChordFromName("NoSuchKey").isNull);
 }

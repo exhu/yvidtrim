@@ -45,6 +45,38 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `Enter` / `Ctrl+Enter`: Dump smart-cut `ffmpeg` plan / run smart-cut export
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
+### Custom key bindings
+The keys above are defaults, defined in
+[key_bindings.json](assets/yvidtrim/key_bindings.json). To change them, create
+a file in the same format, listing only the commands you want to change:
+
+* Linux: `$XDG_CONFIG_HOME/yvidtrim/key_bindings.json`, or
+  `~/.config/yvidtrim/key_bindings.json`
+* macOS: `~/Library/Application Support/yvidtrim/key_bindings.json`
+* Windows: `%APPDATA%\yvidtrim\key_bindings.json`
+
+```json
+{
+  "version": 2,
+  "bindings": {
+    "yvidtrim.cmd.playPause": ["P", {"gamepad": "Pad A"}],
+    "yvidtrim.cmd.shuttleJ": ["A"],
+    "yvidtrim.cmd.mute": []
+  }
+}
+```
+
+* A listed command gets exactly the listed inputs; `[]` unbinds it. An input
+  given to a command is taken away from any other.
+* A string is a key, optionally with `Ctrl+`, `Alt+`, `Shift+` or
+  `Gui+`. Keys are named as SDL names them (`Return`, `Escape`,
+  `Keypad Enter`, `Left`, `[`).
+* `{"mouse": "Ctrl+RMB"}` and `{"gamepad": "Pad A"}` bind buttons.
+* `repeat` (fire while held), `hold` (press and release, as J/K/L need) and
+  `context` default to what the command already uses.
+* Screenshot (`yguilib.screenshot.capture`) can be rebound too.
+* A broken file or entry is reported on stderr and skipped.
+
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Dependencies

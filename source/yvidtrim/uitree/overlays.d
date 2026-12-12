@@ -46,10 +46,31 @@ string helpShortcutsText(UiSystem ui) {
   auto reg = ui.getCommands();
   const c = reg.getEventRegistry().set!YvidtrimCommands();
 
-  string line(CommandDef cmd, string description) {
-    return "  " ~ reg.shortcutText(cmd.id).leftJustify(17)
-      ~ description ~ "\n";
+  string keys(CommandDef cmd) {
+    return reg.shortcutText(cmd.id);
   }
+
+  // A shortcut too long for the column puts its description on the next line.
+  string row(string shortcut, string description) {
+    enum size_t column = 17;
+    const string head = shortcut.length < column
+      ? shortcut.leftJustify(column)
+      : shortcut ~ "\n" ~ "".leftJustify(column + 2);
+    return "  " ~ head ~ description ~ "\n";
+  }
+
+  string line(CommandDef cmd, string description) {
+    return row(keys(cmd), description);
+  }
+
+  const string k = keys(c.shuttleK);
+  const string j = keys(c.shuttleJ);
+  const string l = keys(c.shuttleL);
+  const string shuttleCombos = k.length == 0 || j.length == 0 || l.length == 0
+    ? ""
+    : row(k ~ " + tap " ~ j ~ " / " ~ l, "Step backward / forward 1 frame")
+      ~ row(k ~ " + hold " ~ j ~ " / " ~ l,
+        "Slow reverse (-0.5x) / slow forward (+0.5x)");
 
   return
     "PLAYBACK & J-K-L SHUTTLE\n"
@@ -57,8 +78,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.shuttleJ, "Shuttle backward (-1x, -2x, -4x, -8x, -16x, -32x)")
     ~ line(c.shuttleK, "Stop / Pause shuttle (0x)")
     ~ line(c.shuttleL, "Shuttle forward (+1x, +2x, +4x, +8x, +16x, +32x)")
-    ~ "  K + tap J / L    Step backward / forward 1 frame\n"
-    ~ "  K + hold J / L   Slow reverse (-0.5x) / slow forward (+0.5x)\n"
+    ~ shuttleCombos
     ~ "\n"
     ~ "STEPPING & NAVIGATION\n"
     ~ line(c.stepFrameBack, "Step backward 1 frame")
@@ -660,7 +680,9 @@ unittest {
   assert(help.canFind("  [ / Left         Step backward 1 frame"));
   assert(help.canFind("  ? / Shift+/      Open Keyboard Shortcuts"));
   assert(help.canFind("Space"));
-  assert(help.canFind("Ctrl+Enter"));
+  assert(help.canFind("  K + tap J / L    Step backward"));
+  assert(help.canFind("  Ctrl+Return / Ctrl+Keypad Enter\n" ~
+    "                   Dump commands"));
   assert(help.canFind("Ctrl+Alt+I"));
   assert(help.canFind("Shift+L"));
   assert(help.canFind("Toggle audio mute"));

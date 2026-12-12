@@ -452,6 +452,22 @@ const char *yguilib_sdl3_get_key_name(uint32_t key);
 uint32_t yguilib_sdl3_get_key_from_name(const char *name);
 
 /**
+ * Gets a human-readable name for a scancode.
+ *
+ * @param scancode The scancode value.
+ * @return Non-NULL pointer to a UTF-8 name, or "" if not found.
+ */
+const char *yguilib_sdl3_get_scancode_name(uint32_t scancode);
+
+/**
+ * Gets a scancode from a human-readable name.
+ *
+ * @param name UTF-8 scancode name; NULL returns 0.
+ * @return Scancode, or 0 if not recognized.
+ */
+uint32_t yguilib_sdl3_get_scancode_from_name(const char *name);
+
+/**
  * Enables or disables mouse capture for the current window to track mouse
  * position and button state outside window bounds during dragging.
  *

@@ -13,8 +13,8 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app.d, commands.d, controller.d, model.d, view.d
-│   │   ├── cli.d, version_info.d, timecode_parse.d # CLI; banner; G-dialog
+│   │   ├── app.d, commands.d, controller.d, model.d, view.d, assets.d
+│   │   ├── cli.d, user_config.d, version_info.d, timecode_parse.d # G-dialog
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/      # planner.d (GOP partition), runner.d (ffmpeg)
 │   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays
@@ -133,7 +133,7 @@ Enter (Space only after keyboard focus: `getFocusVisible`) presses a focused
 (`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on
 `global`). `CommandKeySystem` fires key, mouse, and SDL3 gamepad bindings
 matching active contexts as `CommandPayload` (`CommandSource`, `phase`,
-`repeat`); `CommandBindingsModel` notifies on user rebinds & JSON overrides.
+`repeat`); JSON defaults + user overrides; `CommandBindingsModel` notifies.
 **Text edit**: focus starts an SDL text input session and a draft from the
 `TextEditModel`; keys/text/IME/mouse edit the draft (`textSelection`: caret).
 Enter or focus loss sends `TextEditEvents.edited` (`TextEditPayload` payload):

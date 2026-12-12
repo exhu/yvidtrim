@@ -6,10 +6,11 @@
  */
 module yvidtrim.commands;
 
-import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
+import yguilib.commands.bindings_json : bindDefaultBindingsJson;
+import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
+import yvidtrim.assets : defaultKeyBindingsJson;
 
 /// Commands of the yvidtrim main window.
 struct YvidtrimCommands {
@@ -59,9 +60,9 @@ struct YvidtrimCommands {
   CommandDef escape;
 }
 
-/// Registers the yvidtrim commands and binds their keys. Call once per
-/// `UiSystem`, before building the view and the controller; returns the
-/// command set.
+/// Registers the yvidtrim commands and binds their default keys
+/// (`assets/yvidtrim/key_bindings.json`). Call once per `UiSystem`, before
+/// building the view and the controller; returns the command set.
 YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
   auto reg = ui.getCommands();
@@ -94,7 +95,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);
-  bindYvidtrimKeys(ui, cmds);
+  const bound = bindDefaultBindingsJson(reg, defaultKeyBindingsJson);
+  assert(bound.skipped == 0, "invalid default key bindings");
   return cast() cmds;
 }
 
@@ -108,96 +110,10 @@ bool isYvidtrimCommand(in YvidtrimCommands cmds, EventId id) {
   return false;
 }
 
-private:
-
-void bindYvidtrimKeys(UiSystem ui, in YvidtrimCommands cmds) {
-  auto reg = ui.getCommands();
-
-  void bindWith(
-    EventId command, Keycode key, Scancode sc, ushort mods, bool repeat
-  ) {
-    KeyBinding b;
-    b.chord = KeyChord(key, sc, mods);
-    b.command = command;
-    b.repeat = repeat;
-    reg.bindKey(b);
-  }
-
-  void bind(EventId command, Keycode key, Scancode sc) {
-    bindWith(command, key, sc, 0, false);
-  }
-
-  void bindRepeat(EventId command, Keycode key, Scancode sc, ushort mods) {
-    bindWith(command, key, sc, mods, true);
-  }
-
-  void bindHold(EventId command, Keycode key, Scancode sc) {
-    bind(command, key, sc);
-    KeyBinding b;
-    b.chord = KeyChord(key, sc, 0);
-    b.command = command;
-    b.release = true;
-    reg.bindKey(b);
-  }
-
-  bind(cmds.quit.id, Keycode.q, Scancode.q);
-  bind(cmds.mute.id, Keycode.m, Scancode.m);
-  bind(cmds.fullscreen.id, Keycode.f, Scancode.f);
-  bind(cmds.viewMode.id, Keycode.v, Scancode.v);
-  bind(cmds.playPause.id, Keycode.space, Scancode.space);
-  bindHold(cmds.shuttleK.id, Keycode.k, Scancode.k);
-  bindHold(cmds.shuttleJ.id, Keycode.j, Scancode.j);
-  bindHold(cmds.shuttleL.id, Keycode.l, Scancode.l);
-  bindWith(
-    cmds.toggleLoop.id, Keycode.l, Scancode.l, Keymod.shift, false
-  );
-
-  bindRepeat(
-    cmds.stepFrameBack.id, Keycode.leftbracket, Scancode.leftbracket, 0
-  );
-  bindRepeat(cmds.stepFrameBack.id, Keycode.left, Scancode.left, 0);
-  bindRepeat(
-    cmds.stepFrameFwd.id, Keycode.rightbracket, Scancode.rightbracket, 0
-  );
-  bindRepeat(cmds.stepFrameFwd.id, Keycode.right, Scancode.right, 0);
-  bindRepeat(
-    cmds.stepSecondBack.id, Keycode.left, Scancode.left, Keymod.shift
-  );
-  bindRepeat(
-    cmds.stepSecondFwd.id, Keycode.right, Scancode.right, Keymod.shift
-  );
-
-  bind(cmds.markIn.id, Keycode.i, Scancode.i);
-  bind(cmds.markOut.id, Keycode.o, Scancode.o);
-  bindWith(cmds.jumpMarkIn.id, Keycode.i, Scancode.i, Keymod.shift, false);
-  bindWith(cmds.jumpMarkOut.id, Keycode.o, Scancode.o, Keymod.shift, false);
-  bind(cmds.jumpStart.id, Keycode.home, Scancode.home);
-  bind(cmds.jumpEnd.id, Keycode.end, Scancode.end);
-
-  bind(cmds.dumpPlan.id, Keycode.return_, Scancode.return_);
-  bind(cmds.dumpPlan.id, Keycode.kpEnter, Scancode.kpEnter);
-  bindWith(
-    cmds.exportCut.id, Keycode.return_, Scancode.return_, Keymod.ctrl, false
-  );
-  bindWith(
-    cmds.exportCut.id, Keycode.kpEnter, Scancode.kpEnter, Keymod.ctrl, false
-  );
-  bindWith(
-    cmds.info.id, Keycode.i, Scancode.i, Keymod.ctrl | Keymod.alt, false
-  );
-  bindWith(cmds.options.id, Keycode.comma, Scancode.comma, Keymod.ctrl, false);
-  // `?` arrives as its own keycode, or as Shift+slash by scancode.
-  bind(cmds.help.id, Keycode.question, Scancode.unknown);
-  bindWith(
-    cmds.help.id, Keycode.unknown, Scancode.slash, Keymod.shift, false
-  );
-  bind(cmds.jumpTo.id, Keycode.g, Scancode.g);
-  bind(cmds.escape.id, Keycode.escape, Scancode.escape);
-}
-
 version (unittest) {
   package(yvidtrim):
 
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controller : Controller, HandleResult;
@@ -256,8 +172,9 @@ unittest {
   assert(reg.shortcutText(cmds.shuttleJ.id) == "J");
   assert(reg.shortcutText(cmds.stepFrameBack.id) == "[ / Left");
   assert(reg.shortcutText(cmds.stepSecondFwd.id) == "Shift+Right");
-  assert(reg.shortcutText(cmds.dumpPlan.id) == "Enter");
-  assert(reg.shortcutText(cmds.exportCut.id) == "Ctrl+Enter");
+  assert(reg.shortcutText(cmds.dumpPlan.id) == "Return / Keypad Enter");
+  assert(reg.shortcutText(cmds.exportCut.id) ==
+    "Ctrl+Return / Ctrl+Keypad Enter");
   assert(reg.shortcutText(cmds.info.id) == "Ctrl+Alt+I");
   assert(reg.shortcutText(cmds.options.id) == "Ctrl+,");
   assert(reg.isCheckable(cmds.toggleLoop.id));

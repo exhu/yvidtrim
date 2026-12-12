@@ -686,6 +686,17 @@ uint32_t yguilib_sdl3_get_key_from_name(const char *name) {
   return (uint32_t)SDL_GetKeyFromName(name);
 }
 
+const char *yguilib_sdl3_get_scancode_name(uint32_t scancode) {
+  return SDL_GetScancodeName((SDL_Scancode)scancode);
+}
+
+uint32_t yguilib_sdl3_get_scancode_from_name(const char *name) {
+  if (!name) {
+    return 0;
+  }
+  return (uint32_t)SDL_GetScancodeFromName(name);
+}
+
 int yguilib_sdl3_capture_mouse(int enabled) {
   if (!g_sdl_initialized) {
     return -1;

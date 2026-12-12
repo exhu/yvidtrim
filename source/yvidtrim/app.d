@@ -2,6 +2,7 @@
 module yvidtrim.app;
 
 import std.path : baseName;
+import std.process : environment;
 import std.stdio : stderr, stdout, write, writeln;
 import yguilib.app : App;
 import yguilib.controls.register : registerStandardControls;
@@ -20,6 +21,7 @@ import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
+import yvidtrim.user_config : loadUserKeyBindings, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -63,6 +65,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   );
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
+  // Building these registers their commands, so that the user's key bindings
+  // can name them; loaded before the view, whose tooltips show the keys.
+  auto screenshots = ScreenshotControllerBuilder.make(app.getUi()).build();
+  auto debugDraw = DebugDrawControllerBuilder.make(app.getUi()).build();
+  loadUserKeyBindings(app.getUi().getCommands(),
+    userKeyBindingsPath((name) => environment.get(name)));
   const events =
     app.getUi().getEvents().registerSet!MainEvents("yvidtrim.main");
 
@@ -108,10 +116,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
   // F12 screenshots and Alt+F12 debug draw; pushed last to see keys first.
-  app.getUi().pushController(ScreenshotControllerBuilder.make(app.getUi(
-    )).build());
-  app.getUi().pushController(DebugDrawControllerBuilder.make(app.getUi()).build(
-    ));
+  app.getUi().pushController(screenshots);
+  app.getUi().pushController(debugDraw);
   view.update();
 
   app.run();

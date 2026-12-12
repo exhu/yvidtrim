@@ -284,6 +284,11 @@ int main(void) {
   uint32_t key_ret = yguilib_sdl3_get_key_from_name("Return");
   assert(key_ret == 13);
 
+  assert(strcmp(yguilib_sdl3_get_scancode_name(56), "/") == 0);
+  assert(yguilib_sdl3_get_scancode_from_name("/") == 56);
+  assert(yguilib_sdl3_get_scancode_from_name("?") == 0);
+  assert(yguilib_sdl3_get_scancode_from_name(NULL) == 0);
+
   yguilib_sdl3_log_priority(
     YGUILIB_SDL3_LOG_PRIORITY_INFO,
     "Testing yguilib_sdl3_log_priority info"
