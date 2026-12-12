@@ -12,18 +12,20 @@ final class DataSystem : WidgetSystem {
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
-    foreach (vw; ctx.visibleWidgets) {
+    foreach (vw; ctx.getPreLayoutWidgets()) {
       if (vw.widget !is null && vw.widget.components.widgetArray !is null) {
-        handleWidgetArray(vw.widget);
+        if (handleWidgetArray(vw.widget)) {
+          ctx.unclippedDirty = true;
+        }
       }
     }
   }
 
 private:
-  void handleWidgetArray(Widget w) {
+  bool handleWidgetArray(Widget w) {
     WidgetArrayComponent c = w.components.widgetArray;
     if (c is null || c.provider is null) {
-      return;
+      return false;
     }
 
     size_t visibleCount = 0;
@@ -63,6 +65,7 @@ private:
       }
       c.modelChanged = false;
     }
+    return layoutChanged;
   }
 }
 
@@ -322,5 +325,30 @@ unittest {
   assert(container.getChildren().length == 0);
   assert(noOpProv.updateCalls == 0);
   assert(container.getLayoutDirty());
+  assert(ctx.unclippedDirty);
+}
+
+// Verifies DataSystem.preLayout prefers ctx.unclippedWidgets (zero-sized
+// containers) and flags ctx.unclippedDirty only when child count/visibility
+// changes.
+unittest {
+  auto ds = new DataSystem();
+  auto container = new Widget(1);
+  container.rect = RectF(0, 0, 0, 0);
+  auto comp = new WidgetArrayComponent();
+  auto prov = new MockWidgetArrayProvider();
+  comp.provider = prov;
+  comp.itemsCount = 2;
+  container.components.widgetArray = comp;
+
+  WidgetSystemContext ctx;
+  ctx.unclippedWidgets = [VisibleWidget(container, RectF(0, 0, 0, 0))];
+  ds.preLayout(ctx);
+  assert(container.getChildren().length == 2);
+  assert(ctx.unclippedDirty);
+
+  ctx.unclippedDirty = false;
+  ds.preLayout(ctx);
+  assert(!ctx.unclippedDirty);
 }
 

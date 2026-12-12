@@ -1,3 +1,20 @@
+- yguilib: attach `SizeComponent` consistently in composite builders (e.g.
+  `TabControlBuilder`, matching `buttonSize.height` on cross axis) and expose
+  fluent sizing methods (`.autoSize()`, `.fixedHeight()`, `.fractionWidth()`)
+  or a safe `Widget.ensureSize()` helper.
+
+- yguilib: decouple composite control sync (e.g. `TabControl`) from
+  controller stack order and event consumption—either drive `TabsModel`
+  visual sync in a `WidgetSystem` (like `SwitcherSystem`) or update
+  `TabsModel` on internal `buttonPress` before emitting the public `switched`
+  event so app controllers can safely consume `switched`.
+
+
+- yguilib: add a `TabbedPanelBuilder` (or shared `TabControl` + `Switcher`
+  selection binding and style in `yguilib.style`) so tabbed pages do not need
+  manual boilerplate for `TabsModel`, `SwitcherModel`, zero-gap wrapper,
+  framed container, and controller/view sync.
+
 - make C shortcut for Crop on the main screen (enters crop edit mode, after
 confirm/cancel returns to options Crop page, as if it is called from already
 opened options dialog before).
@@ -14,30 +31,6 @@ display original dimension of the source video.
   modifications (future features) require the reencoding path; with only
   in/out points set, smart cut stays the default.
 
-- yguilib: avoid culling zero-sized `autoSize` containers and anchored layers
-  (e.g. `dialogLayer`, `popupMenuLayer`, which start hidden with
-  `RectF(0, 0, 0, 0)`) before `preLayout` (`DataSystem`, `TextEditSystem`)
-  runs. Run `preLayout` over `unclippedWidgets` (and account for
-  `SwitcherSystem.preLayout` at priority `-50` unhiding children) so
-  `WidgetArrayComponent` (e.g. `TabControl` in the Options dialog opened via
-  `Ctrl+,`) populates on the first frame without needing a dummy non-zero
-  `RectF` or a follow-up timer frame.
-
-- yguilib: decouple composite control sync (e.g. `TabControl`) from
-  controller stack order and event consumption—either drive `TabsModel`
-  visual sync in a `WidgetSystem` (like `SwitcherSystem`) or update
-  `TabsModel` on internal `buttonPress` before emitting the public `switched`
-  event so app controllers can safely consume `switched`.
-
-- yguilib: attach `SizeComponent` consistently in composite builders (e.g.
-  `TabControlBuilder`, matching `buttonSize.height` on cross axis) and expose
-  fluent sizing methods (`.autoSize()`, `.fixedHeight()`, `.fractionWidth()`)
-  or a safe `Widget.ensureSize()` helper.
-
-- yguilib: add a `TabbedPanelBuilder` (or shared `TabControl` + `Switcher`
-  selection binding and style in `yguilib.style`) so tabbed pages do not need
-  manual boilerplate for `TabsModel`, `SwitcherModel`, zero-gap wrapper,
-  framed container, and controller/view sync.
 
 - excessive helpers in registry.d, think if they are necessary, because they just wrap
 a function call, e.g.

@@ -465,7 +465,7 @@ private:
     if (focused !is null) {
       syncModel(focused, ctx);
     }
-    foreach (ref vw; ctx.visibleWidgets) {
+    foreach (ref vw; ctx.getPreLayoutWidgets()) {
       if (vw.widget !is null && vw.widget !is focused) {
         syncModel(vw.widget, ctx);
       }

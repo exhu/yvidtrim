@@ -87,6 +87,7 @@ final class WidgetSystemPipeline {
       return;
     }
     fLastVisibleWidgets = null;
+    fLastUnclippedWidgets = null;
     collector.clearBuffer();
     foreach (s; systems[].dup) {
       s.onWidgetReleased(w);
@@ -230,6 +231,7 @@ private:
       ctx.renderer = window.renderer;
     }
     ctx.visibleWidgets = fLastVisibleWidgets;
+    ctx.unclippedWidgets = fLastUnclippedWidgets;
     return ctx;
   }
 
@@ -240,14 +242,24 @@ private:
     WidgetSystemContext ctx = makeContext(window);
     assert(ctx.root !is null);
     assert(ctx.renderer !is null);
-    if (preLayoutSystems.length > 0 &&
-        (fLastVisibleWidgets.length == 0 || ctx.root.isTreeLayoutDirty())) {
-      fLastVisibleWidgets = collector.collectVisibleWithRenderer(
-        ctx.root,
-        ctx.renderer,
-        false
-      );
-      ctx.visibleWidgets = fLastVisibleWidgets;
+    if (preLayoutSystems.length > 0) {
+      const bool layoutDirty = ctx.root.isTreeLayoutDirty();
+      if (fLastUnclippedWidgets.length == 0 || layoutDirty) {
+        fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
+          ctx.root,
+          ctx.renderer,
+          true
+        );
+        ctx.unclippedWidgets = fLastUnclippedWidgets;
+      }
+      if (fLastVisibleWidgets.length == 0 || layoutDirty) {
+        fLastVisibleWidgets = collector.collectVisibleWithRenderer(
+          ctx.root,
+          ctx.renderer,
+          false
+        );
+        ctx.visibleWidgets = fLastVisibleWidgets;
+      }
     }
     runPreLayoutPhase(ctx);
     runLayoutAndPostLayoutPhases(ctx);
@@ -257,6 +269,15 @@ private:
   void runPreLayoutPhase(ref WidgetSystemContext ctx) {
     foreach (s; preLayoutSystems) {
       s.preLayout(ctx);
+      if (ctx.unclippedDirty) {
+        ctx.unclippedDirty = false;
+        fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
+          ctx.root,
+          ctx.renderer,
+          true
+        );
+        ctx.unclippedWidgets = fLastUnclippedWidgets;
+      }
     }
   }
 
@@ -265,11 +286,12 @@ private:
       return;
     }
 
-    ctx.unclippedWidgets = collector.collectVisibleWithRenderer(
+    fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
       ctx.root,
       ctx.renderer,
       true
     );
+    ctx.unclippedWidgets = fLastUnclippedWidgets;
 
     snapshotRects(ctx.unclippedWidgets);
 
@@ -392,6 +414,7 @@ private:
   WidgetSystemHost host;
   VisibleWidgetsCollector collector;
   VisibleWidgets fLastVisibleWidgets;
+  VisibleWidgets fLastUnclippedWidgets;
   Appender!(RectF[]) oldRectBuf;
 
   ReusableArray!WidgetSystem systems;
@@ -957,4 +980,132 @@ unittest {
   pipeline.notifyWindowClosed(win);
   assert(sys.closedWin is win);
   assert(pipeline.findSystemByType(typeid(LifecycleSystem)) is null);
+}
+
+// Verifies that a hidden zero-sized anchored switcher layer containing an
+// autoSize WidgetArrayComponent and TextEditComponent populates and syncs on
+// the very first updateAndRenderTree pass (both from clean and dirty root).
+unittest {
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+  import yguilib.events.event_id : EventRegistry;
+  import yguilib.model : ModelTracker;
+  import yguilib.widgets.data_comp : WidgetArrayComponent,
+    WidgetArrayProvider;
+  import yguilib.widgets.internal.data_system : DataSystem;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+  import yguilib.widgets.internal.text_edit_system : TextEditSystem;
+  import yguilib.widgets.layout_comp : Anchor, FlexContainer, Size;
+  import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
+  import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(320, 240, "test_zero_sized_prelayout");
+  win.create();
+  scope (exit) win.destroy();
+
+  final class FixedItemProvider : WidgetArrayProvider {
+    uint nextId = 200;
+    override void addWidget(Widget parent) {
+      auto item = new Widget(nextId++);
+      item.components.size = Size.fixed(50.0f, 20.0f);
+      parent.addChild(item);
+    }
+    override void updateWidgetAt(Widget w, size_t index) {}
+  }
+
+  auto host = new DummyHost;
+  auto pipeline = new WidgetSystemPipeline(host);
+  auto evReg = new EventRegistry();
+  pipeline.registerSystem(new SwitcherSystem());
+  pipeline.registerSystem(new DataSystem());
+  pipeline.registerSystem(new TextEditSystem(evReg));
+  pipeline.registerSystem(new LayoutSystem());
+
+  auto root = new Widget(1);
+  root.rect = RectF(0, 0, 320, 240);
+  win.rootWidget = root;
+
+  auto layer = new Widget(2);
+  layer.rect = RectF(0, 0, 0, 0);
+  layer.visible = false;
+  layer.components.size = Size.autoSize();
+  layer.components.anchor = new Anchor()
+    .withLeft(0.0f).withTop(0.0f).withRight(0.0f).withBottom(0.0f);
+  auto swModel = new SwitcherModel();
+  swModel.selectNone = true;
+  auto swTracker = ModelTracker!SwitcherModel(swModel);
+  auto swComp = new SwitcherComponent(
+    ModelTracker!SwitcherModel.from(swTracker)
+  );
+  swComp.hideWhenEmpty = true;
+  layer.components.switcher = swComp;
+  root.addChild(layer);
+
+  auto card = new Widget(3);
+  card.name = "card";
+  card.rect = RectF(0, 0, 0, 0);
+  card.visible = false;
+  card.components.size = Size.autoSize();
+  card.components.flexContainer = new FlexContainer();
+  layer.addChild(card);
+
+  auto arrBox = new Widget(4);
+  arrBox.rect = RectF(0, 0, 0, 0);
+  arrBox.components.size = Size.autoSize();
+  arrBox.components.flexContainer = new FlexContainer();
+  auto arrComp = new WidgetArrayComponent();
+  arrComp.provider = new FixedItemProvider();
+  arrComp.itemsCount = 2;
+  arrBox.components.widgetArray = arrComp;
+  card.addChild(arrBox);
+
+  auto edit = new Widget(5);
+  edit.rect = RectF(0, 0, 0, 0);
+  edit.components.size = Size.fixed(80.0f, 24.0f);
+  auto textModel = new TextEditModel();
+  textModel.text = "hello";
+  auto textTracker = ModelTracker!TextEditModel(textModel);
+  edit.components.textEdit = new TextEditComponent(
+    ModelTracker!TextEditModel.from(textTracker)
+  );
+  card.addChild(edit);
+
+  // Frame 0: layer stays hidden and unpopulated.
+  pipeline.updateAndRenderTree(win);
+  assert(!layer.visible && arrBox.getChildren().length == 0);
+
+  // Select card while root is clean: first pass must unhide, populate, sync,
+  // and lay out to non-zero sizes immediately.
+  auto sm = swTracker.edit();
+  sm.selectName("card");
+  swTracker.commit(sm);
+  pipeline.updateAndRenderTree(win);
+  assert(layer.visible && card.visible);
+  assert(layer.rect == RectF(0, 0, 320, 240));
+  assert(arrBox.getChildren().length == 2);
+  assert(arrBox.rect.width >= 100.0f && arrBox.rect.height >= 20.0f);
+  assert(edit.components.textEdit.syncedText == "hello");
+
+  // Hide, mutate model and mark root layout-dirty before selecting again:
+  // SwitcherSystem.preLayout must still trigger unclipped refresh.
+  sm = swTracker.edit();
+  sm.clearSelection();
+  swTracker.commit(sm);
+  pipeline.updateAndRenderTree(win);
+  assert(!layer.visible);
+
+  auto tm = textTracker.edit();
+  tm.text = "updated";
+  textTracker.commit(tm);
+  arrComp.itemsCount = 3;
+  root.update(WidgetUpdateScope.layout);
+  sm = swTracker.edit();
+  sm.selectName("card");
+  swTracker.commit(sm);
+  pipeline.updateAndRenderTree(win);
+  assert(layer.visible && arrBox.getChildren().length == 3);
+  assert(edit.components.textEdit.syncedText == "updated");
 }

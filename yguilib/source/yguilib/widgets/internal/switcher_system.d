@@ -117,7 +117,9 @@ final class SwitcherSystem : WidgetSystem {
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
-    syncTree(ctx.root);
+    if (syncTree(ctx.root)) {
+      ctx.unclippedDirty = true;
+    }
   }
 
   override void onWidgetReleased(Widget w) {
@@ -136,17 +138,21 @@ final class SwitcherSystem : WidgetSystem {
 private:
   /// Walks all live widgets from `w` (including hidden `hideWhenEmpty`
   /// switchers) so model changes can reveal a hidden switcher on the same
-  /// frame.
-  static void syncTree(Widget w) {
+  /// frame. Returns true if any widget's visibility changed.
+  static bool syncTree(Widget w) {
     if (w is null || w.getReleased()) {
-      return;
+      return false;
     }
+    bool changed = false;
     if (w.components.switcher !is null) {
-      syncSwitcher(w);
+      changed = syncSwitcher(w);
     }
     foreach (child; w.getChildren()) {
-      syncTree(child);
+      if (syncTree(child)) {
+        changed = true;
+      }
     }
+    return changed;
   }
 }
 
@@ -193,12 +199,18 @@ unittest {
   sys.update(ctx);
   assert(box.visible && !a.visible && b.visible);
 
-  // Adding a new child later: preLayout hides it automatically.
+  // Adding a new child later: preLayout hides it automatically and flags
+  // unclippedDirty; a no-op preLayout leaves unclippedDirty false.
   auto c = fix.makeChildWithRect(box, RectF(0, 0, 100, 80));
   c.name = "gamma";
   assert(c.visible);
+  ctx.unclippedDirty = false;
   sys.preLayout(ctx);
+  assert(ctx.unclippedDirty);
   assert(box.visible && !a.visible && b.visible && !c.visible);
+  ctx.unclippedDirty = false;
+  sys.preLayout(ctx);
+  assert(!ctx.unclippedDirty);
 
   // Releasing the active child hides the container when hideWhenEmpty is true.
   sys.onWidgetReleased(b);

@@ -113,8 +113,19 @@ struct WidgetSystemContext {
   /// Visible widgets collected with parent clipping (for event, postLayout,
   /// and render phases).
   VisibleWidgets visibleWidgets;
-  /// Visible widgets collected without parent clipping (for layout phase).
+  /// Visible widgets collected without parent clipping (for preLayout and
+  /// layout phases).
   VisibleWidgets unclippedWidgets;
+  /// Set by a `preLayout` system (e.g. `SwitcherSystem`, `DataSystem`) when
+  /// it unhides, hides, or adds widgets so the pipeline refreshes
+  /// `unclippedWidgets` before running remaining `preLayout` systems.
+  bool unclippedDirty;
+
+  /// Returns `unclippedWidgets` when populated, falling back to
+  /// `visibleWidgets` for isolated unit tests that only set `visibleWidgets`.
+  VisibleWidgets getPreLayoutWidgets() nothrow @safe {
+    return unclippedWidgets.length > 0 ? unclippedWidgets : visibleWidgets;
+  }
 }
 
 /// Base class for all internal and user-defined systems that process

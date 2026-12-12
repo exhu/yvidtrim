@@ -78,6 +78,7 @@ import yguilib.widgets.internal.press_support : ButtonAnimDriver, PressTracker,
   emitButtonAction;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
+import yguilib.widgets.visible : VisibleWidgets;
 
 package(yguilib):
 
@@ -162,11 +163,11 @@ final class ButtonSystem : WidgetSystem {
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
-    syncEnabledStates(ctx);
+    syncEnabledStates(ctx.getPreLayoutWidgets());
   }
 
   override void postLayout(ref WidgetSystemContext ctx) {
-    syncEnabledStates(ctx);
+    syncEnabledStates(ctx.visibleWidgets);
     anim.removeInvisible(host, (Widget w) {
       auto comp = w.components.button;
       if (comp !is null) {
@@ -267,8 +268,8 @@ private:
   /// Applies disabled/normal colours to visible buttons whose
   /// `inputEnabled` changed since their colours were last applied (a
   /// command button first takes its command's enabled state).
-  void syncEnabledStates(ref WidgetSystemContext ctx) {
-    foreach (ref vw; ctx.visibleWidgets) {
+  void syncEnabledStates(VisibleWidgets widgets) {
+    foreach (ref vw; widgets) {
       if (vw.widget is null) {
         continue;
       }

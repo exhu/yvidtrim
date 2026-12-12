@@ -94,7 +94,7 @@ final class VideoSystem : WidgetSystem {
   /// Discovers visible surfaces and reschedules on clock changes.
   override void preLayout(ref WidgetSystemContext ctx) {
     pruneDetached();
-    discover(ctx.visibleWidgets);
+    discover(ctx.getPreLayoutWidgets());
     foreach (ref k; fKnown) {
       VideoStream s = k.stream;
       if (s.clockVersion != s.seenClockVersion) {

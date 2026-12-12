@@ -15,6 +15,7 @@ import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.internal.press_support : emitButtonAction, PressTracker;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
+import yguilib.widgets.visible : VisibleWidgets;
 
 package(yguilib):
 
@@ -69,11 +70,11 @@ final class CheckboxSystem : WidgetSystem {
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
-    syncStates(ctx);
+    syncStates(ctx.getPreLayoutWidgets());
   }
 
   override void postLayout(ref WidgetSystemContext ctx) {
-    syncStates(ctx);
+    syncStates(ctx.visibleWidgets);
     press.forgetInvisible();
   }
 
@@ -89,8 +90,8 @@ private:
   bool pressedByKey = false;
   Scancode pressScancode;
 
-  void syncStates(ref WidgetSystemContext ctx) {
-    foreach (ref vw; ctx.visibleWidgets) {
+  void syncStates(VisibleWidgets widgets) {
+    foreach (ref vw; widgets) {
       if (vw.widget is null) {
         continue;
       }

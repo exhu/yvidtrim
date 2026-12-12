@@ -1376,12 +1376,41 @@ unittest {
       return Effects();
     }
   }
+  import yguilib.widgets.system : SystemPhase, WidgetSystem,
+    WidgetSystemContext;
+
+  final class FirstOpenFrameProbe : WidgetSystem {
+    Widget layer;
+    Widget tabs;
+    bool observed = false;
+    size_t firstFrameTabCount = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.postLayout;
+    }
+
+    override void postLayout(ref WidgetSystemContext ctx) {
+      if (!observed && layer.visible) {
+        observed = true;
+        firstFrameTabCount = tabs.getChildren().length;
+      }
+    }
+  }
+
+  auto probe = new FirstOpenFrameProbe();
+  probe.layer = view.fWidgets.dialogLayer;
+  probe.tabs = view.fWidgets.overlays.optionsTabControl
+    .getChildren()[1].getChildren()[0];
+  ui.registerWidgetSystem(probe);
+
   auto checkCtrl = new CheckCtrl(ui);
   ui.pushController(checkCtrl);
   app.run();
 
   import yguilib.style : tabActiveBg, tabInactiveBg;
 
+  assert(probe.observed);
+  assert(probe.firstFrameTabCount == 2);
   assert(checkCtrl.tabsReadyOnFirstFrame);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
