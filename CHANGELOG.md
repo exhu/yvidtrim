@@ -9,6 +9,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
+### Added
+
+- Checkable commands and popup menu items in `yguilib`, with command state
+  observed through a `VersionedModel`.
+- Keep audio option in `yvidtrim`, with smart cut planner updates.
+
+### Changed
+
+- `yguilib` simplified: built-in `ButtonComponent`, unified `TextInput` and
+  `WidgetBuilder.component`, merged tiny modules, and renamed widget component
+  modules to `*_comp.d`.
+- Accessors renamed to `getXxx`/`setXxx` across `yguilib` and the apps.
+- `VideoTransport` moved from `yguilib` to `guidemo`.
+- Render and commands modules renamed, and their `package.d` files dropped.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added
