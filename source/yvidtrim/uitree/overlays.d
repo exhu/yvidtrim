@@ -30,8 +30,8 @@ import yguilib.widget : Widget, WidgetUpdateScope;
 import yguilib.widget.builder : WidgetBuilder;
 import yguilib.widget.drawing_comp : TextLabel;
 import yguilib.widget.text_edit_comp : TextEditModel;
-import yguilib.widget.layout_comp : AlignItems, FlexDirection,
-  JustifyContent;
+import yguilib.widget.layout_comp : AlignItems, Dimension, FlexDirection,
+  JustifyContent, SizingMode;
 import yguilib.widget.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.version_info : yvidtrimAboutText;
@@ -274,6 +274,16 @@ OverlayWidgets buildOverlays(
 
 private:
 
+/**
+ * Replaces the fixed width of `w`, a child of a stretching card column, so
+ * that it follows the card when the window clamps the card's size.
+ */
+void followCardWidth(Widget w) {
+  assert(w !is null, "w must not be null");
+  w.components.size.width = Dimension(1.0f, SizingMode.fraction);
+  w.update(WidgetUpdateScope.layout);
+}
+
 void buildHelpOverlay(
   UiSystem ui,
   Widget layer,
@@ -353,6 +363,7 @@ void buildJumpOverlay(
     .editedEvent(jumpEditedEvent)
     .contextMenu(false)
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
+  followCardWidth(ow.jumpEdit);
 
   ow.jumpErrorLabel = WidgetBuilder.make(ui)
     .parent(ow.jumpCard)
@@ -401,6 +412,7 @@ void buildOptionsOverlay(
     .command(cmds.keepAudio)
     .fixedSize(optionsInnerWidth, 28.0f)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
+  followCardWidth(ow.optionsKeepAudioCheckbox);
 
   WidgetBuilder.make(ui)
     .parent(ow.optionsCard)
@@ -638,7 +650,6 @@ unittest {
     scrollableTextBoxWidgetViewName;
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widget.layout_comp : SizingMode;
   import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
 
@@ -726,6 +737,11 @@ unittest {
   assert(ow.exportVirtList.components.size.width.mode == SizingMode.fraction);
   assert(ow.exportVirtList.components.size.height.mode == SizingMode.fraction);
   assert(ow.exportProgressBar.components.customDraw !is null);
+  // Controls in resizable cards keep their height but not their width.
+  foreach (control; [ow.jumpEdit, ow.optionsKeepAudioCheckbox]) {
+    assert(control.components.size.width.mode == SizingMode.fraction);
+    assert(control.components.size.height.mode == SizingMode.fixed);
+  }
   assert(ow.exportActionButton.components.textLabel.caption == "Cancel");
 
   ow.exportLogProvider.appendLines(["line 1", "line 2"]);
