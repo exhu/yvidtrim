@@ -9,6 +9,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `yvidtrim` timeline shows the playback position with an arrow. The In/Out
+  marks are on the same scale as the arrow and the timeline thumb.
+
 ### Changed
 
 - `yvidtrim` timecode in the info strip is a button: clicking it opens the

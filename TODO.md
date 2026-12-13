@@ -1,5 +1,3 @@
-- yvidtrim: display playhead position with a vertical arrow on the timeline.
-
 - yvidtrim: add option to scale interface (user scaling) in Basic tab in options
 dialog: add text field for percent scaling input, and a button "2x" near that
 field, that puts 200% there , stored and loaded on start from the config.json

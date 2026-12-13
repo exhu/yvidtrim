@@ -1,10 +1,10 @@
 /**
  * Timeline scrub bar combining `ScrollbarBuilder` with `[In, Out]` marker
- * range and tick overlay rendering.
+ * range, tick and playhead arrow overlay rendering.
  */
 module yvidtrim.uitree.timeline;
 
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : ScrollbarStyle, WidgetColors;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick, ScrollbarWidgetView, scrollbarWidgetViewName;
@@ -37,8 +37,9 @@ struct TimelineWidgets {
 
 /**
  * Builds a full-width 28 px timeline scrub bar with a `Scrollbar` child and a
- * pass-through `CustomDraw` overlay painting the `[In, Out]` range highlight
- * and In/Out ticks aligned with the scrollbar track.
+ * pass-through `CustomDraw` overlay painting the `[In, Out]` range highlight,
+ * In/Out ticks and the playhead arrow. All of them use the scale of the
+ * thumb centre, so the arrow marks the middle of the thumb.
  *
  * `parent` is `@nullable` for isolated headless unit tests.
  */
@@ -74,6 +75,7 @@ TimelineWidgets buildTimelineBar(
   attachFillAnchors(scrollbar);
 
   Widget track = findScrollbarTrack(ui, scrollbar);
+  Widget thumb = findScrollbarThumb(ui, scrollbar);
   auto state = new TimelineState();
   auto drawPath = new Path2d();
 
@@ -87,7 +89,7 @@ TimelineWidgets buildTimelineBar(
     .anchorRight(0.0f)
     .anchorBottom(0.0f)
     .onDraw((Renderer r, in Widget w) {
-      drawTimelineMarkers(r, w, track, state, drawPath);
+      drawTimelineMarkers(r, w, track, thumb, state, drawPath);
     })
     .build();
 
@@ -167,6 +169,27 @@ Widget findScrollbarTrack(UiSystem ui, Widget scrollbar) {
   return null;
 }
 
+Widget findScrollbarThumb(UiSystem ui, Widget scrollbar) {
+  auto sbv = cast(ScrollbarWidgetView)
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
+  assert(sbv !is null, "scrollbar widget view must be registered");
+  Widget thumb = sbv.thumb(scrollbar);
+  assert(thumb !is null, "timeline scrollbar must have a thumb");
+  return thumb;
+}
+
+/// X of the thumb centre when the scrollbar is at `us`, inside `area`.
+float timelinePixelFromUs(
+  long us, long durationUs, RectF area, float thumbLen
+) {
+  import std.algorithm.comparison : clamp;
+
+  assert(durationUs > 0, "duration must be positive");
+  const double ratio = clamp(cast(double) us / durationUs, 0.0, 1.0);
+  const float len = clamp(thumbLen, 0.0f, area.width);
+  return area.x + len / 2.0f + cast(float)(ratio * (area.width - len));
+}
+
 RectF resolveTrackRect(in Widget overlay, const Widget track) {
   if (track !is null) {
     const RectF tr = track.rect;
@@ -182,6 +205,7 @@ void drawTimelineMarkers(
   Renderer r,
   in Widget overlay,
   const Widget track,
+  const Widget thumb,
   const TimelineState state,
   Path2d drawPath
 ) {
@@ -199,11 +223,12 @@ void drawTimelineMarkers(
     return;
   }
 
-  const double dur = cast(double) state.durationUs;
-  const double inRatio = clamp(cast(double) state.markInUs / dur, 0.0, 1.0);
-  const double outRatio = clamp(cast(double) state.markOutUs / dur, 0.0, 1.0);
-  const float xIn = area.x + cast(float)(inRatio * area.width);
-  const float xOut = area.x + cast(float)(outRatio * area.width);
+  float pixelFromUs(long us) {
+    return timelinePixelFromUs(us, state.durationUs, area, thumb.rect.width);
+  }
+
+  const float xIn = pixelFromUs(state.markInUs);
+  const float xOut = pixelFromUs(state.markOutUs);
 
   if (xOut > xIn) {
     drawPath.clear();
@@ -220,6 +245,29 @@ void drawTimelineMarkers(
   const float outX = clamp(xOut - 1.0f, area.x, maxTickX);
   drawMarkerTick(c, drawPath, outX, area.y, area.height,
     ColorF(0.98f, 0.65f, 0.20f, 0.95f));
+
+  drawPlayheadArrow(c, drawPath, pixelFromUs(state.posUs), area.y, area.height);
+}
+
+/// Downward arrow over the full track height, centred on `x`.
+void drawPlayheadArrow(
+  Canvas c,
+  Path2d drawPath,
+  float x,
+  float y,
+  float h
+) {
+  enum float headHalfWidth = 5.0f;
+  enum float headHeight = 7.0f;
+
+  drawPath.clear();
+  drawPath.moveTo(PointF(x - headHalfWidth, y));
+  drawPath.lineTo(PointF(x + headHalfWidth, y));
+  drawPath.lineTo(PointF(x, y + headHeight));
+  drawPath.closePath();
+  drawPath.rect(RectF(x - 1.0f, y, 2.0f, h));
+  c.setFillStyle(FillStyle.solid(ColorF(1.0f, 0.32f, 0.38f, 1.0f)));
+  c.fill(drawPath);
 }
 
 void drawMarkerTick(
@@ -289,4 +337,15 @@ unittest {
   assert(empty.visibleSize == 1);
   assert(empty.stepSize == 1);
   assert(empty.trackClick == ScrollbarTrackClick.jump);
+}
+
+// Playhead x follows the thumb centre and clamps to the clip.
+unittest {
+  const area = RectF(10, 0, 200, 24);
+  assert(timelinePixelFromUs(0, 1_000, area, 20) == 20);
+  assert(timelinePixelFromUs(500, 1_000, area, 20) == 110);
+  assert(timelinePixelFromUs(1_000, 1_000, area, 20) == 200);
+  assert(timelinePixelFromUs(-50, 1_000, area, 20) == 20);
+  assert(timelinePixelFromUs(2_000, 1_000, area, 20) == 200);
+  assert(timelinePixelFromUs(0, 1_000, area, 300) == 110);
 }
