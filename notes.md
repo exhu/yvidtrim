@@ -11,3 +11,9 @@ video as..."
 - systems, controllers, registered views, and fixed widget hierarchy (root, content, dialog layer, menu layer...)
 
 - widgets creation is quite cumbersome
+
+- the initial design where dependent updates are postponed to next frame is constantly circumvented
+by llm: it moves composite control logic to systems and updates visible widgets multiple times
+as system phases change to make a finished layout in one frame, instead of postponing via update
+events through the queue. The same case for tabcontrol logic -- it adds a system to coordinate
+model updates of tab and page switcher.
