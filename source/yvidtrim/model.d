@@ -9,6 +9,7 @@ import yvidtrim.smartcut.runner : ExportStatus;
 enum OptionsTab {
   basic,
   crop,
+  scale,
 }
 
 /// Active modal overlay shown over the main player window.
@@ -65,17 +66,30 @@ struct CropRect {
   CropRect proposedEvenSize() const nothrow @safe @nogc {
     return CropRect(x, y, roundUpEven(w), roundUpEven(h));
   }
+}
 
-private:
+/// Largest width or height a typed scale value is clamped to.
+enum int maxScaleDimension = 16_384;
 
-  static int roundUpEven(int v) nothrow @safe @nogc {
-    if (v <= 0) {
-      return 0;
-    }
-    if (v >= int.max) {
-      return int.max - 1;
-    }
-    return (v + 1) & ~1;
+/// Dimension of the scale size.
+enum ScaleAxis {
+  w,
+  h,
+}
+
+/// Pixel dimensions of a scaled video frame.
+struct ScaleSize {
+  int w;
+  int h;
+
+  /// True when either width or height is odd.
+  bool hasOddDimensions() const nothrow @safe @nogc {
+    return (w & 1) != 0 || (h & 1) != 0;
+  }
+
+  /// Returns a copy with width and height rounded up to even integers.
+  ScaleSize proposedEvenSize() const nothrow @safe @nogc {
+    return ScaleSize(roundUpEven(w), roundUpEven(h));
   }
 }
 
@@ -130,6 +144,138 @@ final class OptionsModel : VersionedModel {
   int sourceHeight;
   /// When true, appends an even-dimension pad filter after `crop`.
   bool cropPadEven;
+  /// When true, re-encode export scales the (cropped) video to
+  /// `outputScaleSize`.
+  bool scaleEnabled;
+  /// When true (default), the dimension other than `scaleDriver` follows the
+  /// aspect ratio of `inputScaleSize`.
+  bool scaleKeepAspect = true;
+  /// When true, appends an even-dimension pad filter after `scale`.
+  bool scalePadEven;
+  /// Typed scale width; 0 follows the input size.
+  int scaleW;
+  /// Typed scale height; 0 follows the input size.
+  int scaleH;
+  /// Last typed dimension, which leads while `scaleKeepAspect` is set.
+  ScaleAxis scaleDriver = ScaleAxis.w;
+
+  /// Frame size entering the scale filter: the crop size or the source size.
+  ScaleSize inputScaleSize() const nothrow @safe @nogc {
+    return cropEnabled
+      ? ScaleSize(cropRect.w, cropRect.h)
+      : ScaleSize(sourceWidth, sourceHeight);
+  }
+
+  /// Frame size the scale filter produces from `inputScaleSize`.
+  ScaleSize outputScaleSize() const nothrow @safe @nogc {
+    const ScaleSize input = inputScaleSize();
+    if (!scaleKeepAspect) {
+      return ScaleSize(
+        scaleW > 0 ? scaleW : input.w, scaleH > 0 ? scaleH : input.h
+      );
+    }
+    const bool byWidth = scaleDriver == ScaleAxis.w;
+    const int typed = byWidth ? scaleW : scaleH;
+    if (typed <= 0 || input.w <= 0 || input.h <= 0) {
+      return input;
+    }
+    return byWidth
+      ? ScaleSize(typed, proportionalDimension(typed, input.h, input.w))
+      : ScaleSize(proportionalDimension(typed, input.w, input.h), typed);
+  }
+
+  /// Applies `value` (at least 1, clamped to `maxScaleDimension`) typed into
+  /// the `axis` field. Without `scaleKeepAspect` the other one stays as is.
+  void setScaleDimension(ScaleAxis axis, int value) nothrow @safe @nogc {
+    import std.algorithm : clamp;
+
+    if (!scaleKeepAspect) {
+      freezeScaleSize();
+    }
+    const int clamped = clamp(value, 1, maxScaleDimension);
+    if (axis == ScaleAxis.w) {
+      scaleW = clamped;
+    } else {
+      scaleH = clamped;
+    }
+    scaleDriver = axis;
+  }
+
+  /// Sets `scaleKeepAspect`; clearing it keeps the current output size.
+  void setScaleKeepAspect(bool keep) nothrow @safe @nogc {
+    if (!keep) {
+      freezeScaleSize();
+    }
+    scaleKeepAspect = keep;
+  }
+
+private:
+
+  void freezeScaleSize() nothrow @safe @nogc {
+    const ScaleSize size = outputScaleSize();
+    scaleW = size.w;
+    scaleH = size.h;
+  }
+}
+
+private:
+
+int roundUpEven(int v) nothrow @safe @nogc {
+  if (v <= 0) {
+    return 0;
+  }
+  if (v >= int.max) {
+    return int.max - 1;
+  }
+  return (v + 1) & ~1;
+}
+
+/// `value * num / den` rounded, within `[1, maxScaleDimension]`.
+int proportionalDimension(int value, int num, int den) nothrow @safe @nogc {
+  import std.algorithm : clamp;
+
+  const long scaled = (cast(long) value * num + den / 2) / den;
+  return cast(int) clamp(scaled, 1L, cast(long) maxScaleDimension);
+}
+
+unittest {
+  auto opts = new OptionsModel();
+  opts.sourceWidth = 1920;
+  opts.sourceHeight = 1080;
+  assert(!opts.scaleEnabled && opts.scaleKeepAspect && !opts.scalePadEven);
+  assert(opts.outputScaleSize() == ScaleSize(1920, 1080));
+
+  // Either typed dimension leads; the other follows the source aspect.
+  opts.setScaleDimension(ScaleAxis.w, 1280);
+  assert(opts.outputScaleSize() == ScaleSize(1280, 720));
+  opts.setScaleDimension(ScaleAxis.h, 480);
+  assert(opts.outputScaleSize() == ScaleSize(853, 480));
+
+  // With Crop on, the crop rectangle gives the aspect, also after changes.
+  opts.cropEnabled = true;
+  opts.cropRect = CropRect(0, 0, 500, 500);
+  assert(opts.outputScaleSize() == ScaleSize(480, 480));
+  opts.cropRect = CropRect(0, 0, 400, 200);
+  assert(opts.outputScaleSize() == ScaleSize(960, 480));
+
+  // Without aspect both are fixed; turning it back on follows the driver.
+  opts.setScaleKeepAspect(false);
+  opts.cropEnabled = false;
+  assert(opts.outputScaleSize() == ScaleSize(960, 480));
+  opts.setScaleDimension(ScaleAxis.w, 101);
+  assert(opts.outputScaleSize() == ScaleSize(101, 480));
+  opts.setScaleKeepAspect(true);
+  assert(opts.outputScaleSize() == ScaleSize(101, 57));
+
+  opts.setScaleDimension(ScaleAxis.h, 1_000_000);
+  assert(opts.outputScaleSize()
+    == ScaleSize(maxScaleDimension, maxScaleDimension));
+  opts.setScaleDimension(ScaleAxis.w, 0);
+  assert(opts.outputScaleSize() == ScaleSize(1, 1));
+
+  assert(ScaleSize(101, 57).hasOddDimensions());
+  assert(ScaleSize(101, 57).proposedEvenSize() == ScaleSize(102, 58));
+  assert(!ScaleSize(102, 58).hasOddDimensions());
 }
 
 unittest {

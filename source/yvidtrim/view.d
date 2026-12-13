@@ -18,7 +18,7 @@ import yguilib.widgets.video_comp : VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
-  OverlayKind, ViewportUiMode;
+  OverlayKind, ScaleSize, ViewportUiMode;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
@@ -157,6 +157,14 @@ public:
     assert(fWidgets.overlays.optionsCropHEdit !is null);
     assert(fWidgets.overlays.optionsCropWarnLabel !is null);
     assert(fWidgets.overlays.optionsCropPadCheckbox !is null);
+    assert(fWidgets.overlays.optionsScalePage !is null);
+    assert(fWidgets.overlays.optionsScaleCheckbox !is null);
+    assert(fWidgets.overlays.optionsScaleWEdit !is null);
+    assert(fWidgets.overlays.optionsScaleHEdit !is null);
+    assert(fWidgets.overlays.optionsScaleSourceLabel !is null);
+    assert(fWidgets.overlays.optionsScaleAspectCheckbox !is null);
+    assert(fWidgets.overlays.optionsScaleWarnLabel !is null);
+    assert(fWidgets.overlays.optionsScalePadCheckbox !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -269,6 +277,7 @@ public:
     assert(opt !is null, "OptionsModel must not be null");
     syncContainerCombo(opt);
     syncCropOptions(opt);
+    syncScaleOptions(opt);
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
@@ -349,12 +358,20 @@ private:
       if (kind == OverlayKind.jumpTo) {
         fUi.focusWidget(fWidgets.overlays.jumpEdit);
       } else if (kind == OverlayKind.options) {
-        Widget targetFocus =
-          fTracker.getModel().optionsTab == OptionsTab.crop
-            ? fWidgets.overlays.optionsCropCheckbox
-            : fWidgets.overlays.optionsKeepAudioCheckbox;
-        fUi.focusWidget(targetFocus);
+        fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
       }
+    }
+  }
+
+  /// The control focused when the Options dialog opens on `tab`.
+  Widget firstWidgetOfTab(OptionsTab tab) {
+    final switch (tab) {
+      case OptionsTab.basic:
+        return fWidgets.overlays.optionsKeepAudioCheckbox;
+      case OptionsTab.crop:
+        return fWidgets.overlays.optionsCropCheckbox;
+      case OptionsTab.scale:
+        return fWidgets.overlays.optionsScaleCheckbox;
     }
   }
 
@@ -557,19 +574,61 @@ private:
       fWidgets.overlays.getCropHeightTracker(), opt.cropRect.h
     );
 
-    const bool oddOrTiny = hasVideo
+    // While scaling, the output size is checked on the Scale tab instead.
+    const bool oddOrTiny = hasVideo && !opt.scaleEnabled
       && (opt.cropRect.hasOddDimensions()
         || opt.cropRect.w < 2 || opt.cropRect.h < 2);
     updateVisibility(fWidgets.overlays.optionsCropWarnLabel, oddOrTiny);
     updateCaption(
       fWidgets.overlays.optionsCropWarnLabel,
-      oddOrTiny ? formatCropWarning(opt.cropRect) : ""
+      oddOrTiny ? formatSizeWarning(ScaleSize(
+        opt.cropRect.w, opt.cropRect.h
+      )) : ""
     );
     updateVisibility(fWidgets.overlays.optionsCropPadCheckbox, oddOrTiny);
     updateCheckboxChecked(
       fWidgets.overlays.optionsCropPadCheckbox, opt.cropPadEven
     );
     syncCropOverlayState(opt);
+  }
+
+  void syncScaleOptions(const OptionsModel opt) {
+    const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
+    foreach (w; [
+      fWidgets.overlays.optionsScaleCheckbox,
+      fWidgets.overlays.optionsScaleWEdit,
+      fWidgets.overlays.optionsScaleHEdit,
+      fWidgets.overlays.optionsScaleAspectCheckbox,
+      fWidgets.overlays.optionsScalePadCheckbox,
+    ]) {
+      updateInputEnabled(w, hasVideo);
+    }
+
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsScaleCheckbox, opt.scaleEnabled
+    );
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsScaleAspectCheckbox, opt.scaleKeepAspect
+    );
+    const ScaleSize size = opt.outputScaleSize();
+    updateTextEditInt(fWidgets.overlays.getScaleWidthTracker(), size.w);
+    updateTextEditInt(fWidgets.overlays.getScaleHeightTracker(), size.h);
+    updateCaption(
+      fWidgets.overlays.optionsScaleSourceLabel,
+      hasVideo ? formatScaleSource(opt) : ""
+    );
+
+    const bool oddOrTiny = hasVideo
+      && (size.hasOddDimensions() || size.w < 2 || size.h < 2);
+    updateVisibility(fWidgets.overlays.optionsScaleWarnLabel, oddOrTiny);
+    updateCaption(
+      fWidgets.overlays.optionsScaleWarnLabel,
+      oddOrTiny ? formatSizeWarning(size) : ""
+    );
+    updateVisibility(fWidgets.overlays.optionsScalePadCheckbox, oddOrTiny);
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsScalePadCheckbox, opt.scalePadEven
+    );
   }
 
   void syncCropOverlayState(const OptionsModel opt) {
@@ -694,13 +753,25 @@ void updateTextEditInt(
   tracker.commit(ed);
 }
 
-string formatCropWarning(in CropRect rect) {
+string formatSizeWarning(in ScaleSize size) {
   import std.format : format;
 
-  const CropRect even = rect.proposedEvenSize();
+  const ScaleSize even = size.proposedEvenSize();
   return format!(
     "Odd/tiny size (%dx%d) may fail in some encoders; try %dx%d or pad."
-  )(rect.w, rect.h, even.w, even.h);
+  )(size.w, size.h, even.w, even.h);
+}
+
+/// Source dimensions shown next to the scale fields, with the crop size that
+/// is scaled instead while Crop is on.
+string formatScaleSource(const OptionsModel opt) {
+  import std.format : format;
+
+  const string source =
+    format!"Source: %dx%d"(opt.sourceWidth, opt.sourceHeight);
+  return opt.cropEnabled
+    ? source ~ format!", crop %dx%d"(opt.cropRect.w, opt.cropRect.h)
+    : source;
 }
 
 void updateCaption(Widget w, string caption) {
@@ -1319,6 +1390,55 @@ unittest {
   }
   view.update();
   assert(ui.getFocusedWidget() is view.fWidgets.overlays.optionsCropCheckbox);
+
+  // Scale tab: fields show the derived size; odd output offers the pad.
+  import yvidtrim.model : ScaleAxis;
+  auto ow = view.fWidgets.overlays;
+  auto scaleOpt = new OptionsModel();
+  view.syncExportOptions(scaleOpt);
+  assert(!ow.optionsScaleCheckbox.inputEnabled);
+  assert(!ow.optionsScaleWEdit.inputEnabled);
+  assert(!ow.optionsScaleWarnLabel.visible);
+
+  scaleOpt.sourceWidth = 1920;
+  scaleOpt.sourceHeight = 1080;
+  view.syncExportOptions(scaleOpt);
+  assert(ow.optionsScaleCheckbox.inputEnabled);
+  assert(ow.optionsScaleAspectCheckbox.components.checkbox.checked);
+  assert(ow.getScaleWidthTracker().getModel().text == "1920");
+  assert(ow.getScaleHeightTracker().getModel().text == "1080");
+  assert(ow.optionsScaleSourceLabel.components.textLabel.caption
+    == "Source: 1920x1080");
+  assert(!ow.optionsScalePadCheckbox.visible);
+
+  scaleOpt.scaleEnabled = true;
+  scaleOpt.cropEnabled = true;
+  scaleOpt.cropRect = CropRect(0, 0, 301, 151);
+  scaleOpt.setScaleDimension(ScaleAxis.w, 301);
+  view.syncExportOptions(scaleOpt);
+  assert(ow.optionsScaleSourceLabel.components.textLabel.caption
+    == "Source: 1920x1080, crop 301x151");
+  assert(ow.getScaleHeightTracker().getModel().text == "151");
+  assert(ow.optionsScaleWarnLabel.visible);
+  assert(ow.optionsScalePadCheckbox.visible);
+  assert(!ow.optionsCropWarnLabel.visible);
+  assert(!ow.optionsCropPadCheckbox.visible);
+
+  {
+    auto mc = modelTracker.edit();
+    mc.optionsTab = OptionsTab.scale;
+    mc.activeOverlay = OverlayKind.none;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  {
+    auto mc = modelTracker.edit();
+    mc.activeOverlay = OverlayKind.options;
+    modelTracker.commit(mc);
+  }
+  view.update();
+  assert(ow.optionsScalePage.visible && !ow.optionsCropPage.visible);
+  assert(ui.getFocusedWidget() is ow.optionsScaleCheckbox);
 }
 
 // Live App layout & DataSystem test for tabbed Options dialog.
@@ -1372,7 +1492,7 @@ unittest {
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
         auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-        tabsReadyOnFirstFrame = (tabs.getChildren().length == 2);
+        tabsReadyOnFirstFrame = (tabs.getChildren().length == 3);
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
         basicCardWidth = ow.optionsCard.rect.width;
@@ -1427,16 +1547,17 @@ unittest {
   import yguilib.style : tabActiveBg, tabInactiveBg;
 
   assert(probe.observed);
-  assert(probe.firstFrameTabCount == 2);
+  assert(probe.firstFrameTabCount == 3);
   assert(checkCtrl.tabsReadyOnFirstFrame);
   assert(checkCtrl.basicVisibleBeforeSwitch);
   assert(checkCtrl.basicCardWidth >= 430.0f);
   assert(checkCtrl.basicComboFits);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-  assert(tabs.getChildren().length == 2);
+  assert(tabs.getChildren().length == 3);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
+  assert(tabs.getChildren()[2].components.textLabel.caption == "Scale");
   assert(tabs.getChildren()[0].components.button.style.normal.bg
     == tabInactiveBg);
   assert(tabs.getChildren()[1].components.button.style.normal.bg

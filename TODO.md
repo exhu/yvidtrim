@@ -1,10 +1,3 @@
-- add "Scale" tab page to options dialog. Put checkbox that enables scaling
-filter, two text fields for width and height; a warning and pad filter option
-like with crop.  Add checkbox "Keep aspect" (enabled by default), which changes
-alternative dimension value to match the original video aspect ratio when a new
-value is entered into any of the dimension text fields. Near the text field
-display original dimension of the source video.
-
 - flip/rotate tab to yvidtrim options:
 	- flip/mirror filter checkboxes (vertical, horizontal or both)
 	- 90/180/270 degree rotate filter (do we need counter-clockwise?): checkbox and combobox with the variant to apply
@@ -41,3 +34,11 @@ to allow direct opengl, shaders usage, then it can be extracted into a lib.
 - extended font management (proper name, styles)
 
 - invent a text format to construct widget trees to allow for visual editing
+
+- yvidtrim: non-square pixels in crop/scale. Probe does not read the sample
+  aspect ratio, so scale's "Keep aspect" uses stored pixel sizes and
+  `setsar=1` drops the SAR, distorting anamorphic sources.
+
+- yvidtrim: rotated mobile videos. Probe reports the unrotated size while
+  ffmpeg autorotates on re-encode, so crop and scale likely see width and
+  height swapped; read the rotation metadata when probing.

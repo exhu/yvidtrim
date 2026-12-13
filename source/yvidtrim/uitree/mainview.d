@@ -69,6 +69,10 @@ struct MainEvents {
   ViewEventDef!TextEditPayload cropWEdited;
   /// View event emitted when the Options crop H field commits (Enter).
   ViewEventDef!TextEditPayload cropHEdited;
+  /// View event emitted when the Options scale W field commits (Enter).
+  ViewEventDef!TextEditPayload scaleWEdited;
+  /// View event emitted when the Options scale H field commits (Enter).
+  ViewEventDef!TextEditPayload scaleHEdited;
   /// View event emitted when the pointer is pressed on the crop overlay.
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseDown;
   /// View event emitted when the pointer moves on the crop overlay.
@@ -162,6 +166,8 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.cropYEdited = events.cropYEdited.id;
   ovEvents.cropWEdited = events.cropWEdited.id;
   ovEvents.cropHEdited = events.cropHEdited.id;
+  ovEvents.scaleWEdited = events.scaleWEdited.id;
+  ovEvents.scaleHEdited = events.scaleHEdited.id;
   widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;
 }

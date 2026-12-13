@@ -246,6 +246,14 @@ struct OverlayWidgets {
   Widget optionsCropHEdit;
   Widget optionsCropWarnLabel;
   Widget optionsCropPadCheckbox;
+  Widget optionsScalePage;
+  Widget optionsScaleCheckbox;
+  Widget optionsScaleWEdit;
+  Widget optionsScaleHEdit;
+  Widget optionsScaleSourceLabel;
+  Widget optionsScaleAspectCheckbox;
+  Widget optionsScaleWarnLabel;
+  Widget optionsScalePadCheckbox;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -303,6 +311,16 @@ struct OverlayWidgets {
     return fCropHEditTracker.get;
   }
 
+  /// Tracked scale W edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getScaleWidthTracker() return {
+    return fScaleWEditTracker.get;
+  }
+
+  /// Tracked scale H edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getScaleHeightTracker() return {
+    return fScaleHEditTracker.get;
+  }
+
   /// Options dialog tabbed panel (initialized by `buildOverlays`).
   ref TabbedPanel getOptionsTabs() return {
     return fOptionsTabs.get;
@@ -319,6 +337,8 @@ private:
   Nullable!(ModelTracker!TextEditModel) fCropYEditTracker;
   Nullable!(ModelTracker!TextEditModel) fCropWEditTracker;
   Nullable!(ModelTracker!TextEditModel) fCropHEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fScaleWEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fScaleHEditTracker;
 }
 
 /// Event ids wired into the modal overlay cards.
@@ -331,6 +351,8 @@ struct OverlayEvents {
   EventId cropYEdited;
   EventId cropWEdited;
   EventId cropHEdited;
+  EventId scaleWEdited;
+  EventId scaleHEdited;
   EventId optionsTabSwitch;
 }
 
@@ -505,24 +527,25 @@ void buildReencodeRow(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
 }
 
-/// Height of each crop coordinate input field.
-enum float cropFieldHeight = 28.0f;
-/// Width of each crop coordinate input field.
-enum float cropFieldWidth = 60.0f;
-/// Colour of the odd/tiny crop dimensions warning label.
-enum cropWarnColor = ColorF(1.0f, 0.72f, 0.28f, 1.0f);
+/// Height of each crop or scale input field.
+enum float numberFieldHeight = 28.0f;
+/// Width of each crop or scale input field.
+enum float numberFieldWidth = 60.0f;
+/// Colour of the odd/tiny dimensions warning labels.
+enum sizeWarnColor = ColorF(1.0f, 0.72f, 0.28f, 1.0f);
 
-Widget buildCropField(
+/// Builds a captioned numeric input; `namePrefix` starts its widget names.
+Widget buildNumberField(
   UiSystem ui,
   Widget row,
-  string fieldKey,
+  string namePrefix,
   string labelText,
   EventId editedEvent,
   ref Nullable!(ModelTracker!TextEditModel) trackerSlot
 ) {
   WidgetBuilder.make(ui)
     .parent(row)
-    .name("optionsCrop" ~ fieldKey ~ "Label")
+    .name(namePrefix ~ "Label")
     .rect(RectF(0, 0, 14, 20))
     .autoSize()
     .text(labelText)
@@ -534,11 +557,42 @@ Widget buildCropField(
   auto tracker = ModelTracker!TextEditModel(new TextEditModel());
   trackerSlot = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
-  return eb.name("optionsCrop" ~ fieldKey ~ "Edit")
+  return eb.name(namePrefix ~ "Edit")
     .tracker(trackerSlot.get())
     .editedEvent(editedEvent)
     .contextMenu(false)
-    .build(ui, row, RectF(0, 0, cropFieldWidth, cropFieldHeight));
+    .build(ui, row, RectF(0, 0, numberFieldWidth, numberFieldHeight));
+}
+
+/// Builds a horizontal row of an Options page.
+Widget buildOptionsRow(UiSystem ui, Widget parent, string name) {
+  return WidgetBuilder.make(ui)
+    .parent(parent)
+    .name(name)
+    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
+    .autoSize()
+    .minHeight(reencodeRowHeight)
+    .flexRow()
+    .gap(reencodeRowGap)
+    .alignItems(AlignItems.center)
+    .build();
+}
+
+/// Builds the hidden odd-size warning label of an Options page.
+Widget buildSizeWarnLabel(UiSystem ui, Widget parent, string name) {
+  return WidgetBuilder.make(ui)
+    .parent(parent)
+    .name(name)
+    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
+    .fractionWidth(1.0f)
+    .autoHeight()
+    .visible(false)
+    .text("")
+    .textColor(sizeWarnColor)
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.left)
+    .multiline(true)
+    .build();
 }
 
 void buildCropSection(
@@ -549,16 +603,7 @@ void buildCropSection(
 ) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
 
-  auto cropRow = WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("optionsCropRow")
-    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
-    .autoSize()
-    .minHeight(reencodeRowHeight)
-    .flexRow()
-    .gap(reencodeRowGap)
-    .alignItems(AlignItems.center)
-    .build();
+  auto cropRow = buildOptionsRow(ui, parent, "optionsCropRow");
 
   CheckboxBuilder cropCb;
   ow.optionsCropCheckbox = cropCb
@@ -581,43 +626,27 @@ void buildCropSection(
     .command(cmds.cropSelect)
     .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
 
-  auto fieldsRow = WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("optionsCropFieldsRow")
-    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
-    .autoSize()
-    .minHeight(reencodeRowHeight)
-    .flexRow()
-    .gap(reencodeRowGap)
-    .alignItems(AlignItems.center)
-    .build();
+  auto fieldsRow = buildOptionsRow(ui, parent, "optionsCropFieldsRow");
 
-  ow.optionsCropXEdit = buildCropField(
-    ui, fieldsRow, "X", "X", events.cropXEdited, ow.fCropXEditTracker
+  ow.optionsCropXEdit = buildNumberField(
+    ui, fieldsRow, "optionsCropX", "X", events.cropXEdited,
+    ow.fCropXEditTracker
   );
-  ow.optionsCropYEdit = buildCropField(
-    ui, fieldsRow, "Y", "Y", events.cropYEdited, ow.fCropYEditTracker
+  ow.optionsCropYEdit = buildNumberField(
+    ui, fieldsRow, "optionsCropY", "Y", events.cropYEdited,
+    ow.fCropYEditTracker
   );
-  ow.optionsCropWEdit = buildCropField(
-    ui, fieldsRow, "W", "W", events.cropWEdited, ow.fCropWEditTracker
+  ow.optionsCropWEdit = buildNumberField(
+    ui, fieldsRow, "optionsCropW", "W", events.cropWEdited,
+    ow.fCropWEditTracker
   );
-  ow.optionsCropHEdit = buildCropField(
-    ui, fieldsRow, "H", "H", events.cropHEdited, ow.fCropHEditTracker
+  ow.optionsCropHEdit = buildNumberField(
+    ui, fieldsRow, "optionsCropH", "H", events.cropHEdited,
+    ow.fCropHEditTracker
   );
 
-  ow.optionsCropWarnLabel = WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("optionsCropWarnLabel")
-    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
-    .fractionWidth(1.0f)
-    .autoHeight()
-    .visible(false)
-    .text("")
-    .textColor(cropWarnColor)
-    .fontSize(12.0f)
-    .textAlign(TextLabel.Alignment.left)
-    .multiline(true)
-    .build();
+  ow.optionsCropWarnLabel =
+    buildSizeWarnLabel(ui, parent, "optionsCropWarnLabel");
 
   CheckboxBuilder padCb;
   ow.optionsCropPadCheckbox = padCb
@@ -628,6 +657,79 @@ void buildCropSection(
     .fixedHeight(28.0f)
     .visible(false)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+}
+
+void buildScaleSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+
+  CheckboxBuilder scaleCb;
+  ow.optionsScaleCheckbox = scaleCb
+    .name("optionsScaleCheckbox")
+    .text("Scale")
+    .command(cmds.scale)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  auto fieldsRow = buildOptionsRow(ui, parent, "optionsScaleFieldsRow");
+  ow.optionsScaleWEdit = buildNumberField(
+    ui, fieldsRow, "optionsScaleW", "W", events.scaleWEdited,
+    ow.fScaleWEditTracker
+  );
+  ow.optionsScaleHEdit = buildNumberField(
+    ui, fieldsRow, "optionsScaleH", "H", events.scaleHEdited,
+    ow.fScaleHEditTracker
+  );
+  ow.optionsScaleSourceLabel = WidgetBuilder.make(ui)
+    .parent(fieldsRow)
+    .name("optionsScaleSourceLabel")
+    .rect(RectF(0, 0, 100.0f, 20.0f))
+    .autoSize()
+    .text("")
+    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  CheckboxBuilder aspectCb;
+  ow.optionsScaleAspectCheckbox = aspectCb
+    .name("optionsScaleAspectCheckbox")
+    .text("Keep aspect")
+    .command(cmds.scaleKeepAspect)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  ow.optionsScaleWarnLabel =
+    buildSizeWarnLabel(ui, parent, "optionsScaleWarnLabel");
+
+  CheckboxBuilder padCb;
+  ow.optionsScalePadCheckbox = padCb
+    .name("optionsScalePadCheckbox")
+    .text("Pad to even (pad filter)")
+    .command(cmds.scalePadEven)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .visible(false)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+}
+
+/// Builds the column holding the controls of one Options tab.
+Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
+  return WidgetBuilder.make(ui)
+    .parent(switcher)
+    .name(name)
+    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
+    .autoSize()
+    .flexDirection(FlexDirection.column)
+    .gap(DialogStyle.init.cardGap)
+    .alignItems(AlignItems.stretch)
+    .build();
 }
 
 void buildOptionsOverlay(
@@ -652,7 +754,7 @@ void buildOptionsOverlay(
   TabbedPanelBuilder tb;
   auto panel = tb
     .name("optionsTabs")
-    .tabs(["Basic", "Crop"])
+    .tabs(["Basic", "Crop", "Scale"])
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
     .buttonSize(90.0f, 28.0f)
@@ -661,15 +763,8 @@ void buildOptionsOverlay(
   ow.optionsTabControl = panel.tabControl;
   ow.optionsPageSwitcher = panel.content;
 
-  ow.optionsBasicPage = WidgetBuilder.make(ui)
-    .parent(ow.optionsPageSwitcher)
-    .name("optionsBasicPage")
-    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
-    .autoSize()
-    .flexDirection(FlexDirection.column)
-    .gap(DialogStyle.init.cardGap)
-    .alignItems(AlignItems.stretch)
-    .build();
+  ow.optionsBasicPage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsBasicPage");
 
   CheckboxBuilder keepCb;
   ow.optionsKeepAudioCheckbox = keepCb
@@ -695,17 +790,13 @@ void buildOptionsOverlay(
 
   buildReencodeRow(ui, ow.optionsBasicPage, ow);
 
-  ow.optionsCropPage = WidgetBuilder.make(ui)
-    .parent(ow.optionsPageSwitcher)
-    .name("optionsCropPage")
-    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
-    .autoSize()
-    .flexDirection(FlexDirection.column)
-    .gap(DialogStyle.init.cardGap)
-    .alignItems(AlignItems.stretch)
-    .build();
-
+  ow.optionsCropPage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsCropPage");
   buildCropSection(ui, ow.optionsCropPage, events, ow);
+
+  ow.optionsScalePage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsScalePage");
+  buildScaleSection(ui, ow.optionsScalePage, events, ow);
 }
 
 void buildExportOverlay(
@@ -978,6 +1069,8 @@ unittest {
   ev.cropYEdited = ui.getEvents().register("test.overlays.cropYEdited");
   ev.cropWEdited = ui.getEvents().register("test.overlays.cropWEdited");
   ev.cropHEdited = ui.getEvents().register("test.overlays.cropHEdited");
+  ev.scaleWEdited = ui.getEvents().register("test.overlays.scaleWEdited");
+  ev.scaleHEdited = ui.getEvents().register("test.overlays.scaleHEdited");
   ev.optionsTabSwitch = ui.getEvents().register(
     "test.overlays.optionsTabSwitch"
   );
@@ -1025,6 +1118,14 @@ unittest {
   assert(ow.optionsCropYEdit.components.textEdit.editedEvent == ev.cropYEdited);
   assert(ow.optionsCropWEdit.components.textEdit.editedEvent == ev.cropWEdited);
   assert(ow.optionsCropHEdit.components.textEdit.editedEvent == ev.cropHEdited);
+  assert(ow.optionsScalePage.name == "optionsScalePage");
+  assert(ow.optionsScaleCheckbox.getParent() is ow.optionsScalePage);
+  assert(ow.optionsScaleWEdit.components.textEdit.editedEvent
+    == ev.scaleWEdited);
+  assert(ow.optionsScaleHEdit.components.textEdit.editedEvent
+    == ev.scaleHEdited);
+  assert(!ow.optionsScaleWarnLabel.visible);
+  assert(!ow.optionsScalePadCheckbox.visible);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);

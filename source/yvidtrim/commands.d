@@ -62,6 +62,12 @@ struct YvidtrimCommands {
   CommandDef cropPadEven;
   /// Starts interactive crop area selection on the video.
   CommandDef cropSelect;
+  /// Toggles video scaling.
+  CommandDef scale;
+  /// Toggles keeping the aspect ratio of the scale dimensions.
+  CommandDef scaleKeepAspect;
+  /// Toggles padding scaled video to even dimensions.
+  CommandDef scalePadEven;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -104,6 +110,9 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("crop", "Crop video", true),
     CommandInfo("cropPadEven", "Pad crop to even dimensions", true),
     CommandInfo("cropSelect", "Select crop area"),
+    CommandInfo("scale", "Scale video", true),
+    CommandInfo("scaleKeepAspect", "Keep aspect ratio when scaling", true),
+    CommandInfo("scalePadEven", "Pad scaled video to even dimensions", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);

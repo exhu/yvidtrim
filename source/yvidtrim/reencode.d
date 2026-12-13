@@ -6,7 +6,7 @@
 module yvidtrim.reencode;
 
 import yvidtrim.media.probe : formatTimestampMs, MediaInfo;
-import yvidtrim.model : CropRect;
+import yvidtrim.model : CropRect, ScaleSize;
 import yvidtrim.smartcut.planner : appendFaststart, CutRange,
   cutRangeFromMarks, formatSecondsUs, SmartCutPlan, SmartCutStep;
 
@@ -38,8 +38,14 @@ struct ReencodeRequest {
   bool keepAudio = true;
   bool cropEnabled;
   CropRect cropRect;
-  /// When true, appends `pad=ceil(iw/2)*2:ceil(ih/2)*2` after `crop`.
+  /// When true, appends `pad=ceil(iw/2)*2:ceil(ih/2)*2` after `crop`;
+  /// ignored while scaling, which sets the output size.
   bool cropPadEven;
+  /// When true, scales the (cropped) video to `scaleSize`, square pixels.
+  bool scaleEnabled;
+  ScaleSize scaleSize;
+  /// When true, appends the even-dimension `pad` after `scale`.
+  bool scalePadEven;
 
   /// Sets the probed media container and stream metadata.
   ref ReencodeRequest withMediaInfo(MediaInfo v) return {
@@ -87,6 +93,19 @@ struct ReencodeRequest {
   /// Sets whether cropped output is padded to even dimensions.
   ref ReencodeRequest withCropPadEven(bool v) return {
     cropPadEven = v;
+    return this;
+  }
+
+  /// Enables or disables video scaling to `size`.
+  ref ReencodeRequest withScale(bool enabled, ScaleSize size) return {
+    scaleEnabled = enabled;
+    scaleSize = size;
+    return this;
+  }
+
+  /// Sets whether scaled output is padded to even dimensions.
+  ref ReencodeRequest withScalePadEven(bool v) return {
+    scalePadEven = v;
     return this;
   }
 }
@@ -140,20 +159,33 @@ void appendStreamMaps(ref string[] argv, in ReencodeRequest req) {
   }
 }
 
-/// Appends `-vf crop=...` (and optional even-dimension `pad`) for video.
+/// Appends `-vf` with crop, then scale, then even-dimension pad, for video.
 void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
-  if (!req.cropEnabled || !req.mediaInfo.hasVideo()) {
+  if (!req.mediaInfo.hasVideo()) {
     return;
   }
+  import std.array : join;
   import std.format : format;
 
-  string vf = format!"crop=%d:%d:%d:%d"(
-    req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
-  );
-  if (req.cropPadEven) {
-    vf ~= ",pad=ceil(iw/2)*2:ceil(ih/2)*2";
+  string[] filters;
+  if (req.cropEnabled) {
+    filters ~= format!"crop=%d:%d:%d:%d"(
+      req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
+    );
   }
-  argv ~= ["-vf", vf];
+  if (req.scaleEnabled) {
+    // setsar: scale alone would keep the old display aspect through the SAR.
+    filters ~= format!"scale=%d:%d,setsar=1"(req.scaleSize.w, req.scaleSize.h);
+  }
+  const bool pad = req.scaleEnabled
+    ? req.scalePadEven
+    : req.cropEnabled && req.cropPadEven;
+  if (pad) {
+    filters ~= "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+  }
+  if (filters.length > 0) {
+    argv ~= ["-vf", filters.join(",")];
+  }
 }
 
 version (unittest) {
@@ -236,6 +268,26 @@ unittest {
   audioCropReq.withCrop(true, CropRect(0, 0, 100, 100)).withCropPadEven(true);
   assert(buildReencodePlan(audioCropReq).steps[0].argv[$ - 3 .. $]
     == ["-map", "0:a", "/o.webm"]);
+
+  string filtersOf(in ReencodeRequest r) {
+    import std.algorithm.searching : countUntil;
+
+    const argv = buildReencodePlan(r).steps[0].argv;
+    const i = argv.countUntil("-vf");
+    return i < 0 ? "" : argv[i + 1];
+  }
+
+  auto scaleReq = makeRequest(makeInfo(true, true), "/o.mp4");
+  scaleReq.withScale(true, ScaleSize(1280, 720));
+  assert(filtersOf(scaleReq) == "scale=1280:720,setsar=1");
+  // The crop pad is skipped while scaling; the scale pad applies.
+  scaleReq.withCrop(true, CropRect(5, 7, 641, 361)).withCropPadEven(true);
+  assert(filtersOf(scaleReq) == "crop=641:361:5:7,scale=1280:720,setsar=1");
+  scaleReq.withScale(true, ScaleSize(641, 361)).withScalePadEven(true);
+  assert(filtersOf(scaleReq) == "crop=641:361:5:7,scale=641:361,setsar=1,"
+    ~ "pad=ceil(iw/2)*2:ceil(ih/2)*2");
+  scaleReq.withScale(false, ScaleSize(641, 361)).withCropPadEven(false);
+  assert(filtersOf(scaleReq) == "crop=641:361:5:7");
 }
 
 // Container extension in output paths: auto names, `-o` swap, collisions.

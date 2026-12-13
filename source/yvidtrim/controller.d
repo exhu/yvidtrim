@@ -28,7 +28,7 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
-  OverlayKind, ViewportUiMode;
+  OverlayKind, ScaleAxis, ScaleSize, ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
@@ -535,6 +535,12 @@ private:
       toggleCropPadEven();
     } else if (id == fCommands.cropSelect.id) {
       startCropSelection();
+    } else if (id == fCommands.scale.id) {
+      toggleScale();
+    } else if (id == fCommands.scaleKeepAspect.id) {
+      toggleScaleKeepAspect();
+    } else if (id == fCommands.scalePadEven.id) {
+      toggleScalePadEven();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -604,12 +610,27 @@ private:
     if (id == fEvents.exportLogChanged) {
       return true;
     }
-    return handleCropViewEvent(ev);
+    return handleCropViewEvent(ev) || handleScaleViewEvent(ev);
+  }
+
+  bool handleScaleViewEvent(AppEvent ev) {
+    if (fEvents.scaleWEdited.matches(ev)) {
+      handleScaleFieldEdited(
+        ScaleAxis.w, fEvents.scaleWEdited.payload(ev).text
+      );
+    } else if (fEvents.scaleHEdited.matches(ev)) {
+      handleScaleFieldEdited(
+        ScaleAxis.h, fEvents.scaleHEdited.payload(ev).text
+      );
+    } else {
+      return false;
+    }
+    return true;
   }
 
   void setOptionsTab(size_t index) {
-    const OptionsTab nextTab = index == cast(size_t) OptionsTab.crop
-      ? OptionsTab.crop
+    const OptionsTab nextTab = index <= cast(size_t) OptionsTab.max
+      ? cast(OptionsTab) index
       : OptionsTab.basic;
     if (fModelTracker.getModel().optionsTab == nextTab) {
       return;
@@ -675,7 +696,8 @@ private:
   SmartCutPlan buildCurrentExportPlan() const {
     const auto st = fShuttle.getState();
     const auto opt = fOptionsTracker.getModel();
-    const bool useReencode = opt.reencode || opt.cropEnabled;
+    const bool useReencode =
+      opt.reencode || opt.cropEnabled || opt.scaleEnabled;
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
       OutputPathRequest()
@@ -697,7 +719,9 @@ private:
         .withMarkOutUs(st.markOutUs)
         .withKeepAudio(opt.keepAudio)
         .withCrop(opt.cropEnabled, opt.cropRect)
-        .withCropPadEven(opt.cropPadEven);
+        .withCropPadEven(opt.cropPadEven)
+        .withScale(opt.scaleEnabled, opt.outputScaleSize())
+        .withScalePadEven(opt.scalePadEven);
       return buildReencodePlan(rr);
     }
     SmartCutRequest req;
@@ -899,12 +923,14 @@ private:
     opt.reencode = !opt.reencode;
     if (!opt.reencode) {
       opt.cropEnabled = false;
+      opt.scaleEnabled = false;
     }
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
 
-  bool hasCropVideo() const {
+  /// True when there is a video of known size to crop or scale.
+  bool hasSizedVideo() const {
     const auto opt = fOptionsTracker.getModel();
     return fMediaInfo.hasVideo() && opt.sourceWidth > 0 && opt.sourceHeight > 0;
   }
@@ -926,7 +952,7 @@ private:
   }
 
   void toggleCrop() {
-    if (!hasCropVideo()) {
+    if (!hasSizedVideo()) {
       return;
     }
     auto opt = fOptionsTracker.edit();
@@ -939,7 +965,7 @@ private:
   }
 
   void toggleCropPadEven() {
-    if (!hasCropVideo()) {
+    if (!hasSizedVideo()) {
       return;
     }
     auto opt = fOptionsTracker.edit();
@@ -949,7 +975,7 @@ private:
   }
 
   void handleCropFieldEdited(CropAxis axis, string text) {
-    if (!hasCropVideo()) {
+    if (!hasSizedVideo()) {
       return;
     }
     const auto parsed = parseCropInt(text);
@@ -974,9 +1000,65 @@ private:
     syncOptionsCommandState();
   }
 
+  void toggleScale() {
+    if (!hasSizedVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.scaleEnabled = !opt.scaleEnabled;
+    if (opt.scaleEnabled) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleScaleKeepAspect() {
+    if (!hasSizedVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.setScaleKeepAspect(!opt.scaleKeepAspect);
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleScalePadEven() {
+    if (!hasSizedVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.scalePadEven = !opt.scalePadEven;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  /// Applies the committed text of a scale field; non-positive or
+  /// non-numeric text is ignored, so the field reverts.
+  void handleScaleFieldEdited(ScaleAxis axis, string text) {
+    if (!hasSizedVideo()) {
+      return;
+    }
+    const auto parsed = parseCropInt(text);
+    if (parsed.isNull || parsed.get < 1) {
+      return;
+    }
+    const auto cur = fOptionsTracker.getModel();
+    const ScaleSize size = cur.outputScaleSize();
+    const int shown = axis == ScaleAxis.w ? size.w : size.h;
+    // Retyping the shown value still makes its axis lead the aspect.
+    if (parsed.get == shown && cur.scaleDriver == axis) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.setScaleDimension(axis, parsed.get);
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
   void startCropSelection() {
     // Restarting would overwrite the snapshot that cancel restores.
-    if (!hasCropVideo() || fModelTracker.getModel().cropSelectionActive) {
+    if (!hasSizedVideo() || fModelTracker.getModel().cropSelectionActive) {
       return;
     }
     const auto opt = fOptionsTracker.getModel();
@@ -1097,6 +1179,12 @@ private:
     cmdState.setEnabled(fCommands.cropPadEven.id, hasVideo);
     cmdState.setChecked(fCommands.cropPadEven.id, opt.cropPadEven);
     cmdState.setEnabled(fCommands.cropSelect.id, hasVideo);
+    cmdState.setEnabled(fCommands.scale.id, hasVideo);
+    cmdState.setChecked(fCommands.scale.id, opt.scaleEnabled);
+    cmdState.setEnabled(fCommands.scaleKeepAspect.id, hasVideo);
+    cmdState.setChecked(fCommands.scaleKeepAspect.id, opt.scaleKeepAspect);
+    cmdState.setEnabled(fCommands.scalePadEven.id, hasVideo);
+    cmdState.setChecked(fCommands.scalePadEven.id, opt.scalePadEven);
     fView.syncExportOptions(opt);
   }
 
@@ -2938,6 +3026,36 @@ unittest {
   assert(plan.steps[0].argv.canFind(
     "crop=301:151:0:0,pad=ceil(iw/2)*2:ceil(ih/2)*2"
   ));
+
+  // Scale: enabling re-encodes; a typed width keeps the crop's aspect.
+  assert(cmdState.getEnabled(cmds.scale.id));
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  ctrl.handleEvent(fireForTest(cmds.scale));
+  assert(opt.getModel().scaleEnabled && opt.getModel().reencode);
+  ctrl.handleEvent(events.scaleWEdited.make(
+    null, TextEditPayload("-5", true)
+  ));
+  assert(opt.getModel().scaleW == 0);
+  ctrl.handleEvent(events.scaleWEdited.make(
+    null, TextEditPayload("200", true)
+  ));
+  assert(opt.getModel().outputScaleSize() == ScaleSize(200, 100));
+  assert(ctrl.buildCurrentExportPlan().steps[0].argv.canFind(
+    "scale=200:100,setsar=1"
+  ));
+  ctrl.handleEvent(fireForTest(cmds.scaleKeepAspect));
+  assert(!opt.getModel().scaleKeepAspect);
+  assert(!cmdState.getChecked(cmds.scaleKeepAspect.id));
+  ctrl.handleEvent(events.scaleHEdited.make(
+    null, TextEditPayload("77", true)
+  ));
+  assert(opt.getModel().outputScaleSize() == ScaleSize(200, 77));
+  ctrl.handleEvent(fireForTest(cmds.scalePadEven));
+  assert(opt.getModel().scalePadEven);
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(!opt.getModel().scaleEnabled);
+  assert(ctrl.buildCurrentExportPlan().mode
+    != SmartCutPlan.Mode.ffmpegDefaults);
 
   // `C` on the main screen starts selection; Esc and Enter both open Options
   // on the Crop tab, and a second `C` keeps the cancel snapshot.
