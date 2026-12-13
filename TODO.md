@@ -1,7 +1,3 @@
-- yvidtrim: support jump to frame number in jump to timecode dialog;
-frame format instead of time code is recognized by first letter 'f', e.g. "f25"
-jumps to frame 25. Add a hint text to that dialog that frame number may be entered this way.
-
 - yvidtrim: add option to scale interface (user scaling) in Basic tab in options
 dialog: add text field for percent scaling input, and a button "2x" near that
 field, that puts 200% there , stored and loaded on start from the config.json

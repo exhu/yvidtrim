@@ -341,6 +341,26 @@ string formatTimecodeUs(long us, long frameDurationUs) {
   return format("%02d:%02d:%02d:%02d", hours, mins, secs, frame);
 }
 
+/**
+ * Seek target showing video frame `frame` (counted from 0) of `info`. Uses
+ * the exact frame rate, as the rounded `frameDurationUs` drifts over long
+ * media. The target is 1 ms past the frame start, so that a timestamp
+ * rounded up by a coarse container time base still selects this frame.
+ */
+long seekUsFromFrame(in MediaInfo info, long frame) {
+  import std.math : ceil;
+
+  enum long slackUs = 1_000;
+  double periodUs = info.frameDurationUs;
+  const vid = info.primaryVideo();
+  if (vid !is null && vid.avgFpsNum > 0 && vid.avgFpsDen > 0) {
+    periodUs = 1e6 * vid.avgFpsDen / vid.avgFpsNum;
+  } else if (vid !is null && vid.fpsNum > 0 && vid.fpsDen > 0) {
+    periodUs = 1e6 * vid.fpsDen / vid.fpsNum;
+  }
+  return cast(long)ceil(frame * periodUs) + slackUs;
+}
+
 /// Formats `us` rounded to milliseconds as `HH:MM:SS.mmm`.
 string formatTimestampMs(long us) {
   import std.format : format;

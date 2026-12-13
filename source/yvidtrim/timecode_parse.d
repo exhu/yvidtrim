@@ -1,15 +1,20 @@
 /**
  * timecode_parse.d - Parser of the "Jump to timecode" dialog input: plain
- * seconds (`90`, `12.5`), `m:`, `m:s.s`, `h::` and `h:m:s.s`.
+ * seconds (`90`, `12.5`), `m:`, `m:s.s`, `h::` and `h:m:s.s`, or a frame
+ * number (`f25`, counted from 0).
  */
 module yvidtrim.timecode_parse;
 
 /// Result of `parseJumpTimecode`: `error` is empty on success.
 struct JumpTimecode {
-  /// Parsed time in microseconds (valid when `error` is empty).
+  /// Parsed time in microseconds (valid for a timecode).
   long us;
   /// Human readable reason of the rejection; empty when parsed.
   string error;
+  /// True when a frame number was entered; `frame` holds it instead of `us`.
+  bool isFrame;
+  /// Parsed frame number (valid when `isFrame`).
+  long frame;
 
   /// True when the text was parsed.
   bool ok() const {
@@ -21,18 +26,24 @@ struct JumpTimecode {
 enum string invalidTimecodeError = "Invalid timecode";
 /// Error shown for minutes or seconds outside [0..60).
 enum string rangeTimecodeError = "Minutes and seconds must be below 60";
+/// Error shown for `f` not followed by a frame number.
+enum string invalidFrameError = "Invalid frame number";
 
 /**
  * Parses `text` (surrounding blanks ignored) into microseconds. Up to three
  * `:`-separated components, the last one may be fractional; empty trailing
  * components count as 0 (`5:` is 5 min, `1::` is 1 h). Only the leftmost
- * component may be 60 or more.
+ * component may be 60 or more. A leading `f` or `F` makes the rest a frame
+ * number.
  */
 JumpTimecode parseJumpTimecode(string text) {
   import std.array : split;
   import std.string : strip;
 
   const string s = text.strip();
+  if (s.length > 0 && (s[0] == 'f' || s[0] == 'F')) {
+    return parseFrameNumber(s[1 .. $]);
+  }
   const parts = s.split(':');
   if (s.length == 0 || parts.length > 3 || parts[0].length == 0) {
     return JumpTimecode(0, invalidTimecodeError);
@@ -57,6 +68,20 @@ private:
 enum long microsPerSecond = 1_000_000;
 /// Longest accepted digit run of one component (avoids overflow).
 enum size_t maxDigits = 9;
+
+/// Parses the digits following the `f` prefix.
+JumpTimecode parseFrameNumber(string digits) {
+  import std.algorithm : all;
+  import std.ascii : isDigit;
+  import std.conv : to;
+  import std.utf : byCodeUnit;
+
+  if (digits.length == 0 || digits.length > maxDigits
+      || !digits.byCodeUnit.all!isDigit) {
+    return JumpTimecode(0, invalidFrameError);
+  }
+  return JumpTimecode(0, null, true, digits.to!long);
+}
 
 /// Parses digits with an optional fraction (when `allowFraction`) of
 /// `part` into microseconds of `result`; false when malformed.
@@ -128,4 +153,17 @@ unittest {
   bad("1:75", rangeTimecodeError);
   bad("1:60.0", rangeTimecodeError);
   bad("1:61:2", rangeTimecodeError);
+
+  void frame(string text, long number) {
+    const r = parseJumpTimecode(text);
+    assert(r.ok && r.isFrame && r.frame == number, text);
+  }
+
+  frame("f25", 25);
+  frame(" F0 ", 0);
+  bad("f", invalidFrameError);
+  bad("f-1", invalidFrameError);
+  bad("f 25", invalidFrameError);
+  bad("f1.5", invalidFrameError);
+  bad("f1234567890", invalidFrameError);
 }

@@ -24,7 +24,7 @@ import yvidtrim.crop_selection : applyCropDrag, CropAxis, CropDragHandle,
   CropDragState, hitTestCropHandle, parseCropInt;
 import yvidtrim.media.player : PlayerSession;
 import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
-  KeyframeIndex, MediaInfo;
+  KeyframeIndex, MediaInfo, seekUsFromFrame;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
@@ -837,9 +837,9 @@ private:
     openOverlay(OverlayKind.jumpTo);
   }
 
-  /// Applies the committed jump field text: a valid timecode seeks (clamped
-  /// to the media) and closes the dialog; otherwise the field keeps its
-  /// previous text and the dialog shows the reason.
+  /// Applies the committed jump field text: a valid timecode or frame number
+  /// seeks (clamped to the media) and closes the dialog; otherwise the field
+  /// keeps its previous text and the dialog shows the reason.
   void handleJumpEdited(string text) {
     const parsed = parseJumpTimecode(text);
     if (!parsed.ok) {
@@ -849,7 +849,9 @@ private:
       return;
     }
     const long durUs = fShuttle.getDurationUs();
-    handleTimelineSeek(durUs > 0 && parsed.us > durUs ? durUs : parsed.us);
+    const long us = parsed.isFrame
+      ? seekUsFromFrame(fMediaInfo, parsed.frame) : parsed.us;
+    handleTimelineSeek(durUs > 0 && us > durUs ? durUs : us);
     closeOverlay();
   }
 
@@ -2247,6 +2249,12 @@ unittest {
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
   dispatchCommand(cmds.jumpTo);
   assert(modelTracker.getModel().jumpError.length == 0);
+  // Frame 25 of the 25 fps fixture starts at 1 s.
+  dispatch(jumpEdit("f25"));
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  const long framed = shuttle.getState().positionUs;
+  assert(framed >= 1_000_000 && framed < 1_040_000);
+  dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("99:"));
   assert(shuttle.getState().positionUs > jumped
     && shuttle.getState().positionUs <= shuttle.getDurationUs());
