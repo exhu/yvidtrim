@@ -109,6 +109,9 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.zoomFit, "Zoom to fit the window")
     ~ line(c.zoomIn, "Zoom in")
     ~ line(c.zoomOut, "Zoom out")
+    ~ line(c.uiScaleUp, "Enlarge the UI")
+    ~ line(c.uiScaleDown, "Shrink the UI")
+    ~ line(c.resetUiScale, "Reset the UI scale to 100%")
     ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")

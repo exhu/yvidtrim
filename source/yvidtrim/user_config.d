@@ -27,6 +27,41 @@ int clampUiScalePercent(long percent) pure nothrow @safe @nogc {
 }
 
 /**
+ * Returns the UI scale step next to `percent` (which need not be a step
+ * itself): the larger one for a positive `direction`, else the smaller one;
+ * the limit of the range when there is none.
+ */
+int stepUiScalePercent(int percent, int direction) pure nothrow @safe @nogc {
+  static immutable int[14] steps = [
+    minUiScalePercent, 67, 75, 80, 90, defaultUiScalePercent, 110, 125, 150,
+    175, 200, 250, 300, maxUiScalePercent
+  ];
+  if (direction > 0) {
+    foreach (step; steps) {
+      if (step > percent) {
+        return step;
+      }
+    }
+    return maxUiScalePercent;
+  }
+  foreach_reverse (step; steps) {
+    if (step < percent) {
+      return step;
+    }
+  }
+  return minUiScalePercent;
+}
+
+unittest {
+  assert(stepUiScalePercent(100, 1) == 110);
+  assert(stepUiScalePercent(100, -1) == 90);
+  assert(stepUiScalePercent(137, 1) == 150);
+  assert(stepUiScalePercent(137, -1) == 125);
+  assert(stepUiScalePercent(400, 1) == 400);
+  assert(stepUiScalePercent(50, -1) == 50);
+}
+
+/**
  * Returns the path of the user's `config.json`, next to the key binding
  * overrides (see `userKeyBindingsPath`), or an empty string.
  */

@@ -38,7 +38,7 @@ import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
 import yvidtrim.user_config : clampUiScalePercent, defaultUiScalePercent,
-  saveUiScalePercent;
+  saveUiScalePercent, stepUiScalePercent;
 import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
@@ -540,6 +540,10 @@ private:
       toggleFullscreen();
     } else if (id == fCommands.viewMode.id) {
       cycleViewportUiMode();
+    } else if (id == fCommands.uiScaleUp.id) {
+      stepUiScale(1);
+    } else if (id == fCommands.uiScaleDown.id) {
+      stepUiScale(-1);
     } else if (id == fCommands.resetUiScale.id) {
       setUiScale(defaultUiScalePercent);
     } else if (id == fCommands.preview.id) {
@@ -690,6 +694,11 @@ private:
     if (!parsed.isNull) {
       setUiScale(parsed.get);
     }
+  }
+
+  void stepUiScale(int direction) {
+    const int current = fModelTracker.getModel().uiScalePercent;
+    setUiScale(stepUiScalePercent(current, direction));
   }
 
   /// Rescales the UI and saves the setting.
@@ -4097,6 +4106,24 @@ unittest {
   ));
   assert(scale() == 100);
   assert(loadUiScalePercent(path) == 100);
+
+  // The step keys, also from inside the dialog.
+  void press(dchar key, ushort mods) {
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, cast(Keycode) key, Scancode.unknown, mods, false)
+    ));
+  }
+
+  press('=', Keymod.lctrl);
+  assert(scale() == 110);
+  press('+', Keymod.rctrl);
+  assert(scale() == 125);
+  press('=', Keymod.lctrl | Keymod.lshift);
+  assert(scale() == 150);
+  press('-', Keymod.lctrl);
+  assert(scale() == 125);
+  assert(loadUiScalePercent(path) == 125);
 
   ctrl.onPop();
 }
