@@ -447,7 +447,7 @@ void buildInfoOverlay(
 
 /// Height of the jump-to-timecode input field.
 enum float jumpEditHeight = 32.0f;
-/// Width of the jump card.
+/// Width of the jump card; its height follows the content.
 enum float jumpCardWidth = 420.0f;
 /// Content width of the jump card.
 enum float jumpInnerWidth = jumpCardWidth -
@@ -456,7 +456,7 @@ enum float jumpInnerWidth = jumpCardWidth -
 enum float jumpErrorHeight = 18.0f;
 /// Colour of the rejection note under the jump field.
 enum jumpErrorColor = ColorF(1.0f, 0.35f, 0.35f, 1.0f);
-/// Height of the input format hint under the jump field.
+/// Initial height of the input format hint, before layout.
 enum float jumpHintHeight = 18.0f;
 /// Colour of the input format hint.
 enum jumpHintColor = ColorF(0.78f, 0.82f, 0.88f, 1.0f);
@@ -470,7 +470,7 @@ void buildJumpOverlay(
 ) {
   DialogCardBuilder cb;
   ow.jumpCard = cb.name("jumpCard")
-    .size(jumpCardWidth, 196.0f)
+    .autoSize(jumpCardWidth)
     .build(ui, layer);
   DialogHeaderBuilder hb;
   hb.name("jumpHeader")
@@ -494,12 +494,12 @@ void buildJumpOverlay(
     .name("jumpHintLabel")
     .rect(RectF(0, 0, jumpInnerWidth, jumpHintHeight))
     .fractionWidth(1.0f)
-    .fixedHeight(jumpHintHeight)
+    .autoHeight()
     .text("Or enter a frame number as f25 (first frame is f0)")
     .textColor(jumpHintColor)
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
-    .ellipsis(true)
+    .multiline(true)
     .build();
 
   ow.jumpErrorLabel = WidgetBuilder.make(ui)

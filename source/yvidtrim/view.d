@@ -469,10 +469,11 @@ private:
     const float infoW = clampCardDim(640.0f, winW - 32.0f, 220.0f);
     const float infoH = clampCardDim(460.0f, winH - 32.0f, 180.0f);
     applyCardSize(fWidgets.overlays.infoCard, infoW, infoH);
-    applyCardSize(
+    // Fixed width; the height is sized by its content.
+    applyCardWidth(
       fWidgets.overlays.jumpCard,
       clampCardDim(420.0f, winW - 32.0f, 220.0f),
-      clampCardDim(168.0f, winH - 32.0f, 150.0f)
+      clampCardDim(winH, winH - 32.0f, 150.0f)
     );
     // Sized by its content; only kept inside the window.
     applyCardMaxSize(
@@ -1018,6 +1019,20 @@ void applyCardMaxSize(Widget card, float w, float h) {
   }
   sz.maxWidth = w;
   sz.maxHeight = h;
+  card.update(WidgetUpdateScope.layout);
+}
+
+void applyCardWidth(Widget card, float w, float maxH) {
+  if (card is null || card.components.size is null) {
+    return;
+  }
+  auto sz = card.components.size;
+  if (sz.minWidth == w && sz.maxWidth == w && sz.maxHeight == maxH) {
+    return;
+  }
+  sz.minWidth = w;
+  sz.maxWidth = w;
+  sz.maxHeight = maxH;
   card.update(WidgetUpdateScope.layout);
 }
 
@@ -1774,6 +1789,65 @@ unittest {
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);
   assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);
+}
+
+// The jump card is sized by its content, so nothing is cut off.
+unittest {
+  import yguilib.app : App;
+  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto app = App.makeAppWithTitleWh("jump_layout_test", 800, 480);
+  auto ui = app.getUi();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(ui.getEvents().registerSet!MainEvents("yvidtrim.main"));
+  auto view = new MainView(vp);
+  app.withRootWidget(view.getRootWidget());
+  view.update();
+
+  final class CheckCtrl : DefaultController {
+    this(UiSystem u) {
+      assert(u !is null, "u must not be null");
+      super(u);
+    }
+    TimerId openTid = invalidTimerId;
+    TimerId checkTid = invalidTimerId;
+    bool contentFits = false;
+    override void onPush() {
+      openTid = startTimer(20, TimerMode.oneShot);
+    }
+    override Effects onTimer(TimerId id, float dt) {
+      if (id == openTid) {
+        auto m = modelTracker.edit();
+        m.activeOverlay = OverlayKind.jumpTo;
+        modelTracker.commit(m);
+        view.update();
+        checkTid = startTimer(25, TimerMode.oneShot);
+      } else if (id == checkTid) {
+        auto card = view.fWidgets.overlays.jumpCard;
+        const last = card.getChildren()[$ - 1];
+        contentFits = last.rect.height > 0.0f && last.rect.y
+          + last.rect.height <= card.rect.y + card.rect.height + 0.5f;
+        sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+      }
+      return Effects();
+    }
+  }
+
+  auto checkCtrl = new CheckCtrl(ui);
+  ui.pushController(checkCtrl);
+  app.run();
+  assert(checkCtrl.contentFits);
 }
 
 // The timecode button's minimum width holds its widest usual text.
