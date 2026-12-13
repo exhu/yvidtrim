@@ -9,16 +9,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
 ### Added
 
 - `yvidtrim` timeline shows the playback position with an arrow. The In/Out
   marks are on the same scale as the arrow and the timeline thumb.
+- `yvidtrim` jump-to-timecode dialog accepts a frame number with `f`, such as
+  `f25`.
+- `yvidtrim` UI scale option on the Options Basic tab (a percent field and a
+  2x button), saved in `config.json`. `Ctrl+-` and `Ctrl+=` step it through
+  browser-like zoom levels, and `Ctrl+0` resets it to 100%.
+- `yguilib` switchers can size their card to the largest child, hidden ones
+  included. The `yvidtrim` Options dialog uses this to keep its size constant
+  across tabs.
 
 ### Changed
 
 - `yvidtrim` timecode in the info strip is a button: clicking it opens the
   jump-to-timecode dialog, as the `G` key does. It is larger for touch use.
 - `yvidtrim` export options button in the transport bar is wider.
+- `yvidtrim` jump-to-timecode dialog is sized to its content.
+- `yguilib` scrollbar and tab control arrows are drawn as vector icons.
+
+### Fixed
+
+- `yguilib` mouse, wheel, and pinch positions are converted to layout units on
+  input, so hit testing is correct when the UI scale differs from the pixel
+  density.
 
 ## [0.14.0] - 2026-12-13
 
