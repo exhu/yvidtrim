@@ -5,6 +5,10 @@
     "yvidtrim.cmd.mute": ["M"],
     "yvidtrim.cmd.fullscreen": ["F"],
     "yvidtrim.cmd.viewMode": ["V"],
+    "yvidtrim.cmd.resetUiScale": [
+      {"key": "Ctrl+0", "context": "global"},
+      {"key": "Ctrl+Keypad 0", "context": "global"}
+    ],
     "yvidtrim.cmd.preview": ["P"],
     "yvidtrim.cmd.zoomActual": ["1"],
     "yvidtrim.cmd.zoomFit": ["2"],

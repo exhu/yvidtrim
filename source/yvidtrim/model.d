@@ -140,6 +140,8 @@ final class MainModel : VersionedModel {
   PointF viewportSize = PointF(0.0f, 0.0f);
   /// Physical pixels per logical unit.
   float pixelScaling = 1.0f;
+  /// User UI scaling on top of the display scaling, in percent.
+  int uiScalePercent = 100;
 }
 
 /// Export options state synchronized across `yvidtrim` views and controllers.

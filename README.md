@@ -49,9 +49,21 @@ Player keyboard shortcuts (also listed in-app via `?`):
   smart cut. The Flip/Rotate tab mirrors or rotates the re-encoded video. The
   Encode tab picks the container (`.mp4` / `.webm`, ffmpeg default codecs) and
   can copy the original audio while re-encoding video
+* `Ctrl+0`: Reset the UI scale to 100%
 * `C`: Select the crop area on the video (`Enter` confirms, `Esc` cancels;
   both then open the Crop tab of export options)
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
+
+### UI scale
+The Basic tab of the export options has a UI scale field (50 to 400 percent,
+on top of the display scaling) and a `2x` button. The value applies at once and
+is saved in `config.json`, in the same folder as the key bindings below:
+
+```json
+{"uiScalePercent": 200}
+```
+
+`Ctrl+0` sets it back to 100%, also if a large scale pushes dialogs off screen.
 
 ### Custom key bindings
 The keys above are defaults, defined in

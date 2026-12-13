@@ -348,6 +348,9 @@ private:
   }
 
   void syncOverlays(const MainModel m) {
+    updateTextEditInt(
+      fWidgets.overlays.getUiScaleTracker(), m.uiScalePercent
+    );
     syncOptionsTab(m.optionsTab);
     syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {

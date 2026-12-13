@@ -1,8 +1,3 @@
-- yvidtrim: add option to scale interface (user scaling) in Basic tab in options
-dialog: add text field for percent scaling input, and a button "2x" near that
-field, that puts 200% there , stored and loaded on start from the config.json
-beneath key_bindings.json
-
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
@@ -17,7 +12,8 @@ beneath key_bindings.json
    less used ones behind a menu. The single-row bar needs about 772 px (only
    ~28 px spare at 800), so buttons cannot just grow in place
 -- smaller windows: at 640x400 the transport bar now wraps onto a second row,
-   but the end of the info strip (duration, file name) is still cut off
+   but the end of the info strip (duration, file name) is still cut off; at
+   1280x720 with 200% UI scale the Out time is clipped
 -- help dialog at 640x400: some shortcut lines ("J", "L") lose their column
    alignment
 -- window size or fullscreen launch option (always opens at 1280x720)

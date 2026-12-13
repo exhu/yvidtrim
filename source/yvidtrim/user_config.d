@@ -1,6 +1,6 @@
 /**
- * The user's configuration files: where they are on each platform, and
- * loading of the key binding overrides.
+ * The user's configuration files: where they are on each platform, loading of
+ * the key binding overrides, and loading and saving of `config.json`.
  */
 module yvidtrim.user_config;
 
@@ -10,6 +10,86 @@ import yguilib.commands.registry : CommandRegistry;
 
 /// Returns the value of an environment variable, or null when unset.
 alias EnvLookup = string delegate(string name);
+
+/// User UI scaling, percent on top of the display scaling.
+enum int defaultUiScalePercent = 100;
+/// ditto
+enum int minUiScalePercent = 50;
+/// ditto
+enum int maxUiScalePercent = 400;
+
+/// Returns `percent` limited to the supported UI scale range.
+int clampUiScalePercent(long percent) pure nothrow @safe @nogc {
+  if (percent < minUiScalePercent) {
+    return minUiScalePercent;
+  }
+  return percent > maxUiScalePercent ? maxUiScalePercent : cast(int) percent;
+}
+
+/**
+ * Returns the path of the user's `config.json`, next to the key binding
+ * overrides (see `userKeyBindingsPath`), or an empty string.
+ */
+string userConfigPath(EnvLookup env) {
+  import std.path : buildPath;
+
+  assert(env !is null, "env must not be null");
+  const string dir = userConfigBaseDir(env);
+  return dir.length == 0 ? "" : buildPath(dir, "yvidtrim", "config.json");
+}
+
+/**
+ * Returns the UI scale percent stored in the file `path`, within the supported
+ * range. A missing file or key (or an empty `path`) gives the default; an
+ * unreadable or invalid file does so with a warning.
+ */
+int loadUiScalePercent(string path) {
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+
+  if (path.length == 0 || !exists(path)) {
+    return defaultUiScalePercent;
+  }
+  try {
+    const json = readConfigObject(path);
+    const entry = uiScaleKey in json.object;
+    if (entry is null) {
+      return defaultUiScalePercent;
+    }
+    if (entry.type == JSONType.integer) {
+      return clampUiScalePercent(entry.integer);
+    }
+    warningf("config %s: %s must be an integer", path, uiScaleKey);
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return defaultUiScalePercent;
+}
+
+/**
+ * Stores the UI scale percent in the file `path`, keeping its other keys and
+ * creating its directory. An existing file that cannot be read as a JSON
+ * object is left alone. Failures log a warning.
+ */
+void saveUiScalePercent(string path, int percent) {
+  import std.file : exists, mkdirRecurse, rename, write;
+  import std.json : JSONValue, parseJSON;
+  import std.logger : warningf;
+  import std.path : dirName;
+
+  assert(path.length > 0, "path must not be empty");
+  try {
+    JSONValue json = exists(path) ? readConfigObject(path) : parseJSON("{}");
+    json[uiScaleKey] = JSONValue(percent);
+    mkdirRecurse(dirName(path));
+    const string temp = path ~ ".tmp";
+    write(temp, json.toPrettyString() ~ "\n");
+    rename(temp, path);
+  } catch (Exception e) {
+    warningf("cannot save config %s: %s", path, e.msg);
+  }
+}
 
 /**
  * Returns the path of the user's key binding overrides, or an empty string
@@ -57,6 +137,19 @@ BindingImportResult loadUserKeyBindings(CommandRegistry reg, string path) {
 }
 
 private:
+
+enum string uiScaleKey = "uiScalePercent";
+
+/// Reads `path` as a JSON object; throws when it is not one.
+auto readConfigObject(string path) {
+  import std.exception : enforce;
+  import std.file : readText;
+  import std.json : JSONType, parseJSON;
+
+  auto json = parseJSON(readText(path));
+  enforce(json.type == JSONType.object, "not a JSON object");
+  return json;
+}
 
 string userConfigBaseDir(EnvLookup env) {
   import std.path : buildPath;
@@ -131,4 +224,38 @@ unittest {
   assert(reg.shortcutText(cmds.quit.id) == "");
   const shuttle = reg.bindings(cmds.shuttleJ.id);
   assert(shuttle.length == 2 && !shuttle[0].release && shuttle[1].release);
+}
+
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, rmdirRecurse, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string dir = buildPath(
+    tempDir(), "yvidtrim_config_" ~ thisProcessID.to!string
+  );
+  const string path = buildPath(dir, "yvidtrim", "config.json");
+  assert(loadUiScalePercent("") == 100);
+  assert(loadUiScalePercent(path) == 100);
+  saveUiScalePercent(path, 200);
+  scope (exit) rmdirRecurse(dir);
+  assert(loadUiScalePercent(path) == 200);
+
+  // Other keys survive a save.
+  write(path, `{"other": "x", "uiScalePercent": 9000}`);
+  assert(loadUiScalePercent(path) == maxUiScalePercent);
+  saveUiScalePercent(path, 150);
+  assert(parseJSON(readText(path))["other"].str == "x");
+  assert(loadUiScalePercent(path) == 150);
+
+  write(path, `{"uiScalePercent": "big"}`);
+  assert(loadUiScalePercent(path) == 100);
+
+  // A broken file is not overwritten.
+  write(path, "{broken");
+  assert(loadUiScalePercent(path) == 100);
+  saveUiScalePercent(path, 200);
+  assert(readText(path) == "{broken");
 }

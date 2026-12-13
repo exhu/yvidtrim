@@ -79,6 +79,10 @@ struct MainEvents {
   ViewEventDef!TextEditPayload scaleWEdited;
   /// View event emitted when the Options scale H field commits (Enter).
   ViewEventDef!TextEditPayload scaleHEdited;
+  /// View event emitted when the Options UI scale field commits.
+  ViewEventDef!TextEditPayload uiScaleEdited;
+  /// View event emitted when the Options UI scale "2x" button is clicked.
+  EventId uiScaleDouble;
   /// View event emitted when the Options rotation combobox changes.
   ViewEventDef!ComboBoxSelection rotateAngleChanged;
   /// View event emitted when the pointer is pressed on the crop overlay.
@@ -203,6 +207,8 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.cropHEdited = events.cropHEdited.id;
   ovEvents.scaleWEdited = events.scaleWEdited.id;
   ovEvents.scaleHEdited = events.scaleHEdited.id;
+  ovEvents.uiScaleEdited = events.uiScaleEdited.id;
+  ovEvents.uiScaleDouble = events.uiScaleDouble;
   ovEvents.rotateAngleChanged = events.rotateAngleChanged.id;
   widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;

@@ -245,6 +245,8 @@ struct OverlayWidgets {
   Widget optionsCropPage;
   Widget optionsKeepAudioCheckbox;
   Widget optionsReencodeCheckbox;
+  Widget optionsUiScaleEdit;
+  Widget optionsUiScaleDoubleBtn;
   Widget optionsContainerCombo;
   Widget optionsCropCheckbox;
   Widget optionsCropSelectBtn;
@@ -342,6 +344,11 @@ struct OverlayWidgets {
     return fScaleHEditTracker.get;
   }
 
+  /// Tracked UI scale edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getUiScaleTracker() return {
+    return fUiScaleEditTracker.get;
+  }
+
   /// Options dialog tabbed panel (initialized by `buildOverlays`).
   ref TabbedPanel getOptionsTabs() return {
     return fOptionsTabs.get;
@@ -361,6 +368,7 @@ private:
   Nullable!(ModelTracker!TextEditModel) fCropHEditTracker;
   Nullable!(ModelTracker!TextEditModel) fScaleWEditTracker;
   Nullable!(ModelTracker!TextEditModel) fScaleHEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fUiScaleEditTracker;
 }
 
 /// Event ids wired into the modal overlay cards.
@@ -375,6 +383,8 @@ struct OverlayEvents {
   EventId cropHEdited;
   EventId scaleWEdited;
   EventId scaleHEdited;
+  EventId uiScaleEdited;
+  EventId uiScaleDouble;
   EventId optionsTabSwitch;
   EventId rotateAngleChanged;
 }
@@ -841,6 +851,56 @@ Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
     .build();
 }
 
+/// Builds the UI scale field, its "2x" button and the hint about resetting.
+void buildUiScaleSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  auto row = buildOptionsRow(ui, parent, "optionsUiScaleRow");
+  ow.optionsUiScaleEdit = buildNumberField(
+    ui, row, "optionsUiScale", "UI scale", events.uiScaleEdited,
+    ow.fUiScaleEditTracker
+  );
+  WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsUiScaleUnitLabel")
+    .rect(RectF(0, 0, 14, 20))
+    .autoSize()
+    .text("%")
+    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  ButtonBuilder doubleBtn;
+  ow.optionsUiScaleDoubleBtn = doubleBtn
+    .name("optionsUiScaleDoubleBtn")
+    .text("2x")
+    .fixedSize(48.0f, numberFieldHeight)
+    .radius(4.0f)
+    .fontSize(12.5f)
+    .action(events.uiScaleDouble)
+    .build(ui, row, RectF(0, 0, 48.0f, numberFieldHeight));
+
+  const string keys = ui.getCommands().shortcutText(cmds.resetUiScale.id);
+  WidgetBuilder.make(ui)
+    .parent(parent)
+    .name("optionsUiScaleHint")
+    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
+    .fractionWidth(1.0f)
+    .autoHeight()
+    .visible(keys.length > 0)
+    .text(keys ~ " resets the UI scale to 100%.")
+    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.left)
+    .multiline(true)
+    .build();
+}
+
 void buildOptionsOverlay(
   UiSystem ui,
   Widget layer,
@@ -905,6 +965,8 @@ void buildOptionsOverlay(
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  buildUiScaleSection(ui, ow.optionsBasicPage, events, ow);
 
   ow.optionsCropPage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsCropPage");
@@ -1195,6 +1257,8 @@ unittest {
   ev.cropHEdited = ui.getEvents().register("test.overlays.cropHEdited");
   ev.scaleWEdited = ui.getEvents().register("test.overlays.scaleWEdited");
   ev.scaleHEdited = ui.getEvents().register("test.overlays.scaleHEdited");
+  ev.uiScaleEdited = ui.getEvents().register("test.overlays.uiScaleEdited");
+  ev.uiScaleDouble = ui.getEvents().register("test.overlays.uiScaleDouble");
   ev.optionsTabSwitch = ui.getEvents().register(
     "test.overlays.optionsTabSwitch"
   );
@@ -1254,6 +1318,9 @@ unittest {
   assert(!ow.optionsScaleWarnLabel.visible);
   assert(!ow.optionsScalePadCheckbox.visible);
   assert(ow.optionsReencodeCheckbox.getParent() is ow.optionsBasicPage);
+  assert(ow.optionsUiScaleEdit.components.textEdit.editedEvent
+    == ev.uiScaleEdited);
+  assert(ow.optionsUiScaleDoubleBtn.name == "optionsUiScaleDoubleBtn");
   assert(ow.optionsEncodePage.name == "optionsEncodePage");
   assert(ow.optionsRotatePage.name == "optionsRotatePage");
   assert(ow.optionsFlipHorizontalCheckbox.getParent() is ow.optionsRotatePage);

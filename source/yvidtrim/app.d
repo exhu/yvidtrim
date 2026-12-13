@@ -21,7 +21,8 @@ import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : loadUserKeyBindings, userKeyBindingsPath;
+import yvidtrim.user_config : loadUiScalePercent, loadUserKeyBindings,
+  userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -63,6 +64,10 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto app = App.makeAppWithTitleWh(
     "yvidtrim - " ~ baseName(info.path), 1280, 720
   );
+  const string configPath =
+    userConfigPath((name) => environment.get(name));
+  const int uiScalePercent = loadUiScalePercent(configPath);
+  app.getUi().getMainWindow().setUnitsScaling(uiScalePercent / 100.0f);
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
   // Building these registers their commands, so that the user's key bindings
@@ -81,7 +86,9 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto session = new PlayerSession(sessionParams);
   scope (exit) session.close();
 
-  auto modelTracker = ModelTracker!MainModel(makeInitialModel(info, kf));
+  MainModel initialModel = makeInitialModel(info, kf);
+  initialModel.uiScalePercent = uiScalePercent;
+  auto modelTracker = ModelTracker!MainModel(initialModel);
   auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
   auto optionsTracker = ModelTracker!OptionsModel(new OptionsModel());
 
@@ -112,7 +119,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withSession(session)
     .withExplicitOutput(opts.explicitOutput)
     .withOutputDir(opts.outputDir)
-    .withOverwrite(opts.overwrite);
+    .withOverwrite(opts.overwrite)
+    .withConfigPath(configPath);
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
   // F12 screenshots and Alt+F12 debug draw; pushed last to see keys first.
