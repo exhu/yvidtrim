@@ -1,6 +1,3 @@
-- bug: changing text in crop input text fields resets when leaving the focus, e.g. if i changed
-a number there and press Tab, the number resets to previous value.
-
 - add "Scale" tab page to options dialog. Put checkbox that enables scaling
 filter, two text fields for width and height; a warning and pad filter option
 like with crop.  Add checkbox "Keep aspect" (enabled by default), which changes
