@@ -9,6 +9,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+### Added
+
+- Zoom mode in `yvidtrim` with pan, pinch-to-zoom, and a status bar showing
+  the current zoom level.
+- Full preview mode in `yvidtrim`: shows the video as it will be exported
+  (crop, rotate, flip, and scale), starting at 100%. Leaving it restores the
+  zoom; selecting a crop area turns it off.
+- `yguilib` `VideoSurface` gains a `VideoTransform` to crop, turn, mirror,
+  and resize its view of a stream.
+
+### Fixed
+
+- Stepped touchpad pinch zoom on Wayland and X11 in `yguilib`: those SDL
+  backends report the pinch total since it began, not the change since the
+  last update, so the scale is now applied correctly.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added
