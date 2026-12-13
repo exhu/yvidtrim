@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
 ### Added
 
 - Flip/Rotate tab in the `yvidtrim` Options dialog: mirror the exported video
@@ -19,6 +21,10 @@ and this project adheres to
   stream": a re-encoded export recompresses only the video and stream-copies
   the audio, trimmed to the marked range. `.webm` takes only Opus or Vorbis,
   so other audio is re-encoded with a warning in the export log.
+- Apply and Cancel buttons and larger drag handles for crop selection in
+  `yvidtrim`.
+- Flex wrap layout support in `yguilib`, with a wrapping transport bar in
+  `yvidtrim`.
 
 ### Changed
 
