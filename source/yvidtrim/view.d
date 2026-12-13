@@ -166,6 +166,11 @@ public:
     assert(fWidgets.overlays.optionsScaleAspectCheckbox !is null);
     assert(fWidgets.overlays.optionsScaleWarnLabel !is null);
     assert(fWidgets.overlays.optionsScalePadCheckbox !is null);
+    assert(fWidgets.overlays.optionsRotatePage !is null);
+    assert(fWidgets.overlays.optionsFlipHorizontalCheckbox !is null);
+    assert(fWidgets.overlays.optionsFlipVerticalCheckbox !is null);
+    assert(fWidgets.overlays.optionsRotateCheckbox !is null);
+    assert(fWidgets.overlays.optionsRotateCombo !is null);
     assert(fWidgets.overlays.optionsEncodePage !is null);
     assert(fWidgets.overlays.optionsCopyAudioCheckbox !is null);
     assert(fWidgets.overlays.exportCard !is null);
@@ -281,6 +286,7 @@ public:
     syncContainerCombo(opt);
     syncCropOptions(opt);
     syncScaleOptions(opt);
+    syncRotateOptions(opt);
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
@@ -338,6 +344,9 @@ private:
     if (tab != OptionsTab.encode) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
     }
+    if (tab != OptionsTab.rotate) {
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
+    }
     fWidgets.overlays.getOptionsTabs().selectTab(idx);
   }
 
@@ -348,6 +357,7 @@ private:
     Widget target = cardForOverlay(kind);
     if (kind != OverlayKind.options) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
@@ -375,6 +385,8 @@ private:
         return fWidgets.overlays.optionsCropCheckbox;
       case OptionsTab.scale:
         return fWidgets.overlays.optionsScaleCheckbox;
+      case OptionsTab.rotate:
+        return fWidgets.overlays.optionsFlipHorizontalCheckbox;
       case OptionsTab.encode:
         // Stays unfocused while disabled.
         return fWidgets.overlays.optionsCopyAudioCheckbox;
@@ -554,6 +566,38 @@ private:
     auto ed = fWidgets.overlays.getContainerTracker().edit();
     ed.selected = index;
     fWidgets.overlays.getContainerTracker().commit(ed);
+  }
+
+  void syncRotateOptions(const OptionsModel opt) {
+    const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
+    foreach (w; [
+      fWidgets.overlays.optionsFlipHorizontalCheckbox,
+      fWidgets.overlays.optionsFlipVerticalCheckbox,
+      fWidgets.overlays.optionsRotateCheckbox,
+    ]) {
+      updateInputEnabled(w, hasVideo);
+    }
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsFlipHorizontalCheckbox, opt.flipHorizontal
+    );
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsFlipVerticalCheckbox, opt.flipVertical
+    );
+    updateCheckboxChecked(
+      fWidgets.overlays.optionsRotateCheckbox, opt.rotateEnabled
+    );
+
+    updateInputEnabled(
+      fWidgets.overlays.optionsRotateCombo, opt.rotateEnabled
+    );
+    const size_t index = cast(size_t) opt.rotateAngle;
+    auto tracker = &fWidgets.overlays.getRotateAngleTracker();
+    if (tracker.getModel().selected == index) {
+      return;
+    }
+    auto ed = tracker.edit();
+    ed.selected = index;
+    tracker.commit(ed);
   }
 
   void syncCropOptions(const OptionsModel opt) {
@@ -782,9 +826,14 @@ string formatScaleSource(const OptionsModel opt) {
     );
     source ~= format!" (display %dx%d)"(shown.w, shown.h);
   }
-  return opt.cropEnabled
-    ? source ~ format!", crop %dx%d"(opt.cropRect.w, opt.cropRect.h)
-    : source;
+  if (opt.cropEnabled) {
+    source ~= format!", crop %dx%d"(opt.cropRect.w, opt.cropRect.h);
+  }
+  if (opt.isTurnedSideways()) {
+    const ScaleSize turned = opt.inputScaleSize();
+    source ~= format!", rotated %dx%d"(turned.w, turned.h);
+  }
+  return source;
 }
 
 void updateCaption(Widget w, string caption) {
@@ -1506,7 +1555,7 @@ unittest {
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
         auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-        tabsReadyOnFirstFrame = (tabs.getChildren().length == 4);
+        tabsReadyOnFirstFrame = (tabs.getChildren().length == 5);
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
         basicCardWidth = ow.optionsCard.rect.width;
@@ -1514,7 +1563,7 @@ unittest {
         sendAppEvent(
           ViewAppEventBuilder(tcEv.buttonPress)
             .viewWidget(ow.optionsTabControl)
-            .payload(TabIndex(3))
+            .payload(TabIndex(4))
             .build()
         );
         quitTid = startTimer(25, TimerMode.oneShot);
@@ -1567,24 +1616,26 @@ unittest {
   import yguilib.style : tabActiveBg, tabInactiveBg;
 
   assert(probe.observed);
-  assert(probe.firstFrameTabCount == 4);
+  assert(probe.firstFrameTabCount == 5);
   assert(checkCtrl.tabsReadyOnFirstFrame);
   assert(checkCtrl.basicVisibleBeforeSwitch);
-  assert(checkCtrl.basicCardWidth >= 360.0f);
+  assert(checkCtrl.basicCardWidth >= 630.0f);
   assert(checkCtrl.encodeComboFits);
   assert(checkCtrl.tabButtonsFit);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-  assert(tabs.getChildren().length == 4);
+  assert(tabs.getChildren().length == 5);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
   assert(tabs.getChildren()[2].components.textLabel.caption == "Scale");
-  assert(tabs.getChildren()[3].components.textLabel.caption == "Encode");
+  assert(tabs.getChildren()[3].components.textLabel.caption
+    == "Flip/Rotate");
+  assert(tabs.getChildren()[4].components.textLabel.caption == "Encode");
   assert(tabs.getChildren()[0].components.button.style.normal.bg
     == tabInactiveBg);
-  assert(tabs.getChildren()[3].components.button.style.normal.bg
+  assert(tabs.getChildren()[4].components.button.style.normal.bg
     == tabActiveBg);
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);
-  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 3);
+  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);
 }

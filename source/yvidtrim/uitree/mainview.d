@@ -9,6 +9,7 @@ import yguilib.render.renderer : Renderer;
 import yguilib.style : WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
 import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
@@ -74,6 +75,8 @@ struct MainEvents {
   ViewEventDef!TextEditPayload scaleWEdited;
   /// View event emitted when the Options scale H field commits (Enter).
   ViewEventDef!TextEditPayload scaleHEdited;
+  /// View event emitted when the Options rotation combobox changes.
+  ViewEventDef!ComboBoxSelection rotateAngleChanged;
   /// View event emitted when the pointer is pressed on the crop overlay.
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseDown;
   /// View event emitted when the pointer moves on the crop overlay.
@@ -170,6 +173,7 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.cropHEdited = events.cropHEdited.id;
   ovEvents.scaleWEdited = events.scaleWEdited.id;
   ovEvents.scaleHEdited = events.scaleHEdited.id;
+  ovEvents.rotateAngleChanged = events.rotateAngleChanged.id;
   widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;
 }

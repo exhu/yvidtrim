@@ -36,7 +36,8 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
-import yvidtrim.reencode : extensionFromContainer, ReencodeContainer;
+import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
+  RotateAngle;
 import yvidtrim.version_info : yvidtrimAboutText;
 
 /**
@@ -254,6 +255,11 @@ struct OverlayWidgets {
   Widget optionsScaleAspectCheckbox;
   Widget optionsScaleWarnLabel;
   Widget optionsScalePadCheckbox;
+  Widget optionsRotatePage;
+  Widget optionsFlipHorizontalCheckbox;
+  Widget optionsFlipVerticalCheckbox;
+  Widget optionsRotateCheckbox;
+  Widget optionsRotateCombo;
   Widget optionsEncodePage;
   Widget optionsCopyAudioCheckbox;
 
@@ -291,6 +297,12 @@ struct OverlayWidgets {
   /// items follow the `ReencodeContainer` members.
   ref ModelTracker!ComboBoxModel getContainerTracker() return {
     return fContainerTracker.get;
+  }
+
+  /// Tracked rotation combobox model (initialized by `buildOverlays`);
+  /// items follow the `RotateAngle` members.
+  ref ModelTracker!ComboBoxModel getRotateAngleTracker() return {
+    return fRotateTracker.get;
   }
 
   /// Tracked crop X edit model (initialized by `buildOverlays`).
@@ -331,6 +343,7 @@ struct OverlayWidgets {
 private:
   Nullable!TabbedPanel fOptionsTabs;
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
@@ -356,6 +369,7 @@ struct OverlayEvents {
   EventId scaleWEdited;
   EventId scaleHEdited;
   EventId optionsTabSwitch;
+  EventId rotateAngleChanged;
 }
 
 /**
@@ -479,7 +493,7 @@ void buildJumpOverlay(
 }
 
 /// Minimum width of the Options dialog card; wider content grows it.
-enum float optionsCardMinWidth = 360.0f;
+enum float optionsCardMinWidth = 630.0f;
 /// Initial width of the Options dialog rows, before layout.
 enum float optionsInnerWidth = optionsCardMinWidth -
   2.0f * DialogStyle.init.cardPadding;
@@ -682,6 +696,72 @@ void buildScaleSection(
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
 
+/// Caption of `angle` in the rotation combobox.
+string captionFromRotateAngle(RotateAngle angle) {
+  final switch (angle) {
+    case RotateAngle.cw90:
+      return "90° clockwise";
+    case RotateAngle.half180:
+      return "180°";
+    case RotateAngle.ccw90:
+      return "90° counter-clockwise";
+  }
+}
+
+/// Builds the Flip/Rotate page. The angle combobox starts disabled (rotation
+/// is off by default).
+void buildRotateSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+
+  CheckboxBuilder flipHCb;
+  ow.optionsFlipHorizontalCheckbox = flipHCb
+    .name("optionsFlipHorizontalCheckbox")
+    .text("Flip horizontally (mirror)")
+    .command(cmds.flipHorizontal)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  CheckboxBuilder flipVCb;
+  ow.optionsFlipVerticalCheckbox = flipVCb
+    .name("optionsFlipVerticalCheckbox")
+    .text("Flip vertically")
+    .command(cmds.flipVertical)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  auto row = buildOptionsRow(ui, parent, "optionsRotateRow");
+  CheckboxBuilder rotateCb;
+  ow.optionsRotateCheckbox = rotateCb
+    .name("optionsRotateCheckbox")
+    .text("Rotate")
+    .command(cmds.rotate)
+    .autoSize()
+    .build(ui, row, RectF(0, 0, 90.0f, 28.0f));
+
+  auto model = new ComboBoxModel();
+  foreach (angle; EnumMembers!RotateAngle) {
+    model.items ~= captionFromRotateAngle(angle);
+  }
+  auto tracker = ModelTracker!ComboBoxModel(model);
+  ow.fRotateTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ComboBoxBuilder combo;
+  ow.optionsRotateCombo = combo
+    .name("optionsRotateCombo")
+    .tracker(ow.getRotateAngleTracker())
+    .changedEvent(events.rotateAngleChanged)
+    .autoWidth()
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  ow.optionsRotateCombo.inputEnabled = false;
+  ow.optionsRotateCombo.update(WidgetUpdateScope.visuals);
+}
+
 /// Builds the Encode page: the container combobox, which starts disabled
 /// (re-encoding is off by default), and the audio copy checkbox.
 void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
@@ -759,10 +839,10 @@ void buildOptionsOverlay(
   TabbedPanelBuilder tb;
   auto panel = tb
     .name("optionsTabs")
-    .tabs(["Basic", "Crop", "Scale", "Encode"])
+    .tabs(["Basic", "Crop", "Scale", "Flip/Rotate", "Encode"])
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
-    .buttonSize(80.0f, 28.0f)
+    .buttonSize(116.0f, 28.0f)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
   ow.fOptionsTabs = panel;
   ow.optionsTabControl = panel.tabControl;
@@ -809,6 +889,10 @@ void buildOptionsOverlay(
   ow.optionsScalePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsScalePage");
   buildScaleSection(ui, ow.optionsScalePage, events, ow);
+
+  ow.optionsRotatePage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsRotatePage");
+  buildRotateSection(ui, ow.optionsRotatePage, events, ow);
 
   ow.optionsEncodePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsEncodePage");
@@ -1090,6 +1174,9 @@ unittest {
   ev.optionsTabSwitch = ui.getEvents().register(
     "test.overlays.optionsTabSwitch"
   );
+  ev.rotateAngleChanged = ui.getEvents().register(
+    "test.overlays.rotateAngleChanged"
+  );
   auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 5);
   assert(layer.getChildren()[0] is ow.helpCard);
@@ -1144,6 +1231,14 @@ unittest {
   assert(!ow.optionsScalePadCheckbox.visible);
   assert(ow.optionsReencodeCheckbox.getParent() is ow.optionsBasicPage);
   assert(ow.optionsEncodePage.name == "optionsEncodePage");
+  assert(ow.optionsRotatePage.name == "optionsRotatePage");
+  assert(ow.optionsFlipHorizontalCheckbox.getParent() is ow.optionsRotatePage);
+  assert(ow.optionsFlipVerticalCheckbox.getParent() is ow.optionsRotatePage);
+  assert(ow.optionsRotateCheckbox.getParent().getParent()
+    is ow.optionsRotatePage);
+  assert(ow.optionsRotateCombo.getParent() is
+    ow.optionsRotateCheckbox.getParent());
+  assert(!ow.optionsRotateCombo.inputEnabled);
   assert(ow.optionsCopyAudioCheckbox.getParent() is ow.optionsEncodePage);
   assert(ow.optionsContainerCombo.getParent().getParent()
     is ow.optionsEncodePage);

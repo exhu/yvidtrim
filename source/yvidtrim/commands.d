@@ -70,6 +70,12 @@ struct YvidtrimCommands {
   CommandDef scaleKeepAspect;
   /// Toggles padding scaled video to even dimensions.
   CommandDef scalePadEven;
+  /// Toggles mirroring the exported video left to right.
+  CommandDef flipHorizontal;
+  /// Toggles mirroring the exported video top to bottom.
+  CommandDef flipVertical;
+  /// Toggles rotating the exported video.
+  CommandDef rotate;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -116,6 +122,9 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("scale", "Scale video", true),
     CommandInfo("scaleKeepAspect", "Keep aspect ratio when scaling", true),
     CommandInfo("scalePadEven", "Pad scaled video to even dimensions", true),
+    CommandInfo("flipHorizontal", "Flip video horizontally", true),
+    CommandInfo("flipVertical", "Flip video vertically", true),
+    CommandInfo("rotate", "Rotate video", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);

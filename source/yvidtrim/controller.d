@@ -30,7 +30,7 @@ import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleAxis, ScaleSize, ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
-  ReencodeContainer, ReencodeRequest;
+  ReencodeContainer, ReencodeRequest, RotateAngle;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
@@ -543,6 +543,12 @@ private:
       toggleScaleKeepAspect();
     } else if (id == fCommands.scalePadEven.id) {
       toggleScalePadEven();
+    } else if (id == fCommands.flipHorizontal.id) {
+      toggleFlipHorizontal();
+    } else if (id == fCommands.flipVertical.id) {
+      toggleFlipVertical();
+    } else if (id == fCommands.rotate.id) {
+      toggleRotate();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -594,7 +600,11 @@ private:
       handleOverlayCancel();
       return true;
     }
-    // The only combobox is the export container one.
+    if (fEvents.rotateAngleChanged.matches(ev)) {
+      setRotateAngle(fEvents.rotateAngleChanged.payload(ev).index);
+      return true;
+    }
+    // The container combobox is the only one with the default event.
     if (id == fComboEvents.changed.id) {
       setReencodeContainer(
         ev.getView().payload.get!ComboBoxSelection().index
@@ -698,8 +708,7 @@ private:
   SmartCutPlan buildCurrentExportPlan() const {
     const auto st = fShuttle.getState();
     const auto opt = fOptionsTracker.getModel();
-    const bool useReencode =
-      opt.reencode || opt.cropEnabled || opt.scaleEnabled;
+    const bool useReencode = opt.requiresReencode();
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
       OutputPathRequest()
@@ -724,7 +733,9 @@ private:
         .withCrop(opt.cropEnabled, opt.cropRect)
         .withCropPadEven(opt.cropPadEven)
         .withScale(opt.scaleEnabled, opt.outputScaleSize())
-        .withScalePadEven(opt.scalePadEven);
+        .withScalePadEven(opt.scalePadEven)
+        .withFlip(opt.flipHorizontal, opt.flipVertical)
+        .withRotate(opt.rotateEnabled, opt.rotateAngle);
       return buildReencodePlan(rr);
     }
     SmartCutRequest req;
@@ -934,6 +945,9 @@ private:
     if (!opt.reencode) {
       opt.cropEnabled = false;
       opt.scaleEnabled = false;
+      opt.flipHorizontal = false;
+      opt.flipVertical = false;
+      opt.rotateEnabled = false;
     }
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
@@ -1041,6 +1055,57 @@ private:
     }
     auto opt = fOptionsTracker.edit();
     opt.scalePadEven = !opt.scalePadEven;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleFlipHorizontal() {
+    if (!fMediaInfo.hasVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.flipHorizontal = !opt.flipHorizontal;
+    if (opt.flipHorizontal) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleFlipVertical() {
+    if (!fMediaInfo.hasVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.flipVertical = !opt.flipVertical;
+    if (opt.flipVertical) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleRotate() {
+    if (!fMediaInfo.hasVideo()) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.rotateEnabled = !opt.rotateEnabled;
+    if (opt.rotateEnabled) {
+      opt.reencode = true;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  /// Applies the rotation chosen by combobox item `index`.
+  void setRotateAngle(size_t index) {
+    const angle = cast(RotateAngle) index;
+    if (fOptionsTracker.getModel().rotateAngle == angle) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.rotateAngle = angle;
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
@@ -1200,6 +1265,12 @@ private:
     cmdState.setChecked(fCommands.scaleKeepAspect.id, opt.scaleKeepAspect);
     cmdState.setEnabled(fCommands.scalePadEven.id, hasVideo);
     cmdState.setChecked(fCommands.scalePadEven.id, opt.scalePadEven);
+    cmdState.setEnabled(fCommands.flipHorizontal.id, hasVideo);
+    cmdState.setChecked(fCommands.flipHorizontal.id, opt.flipHorizontal);
+    cmdState.setEnabled(fCommands.flipVertical.id, hasVideo);
+    cmdState.setChecked(fCommands.flipVertical.id, opt.flipVertical);
+    cmdState.setEnabled(fCommands.rotate.id, hasVideo);
+    cmdState.setChecked(fCommands.rotate.id, opt.rotateEnabled);
     fView.syncExportOptions(opt);
   }
 
@@ -2876,7 +2947,26 @@ unittest {
   plan = ctrl.buildCurrentExportPlan();
   assert(plan.outputPath[$ - 5 .. $] == ".webm");
 
+  // Flips and rotation force a re-encode; the angle has its own event.
   ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(!optTracker.getModel().requiresReencode());
+  ctrl.handleEvent(fireForTest(cmds.flipHorizontal));
+  assert(optTracker.getModel().reencode);
+  assert(state.getChecked(cmds.flipHorizontal.id));
+  ctrl.handleEvent(fireForTest(cmds.flipVertical));
+  ctrl.handleEvent(fireForTest(cmds.rotate));
+  assert(state.getChecked(cmds.rotate.id));
+  ctrl.handleEvent(events.rotateAngleChanged.make(
+    null, ComboBoxSelection(2)
+  ));
+  assert(optTracker.getModel().rotateAngle == RotateAngle.ccw90);
+  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.webm);
+  assert(ctrl.buildCurrentExportPlan().steps[0].argv
+    .canFind("transpose=2,hflip,vflip"));
+
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  assert(!optTracker.getModel().requiresReencode());
+  assert(!state.getChecked(cmds.rotate.id));
   assert(!combo.inputEnabled);
   const after = ctrl.buildCurrentExportPlan();
   assert(after.mode == before.mode && after.outputPath == before.outputPath);

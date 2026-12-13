@@ -11,6 +11,10 @@ and this project adheres to
 
 ### Added
 
+- Flip/Rotate tab in the `yvidtrim` Options dialog: mirror the exported video
+  horizontally and/or vertically, and rotate it by 90° (either way) or 180°.
+  Applied after crop and before scale; any of these re-encodes. The player
+  preview does not change.
 - Encode tab in the `yvidtrim` Options dialog with "Copy original audio
   stream": a re-encoded export recompresses only the video and stream-copies
   the audio, trimmed to the marked range. `.webm` takes only Opus or Vorbis,

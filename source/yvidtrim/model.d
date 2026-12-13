@@ -3,7 +3,7 @@ module yvidtrim.model;
 
 import yguilib.model : VersionedModel;
 import yvidtrim.media.geometry : FrameSize, PixelAspect, squarePixelSize;
-import yvidtrim.reencode : ReencodeContainer;
+import yvidtrim.reencode : isQuarterTurn, ReencodeContainer, RotateAngle;
 import yvidtrim.smartcut.runner : ExportStatus;
 
 /// Active tab page in the Export Options dialog.
@@ -11,6 +11,7 @@ enum OptionsTab {
   basic,
   crop,
   scale,
+  rotate,
   encode,
 }
 
@@ -165,20 +166,45 @@ final class OptionsModel : VersionedModel {
   int scaleH;
   /// Last typed dimension, which leads while `scaleKeepAspect` is set.
   ScaleAxis scaleDriver = ScaleAxis.w;
+  /// When true, re-encode export mirrors the video left to right.
+  bool flipHorizontal;
+  /// When true, re-encode export mirrors the video top to bottom.
+  bool flipVertical;
+  /// When true, re-encode export turns the (cropped) video by `rotateAngle`.
+  bool rotateEnabled;
+  RotateAngle rotateAngle = RotateAngle.cw90;
 
-  /// Frame size entering the scale filter: the crop size or the source size.
+  /// True when the chosen options cannot be exported by a smart cut.
+  bool requiresReencode() const nothrow @safe @nogc {
+    return reencode || cropEnabled || scaleEnabled || flipHorizontal
+      || flipVertical || rotateEnabled;
+  }
+
+  /// True when the enabled rotation swaps width and height.
+  bool isTurnedSideways() const nothrow @safe @nogc {
+    return rotateEnabled && isQuarterTurn(rotateAngle);
+  }
+
+  /// Frame size entering the scale filter: the crop size or the source size,
+  /// turned by the rotation.
   ScaleSize inputScaleSize() const nothrow @safe @nogc {
-    return cropEnabled
+    const ScaleSize size = cropEnabled
       ? ScaleSize(cropRect.w, cropRect.h)
       : ScaleSize(sourceWidth, sourceHeight);
+    return isTurnedSideways() ? ScaleSize(size.h, size.w) : size;
+  }
+
+  /// Pixel shape of the frame entering the scale filter.
+  PixelAspect inputScaleSar() const nothrow @safe @nogc {
+    return isTurnedSideways() ? sourceSar.inverted() : sourceSar;
   }
 
   /// Frame size the scale filter produces from `inputScaleSize`, in square
   /// pixels: untyped dimensions follow the display size of the input.
   ScaleSize outputScaleSize() const nothrow @safe @nogc {
     const ScaleSize input = inputScaleSize();
-    const FrameSize shown =
-      squarePixelSize(FrameSize(input.w, input.h), sourceSar);
+    const PixelAspect sar = inputScaleSar();
+    const FrameSize shown = squarePixelSize(FrameSize(input.w, input.h), sar);
     if (!scaleKeepAspect) {
       return ScaleSize(
         scaleW > 0 ? scaleW : shown.w, scaleH > 0 ? scaleH : shown.h
@@ -190,8 +216,8 @@ final class OptionsModel : VersionedModel {
       return ScaleSize(shown.w, shown.h);
     }
     // Display aspect of the input: `aspectW : aspectH`.
-    const long aspectW = cast(long) input.w * sourceSar.num;
-    const long aspectH = cast(long) input.h * sourceSar.den;
+    const long aspectW = cast(long) input.w * sar.num;
+    const long aspectH = cast(long) input.h * sar.den;
     return byWidth
       ? ScaleSize(typed, proportionalDimension(typed, aspectH, aspectW))
       : ScaleSize(proportionalDimension(typed, aspectW, aspectH), typed);
@@ -316,6 +342,32 @@ unittest {
   free.scaleKeepAspect = false;
   free.scaleH = 100;
   assert(free.outputScaleSize() == ScaleSize(768, 100));
+}
+
+unittest {
+  // A quarter turn swaps the frame entering the scale, with its pixel shape.
+  auto opts = new OptionsModel();
+  opts.sourceWidth = 720;
+  opts.sourceHeight = 576;
+  opts.sourceSar = PixelAspect(16, 15);
+  assert(!opts.requiresReencode());
+  opts.rotateEnabled = true;
+  assert(opts.requiresReencode());
+  assert(opts.inputScaleSize() == ScaleSize(576, 720));
+  assert(opts.outputScaleSize() == ScaleSize(576, 768));
+  opts.setScaleDimension(ScaleAxis.w, 288);
+  assert(opts.outputScaleSize() == ScaleSize(288, 384));
+  opts.rotateAngle = RotateAngle.ccw90;
+  assert(opts.outputScaleSize() == ScaleSize(288, 384));
+  opts.rotateAngle = RotateAngle.half180;
+  assert(opts.outputScaleSize() == ScaleSize(288, 216));
+
+  auto flipped = new OptionsModel();
+  flipped.flipHorizontal = true;
+  assert(flipped.requiresReencode());
+  flipped.flipHorizontal = false;
+  flipped.flipVertical = true;
+  assert(flipped.requiresReencode());
 }
 
 unittest {

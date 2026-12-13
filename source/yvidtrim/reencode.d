@@ -26,6 +26,18 @@ string extensionFromContainer(ReencodeContainer container) nothrow @safe @nogc {
   }
 }
 
+/// Turn of the rotate filter of a re-encoded export.
+enum RotateAngle {
+  cw90,
+  half180,
+  ccw90,
+}
+
+/// True when turning by `angle` swaps the frame width and height.
+bool isQuarterTurn(RotateAngle angle) pure nothrow @safe @nogc {
+  return angle != RotateAngle.half180;
+}
+
 /// Fluent input parameters for `buildReencodePlan`.
 struct ReencodeRequest {
   MediaInfo mediaInfo;
@@ -49,6 +61,13 @@ struct ReencodeRequest {
   ScaleSize scaleSize;
   /// When true, appends the even-dimension `pad` after `scale`.
   bool scalePadEven;
+  /// When true, mirrors the video left to right, after any turn.
+  bool flipHorizontal;
+  /// When true, mirrors the video top to bottom, after any turn.
+  bool flipVertical;
+  /// When true, turns the (cropped) video by `rotateAngle`.
+  bool rotateEnabled;
+  RotateAngle rotateAngle;
 
   /// Sets the probed media container and stream metadata.
   ref ReencodeRequest withMediaInfo(MediaInfo v) return {
@@ -115,6 +134,20 @@ struct ReencodeRequest {
   /// Sets whether scaled output is padded to even dimensions.
   ref ReencodeRequest withScalePadEven(bool v) return {
     scalePadEven = v;
+    return this;
+  }
+
+  /// Sets the mirroring of the output.
+  ref ReencodeRequest withFlip(bool horizontal, bool vertical) return {
+    flipHorizontal = horizontal;
+    flipVertical = vertical;
+    return this;
+  }
+
+  /// Enables or disables turning the video by `angle`.
+  ref ReencodeRequest withRotate(bool enabled, RotateAngle angle) return {
+    rotateEnabled = enabled;
+    rotateAngle = angle;
     return this;
   }
 }
@@ -253,7 +286,20 @@ void appendStreamMaps(
   }
 }
 
-/// Appends `-vf` with crop, then scale, then even-dimension pad, for video.
+/// Filter turning a frame by `angle`.
+string rotateFilter(RotateAngle angle) nothrow @safe @nogc {
+  final switch (angle) {
+    case RotateAngle.cw90:
+      return "transpose=1";
+    case RotateAngle.half180:
+      return "hflip,vflip";
+    case RotateAngle.ccw90:
+      return "transpose=2";
+  }
+}
+
+/// Appends `-vf` with crop, rotate, flips, scale and even-dimension pad, in
+/// that order, for video. ffmpeg autorotates the input before the filters.
 void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
   if (!req.mediaInfo.hasVideo()) {
     return;
@@ -266,6 +312,15 @@ void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
     filters ~= format!"crop=%d:%d:%d:%d"(
       req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
     );
+  }
+  if (req.rotateEnabled) {
+    filters ~= rotateFilter(req.rotateAngle);
+  }
+  if (req.flipHorizontal) {
+    filters ~= "hflip";
+  }
+  if (req.flipVertical) {
+    filters ~= "vflip";
   }
   if (req.scaleEnabled) {
     // setsar: scale alone would keep the old display aspect through the SAR.
@@ -382,6 +437,30 @@ unittest {
     ~ "pad=ceil(iw/2)*2:ceil(ih/2)*2");
   scaleReq.withScale(false, ScaleSize(641, 361)).withCropPadEven(false);
   assert(filtersOf(scaleReq) == "crop=641:361:5:7");
+
+  auto turnReq = makeRequest(makeInfo(true, true), "/o.mp4");
+  turnReq.withRotate(false, RotateAngle.ccw90);
+  assert(filtersOf(turnReq) == "");
+  turnReq.withRotate(true, RotateAngle.cw90);
+  assert(filtersOf(turnReq) == "transpose=1");
+  turnReq.withRotate(true, RotateAngle.half180);
+  assert(filtersOf(turnReq) == "hflip,vflip");
+  turnReq.withRotate(true, RotateAngle.ccw90);
+  assert(filtersOf(turnReq) == "transpose=2");
+  turnReq.withRotate(false, RotateAngle.ccw90).withFlip(true, false);
+  assert(filtersOf(turnReq) == "hflip");
+  turnReq.withFlip(false, true);
+  assert(filtersOf(turnReq) == "vflip");
+
+  // The whole chain: crop, turn, flips, scale, pad.
+  turnReq.withFlip(true, true).withRotate(true, RotateAngle.cw90)
+    .withCrop(true, CropRect(5, 7, 641, 361))
+    .withScale(true, ScaleSize(361, 641)).withScalePadEven(true);
+  assert(filtersOf(turnReq) == "crop=641:361:5:7,transpose=1,hflip,vflip,"
+    ~ "scale=361:641,setsar=1,pad=ceil(iw/2)*2:ceil(ih/2)*2");
+  turnReq.withScale(false, ScaleSize(361, 641)).withCropPadEven(true);
+  assert(filtersOf(turnReq) == "crop=641:361:5:7,transpose=1,hflip,vflip,"
+    ~ "pad=ceil(iw/2)*2:ceil(ih/2)*2");
 }
 
 // Copied audio: whole media, trimmed range, and the .webm fallback.
