@@ -51,12 +51,14 @@ final class InputSystem : WidgetSystem {
 
   override void onWindowClosed(Window window) {
     clearInputState();
+    fWindow = null;
   }
 
   override SystemEventResult handleEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
   ) {
+    fWindow = ctx.window;
     const bool updateView = handleEventAndUpdateView(
       event,
       ctx.visibleWidgets
@@ -548,8 +550,9 @@ private:
     } else if (!shouldLock && hasCursorLock) {
       hasCursorLock = false;
       yguilib_sdl3_set_relative_mouse_mode(lockWindowId, 0);
+      const float k = fWindow !is null ? fWindow.getPointsPerUnit() : 1.0f;
       yguilib_sdl3_warp_mouse_in_window(
-        lockWindowId, lockOrigin.x, lockOrigin.y
+        lockWindowId, lockOrigin.x * k, lockOrigin.y * k
       );
       lastMousePos = lockOrigin;
     }
@@ -677,6 +680,8 @@ private:
   PointF lockOrigin;
   PointF lastPressPos;
   uint lastWindowId = 0;
+  /// Window of the last event; null before one, or in headless use.
+  Window fWindow;
   PointF lastMousePos;
   bool hasLastMousePos = false;
 }

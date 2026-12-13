@@ -838,6 +838,12 @@ extern(C) nothrow @nogc {
     const(yguilib_sdl3_Window)* window
   );
 
+  /// Returns pixels per window coordinate, or 0.0f if window is null or on
+  /// error.
+  float yguilib_sdl3_get_window_pixel_density(
+    const(yguilib_sdl3_Window)* window
+  );
+
   /// Sets window fullscreen mode; null window returns -1. Returns 0 or -1.
   int yguilib_sdl3_set_window_fullscreen(
     yguilib_sdl3_Window* window,
@@ -942,6 +948,7 @@ unittest {
   yguilib_sdl3_gl_destroy_context(null);
   assert(yguilib_sdl3_get_window_id(null) == 0);
   assert(yguilib_sdl3_get_window_display_scale(null) == 0.0f);
+  assert(yguilib_sdl3_get_window_pixel_density(null) == 0.0f);
   assert(yguilib_sdl3_set_window_fullscreen(null, 1) == -1);
   assert(yguilib_sdl3_is_window_fullscreen(null) == 0);
   assert(yguilib_sdl3_get_key_from_name(null) == 0);

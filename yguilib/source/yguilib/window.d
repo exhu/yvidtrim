@@ -72,6 +72,18 @@ class Window {
     return renderer !is null ? renderer.getTotalScaling() : 1.0f;
   }
 
+  /**
+   * Window coordinates (the unit of SDL input and text input areas) per
+   * logical unit; 1.0 before the window exists.
+   */
+  float getPointsPerUnit() const {
+    if (renderer is null || handle is null) {
+      return 1.0f;
+    }
+    const float density = yguilib_sdl3_get_window_pixel_density(handle);
+    return renderer.getTotalScaling() / (density > 0.0f ? density : 1.0f);
+  }
+
   void resize(int newWidth, int newHeight) {
     assert(newWidth > 0 && newHeight > 0, "window dimensions must be > 0");
     if (handle !is null) {
@@ -271,10 +283,15 @@ package(yguilib):
     }
   }
 
+  /// Places the IME area; all values are in logical units.
   void updateTextInputArea(int x, int y, int w, int h, int cursor) {
     if (handle !is null) {
-      yguilib_sdl3_Rect rect = yguilib_sdl3_Rect(x, y, w, h);
-      yguilib_sdl3_set_text_input_area(handle, &rect, cursor);
+      const float k = getPointsPerUnit();
+      yguilib_sdl3_Rect rect = yguilib_sdl3_Rect(
+        cast(int)(x * k), cast(int)(y * k),
+        cast(int)(w * k), cast(int)(h * k)
+      );
+      yguilib_sdl3_set_text_input_area(handle, &rect, cast(int)(cursor * k));
     }
   }
 
@@ -412,6 +429,8 @@ unittest {
   assert(window.getUnitsScaling() == 2.0f);
   assert(window.width == cast(int)(640.0f / (scale * 2.0f)));
   assert(window.height == cast(int)(480.0f / (scale * 2.0f)));
+  const float density = yguilib_sdl3_get_window_pixel_density(window.handle);
+  assert(window.getPointsPerUnit() == scale * 2.0f / density);
 
   window.onDisplayScaleChanged(1.5f);
   // Custom scaling was set to 2.0f, so it retains custom scaling

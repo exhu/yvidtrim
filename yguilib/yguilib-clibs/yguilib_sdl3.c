@@ -573,6 +573,13 @@ float yguilib_sdl3_get_window_display_scale(const yguilib_sdl3_Window *window) {
   return SDL_GetWindowDisplayScale(window->handle);
 }
 
+float yguilib_sdl3_get_window_pixel_density(const yguilib_sdl3_Window *window) {
+  if (!window || !window->handle) {
+    return 0.0f;
+  }
+  return SDL_GetWindowPixelDensity(window->handle);
+}
+
 int yguilib_sdl3_set_window_fullscreen(
   yguilib_sdl3_Window *window,
   int enabled

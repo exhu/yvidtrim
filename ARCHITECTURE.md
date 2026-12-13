@@ -92,7 +92,7 @@ yvidtrim/
 ```
 [SDL3 Event / Background Thread Wake]
   ▼ (wait_event if idle, then drain SDL via poll_event -> MessageBus)
-Phase 1: UiSystemImpl.drainMessageBus()
+Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
   ├─► Kind.widgetSystem (any thread) ──► target.handleSystemEvent, no ctrls
   └─► dispatchDiscreteEvent: each pass stops on consume, ends the event
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)

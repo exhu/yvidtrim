@@ -237,6 +237,8 @@ int main(void) {
 
   float display_scale = yguilib_sdl3_get_window_display_scale(win);
   assert(display_scale > 0.0f);
+  assert(yguilib_sdl3_get_window_pixel_density(win) > 0.0f);
+  assert(yguilib_sdl3_get_window_pixel_density(NULL) == 0.0f);
   assert(YGUILIB_SDL3_EVENT_WINDOW_MOUSE_ENTER > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_MOUSE_LEAVE > 0);
   assert(YGUILIB_SDL3_EVENT_WINDOW_ENTER_FULLSCREEN > 0);

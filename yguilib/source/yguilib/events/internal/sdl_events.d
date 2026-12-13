@@ -90,6 +90,66 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
   }
 }
 
+/**
+ * Returns `ev` with its pointer positions and motion, which SDL reports in
+ * window coordinates, converted to logical units. Scroll deltas and the
+ * pinch scale are not positions and stay.
+ */
+AppEvent eventInLogicUnits(AppEvent ev, float pointsPerUnit) {
+  assert(pointsPerUnit > 0.0f, "pointsPerUnit must be > 0");
+  switch (ev.getKind()) {
+    case AppEvent.Kind.mouseMotion, AppEvent.Kind.mouseButtonDown,
+        AppEvent.Kind.mouseButtonUp:
+      ev.getMouse().x /= pointsPerUnit;
+      ev.getMouse().y /= pointsPerUnit;
+      ev.getMouse().xrel /= pointsPerUnit;
+      ev.getMouse().yrel /= pointsPerUnit;
+      break;
+    case AppEvent.Kind.mouseWheel:
+      ev.getWheel().mouseX /= pointsPerUnit;
+      ev.getWheel().mouseY /= pointsPerUnit;
+      break;
+    case AppEvent.Kind.pinch:
+      ev.getPinch().x /= pointsPerUnit;
+      ev.getPinch().y /= pointsPerUnit;
+      ev.getPinch().dx /= pointsPerUnit;
+      ev.getPinch().dy /= pointsPerUnit;
+      break;
+    default:
+      break;
+  }
+  return ev;
+}
+
+unittest {
+  AppEvent.MouseData m;
+  m.x = 240.0f;
+  m.y = 100.0f;
+  m.xrel = 8.0f;
+  m.yrel = -4.0f;
+  auto motion = eventInLogicUnits(
+    AppEvent.mouseEvent(AppEvent.Kind.mouseMotion, m), 2.0f
+  );
+  assert(motion.getMouse().x == 120.0f && motion.getMouse().y == 50.0f);
+  assert(motion.getMouse().xrel == 4.0f && motion.getMouse().yrel == -2.0f);
+
+  AppEvent.WheelData wd;
+  wd.y = 1.0f;
+  wd.mouseX = 30.0f;
+  wd.mouseY = 60.0f;
+  auto wheel = eventInLogicUnits(AppEvent.wheelEvent(wd), 1.5f);
+  assert(wheel.getWheel().mouseX == 20.0f && wheel.getWheel().mouseY == 40.0f);
+  assert(wheel.getWheel().y == 1.0f);
+
+  AppEvent.PinchData pd;
+  pd.scale = 1.25f;
+  pd.x = 10.0f;
+  pd.dy = 6.0f;
+  auto pinch = eventInLogicUnits(AppEvent.pinchEvent(pd), 2.0f);
+  assert(pinch.getPinch().x == 5.0f && pinch.getPinch().dy == 3.0f);
+  assert(pinch.getPinch().scale == 1.25f);
+}
+
 private:
 
 AppEvent makeTextEvent(in yguilib_sdl3_Event sdlEv) {

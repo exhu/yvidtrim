@@ -318,6 +318,15 @@ int yguilib_sdl3_get_window_size_in_pixels(
 float yguilib_sdl3_get_window_display_scale(const yguilib_sdl3_Window *window);
 
 /**
+ * Gets the number of pixels per window coordinate of the given window.
+ *
+ * @param window Pointer to the window handle (NULL returns 0.0f).
+ * @return Pixel density (e.g. 1.0, or 2.0 on a HiDPI surface), or 0.0f on
+ *         failure.
+ */
+float yguilib_sdl3_get_window_pixel_density(const yguilib_sdl3_Window *window);
+
+/**
  * Sets whether the window is in fullscreen mode.
  *
  * @param window Pointer to the window handle (NULL returns -1).

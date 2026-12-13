@@ -22,7 +22,8 @@ import yguilib.controls.internal.control_events : registerControlEvents;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
-import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
+import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
+  eventInLogicUnits;
 import yguilib.events.internal.touch_pinch : TouchPinch;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetUpdateScope;
@@ -638,7 +639,10 @@ private:
       ? fTouchPinch.eventFromFinger(sdlEv.finger)
       : appEventFromSdlEvent(sdlEv);
     if (!appEv.isNull) {
-      sendAppEvent(appEv.get());
+      sendAppEvent(eventInLogicUnits(
+        appEv.get(),
+        fMainWindow !is null ? fMainWindow.getPointsPerUnit() : 1.0f
+      ));
     }
   }
 
