@@ -5,11 +5,13 @@ package(yguilib):
 import std.math : floor;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.path2d : Path2d;
-import yguilib.render.canvas_types : LineCap, LineJoin, Shadow, StrokeStyle;
+import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, Shadow,
+  StrokeStyle;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.style : CheckmarkStyle, ComboBoxArrowStyle;
+import yguilib.style : CheckmarkStyle, ComboBoxArrowStyle,
+  defaultTextLabelColor;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
@@ -132,6 +134,8 @@ private:
       drawPopupMenuCheckLabel(w, absContentRect, r);
     } else if (w.components.comboBox !is null) {
       drawComboBox(w, absContentRect, r);
+    } else if (w.components.icon !is null) {
+      drawIcon(w, absContentRect, r);
     } else if (w.components.textLabel !is null) {
       drawTextLabel(w, absContentRect, r);
     }
@@ -421,6 +425,44 @@ private:
     c.setLineCap(LineCap.round);
     c.setLineJoin(LineJoin.round);
     c.stroke(path);
+  }
+
+  /// Draws the icon of `w` centered in `area`, in the caption colour.
+  static void drawIcon(Widget w, in RectF area, Renderer r) {
+    import std.algorithm.comparison : min;
+
+    auto icon = w.components.icon;
+    auto c = r is null ? null : r.getCanvas();
+    if (c is null || area.width <= 0.0f || area.height <= 0.0f) {
+      return;
+    }
+    const float side = min(icon.style.size, area.width, area.height);
+    const float factor = side / icon.getIcon().viewBox;
+    const ColorF color = w.components.textLabel !is null
+      ? w.components.textLabel.color : defaultTextLabelColor;
+    c.save();
+    scope(exit) c.restore();
+    // Whole logic units keep the straight edges of the glyphs sharp.
+    c.translate(PointF(
+      floor(area.x + (area.width - side) * 0.5f),
+      floor(area.y + (area.height - side) * 0.5f)
+    ));
+    c.scale(PointF(factor, factor));
+    if (icon.getFillPath() !is null) {
+      c.setFillStyle(FillStyle.solid(color));
+      c.fill(icon.getFillPath());
+    }
+    c.setStrokeStyle(StrokeStyle.solid(color));
+    c.setLineWidth(icon.style.strokeWidth / factor);
+    c.setLineCap(LineCap.round);
+    c.setLineJoin(LineJoin.round);
+    if (icon.getFillPath() !is null) {
+      // A stroked outline rounds the corners of the filled shapes.
+      c.stroke(icon.getFillPath());
+    }
+    if (icon.getStrokePath() !is null) {
+      c.stroke(icon.getStrokePath());
+    }
   }
 
   /// Draws a popup menu row label with an optional leading checkmark column.
@@ -936,4 +978,41 @@ unittest {
   assert(near(108, 36, 0, 255, 0, 8)); // right end
   assert(near(100, 36, 0, 0, 0, 8));   // open top
   assert(near(92, 44, 0, 0, 0, 8));    // below the left arm
+}
+
+// An icon replaces the caption and is filled and stroked in its colour,
+// centered in the content rect.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.render.render_types : ColorF;
+  import yguilib.style : IconStyle;
+  import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+
+  auto gw = GlTestWindow("test_widget_painter_icon");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  Renderer r = gw.getRenderer();
+
+  auto w = new Widget(1);
+  w.rect = RectF(10, 20, 100, 40);
+  w.components.textLabel = new TextLabel("", ColorF(0, 1, 0, 1));
+  w.components.icon = new IconComponent();
+  w.components.icon.style = IconStyle(24, 4);
+  w.components.icon.setIcon(
+    VectorIcon("M2 2H10V22H2Z", "M18 2V22")
+  );
+
+  r.clearFrame(ColorF(0, 0, 0, 1));
+  auto collector = new VisibleWidgetsCollector;
+  auto widgets = collector.collectVisibleWithViewport(w, 320, 240, false);
+  auto painter = new WidgetPainterSystem;
+  painter.drawTree(widgets, r);
+  r.flush();
+
+  // The 24x24 icon box starts at (48, 28).
+  assert(near(54, 40, 0, 255, 0, 8)); // filled bar
+  assert(near(66, 40, 0, 255, 0, 8)); // stroked line
+  assert(near(62, 40, 0, 0, 0, 8));   // gap between them
+  assert(near(40, 40, 0, 0, 0, 8));   // outside the box
 }

@@ -1,0 +1,112 @@
+/**
+ * The look of the transport bar: glyphs, sizes and colours. A theme is
+ * another `TransportStyle` value, passed to `MainViewParams`.
+ */
+module yvidtrim.uitree.theme;
+
+import yguilib.render.render_types : ColorF;
+import yguilib.style : ButtonStyle, IconStyle, WidgetColors;
+import yguilib.widgets.icon_comp : VectorIcon;
+import yguilib.widgets.layout_comp : Insets;
+
+/// Transport bar glyphs, in a 24x24 box.
+struct TransportIcons {
+  VectorIcon skipStart = VectorIcon("M19 6L9 12L19 18Z", "M6 6V18");
+  VectorIcon rewind = VectorIcon("M11 6L3 12L11 18Z M21 6L13 12L21 18Z", "");
+  VectorIcon stepBack = VectorIcon("M13 6L4 12L13 18Z M18 6H20V18H18Z", "");
+  VectorIcon play = VectorIcon("M8 5L19 12L8 19Z", "");
+  VectorIcon pause = VectorIcon("M7 5H10V19H7Z M14 5H17V19H14Z", "");
+  VectorIcon stepForward = VectorIcon("M11 6L20 12L11 18Z M4 6H6V18H4Z", "");
+  VectorIcon fastForward = VectorIcon(
+    "M3 6L11 12L3 18Z M13 6L21 12L13 18Z", ""
+  );
+  VectorIcon skipEnd = VectorIcon("M5 6L15 12L5 18Z", "M18 6V18");
+  /// Opening bracket with an arrow into the range.
+  VectorIcon markIn = VectorIcon(
+    "M12 8L18 12L12 16Z", "M10 4H6V20H10"
+  );
+  /// Closing bracket with an arrow into the range.
+  VectorIcon markOut = VectorIcon(
+    "M12 8L6 12L12 16Z", "M14 4H18V20H14"
+  );
+  VectorIcon loop = VectorIcon(
+    "",
+    "M17 3L21 7L17 11 M3 12V11A4 4 0 0 1 7 7H21 "
+    ~ "M7 21L3 17L7 13 M21 12V13A4 4 0 0 1 17 17H3"
+  );
+  VectorIcon volume = VectorIcon(
+    "M3 9H7L12 5V19L7 15H3Z",
+    "M15.5 9A4 4 0 0 1 15.5 15 M18 6A8 8 0 0 1 18 18"
+  );
+  VectorIcon volumeMuted = VectorIcon(
+    "M3 9H7L12 5V19L7 15H3Z", "M16 9L22 15 M22 9L16 15"
+  );
+  VectorIcon fullscreenEnter = VectorIcon(
+    "", "M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15"
+  );
+  VectorIcon fullscreenExit = VectorIcon(
+    "", "M9 4V9H4 M20 9H15V4 M15 20V15H20 M4 15H9V20"
+  );
+  /// Three sliders.
+  VectorIcon options = VectorIcon(
+    "",
+    "M4 6H13 M17 6H20 M15 4V8 M4 12H7 M11 12H20 M9 10V14 "
+    ~ "M4 18H15 M19 18H20 M17 16V20"
+  );
+  VectorIcon info = VectorIcon(
+    "",
+    "M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z M12 11V17 M12 7.5V7.6"
+  );
+  VectorIcon help = VectorIcon(
+    "",
+    "M8 8A4 4 0 1 1 14 11.5C12.7 12.3 12 13 12 15 M12 19V19.1"
+  );
+}
+
+/// Look of the transport bar, in logical units.
+struct TransportStyle {
+  TransportIcons icons;
+  IconStyle icon;
+
+  /// Press animation and state colours of the buttons.
+  ButtonStyle button;
+  float buttonWidth = 36.0f;
+  float playButtonWidth = 48.0f;
+  float buttonHeight = 28.0f;
+  float buttonRadius = 4.0f;
+  /// Symmetric padding; the bottom part gives the icon sink room to move.
+  Insets buttonPadding = Insets.vh(4.0f, 4.0f);
+
+  /// Colours of the engaged toggle buttons.
+  WidgetColors loopOn = ButtonStyle.init.checked;
+  WidgetColors fullscreenOn = ButtonStyle.init.checked;
+  WidgetColors muteOn = WidgetColors(
+    ColorF(0.58f, 0.20f, 0.20f, 1.0f),
+    ColorF(0.88f, 0.36f, 0.36f, 1.0f),
+    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  );
+
+  ColorF barBg = ColorF(0.08f, 0.09f, 0.12f, 1.0f);
+  float barHeight = 38.0f;
+  /// Symmetric padding of the bar.
+  Insets barPadding = Insets.vh(4.0f, 10.0f);
+  float gap = 6.0f;
+
+  ColorF separator = ColorF(0.24f, 0.27f, 0.34f, 1.0f);
+  float separatorHeight = 22.0f;
+  float separatorMargin = 4.0f;
+}
+
+// Every glyph has valid path data.
+unittest {
+  import yguilib.render.path2d : Path2d;
+
+  const TransportIcons icons;
+  foreach (const ref icon; icons.tupleof) {
+    assert(icon.fill.length > 0 || icon.stroke.length > 0);
+    foreach (data; [icon.fill, icon.stroke]) {
+      scope path = new Path2d();
+      assert(data.length == 0 || path.addSvgPath(data), data);
+    }
+  }
+}

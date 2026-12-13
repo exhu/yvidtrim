@@ -14,7 +14,7 @@ module yguilib.controls.button;
 import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
-  defaultButtonWidth, WidgetColors;
+  defaultButtonWidth, IconStyle, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -26,6 +26,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat,
   ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : Border, TextLabel, applyColors;
+import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.internal.button_system : ButtonSystem;
 import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
   FluentBuilderSizing, Insets, Size, SizingMode;
@@ -70,6 +71,18 @@ struct ButtonBuilder {
   /// Sets the caption text.
   ref ButtonBuilder text(string caption) return {
     config.text = caption;
+    return this;
+  }
+
+  /**
+   * Shows `vectorIcon` instead of a caption, in the text colour of the
+   * button state. Use `tooltipText` or `command` to name the button.
+   */
+  ref ButtonBuilder icon(in VectorIcon vectorIcon, in IconStyle s) return {
+    config.text = "";
+    iconGlyph = vectorIcon;
+    iconStyle = s;
+    hasIcon = true;
     return this;
   }
 
@@ -285,6 +298,11 @@ struct ButtonBuilder {
       b.focus(false);
     }
     Widget w = b.build();
+    if (hasIcon) {
+      w.components.icon = new IconComponent();
+      w.components.icon.style = iconStyle;
+      w.components.icon.setIcon(iconGlyph);
+    }
     if (!startEnabled) {
       applyColors(w, comp.style.disabled);
     } else if (startChecked) {
@@ -299,6 +317,9 @@ private:
   string widgetName = null;
   bool hasTooltip = false;
   string tooltipHint = null;
+  bool hasIcon = false;
+  VectorIcon iconGlyph;
+  IconStyle iconStyle;
 
   /**
    * Creates a `WidgetBuilder` with name, rect, size, anchor, padding, face
@@ -405,6 +426,21 @@ void applyButtonFace(WidgetBuilder b, in ButtonConfig config) {
     .textColor(config.textColor)
     .fontSize(config.fontSize)
     .textAlign(TextLabel.Alignment.center);
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto testUi = new UiSystemImpl(null);
+  const VectorIcon glyph = VectorIcon("M4 4H20V20Z", "");
+  ButtonBuilder b;
+  auto btn = b
+    .text("Caption")
+    .icon(glyph, IconStyle(20, 2))
+    .build(testUi, null, RectF(0, 0, 36, 28));
+  assert(btn.components.icon.getIcon() == glyph);
+  assert(btn.components.icon.style == IconStyle(20, 2));
+  assert(btn.components.textLabel.caption == "");
 }
 
 // Unit tests for the common builder setters and the button face style

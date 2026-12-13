@@ -85,6 +85,8 @@ struct WidgetComponents {
   TextLabel textLabel;
   Border border;
   CustomDraw customDraw;
+  import yguilib.widgets.icon_comp : IconComponent;
+  IconComponent icon;
 
   import yguilib.widgets.scroll_comp : ScrollableArea;
   // action/logic

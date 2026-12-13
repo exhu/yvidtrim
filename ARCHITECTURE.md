@@ -17,7 +17,7 @@ yvidtrim/
 │   │   ├── assets.d, cli.d, user_config.d, version_info.d, timecode_parse.d
 │   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
-│   │   ├── uitree/        # mainview, timeline, busy_indicator, overlays
+│   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
 │       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys

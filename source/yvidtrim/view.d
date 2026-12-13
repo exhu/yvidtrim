@@ -10,6 +10,7 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
@@ -22,10 +23,7 @@ import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
   MainViewWidgets, makeMainViewWidgets;
-
-version (unittest) {
-  import yvidtrim.uitree.mainview : loopOffColors, loopOnColors, muteOnColors;
-}
+import yvidtrim.uitree.theme : TransportIcons, TransportStyle;
 
 /// Fluent parameters for constructing `MainView`.
 struct MainViewParams {
@@ -35,6 +33,8 @@ struct MainViewParams {
   VideoStream stream;
   /// Registered main-window event ids.
   MainEvents events;
+  /// Look of the transport bar.
+  TransportStyle transportStyle;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel getModelTracker() return {
@@ -72,6 +72,12 @@ struct MainViewParams {
     return this;
   }
 
+  /// Sets the look of the transport bar.
+  ref MainViewParams withTransportStyle(in TransportStyle v) return {
+    transportStyle = v;
+    return this;
+  }
+
   /// Sets the optional video stream (`@nullable`).
   ref MainViewParams withStream(VideoStream v) return {
     stream = v;
@@ -98,8 +104,9 @@ public:
     auto sbTracker = ModelTracker!ScrollbarModel.from(
       params.getScrollbarTracker()
     );
+    fIcons = params.transportStyle.icons;
     fWidgets = makeMainViewWidgets(
-      fUi, params.stream, sbTracker, params.events
+      fUi, params.stream, sbTracker, params.events, params.transportStyle
     );
     syncWidgets();
     fTracker.update();
@@ -278,6 +285,7 @@ public:
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
+  TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
 
@@ -501,12 +509,15 @@ private:
     updateCaption(fWidgets.filenameLabel, m.filename);
   }
 
+  // The loop button keeps one icon: its checked colours show the state.
   void syncButtons(const MainModel m) {
-    updateCaption(fWidgets.playButton, m.playing ? "Pause" : "Play");
-    updateCaption(fWidgets.loopButton, m.loopEnabled ? "Loop: ON" : "Loop");
-    updateCaption(fWidgets.muteButton, m.muted ? "Muted" : "Mute");
-    updateCaption(
-      fWidgets.fullscreenButton, m.fullscreen ? "Full: ON" : "Full"
+    updateIcon(fWidgets.playButton, m.playing ? fIcons.pause : fIcons.play);
+    updateIcon(
+      fWidgets.muteButton, m.muted ? fIcons.volumeMuted : fIcons.volume
+    );
+    updateIcon(
+      fWidgets.fullscreenButton,
+      m.fullscreen ? fIcons.fullscreenExit : fIcons.fullscreenEnter
     );
   }
 
@@ -700,6 +711,14 @@ void updateCaption(Widget w, string caption) {
   }
 }
 
+/// `w` must carry an `IconComponent`.
+void updateIcon(Widget w, in VectorIcon icon) {
+  assert(w.components.icon !is null, "w must have an icon");
+  if (w.components.icon.setIcon(icon)) {
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
 void updateTextBoxContent(
   ref ModelTracker!ScrollableTextBoxModel tracker,
   string text
@@ -849,14 +868,15 @@ unittest {
   assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
     view.fWidgets.noVideoLabel);
   assert(!view.fWidgets.hudBadge.visible);
-  assert(view.fWidgets.playButton.components.textLabel.caption == "Play");
-  assert(view.fWidgets.loopButton.components.textLabel.caption == "Loop");
+  const TransportStyle style;
+  assert(view.fWidgets.playButton.components.icon.getIcon() ==
+    style.icons.play);
 
   auto loopComp = view.fWidgets.loopButton.components.button;
   assert(loopComp !is null);
   assert(loopComp.isCheckable);
-  assert(loopComp.style.normal == loopOffColors);
-  assert(loopComp.style.checked == loopOnColors);
+  assert(loopComp.style.normal == style.button.normal);
+  assert(loopComp.style.checked == style.loopOn);
 
   auto m = modelTracker.edit();
   m.hasVideo = false;
@@ -877,8 +897,8 @@ unittest {
     view.fWidgets.noVideoLabel);
   assert(view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "2x  LOOP");
-  assert(view.fWidgets.playButton.components.textLabel.caption == "Pause");
-  assert(view.fWidgets.loopButton.components.textLabel.caption == "Loop: ON");
+  assert(view.fWidgets.playButton.components.icon.getIcon() ==
+    style.icons.pause);
   assert(view.fWidgets.filenameLabel.components.textLabel.caption ==
     "clip.mp4");
   assert(view.fWidgets.timecodeLabel.components.textLabel.caption ==
@@ -1052,12 +1072,15 @@ unittest {
     view.fWidgets.fullscreenButton.components.button;
   assert(muteComp !is null && fullComp !is null);
   assert(muteComp.isCheckable && fullComp.isCheckable);
-  assert(view.fWidgets.muteButton.components.textLabel.caption == "Mute");
-  assert(view.fWidgets.fullscreenButton.components.textLabel.caption == "Full");
-  assert(muteComp.style.normal == loopOffColors);
-  assert(muteComp.style.checked == muteOnColors);
-  assert(fullComp.style.normal == loopOffColors);
-  assert(fullComp.style.checked == loopOnColors);
+  const TransportStyle style;
+  auto muteIcon = view.fWidgets.muteButton.components.icon;
+  auto fullIcon = view.fWidgets.fullscreenButton.components.icon;
+  assert(muteIcon.getIcon() == style.icons.volume);
+  assert(fullIcon.getIcon() == style.icons.fullscreenEnter);
+  assert(muteComp.style.normal == style.button.normal);
+  assert(muteComp.style.checked == style.muteOn);
+  assert(fullComp.style.normal == style.button.normal);
+  assert(fullComp.style.checked == style.fullscreenOn);
 
   // MUTED badge alone and combined with speed + loop, plus button toggles.
   auto m = modelTracker.edit();
@@ -1067,10 +1090,8 @@ unittest {
   view.update();
   assert(view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "MUTED");
-  assert(view.fWidgets.muteButton.components.textLabel.caption == "Muted");
-  assert(
-    view.fWidgets.fullscreenButton.components.textLabel.caption == "Full: ON"
-  );
+  assert(muteIcon.getIcon() == style.icons.volumeMuted);
+  assert(fullIcon.getIcon() == style.icons.fullscreenExit);
 
   auto m2 = modelTracker.edit();
   m2.speed = 2.0;

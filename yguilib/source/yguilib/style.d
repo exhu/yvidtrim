@@ -97,6 +97,14 @@ struct CheckmarkStyle {
   float strokeWidth = 0.13f;
 }
 
+/// Size of a vector icon (`widgets.icon_comp`), in logical units.
+struct IconStyle {
+  /// Side of the square the icon box is scaled to (shrunk to fit).
+  float size = 16.0f;
+  /// Width of the stroked lines; does not scale with `size`.
+  float strokeWidth = 1.75f;
+}
+
 /// Visual style of the focus ring.
 struct FocusRingStyle {
   /// Ring colour: a saturated mid-blue that reads on dark and light

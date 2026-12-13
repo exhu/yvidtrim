@@ -17,6 +17,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 import yguilib.widgets.switcher_comp : SwitcherModel;
@@ -33,6 +34,7 @@ import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
 import yvidtrim.uitree.overlays : buildOverlays, OverlayEvents,
   OverlayWidgets;
+import yvidtrim.uitree.theme : TransportStyle;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 
 /// Registered event ids of the `yvidtrim` main window.
@@ -92,27 +94,6 @@ struct CropOverlayGeometry {
   RectF[8] handles;
 }
 
-/// Resting colors for the Loop toggle button when loop is disabled.
-enum loopOffColors = WidgetColors(
-  ColorF(0.20f, 0.22f, 0.28f, 1.0f),
-  ColorF(0.35f, 0.38f, 0.48f, 1.0f),
-  ColorF(0.95f, 0.95f, 0.95f, 1.0f)
-);
-
-/// Resting colors for the Loop toggle button when loop is enabled.
-enum loopOnColors = WidgetColors(
-  ColorF(0.16f, 0.44f, 0.62f, 1.0f),
-  ColorF(0.34f, 0.76f, 0.96f, 1.0f),
-  ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-);
-
-/// Resting colors for the Mute toggle button when audio is muted.
-enum muteOnColors = WidgetColors(
-  ColorF(0.58f, 0.20f, 0.20f, 1.0f),
-  ColorF(0.88f, 0.36f, 0.36f, 1.0f),
-  ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-);
-
 /// Widget handles belonging to the `yvidtrim` main window tree.
 struct MainViewWidgets {
   Widget root;
@@ -152,7 +133,8 @@ MainViewWidgets makeMainViewWidgets(
   UiSystem ui,
   VideoStream stream,
   ref ModelTracker!ScrollbarModel sbTracker,
-  in MainEvents events
+  in MainEvents events,
+  in TransportStyle transportStyle
 ) {
   assert(ui !is null, "UiSystem must not be null");
 
@@ -166,7 +148,8 @@ MainViewWidgets makeMainViewWidgets(
   );
   buildInfoStrip(ui, widgets);
   buildTransportBar(
-    ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands()
+    ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands(),
+    transportStyle
   );
   buildCropHintPopup(ui, widgets);
   OverlayEvents ovEvents;
@@ -309,7 +292,7 @@ void buildRootLayers(
 
 struct TransportBtnSpec {
   string name;
-  string caption;
+  VectorIcon icon;
   float width;
   CommandDef command;
 }
@@ -507,47 +490,55 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
 void buildTransportBar(
   UiSystem ui,
   ref MainViewWidgets widgets,
-  in YvidtrimCommands cmds
+  in YvidtrimCommands cmds,
+  in TransportStyle style
 ) {
   auto bar = WidgetBuilder.make(ui)
     .parent(widgets.content)
     .name("transportBar")
-    .rect(RectF(0, 0, 1280, 38))
+    .rect(RectF(0, 0, 1280, style.barHeight))
     .fractionWidth(1.0f)
-    .fixedHeight(38.0f)
-    .paddingVh(4.0f, 10.0f)
+    .fixedHeight(style.barHeight)
+    .paddingVh(style.barPadding.top, style.barPadding.left)
     .flexRow()
-    .gap(6.0f)
+    .gap(style.gap)
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
-    .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
+    .bg(style.barBg)
     .build();
   widgets.transportBar = bar;
 
-  addNavButtons(ui, bar, widgets, cmds);
-  makeSeparator(ui, bar, "transportSep1");
-  addMarkButtons(ui, bar, widgets, cmds);
-  makeSeparator(ui, bar, "transportSep2");
-  addUtilityButtons(ui, bar, widgets, cmds);
+  addNavButtons(ui, bar, widgets, cmds, style);
+  makeSeparator(ui, bar, "transportSep1", style);
+  addMarkButtons(ui, bar, widgets, cmds, style);
+  makeSeparator(ui, bar, "transportSep2", style);
+  addUtilityButtons(ui, bar, widgets, cmds, style);
 }
 
 void addNavButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in YvidtrimCommands cmds
+  in YvidtrimCommands cmds,
+  in TransportStyle style
 ) {
+  const icons = style.icons;
+  const float w = style.buttonWidth;
   const TransportBtnSpec[7] specs = [
-    TransportBtnSpec("btnBegin", "|<", 36.0f, cmds.jumpStart),
-    TransportBtnSpec("btnRewind", "<<", 36.0f, cmds.shuttleJ),
-    TransportBtnSpec("btnPrevFrame", "<|", 36.0f, cmds.stepFrameBack),
-    TransportBtnSpec("btnPlay", "Play", 64.0f, cmds.playPause),
-    TransportBtnSpec("btnNextFrame", "|>", 36.0f, cmds.stepFrameFwd),
-    TransportBtnSpec("btnForward", ">>", 36.0f, cmds.shuttleL),
-    TransportBtnSpec("btnEnd", ">|", 36.0f, cmds.jumpEnd),
+    TransportBtnSpec("btnBegin", icons.skipStart, w, cmds.jumpStart),
+    TransportBtnSpec("btnRewind", icons.rewind, w, cmds.shuttleJ),
+    TransportBtnSpec("btnPrevFrame", icons.stepBack, w, cmds.stepFrameBack),
+    TransportBtnSpec(
+      "btnPlay", icons.play, style.playButtonWidth, cmds.playPause
+    ),
+    TransportBtnSpec("btnNextFrame", icons.stepForward, w, cmds.stepFrameFwd),
+    TransportBtnSpec("btnForward", icons.fastForward, w, cmds.shuttleL),
+    TransportBtnSpec("btnEnd", icons.skipEnd, w, cmds.jumpEnd),
   ];
   foreach (ref const spec; specs) {
-    Widget btn = makeTransportButton(ui, bar, spec);
+    Widget btn = makeTransportButton(
+      ui, bar, spec, style, style.button.checked
+    );
     if (spec.name == "btnPlay") {
       widgets.playButton = btn;
     }
@@ -558,17 +549,18 @@ void addMarkButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in YvidtrimCommands cmds
+  in YvidtrimCommands cmds,
+  in TransportStyle style
 ) {
+  const icons = style.icons;
+  const float w = style.buttonWidth;
   const TransportBtnSpec[3] specs = [
-    TransportBtnSpec("btnMarkIn", "In", 42.0f, cmds.markIn),
-    TransportBtnSpec("btnMarkOut", "Out", 46.0f, cmds.markOut),
-    TransportBtnSpec("btnLoop", "Loop", 76.0f, cmds.toggleLoop),
+    TransportBtnSpec("btnMarkIn", icons.markIn, w, cmds.markIn),
+    TransportBtnSpec("btnMarkOut", icons.markOut, w, cmds.markOut),
+    TransportBtnSpec("btnLoop", icons.loop, w, cmds.toggleLoop),
   ];
   foreach (ref const spec; specs) {
-    Widget btn = spec.name == "btnLoop"
-      ? makeToggleTransportButton(ui, bar, spec, loopOnColors)
-      : makeTransportButton(ui, bar, spec);
+    Widget btn = makeTransportButton(ui, bar, spec, style, style.loopOn);
     if (spec.name == "btnLoop") {
       widgets.loopButton = btn;
     }
@@ -579,65 +571,53 @@ void addUtilityButtons(
   UiSystem ui,
   Widget bar,
   ref MainViewWidgets widgets,
-  in YvidtrimCommands cmds
+  in YvidtrimCommands cmds,
+  in TransportStyle style
 ) {
+  const icons = style.icons;
+  const float w = style.buttonWidth;
   const TransportBtnSpec[5] specs = [
-    TransportBtnSpec("btnMute", "Mute", 58.0f, cmds.mute),
-    TransportBtnSpec("btnFullscreen", "Full", 48.0f, cmds.fullscreen),
-    TransportBtnSpec("btnOptions", "Opts", 52.0f, cmds.options),
-    TransportBtnSpec("btnInfo", "Info", 50.0f, cmds.info),
-    TransportBtnSpec("btnHelp", "?", 34.0f, cmds.help),
+    TransportBtnSpec("btnMute", icons.volume, w, cmds.mute),
+    TransportBtnSpec(
+      "btnFullscreen", icons.fullscreenEnter, w, cmds.fullscreen
+    ),
+    TransportBtnSpec("btnOptions", icons.options, w, cmds.options),
+    TransportBtnSpec("btnInfo", icons.info, w, cmds.info),
+    TransportBtnSpec("btnHelp", icons.help, w, cmds.help),
   ];
   foreach (ref const spec; specs) {
-    Widget btn;
+    const WidgetColors checked = spec.name == "btnMute"
+      ? style.muteOn : style.fullscreenOn;
+    Widget btn = makeTransportButton(ui, bar, spec, style, checked);
     if (spec.name == "btnMute") {
-      btn = makeToggleTransportButton(ui, bar, spec, muteOnColors);
       widgets.muteButton = btn;
     } else if (spec.name == "btnFullscreen") {
-      btn = makeToggleTransportButton(ui, bar, spec, loopOnColors);
       widgets.fullscreenButton = btn;
-    } else {
-      btn = makeTransportButton(ui, bar, spec);
     }
   }
 }
 
-Widget makeToggleTransportButton(
-  UiSystem ui,
-  Widget parent,
-  in TransportBtnSpec spec,
-  in WidgetColors checkedCols
-) {
-  ButtonBuilder b;
-  return b.name(spec.name)
-    .text(spec.caption)
-    .fixedSize(spec.width, 28.0f)
-    .radius(4.0f)
-    .padding(4.0f, 8.0f)
-    .fontSize(12.5f)
-    .command(spec.command)
-    .checkedColors(checkedCols)
-    .focusable(false)
-    .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
-}
-
+/// `checked` colours apply only to buttons of checkable commands.
 Widget makeTransportButton(
   UiSystem ui,
   Widget parent,
-  in TransportBtnSpec spec
+  in TransportBtnSpec spec,
+  in TransportStyle style,
+  in WidgetColors checked
 ) {
   ButtonBuilder b;
   return b.name(spec.name)
-    .text(spec.caption)
-    .fixedSize(spec.width, 28.0f)
-    .radius(4.0f)
-    .padding(4.0f, 8.0f)
-    .fontSize(12.5f)
+    .style(style.button)
+    .icon(spec.icon, style.icon)
+    .fixedSize(spec.width, style.buttonHeight)
+    .radius(style.buttonRadius)
+    .padding(style.buttonPadding.top, style.buttonPadding.left)
     .command(spec.command)
+    .checkedColors(checked)
     // Every transport button has a keyboard shortcut, and Space/Enter
     // belong to the player, so the buttons never take keyboard focus.
     .focusable(false)
-    .build(ui, parent, RectF(0, 0, spec.width, 28.0f));
+    .build(ui, parent, RectF(0, 0, spec.width, style.buttonHeight));
 }
 
 void drawCropOverlay(
@@ -709,14 +689,19 @@ void buildCropHintPopup(UiSystem ui, ref MainViewWidgets widgets) {
     .build();
 }
 
-Widget makeSeparator(UiSystem ui, Widget parent, string sepName) {
+Widget makeSeparator(
+  UiSystem ui,
+  Widget parent,
+  string sepName,
+  in TransportStyle style
+) {
   return WidgetBuilder.make(ui)
     .parent(parent)
     .name(sepName)
-    .rect(RectF(0, 0, 1, 22))
-    .fixedSize(1.0f, 22.0f)
-    .marginHorizontal(4.0f)
-    .bg(ColorF(0.24f, 0.27f, 0.34f, 1.0f))
+    .rect(RectF(0, 0, 1, style.separatorHeight))
+    .fixedSize(1.0f, style.separatorHeight)
+    .marginHorizontal(style.separatorMargin)
+    .bg(style.separator)
     .build();
 }
 
@@ -732,7 +717,9 @@ unittest {
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto widgets = makeMainViewWidgets(ui, null, sbTracker, events);
+  auto widgets = makeMainViewWidgets(
+    ui, null, sbTracker, events, TransportStyle.init
+  );
 
   assert(widgets.root !is null);
   assert(widgets.root.name == "mainRoot");
