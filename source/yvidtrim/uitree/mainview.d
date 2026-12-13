@@ -20,7 +20,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.input_comp : MouseEvent;
-import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, FlexWrap, JustifyContent;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.text_edit_comp : TextEditPayload;
 import yguilib.widgets.tooltip_comp : Tooltip;
@@ -516,9 +516,11 @@ void buildTransportBar(
     .name("transportBar")
     .rect(RectF(0, 0, 1280, style.barHeight))
     .fractionWidth(1.0f)
-    .fixedHeight(style.barHeight)
+    .autoHeight()
+    .minHeight(style.barHeight)
     .paddingVh(style.barPadding.top, style.barPadding.left)
     .flexRow()
+    .flexWrap(FlexWrap.wrap)
     .gap(style.gap)
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
@@ -810,7 +812,11 @@ unittest {
     SizingMode.fixed);
   assert(widgets.infoStrip.components.size.height.mode == SizingMode.fixed);
   assert(widgets.transportBar.components.size.height.mode ==
-    SizingMode.fixed);
+    SizingMode.auto_);
+  assert(widgets.transportBar.components.size.minHeight ==
+    TransportStyle.init.barHeight);
+  assert(widgets.transportBar.components.flexContainer !is null);
+  assert(widgets.transportBar.components.flexContainer.wrap == FlexWrap.wrap);
   assert(widgets.videoContentSwitcher !is null);
   assert(widgets.videoContentSwitcher.components.switcher !is null);
   assert(

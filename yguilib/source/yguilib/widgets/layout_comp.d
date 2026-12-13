@@ -125,6 +125,15 @@ enum AlignItems {
   stretch,
 }
 
+/// Whether a flex container wraps overflowing children onto additional lines.
+enum FlexWrap {
+  /// Single line; children may overflow the container's main axis (default).
+  nowrap,
+  /// Children exceeding the container's main axis wrap onto new lines along
+  /// the cross axis.
+  wrap,
+}
+
 /// Flex container component (CSS `display: flex`).
 ///
 /// Attach to a `Widget` to make it lay out its children
@@ -153,6 +162,23 @@ class FlexContainer : WidgetComponent {
     return this;
   }
 
+  FlexContainer withWrap(FlexWrap wrap) {
+    this.wrap = wrap;
+    return this;
+  }
+
+  FlexContainer withCrossGap(float crossGap) {
+    import std.typecons : nullable;
+    this.crossGap = nullable(crossGap);
+    return this;
+  }
+
+  /// Spacing between wrapped lines along the cross axis.
+  /// Falls back to `gap` when `crossGap` is not explicitly set.
+  float effectiveCrossGap() const nothrow @safe @nogc {
+    return crossGap.isNull ? gap : crossGap.get();
+  }
+
   static FlexContainer row(float gap) {
     return new FlexContainer()
       .withDirection(FlexDirection.row)
@@ -179,6 +205,11 @@ class FlexContainer : WidgetComponent {
   JustifyContent justify = JustifyContent.start;
   /// How children are aligned along the cross axis.
   AlignItems alignItems = AlignItems.stretch;
+  /// Whether overflowing children wrap onto additional cross-axis lines.
+  FlexWrap wrap = FlexWrap.nowrap;
+  /// Optional spacing between wrapped lines along the cross axis.
+  /// When null, `gap` is used for both axes.
+  Nullable!float crossGap;
 }
 
 /// Sizing component carrying a widget's own dimensional style.
@@ -585,6 +616,14 @@ unittest {
   assert(fc.gap == 8.0f);
   assert(fc.justify == JustifyContent.center);
   assert(fc.alignItems == AlignItems.stretch);
+  assert(fc.wrap == FlexWrap.nowrap);
+  assert(fc.crossGap.isNull);
+  assert(fc.effectiveCrossGap() == 8.0f);
+
+  fc.withWrap(FlexWrap.wrap).withCrossGap(12.0f);
+  assert(fc.wrap == FlexWrap.wrap);
+  assert(!fc.crossGap.isNull && fc.crossGap.get() == 12.0f);
+  assert(fc.effectiveCrossGap() == 12.0f);
 
   // Size builder & factories
   auto szFixed = Size.fixed(100.0f, 50.0f)

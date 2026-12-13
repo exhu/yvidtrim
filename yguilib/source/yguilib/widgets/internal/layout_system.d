@@ -2,6 +2,7 @@ module yguilib.widgets.internal.layout_system;
 
 package(yguilib):
 import std.array : Appender;
+import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget;
@@ -9,13 +10,15 @@ import yguilib.widgets.layout_comp;
 import yguilib.widgets.system : SystemPhase, TwoPassWidgetSystem,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
+import yguilib.widgets.internal.layout_axis : crossOuterSize;
 import yguilib.widgets.internal.layout_dimension : computeDimension,
   DimensionParams;
 import yguilib.widgets.internal.layout_content_size : calcContentSize,
-  calcPaddingAndBorder;
+  calcPaddingAndBorder, tryCalcWrappedFlexContentSize;
 import yguilib.widgets.internal.layout_flex : alignChildCrossAxis,
-  arrangeMainAxis, calcContentRect, computeJustifyOffsets, JustifyOffsets,
-  JustifyParams, resolveFractionSizes, updateFlexChildTextHeight;
+  arrangeMainAxis, breakFlexLines, calcContentRect, computeJustifyOffsets,
+  FlexLine, JustifyOffsets, JustifyParams, resolveFractionSizes,
+  updateFlexChildTextHeight, updateWrappedFlexCrossSize;
 import yguilib.widgets.internal.layout_anchor : handleAnchorComp;
 
 final class LayoutSystem : TwoPassWidgetSystem {
@@ -54,7 +57,18 @@ final class LayoutSystem : TwoPassWidgetSystem {
         continue;
       }
       const float prevHeight = w.rect.height;
-      const PointF contentSize = calcContentSize(w, ctx.renderer);
+      const FlexContainer fc = w.components.flexContainer;
+      PointF contentSize;
+      if (fc.wrap == FlexWrap.wrap && fc.direction == FlexDirection.row) {
+        const auto wrapped = tryCalcWrappedFlexContentSize(
+          w, fc, calcContentRect(w).width
+        );
+        contentSize = wrapped.isNull
+          ? calcContentSize(w, ctx.renderer)
+          : wrapped.get();
+      } else {
+        contentSize = calcContentSize(w, ctx.renderer);
+      }
       const PointF padBorder = calcPaddingAndBorder(
         szComp, w.components.border
       );
@@ -90,6 +104,15 @@ final class LayoutSystem : TwoPassWidgetSystem {
       return;
     }
     handleAnchorCompForVisible(vw);
+    if (vw.widget !is null &&
+        vw.widget.components.flexContainer !is null &&
+        vw.widget.components.flexContainer.wrap == FlexWrap.wrap) {
+      const RectF before = vw.widget.rect;
+      updateWrappedFlexCrossSize(vw.widget);
+      if (vw.widget.rect != before && vw.widget.components.anchor !is null) {
+        handleAnchorComp(vw.widget);
+      }
+    }
     handleFlexContainerCompForVisible(vw, ctx.renderer);
   }
 
@@ -194,6 +217,12 @@ package(yguilib):
 
     const bool isRow = flexComp.direction == FlexDirection.row;
     const RectF contentRect = calcContentRect(w);
+    if (flexComp.wrap == FlexWrap.wrap) {
+      handleWrappedFlexContainer(visibleChildren, flexComp, contentRect, r);
+      clearChildBuf();
+      return;
+    }
+
     const float contentMainPos = isRow ? contentRect.x : contentRect.y;
     const float contentMainExtent = isRow ? contentRect.width :
       contentRect.height;
@@ -201,18 +230,30 @@ package(yguilib):
     const float contentCrossExtent = isRow ? contentRect.height :
       contentRect.width;
 
-    resolveFractionSizes(
-      visibleChildren,
-      isRow,
-      contentMainExtent,
-      flexComp.gap
-    );
-
     FlexCrossParams crossParams;
     crossParams.withIsRow(isRow)
       .withAlignItems(flexComp.alignItems)
       .withCrossBounds(contentCrossPos, contentCrossExtent);
-    updateFlexChildrenCrossAndText(visibleChildren, crossParams, r);
+
+    if (!isRow && flexComp.alignItems == AlignItems.stretch) {
+      // Stretch column child widths and re-measure height-for-width children
+      // before fraction heights are distributed.
+      updateFlexChildrenCrossAndText(visibleChildren, crossParams, r);
+      resolveFractionSizes(
+        visibleChildren,
+        isRow,
+        contentMainExtent,
+        flexComp.gap
+      );
+    } else {
+      resolveFractionSizes(
+        visibleChildren,
+        isRow,
+        contentMainExtent,
+        flexComp.gap
+      );
+      updateFlexChildrenCrossAndText(visibleChildren, crossParams, r);
+    }
 
     JustifyParams jp;
     jp.withJustify(flexComp.justify)
@@ -298,12 +339,13 @@ private:
     Renderer r
   ) {
     if (params.isRow) {
-      if (r !is null) {
-        foreach (child; visibleChildren) {
-          const Size sz = child.components.size;
-          if (sz !is null && sz.width.mode == SizingMode.fraction) {
+      foreach (child; visibleChildren) {
+        const Size sz = child.components.size;
+        if (sz !is null && sz.width.mode == SizingMode.fraction) {
+          if (r !is null) {
             updateFlexChildTextHeight(child, r);
           }
+          updateWrappedFlexCrossSize(child);
         }
       }
     } else if (params.alignItems == AlignItems.stretch) {
@@ -315,7 +357,71 @@ private:
         if (r !is null) {
           updateFlexChildTextHeight(child, r);
         }
+        updateWrappedFlexCrossSize(child);
       }
+    }
+  }
+
+  static void handleWrappedFlexContainer(
+    Widget[] visibleChildren,
+    const FlexContainer flexComp,
+    RectF contentRect,
+    Renderer r
+  ) {
+    import std.algorithm.comparison : max;
+
+    const bool isRow = flexComp.direction == FlexDirection.row;
+    const float contentMainPos = isRow ? contentRect.x : contentRect.y;
+    const float contentMainExtent = isRow ? contentRect.width :
+      contentRect.height;
+    const float contentCrossPos = isRow ? contentRect.y : contentRect.x;
+    const float crossGap = flexComp.effectiveCrossGap();
+
+    SmallBuffer!(FlexLine, 16) lines;
+    breakFlexLines(
+      visibleChildren, isRow, contentMainExtent, flexComp.gap, lines
+    );
+
+    float currentCrossPos = contentCrossPos;
+    foreach (line; lines[]) {
+      Widget[] lineChildren = visibleChildren[line.start .. line.end];
+      resolveFractionSizes(
+        lineChildren, isRow, contentMainExtent, flexComp.gap
+      );
+      if (isRow) {
+        foreach (child; lineChildren) {
+          const Size sz = child.components.size;
+          if (sz !is null && sz.width.mode == SizingMode.fraction) {
+            if (r !is null) {
+              updateFlexChildTextHeight(child, r);
+            }
+            updateWrappedFlexCrossSize(child);
+          }
+        }
+      }
+
+      float lineCross = 0.0f;
+      foreach (child; lineChildren) {
+        lineCross = max(lineCross, crossOuterSize(child, isRow));
+      }
+
+      JustifyParams jp;
+      jp.withJustify(flexComp.justify)
+        .withChildren(lineChildren)
+        .withIsRow(isRow)
+        .withMainBounds(contentMainPos, contentMainExtent)
+        .withGap(flexComp.gap);
+      const JustifyOffsets offsets = computeJustifyOffsets(jp);
+
+      arrangeMainAxis(
+        lineChildren, isRow, offsets.startOffset, offsets.gapBetween
+      );
+      foreach (child; lineChildren) {
+        alignChildCrossAxis(
+          child, isRow, flexComp.alignItems, currentCrossPos, lineCross
+        );
+      }
+      currentCrossPos += lineCross + crossGap;
     }
   }
 }
@@ -817,5 +923,110 @@ unittest {
 
   assert(backdrop.rect == RectF(0, 0, 1600, 900));
   assert(card.rect == RectF(480, 210, 640, 480));
+}
+
+// Wrapping row inside flexColumn grows height and resizes fraction sibling
+unittest {
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+  auto collector = new VisibleWidgetsCollector();
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 220, 300));
+  auto rootSz = Size.fixed(220, 300);
+  root.components.size = rootSz;
+  root.components.flexContainer = FlexContainer.column(0.0f)
+    .withAlign(AlignItems.stretch);
+
+  auto mainArea = fix.makeChildWithRect(root, RectF(0, 0, 0, 0));
+  mainArea.components.size = Size.fraction(1.0f, 1.0f);
+
+  auto wrapBar = fix.makeChildWithRect(root, RectF(0, 0, 0, 0));
+  auto barSz = new Size();
+  barSz.width = Dimension(1.0f, SizingMode.fraction);
+  barSz.height = Dimension(0.0f, SizingMode.auto_);
+  barSz.padding = Insets.vh(4.0f, 10.0f); // innerW = 220 - 20 = 200
+  wrapBar.components.size = barSz;
+  wrapBar.components.flexContainer = FlexContainer.row(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withJustify(JustifyContent.center)
+    .withAlign(AlignItems.center);
+
+  // 3 items x 80px + 2 gaps x 10px = 260 > 200 -> 2 rows:
+  // Row 1: 2 items (170px), Row 2: 1 item (80px)
+  // Bar height: 4 + 28 + 10 + 28 + 4 = 74
+  Widget[3] btns;
+  foreach (i; 0 .. 3) {
+    btns[i] = fix.makeChildWithRect(wrapBar, RectF(0, 0, 80, 28));
+    btns[i].components.size = Size.fixed(80, 28);
+  }
+
+  auto vis = collector.collectVisibleWithViewport(root, 220, 300, true);
+  WidgetSystemContext ctx;
+  ctx.root = root;
+  ctx.unclippedWidgets = vis;
+  ls.layout(ctx);
+
+  assert(wrapBar.rect.width == 220);
+  assert(wrapBar.rect.height == 74);
+  assert(mainArea.rect.height == 226); // 300 - 74
+  assert(wrapBar.rect.y == 226);
+  assert(btns[0].rect.y == 4);
+  assert(btns[1].rect.y == 4);
+  assert(btns[2].rect.y == 42); // 4 + 28 + 10
+
+  // Widen root to 300 -> all 3 fit on 1 row -> bar height = 4 + 28 + 4 = 36
+  rootSz.width = Dimension(300, SizingMode.fixed);
+  root.rect.width = 300;
+  vis = collector.collectVisibleWithViewport(root, 300, 300, true);
+  ctx.unclippedWidgets = vis;
+  ls.layout(ctx);
+
+  assert(wrapBar.rect.width == 300);
+  assert(wrapBar.rect.height == 36);
+  assert(mainArea.rect.height == 264); // 300 - 36
+  assert(wrapBar.rect.y == 264);
+  assert(btns[0].rect.y == 4 && btns[1].rect.y == 4 && btns[2].rect.y == 4);
+}
+
+// Dual-anchored wrapping row grows auto height based on anchored width
+unittest {
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+  auto collector = new VisibleWidgetsCollector();
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 200, 200));
+  auto bar = fix.makeChildWithRect(root, RectF(0, 0, 0, 0));
+  bar.components.size = Size.autoSize();
+  bar.components.anchor = new Anchor()
+    .withLeft(10.0f)
+    .withRight(10.0f)
+    .withBottom(5.0f);
+  bar.components.flexContainer = FlexContainer.row(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withAlign(AlignItems.start);
+
+  // Anchored width = 180; 2 x 100 wraps into 2 rows -> height = 20 + 10 + 20
+  auto c1 = fix.makeChildWithRect(bar, RectF(0, 0, 100, 20));
+  c1.components.size = Size.fixed(100, 20);
+  auto c2 = fix.makeChildWithRect(bar, RectF(0, 0, 100, 20));
+  c2.components.size = Size.fixed(100, 20);
+
+  auto vis = collector.collectVisibleWithViewport(root, 200, 200, true);
+  WidgetSystemContext ctx;
+  ctx.root = root;
+  ctx.unclippedWidgets = vis;
+  ls.layout(ctx);
+
+  assert(bar.rect.width == 180);
+  assert(bar.rect.height == 50);
+  assert(bar.rect.y == 145); // 200 - 5 - 50
+  assert(c1.rect == RectF(0, 0, 100, 20));
+  assert(c2.rect == RectF(0, 30, 100, 20));
 }
 

@@ -171,11 +171,32 @@ float crossMarginEnd(const Widget w, bool isRow) {
   return isRow ? sz.margin.bottom : sz.margin.right;
 }
 
+/// Small tolerance for main-axis fit checks during flex line wrapping.
+enum float wrapFitEpsilon = 1e-4f;
+
 /// Returns size + margins on main axis (outer extent).
 float mainOuterSize(const Widget w, bool isRow) {
   return mainSize(w, isRow)
     + mainMarginStart(w, isRow)
     + mainMarginEnd(w, isRow);
+}
+
+/// Base outer size on the main axis used for flex line breaking.
+/// Fraction-sized children contribute their minimum constraint plus margins
+/// so line breaks stay idempotent across repeated layout passes.
+float wrapBaseMainOuterSize(const Widget w, bool isRow) {
+  const Size sz = w.components.size;
+  if (sz !is null) {
+    const bool isFraction = isRow
+      ? sz.width.mode == SizingMode.fraction
+      : sz.height.mode == SizingMode.fraction;
+    if (isFraction) {
+      import std.algorithm.comparison : max;
+      const float minVal = max(0.0f, isRow ? sz.minWidth : sz.minHeight);
+      return minVal + mainMarginStart(w, isRow) + mainMarginEnd(w, isRow);
+    }
+  }
+  return mainOuterSize(w, isRow);
 }
 
 /// Returns size + margins on cross axis (outer extent).
@@ -245,6 +266,12 @@ unittest {
   assert(crossMarginEnd(w, false) == 10.0f);
   assert(mainOuterSize(w, false) == 75.0f + 5.0f + 15.0f);
   assert(crossOuterSize(w, false) == 85.0f + 20.0f + 10.0f);
+
+  // wrapBaseMainOuterSize uses minWidth/minHeight for fraction children
+  sz.width = Dimension(1.0f, SizingMode.fraction);
+  sz.minWidth = 30.0f;
+  assert(wrapBaseMainOuterSize(w, true) == 30.0f + 20.0f + 10.0f);
+  assert(wrapBaseMainOuterSize(w, false) == 75.0f + 5.0f + 15.0f);
 }
 
 unittest {

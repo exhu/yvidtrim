@@ -13,7 +13,7 @@ import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
   JustifyContent;
 
 /// Parameters for constructing LayoutPainterPageController.
@@ -124,6 +124,10 @@ private:
       model.direction = model.direction == FlexDirection.row
         ? FlexDirection.column
         : FlexDirection.row;
+    } else if (isKey(ev, Keycode.w, Scancode.w)) {
+      model.wrap = model.wrap == FlexWrap.nowrap
+        ? FlexWrap.wrap
+        : FlexWrap.nowrap;
     } else if (isKey(ev, Keycode.j, Scancode.j)) {
       const size_t nextJ = (cast(size_t) model.justify + 1) %
         (JustifyContent.max + 1);

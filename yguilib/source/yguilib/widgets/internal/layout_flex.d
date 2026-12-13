@@ -3,6 +3,7 @@ module yguilib.widgets.internal.layout_flex;
 package(yguilib):
 import std.math : round;
 import std.math.traits : isFinite;
+import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget : Widget;
@@ -10,7 +11,7 @@ import yguilib.widgets.layout_comp;
 import yguilib.widgets.drawing_comp : Border;
 import yguilib.widgets.internal.layout_axis;
 import yguilib.widgets.internal.layout_content_size : calcPaddingAndBorder,
-  calcTextContentSize;
+  calcTextContentSize, tryCalcWrappedFlexContentSize;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 
 /// Computes inner content area bounds deducting padding and border.
@@ -48,6 +49,101 @@ void updateFlexChildTextHeight(Widget child, Renderer r) {
     sz.minHeight,
     sz.maxHeight
   );
+}
+
+/// Index range `[start .. end)` of flow children assigned to one wrapped line.
+struct FlexLine {
+  size_t start;
+  size_t end;
+}
+
+/// Partition `children` into wrapped lines fitting within `contentMainExtent`.
+/// Each line always contains at least one child so oversized items never stall.
+void breakFlexLines(
+  Widget[] children,
+  bool isRow,
+  float contentMainExtent,
+  float gap,
+  ref SmallBuffer!(FlexLine, 16) outLines
+) {
+  outLines.clear();
+  if (children.length == 0) {
+    return;
+  }
+
+  size_t lineStart = 0;
+  float lineMain = 0.0f;
+
+  foreach (size_t i, child; children) {
+    const float itemMain = wrapBaseMainOuterSize(child, isRow);
+    if (i == lineStart) {
+      lineMain = itemMain;
+      continue;
+    }
+    const float needed = lineMain + gap + itemMain;
+    if (needed <= contentMainExtent + wrapFitEpsilon) {
+      lineMain = needed;
+    } else {
+      outLines.push(FlexLine(lineStart, i));
+      lineStart = i;
+      lineMain = itemMain;
+    }
+  }
+  outLines.push(FlexLine(lineStart, children.length));
+}
+
+/// Re-measures auto cross-axis size of a wrapping flex container after its
+/// main-axis extent has been resolved (by parent stretch, fraction, or anchor).
+void updateWrappedFlexCrossSize(Widget w) {
+  if (w is null || w.components.flexContainer is null ||
+      w.components.flexContainer.wrap != FlexWrap.wrap) {
+    return;
+  }
+  const Size sz = w.components.size;
+  if (sz is null) {
+    return;
+  }
+
+  const FlexContainer fc = w.components.flexContainer;
+  const bool isRow = fc.direction == FlexDirection.row;
+  const Anchor anchor = w.components.anchor;
+  if (isRow) {
+    if (sz.height.mode != SizingMode.auto_ ||
+        (anchor !is null && !anchor.top.isNull && !anchor.bottom.isNull)) {
+      return;
+    }
+    const RectF contentRect = calcContentRect(w);
+    const auto wrapped = tryCalcWrappedFlexContentSize(
+      w, fc, contentRect.width
+    );
+    if (wrapped.isNull) {
+      return;
+    }
+    const PointF padBorder = calcPaddingAndBorder(sz, w.components.border);
+    w.rect.height = clampDimension(
+      wrapped.get().y + padBorder.y,
+      sz.minHeight,
+      sz.maxHeight
+    );
+  } else {
+    if (sz.width.mode != SizingMode.auto_ ||
+        (anchor !is null && !anchor.left.isNull && !anchor.right.isNull)) {
+      return;
+    }
+    const RectF contentRect = calcContentRect(w);
+    const auto wrapped = tryCalcWrappedFlexContentSize(
+      w, fc, contentRect.height
+    );
+    if (wrapped.isNull) {
+      return;
+    }
+    const PointF padBorder = calcPaddingAndBorder(sz, w.components.border);
+    w.rect.width = clampDimension(
+      wrapped.get().x + padBorder.x,
+      sz.minWidth,
+      sz.maxWidth
+    );
+  }
 }
 
 /// Distributes remaining main-axis space to fraction sizing children.
@@ -736,4 +832,123 @@ unittest {
   assert(c1.rect.height == 30); // fixed cross-axis preserved under stretch
   assert(c2.rect.width == 250);
   assert(c2.rect.height == 100);
+}
+
+// FlexContainer wrap: row spilling, crossGap, per-row justify and alignItems
+unittest {
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+  auto parent = fix.makeRootWithRect(RectF(0, 0, 200, 200));
+  auto flex = FlexContainer.row(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withCrossGap(6.0f)
+    .withJustify(JustifyContent.start)
+    .withAlign(AlignItems.start);
+  parent.components.flexContainer = flex;
+
+  // Row 1: c1(80x20) + gap(10) + c2(90x30) = 180 <= 200 (row height = 30)
+  // Row 2: c3(70x25) + gap(10) + c4(60x40) = 140 <= 200 (row height = 40)
+  // Row 3: c5(100x15)
+  auto c1 = fix.makeChildWithRect(parent, RectF(0, 0, 80, 20));
+  auto c2 = fix.makeChildWithRect(parent, RectF(0, 0, 90, 30));
+  auto c3 = fix.makeChildWithRect(parent, RectF(0, 0, 70, 25));
+  auto c4 = fix.makeChildWithRect(parent, RectF(0, 0, 60, 40));
+  auto c5 = fix.makeChildWithRect(parent, RectF(0, 0, 100, 15));
+
+  ls.handleFlexContainerComp(parent, null);
+  assert(c1.rect == RectF(0, 0, 80, 20));
+  assert(c2.rect == RectF(90, 0, 90, 30));
+  assert(c3.rect == RectF(0, 36, 70, 25)); // 30 + crossGap(6)
+  assert(c4.rect == RectF(80, 36, 60, 40));
+  assert(c5.rect == RectF(0, 82, 100, 15)); // 36 + 40 + 6
+
+  // Center justification and center alignment per row
+  flex.justify = JustifyContent.center;
+  flex.alignItems = AlignItems.center;
+  ls.handleFlexContainerComp(parent, null);
+  // Row 1 free = 200 - 180 = 20 -> startX = 10; c1 y = (30 - 20)/2 = 5
+  assert(c1.rect.x == 10);
+  assert(c1.rect.y == 5);
+  assert(c2.rect.x == 100);
+  assert(c2.rect.y == 0);
+  // Row 2 free = 200 - 140 = 60 -> startX = 30; c3 y = 36 + round(7.5) = 44
+  assert(c3.rect.x == 30);
+  assert(c3.rect.y == 44);
+  assert(c4.rect.x == 110);
+  assert(c4.rect.y == 36);
+  // Row 3 free = 200 - 100 = 100 -> startX = 50
+  assert(c5.rect.x == 50);
+  assert(c5.rect.y == 82);
+
+  // AlignItems.stretch stretches each row's non-fixed children to that row's
+  // height (not the full container height)
+  flex.justify = JustifyContent.start;
+  flex.alignItems = AlignItems.stretch;
+  ls.handleFlexContainerComp(parent, null);
+  assert(c1.rect.height == 30);
+  assert(c2.rect.height == 30);
+  assert(c3.rect.height == 40);
+  assert(c4.rect.height == 40);
+  assert(c5.rect.height == 15);
+}
+
+// FlexContainer wrap: oversized child, fraction child, and column wrap
+unittest {
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+
+  // Oversized first child stays on row 1; second child wraps to row 2
+  auto parent = fix.makeRootWithRect(RectF(0, 0, 100, 200));
+  parent.components.flexContainer = FlexContainer.row(8.0f)
+    .withWrap(FlexWrap.wrap)
+    .withAlign(AlignItems.start);
+  auto big = fix.makeChildWithRect(parent, RectF(0, 0, 150, 24));
+  auto next = fix.makeChildWithRect(parent, RectF(0, 0, 40, 20));
+  ls.handleFlexContainerComp(parent, null);
+  assert(big.rect.x == 0 && big.rect.y == 0);
+  assert(next.rect.x == 0 && next.rect.y == 32); // 24 + gap(8)
+
+  // Fraction child with minWidth wraps to row 2 and expands to fill row 2
+  auto fracParent = fix.makeRootWithRect(RectF(0, 0, 160, 200));
+  fracParent.components.flexContainer = FlexContainer.row(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withAlign(AlignItems.start);
+  auto fixedItem = fix.makeChildWithRect(fracParent, RectF(0, 0, 100, 30));
+  auto fracItem = fix.makeChildWithRect(fracParent, RectF(0, 0, 0, 30));
+  auto fracSz = new Size();
+  fracSz.width = Dimension(1.0f, SizingMode.fraction);
+  fracSz.minWidth = 80.0f;
+  fracItem.components.size = fracSz;
+
+  // 100 + 10 + 80 = 190 > 160 -> wraps to row 2 and expands to 160
+  ls.handleFlexContainerComp(fracParent, null);
+  assert(fixedItem.rect == RectF(0, 0, 100, 30));
+  assert(fracItem.rect == RectF(0, 40, 160, 30));
+  // Calling a second time is idempotent
+  ls.handleFlexContainerComp(fracParent, null);
+  assert(fracItem.rect == RectF(0, 40, 160, 30));
+
+  // Column wrap spills into columns along X
+  auto colParent = fix.makeRootWithRect(RectF(0, 0, 300, 100));
+  colParent.components.flexContainer = FlexContainer.column(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withCrossGap(12.0f)
+    .withAlign(AlignItems.start);
+  auto a = fix.makeChildWithRect(colParent, RectF(0, 0, 40, 45));
+  auto b = fix.makeChildWithRect(colParent, RectF(0, 0, 50, 45));
+  auto c = fix.makeChildWithRect(colParent, RectF(0, 0, 30, 45));
+  // Col 1: 45 + 10 + 45 = 100 <= 100 (col width = max(40, 50) = 50)
+  // Col 2: c at x = 50 + 12 = 62, y = 0
+  ls.handleFlexContainerComp(colParent, null);
+  assert(a.rect == RectF(0, 0, 40, 45));
+  assert(b.rect == RectF(0, 55, 50, 45));
+  assert(c.rect == RectF(62, 0, 30, 45));
 }

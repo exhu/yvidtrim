@@ -9,8 +9,8 @@
 -- compact layout chosen by window width: larger buttons in two rows, or the
    less used ones behind a menu. The single-row bar needs about 728 px (only
    ~70 px spare at 800), so buttons cannot just grow in place
--- smaller windows: at 640x400 the Info and Help buttons and the end of the
-   info strip (duration, file name) are cut off
+-- smaller windows: at 640x400 the transport bar now wraps onto a second row,
+   but the end of the info strip (duration, file name) is still cut off
 -- help dialog at 640x400: some shortcut lines ("J", "L") lose their column
    alignment
 -- window size or fullscreen launch option (always opens at 1280x720)

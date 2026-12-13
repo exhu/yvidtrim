@@ -14,7 +14,8 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
-  FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
+  FlexContainer, FlexDirection, FlexWrap, Insets, JustifyContent, Size,
+  SizingMode;
 
 /// Page 1 widget container displaying Painter styles and layout features.
 final class LayoutPainterPage {
@@ -73,10 +74,12 @@ final class LayoutPainterPage {
     // 3. Update interactive flex playground container
     if (playgroundFlex !is null) {
       if (playgroundFlex.direction != m.direction ||
+          playgroundFlex.wrap != m.wrap ||
           playgroundFlex.justify != m.justify ||
           playgroundFlex.alignItems != m.alignItems ||
           playgroundFlex.gap != m.gap) {
         playgroundFlex.direction = m.direction;
+        playgroundFlex.wrap = m.wrap;
         playgroundFlex.justify = m.justify;
         playgroundFlex.alignItems = m.alignItems;
         playgroundFlex.gap = m.gap;
@@ -132,11 +135,12 @@ final class LayoutPainterPage {
     }
 
     const string visStr = m.child2Visible ? "visible" : "hidden";
+    const string wrapStr = m.wrap == FlexWrap.wrap ? "wrap" : "nowrap";
 
     return format(
-      "[D] Dir: %s | [J] Justify: %s | [A] Align: %s | " ~
+      "[D] Dir: %s | [W] Wrap: %s | [J] Justify: %s | [A] Align: %s | " ~
       "[G] Gap: %.0f | [V] Box B: %s | [T] Text: %d",
-      dirStr, justStr, alignStr, m.gap, visStr, m.textSampleIndex + 1
+      dirStr, wrapStr, justStr, alignStr, m.gap, visStr, m.textSampleIndex + 1
     );
   }
 
@@ -684,7 +688,7 @@ private:
       ui,
       root,
       RectF(645, 356, 615, 290),
-      "4. Interactive Flexbox Playground (Keys: [D] [J] [A] [G] [V])",
+      "4. Interactive Flexbox Playground (Keys: [D] [W] [J] [A] [G] [V])",
       "flexPlaygroundCard"
     );
 
@@ -720,6 +724,32 @@ private:
       .border(ColorF(0.45f, 0.90f, 0.55f, 1.0f))
       .borderWidth(2.0f)
       .text("Box C (110x44)")
+      .build();
+
+    WidgetBuilder.make(ui)
+      .parent(playgroundContainer)
+      .name("playgroundBoxD")
+      .rect(RectF(0, 0, 10, 10))
+      .fixedSize(130, 40)
+      .padding(Insets(6, 8, 6, 8))
+      .roundBg(ColorF(0.45f, 0.35f, 0.16f, 1.0f))
+      .bgRadius(15.0f)
+      .border(ColorF(0.90f, 0.72f, 0.35f, 1.0f))
+      .borderWidth(2.0f)
+      .text("Box D (130x40)")
+      .build();
+
+    WidgetBuilder.make(ui)
+      .parent(playgroundContainer)
+      .name("playgroundBoxE")
+      .rect(RectF(0, 0, 10, 10))
+      .fixedSize(150, 46)
+      .padding(Insets(6, 8, 6, 8))
+      .roundBg(ColorF(0.40f, 0.24f, 0.55f, 1.0f))
+      .bgRadius(15.0f)
+      .border(ColorF(0.76f, 0.55f, 0.95f, 1.0f))
+      .borderWidth(2.0f)
+      .text("Box E (150x46)")
       .build();
   }
 

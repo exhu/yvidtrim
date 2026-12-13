@@ -5,7 +5,7 @@ module guidemo.model;
 
 import yguilib.model : VersionedModel;
 import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
   JustifyContent;
 import yguilib.widgets.video_comp : VideoFit;
 
@@ -69,6 +69,7 @@ final class LayoutPainterPageModel : VersionedModel {
   JustifyContent justify = JustifyContent.start;
   AlignItems alignItems = AlignItems.stretch;
   FlexDirection direction = FlexDirection.row;
+  FlexWrap wrap = FlexWrap.nowrap;
   float gap = 8.0f;
   bool child2Visible = true;
   size_t textSampleIndex = 0;

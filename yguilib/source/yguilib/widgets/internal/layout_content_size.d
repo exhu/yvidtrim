@@ -9,7 +9,7 @@ import yguilib.widgets.widget;
 import yguilib.widgets.layout_comp;
 import yguilib.widgets.drawing_comp;
 import yguilib.widgets.internal.layout_axis : crossOuterSize,
-  mainOuterSize;
+  mainOuterSize, wrapBaseMainOuterSize, wrapFitEpsilon;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 import yguilib.widgets.internal.text_label_cache : TextLayoutKey,
   textContentSize;
@@ -145,10 +145,17 @@ Nullable!PointF tryCalcFlexContentSize(
     return Nullable!PointF.init;
   }
 
+  const bool isRow = flexComp.direction == FlexDirection.row;
+  if (flexComp.wrap == FlexWrap.wrap) {
+    const Nullable!float availMain = availableFlexMainExtent(w, isRow);
+    if (!availMain.isNull) {
+      return tryCalcWrappedFlexContentSize(w, flexComp, availMain.get());
+    }
+  }
+
   size_t visibleCount = 0;
   float mainSum = 0.0f;
   float crossMax = 0.0f;
-  const bool isRow = flexComp.direction == FlexDirection.row;
 
   foreach (child; w.getChildren()) {
     if (!child.visible || child.components.anchor !is null) {
@@ -172,6 +179,72 @@ Nullable!PointF tryCalcFlexContentSize(
   const PointF size = isRow
     ? PointF(mainSum, crossMax)
     : PointF(crossMax, mainSum);
+  return Nullable!PointF(size);
+}
+
+/// Computes content size of a wrapping flex container constrained to
+/// `availMainExtent` along its main axis.
+Nullable!PointF tryCalcWrappedFlexContentSize(
+  const Widget w,
+  const FlexContainer flexComp,
+  float availMainExtent
+) {
+  import std.algorithm.comparison : max;
+  if (w.getChildren().length == 0) {
+    return Nullable!PointF.init;
+  }
+
+  const bool isRow = flexComp.direction == FlexDirection.row;
+  const float gap = flexComp.gap;
+  const float crossGap = flexComp.effectiveCrossGap();
+
+  size_t lineCount = 0;
+  size_t lineItems = 0;
+  float lineMain = 0.0f;
+  float lineCross = 0.0f;
+  float maxLineMain = 0.0f;
+  float totalCross = 0.0f;
+
+  foreach (child; w.getChildren()) {
+    if (!child.visible || child.components.anchor !is null) {
+      continue;
+    }
+    const float itemMain = wrapBaseMainOuterSize(child, isRow);
+    const float itemCross = crossOuterSize(child, isRow);
+
+    if (lineItems == 0) {
+      lineMain = itemMain;
+      lineCross = itemCross;
+      lineItems = 1;
+    } else if (lineMain + gap + itemMain <= availMainExtent + wrapFitEpsilon) {
+      lineMain += gap + itemMain;
+      lineCross = max(lineCross, itemCross);
+      lineItems++;
+    } else {
+      maxLineMain = max(maxLineMain, lineMain);
+      totalCross += lineCross;
+      lineCount++;
+      lineMain = itemMain;
+      lineCross = itemCross;
+      lineItems = 1;
+    }
+  }
+
+  if (lineItems == 0) {
+    return Nullable!PointF.init;
+  }
+
+  maxLineMain = max(maxLineMain, lineMain);
+  totalCross += lineCross;
+  lineCount++;
+
+  if (lineCount > 1) {
+    totalCross += crossGap * (lineCount - 1);
+  }
+
+  const PointF size = isRow
+    ? PointF(maxLineMain, totalCross)
+    : PointF(totalCross, maxLineMain);
   return Nullable!PointF(size);
 }
 
@@ -231,6 +304,29 @@ PointF calcTextContentSize(
 }
 
 private:
+
+Nullable!float availableFlexMainExtent(const Widget w, bool isRow) {
+  import std.algorithm.comparison : max;
+  import std.typecons : nullable;
+  const Size sz = w.components.size;
+  if (sz is null) {
+    return Nullable!float.init;
+  }
+  const PointF padBorder = calcPaddingAndBorder(sz, w.components.border);
+  const Dimension dim = isRow ? sz.width : sz.height;
+  const float minVal = isRow ? sz.minWidth : sz.minHeight;
+  const float maxVal = isRow ? sz.maxWidth : sz.maxHeight;
+  const float pb = isRow ? padBorder.x : padBorder.y;
+
+  if (dim.mode == SizingMode.fixed) {
+    const float clamped = clampDimension(dim.value, minVal, maxVal);
+    return nullable(max(0.0f, clamped - pb));
+  }
+  if (maxVal < float.infinity && maxVal > 0.0f) {
+    return nullable(max(0.0f, maxVal - pb));
+  }
+  return Nullable!float.init;
+}
 
 float availableTextExtent(
   const Dimension dim,
@@ -310,4 +406,40 @@ unittest {
   assert(measured.x > 0.0f);
   assert(tl.contentSizeCache.valid);
   assert(tl.contentSizeCache.size == measured);
+}
+
+// Wrapped flex content size with fixed width and finite maxWidth
+unittest {
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto parent = fix.makeRootWithRect(RectF(0, 0, 0, 0));
+  auto fc = FlexContainer.row(10.0f)
+    .withWrap(FlexWrap.wrap)
+    .withCrossGap(8.0f);
+  parent.components.flexContainer = fc;
+
+  auto sz = new Size();
+  sz.width = Dimension(200.0f, SizingMode.fixed);
+  sz.height = Dimension(0.0f, SizingMode.auto_);
+  sz.padding = Insets.vh(4.0f, 10.0f); // availW = 200 - 20 = 180
+  parent.components.size = sz;
+
+  // Row 1: 80 + 10 + 80 = 170 <= 180 (height 30)
+  // Row 2: 80 (height 40)
+  fix.makeChildWithRect(parent, RectF(0, 0, 80, 20));
+  fix.makeChildWithRect(parent, RectF(0, 0, 80, 30));
+  fix.makeChildWithRect(parent, RectF(0, 0, 80, 40));
+
+  const auto content = tryCalcFlexContentSize(parent, fc);
+  assert(!content.isNull);
+  assert(content.get() == PointF(170.0f, 78.0f)); // 30 + 8 + 40
+
+  // Auto width + maxWidth=200 gives same wrapped result
+  sz.width = Dimension(0.0f, SizingMode.auto_);
+  sz.maxWidth = 200.0f;
+  const auto maxContent = tryCalcFlexContentSize(parent, fc);
+  assert(!maxContent.isNull);
+  assert(maxContent.get() == PointF(170.0f, 78.0f));
 }

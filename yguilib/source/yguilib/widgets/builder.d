@@ -15,7 +15,8 @@ import yguilib.widgets.drawing_comp : Background, Border, CustomDraw,
 import yguilib.widgets.input_comp : CursorCapture, DefaultButton, Focus,
   MouseEvent, ViewportCapture;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
-  FlexContainer, FlexDirection, Insets, JustifyContent, Size, SizingMode;
+  FlexContainer, FlexDirection, FlexWrap, Insets, JustifyContent, Size,
+  SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
 import yguilib.widgets.virtlist_comp : VirtListComponent, VirtListProvider;
@@ -342,6 +343,18 @@ final class WidgetBuilder {
   /// Sets FlexContainer cross-axis item alignment.
   WidgetBuilder alignItems(AlignItems a) {
     ensureFlex().alignItems = a;
+    return this;
+  }
+
+  /// Sets FlexContainer wrapping behavior.
+  WidgetBuilder flexWrap(FlexWrap w) {
+    ensureFlex().wrap = w;
+    return this;
+  }
+
+  /// Sets explicit spacing between wrapped flex lines along the cross axis.
+  WidgetBuilder crossGap(float g) {
+    ensureFlex().withCrossGap(g);
     return this;
   }
 
@@ -1315,4 +1328,22 @@ unittest {
   assert(mirror.components.videoSurface.getStream() is stream);
   assert(mirror.components.videoSurface !is vs);
   assert(mirror.components.videoSurface.tint == brightWhite);
+}
+
+// flexWrap and crossGap configure FlexContainer wrapping options.
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  auto w = WidgetBuilder.make(ui)
+    .name("wrapBox")
+    .flexRow()
+    .flexWrap(FlexWrap.wrap)
+    .gap(6.0f)
+    .crossGap(10.0f)
+    .build();
+  assert(w.components.flexContainer !is null);
+  assert(w.components.flexContainer.wrap == FlexWrap.wrap);
+  assert(w.components.flexContainer.gap == 6.0f);
+  assert(w.components.flexContainer.effectiveCrossGap() == 10.0f);
 }
