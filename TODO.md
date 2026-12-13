@@ -1,3 +1,20 @@
+- yvidtrim: add zoom mode for video playback display. Currently it
+stretches/shrinks video frame to fit the window, let there be 1:1 scale
+(centered), custom zoom in/out (for zoomed video support dragging it
+around/panning if it does not fit the window (show scrollbars when it does not
+fit as well). Key '1' resets zoom to 1:1 scale, '2' sets to fit (stretch or
+shrink, display as it currently works). Crop mode works in the same zoom as in
+normal mode.  Mouse wheel and/or keys '-' (decreese) and
+'=' (increase, also '+') (stepped by logarithmic scale) on video display
+control, and mutitouch gesture (smoothly) select zoom value.
+Add status bar below transport controls which displays zoom value, reencoding, keep audio status.
+Zoom scale is displayed below transport button row. Near the zoom
+scale value reencode status is displayed ("Reencode/Smartcut" as a word). Zoom scale
+displayed as a numeric label with percents. Keep audio status is displayed with an icon. Hint text
+over icon explains the meaning.
+
+- yvidtrim preview mode: see how crop, flip and rotate affect the final result
+
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
