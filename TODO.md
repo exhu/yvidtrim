@@ -1,3 +1,13 @@
+- add export button to main screen (currently export is triggered only by ctrl+enter).
+
+- yvidtrim: rotated mobile videos. Probe reports the unrotated size while
+  ffmpeg autorotates on re-encode, so crop and scale likely see width and
+  height swapped; read the rotation metadata when probing.
+
+- yvidtrim: non-square pixels in crop/scale. Probe does not read the sample
+  aspect ratio, so scale's "Keep aspect" uses stored pixel sizes and
+  `setsar=1` drops the SAR, distorting anamorphic sources.
+
 - flip/rotate tab to yvidtrim options:
 	- flip/mirror filter checkboxes (vertical, horizontal or both)
 	- 90/180/270 degree rotate filter (do we need counter-clockwise?): checkbox and combobox with the variant to apply
@@ -34,11 +44,3 @@ to allow direct opengl, shaders usage, then it can be extracted into a lib.
 - extended font management (proper name, styles)
 
 - invent a text format to construct widget trees to allow for visual editing
-
-- yvidtrim: non-square pixels in crop/scale. Probe does not read the sample
-  aspect ratio, so scale's "Keep aspect" uses stored pixel sizes and
-  `setsar=1` drops the SAR, distorting anamorphic sources.
-
-- yvidtrim: rotated mobile videos. Probe reports the unrotated size while
-  ffmpeg autorotates on re-encode, so crop and scale likely see width and
-  height swapped; read the rotation metadata when probing.
