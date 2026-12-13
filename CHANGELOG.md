@@ -9,9 +9,37 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
 ### Added
 
+- Basic, Crop, and Scale tabs in the `yvidtrim` Options dialog. The Scale tab
+  sets output width and height, keeps aspect (following the crop size when
+  Crop is on), pads to even dimensions, and forces the re-encode export path.
 - `C` shortcut in `yvidtrim` to select the crop area from the main screen.
+- Export button in the `yvidtrim` transport bar next to Options.
+- Rotated and non-square pixel video in `yvidtrim`: Media Information shows the
+  display matrix and sample aspect ratio, and preview, crop, and scale work on
+  the upright picture at its display aspect.
+- `yguilib` button icons (`ButtonBuilder.icon`, `IconComponent`, `IconStyle`),
+  with the `yvidtrim` transport glyphs drawn as themeable vector icons
+  (`TransportStyle`).
+- `yguilib`: `TabbedPanelBuilder` and fluent sizing in builders.
+
+### Changed
+
+- `yguilib` combobox drop-down arrow is drawn as a vector chevron.
+- Ctrl+Tab navigation unified across tabbed controls.
+
+### Fixed
+
+- Smart cut holes and repeated frames at export joins in `yvidtrim`. Stream
+  copy now uses packet counts, open-GOP leading pictures are dropped at the
+  start keyframe, and audio is stream-copied and trimmed separately.
+- Smart cut re-encodes head and tail without autorotation and restores the
+  rotation on concat for rotated video.
+- `yguilib` zero-sized containers were culled before layout; pre-layout now
+  runs over all unclipped widgets.
 
 ## [0.11.0] - 2026-12-12
 
