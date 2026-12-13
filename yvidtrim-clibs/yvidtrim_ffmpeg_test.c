@@ -250,12 +250,14 @@ static void test_null_and_invalid(const char *va_path) {
 
   yvidtrim_ffmpeg_ContainerInfo cinfo;
   yvidtrim_ffmpeg_StreamInfo sinfo;
-  int64_t *kpts = NULL;
+  yvidtrim_ffmpeg_Keyframe *keys = NULL;
   size_t kcnt = 0;
+  int64_t pcnt = 0;
   assert(yvidtrim_ffmpeg_probe_container(NULL, &cinfo) == -1);
   assert(yvidtrim_ffmpeg_probe_stream(NULL, 0, &sinfo) == -1);
-  assert(yvidtrim_ffmpeg_probe_keyframes(NULL, 0, &kpts, &kcnt) == -1);
-  yvidtrim_ffmpeg_free_i64_array(NULL);
+  assert(yvidtrim_ffmpeg_probe_keyframes(NULL, 0, &keys, &kcnt, &pcnt)
+    == -1);
+  yvidtrim_ffmpeg_free_keyframes(NULL);
   yvidtrim_ffmpeg_probe_close(NULL);
 
   err[0] = '\0';
@@ -312,16 +314,26 @@ static void test_probe_va(const char *va_path) {
   assert(as.sample_rate == 48000 && as.channels == 2);
   assert(as.channel_layout[0] != '\0' && as.sample_fmt_name[0] != '\0');
 
-  int64_t *kpts = NULL;
+  yvidtrim_ffmpeg_Keyframe *keys = NULL;
   size_t kcnt = 0;
-  assert(yvidtrim_ffmpeg_probe_keyframes(p, 1, &kpts, &kcnt) == -1);
-  assert(yvidtrim_ffmpeg_probe_keyframes(p, 0, &kpts, &kcnt) == 0);
-  assert(kcnt >= 4 && kpts != NULL);
-  assert(kpts[0] == 0);
-  for (size_t i = 1; i < kcnt; i++) {
-    assert(kpts[i] > kpts[i - 1]);
+  int64_t pcnt = 0;
+  assert(yvidtrim_ffmpeg_probe_keyframes(p, 1, &keys, &kcnt, &pcnt) == -1);
+  assert(yvidtrim_ffmpeg_probe_keyframes(p, 0, &keys, &kcnt, NULL) == -1);
+  assert(yvidtrim_ffmpeg_probe_keyframes(p, 0, &keys, &kcnt, &pcnt) == 0);
+  assert(kcnt >= 4 && keys != NULL);
+  assert(pcnt == 20);
+  assert(keys[0].pts_us == 0 && keys[0].packet_index == 0);
+  for (size_t i = 0; i < kcnt; i++) {
+    /* No B-frames: no leading pictures. */
+    assert(keys[i].leading_count == 0);
+    assert(keys[i].leading_start_us == keys[i].pts_us);
+    assert(keys[i].packet_index < pcnt);
+    if (i > 0) {
+      assert(keys[i].pts_us > keys[i - 1].pts_us);
+      assert(keys[i].packet_index > keys[i - 1].packet_index);
+    }
   }
-  yvidtrim_ffmpeg_free_i64_array(kpts);
+  yvidtrim_ffmpeg_free_keyframes(keys);
   yvidtrim_ffmpeg_probe_close(p);
 }
 

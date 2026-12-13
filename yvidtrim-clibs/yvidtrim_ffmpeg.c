@@ -426,44 +426,85 @@ int yvidtrim_ffmpeg_probe_stream(
   return 0;
 }
 
-static int cmp_i64(const void *a, const void *b) {
-  const int64_t va = *(const int64_t *)a;
-  const int64_t vb = *(const int64_t *)b;
+static int cmp_keyframe_pts(const void *a, const void *b) {
+  const int64_t va = ((const yvidtrim_ffmpeg_Keyframe *)a)->pts_us;
+  const int64_t vb = ((const yvidtrim_ffmpeg_Keyframe *)b)->pts_us;
   if (va < vb) {
     return -1;
   }
   return va > vb ? 1 : 0;
 }
 
-static size_t dedup_sorted_i64(int64_t *arr, size_t count) {
+/* Keeps the first of keyframes sharing a PTS; arr is sorted by PTS. */
+static size_t dedup_sorted_keyframes(
+  yvidtrim_ffmpeg_Keyframe *arr,
+  size_t count
+) {
   if (count == 0) {
     return 0;
   }
   size_t write = 1;
   for (size_t i = 1; i < count; i++) {
-    if (arr[i] != arr[write - 1]) {
+    if (arr[i].pts_us != arr[write - 1].pts_us) {
       arr[write++] = arr[i];
     }
   }
   return write;
 }
 
-static int append_i64(
-  int64_t **arr,
-  size_t *len,
-  size_t *cap,
-  int64_t val
-) {
-  if (*len == *cap) {
-    const size_t new_cap = *cap == 0 ? 64 : (*cap * 2);
-    int64_t *next = (int64_t *)realloc(*arr, new_cap * sizeof(int64_t));
+typedef struct KeyframeScan {
+  yvidtrim_ffmpeg_Keyframe *arr;
+  size_t len;
+  size_t cap;
+  int64_t packet_count;
+  /* Raw PTS of the last keyframe in decode order, or AV_NOPTS_VALUE. */
+  int64_t last_key_raw_pts;
+} KeyframeScan;
+
+static int append_keyframe(KeyframeScan *scan, yvidtrim_ffmpeg_Keyframe kf) {
+  if (scan->len == scan->cap) {
+    const size_t new_cap = scan->cap == 0 ? 64 : (scan->cap * 2);
+    yvidtrim_ffmpeg_Keyframe *next = (yvidtrim_ffmpeg_Keyframe *)realloc(
+      scan->arr, new_cap * sizeof(yvidtrim_ffmpeg_Keyframe)
+    );
     if (!next) {
       return -1;
     }
-    *arr = next;
-    *cap = new_cap;
+    scan->arr = next;
+    scan->cap = new_cap;
   }
-  (*arr)[(*len)++] = val;
+  scan->arr[scan->len++] = kf;
+  return 0;
+}
+
+/* Records one video packet in decode order; returns 0 or -1 on OOM. */
+static int scan_video_packet(
+  KeyframeScan *scan,
+  const AVPacket *pkt,
+  AVRational tb,
+  int64_t start_us
+) {
+  const int64_t index = scan->packet_count++;
+  if (pkt->flags & AV_PKT_FLAG_KEY) {
+    const int64_t raw = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
+    scan->last_key_raw_pts = pkt->pts;
+    if (raw == AV_NOPTS_VALUE) {
+      return 0;
+    }
+    const int64_t norm = normalize_pts_us(raw, tb, start_us);
+    const yvidtrim_ffmpeg_Keyframe kf = { norm, index, 0, norm };
+    return append_keyframe(scan, kf);
+  }
+  if (scan->len == 0 || scan->last_key_raw_pts == AV_NOPTS_VALUE
+      || pkt->pts == AV_NOPTS_VALUE || pkt->pts >= scan->last_key_raw_pts) {
+    return 0;
+  }
+  yvidtrim_ffmpeg_Keyframe *kf = &scan->arr[scan->len - 1];
+  const int64_t norm = normalize_pts_us(pkt->pts, tb, start_us);
+  kf->leading_count++;
+  if (norm < kf->leading_start_us) {
+    kf->leading_start_us = norm;
+  }
   return 0;
 }
 
@@ -471,54 +512,41 @@ static int scan_keyframe_packets(
   AVFormatContext *fmt_ctx,
   int vid_idx,
   int64_t start_us,
-  int64_t **arr_out,
-  size_t *len_out
+  KeyframeScan *scan
 ) {
   AVPacket *pkt = av_packet_alloc();
   if (!pkt) {
     return -1;
   }
   const AVStream *st = fmt_ctx->streams[vid_idx];
-  int64_t *arr = NULL;
-  size_t len = 0;
-  size_t cap = 0;
   int rc = 0;
   while ((rc = av_read_frame(fmt_ctx, pkt)) >= 0) {
-    if (pkt->stream_index == vid_idx && (pkt->flags & AV_PKT_FLAG_KEY)) {
-      const int64_t raw = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
-      if (raw != AV_NOPTS_VALUE) {
-        const int64_t norm = normalize_pts_us(raw, st->time_base, start_us);
-        if (append_i64(&arr, &len, &cap, norm) != 0) {
-          av_packet_unref(pkt);
-          av_packet_free(&pkt);
-          free(arr);
-          return -1;
-        }
-      }
+    if (pkt->stream_index == vid_idx
+        && scan_video_packet(scan, pkt, st->time_base, start_us) != 0) {
+      rc = AVERROR(ENOMEM);
+      av_packet_unref(pkt);
+      break;
     }
     av_packet_unref(pkt);
   }
   av_packet_free(&pkt);
-  if (rc != AVERROR_EOF) {
-    free(arr);
-    return -1;
-  }
-  *arr_out = arr;
-  *len_out = len;
-  return 0;
+  return rc == AVERROR_EOF ? 0 : -1;
 }
 
 int yvidtrim_ffmpeg_probe_keyframes(
   yvidtrim_ffmpeg_Probe *probe,
   int vid_idx,
-  int64_t **pts_out,
-  size_t *count_out
+  yvidtrim_ffmpeg_Keyframe **keys_out,
+  size_t *count_out,
+  int64_t *packet_count_out
 ) {
-  if (!probe || !probe->fmt_ctx || !pts_out || !count_out) {
+  if (!probe || !probe->fmt_ctx || !keys_out || !count_out
+      || !packet_count_out) {
     return -1;
   }
-  *pts_out = NULL;
+  *keys_out = NULL;
   *count_out = 0;
+  *packet_count_out = 0;
   if (vid_idx < 0 || (unsigned int)vid_idx >= probe->fmt_ctx->nb_streams) {
     return -1;
   }
@@ -527,24 +555,26 @@ int yvidtrim_ffmpeg_probe_keyframes(
     return -1;
   }
   av_seek_frame(probe->fmt_ctx, -1, 0, AVSEEK_FLAG_BACKWARD);
-  int64_t *arr = NULL;
-  size_t len = 0;
+  KeyframeScan scan = { NULL, 0, 0, 0, AV_NOPTS_VALUE };
   if (scan_keyframe_packets(
-        probe->fmt_ctx, vid_idx, probe->start_time_us, &arr, &len
+        probe->fmt_ctx, vid_idx, probe->start_time_us, &scan
       ) != 0) {
+    free(scan.arr);
     return -1;
   }
+  size_t len = scan.len;
   if (len > 0) {
-    qsort(arr, len, sizeof(int64_t), cmp_i64);
-    len = dedup_sorted_i64(arr, len);
+    qsort(scan.arr, len, sizeof(yvidtrim_ffmpeg_Keyframe), cmp_keyframe_pts);
+    len = dedup_sorted_keyframes(scan.arr, len);
   }
-  *pts_out = arr;
+  *keys_out = scan.arr;
   *count_out = len;
+  *packet_count_out = scan.packet_count;
   return 0;
 }
 
-void yvidtrim_ffmpeg_free_i64_array(int64_t *arr) {
-  free(arr);
+void yvidtrim_ffmpeg_free_keyframes(yvidtrim_ffmpeg_Keyframe *keys) {
+  free(keys);
 }
 
 void yvidtrim_ffmpeg_probe_close(yvidtrim_ffmpeg_Probe *probe) {

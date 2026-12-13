@@ -55,6 +55,14 @@ extern(C) struct yvidtrim_ffmpeg_StreamInfo {
   int sar_den;
 }
 
+/// Video keyframe with its decode-order position and leading pictures.
+extern(C) struct yvidtrim_ffmpeg_Keyframe {
+  long pts_us;
+  long packet_index;
+  long leading_count;
+  long leading_start_us;
+}
+
 extern(C) struct yvidtrim_ffmpeg_ContainerInfo {
   char[128] format_name;
   long duration_us;
@@ -149,17 +157,21 @@ extern(C) nothrow @nogc {
     yvidtrim_ffmpeg_StreamInfo* outInfo
   );
 
-  /// Scans video stream keyframe PTS in us; probe, ptsOut, countOut non-null.
-  /// Free ptsOut with yvidtrim_ffmpeg_free_i64_array. Returns 0 or -1.
+  /**
+   * Scans video stream keyframes sorted by PTS in us and the stream's packet
+   * count; probe, keysOut, countOut and packetCountOut must be non-null.
+   * Free keysOut with yvidtrim_ffmpeg_free_keyframes. Returns 0 or -1.
+   */
   int yvidtrim_ffmpeg_probe_keyframes(
     yvidtrim_ffmpeg_Probe* probe,
     int vidIdx,
-    long** ptsOut,
-    size_t* countOut
+    yvidtrim_ffmpeg_Keyframe** keysOut,
+    size_t* countOut,
+    long* packetCountOut
   );
 
   /// Frees array returned by yvidtrim_ffmpeg_probe_keyframes; null ignored.
-  void yvidtrim_ffmpeg_free_i64_array(long* arr);
+  void yvidtrim_ffmpeg_free_keyframes(yvidtrim_ffmpeg_Keyframe* keys);
 
   /// Closes probe handle; null is ignored.
   void yvidtrim_ffmpeg_probe_close(yvidtrim_ffmpeg_Probe* probe);
@@ -218,8 +230,8 @@ unittest {
   assert(yvidtrim_ffmpeg_probe_open(null, err.ptr, err.length) is null);
   assert(yvidtrim_ffmpeg_probe_container(null, null) == -1);
   assert(yvidtrim_ffmpeg_probe_stream(null, 0, null) == -1);
-  assert(yvidtrim_ffmpeg_probe_keyframes(null, 0, null, null) == -1);
-  yvidtrim_ffmpeg_free_i64_array(null);
+  assert(yvidtrim_ffmpeg_probe_keyframes(null, 0, null, null, null) == -1);
+  yvidtrim_ffmpeg_free_keyframes(null);
   yvidtrim_ffmpeg_probe_close(null);
 
   assert(

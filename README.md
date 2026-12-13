@@ -96,6 +96,18 @@ wrappers. This allows to consume any new version of the C/C++
 dependencies and helps to catch errors early and have LSP support when
 updating and editing the related C code.
 
+### ffmpeg CLI and smart cut
+Exports run the `ffmpeg` command line tool. Smart cut copies the middle of
+the video by packet count (`-frames:v`) and drops the leading pictures of an
+open-GOP start keyframe with the `noise` bitstream filter. The count leaves
+the dropped pictures out, because ffmpeg 6.1 counts `-frames` after the
+bitstream filters; ffmpeg does not document that order. If another version
+counted before them, exports would silently lose frames. The unittest in
+`source/yvidtrim/smartcut/runner.d` exports `test-samples/` clips with the
+real `ffmpeg` and checks the output frame counts: run the tests after an
+ffmpeg upgrade. They skip that check when `ffmpeg`/`ffprobe` are not on
+`PATH`.
+
 ## Wrapper C libraries
 Each wrapper library uses only one C/C++ third-party library and is named
 following the pattern `<project>_LIBRARY_NAME`, e.g. for sdl3 it will be

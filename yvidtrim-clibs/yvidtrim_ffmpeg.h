@@ -72,6 +72,22 @@ typedef struct yvidtrim_ffmpeg_StreamInfo {
   int sar_den;
 } yvidtrim_ffmpeg_StreamInfo;
 
+/**
+ * Video keyframe found by yvidtrim_ffmpeg_probe_keyframes. Leading pictures
+ * follow the keyframe in decode order but precede it in presentation order
+ * (open GOP); they are counted up to the next keyframe.
+ */
+typedef struct yvidtrim_ffmpeg_Keyframe {
+  /** Normalized PTS in microseconds. */
+  int64_t pts_us;
+  /** Index of the keyframe among the stream's packets, in decode order. */
+  int64_t packet_index;
+  /** Number of leading pictures. */
+  int64_t leading_count;
+  /** Earliest leading picture PTS in microseconds; pts_us when none. */
+  int64_t leading_start_us;
+} yvidtrim_ffmpeg_Keyframe;
+
 typedef struct yvidtrim_ffmpeg_ContainerInfo {
   char format_name[128];
   int64_t duration_us;
@@ -175,28 +191,31 @@ int yvidtrim_ffmpeg_probe_stream(
 
 /**
  * Scans packets of video stream vid_idx (demux-only, no decode) and collects
- * sorted, deduplicated keyframe PTS values in normalized microseconds (>= 0).
+ * keyframes sorted by PTS, deduplicated, in normalized microseconds (>= 0).
  *
  * @param probe Probe handle (NULL returns -1).
  * @param vid_idx Video stream index.
- * @param pts_out Output pointer receiving allocated array (NULL returns -1;
- *   set to NULL if count is 0; free with yvidtrim_ffmpeg_free_i64_array).
+ * @param keys_out Output pointer receiving allocated array (NULL returns -1;
+ *   set to NULL if count is 0; free with yvidtrim_ffmpeg_free_keyframes).
  * @param count_out Output pointer receiving element count (NULL returns -1).
+ * @param packet_count_out Output pointer receiving the number of packets of
+ *   the video stream (NULL returns -1).
  * @return 0 on success, or -1 on invalid arguments or I/O error.
  */
 int yvidtrim_ffmpeg_probe_keyframes(
   yvidtrim_ffmpeg_Probe *probe,
   int vid_idx,
-  int64_t **pts_out,
-  size_t *count_out
+  yvidtrim_ffmpeg_Keyframe **keys_out,
+  size_t *count_out,
+  int64_t *packet_count_out
 );
 
 /**
- * Frees an int64_t array allocated by yvidtrim_ffmpeg_probe_keyframes.
+ * Frees an array allocated by yvidtrim_ffmpeg_probe_keyframes.
  *
- * @param arr Array pointer to free (NULL is ignored).
+ * @param keys Array pointer to free (NULL is ignored).
  */
-void yvidtrim_ffmpeg_free_i64_array(int64_t *arr);
+void yvidtrim_ffmpeg_free_keyframes(yvidtrim_ffmpeg_Keyframe *keys);
 
 /**
  * Closes a probe handle and releases its resources.

@@ -244,12 +244,16 @@ Key probe functions:
 - `yvidtrim_ffmpeg_probe_open(const char *path, char *err_buf, size_t err_cap)`
 - `yvidtrim_ffmpeg_probe_container(const Probe *p, ContainerInfo *out)`
 - `yvidtrim_ffmpeg_probe_stream(const Probe *p, int idx, StreamInfo *out)`
-- `yvidtrim_ffmpeg_probe_keyframes(p, vid_idx, &pts_out, &count_out)`
+- `yvidtrim_ffmpeg_probe_keyframes(p, vid_idx, &keys_out, &count_out,
+  &packet_count_out)`
   - Fast demux-only packet scan (`av_read_frame` with no codec decode).
-  - Collects packet PTS (normalized relative to `start_time_us`, converted to
-    microseconds) where `(pkt.flags & AV_PKT_FLAG_KEY) != 0`.
-  - Sorts/deduplicates ascending; caller frees array via
-    `yvidtrim_ffmpeg_free_i64_array`.
+  - Collects `yvidtrim_ffmpeg_Keyframe`s where
+    `(pkt.flags & AV_PKT_FLAG_KEY) != 0`: PTS (normalized relative to
+    `start_time_us`, in microseconds), decode-order packet index, and the
+    count and earliest PTS of its leading pictures (later packets up to the
+    next keyframe shown before it); plus the stream's packet count.
+  - Sorts/deduplicates by PTS; caller frees the array via
+    `yvidtrim_ffmpeg_free_keyframes`.
 - `yvidtrim_ffmpeg_probe_close(Probe *p)` (NULL-safe).
 
 #### Player / Decoder API
@@ -534,52 +538,69 @@ Let:
 - `tStart = markInUs`
 - `tEnd = min(durationUs, markOutUs + frameDurationUs)`
 - `eps = max(1_000, frameDurationUs / 2)`
-- `k1` = earliest keyframe in `KeyframeIndex` with `k >= tStart - eps` (or
-  `durationUs` if none)
-- `k2` = latest keyframe in `KeyframeIndex` with `k <= tEnd + eps` (or `0` if
-  none)
+- `k1` = earliest keyframe in `KeyframeIndex` with `k >= tStart - eps`
+- `k2` = latest keyframe in `KeyframeIndex` with `k <= tEnd + eps`
+- `endAtEof = (durationUs - tEnd <= eps)`
+- `copyEnd = endAtEof ? tEnd : leadingStart(k2)`: the copy stops before
+  `k2`'s leading pictures (open GOP: decoded after `k2`, shown before it)
+- `frames = (endAtEof ? packetCount : packetIndex(k2)) - packetIndex(k1)
+  - leadingCount(k1)`: packets to copy, decode order
 - `startOnKey = (|k1 - tStart| <= eps)`
-- `endAtEof   = (durationUs - tEnd <= eps)`
-- `endOnKey   = endAtEof || (|tEnd - k2| <= eps)`
+- `endOnKey   = (|copyEnd - tEnd| <= eps)`
+
+`KeyframeIndex` carries per keyframe its decode-order packet index, leading
+picture count and earliest leading picture time, plus the stream's packet
+count (`yvidtrim_ffmpeg_probe_keyframes`).
 
 ```
 Timeline:
-  [---- tStart ---- K1 ================== K2 ---- tEnd ----]
-        |-- Head --||------- Body --------||-- Tail --|
-        (re-encode)     (stream copy)      (re-encode)
+  [---- tStart ---- K1 ================ lead(K2) ---- tEnd ----]
+        |-- Head --||------- Body ------||------ Tail ------|
+        (re-encode)    (stream copy)          (re-encode)
 ```
 
-Note on FFmpeg GOP boundaries:
-- Stream-copying `[K1, K2)` copies complete GOPs starting at IDR/keyframe `K1`
-  and stopping just before `K2`. All frames belonging to the GOP starting at
-  `K2` are handled cleanly by the Tail re-encode `[K2, tEnd)`.
+Copying the body:
+- `-to` cuts a stream copy by dts and overruns into `K2`, so the body is cut
+  by packet count: `-frames:v <frames>`.
+- `-ss <k1>` before `-i` shifts `K1` to 0 before the filters (the seek itself
+  may land on an earlier keyframe, e.g. in Matroska);
+  `-bsf:v noise=drop=lt(pts*tb\,-<eps>)` drops `K1`'s leading pictures and
+  anything earlier. ffmpeg counts `-frames` after the drop.
 
 Partition cases:
-1. **Scenario B (Pure Stream Copy)**: `startOnKey && endOnKey`
-   - 1 step, no temp files:
-     ```
-     ffmpeg -y -ss <tStart> -to <tEnd> -i <input>
-       -map 0:v:0 [-map 0:a?] -c copy
-       -avoid_negative_ts make_zero [-movflags +faststart] <output>
-     ```
-2. **Scenario C (Intra-GOP Re-encode)**: `k1 >= tEnd - eps` or `k1 >= k2`
-   (when not already Scenario B)
+1. **Scenario C (Intra-GOP Re-encode)**: no packet data, no `k1`/`k2`,
+   `k1 >= tEnd - eps`, `copyEnd <= k1` or `frames <= 0`
    - 1 step, no temp files: re-encode `[tStart, tEnd)` with matched video &
      audio parameters.
-3. **Scenario A (Hybrid 2-Part or 3-Part Smart Cut)**:
+2. **Scenario B (Pure Stream Copy)**: `startOnKey && endOnKey`
+   - 1 step, no temp files; the audio is copied from a second, unseeked
+     input (see Audio below):
+     ```
+     ffmpeg -y -ss <k1> -i <input> [-to <copyEnd + 1s> -i <input>]
+       -map 0:v:0 [-map 1:a?] -c copy -frames:v <frames> -bsf:v <drop>
+       [-bsf:a <audio trim> | -an]
+       -avoid_negative_ts make_zero [-movflags +faststart] <output>
+     ```
+3. **Scenario A (Hybrid 2-Part or 3-Part Smart Cut)**, all parts video-only:
    - **Head** (if `!startOnKey`): re-encode `[tStart, k1)` -> `part_head.<mid>`
-     using accurate output seeking (`-ss <tStart>` before `-i` with pre-roll or
-     accurate `-ss`/`-t` with re-encode) and matched encoder flags.
-   - **Body** (if `k1 < k2` or (`k1 < tEnd` && `endAtEof`)): stream copy
-     `[k1, bodyEnd)` -> `part_body.<mid>` with `-c copy -avoid_negative_ts
-     make_zero`.
-   - **Tail** (if `!endOnKey`): re-encode `[k2, tEnd)` -> `part_tail.<mid>`
-     with matched encoder flags.
+     with accurate `-ss`/`-t` and matched encoder flags.
+   - **Body**: stream copy `frames` packets from `k1` -> `part_body.<mid>` as
+     above, with `-avoid_negative_ts make_zero`.
+   - **Tail** (if `!endOnKey`): re-encode `[copyEnd, tEnd)` ->
+     `part_tail.<mid>` with matched encoder flags.
    - **Concat**: write `manifest.txt` listing the generated parts and run:
      ```
      ffmpeg -y -f concat -safe 0 -i <tempDir>/manifest.txt
-       -map 0:v:0 [-map 0:a?] -c copy [-movflags +faststart] <output>
+       [-to <tEnd + 1s> -i <input>] -map 0:v:0 [-map 1:a?] -c copy
+       [-bsf:a <audio trim> | -an] [-movflags +faststart] <output>
      ```
+
+Audio: audio in the parts would shift the video at the joins, so it is taken
+from the source in the final step, stream-copied. That input has no `-ss`
+(with stream copy the audio would start at the preceding video keyframe);
+instead `-bsf:a noise=drop=lt(pts*tb\,<start>)+gte(pts*tb\,<end>),
+setts=ts=TS-<start>/TB` keeps the packets starting in the cut and moves them
+to 0. Times there are relative to the input start, like `-ss`.
 
 #### Audio-Only Files
 - 1 step, no temp files:
@@ -592,20 +613,15 @@ Partition cases:
 
 | Codec | Encoder | Temp Ext | Matched Flags |
 | :--- | :--- | :--- | :--- |
-| `h264` | `libx264` | `.ts`/`.mkv` | pix_fmt, profile/lvl, fps, color, crf 18 |
-| `hevc` | `libx265` | `.ts`/`.mkv` | pix_fmt, profile, `-r`, color, crf 20 |
+| `h264` | `libx264` | `.ts` | pix_fmt, profile/lvl, fps, color, crf 18 |
+| `hevc` | `libx265` | `.ts` | pix_fmt, profile, `-r`, color, crf 20 |
 | `vp9` | `libvpx-vp9` | `.mkv` | `-pix_fmt`, `-r`, color, `-crf 24 -b:v 0` |
 | `av1` | `libsvtav1` | `.mkv` | `-pix_fmt`, `-r`, color, `-crf 26` |
 | Other | Fallback | `.mkv` | Warning in plan & Export UI; `libx264` fallback |
 
-Notes on intermediate containers:
-- Use `.ts` for H.264/H.265 when audio codecs are TS-compatible (AAC/MP3/AC-3);
-  automatically switch to `.mkv` when audio uses Opus/FLAC or unsupported TS
-  streams.
-
 - **Streams**: map primary video (`-map 0:v:0`) plus all audio streams
-  (`-map 0:a?` when audio exists).
-- **Audio matching on re-encoded segments**: map source audio codec to encoder
+  (`-map 0:a?` or, from the second input, `-map 1:a?` when audio exists).
+- **Audio matching in full re-encodes**: map source audio codec to encoder
   (`aac` -> `aac`, `opus` -> `libopus`, `mp3` -> `libmp3lame`, `flac` ->
   `flac`, `pcm_*` -> same `pcm_*`), preserving `-ar <sample_rate>` and
   `-ac <channels>` per audio stream.

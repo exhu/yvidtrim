@@ -966,3 +966,130 @@ unittest {
   const ExportSnapshot cancelSnap = queue.drain();
   assert(cancelSnap.status == ExportStatus.cancelled);
 }
+
+version (unittest) {
+  import std.typecons : Nullable;
+
+  /**
+   * Exports `input` from `markInUs` to `markOutUs` to `outPath` with the
+   * real planner and ffmpeg, and returns the plan mode, or null when the
+   * ffmpeg CLI is unavailable.
+   */
+  Nullable!(SmartCutPlan.Mode) exportWithFfmpeg(
+    string input,
+    string outPath,
+    long markInUs,
+    long markOutUs
+  ) {
+    import yvidtrim.media.probe : probeMediaFile, ProbeResult;
+    import yvidtrim.smartcut.planner : buildSmartCutPlan, SmartCutRequest;
+
+    if (!hasFfmpegCli()) {
+      return Nullable!(SmartCutPlan.Mode).init;
+    }
+    ProbeResult pr = probeMediaFile(input);
+    assert(pr.ok, pr.errorMessage);
+    SmartCutPlan plan = buildSmartCutPlan(
+      SmartCutRequest()
+        .withMediaInfo(pr.info)
+        .withKeyframes(pr.keyframes)
+        .withInputPath(input)
+        .withOutputPath(outPath)
+        .withMarkInUs(markInUs)
+        .withMarkOutUs(markOutUs)
+    );
+    auto queue = new ExportEventQueue(() nothrow {});
+    auto runner = new ExportRunner(queue);
+    runner.start(plan);
+    runner.waitForCompletion();
+    const ExportSnapshot snap = queue.drain();
+    assert(snap.status == ExportStatus.succeeded, snap.errorMessage);
+    return Nullable!(SmartCutPlan.Mode)(plan.mode);
+  }
+
+  bool hasFfmpegCli() {
+    import std.process : execute;
+
+    try {
+      return execute(["ffmpeg", "-version"]).status == 0
+        && execute(["ffprobe", "-version"]).status == 0;
+    } catch (Exception) {
+      return false;
+    }
+  }
+
+  /// Number of decoded frames of the first video stream of `path`.
+  long countVideoFrames(string path) {
+    import std.ascii : isDigit;
+    import std.conv : to;
+    import std.process : execute;
+    import std.algorithm.searching : until;
+
+    const res = execute([
+      "ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+      "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path,
+    ]);
+    assert(res.status == 0, res.output);
+    return to!long(res.output.until!(c => !isDigit(c)));
+  }
+
+  /// ffmpeg's errors when decoding `path`, e.g. non-monotonic dts.
+  string decodeErrors(string path) {
+    import std.process : execute;
+
+    const res = execute(
+      ["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"]
+    );
+    return res.status == 0 ? res.output : "exit status != 0\n" ~ res.output;
+  }
+}
+
+unittest {
+  // Real smart-cut exports keep exactly the marked frames. The copied part is
+  // cut by packet count and the dropped leading pictures of an open-GOP
+  // keyframe must not be counted: this relies on ffmpeg counting `-frames`
+  // after the bitstream filters (true for ffmpeg 6.1), which this catches.
+  import std.file : mkdirRecurse, rmdirRecurse, tempDir;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+  import std.conv : to;
+
+  const string dir = buildPath(
+    tempDir(), "yvidtrim_ut_smartcut_" ~ to!string(thisProcessID())
+  );
+  mkdirRecurse(dir);
+  scope (exit) rmdirRecurse(dir);
+
+  struct Case {
+    string input;
+    long inUs;
+    long outUs;
+    SmartCutPlan.Mode mode;
+    long frames;
+  }
+
+  const hevc = "test-samples/rotated270_hevc_aac_10s.mp4";
+  const h264 = "test-samples/long_h264_bframes_aac_35s.mp4";
+  const Case[] cases = [
+    // Head + body + tail; HEVC open-GOP keyframes at 2 s and 6 s.
+    Case(hevc, 1_000_000, 7_000_000, SmartCutPlan.Mode.hybridSmartCut, 151),
+    // Starts on a keyframe, ends before an open-GOP one: body + tail.
+    Case(hevc, 2_000_000, 5_960_000, SmartCutPlan.Mode.hybridSmartCut, 100),
+    // Whole GOPs with B-frames: a single stream copy.
+    Case(h264, 2_000_000, 5_960_000, SmartCutPlan.Mode.streamCopy, 100),
+  ];
+  foreach (i, ref c; cases) {
+    const string outPath = buildPath(dir, "out" ~ to!string(i) ~ ".mp4");
+    const mode = exportWithFfmpeg(c.input, outPath, c.inUs, c.outUs);
+    if (mode.isNull) {
+      return; // no ffmpeg CLI
+    }
+    assert(mode.get() == c.mode);
+    const long frames = countVideoFrames(outPath);
+    assert(frames == c.frames, c.input ~ " [" ~ to!string(c.inUs) ~ ", "
+      ~ to!string(c.outUs) ~ "]: " ~ to!string(frames) ~ " frames, expected "
+      ~ to!string(c.frames));
+    const string errors = decodeErrors(outPath);
+    assert(errors.length == 0, errors);
+  }
+}

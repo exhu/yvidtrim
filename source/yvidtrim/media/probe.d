@@ -134,11 +134,39 @@ private:
   }
 }
 
+/**
+ * Decode-order packet data of a keyframe. Leading pictures follow the
+ * keyframe in decode order but precede it in presentation order (open GOP).
+ */
+struct KeyframePackets {
+  /// Index of the keyframe among the video packets, in decode order.
+  long packetIndex;
+  /// Number of leading pictures.
+  long leadingCount;
+  /// Earliest leading picture timestamp; the keyframe's own when none.
+  long leadingStartUs;
+}
+
 /// Sorted ascending index of video keyframe timestamps in microseconds.
 struct KeyframeIndex {
   /// Wraps sorted ascending keyframe timestamps in microseconds.
   this(const(long)[] timestampsUs) {
     fTimestampsUs = timestampsUs;
+  }
+
+  /**
+   * Adds the packet data of each keyframe (parallel to the timestamps) and
+   * the video stream's packet count.
+   */
+  ref KeyframeIndex withPackets(
+    const(KeyframePackets)[] packets,
+    long packetCount
+  ) return {
+    assert(packets.length == fTimestampsUs.length,
+      "packets must be parallel to the timestamps");
+    fPackets = packets;
+    fPacketCount = packetCount;
+    return this;
   }
 
   /// Number of indexed keyframes.
@@ -149,6 +177,29 @@ struct KeyframeIndex {
   /// Underlying sorted keyframe timestamps in microseconds.
   const(long)[] timestampsUs() const {
     return fTimestampsUs;
+  }
+
+  /// True when keyframe packet data and the packet count are known.
+  bool hasPackets() const {
+    return fPacketCount > 0 && fPackets.length == fTimestampsUs.length;
+  }
+
+  /// Number of video packets; 0 when unknown.
+  long getPacketCount() const {
+    return fPacketCount;
+  }
+
+  /**
+   * Packet data of the keyframe at exactly `keyUs`, or null when there is no
+   * such keyframe or no packet data.
+   */
+  Nullable!KeyframePackets packetsOfKeyframe(long keyUs) const {
+    const size_t idx = lowerBoundIndex(keyUs);
+    if (!hasPackets() || idx >= fTimestampsUs.length
+        || fTimestampsUs[idx] != keyUs) {
+      return Nullable!KeyframePackets.init;
+    }
+    return Nullable!KeyframePackets(fPackets[idx]);
   }
 
   /**
@@ -197,6 +248,8 @@ struct KeyframeIndex {
 
 private:
   const(long)[] fTimestampsUs;
+  const(KeyframePackets)[] fPackets;
+  long fPacketCount;
 
   size_t lowerBoundIndex(long val) const {
     size_t lo = 0;
@@ -460,17 +513,29 @@ KeyframeIndex extractKeyframes(yvidtrim_ffmpeg_Probe* probe, int videoIndex) {
   if (videoIndex < 0) {
     return KeyframeIndex.init;
   }
-  long* ptsPtr = null;
+  yvidtrim_ffmpeg_Keyframe* keys = null;
   size_t count = 0;
-  if (yvidtrim_ffmpeg_probe_keyframes(probe, videoIndex, &ptsPtr, &count)
-      != 0) {
+  long packetCount = 0;
+  if (yvidtrim_ffmpeg_probe_keyframes(
+        probe, videoIndex, &keys, &count, &packetCount
+      ) != 0) {
     return KeyframeIndex.init;
   }
-  scope (exit) yvidtrim_ffmpeg_free_i64_array(ptsPtr);
-  if (ptsPtr is null || count == 0) {
+  scope (exit) yvidtrim_ffmpeg_free_keyframes(keys);
+  if (keys is null || count == 0) {
     return KeyframeIndex.init;
   }
-  return KeyframeIndex(ptsPtr[0 .. count].idup);
+  long[] pts = new long[count];
+  KeyframePackets[] packets = new KeyframePackets[count];
+  foreach (i, ref k; keys[0 .. count]) {
+    pts[i] = k.pts_us;
+    packets[i] = KeyframePackets(
+      k.packet_index, k.leading_count, k.leading_start_us
+    );
+  }
+  KeyframeIndex kf = KeyframeIndex(pts);
+  kf.withPackets(packets, packetCount);
+  return kf;
 }
 
 string formatBitRate(long bps) {
@@ -629,6 +694,21 @@ unittest {
   assert(empty.atOrBefore(0, 10_000).isNull);
   assert(empty.nextAfter(0).isNull);
   assert(empty.prevBefore(1_000_000).isNull);
+
+  // Keyframe packet data is looked up by exact keyframe timestamp.
+  assert(!empty.hasPackets());
+  KeyframeIndex withPk = KeyframeIndex([0L, 2_000_000L]);
+  assert(!withPk.hasPackets());
+  assert(withPk.packetsOfKeyframe(0).isNull);
+  withPk.withPackets(
+    [KeyframePackets(0, 0, 0), KeyframePackets(46, 4, 1_840_000)], 100
+  );
+  assert(withPk.hasPackets());
+  assert(withPk.getPacketCount() == 100);
+  assert(withPk.packetsOfKeyframe(2_000_000).get
+    == KeyframePackets(46, 4, 1_840_000));
+  assert(withPk.packetsOfKeyframe(1_000_000).isNull);
+  assert(withPk.packetsOfKeyframe(3_000_000).isNull);
 
   // Non-empty KeyframeIndex lookups and tolerance bounds.
   const KeyframeIndex kf = KeyframeIndex([0L, 2_000_000L, 4_000_000L]);

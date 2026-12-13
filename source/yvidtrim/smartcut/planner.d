@@ -4,10 +4,12 @@
 module yvidtrim.smartcut.planner;
 
 import std.array : Appender;
+import std.typecons : Nullable;
 import yvidtrim.media.probe :
   ColorRange,
   formatTimestampMs,
   KeyframeIndex,
+  KeyframePackets,
   MediaInfo,
   StreamInfo,
   StreamKind;
@@ -381,6 +383,21 @@ string firstFreePath(
   }
 }
 
+/// Stream-copied video packets, see `copyRangeFor`.
+struct CopyRange {
+  /// First copied keyframe.
+  long startUs;
+  /// Packets copied from it on, its leading pictures excluded.
+  long frames;
+  /// End of the copied pictures (exclusive).
+  long endUs;
+  /**
+   * Timestamp tolerance, under a frame: pictures shown more than this before
+   * the first keyframe are not copied.
+   */
+  long slackUs;
+}
+
 struct VideoCodecSpec {
   string encoder;
   string[] qualityFlags;
@@ -446,60 +463,81 @@ SmartCutPlan buildVideoPlan(
   long tEnd,
   long eps
 ) {
-  const long dur = req.mediaInfo.durationUs;
-  const k1Opt = req.keyframes.atOrAfter(tStart, eps);
-  const bool hasK1 = !k1Opt.isNull;
-  const long k1 = hasK1 ? k1Opt.get() : (dur > 0 ? dur : tEnd);
-  const k2Opt = req.keyframes.atOrBefore(tEnd, eps);
-  const bool hasK2 = !k2Opt.isNull;
-  const long k2 = hasK2 ? k2Opt.get() : 0;
-  const bool startOnKey = hasK1 && absDiff(k1, tStart) <= eps;
-  const bool endAtEof = dur > 0 && (dur - tEnd) <= eps;
-  const bool endOnKey = endAtEof || (hasK2 && absDiff(tEnd, k2) <= eps);
-
-  if (startOnKey && endOnKey) {
-    const long copyStart = k1;
-    long copyEnd = endAtEof ? tEnd : k2;
-    if (copyEnd <= copyStart) {
-      copyEnd = tEnd;
-    }
-    return buildPureStreamCopyPlan(
-      req.mediaInfo, input, output, copyStart, copyEnd, req.keepAudio
-    );
-  }
-  if (k1 >= tEnd - eps || k1 >= k2) {
+  const Nullable!CopyRange copy = copyRangeFor(req, tStart, tEnd, eps);
+  if (copy.isNull) {
     return buildFullReencodePlan(
       req.mediaInfo, input, output, tStart, tEnd, req.keepAudio
     );
   }
+  const CopyRange range = copy.get();
+  const bool startOnKey = absDiff(range.startUs, tStart) <= eps;
+  const bool endOnKey = absDiff(range.endUs, tEnd) <= eps;
+  if (startOnKey && endOnKey) {
+    return buildPureStreamCopyPlan(
+      req.mediaInfo, input, output, range, req.keepAudio
+    );
+  }
   return buildHybridPlan(
     req.mediaInfo, input, output,
-    tStart, tEnd, k1, k2, startOnKey, endAtEof, endOnKey, req.keepAudio
+    CutRange(tStart, tEnd), range, startOnKey, endOnKey, req.keepAudio
   );
+}
+
+/**
+ * Video packets to stream-copy for the cut `tStart`..`tEnd`: from the first
+ * keyframe at or after `tStart` up to the last keyframe at or before `tEnd`
+ * (or to the end of the stream when `tEnd` is there). Null when nothing can
+ * be copied or the keyframe packet data is unknown.
+ */
+Nullable!CopyRange copyRangeFor(
+  in SmartCutRequest req,
+  long tStart,
+  long tEnd,
+  long eps
+) {
+  const kf = req.keyframes;
+  const k1Opt = kf.atOrAfter(tStart, eps);
+  const k2Opt = kf.atOrBefore(tEnd, eps);
+  if (!kf.hasPackets() || k1Opt.isNull || k2Opt.isNull) {
+    return Nullable!CopyRange.init;
+  }
+  const long k1 = k1Opt.get();
+  const KeyframePackets p1 = kf.packetsOfKeyframe(k1).get();
+  const KeyframePackets p2 = kf.packetsOfKeyframe(k2Opt.get()).get();
+  const long dur = req.mediaInfo.durationUs;
+  const bool endAtEof = dur > 0 && (dur - tEnd) <= eps;
+  // The end keyframe's leading pictures follow it in decode order, so the
+  // copy stops before the first of them.
+  const long endUs = endAtEof ? tEnd : p2.leadingStartUs;
+  const long endPacket = endAtEof ? kf.getPacketCount() : p2.packetIndex;
+  // The first keyframe's leading pictures are dropped from the copy.
+  const long frames = endPacket - p1.packetIndex - p1.leadingCount;
+  if (k1 >= tEnd - eps || endUs <= k1 || frames <= 0) {
+    return Nullable!CopyRange.init;
+  }
+  return Nullable!CopyRange(CopyRange(k1, frames, endUs, eps));
 }
 
 SmartCutPlan buildPureStreamCopyPlan(
   in MediaInfo info,
   string input,
   string output,
-  long tStart,
-  long tEnd,
+  in CopyRange range,
   bool keepAudio
 ) {
-  string[] argv = [
-    "ffmpeg", "-y",
-    "-ss", formatSecondsUs(tStart),
-    "-to", formatSecondsUs(tEnd),
-    "-i", input,
-    "-map", "0:v:0",
-  ];
-  if (keepAudio && info.hasAudio()) {
-    argv ~= ["-map", "0:a?"];
+  const bool withAudio = keepAudio && info.hasAudio();
+  string[] argv = ["ffmpeg", "-y"] ~ copyVideoInputArgv(input, range);
+  if (withAudio) {
+    argv ~= sourceAudioInputArgv(input, range.endUs);
   }
-  argv ~= ["-c", "copy"];
-  if (!keepAudio) {
-    argv ~= "-an";
+  argv ~= ["-map", "0:v:0"];
+  if (withAudio) {
+    argv ~= ["-map", "1:a?"];
   }
+  argv ~= ["-c", "copy"] ~ copyVideoOutputArgv(range);
+  argv ~= withAudio
+    ? sourceAudioTrimArgv(range.startUs, range.endUs)
+    : ["-an"];
   argv ~= ["-avoid_negative_ts", "make_zero"];
   appendFaststart(argv, output);
   argv ~= output;
@@ -509,10 +547,10 @@ SmartCutPlan buildPureStreamCopyPlan(
   plan.outputPath = output;
   plan.steps = [
     SmartCutStep(
-      "Stream-copy video (" ~ formatTimestampMs(tStart)
-        ~ " -> " ~ formatTimestampMs(tEnd) ~ ")",
+      "Stream-copy video (" ~ formatTimestampMs(range.startUs)
+        ~ " -> " ~ formatTimestampMs(range.endUs) ~ ")",
       argv,
-      tEnd > tStart ? (tEnd - tStart) : 0
+      range.endUs - range.startUs
     ),
   ];
   return plan;
@@ -526,7 +564,7 @@ SmartCutPlan buildFullReencodePlan(
   long tEnd,
   bool keepAudio
 ) {
-  const VideoCodecSpec spec = selectVideoCodec(info, keepAudio);
+  const VideoCodecSpec spec = selectVideoCodec(info);
   SmartCutPlan plan;
   plan.mode = SmartCutPlan.Mode.fullReencode;
   plan.outputPath = output;
@@ -554,16 +592,17 @@ SmartCutPlan buildHybridPlan(
   in MediaInfo info,
   string input,
   string output,
-  long tStart,
-  long tEnd,
-  long k1,
-  long k2,
+  in CutRange cut,
+  in CopyRange range,
   bool startOnKey,
-  bool endAtEof,
   bool endOnKey,
   bool keepAudio
 ) {
-  const VideoCodecSpec spec = selectVideoCodec(info, keepAudio);
+  const long tStart = cut.startUs;
+  const long tEnd = cut.endUs;
+  const long k1 = range.startUs;
+  const long bodyEnd = range.endUs;
+  const VideoCodecSpec spec = selectVideoCodec(info);
   SmartCutPlan plan;
   plan.mode = SmartCutPlan.Mode.hybridSmartCut;
   plan.outputPath = output;
@@ -580,7 +619,7 @@ SmartCutPlan buildHybridPlan(
     const string headName = "part_head" ~ spec.tempExt;
     const long headDur = k1 > tStart ? (k1 - tStart) : 0;
     string[] headArgv = argvWithInputOptions(buildReencodeArgv(
-      info, spec, input, tStart, headDur, keepAudio
+      info, spec, input, tStart, headDur, false
     ), partInputOptions);
     headArgv ~= tmpDirToken ~ "/" ~ headName;
     plan.concatEntries ~= headName;
@@ -592,31 +631,25 @@ SmartCutPlan buildHybridPlan(
     );
   }
 
-  const long bodyEnd = endAtEof ? tEnd : k2;
-  if (k1 < bodyEnd) {
-    const string bodyName = "part_body" ~ spec.tempExt;
-    string[] bodyArgv = buildBodyCopyArgv(
-      info, input, k1, bodyEnd, tmpDirToken ~ "/" ~ bodyName, keepAudio
-    );
-    plan.concatEntries ~= bodyName;
-    plan.steps ~= SmartCutStep(
-      "Stream-copy body (" ~ formatTimestampMs(k1)
-        ~ " -> " ~ formatTimestampMs(bodyEnd) ~ ")",
-      bodyArgv,
-      bodyEnd - k1
-    );
-  }
+  const string bodyName = "part_body" ~ spec.tempExt;
+  plan.concatEntries ~= bodyName;
+  plan.steps ~= SmartCutStep(
+    "Stream-copy body (" ~ formatTimestampMs(k1)
+      ~ " -> " ~ formatTimestampMs(bodyEnd) ~ ")",
+    buildBodyCopyArgv(input, range, tmpDirToken ~ "/" ~ bodyName),
+    bodyEnd - k1
+  );
 
   if (!endOnKey) {
     const string tailName = "part_tail" ~ spec.tempExt;
-    const long tailDur = tEnd > k2 ? (tEnd - k2) : 0;
+    const long tailDur = tEnd > bodyEnd ? (tEnd - bodyEnd) : 0;
     string[] tailArgv = argvWithInputOptions(buildReencodeArgv(
-      info, spec, input, k2, tailDur, keepAudio
+      info, spec, input, bodyEnd, tailDur, false
     ), partInputOptions);
     tailArgv ~= tmpDirToken ~ "/" ~ tailName;
     plan.concatEntries ~= tailName;
     plan.steps ~= SmartCutStep(
-      "Re-encode tail (" ~ formatTimestampMs(k2)
+      "Re-encode tail (" ~ formatTimestampMs(bodyEnd)
         ~ " -> " ~ formatTimestampMs(tEnd) ~ ")",
       tailArgv,
       tailDur
@@ -626,7 +659,7 @@ SmartCutPlan buildHybridPlan(
   plan.steps ~= SmartCutStep(
     "Concatenate segments",
     argvWithInputOptions(
-      buildConcatArgv(info, output, keepAudio),
+      buildConcatArgv(info, input, output, cut, keepAudio),
       concatRotationOptions(rotation)
     ),
     tEnd > tStart ? (tEnd - tStart) : 0
@@ -673,24 +706,22 @@ void addFallbackWarningIfNeeded(
     ~ "' for smart cut; falling back to libx264 in .mkv";
 }
 
-VideoCodecSpec selectVideoCodec(in MediaInfo info, bool keepAudio) {
+/// Encoder settings and video-only temp part container for `info`'s video.
+VideoCodecSpec selectVideoCodec(in MediaInfo info) {
   import std.string : toLower;
 
   const(StreamInfo)* vid = info.primaryVideo();
   const string codec =
     (vid !is null) ? toLower(vid.codecName) : "";
-  const bool tsAudio = !keepAudio || isTsCompatibleAudio(info);
 
   if (codec == "h264") {
     return VideoCodecSpec(
-      "libx264", ["-crf", "18"], tsAudio ? ".ts" : ".mkv",
-      false, true, false
+      "libx264", ["-crf", "18"], ".ts", false, true, false
     );
   }
   if (codec == "hevc" || codec == "h265") {
     return VideoCodecSpec(
-      "libx265", ["-crf", "20"], tsAudio ? ".ts" : ".mkv",
-      false, false, true
+      "libx265", ["-crf", "20"], ".ts", false, false, true
     );
   }
   if (codec == "vp9") {
@@ -711,65 +742,92 @@ VideoCodecSpec selectVideoCodec(in MediaInfo info, bool keepAudio) {
   );
 }
 
-bool isTsCompatibleAudio(in MediaInfo info) {
-  import std.string : toLower;
-
-  foreach (ref st; info.streams) {
-    if (st.kind != StreamKind.audio) {
-      continue;
-    }
-    const string c = toLower(st.codecName);
-    if (c != "aac" && c != "mp3" && c != "ac3" && c != "eac3" && c != "mp2") {
-      return false;
-    }
-  }
-  return true;
+/// Video-only body part: the copied packets of `range`, written to `outPart`.
+string[] buildBodyCopyArgv(string input, in CopyRange range, string outPart) {
+  return ["ffmpeg", "-y"] ~ copyVideoInputArgv(input, range)
+    ~ ["-map", "0:v:0", "-c", "copy"] ~ copyVideoOutputArgv(range)
+    ~ ["-an", "-avoid_negative_ts", "make_zero", outPart];
 }
 
-string[] buildBodyCopyArgv(
+/**
+ * Joins the video-only parts listed in the temp `manifest.txt` and adds the
+ * source audio of `cut`, stream-copied.
+ */
+string[] buildConcatArgv(
   in MediaInfo info,
   string input,
-  long startUs,
-  long endUs,
-  string outPart,
+  string output,
+  in CutRange cut,
   bool keepAudio
 ) {
-  string[] argv = [
-    "ffmpeg", "-y",
-    "-ss", formatSecondsUs(startUs),
-    "-to", formatSecondsUs(endUs),
-    "-i", input,
-    "-map", "0:v:0",
-  ];
-  if (keepAudio && info.hasAudio()) {
-    argv ~= ["-map", "0:a?"];
-  }
-  argv ~= ["-c", "copy"];
-  if (!keepAudio) {
-    argv ~= "-an";
-  }
-  argv ~= ["-avoid_negative_ts", "make_zero", outPart];
-  return argv;
-}
-
-string[] buildConcatArgv(in MediaInfo info, string output, bool keepAudio) {
+  const bool withAudio = keepAudio && info.hasAudio();
   string[] argv = [
     "ffmpeg", "-y",
     "-f", "concat",
     "-safe", "0",
     "-i", tmpDirToken ~ "/manifest.txt",
-    "-map", "0:v:0",
   ];
-  if (keepAudio && info.hasAudio()) {
-    argv ~= ["-map", "0:a?"];
+  if (withAudio) {
+    argv ~= sourceAudioInputArgv(input, cut.endUs);
+  }
+  argv ~= ["-map", "0:v:0"];
+  if (withAudio) {
+    argv ~= ["-map", "1:a?"];
   }
   argv ~= ["-c", "copy"];
-  if (!keepAudio) {
-    argv ~= "-an";
-  }
+  argv ~= withAudio ? sourceAudioTrimArgv(cut.startUs, cut.endUs) : ["-an"];
   appendFaststart(argv, output);
   argv ~= output;
   return argv;
+}
+
+/**
+ * Input for the copied video of `range`: the seek lands on its first
+ * keyframe.
+ */
+string[] copyVideoInputArgv(string input, in CopyRange range) {
+  return ["-ss", formatSecondsUs(range.startUs), "-i", input];
+}
+
+/**
+ * Output options cutting the copied video of `range` by packet count: `-to`
+ * cuts by dts and would take in the end keyframe. ffmpeg shifts the first
+ * keyframe to 0 before the filters and counts `-frames` after them; dropped
+ * are its leading pictures (shown before it, decoded after it) and the
+ * packets before it, where the seek may land (e.g. in Matroska).
+ */
+string[] copyVideoOutputArgv(in CopyRange range) {
+  import std.conv : to;
+
+  return [
+    "-frames:v", to!string(range.frames),
+    "-bsf:v",
+    "noise=drop=lt(pts*tb\\,-" ~ formatSecondsUs(range.slackUs) ~ ")",
+  ];
+}
+
+/**
+ * The source as audio input, read until a little after `endUs`. It has no
+ * `-ss`: with stream copy that would start the audio at the preceding video
+ * keyframe; `sourceAudioTrimArgv` trims it instead.
+ */
+string[] sourceAudioInputArgv(string input, long endUs) {
+  return ["-to", formatSecondsUs(endUs + 1_000_000), "-i", input];
+}
+
+/**
+ * Keeps the stream-copied audio packets starting in `startUs`..`endUs` and
+ * moves them to start at 0. Times are relative to the input's start, as
+ * ffmpeg shifts them before the filters.
+ */
+string[] sourceAudioTrimArgv(long startUs, long endUs) {
+  const string s = formatSecondsUs(startUs);
+  const string e = formatSecondsUs(endUs);
+  return [
+    "-bsf:a",
+    "noise=drop=lt(pts*tb\\," ~ s ~ ")+gte(pts*tb\\," ~ e ~ "),"
+      ~ "setts=ts=TS-" ~ s ~ "/TB",
+  ];
 }
 
 string[] buildReencodeArgv(
@@ -1068,6 +1126,29 @@ version (unittest) {
     return info;
   }
 
+  /**
+   * Keyframes at `ptsUs` of a 25 fps stream of `durationUs`. With
+   * `leadingCount` > 0 every keyframe but the first is open-GOP: its leading
+   * pictures are the frames just before it.
+   */
+  KeyframeIndex makeTestKeyframes(
+    const(long)[] ptsUs,
+    long durationUs,
+    long leadingCount
+  ) {
+    KeyframePackets[] packets;
+    foreach (pts; ptsUs) {
+      const long lead = pts > 0 ? leadingCount : 0;
+      // A keyframe is decoded before its leading pictures.
+      packets ~= KeyframePackets(
+        pts / 40_000 - lead, lead, pts - lead * 40_000
+      );
+    }
+    KeyframeIndex kf = KeyframeIndex(ptsUs);
+    kf.withPackets(packets, durationUs / 40_000);
+    return kf;
+  }
+
   bool argvHasPair(const(string)[] argv, string k, string v) {
     foreach (i; 0 .. argv.length) {
       if (argv[i] == k && i + 1 < argv.length && argv[i + 1] == v) {
@@ -1205,7 +1286,9 @@ unittest {
 unittest {
   // Scenario B: Pure stream copy aligned to keyframes.
   MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 0
+  );
   const req = SmartCutRequest()
     .withMediaInfo(info)
     .withKeyframes(kf)
@@ -1218,14 +1301,23 @@ unittest {
   assert(plan.tempDirName.length == 0);
   assert(plan.steps.length == 1);
   assert(plan.steps[0].durUs == 4_000_000);
-  assert(argvHasPair(plan.steps[0].argv, "-c", "copy"));
-  assert(argvHasPair(plan.steps[0].argv, "-movflags", "+faststart"));
+  const argv = plan.steps[0].argv;
+  assert(argvHasPair(argv, "-c", "copy"));
+  assert(argvHasPair(argv, "-movflags", "+faststart"));
+  // Cut by packet count, not by -to; audio from an unseeked second input.
+  assert(canFind(argv, ["-ss", "2.000000", "-i", "/clips/in.mp4"]));
+  assert(argvHasPair(argv, "-frames:v", "100"));
+  assert(canFind(argv, ["-to", "7.000000", "-i", "/clips/in.mp4"]));
+  assert(argvHasPair(argv, "-map", "1:a?"));
+  assert(argvHasPair(argv, "-bsf:a",
+    `noise=drop=lt(pts*tb\,2.000000)+gte(pts*tb\,6.000000),`
+      ~ "setts=ts=TS-2.000000/TB"));
 }
 
 unittest {
   // Scenario C: Intra-GOP re-encode (no keyframe between tStart and tEnd).
   MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000]);
+  const kf = makeTestKeyframes([0, 2_000_000, 4_000_000], 10_000_000, 0);
   const req = SmartCutRequest()
     .withMediaInfo(info)
     .withKeyframes(kf)
@@ -1247,7 +1339,9 @@ unittest {
 unittest {
   // Scenario A (3-part): Head + Body + Tail + Concat with .ts intermediate.
   MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 0
+  );
   const req = SmartCutRequest()
     .withMediaInfo(info)
     .withKeyframes(kf)
@@ -1264,15 +1358,110 @@ unittest {
   assert(plan.steps.length == 4);
   assert(argvHasPair(plan.steps[0].argv, "-c:v", "libx264"));
   assert(argvHasPair(plan.steps[1].argv, "-c", "copy"));
+  assert(argvHasPair(plan.steps[1].argv, "-frames:v", "100"));
+  assert(!canFind(plan.steps[1].argv, "-to"));
   assert(argvHasPair(plan.steps[2].argv, "-c:v", "libx264"));
-  assert(argvHasPair(plan.steps[3].argv, "-f", "concat"));
-  assert(argvHasPair(plan.steps[3].argv, "-movflags", "+faststart"));
+  assert(canFind(plan.steps[2].argv, ["-ss", "6.000000", "-i"]));
+  // The parts are video-only; the audio comes from the source when joining.
+  foreach (ref st; plan.steps[0 .. 3]) {
+    assert(canFind(st.argv, "-an"));
+    assert(!canFind(st.argv, "-c:a"));
+  }
+  const join = plan.steps[3].argv;
+  assert(argvHasPair(join, "-f", "concat"));
+  assert(argvHasPair(join, "-movflags", "+faststart"));
+  assert(canFind(join, ["-to", "8.040000", "-i", "/clips/in.mp4"]));
+  assert(argvHasPair(join, "-map", "1:a?"));
+  assert(argvHasPair(join, "-bsf:a",
+    `noise=drop=lt(pts*tb\,1.000000)+gte(pts*tb\,7.040000),`
+      ~ "setts=ts=TS-1.000000/TB"));
+}
+
+unittest {
+  // Open GOP: the body drops the start keyframe's leading pictures and ends
+  // before the end keyframe's; the tail starts at the first of them.
+  MediaInfo info = makeTestVideoInfo("hevc", "aac", 10_000_000);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 4
+  );
+  const plan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/clips/in.mp4")
+      .withOutputPath("/clips/out.mp4")
+      .withMarkInUs(1_000_000)
+      .withMarkOutUs(7_000_000)
+  );
+  assert(plan.mode == SmartCutPlan.Mode.hybridSmartCut);
+  assert(plan.steps.length == 4);
+  assert(canFind(plan.steps[0].argv, ["-ss", "1.000000", "-i"]));
+  assert(argvHasPair(plan.steps[0].argv, "-t", "1.000000"));
+  const body = plan.steps[1].argv;
+  assert(canFind(body, ["-ss", "2.000000", "-i"]));
+  // Packets 46..145 minus the start keyframe's 4 leading pictures.
+  assert(argvHasPair(body, "-frames:v", "96"));
+  assert(argvHasPair(body, "-bsf:v", `noise=drop=lt(pts*tb\,-0.020000)`));
+  assert(plan.steps[1].durUs == 3_840_000);
+  assert(canFind(plan.steps[2].argv, ["-ss", "5.840000", "-i"]));
+  assert(argvHasPair(plan.steps[2].argv, "-t", "1.200000"));
+
+  // Ending right before an open-GOP keyframe still needs its leading
+  // pictures re-encoded.
+  const endPlan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/clips/in.mp4")
+      .withOutputPath("/clips/out.mp4")
+      .withMarkInUs(2_000_000)
+      .withMarkOutUs(5_960_000)
+  );
+  assert(endPlan.mode == SmartCutPlan.Mode.hybridSmartCut);
+  assert(endPlan.concatEntries == ["part_body.ts", "part_tail.ts"]);
+  assert(argvHasPair(endPlan.steps[1].argv, "-t", "0.160000"));
+}
+
+unittest {
+  // Without keyframe packet data nothing is stream-copied.
+  MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
+  const plan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000]))
+      .withInputPath("/clips/in.mp4")
+      .withOutputPath("/clips/out.mp4")
+      .withMarkInUs(1_000_000)
+      .withMarkOutUs(7_000_000)
+  );
+  assert(plan.mode == SmartCutPlan.Mode.fullReencode);
+}
+
+unittest {
+  // Ending at the end of the stream copies every remaining packet.
+  MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 0
+  );
+  const plan = buildSmartCutPlan(
+    SmartCutRequest()
+      .withMediaInfo(info)
+      .withKeyframes(kf)
+      .withInputPath("/clips/in.mp4")
+      .withOutputPath("/clips/out.mp4")
+      .withMarkInUs(2_000_000)
+      .withMarkOutUs(9_960_000)
+  );
+  assert(plan.mode == SmartCutPlan.Mode.streamCopy);
+  assert(argvHasPair(plan.steps[0].argv, "-frames:v", "200"));
 }
 
 unittest {
   // Scenario A (2-part: Head + Body when ending on keyframe).
   MediaInfo info = makeTestVideoInfo("hevc", "mp3", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000], 10_000_000, 0
+  );
   const req = SmartCutRequest()
     .withMediaInfo(info)
     .withKeyframes(kf)
@@ -1285,13 +1474,17 @@ unittest {
   assert(plan.concatEntries == ["part_head.ts", "part_body.ts"]);
   assert(plan.steps.length == 3);
   assert(argvHasPair(plan.steps[0].argv, "-c:v", "libx265"));
-  assert(argvHasPair(plan.steps[0].argv, "-c:a", "libmp3lame"));
+  assert(!canFind(plan.steps[0].argv, "-c:a"));
+  assert(argvHasPair(plan.steps[2].argv, "-map", "1:a?"));
 }
 
 unittest {
-  // Scenario A (2-part: Body + Tail) and .ts -> .mkv switching for Opus audio.
+  // Scenario A (2-part: Body + Tail); the video-only parts use .ts whatever
+  // the audio codec.
   MediaInfo info = makeTestVideoInfo("h264", "opus", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000], 10_000_000, 0
+  );
   const req = SmartCutRequest()
     .withMediaInfo(info)
     .withKeyframes(kf)
@@ -1301,14 +1494,15 @@ unittest {
     .withMarkOutUs(7_000_000);
   const plan = buildSmartCutPlan(req);
   assert(plan.mode == SmartCutPlan.Mode.hybridSmartCut);
-  assert(plan.concatEntries == ["part_body.mkv", "part_tail.mkv"]);
+  assert(plan.concatEntries == ["part_body.ts", "part_tail.ts"]);
   assert(plan.steps.length == 3);
-  assert(argvHasPair(plan.steps[1].argv, "-c:a", "libopus"));
+  assert(!canFind(plan.steps[1].argv, "-c:a"));
+  assert(argvHasPair(plan.steps[2].argv, "-map", "1:a?"));
 }
 
 unittest {
   // VP9, AV1, and fallback codec handling.
-  const kf = KeyframeIndex([0, 4_000_000]);
+  const kf = makeTestKeyframes([0, 4_000_000], 8_000_000, 0);
   const vp9Plan = buildSmartCutPlan(
     SmartCutRequest()
       .withMediaInfo(makeTestVideoInfo("vp9", "flac", 8_000_000))
@@ -1386,7 +1580,9 @@ unittest {
   assert(shellQuote("it's.mp4") == "'it'\\''s.mp4'");
 
   MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000], 10_000_000, 0
+  );
   const plan = buildSmartCutPlan(
     SmartCutRequest()
       .withMediaInfo(info)
@@ -1408,7 +1604,9 @@ unittest {
 unittest {
   // Rotated source: re-encoded parts keep the stored layout like the copied
   // body, and the concat step restores the rotation metadata.
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 0
+  );
   SmartCutPlan planFor(int rotation) {
     MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
     info.streams[0].rotation = rotation;
@@ -1445,7 +1643,9 @@ unittest {
   // keepAudio == false omits audio mapping/encoding and passes -an in all
   // video plan modes (streamCopy, fullReencode, hybridSmartCut).
   MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
-  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+  const kf = makeTestKeyframes(
+    [0, 2_000_000, 4_000_000, 6_000_000, 8_000_000], 10_000_000, 0
+  );
 
   const copyPlan = buildSmartCutPlan(
     SmartCutRequest()
