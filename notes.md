@@ -12,8 +12,13 @@ video as..."
 
 - widgets creation is quite cumbersome
 
-- the initial design where dependent updates are postponed to next frame is constantly circumvented
-by llm: it moves composite control logic to systems and updates visible widgets multiple times
-as system phases change to make a finished layout in one frame, instead of postponing via update
-events through the queue. The same case for tabcontrol logic -- it adds a system to coordinate
+- llm generated a mixin to construct builders, need to investigate, looks like
+each builder repeat the same component helper methods, need to find out better
+way, because mixins mean generated code duplication
+
+- the initial design where dependent updates are postponed to next frame is
+constantly circumvented by llm: it moves composite control logic to systems and
+updates visible widgets multiple times as system phases change to make a
+finished layout in one frame, instead of postponing via update events through
+the queue. The same case for tabcontrol logic -- it adds a system to coordinate
 model updates of tab and page switcher.
