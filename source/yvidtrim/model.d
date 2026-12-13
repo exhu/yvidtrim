@@ -2,6 +2,8 @@
 module yvidtrim.model;
 
 import yguilib.model : VersionedModel;
+import yguilib.render.render_types : PointF;
+import yvidtrim.zoom : ZoomState;
 import yvidtrim.media.geometry : FrameSize, PixelAspect, squarePixelSize;
 import yvidtrim.reencode : isQuarterTurn, ReencodeContainer, RotateAngle;
 import yvidtrim.smartcut.runner : ExportStatus;
@@ -99,6 +101,7 @@ struct ScaleSize {
 /// Shared GUI state synchronized between `MainController` and `MainView`.
 final class MainModel : VersionedModel {
   bool hasVideo;
+  bool hasAudio;
   bool playing;
   double speed = 0.0;
   long positionUs;
@@ -129,6 +132,12 @@ final class MainModel : VersionedModel {
   bool exportFinished;
   /// True while interactive crop selection mode is active on the viewport.
   bool cropSelectionActive;
+  /// Zoom and pan of the video viewport.
+  ZoomState zoom;
+  /// Size of the video viewport in logical units (0 until laid out).
+  PointF viewportSize = PointF(0.0f, 0.0f);
+  /// Physical pixels per logical unit.
+  float pixelScaling = 1.0f;
 }
 
 /// Export options state synchronized across `yvidtrim` views and controllers.

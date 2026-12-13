@@ -104,6 +104,10 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.mute, "Toggle audio mute")
     ~ line(c.fullscreen, "Toggle fullscreen window")
     ~ line(c.viewMode, "Cycle viewport UI (full / video / timecode corners)")
+    ~ line(c.zoomActual, "Zoom to 100% (one video pixel per screen pixel)")
+    ~ line(c.zoomFit, "Zoom to fit the window")
+    ~ line(c.zoomIn, "Zoom in")
+    ~ line(c.zoomOut, "Zoom out")
     ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
@@ -121,6 +125,8 @@ string helpShortcutsText(UiSystem ui) {
     ~ "  Enter / Space    Press the focused popup button\n"
     ~ "\n"
     ~ "MOUSE CONTROLS\n"
+    ~ "  Video wheel      Zoom at the pointer (also two-finger pinch)\n"
+    ~ "  Video drag       Pan a zoomed video (left or middle button)\n"
     ~ "  Timeline bar     Click or drag thumb to seek; arrows step 1 frame\n"
     ~ "  Transport bar    Transport, marks, loop, mute, full, Info, ? buttons\n"
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"

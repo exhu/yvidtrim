@@ -96,6 +96,9 @@ interface UiSystem : WidgetSystemHost {
   bool isFullscreen() const;
   void setFullscreen(bool enabled);
 
+  /// Physical pixels per logical unit of the main window (1.0 headless).
+  float getPixelScaling() const;
+
   /**
    * Requests a PNG screenshot of the main window saved to `path` after the
    * next render (before the buffer swap), and ensures that render happens

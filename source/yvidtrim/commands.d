@@ -22,6 +22,12 @@ struct YvidtrimCommands {
   CommandDef fullscreen;
   /// Cycles the viewport UI mode.
   CommandDef viewMode;
+  /// Shows the video at 100%.
+  CommandDef zoomActual;
+  /// Fits the video to the window.
+  CommandDef zoomFit;
+  /// Zooms one step in / out.
+  CommandDef zoomIn, zoomOut;
   /// Toggles play and pause.
   CommandDef playPause;
   /// K: stops the shuttle; held, it modifies J and L (press and release).
@@ -93,6 +99,10 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("mute", "Toggle sound mute", true),
     CommandInfo("fullscreen", "Toggle fullscreen", true),
     CommandInfo("viewMode", "Cycle viewport UI"),
+    CommandInfo("zoomActual", "Zoom to 100%"),
+    CommandInfo("zoomFit", "Zoom to fit"),
+    CommandInfo("zoomIn", "Zoom in"),
+    CommandInfo("zoomOut", "Zoom out"),
     CommandInfo("playPause", "Play / Pause"),
     CommandInfo("shuttleK", "Stop shuttle"),
     CommandInfo("shuttleJ", "Shuttle backward"),

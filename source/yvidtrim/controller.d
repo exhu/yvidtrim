@@ -39,6 +39,9 @@ import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
 import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
+import yvidtrim.zoom : effectiveScale, makeZoomGeometry, nextZoomStep,
+  PanAxis, panBy, panRange, scrollLayout, withPanOffset, zoomAt,
+  ZoomGeometry, ZoomState;
 
 version (unittest) {
   import yguilib.events.keyboard : Keymod, Scancode;
@@ -226,6 +229,8 @@ public:
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
     initCropOptionsFromMedia();
+    syncPixelScaling();
+    syncMediaStreams();
     syncFullscreenModel(getUiSystem().isFullscreen());
     syncOptionsCommandState();
     syncFromShuttle();
@@ -304,6 +309,7 @@ public:
     if (ev.getKind() == AppEvent.Kind.windowResized
         || ev.getKind() == AppEvent.Kind.windowExposed
         || ev.getKind() == AppEvent.Kind.windowDisplayScaleChanged) {
+      syncPixelScaling();
       return forwardWindowRedrawEvent(ev);
     }
     if (ev.getKind() == AppEvent.Kind.keyDown
@@ -373,6 +379,10 @@ private:
   bool fCropSnapEnabled;
   CropRect fCropSnapRect;
   CropDragState fCropDrag;
+  bool fPanActive;
+  PointF fPanLast = PointF(0.0f, 0.0f);
+  /// Wheel motion not yet worth a zoom step.
+  float fWheelSteps = 0.0f;
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
@@ -404,6 +414,7 @@ private:
         && !handleStepCommand(id)
         && !handleMarkCommand(id)
         && !handleViewCommand(id)
+        && !handleZoomCommand(id)
         && !handleOverlayCommand(id)) {
       return HandleResult.nothing();
     }
@@ -622,7 +633,8 @@ private:
     if (id == fEvents.exportLogChanged) {
       return true;
     }
-    return handleCropViewEvent(ev) || handleScaleViewEvent(ev);
+    return handleCropViewEvent(ev) || handleScaleViewEvent(ev)
+      || handleZoomViewEvent(ev);
   }
 
   bool handleScaleViewEvent(AppEvent ev) {
@@ -1155,6 +1167,7 @@ private:
     fCropSnapEnabled = opt.cropEnabled;
     fCropSnapRect = opt.cropRect;
     fCropDrag = CropDragState.init;
+    fPanActive = false;
     auto m = fModelTracker.edit();
     m.activeOverlay = OverlayKind.none;
     m.cropSelectionActive = true;
@@ -1196,20 +1209,27 @@ private:
   }
 
   void handleCropMouseDown(in MouseEvent.AppEventViewValue val) {
-    if (!fModelTracker.getModel().cropSelectionActive || val.buttons != 1) {
+    if (!fModelTracker.getModel().cropSelectionActive) {
+      return;
+    }
+    if (val.buttons != 1) {
+      startPan(val);
       return;
     }
     const auto opt = fOptionsTracker.getModel();
     if (opt.sourceWidth <= 0 || opt.sourceHeight <= 0) {
       return;
     }
-    const RectF area = fView.getCropOverlay().getContentArea();
+    const RectF content = fView.getCropOverlay().getContentArea();
+    // Widget-local, like the pointer position.
+    const RectF area = RectF(0, 0, content.width, content.height);
     const auto geom = computeCropOverlayGeometry(
       area, fView.getCropOverlayState()
     );
     const PointF pos = PointF(val.localX, val.localY);
     const CropDragHandle handle = hitTestCropHandle(pos, geom);
     if (handle == CropDragHandle.none) {
+      startPan(val);
       return;
     }
     fCropDrag.active = true;
@@ -1222,6 +1242,7 @@ private:
   }
 
   void handleCropMouseMove(in MouseEvent.AppEventViewValue val) {
+    dragPan(val);
     if (!fCropDrag.active) {
       return;
     }
@@ -1237,11 +1258,198 @@ private:
   }
 
   void handleCropMouseUp(in MouseEvent.AppEventViewValue val) {
+    fPanActive = false;
     if (!fCropDrag.active || val.buttons != 1) {
       return;
     }
     handleCropMouseMove(val);
     fCropDrag.active = false;
+  }
+
+  ZoomGeometry zoomGeometry() {
+    const auto m = fModelTracker.getModel();
+    const auto opt = fOptionsTracker.getModel();
+    return makeZoomGeometry(
+      m.viewportSize, opt.sourceWidth, opt.sourceHeight, opt.sourceSar,
+      m.pixelScaling
+    );
+  }
+
+  /// Applies a zoom or pan change; a new scale ends the pointer drags.
+  void setZoom(ZoomState next) {
+    const ZoomState current = fModelTracker.getModel().zoom;
+    if (next == current) {
+      return;
+    }
+    if (next.fit != current.fit || next.scale != current.scale) {
+      fPanActive = false;
+      fCropDrag.active = false;
+    }
+    auto m = fModelTracker.edit();
+    m.zoom = next;
+    fModelTracker.commit(m);
+  }
+
+  bool handleZoomCommand(EventId id) {
+    if (id == fCommands.zoomActual.id) {
+      setZoom(ZoomState(false, 1.0f));
+    } else if (id == fCommands.zoomFit.id) {
+      setZoom(ZoomState.init);
+    } else if (id == fCommands.zoomIn.id) {
+      stepZoom(1, videoAreaCenter());
+    } else if (id == fCommands.zoomOut.id) {
+      stepZoom(-1, videoAreaCenter());
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  PointF videoAreaCenter() {
+    const PointF area =
+      scrollLayout(fModelTracker.getModel().zoom, zoomGeometry()).area;
+    return PointF(area.x * 0.5f, area.y * 0.5f);
+  }
+
+  /// Zooms one ladder step in (`direction > 0`) or out around `anchor`.
+  void stepZoom(int direction, PointF anchor) {
+    const ZoomGeometry g = zoomGeometry();
+    if (!g.isValid()) {
+      return;
+    }
+    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const float scale = nextZoomStep(effectiveScale(zoom, g), direction);
+    setZoom(zoomAt(zoom, g, scale, anchor));
+  }
+
+  bool handleZoomViewEvent(AppEvent ev) {
+    if (fEvents.videoMouseDown.matches(ev)) {
+      startPan(fEvents.videoMouseDown.payload(ev));
+    } else if (fEvents.videoMouseDrag.matches(ev)) {
+      dragPan(fEvents.videoMouseDrag.payload(ev));
+    } else if (fEvents.videoMouseUp.matches(ev)) {
+      fPanActive = false;
+    } else if (fEvents.videoWheel.matches(ev)) {
+      handleVideoWheel(fEvents.videoWheel.payload(ev));
+    } else if (fEvents.videoPinch.matches(ev)) {
+      handleVideoPinch(fEvents.videoPinch.payload(ev));
+    } else if (fEvents.videoScrollX.matches(ev)) {
+      scrollVideo(PanAxis.x, fEvents.videoScrollX.payload(ev).offset);
+    } else if (fEvents.videoScrollY.matches(ev)) {
+      scrollVideo(PanAxis.y, fEvents.videoScrollY.payload(ev).offset);
+    } else if (fEvents.viewportResized.matches(ev)) {
+      setViewportSize(fEvents.viewportResized.payload(ev).viewportSize);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  /// Starts a pan drag with the left or middle button.
+  void startPan(in MouseEvent.AppEventViewValue val) {
+    if (val.buttons != 1 && val.buttons != 2) {
+      return;
+    }
+    fPanActive = true;
+    fPanLast = PointF(val.windowX, val.windowY);
+  }
+
+  void dragPan(in MouseEvent.AppEventViewValue val) {
+    if (!fPanActive) {
+      return;
+    }
+    const PointF pos = PointF(val.windowX, val.windowY);
+    const PointF delta = PointF(pos.x - fPanLast.x, pos.y - fPanLast.y);
+    fPanLast = pos;
+    setZoom(panBy(fModelTracker.getModel().zoom, zoomGeometry(), delta));
+  }
+
+  /// One ladder step per wheel notch; smooth scrolling adds up to notches.
+  void handleVideoWheel(in MouseEvent.AppEventViewValue val) {
+    if (val.relY * fWheelSteps < 0.0f) {
+      fWheelSteps = 0.0f;
+    }
+    fWheelSteps += val.relY;
+    const PointF anchor = PointF(val.localX, val.localY);
+    while (fWheelSteps >= 1.0f) {
+      fWheelSteps -= 1.0f;
+      stepZoom(1, anchor);
+    }
+    while (fWheelSteps <= -1.0f) {
+      fWheelSteps += 1.0f;
+      stepZoom(-1, anchor);
+    }
+  }
+
+  /// Zooms continuously and follows the fingers. The first finger of a
+  /// touchscreen pinch also acts as the mouse: what it dragged is undone.
+  void handleVideoPinch(in MouseEvent.AppEventViewValue val) {
+    cancelDragsForPinch();
+    const ZoomGeometry g = zoomGeometry();
+    // A starting pinch (scale 1, no motion) must not leave fit mode.
+    if (!g.isValid()
+        || (val.pinchScale == 1.0f && val.relX == 0.0f && val.relY == 0.0f)) {
+      return;
+    }
+    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const float scale = effectiveScale(zoom, g) * val.pinchScale;
+    const PointF anchor = PointF(val.localX - val.relX, val.localY - val.relY);
+    setZoom(panBy(
+      zoomAt(zoom, g, scale, anchor), g, PointF(val.relX, val.relY)
+    ));
+  }
+
+  void cancelDragsForPinch() {
+    fPanActive = false;
+    if (!fCropDrag.active) {
+      return;
+    }
+    fCropDrag.active = false;
+    if (fOptionsTracker.getModel().cropRect != fCropDrag.startRect) {
+      auto opt = fOptionsTracker.edit();
+      opt.cropRect = fCropDrag.startRect;
+      fOptionsTracker.commit(opt);
+    }
+  }
+
+  void scrollVideo(PanAxis axis, long offset) {
+    import std.math : lround;
+
+    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const ZoomGeometry g = zoomGeometry();
+    // The bar reports whole units: keep the fraction of an unmoved axis.
+    if (lround(panRange(zoom, g, axis).offset) != offset) {
+      setZoom(withPanOffset(zoom, g, axis, offset));
+    }
+  }
+
+  void setViewportSize(PointF size) {
+    syncPixelScaling();
+    if (fModelTracker.getModel().viewportSize == size) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.viewportSize = size;
+    fModelTracker.commit(m);
+  }
+
+  void syncMediaStreams() {
+    if (fModelTracker.getModel().hasAudio == fMediaInfo.hasAudio()) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.hasAudio = fMediaInfo.hasAudio();
+    fModelTracker.commit(m);
+  }
+
+  void syncPixelScaling() {
+    const float scaling = getUiSystem().getPixelScaling();
+    if (fModelTracker.getModel().pixelScaling == scaling) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.pixelScaling = scaling;
+    fModelTracker.commit(m);
   }
 
   /// Applies the container chosen by combobox item `index`.
@@ -3366,5 +3574,172 @@ unittest {
   view.update();
   assert(!tabSys.handleEvent(ctrlTab, tabCtx).consumed);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
+  ctrl.onPop();
+}
+
+// Zoom commands, wheel, pinch, pan and crop drags on a zoomed video.
+unittest {
+  import std.math : isClose;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.scrollbars : ScrollPos;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.scroll_comp : ScrollableArea;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
+  import yguilib.widgets.video_comp : VideoFit;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/zoom_test.mkv";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  StreamInfo vs;
+  vs.kind = StreamKind.video;
+  vs.codecName = "h264";
+  vs.width = 1600;
+  vs.height = 900;
+  info.streams ~= vs;
+  info.primaryVideoIndex = 0;
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(9_960_000).withHasVideo(true);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withOptionsTracker(opt).withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+  view.syncExportOptions(opt.getModel());
+
+  ScrollableArea.AppEventViewValue size;
+  size.viewportSize = PointF(800, 450);
+  ctrl.handleEvent(events.viewportResized.make(null, size));
+  view.update();
+  assert(mt.getModel().viewportSize == PointF(800, 450));
+  assert(mt.getModel().zoom.fit);
+  assert(view.getCropOverlayState().placement.fit == VideoFit.contain);
+
+  void key(Keycode code, Scancode scan) {
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, code, scan, 0, false)
+    ));
+    view.update();
+  }
+
+  MouseEvent.AppEventViewValue pointer(float x, float y, ubyte button) {
+    MouseEvent.PackParams p;
+    p.withLocalPos(x, y).withWindowPos(x, y).withButtons(button)
+      .withInside(true);
+    return MouseEvent.AppEventViewValue.pack(p);
+  }
+
+  float scale() {
+    return mt.getModel().zoom.scale;
+  }
+
+  auto status = view.getStatusWidgets();
+  assert(status[0].components.textLabel.caption == "50%");
+  assert(status[1].components.textLabel.caption == "Smartcut");
+  assert(status[2].components.tooltip.text == "The source has no audio track");
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  view.syncExportOptions(opt.getModel());
+  assert(status[1].components.textLabel.caption == "Reencode");
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  view.syncExportOptions(opt.getModel());
+  assert(status[1].components.textLabel.caption == "Smartcut");
+
+  // Fit is 0.5: '=' goes to the next ladder step, '1' to 100%, '2' to fit.
+  key(Keycode.equals, Scancode.equals);
+  assert(isClose(scale(), 0.5f * 2.0f ^^ 0.25f));
+  key(Keycode.minus, Scancode.minus);
+  assert(isClose(scale(), 0.5f));
+  key(cast(Keycode) '1', Scancode.unknown);
+  assert(!mt.getModel().zoom.fit && scale() == 1.0f);
+  assert(view.getCropOverlayState().placement.fit == VideoFit.zoom);
+  key(cast(Keycode) '2', Scancode.unknown);
+  assert(mt.getModel().zoom.fit);
+
+  // Wheel: one step per notch; fractions add up.
+  auto notch = pointer(400, 225, 0);
+  notch.relY = 0.5f;
+  ctrl.handleEvent(events.videoWheel.make(null, notch));
+  assert(mt.getModel().zoom.fit);
+  ctrl.handleEvent(events.videoWheel.make(null, notch));
+  assert(isClose(scale(), 0.5f * 2.0f ^^ 0.25f));
+
+  // A starting pinch keeps fit; a pinch zooms continuously.
+  key(cast(Keycode) '2', Scancode.unknown);
+  auto pinch = pointer(400, 225, 0);
+  ctrl.handleEvent(events.videoPinch.make(null, pinch));
+  assert(mt.getModel().zoom.fit);
+  pinch.pinchScale = 1.5f;
+  ctrl.handleEvent(events.videoPinch.make(null, pinch));
+  assert(isClose(scale(), 0.75f));
+
+  // Drag pans; the scrollbar position follows and can be set.
+  key(cast(Keycode) '1', Scancode.unknown);
+  ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
+  ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(180, 100, 1)));
+  ctrl.handleEvent(events.videoMouseUp.make(null, pointer(180, 100, 1)));
+  view.update();
+  assert(isClose(mt.getModel().zoom.center.x, 0.45f));
+  ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(300, 300, 1)));
+  assert(isClose(mt.getModel().zoom.center.x, 0.45f), "released");
+  ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(0)));
+  view.update();
+  assert(isClose(mt.getModel().zoom.center.x, 784.0f / 2 / 1600));
+  ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(408)));
+  view.update();
+
+  // Crop selection at 100%: the video rect is (-408, -233, 1600, 900).
+  view.getCropOverlay().rect = RectF(0, 0, 784, 434);
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  view.update();
+  const center = mt.getModel().zoom.center;
+  // A drag inside the full-frame crop rect moves nothing but is not a pan;
+  // a middle drag pans.
+  ctrl.handleEvent(events.cropMouseDown.make(null, pointer(100, 100, 2)));
+  ctrl.handleEvent(events.cropMouseMove.make(null, pointer(120, 100, 2)));
+  ctrl.handleEvent(events.cropMouseUp.make(null, pointer(120, 100, 2)));
+  assert(mt.getModel().zoom.center.x < center.x);
+  ctrl.handleEvent(events.cropWEdited.make(
+    null, TextEditPayload("800", true)
+  ));
+  view.update();
+  // Drag the right edge of the crop rect, now at about x = 812 - 408 + 20.
+  const float left = -408.0f + 20.0f;
+  ctrl.handleEvent(events.cropMouseDown.make(
+    null, pointer(left + 800, 200, 1)
+  ));
+  ctrl.handleEvent(events.cropMouseMove.make(
+    null, pointer(left + 700, 200, 1)
+  ));
+  assert(opt.getModel().cropRect == CropRect(0, 0, 700, 900));
+  // A pinch undoes what the first finger dragged.
+  ctrl.handleEvent(events.videoPinch.make(null, pointer(400, 225, 0)));
+  assert(opt.getModel().cropRect == CropRect(0, 0, 800, 900));
+  // Outside the crop rect a left drag pans.
+  const beforeX = mt.getModel().zoom.center.x;
+  ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
+  ctrl.handleEvent(events.cropMouseMove.make(null, pointer(740, 200, 1)));
+  ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
+  assert(mt.getModel().zoom.center.x < beforeX);
+  assert(opt.getModel().cropRect == CropRect(0, 0, 800, 900));
   ctrl.onPop();
 }

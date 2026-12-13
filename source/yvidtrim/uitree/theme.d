@@ -41,6 +41,14 @@ struct TransportIcons {
   VectorIcon volumeMuted = VectorIcon(
     "M3 9H7L12 5V19L7 15H3Z", "M16 9L22 15 M22 9L16 15"
   );
+  /// Status bar: the export keeps the audio (a waveform).
+  VectorIcon audioKept = VectorIcon(
+    "", "M4 10V14 M8 6V18 M12 3V21 M16 7V17 M20 10V14"
+  );
+  /// Status bar: the export has no audio (the waveform struck through).
+  VectorIcon audioRemoved = VectorIcon(
+    "", "M4 10V14 M8 8V16 M12 9V15 M16 8V16 M20 10V14 M3 3L21 21"
+  );
   VectorIcon fullscreenEnter = VectorIcon(
     "", "M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15"
   );

@@ -31,6 +31,12 @@ typedef enum yguilib_sdl3_EventType {
   YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_DOWN,
   YGUILIB_SDL3_EVENT_GAMEPAD_BUTTON_UP,
   YGUILIB_SDL3_EVENT_GAMEPAD_AXIS_MOTION,
+  YGUILIB_SDL3_EVENT_PINCH_BEGIN,
+  YGUILIB_SDL3_EVENT_PINCH_UPDATE,
+  YGUILIB_SDL3_EVENT_PINCH_END,
+  YGUILIB_SDL3_EVENT_FINGER_DOWN,
+  YGUILIB_SDL3_EVENT_FINGER_MOTION,
+  YGUILIB_SDL3_EVENT_FINGER_UP,
   YGUILIB_SDL3_EVENT_WAKE,
   YGUILIB_SDL3_EVENT_UNKNOWN,
 } yguilib_sdl3_EventType;
@@ -159,6 +165,28 @@ typedef struct yguilib_sdl3_GamepadAxisEvent {
   int16_t padding;
 } yguilib_sdl3_GamepadAxisEvent;
 
+/** Pinch gesture reported by the platform (e.g. a touchpad). */
+typedef struct yguilib_sdl3_PinchEvent {
+  yguilib_sdl3_EventType type;
+  uint32_t window_id;
+  /** Scale ratio since the previous update; > 1 zooms in. */
+  float scale;
+} yguilib_sdl3_PinchEvent;
+
+/**
+ * Finger on a direct touch device (a touchscreen); other touch devices are
+ * reported as unknown events. FINGER_UP also stands for a canceled finger.
+ */
+typedef struct yguilib_sdl3_FingerEvent {
+  yguilib_sdl3_EventType type;
+  uint32_t window_id;
+  uint64_t touch_id;
+  uint64_t finger_id;
+  /** Position in window coordinates, like the mouse events. */
+  float x;
+  float y;
+} yguilib_sdl3_FingerEvent;
+
 typedef union yguilib_sdl3_Event {
   yguilib_sdl3_EventType type;
   yguilib_sdl3_WindowEvent window;
@@ -171,6 +199,8 @@ typedef union yguilib_sdl3_Event {
   yguilib_sdl3_GamepadDeviceEvent gamepad_device;
   yguilib_sdl3_GamepadButtonEvent gamepad_button;
   yguilib_sdl3_GamepadAxisEvent gamepad_axis;
+  yguilib_sdl3_PinchEvent pinch;
+  yguilib_sdl3_FingerEvent finger;
 } yguilib_sdl3_Event;
 
 /**

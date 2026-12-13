@@ -622,6 +622,12 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Sets the pinch view event id and makes the widget hittable.
+  WidgetBuilder onPinch(EventId id) {
+    ensureMouseEvent().pinch = checkedId(id);
+    return this;
+  }
+
   /// Sets the cursor capture mode on mouse press for this widget.
   WidgetBuilder cursorCapture(CursorCapture capture) {
     ensureMouseEvent().cursorCapture = capture;

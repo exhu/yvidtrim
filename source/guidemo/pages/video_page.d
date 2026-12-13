@@ -76,9 +76,10 @@ struct VideoPageTrackers {
   }
 }
 
-/// Returns the VideoFit after `fit`, wrapping to the first one.
+/// Returns the automatic VideoFit after `fit`, wrapping to the first one
+/// (`VideoFit.zoom` needs a scale and is not cycled).
 VideoFit nextVideoFit(VideoFit fit) {
-  return fit == VideoFit.max ? VideoFit.min : cast(VideoFit)(fit + 1);
+  return fit >= VideoFit.stretch ? VideoFit.min : cast(VideoFit)(fit + 1);
 }
 
 /// Returns the two-line mirror view caption for `fit`.

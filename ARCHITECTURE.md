@@ -1,5 +1,4 @@
 # yvidtrim Architecture
-
 ## System Overview
 `yvidtrim` is a frame-accurate, keyboard-driven video trimmer in D targeting
 lossless cuts (re-encoding only GOP boundaries). Packages: `yvidtrim` (app,
@@ -13,7 +12,7 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app.d, commands.d, controller.d, crop_selection.d, model.d, view.d
+│   │   ├── app, commands, controller, crop_selection, model, view, zoom (.d)
 │   │   ├── assets.d, cli.d, user_config.d, version_info.d, timecode_parse.d
 │   │   ├── media/         # probe, geometry (turn/SAR), audio_clock, player, …
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
@@ -89,7 +88,6 @@ yvidtrim/
   uses `package(<root_pkg>):`/`private:`; scoped imports defer heavy stdlib.
 
 ## Primary Data Flows
-
 ### 1. Phased Main Event Loop & Input Dispatch
 ```
 [SDL3 Event / Background Thread Wake]
@@ -160,7 +158,7 @@ Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
   │     ├─► Controller.onTimer(id, dt) ──► Effects { update, view, quit }
   │     └─► WidgetSystem.onTimer(ctx, id, dt)
   ▼
-Phase 3: dirtyViews Controller.updateView() (oldest-to-newest) ──► View.update()
+Phase 3: dirty Controller.updateView() (oldest first) ──► View.update()
   └─► tracker.update() / view mutates widgets ──► widget.update(scope)
 ```
 
@@ -217,19 +215,21 @@ one RGBA8 page (512..min(4096, max), generation counter), firing
 into `TextBatch` (`TextPipeline` indexed quads, per-vertex RGBA), flushing
 on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 (swap/readback); gradient/pattern fills still mask per label.
+**Zoom**: `yvidtrim.zoom` (pure) maps fit/scale/center to `VideoSurface`,
+crop overlay and scrollbars (100% = physical pixels). Pinch: SDL (touchpad)
+or `TouchPinch` (fingers) ──► `Kind.pinch` ──► `MouseEvent.pinch`.
 **Video**: `VideoProducer` (thread) pulls frames from a client `FrameSource`
 into a `VideoFrameQueue` (wake via `sendAppEvent`); its consumer `VideoStream`
 is driven by `VideoSystem` (pop due at `MediaClock` on timers, one upload) for
 N views per `VideoStream.orientation`; `guidemo`'s `VideoTransport` runs
 play/seek/EOS. See documentation/video_playback_architecture.md.
-
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
 - Zero-CPU Idle Sleep: timers run only while animating; idle wait-event blocks.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared internal helpers go in `internal.common`).
-- Widget Release: `releaseWidget` disposes bottom-up (views, caches).
+- Widget Release: `releaseWidget` disposes bottom-up.
 - Event ids & payloads: `UiSystem.getEvents()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
   `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned); check

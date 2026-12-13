@@ -45,6 +45,8 @@ struct AppEvent {
     mouseButtonUp,
     /// Mouse wheel scrolled.
     mouseWheel,
+    /// Two-finger pinch on a touchscreen or a touchpad.
+    pinch,
     /// Keyboard key pressed.
     keyDown,
     /// Keyboard key released.
@@ -91,7 +93,7 @@ struct AppEvent {
   bool isMouseEvent() const nothrow @safe {
     switch (fKind) {
       case Kind.mouseMotion, Kind.mouseButtonDown, Kind.mouseButtonUp,
-        Kind.mouseWheel:
+        Kind.mouseWheel, Kind.pinch:
         return true;
       default:
         return false;
@@ -211,6 +213,25 @@ struct AppEvent {
     /// Raw integer vertical scroll (platform-specific).
     /// Valid when: Kind.mouseWheel.
     int integerY = 0;
+  }
+
+  /// Pinch event payload.
+  /// Valid when: Kind.pinch.
+  struct PinchData {
+    /// SDL window ID.
+    uint windowId = 0;
+    /// Scale ratio since the previous pinch event; > 1 zooms in.
+    float scale = 1.0f;
+    /// Window-relative centroid of the fingers (with `hasPosition`).
+    float x = 0.0f;
+    /// ditto
+    float y = 0.0f;
+    /// False for touchpad pinches, which are reported without a position.
+    bool hasPosition = false;
+    /// Centroid motion since the previous pinch event.
+    float dx = 0.0f;
+    /// ditto
+    float dy = 0.0f;
   }
 
   /// Keyboard event payload.
@@ -373,6 +394,13 @@ struct AppEvent {
     return payload.wheel;
   }
 
+  /// Pinch event details.
+  /// Valid when: Kind.pinch.
+  ref inout(PinchData) getPinch() inout {
+    assert(getKind() == Kind.pinch, "AppEvent.pinch accessed for wrong Kind");
+    return payload.pinch;
+  }
+
   /// Keyboard event details.
   /// Valid when: Kind.keyDown or Kind.keyUp.
   ref inout(KeyData) getKeyData() inout {
@@ -491,6 +519,13 @@ struct AppEvent {
     return ev;
   }
 
+  /// Constructs pinch events with PinchData payload.
+  static AppEvent pinchEvent(PinchData data) {
+    auto ev = AppEvent(Kind.pinch);
+    ev.payload.pinch = data;
+    return ev;
+  }
+
   /// Constructs keyboard events with KeyData payload.
   static AppEvent keyEvent(Kind kind, KeyData data) {
     assert(kind == Kind.keyDown || kind == Kind.keyUp);
@@ -576,6 +611,8 @@ package(yguilib):
       return payload.mouse == other.payload.mouse;
     case Kind.mouseWheel:
       return payload.wheel == other.payload.wheel;
+    case Kind.pinch:
+      return payload.pinch == other.payload.pinch;
     case Kind.keyDown, Kind.keyUp:
       return payload.keyData == other.payload.keyData;
     case Kind.textEditing, Kind.textInput:
@@ -626,6 +663,7 @@ private:
     WindowData window;
     MouseData mouse;
     WheelData wheel;
+    PinchData pinch;
     KeyData keyData;
     TextData textData;
     GamepadDeviceData gamepadDevice;

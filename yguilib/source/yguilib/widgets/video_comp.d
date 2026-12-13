@@ -13,7 +13,8 @@
 module yguilib.widgets.video_comp;
 
 import yguilib.events.event_id : EventId;
-import yguilib.render.render_types : black, brightWhite, ColorF;
+import yguilib.render.render_types : black, brightWhite, ColorF, PointF,
+  RectF;
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.style : defaultVideoLetterbox;
@@ -34,6 +35,54 @@ enum VideoFit {
   contain, /// Whole frame visible, aspect kept, letterbox bars.
   cover,   /// Content rect filled, aspect kept, overflow clipped.
   stretch, /// Content rect filled, aspect ignored.
+  zoom,    /// Fixed scale and pan point, see `VideoPlacement`.
+}
+
+/// Where the video lies in an area.
+struct VideoPlacement {
+  VideoFit fit = VideoFit.contain;
+  /// Logical units per display pixel (`VideoFit.zoom` only).
+  float zoom = 1.0f;
+  /**
+   * Point of the video, normalized to 0..1, shown at the middle of the area
+   * (`VideoFit.zoom` only). Clamped so that no gap opens on an axis where
+   * the video overflows the area.
+   */
+  PointF center = PointF(0.5f, 0.5f);
+}
+
+/**
+ * Where a video of display size `size` (square pixels) lands in `area`:
+ * `contain` fits it inside (letterbox or pillarbox), `cover` fills `area`
+ * and overflows it (the caller clips), `stretch` is `area`, `zoom` draws it
+ * at `p.zoom` panned to `p.center`, centered on an axis where it fits. A
+ * non-positive video size returns `area`.
+ */
+RectF videoRectFromArea(
+  in RectF area, PointF size, in VideoPlacement p
+) pure nothrow @nogc @safe {
+  if (size.x <= 0 || size.y <= 0 || p.fit == VideoFit.stretch) {
+    return area;
+  }
+  if (p.fit == VideoFit.zoom) {
+    const float w = size.x * p.zoom;
+    const float h = size.y * p.zoom;
+    return RectF(
+      area.x + panOffset(area.width, w, p.center.x),
+      area.y + panOffset(area.height, h, p.center.y),
+      w, h
+    );
+  }
+  const float sx = area.width / size.x;
+  const float sy = area.height / size.y;
+  const bool byWidth = p.fit == VideoFit.contain ? sx <= sy : sx >= sy;
+  const float scale = byWidth ? sx : sy;
+  const float w = size.x * scale;
+  const float h = size.y * scale;
+  return RectF(
+    area.x + (area.width - w) * 0.5f, area.y + (area.height - h) * 0.5f,
+    w, h
+  );
 }
 
 /**
@@ -180,6 +229,11 @@ private:
 final class VideoSurface : WidgetComponent {
   /// How the frame is fitted into the content rect.
   VideoFit fit = VideoFit.contain;
+  /// Scale of `VideoFit.zoom`, see `VideoPlacement.zoom`. After changing it
+  /// or `center`, mark the widget for a visuals update.
+  float zoom = 1.0f;
+  /// Pan point of `VideoFit.zoom`, see `VideoPlacement.center`.
+  PointF center = PointF(0.5f, 0.5f);
   /// Color of the content rect around the fitted frame.
   ColorF letterbox = defaultVideoLetterbox;
   /// Color multiplied into the video, e.g. to dim or tint one view.
@@ -219,6 +273,11 @@ final class VideoSurface : WidgetComponent {
   /// The shown stream.
   VideoStream getStream() {
     return fStream;
+  }
+
+  /// `fit`, `zoom` and `center` for `videoRectFromArea`.
+  VideoPlacement getPlacement() const pure nothrow @nogc @safe {
+    return VideoPlacement(fit, zoom, center);
   }
 
 private:
@@ -300,4 +359,59 @@ unittest {
   assert(!b.getDirty()); // only the notified widget is marked
   a.release();
   b.release();
+}
+
+private:
+
+float panOffset(
+  float area, float video, float center
+) pure nothrow @nogc @safe {
+  if (video <= area) {
+    return (area - video) * 0.5f;
+  }
+  const float wanted = area * 0.5f - center * video;
+  return wanted > 0.0f
+    ? 0.0f : (wanted < area - video ? area - video : wanted);
+}
+
+// videoRectFromArea: contain letterboxes and pillarboxes, cover fills and
+// overflows, stretch and a zero video size return the area.
+unittest {
+  import std.math : isClose;
+
+  const RectF area = RectF(10, 20, 200, 100);
+  RectF fit(float w, float h, VideoFit f) {
+    return videoRectFromArea(area, PointF(w, h), VideoPlacement(f));
+  }
+
+  // 4:3 into 2:1 contain: pillarbox, height-limited.
+  const RectF p = fit(400, 300, VideoFit.contain);
+  assert(isClose(p.x, 10 + (200 - 400.0f / 3) / 2) && p.y == 20);
+  assert(isClose(p.width, 400.0f / 3) && p.height == 100);
+  // 4:1 into 2:1 contain: letterbox, width-limited.
+  assert(fit(400, 100, VideoFit.contain) == RectF(10, 45, 200, 50));
+  assert(fit(20, 10, VideoFit.contain) == area);
+  assert(fit(400, 300, VideoFit.cover) == RectF(10, -5, 200, 150));
+  assert(fit(400, 100, VideoFit.cover) == RectF(-90, 20, 400, 100));
+  assert(fit(400, 300, VideoFit.stretch) == area);
+  assert(fit(0, 300, VideoFit.contain) == area);
+  assert(fit(400, 0, VideoFit.cover) == area);
+}
+
+// Zoom: centered on the axes that fit, panned and clamped on the others.
+unittest {
+  const RectF area = RectF(10, 20, 200, 100);
+  RectF zoomed(float zoom, float cx, float cy) {
+    return videoRectFromArea(
+      area, PointF(100, 40),
+      VideoPlacement(VideoFit.zoom, zoom, PointF(cx, cy))
+    );
+  }
+
+  assert(zoomed(1, 0, 1) == RectF(60, 50, 100, 40));
+  assert(zoomed(4, 0.5f, 0.5f) == RectF(-90, -10, 400, 160));
+  assert(zoomed(4, 0, 0) == RectF(10, 20, 400, 160));
+  assert(zoomed(4, 1, 1) == RectF(-190, -40, 400, 160));
+  // Only the width overflows.
+  assert(zoomed(2.5f, 1, 1) == RectF(-40, 20, 250, 100));
 }

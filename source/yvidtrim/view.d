@@ -14,7 +14,7 @@ import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.widgets.video_comp : VideoStream;
+import yguilib.widgets.video_comp : VideoPlacement, VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
 import yvidtrim.media.probe : formatTimecodeUs;
@@ -25,6 +25,9 @@ import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
   MainViewWidgets, makeMainViewWidgets;
 import yvidtrim.uitree.theme : TransportIcons, TransportStyle;
+import yvidtrim.zoom : effectiveScale, makeZoomGeometry, PanAxis, PanRange,
+  panRange, placementFromZoom, ScrollLayout, scrollLayout, zoomBarSize,
+  ZoomGeometry, ZoomState;
 
 /// Fluent parameters for constructing `MainView`.
 struct MainViewParams {
@@ -212,6 +215,16 @@ public:
     return fWidgets.root;
   }
 
+  version (unittest) {
+    /// Zoom label, mode label and audio icon of the status bar.
+    Widget[3] getStatusWidgets() {
+      return [
+        fWidgets.statusZoomLabel, fWidgets.statusModeLabel,
+        fWidgets.statusAudioIcon
+      ];
+    }
+  }
+
   /// Main video surface widget.
   Widget getVideoWidget() {
     return fWidgets.videoSurface;
@@ -287,6 +300,7 @@ public:
     assert(opt !is null, "OptionsModel must not be null");
     syncContainerCombo(opt);
     syncCropOptions(opt);
+    syncExportStatusBar(opt);
     syncScaleOptions(opt);
     syncRotateOptions(opt);
   }
@@ -313,6 +327,7 @@ private:
     const auto m = fTracker.getModel();
     syncVideoVisibility(m);
     syncCropOverlay(m);
+    syncZoom(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
     syncBusyIndicator(m);
@@ -498,6 +513,7 @@ private:
     updateVisibility(fWidgets.timeline.root, showChrome);
     updateVisibility(fWidgets.infoStrip, showChrome);
     updateVisibility(fWidgets.transportBar, showChrome);
+    updateVisibility(fWidgets.statusBar, showChrome);
 
     const bool showTc = m.viewportUiMode == ViewportUiMode.videoTimeTopLeft
       || m.viewportUiMode == ViewportUiMode.videoTimeBottomRight;
@@ -699,7 +715,76 @@ private:
     st.sourceHeight = opt.sourceHeight;
     st.sourceSar = opt.sourceSar;
     syncCropOverlay(fTracker.getModel());
+    syncZoom(fTracker.getModel());
     fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
+  }
+
+  /// Pushes zoom and pan to the video, the crop overlay and the scrollbars.
+  void syncZoom(const MainModel m) {
+    auto st = fWidgets.cropOverlayState;
+    const ZoomGeometry g = makeZoomGeometry(
+      m.viewportSize, st.sourceWidth, st.sourceHeight, st.sourceSar,
+      m.pixelScaling
+    );
+    const VideoPlacement p = placementFromZoom(m.zoom, g);
+    if (st.placement != p) {
+      st.placement = p;
+      fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
+    }
+    if (auto vs = fWidgets.videoSurface.components.videoSurface) {
+      if (vs.getPlacement() != p) {
+        vs.fit = p.fit;
+        vs.zoom = p.zoom;
+        vs.center = p.center;
+        fWidgets.videoSurface.update(WidgetUpdateScope.visuals);
+      }
+    }
+    syncScrollbars(m.zoom, g);
+    syncZoomLabel(m.zoom, g);
+  }
+
+  void syncZoomLabel(in ZoomState zoom, in ZoomGeometry g) {
+    updateVisibility(fWidgets.statusZoomLabel, g.isValid());
+    if (g.isValid()) {
+      updateCaption(
+        fWidgets.statusZoomLabel, formatZoomScale(effectiveScale(zoom, g))
+      );
+    }
+  }
+
+  /// Export mode and audio state of the status bar.
+  void syncExportStatusBar(const OptionsModel opt) {
+    updateCaption(
+      fWidgets.statusModeLabel,
+      opt.requiresReencode() ? "Reencode" : "Smartcut"
+    );
+    const bool hasAudio = fTracker.getModel().hasAudio;
+    const bool kept = hasAudio && opt.keepAudio;
+    updateIcon(
+      fWidgets.statusAudioIcon,
+      kept ? fIcons.audioKept : fIcons.audioRemoved
+    );
+    fWidgets.statusAudioIcon.components.tooltip.text = !hasAudio
+      ? "The source has no audio track"
+      : (kept ? "Audio is kept in the export"
+        : "Audio is removed from the export");
+  }
+  void syncScrollbars(in ZoomState zoom, in ZoomGeometry g) {
+    const ScrollLayout layout = scrollLayout(zoom, g);
+    const float right = layout.barY ? zoomBarSize : 0.0f;
+    const float bottom = layout.barX ? zoomBarSize : 0.0f;
+    updateInsets(fWidgets.videoContentSwitcher, right, bottom);
+    updateInsets(fWidgets.cropOverlay, right, bottom);
+    updateInsets(fWidgets.videoScrollbarX, right, 0.0f);
+    updateInsets(fWidgets.videoScrollbarY, 0.0f, bottom);
+    updateVisibility(fWidgets.videoScrollbarX, layout.barX);
+    updateVisibility(fWidgets.videoScrollbarY, layout.barY);
+    updateScrollModel(
+      fWidgets.videoScrollModelX, panRange(zoom, g, PanAxis.x)
+    );
+    updateScrollModel(
+      fWidgets.videoScrollModelY, panRange(zoom, g, PanAxis.y)
+    );
   }
 
   void syncCropOverlay(const MainModel m) {
@@ -771,6 +856,40 @@ void updateVisibility(Widget w, bool visible) {
     w.visible = visible;
     w.update(WidgetUpdateScope.layout);
   }
+}
+
+string formatZoomScale(float scale) {
+  import std.format : format;
+
+  return format!"%.0f%%"(scale * 100.0f);
+}
+
+/// Sets the right and bottom anchor insets of `w`.
+void updateInsets(Widget w, float right, float bottom) {
+  auto anchor = w.components.anchor;
+  assert(anchor !is null, "widget must be anchored");
+  if (anchor.right != right || anchor.bottom != bottom) {
+    anchor.right = right;
+    anchor.bottom = bottom;
+    w.update(WidgetUpdateScope.layout);
+  }
+}
+
+void updateScrollModel(ScrollbarModel model, in PanRange range) {
+  import std.math : lround;
+
+  const long maxOffset = lround(range.maxOffset);
+  const long visible = range.visible > 1.0f ? lround(range.visible) : 1;
+  const long step = visible > 10 ? visible / 10 : 1;
+  const long offset = lround(range.offset);
+  if (model.max == maxOffset && model.visibleSize == visible
+      && model.stepSize == step && model.value == offset) {
+    return;
+  }
+  auto tracker = ModelTracker!ScrollbarModel(model);
+  auto edit = tracker.edit();
+  edit.updateMetrics(0, maxOffset, visible, step, offset);
+  tracker.commit(edit);
 }
 
 void updateInputEnabled(Widget w, bool enabled) {

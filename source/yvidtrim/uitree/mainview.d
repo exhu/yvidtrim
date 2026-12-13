@@ -4,29 +4,32 @@
 module yvidtrim.uitree.mainview;
 
 import yguilib.render.canvas : Canvas;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.render.renderer : Renderer;
-import yguilib.style : ButtonStyle, WidgetColors;
+import yguilib.style : ButtonStyle, ScrollbarStyle, WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.combobox : ComboBoxSelection;
-import yguilib.controls.scrollbars : DragState, ScrollbarModel, ScrollPos;
+import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
+  ScrollbarModel, ScrollPos;
 import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.icon_comp : VectorIcon;
-import yguilib.widgets.input_comp : MouseEvent;
-import yguilib.widgets.layout_comp : AlignItems, FlexWrap, JustifyContent;
+import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
+import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.layout_comp : AlignItems, Anchor, FlexDirection,
+  FlexWrap, JustifyContent;
+import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.text_edit_comp : TextEditPayload;
 import yguilib.widgets.tooltip_comp : Tooltip;
 import yguilib.video.frame : VideoEos;
-import yguilib.widgets.video_comp : VideoFit, VideoPresented,
-  VideoStream;
+import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
+  VideoPlacement, VideoPresented, VideoStream;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yvidtrim.commands : YvidtrimCommands;
@@ -38,6 +41,7 @@ import yvidtrim.uitree.overlays : buildOverlays, OverlayEvents,
   OverlayWidgets;
 import yvidtrim.uitree.theme : TransportStyle;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
+import yvidtrim.zoom : zoomBarSize;
 
 /// Registered event ids of the `yvidtrim` main window.
 struct MainEvents {
@@ -87,6 +91,15 @@ struct MainEvents {
   EventId cropApply;
   /// View event emitted when the crop selection Cancel button is clicked.
   EventId cropCancel;
+  /// View events of pan drags on the video viewport.
+  ViewEventDef!(MouseEvent.AppEventViewValue) videoMouseDown,
+    videoMouseDrag, videoMouseUp;
+  /// View events of the wheel and of a pinch over the video viewport.
+  ViewEventDef!(MouseEvent.AppEventViewValue) videoWheel, videoPinch;
+  /// View events emitted when a pan scrollbar is moved.
+  ViewEventDef!ScrollPos videoScrollX, videoScrollY;
+  /// View event emitted when the video viewport is laid out at a new size.
+  ViewEventDef!(ScrollableArea.AppEventViewValue) viewportResized;
 }
 
 /// Mutable state drawn by the `cropOverlay` `CustomDraw` layer.
@@ -97,6 +110,8 @@ final class CropOverlayState {
   int sourceWidth;
   int sourceHeight;
   PixelAspect sourceSar;
+  /// Where the video is drawn in the overlay's area.
+  VideoPlacement placement;
 }
 
 /// Computed screen-space geometry for the video crop overlay.
@@ -117,6 +132,11 @@ struct MainViewWidgets {
   Widget noVideoLabel;
   Widget cropOverlay;
   CropOverlayState cropOverlayState;
+  /// Reports the viewport size; has no looks.
+  Widget videoSizeProbe;
+  /// Pan scrollbars of a zoomed video, and their models.
+  Widget videoScrollbarX, videoScrollbarY;
+  ScrollbarModel videoScrollModelX, videoScrollModelY;
   Widget hudBadge;
   BusyIndicatorWidgets busyIndicator;
   Widget videoTimecodeOverlay;
@@ -126,6 +146,11 @@ struct MainViewWidgets {
   Widget marksLabel;
   Widget filenameLabel;
   Widget transportBar;
+  /// Zoom, export mode and audio state below the transport bar.
+  Widget statusBar;
+  Widget statusZoomLabel;
+  Widget statusModeLabel;
+  Widget statusAudioIcon;
   Widget cropHintPopup;
   Widget cropApplyButton;
   Widget cropCancelButton;
@@ -166,6 +191,7 @@ MainViewWidgets makeMainViewWidgets(
     ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands(),
     transportStyle
   );
+  buildStatusBar(ui, widgets, transportStyle);
   buildCropHintPopup(ui, widgets, events);
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
@@ -185,33 +211,6 @@ MainViewWidgets makeMainViewWidgets(
 }
 
 /**
- * Computes the fitted video rectangle inside `area` for a `vw` x `vh`
- * display size (square pixels) using `VideoFit.contain` math.
- *
- * Returns `area` when `vw <= 0`, `vh <= 0`, or `area` has non-positive size.
- */
-RectF computeFittedVideoRect(
-  RectF area,
-  float vw,
-  float vh
-) pure nothrow @nogc @safe {
-  if (vw <= 0 || vh <= 0 || area.width <= 0.0f || area.height <= 0.0f) {
-    return area;
-  }
-  const float sx = area.width / vw;
-  const float sy = area.height / vh;
-  const float scale = sx <= sy ? sx : sy;
-  const float w = vw * scale;
-  const float h = vh * scale;
-  return RectF(
-    area.x + (area.width - w) * 0.5f,
-    area.y + (area.height - h) * 0.5f,
-    w,
-    h
-  );
-}
-
-/**
  * Computes the screen-space video rect, kept crop rect, 4 non-overlapping
  * dimmed strips, and 8 handle rects inside `absArea` for `state`.
  */
@@ -221,8 +220,12 @@ CropOverlayGeometry computeCropOverlayGeometry(
 ) nothrow @nogc @safe {
   assert(state !is null, "CropOverlayState must not be null");
   CropOverlayGeometry geom;
-  geom.videoRect = computeFittedVideoRect(
-    absArea, state.sourceWidth * state.sourceSar.ratio(), state.sourceHeight
+  geom.videoRect = videoRectFromArea(
+    absArea,
+    PointF(
+      state.sourceWidth * state.sourceSar.ratio(), state.sourceHeight
+    ),
+    state.placement
   );
   if (state.sourceWidth <= 0 || state.sourceHeight <= 0) {
     geom.keptRect = geom.videoRect;
@@ -269,9 +272,11 @@ CropOverlayGeometry computeCropOverlayGeometry(
 
 private:
 
+enum statusTextColor = ColorF(0.76f, 0.79f, 0.85f, 1.0f);
 enum cropDimColor = ColorF(0.0f, 0.0f, 0.0f, 0.40f);
 enum cropFrameColor = ColorF(1.0f, 1.0f, 1.0f, 0.95f);
 enum cropHandleColor = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+enum float statusBarHeight = 20.0f;
 enum float cropFrameWidth = 3.0f;
 enum float cropHandleHalfSize = 4.0f;
 
@@ -333,6 +338,24 @@ void buildViewport(
     .alignItems(AlignItems.center)
     .clipChildren(true)
     .bg(ColorF(0.03f, 0.03f, 0.04f, 1.0f))
+    .onMouseDown(events.videoMouseDown.id)
+    .onMouseDrag(events.videoMouseDrag.id, CursorCapture.capture)
+    .onMouseUp(events.videoMouseUp.id)
+    .onMouseWheel(events.videoWheel.id)
+    .onPinch(events.videoPinch.id)
+    .build();
+
+  widgets.videoSizeProbe = WidgetBuilder.make(ui)
+    .parent(widgets.videoViewport)
+    .name("videoSizeProbe")
+    .rect(RectF(0, 0, 1280, 630))
+    .autoSize()
+    .anchorLeft(0.0f)
+    .anchorTop(0.0f)
+    .anchorRight(0.0f)
+    .anchorBottom(0.0f)
+    .scrollableArea()
+    .onScrollChanged(events.viewportResized.id)
     .build();
 
   auto swModel = new SwitcherModel();
@@ -383,13 +406,15 @@ void buildViewport(
     .anchorBottom(0.0f)
     .visible(false)
     .onMouseDown(events.cropMouseDown.id)
-    .onMouseMove(events.cropMouseMove.id)
+    .onMouseDrag(events.cropMouseMove.id, CursorCapture.capture)
     .onMouseUp(events.cropMouseUp.id)
     .handleInput(false)
     .onDraw((Renderer r, in Widget w) {
       drawCropOverlay(r, w, cropState);
     })
     .build();
+
+  buildVideoScrollbars(ui, widgets, events);
 
   widgets.hudBadge = WidgetBuilder.make(ui)
     .parent(widgets.videoViewport)
@@ -426,6 +451,64 @@ void buildViewport(
     .ellipsis(false)
     .visible(false)
     .build();
+}
+
+/// The pan scrollbars along the bottom and right edges, hidden until needed.
+void buildVideoScrollbars(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
+  widgets.videoScrollModelX = new ScrollbarModel();
+  widgets.videoScrollModelY = new ScrollbarModel();
+  widgets.videoScrollbarX = makeVideoScrollbar(
+    ui, widgets.videoViewport, FlexDirection.row,
+    widgets.videoScrollModelX, events.videoScrollX.id
+  );
+  widgets.videoScrollbarY = makeVideoScrollbar(
+    ui, widgets.videoViewport, FlexDirection.column,
+    widgets.videoScrollModelY, events.videoScrollY.id
+  );
+}
+
+Widget makeVideoScrollbar(
+  UiSystem ui,
+  Widget parent,
+  FlexDirection direction,
+  ScrollbarModel model,
+  EventId changed
+) {
+  const bool isRow = direction == FlexDirection.row;
+  ScrollbarStyle style;
+  style.thickness = zoomBarSize;
+  style.arrowButtonSize = zoomBarSize;
+  style.gap = 1.0f;
+  style.trackPadding = 2.0f;
+
+  ScrollbarBuilder sb;
+  Widget bar = sb
+    .name(isRow ? "videoScrollbarX" : "videoScrollbarY")
+    .model(model)
+    .event(changed)
+    .direction(direction)
+    .thickness(zoomBarSize)
+    .style(style)
+    .build(
+      ui, parent,
+      RectF(0, 0, isRow ? 0 : zoomBarSize, isRow ? zoomBarSize : 0), ui
+    );
+  auto anchor = new Anchor();
+  anchor.right = 0.0f;
+  anchor.bottom = 0.0f;
+  if (isRow) {
+    anchor.left = 0.0f;
+  } else {
+    anchor.top = 0.0f;
+  }
+  bar.components.anchor = anchor;
+  bar.visible = false;
+  bar.update(WidgetUpdateScope.layout);
+  return bar;
 }
 
 Widget makeVideoSurfaceWidget(
@@ -670,6 +753,9 @@ void drawCropOverlay(
     xf.e, xf.f, localArea.width, localArea.height
   );
   const auto geom = computeCropOverlayGeometry(absArea, state);
+  // A zoomed video, and its crop frame, reach beyond the overlay.
+  r.pushClipRect(absArea);
+  scope(exit) r.popClipRect();
 
   foreach (ref const strip; geom.dimStrips) {
     if (strip.width > 0.0f && strip.height > 0.0f) {
@@ -697,7 +783,8 @@ void buildCropHintPopup(
     .autoSize()
     .anchorLeft(12.0f)
     .anchorRight(12.0f)
-    .anchorBottom(2.0f)
+    // Above the status bar, which stays readable.
+    .anchorBottom(statusBarHeight + 2.0f)
     .paddingVh(4.0f, 12.0f)
     .flexRow()
     .gap(8.0f)
@@ -763,6 +850,62 @@ void buildCropHintPopup(
     .action(events.cropCancel)
     .focusable(false)
     .build(ui, widgets.cropHintPopup, RectF(0, 0, 76.0f, 32.0f));
+}
+
+void buildStatusBar(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in TransportStyle style
+) {
+  widgets.statusBar = WidgetBuilder.make(ui)
+    .parent(widgets.content)
+    .name("statusBar")
+    .rect(RectF(0, 0, 1280, statusBarHeight))
+    .fractionWidth(1.0f)
+    .fixedHeight(statusBarHeight)
+    .flexRow()
+    .gap(16.0f)
+    .justify(JustifyContent.center)
+    .alignItems(AlignItems.center)
+    .bg(style.barBg)
+    .build();
+
+  widgets.statusZoomLabel =
+    makeStatusLabel(ui, widgets.statusBar, "statusZoomLabel", "100%");
+  widgets.statusModeLabel =
+    makeStatusLabel(ui, widgets.statusBar, "statusModeLabel", "Smartcut");
+
+  auto icon = new IconComponent();
+  icon.style = style.icon;
+  icon.setIcon(style.icons.audioKept);
+  widgets.statusAudioIcon = WidgetBuilder.make(ui)
+    .parent(widgets.statusBar)
+    .name("statusAudioIcon")
+    .rect(RectF(0, 0, 20, 18))
+    .fixedSize(20.0f, 18.0f)
+    .text("")
+    .textColor(statusTextColor)
+    .component(icon)
+    .component(Tooltip.withText(""))
+    .build();
+}
+
+Widget makeStatusLabel(
+  UiSystem ui,
+  Widget parent,
+  string name,
+  string caption
+) {
+  return WidgetBuilder.make(ui)
+    .parent(parent)
+    .name(name)
+    .rect(RectF(0, 0, 64, 16))
+    .autoSize()
+    .text(caption)
+    .textColor(statusTextColor)
+    .fontSize(12.0f)
+    .ellipsis(false)
+    .build();
 }
 
 Widget makeSeparator(
@@ -837,9 +980,18 @@ unittest {
       == events.cropMouseDown.id
   );
   assert(
-    widgets.cropOverlay.components.mouseEvent.mouseMove
+    widgets.cropOverlay.components.mouseEvent.mouseDrag
       == events.cropMouseMove.id
   );
+  auto viewportMouse = widgets.videoViewport.components.mouseEvent;
+  assert(viewportMouse.mouseWheel == events.videoWheel.id);
+  assert(viewportMouse.pinch == events.videoPinch.id);
+  assert(viewportMouse.mouseDrag == events.videoMouseDrag.id);
+  assert(!widgets.videoScrollbarX.visible);
+  assert(widgets.statusBar.getParent() is widgets.content);
+  assert(widgets.statusAudioIcon.components.icon !is null);
+  assert(widgets.statusAudioIcon.components.tooltip !is null);
+  assert(!widgets.videoScrollbarY.visible);
   assert(
     widgets.cropOverlay.components.mouseEvent.mouseUp
       == events.cropMouseUp.id
@@ -929,14 +1081,6 @@ unittest {
 }
 
 unittest {
-  // computeFittedVideoRect matches VideoFit.contain math.
-  const RectF area = RectF(10.0f, 20.0f, 200.0f, 100.0f);
-  assert(computeFittedVideoRect(area, 400, 100) == RectF(10, 45, 200, 50));
-  assert(computeFittedVideoRect(area, 100, 200) == RectF(85, 20, 50, 100));
-  assert(computeFittedVideoRect(area, 20, 10) == area);
-  assert(computeFittedVideoRect(area, 0, 100) == area);
-  assert(computeFittedVideoRect(area, 100, 0) == area);
-
   // computeCropOverlayGeometry produces 4 non-overlapping strips & 8 handles.
   auto st = new CropOverlayState();
   st.cropEnabled = true;

@@ -753,6 +753,7 @@ final class PopupMenuController : DefaultController {
     case AppEvent.Kind.textInput:
     case AppEvent.Kind.textEditing:
     case AppEvent.Kind.mouseWheel:
+    case AppEvent.Kind.pinch:
       return true;
     default:
       return false;

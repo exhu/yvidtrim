@@ -387,6 +387,10 @@ version (unittest) {
       inner.releaseWidget(w);
     }
 
+    override float getPixelScaling() const {
+      return inner.getPixelScaling();
+    }
+
     override bool isFullscreen() const {
       return inner.isFullscreen();
     }

@@ -128,6 +128,8 @@ final class MouseEvent : WidgetComponent {
     float windowX = 0.0f;
     /// Cursor Y in window space.
     float windowY = 0.0f;
+    /// Scale ratio of a `pinch` event; 1 otherwise.
+    float pinchScale = 1.0f;
 
     /// Constructs from cursor coordinates and button state.
     static AppEventViewValue packLocal(
@@ -178,6 +180,10 @@ final class MouseEvent : WidgetComponent {
   /// Sent on mouse wheel scroll over the widget (or a descendant);
   /// relX/relY carry wheel x/y deltas.
   EventId mouseWheel;
+  /// Sent on a pinch over the widget (or a descendant), routed like
+  /// `mouseWheel`; `pinchScale` is the ratio since the previous event and
+  /// relX/relY the motion of the fingers' centroid.
+  EventId pinch;
   /// Cursor capture mode while a button pressed on this widget is held
   /// down; see `CursorCapture`.
   CursorCapture cursorCapture = CursorCapture.none;

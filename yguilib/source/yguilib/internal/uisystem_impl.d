@@ -23,6 +23,7 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent;
+import yguilib.events.internal.touch_pinch : TouchPinch;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
@@ -268,6 +269,10 @@ class UiSystemImpl : UiSystem {
 
   override bool isTimerActive(TimerId id) const {
     return timerService.isTimerActive(id);
+  }
+
+  override float getPixelScaling() const {
+    return fMainWindow !is null ? fMainWindow.getPixelScaling() : 1.0f;
   }
 
   override bool isFullscreen() const {
@@ -626,7 +631,12 @@ private:
   }
 
   void enqueueSdlEvent(in yguilib_sdl3_Event sdlEv) {
-    Nullable!AppEvent appEv = appEventFromSdlEvent(sdlEv);
+    const bool finger = sdlEv.type == yguilib_sdl3_EventType.fingerDown
+      || sdlEv.type == yguilib_sdl3_EventType.fingerMotion
+      || sdlEv.type == yguilib_sdl3_EventType.fingerUp;
+    Nullable!AppEvent appEv = finger
+      ? fTouchPinch.eventFromFinger(sdlEv.finger)
+      : appEventFromSdlEvent(sdlEv);
     if (!appEv.isNull) {
       sendAppEvent(appEv.get());
     }
@@ -933,6 +943,7 @@ private:
   CommandKeySystem fCommandKeySystem;
   ControllerStackStorage controllers;
   MessageBus messageBus;
+  TouchPinch fTouchPinch;
   TimerService timerService;
   Window fMainWindow;
   WidgetSystemPipeline pipeline;

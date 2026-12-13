@@ -778,6 +778,9 @@ unittest {
         w.release();
       }
     }
+    override float getPixelScaling() const {
+      return 1.0f;
+    }
     override bool isFullscreen() const {
       return fFullscreen;
     }

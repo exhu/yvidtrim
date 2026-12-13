@@ -102,6 +102,7 @@ final class PopupMenuSystem : WidgetSystem {
     case AppEvent.Kind.textInput:
     case AppEvent.Kind.textEditing:
     case AppEvent.Kind.mouseWheel:
+    case AppEvent.Kind.pinch:
       fOpenMenu.handleCapturedInput(event);
       return SystemEventResult(true, true);
     default:

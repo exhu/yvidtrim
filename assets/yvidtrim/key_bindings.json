@@ -5,6 +5,18 @@
     "yvidtrim.cmd.mute": ["M"],
     "yvidtrim.cmd.fullscreen": ["F"],
     "yvidtrim.cmd.viewMode": ["V"],
+    "yvidtrim.cmd.zoomActual": ["1"],
+    "yvidtrim.cmd.zoomFit": ["2"],
+    "yvidtrim.cmd.zoomIn": [
+      {"key": "=", "repeat": true},
+      {"key": "Shift+=", "repeat": true},
+      {"key": "+", "repeat": true},
+      {"key": "Keypad +", "repeat": true}
+    ],
+    "yvidtrim.cmd.zoomOut": [
+      {"key": "-", "repeat": true},
+      {"key": "Keypad -", "repeat": true}
+    ],
     "yvidtrim.cmd.playPause": ["Space"],
     "yvidtrim.cmd.shuttleK": [{"key": "K", "hold": true}],
     "yvidtrim.cmd.shuttleJ": [{"key": "J", "hold": true}],

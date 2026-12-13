@@ -28,6 +28,12 @@ enum yguilib_sdl3_EventType : int {
   gamepadButtonDown,
   gamepadButtonUp,
   gamepadAxisMotion,
+  pinchBegin,
+  pinchUpdate,
+  pinchEnd,
+  fingerDown,
+  fingerMotion,
+  fingerUp,
   wake,
   unknown,
 }
@@ -160,6 +166,21 @@ extern(C) struct yguilib_sdl3_GamepadAxisEvent {
   short padding;
 }
 
+extern(C) struct yguilib_sdl3_PinchEvent {
+  yguilib_sdl3_EventType type;
+  uint windowId;
+  float scale;
+}
+
+extern(C) struct yguilib_sdl3_FingerEvent {
+  yguilib_sdl3_EventType type;
+  uint windowId;
+  ulong touchId;
+  ulong fingerId;
+  float x;
+  float y;
+}
+
 extern(C) union yguilib_sdl3_Event {
   yguilib_sdl3_EventType type;
   yguilib_sdl3_WindowEvent window;
@@ -172,7 +193,14 @@ extern(C) union yguilib_sdl3_Event {
   yguilib_sdl3_GamepadDeviceEvent gamepadDevice;
   yguilib_sdl3_GamepadButtonEvent gamepadButton;
   yguilib_sdl3_GamepadAxisEvent gamepadAxis;
+  yguilib_sdl3_PinchEvent pinch;
+  yguilib_sdl3_FingerEvent finger;
 }
+
+static assert(yguilib_sdl3_PinchEvent.sizeof == 12);
+static assert(yguilib_sdl3_PinchEvent.scale.offsetof == 8);
+static assert(yguilib_sdl3_FingerEvent.sizeof == 32);
+static assert(yguilib_sdl3_FingerEvent.y.offsetof == 28);
 
 static assert(yguilib_sdl3_Rect.sizeof == 16);
 static assert(yguilib_sdl3_Rect.h.offsetof == 12);

@@ -70,6 +70,19 @@ Nullable!AppEvent appEventFromSdlEvent(in yguilib_sdl3_Event sdlEv) {
     case yguilib_sdl3_EventType.gamepadAxisMotion:
       return Nullable!AppEvent(makeGamepadEvent(sdlEv));
 
+    case yguilib_sdl3_EventType.pinchUpdate:
+      // SDL gives no position for a platform pinch.
+      AppEvent.PinchData pinch;
+      pinch.windowId = sdlEv.pinch.windowId;
+      pinch.scale = sdlEv.pinch.scale;
+      return Nullable!AppEvent(AppEvent.pinchEvent(pinch));
+
+    case yguilib_sdl3_EventType.pinchBegin:
+    case yguilib_sdl3_EventType.pinchEnd:
+    // Fingers are stateful: see `TouchPinch`.
+    case yguilib_sdl3_EventType.fingerDown:
+    case yguilib_sdl3_EventType.fingerMotion:
+    case yguilib_sdl3_EventType.fingerUp:
     case yguilib_sdl3_EventType.none:
     case yguilib_sdl3_EventType.wake:
     case yguilib_sdl3_EventType.unknown:
@@ -614,4 +627,22 @@ unittest {
   assert(gpAxisApp.get().getGamepadAxis().axis == GamepadAxis.leftX);
   assert(gpAxisApp.get().getGamepadAxis().value == short.min);
   assert(gpAxisApp.get().getGamepadAxis().normalized == -1.0f);
+}
+
+// A platform pinch carries only its ratio; its begin/end and raw fingers
+// make no event here.
+unittest {
+  yguilib_sdl3_Event ev;
+  ev.pinch = yguilib_sdl3_PinchEvent(
+    yguilib_sdl3_EventType.pinchUpdate, 42, 1.25f
+  );
+  const app = appEventFromSdlEvent(ev).get();
+  assert(app.getKind() == AppEvent.Kind.pinch);
+  assert(app.getPinch().windowId == 42 && app.getPinch().scale == 1.25f);
+  assert(!app.getPinch().hasPosition);
+
+  ev.pinch.type = yguilib_sdl3_EventType.pinchBegin;
+  assert(appEventFromSdlEvent(ev).isNull);
+  ev.type = yguilib_sdl3_EventType.fingerDown;
+  assert(appEventFromSdlEvent(ev).isNull);
 }

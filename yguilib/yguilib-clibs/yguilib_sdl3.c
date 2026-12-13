@@ -307,6 +307,66 @@ static int convert_gamepad_event(
   }
 }
 
+static int convert_pinch_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
+  switch (src->type) {
+    case SDL_EVENT_PINCH_BEGIN:
+      dst->type = YGUILIB_SDL3_EVENT_PINCH_BEGIN;
+      break;
+    case SDL_EVENT_PINCH_UPDATE:
+      dst->type = YGUILIB_SDL3_EVENT_PINCH_UPDATE;
+      break;
+    case SDL_EVENT_PINCH_END:
+      dst->type = YGUILIB_SDL3_EVENT_PINCH_END;
+      break;
+    default:
+      return 0;
+  }
+  dst->pinch.window_id = src->pinch.windowID;
+  dst->pinch.scale = src->pinch.scale;
+  return 1;
+}
+
+/*
+ * Only direct touch devices: a touchpad's fingers are not positions in the
+ * window, and its gestures arrive as pinch events.
+ */
+static int convert_finger_event(
+  const SDL_Event *src,
+  yguilib_sdl3_Event *dst
+) {
+  yguilib_sdl3_EventType type;
+  switch (src->type) {
+    case SDL_EVENT_FINGER_DOWN:
+      type = YGUILIB_SDL3_EVENT_FINGER_DOWN;
+      break;
+    case SDL_EVENT_FINGER_MOTION:
+      type = YGUILIB_SDL3_EVENT_FINGER_MOTION;
+      break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+      type = YGUILIB_SDL3_EVENT_FINGER_UP;
+      break;
+    default:
+      return 0;
+  }
+  if (SDL_GetTouchDeviceType(src->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
+    return 0;
+  }
+  SDL_Window *const win = SDL_GetWindowFromID(src->tfinger.windowID);
+  int w = 0;
+  int h = 0;
+  if (!win || !SDL_GetWindowSize(win, &w, &h)) {
+    return 0;
+  }
+  dst->type = type;
+  dst->finger.window_id = src->tfinger.windowID;
+  dst->finger.touch_id = (uint64_t)src->tfinger.touchID;
+  dst->finger.finger_id = (uint64_t)src->tfinger.fingerID;
+  dst->finger.x = src->tfinger.x * (float)w;
+  dst->finger.y = src->tfinger.y * (float)h;
+  return 1;
+}
+
 static int convert_sdl_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
   SDL_zerop(dst);
   if (g_wake_event_type != 0 && src->type == g_wake_event_type) {
@@ -318,7 +378,8 @@ static int convert_sdl_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
     return 1;
   }
   if (convert_window_event(src, dst) || convert_mouse_event(src, dst)
-    || convert_key_text_event(src, dst) || convert_gamepad_event(src, dst)) {
+    || convert_key_text_event(src, dst) || convert_gamepad_event(src, dst)
+    || convert_pinch_event(src, dst) || convert_finger_event(src, dst)) {
     return 1;
   }
   dst->type = YGUILIB_SDL3_EVENT_UNKNOWN;

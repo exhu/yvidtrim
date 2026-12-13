@@ -2,7 +2,7 @@ module yguilib.widgets.internal.widget_painter;
 
 package(yguilib):
 
-import std.math : floor;
+import std.math : floor, round;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, Shadow,
@@ -16,7 +16,8 @@ import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
-import yguilib.widgets.video_comp : VideoFit, VideoSurface, VideoOrientation;
+import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
+  VideoSurface, VideoOrientation;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidgets;
@@ -166,30 +167,6 @@ private:
     cd.drawFunc(r, w);
   }
 
-  /**
-   * Where a frame of display size `vw` x `vh` (square pixels) lands in
-   * `area`: `contain` fits it inside (letterbox or pillarbox), `cover` fills
-   * `area` and overflows it (the caller clips), `stretch` is `area`. A
-   * non-positive video size returns `area`.
-   */
-  static RectF fitRect(
-    in RectF area, float vw, float vh, VideoFit fit
-  ) pure nothrow @nogc @safe {
-    if (vw <= 0 || vh <= 0 || fit == VideoFit.stretch) {
-      return area;
-    }
-    const float sx = area.width / vw;
-    const float sy = area.height / vh;
-    const bool byWidth = fit == VideoFit.contain ? sx <= sy : sx >= sy;
-    const float scale = byWidth ? sx : sy;
-    const float w = vw * scale;
-    const float h = vh * scale;
-    return RectF(
-      area.x + (area.width - w) * 0.5f, area.y + (area.height - h) * 0.5f,
-      w, h
-    );
-  }
-
   /// Fills the content rect with the letterbox color and draws the
   /// stream's fitted frame, multiplied by the view's tint, clipped to
   /// it; nothing before the first upload.
@@ -205,10 +182,20 @@ private:
     const int vw = tex.getWidth();
     const int vh = tex.getHeight();
     const VideoOrientation o = vs.getStream().orientation;
-    const RectF fitted = fitRect(
-      absContentRect, o.displayWidthFromFrameSize(vw, vh),
-      o.displayHeightFromFrameSize(vw, vh), vs.fit
+    RectF fitted = videoRectFromArea(
+      absContentRect,
+      PointF(
+        o.displayWidthFromFrameSize(vw, vh),
+        o.displayHeightFromFrameSize(vw, vh)
+      ),
+      vs.getPlacement()
     );
+    if (vs.fit == VideoFit.zoom) {
+      // Whole physical pixels keep a 1:1 video sharp.
+      const float px = r.getTotalScaling();
+      fitted.x = round(fitted.x * px) / px;
+      fitted.y = round(fitted.y * px) / px;
+    }
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
     r.drawTurnedVideo(
@@ -870,31 +857,6 @@ unittest {
   assert(near(60, 60, 0, 255, 0, 8));
   // Nothing outside the widget.
   assert(near(5, 60, 0, 0, 0, 8));
-}
-
-// fitRect: contain letterboxes and pillarboxes, cover fills and overflows,
-// stretch and a zero video size return the area.
-unittest {
-  import std.math : isClose;
-
-  alias fit = WidgetPainterSystem.fitRect;
-  const RectF area = RectF(10, 20, 200, 100);
-  // 4:3 into 2:1 contain: pillarbox, height-limited.
-  const RectF p = fit(area, 400, 300, VideoFit.contain);
-  assert(isClose(p.x, 10 + (200 - 400.0f / 3) / 2) && p.y == 20);
-  assert(isClose(p.width, 400.0f / 3) && p.height == 100);
-  // 4:1 into 2:1 contain: letterbox, width-limited.
-  assert(fit(area, 400, 100, VideoFit.contain) == RectF(10, 45, 200, 50));
-  // Same aspect: exact fit.
-  assert(fit(area, 20, 10, VideoFit.contain) == area);
-  // 4:3 cover: fills the width, overflows vertically.
-  const RectF c = fit(area, 400, 300, VideoFit.cover);
-  assert(c == RectF(10, -5, 200, 150));
-  // 4:1 cover: fills the height, overflows horizontally.
-  assert(fit(area, 400, 100, VideoFit.cover) == RectF(-90, 20, 400, 100));
-  assert(fit(area, 400, 300, VideoFit.stretch) == area);
-  assert(fit(area, 0, 300, VideoFit.contain) == area);
-  assert(fit(area, 400, 0, VideoFit.cover) == area);
 }
 
 // WidgetPainterSystem draws TextEditComponent selection, preedit and caret

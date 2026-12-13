@@ -66,6 +66,12 @@ class Window {
     return getDefaultScaling();
   }
 
+  /// Physical pixels per logical unit (display and units scaling); 1.0
+  /// before the renderer exists.
+  float getPixelScaling() const {
+    return renderer !is null ? renderer.getTotalScaling() : 1.0f;
+  }
+
   void resize(int newWidth, int newHeight) {
     assert(newWidth > 0 && newHeight > 0, "window dimensions must be > 0");
     if (handle !is null) {

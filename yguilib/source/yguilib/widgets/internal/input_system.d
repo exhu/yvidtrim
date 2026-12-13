@@ -154,6 +154,10 @@ final class InputSystem : WidgetSystem {
         handleMouseWheel(event, widgets);
         return false;
       }
+      if (event.getKind() == AppEvent.Kind.pinch) {
+        handlePinch(event, widgets);
+        return false;
+      }
     }
     return false;
   }
@@ -255,14 +259,66 @@ private:
     sendMouseEvent(target, target.components.mouseEvent.mouseUp, val);
   }
 
+  /// A wheel step or a pinch: where it points and what it carries.
+  struct Gesture {
+    bool isPinch;
+    PointF pos;
+    PointF rel;
+    float scale = 1.0f;
+  }
+
   void handleMouseWheel(in AppEvent event, VisibleWidgets widgets) {
+    const wheel = event.getWheel();
+    dispatchGesture(
+      Gesture(
+        false, PointF(wheel.mouseX, wheel.mouseY), PointF(wheel.x, wheel.y)
+      ),
+      widgets
+    );
+  }
+
+  void handlePinch(in AppEvent event, VisibleWidgets widgets) {
+    const pinch = event.getPinch();
+    // A touchpad pinch happens where the pointer is.
+    if (!pinch.hasPosition && !hasLastMousePos) {
+      return;
+    }
+    const PointF pos =
+      pinch.hasPosition ? PointF(pinch.x, pinch.y) : lastMousePos;
+    dispatchGesture(
+      Gesture(true, pos, PointF(pinch.dx, pinch.dy), pinch.scale), widgets
+    );
+  }
+
+  static EventId gestureEventOf(Widget w, in Gesture g) {
+    MouseEvent me = w.components.mouseEvent;
+    if (me is null) {
+      return EventId.init;
+    }
+    return g.isPinch ? me.pinch : me.mouseWheel;
+  }
+
+  void sendGesture(
+    Widget target, PointF p, bool inside, PointF targetPos, in Gesture g
+  ) {
+    auto val = MouseEvent.AppEventViewValue.pack(
+      MouseEvent.PackParams(
+        p.x - targetPos.x, p.y - targetPos.y, 0, inside, g.rel.x, g.rel.y,
+          p.x, p.y
+      )
+    );
+    val.pinchScale = g.scale;
+    sendMouseEvent(target, gestureEventOf(target, g), val);
+  }
+
+  void dispatchGesture(in Gesture g, VisibleWidgets widgets) {
     if (fPersistentCapture !is null) {
-      dispatchPersistentMouseWheel(event, widgets);
+      dispatchPersistentGesture(g, widgets);
       return;
     }
     if (hasCursorLock)
       return;
-    const p = PointF(event.getWheel().mouseX, event.getWheel().mouseY);
+    const p = g.pos;
     foreach_reverse (ref VisibleWidget vw; widgets) {
       if (!vw.containsPoint(p))
         continue;
@@ -272,22 +328,16 @@ private:
         continue;
 
       // First hittable widget blocks anything behind it (e.g. dialogLayer);
-      // bubble up `parent` to find the nearest enabled wheel handler.
+      // bubble up `parent` to find the nearest enabled handler.
       Widget cur = w;
       while (cur !is null) {
         if (cur.inputEnabled && !cur.getReleased() &&
-            cur.components.mouseEvent !is null &&
-            !cur.components.mouseEvent.mouseWheel.isNull) {
+            !gestureEventOf(cur, g).isNull) {
           const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, cur, p);
-          const float lx = p.x - hit.targetRect.x;
-          const float ly = p.y - hit.targetRect.y;
-          auto val = MouseEvent.AppEventViewValue.pack(
-            MouseEvent.PackParams(
-              lx, ly, 0, hit.inside, event.getWheel().x, event.getWheel().y,
-                p.x, p.y
-            )
+          sendGesture(
+            cur, p, hit.inside,
+            PointF(hit.targetRect.x, hit.targetRect.y), g
           );
-          sendMouseEvent(cur, cur.components.mouseEvent.mouseWheel, val);
           return;
         }
         cur = cur.getParent();
@@ -445,26 +495,19 @@ private:
     sendMouseEvent(fPersistentCapture, evId, val);
   }
 
-  void dispatchPersistentMouseWheel(in AppEvent event, VisibleWidgets widgets) {
-    if (!isPersistentCaptureActive()) {
-      return;
-    }
-    auto me = fPersistentCapture.components.mouseEvent;
-    if (me is null || me.mouseWheel.isNull) {
+  void dispatchPersistentGesture(in Gesture g, VisibleWidgets widgets) {
+    if (!isPersistentCaptureActive() ||
+        gestureEventOf(fPersistentCapture, g).isNull) {
       return;
     }
     const PointF p = fPersistentOrigin;
     const WidgetHitInfo hit = resolveWidgetRectAndHit(
       widgets, fPersistentCapture, p
     );
-    const float lx = p.x - hit.targetRect.x;
-    const float ly = p.y - hit.targetRect.y;
-    auto val = MouseEvent.AppEventViewValue.pack(
-      MouseEvent.PackParams(
-        lx, ly, 0, true, event.getWheel().x, event.getWheel().y, p.x, p.y
-      )
+    sendGesture(
+      fPersistentCapture, p, true,
+      PointF(hit.targetRect.x, hit.targetRect.y), g
     );
-    sendMouseEvent(fPersistentCapture, me.mouseWheel, val);
   }
 
   // Applies the strongest CursorCapture mode wanted by active pressed
@@ -2082,4 +2125,51 @@ unittest {
   inputSys.clearPersistentCapture();
   assert(!inputSys.isCursorCaptured());
   assert(!inputSys.isCursorLocked());
+}
+
+// A pinch is routed like the wheel; without a position (touchpad) it goes
+// to the widget under the pointer.
+unittest {
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost;
+  auto inputSys = new InputSystem(testUi);
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 400, 300));
+  auto view = fix.makeChildWithRect(root, RectF(10, 20, 200, 150));
+  view.handleInput = true;
+  view.components.mouseEvent = new MouseEvent;
+  view.components.mouseEvent.pinch = testUi.evId("viewPinch");
+  VisibleWidgets vis = [
+    VisibleWidget(root, RectF(0, 0, 400, 300), false, RectF.init),
+    VisibleWidget(view, RectF(10, 20, 200, 150), false, RectF.init),
+  ];
+
+  AppEvent.PinchData data;
+  data.scale = 1.5f;
+  // No position and no pointer seen yet: dropped.
+  inputSys.handleEventAndUpdateView(AppEvent.pinchEvent(data), vis);
+  assert(testUi.sentEvents.length == 0);
+
+  inputSys.handleEventAndUpdateView(AppEvent.mouseEvent(
+    AppEvent.Kind.mouseMotion, AppEvent.MouseData(1, 60.0f, 50.0f)
+  ), vis);
+  testUi.sentEvents = null;
+  inputSys.handleEventAndUpdateView(AppEvent.pinchEvent(data), vis);
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].getView().id == testUi.evId("viewPinch"));
+  auto val =
+    testUi.sentEvents[0].getView().payload.get!(MouseEvent.AppEventViewValue)();
+  assert(val.pinchScale == 1.5f);
+  assert(val.localX == 50.0f && val.localY == 30.0f);
+
+  data.hasPosition = true;
+  data.x = 110.0f;
+  data.y = 120.0f;
+  data.dx = 4.0f;
+  testUi.sentEvents = null;
+  inputSys.handleEventAndUpdateView(AppEvent.pinchEvent(data), vis);
+  val =
+    testUi.sentEvents[0].getView().payload.get!(MouseEvent.AppEventViewValue)();
+  assert(val.localX == 100.0f && val.localY == 100.0f);
+  assert(val.relX == 4.0f);
 }

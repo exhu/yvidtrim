@@ -1,25 +1,18 @@
-- yvidtrim: add zoom mode for video playback display. Currently it
-stretches/shrinks video frame to fit the window, let there be 1:1 scale
-(centered), custom zoom in/out (for zoomed video support dragging it
-around/panning if it does not fit the window (show scrollbars when it does not
-fit as well). Key '1' resets zoom to 1:1 scale, '2' sets to fit (stretch or
-shrink, display as it currently works). Crop mode works in the same zoom as in
-normal mode.  Mouse wheel and/or keys '-' (decreese) and
-'=' (increase, also '+') (stepped by logarithmic scale) on video display
-control, and mutitouch gesture (smoothly) select zoom value.
-Add status bar below transport controls which displays zoom value, reencoding, keep audio status.
-Zoom scale is displayed below transport button row. Near the zoom
-scale value reencode status is displayed ("Reencode/Smartcut" as a word). Zoom scale
-displayed as a numeric label with percents. Keep audio status is displayed with an icon. Hint text
-over icon explains the meaning.
-
 - yvidtrim full preview mode: see how crop, flip, rotate, scale affect the final result (zoom is reset to 1:1) toggle with 'P', add a button to transport panel. Entering crop mode switches off full preview mode.
+
+- yvidtrim: investigate stepped touchpad pinch zoom. Pinch changes the
+  zoom in visible steps instead of smoothly; the same touchpad is
+  perfectly smooth in Firefox. Start at the SDL pinch events
+  (`yguilib_sdl3.c`, `events/internal/sdl_events.d`) and
+  `handleVideoPinch` in `controller.d`.
 
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
   18679b9 (2026-12-13) by offscreen rendering at 800x480 and 640x400: at
   800x480 the main view and all dialogs fit; the items below are open.
+-- touchscreen pinch zoom (`events/internal/touch_pinch.d`) is untested on
+   hardware
 -- touch targets: transport buttons are 36x28 px, about 7x5 mm on the 7"
    display (usual target about 9 mm); review the other controls too
    (28 px checkboxes, fields and Close buttons, timeline scrollbar)
