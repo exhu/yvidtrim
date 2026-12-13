@@ -239,12 +239,21 @@ struct PopupMenuStyle {
   );
 }
 
+/// Geometry of the drop-down chevron of a combobox, in logical units.
+struct ComboBoxArrowStyle {
+  float width = 9.0f;
+  float height = 4.5f;
+  float strokeWidth = 1.5f;
+  /// Space between the caption area and the chevron.
+  float gap = 8.0f;
+}
+
 /// Visual style of a combobox: its button and drop-down menu.
 struct ComboBoxStyle {
   ButtonStyle button;
   PopupMenuStyle menu;
-  /// Appended to the caption to mark the drop-down.
-  string indicator = "  v";
+  /// Chevron marking the drop-down.
+  ComboBoxArrowStyle arrow;
 }
 
 /// Visual style of a text edit.

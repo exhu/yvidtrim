@@ -128,12 +128,11 @@ private:
       items ~= PopupMenuItem.item(caption, caption, "");
     }
     e.menu.items(items);
-    const string caption = captionFromModel(m, e.indicator);
-    const string[] captions = captionsFromModel(m, e.indicator);
+    const string caption = captionFromModel(m);
     auto combo = e.widget.components.comboBox;
     if (e.widget.components.textLabel.caption != caption
-        || combo.captions != captions) {
-      combo.captions = captions.dup;
+        || combo.captions != m.items) {
+      combo.captions = m.items.dup;
       e.widget.components.textLabel.caption = caption;
       e.widget.update(WidgetUpdateScope.content);
     }
@@ -297,7 +296,7 @@ struct ComboBoxBuilder {
     ButtonBuilder bb;
     Widget w = bb.name(rootName)
       .style(fStyle.button)
-      .text(captionFromModel(fTracker.get.getModel(), fStyle.indicator))
+      .text(captionFromModel(fTracker.get.getModel()))
       .size(sizeFor(rect))
       .action(ev.pressInternal)
       .build(ui, parent, rect);
@@ -306,8 +305,8 @@ struct ComboBoxBuilder {
     viewComp.renameIds.set(ev.pressInternal, ev.press);
     w.components.view = viewComp;
     w.components.comboBox = new ComboBoxComponent();
-    w.components.comboBox.captions =
-      captionsFromModel(fTracker.get.getModel(), fStyle.indicator);
+    w.components.comboBox.captions = fTracker.get.getModel().items.dup;
+    w.components.comboBox.arrow = fStyle.arrow;
     w.update(WidgetUpdateScope.parentView);
 
     PopupMenu menu = buildMenu(ui, rootName ~ "Menu", rect.width);
@@ -317,7 +316,6 @@ struct ComboBoxBuilder {
     )) {
       auto e = new ComboBoxEntry(ui, w, menu, fTracker.get);
       e.changedEvent = fChanged.resolve(ui.getEvents(), ev.changed.id);
-      e.indicator = fStyle.indicator;
       view.addEntry(e);
     }
     return w;
@@ -384,24 +382,11 @@ final class ComboBoxEntry {
   PopupMenu menu;
   ModelTracker!ComboBoxModel tracker;
   EventId changedEvent;
-  string indicator;
 }
 
-/// The button caption of every item of `m`.
-string[] captionsFromModel(const ComboBoxModel m, string indicator) {
-  string[] captions;
-  captions.reserve(m.items.length);
-  foreach (item; m.items) {
-    captions ~= item ~ indicator;
-  }
-  return captions;
-}
-
-/// Button caption: the selected item (none when out of range) and the
-/// drop-down `indicator`.
-string captionFromModel(const ComboBoxModel m, string indicator) {
-  const string item = m.selected < m.items.length ? m.items[m.selected] : "";
-  return item ~ indicator;
+/// Button caption: the selected item, empty when out of range.
+string captionFromModel(const ComboBoxModel m) {
+  return m.selected < m.items.length ? m.items[m.selected] : "";
 }
 
 version (unittest) {
@@ -478,7 +463,7 @@ unittest {
   auto f = new ComboFixture();
   assert(f.box.name == "box");
   assert(f.box.components.button !is null && f.box.components.focus !is null);
-  assert(f.box.components.textLabel.caption == ".mp4  v");
+  assert(f.box.components.textLabel.caption == ".mp4");
   assert(f.menu !is null && !f.menu.isOpen());
   assert(f.menu.getRootWidget().name == "boxMenu");
   assert(f.menu.getItemCount() == 2);
@@ -495,7 +480,7 @@ unittest {
   AppEvent[] changed = f.pump();
   assert(!f.menu.isOpen());
   assert(f.tracker.getModel().selected == 1);
-  assert(f.box.components.textLabel.caption == ".webm  v");
+  assert(f.box.components.textLabel.caption == ".webm");
   assert(changed.length == 1);
   assert(changed[0].getView().viewWidget is f.box);
   assert(changed[0].getView().payload.get!ComboBoxSelection().index == 1);
@@ -521,7 +506,7 @@ unittest {
   edit.selected = 1;
   f.tracker.commit(edit);
   assert(f.ctrl.updateView());
-  assert(f.box.components.textLabel.caption == ".webm  v");
+  assert(f.box.components.textLabel.caption == ".webm");
 }
 
 // `closeComboBoxMenu` closes; releasing the box releases its open menu.
@@ -550,4 +535,29 @@ unittest {
   assert(fw.components.size !is null);
   assert(fw.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(fw.components.size.height == Dimension(28.0f, SizingMode.fixed));
+}
+
+// An auto-width box reserves room for the chevron beside the widest item.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow;
+  import yguilib.widgets.internal.layout_content_size : calcContentSize,
+    widestCaption;
+
+  auto f = new ComboFixture();
+  auto gw = GlTestWindow("test_combobox_auto_width");
+  scope(exit) gw.destroy();
+  auto r = gw.getRenderer();
+  ComboBoxBuilder b;
+  Widget w = b.name("autoBox")
+    .tracker(f.tracker)
+    .autoWidth()
+    .build(f.ui, null, RectF(0, 0, 20, 28));
+  const auto combo = w.components.comboBox;
+  const float text = widestCaption(
+    w.components.textLabel, r, combo.captions, 0.0f
+  );
+  const PointF size = calcContentSize(w, r);
+  assert(text > 0.0f);
+  assert(size.x == text + combo.arrow.gap + combo.arrow.width);
+  assert(size.y >= combo.arrow.height);
 }

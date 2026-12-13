@@ -84,8 +84,15 @@ PointF calcContentSize(Widget w, Renderer r) {
     availableHeight
   );
   if (auto combo = w.components.comboBox) {
-    textSz.x = widestCaption(w.components.textLabel, r, combo.captions,
-      textSz.x);
+    import std.algorithm.comparison : max;
+
+    const float textW = widestCaption(
+      w.components.textLabel, r, combo.captions, textSz.x
+    );
+    return PointF(
+      textW + combo.arrow.gap + combo.arrow.width,
+      max(textSz.y, combo.arrow.height)
+    );
   }
   if (auto cb = w.components.checkbox) {
     import std.algorithm.comparison : max;
