@@ -572,7 +572,9 @@ void buildCropSection(
   ow.optionsCropSelectBtn = selectBtn
     .name("optionsCropSelectBtn")
     .text("Select...")
-    .fixedSize(84.0f, 28.0f)
+    .autoWidth()
+    .minWidth(84.0f)
+    .fixedHeight(28.0f)
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)

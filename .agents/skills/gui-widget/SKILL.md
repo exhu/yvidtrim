@@ -71,6 +71,9 @@ Page class (see `source/guidemo/view.d`).
   is built into `UiSystemImpl` and needs no manual registration. Use raw
   `WidgetBuilder` + `.onMouseDown(...)`/`.onMouseUp(...)` only for custom
   clickable surfaces that should not have button press behavior.
+- Size text buttons to their caption: use `.autoWidth()` + `.minWidth(w)` +
+  `.fixedHeight(h)`, not `.fixedSize(w, h)`, which can cut the caption short
+  ("Selec..."). Keep `.fixedSize` for icon buttons.
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
 - Synchronize state in `View.update()` using `ModelTracker!M.update()`.
