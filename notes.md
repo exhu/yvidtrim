@@ -22,3 +22,6 @@ updates visible widgets multiple times as system phases change to make a
 finished layout in one frame, instead of postponing via update events through
 the queue. The same case for tabcontrol logic -- it adds a system to coordinate
 model updates of tab and page switcher.
+
+- switch back to dub as primary build tool -- now it builds faster than meson + ninja,
+probably because there were 400+ targets that were created for each test before.
