@@ -563,6 +563,7 @@ void buildInfoStrip(
     .radius(style.buttonRadius)
     .padding(style.buttonPadding.top, style.timecodePaddingX)
     .autoWidth()
+    .minWidth(style.timecodeMinWidth)
     .fixedHeight(style.timecodeHeight)
     .command(cmds.jumpTo)
     .focusable(false)

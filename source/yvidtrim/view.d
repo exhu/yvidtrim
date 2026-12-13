@@ -1775,3 +1775,29 @@ unittest {
   assert(ow.optionsEncodePage.visible);
   assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);
 }
+
+// The timecode button's minimum width holds its widest usual text.
+unittest {
+  import std.array : replace;
+  import std.format : format;
+  import yguilib.render.font : Font;
+  import yvidtrim.uitree.theme : TransportStyle;
+
+  enum fontData = import("yguilib/fonts/GoogleSansCode-Regular.ttf");
+  const TransportStyle style = TransportStyle.init;
+  Font font = Font.fromMemory(
+    cast(const(void)[]) fontData, style.timecodeFontSize, 1.0f
+  );
+  scope(exit) font.destroy();
+
+  // Six-digit frame number at full reverse speed; the font is monospaced.
+  const string widest =
+    formatTimecodeLine(0, 0, 33_333, 0, -32.0)
+    .replace("frame 0 ", "frame 000000 ");
+  const float needed =
+    font.measureText(widest).x + 2.0f * style.timecodePaddingX;
+  assert(
+    style.timecodeMinWidth >= needed,
+    format("'%s' needs %s px", widest, needed)
+  );
+}

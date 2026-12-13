@@ -121,6 +121,8 @@ struct TransportStyle {
   /// Timecode button in the info strip; clicking it opens jump-to-timecode.
   /// Its width follows the text; this is the space left and right of it.
   float timecodePaddingX = 12.0f;
+  /// Fits "frame 000000  [-32x]", so shorter texts do not resize the button.
+  float timecodeMinWidth = 400.0f;
   float timecodeHeight = 30.0f;
   float timecodeFontSize = 14.0f;
 }
