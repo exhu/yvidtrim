@@ -5,6 +5,11 @@ alternative dimension value to match the original video aspect ratio when a new
 value is entered into any of the dimension text fields. Near the text field
 display original dimension of the source video.
 
+- flip/rotate tab to yvidtrim options:
+	- flip/mirror filter checkboxes (vertical, horizontal or both)
+	- 90/180/270 degree rotate filter (do we need counter-clockwise?): checkbox and combobox with the variant to apply
+	- do we need ordering for those two, which is first: mirror or rotate?
+
 - yvidtrim: grow the reencoding export path (`yvidtrim.reencode`, today
   ffmpeg defaults to .mp4/.webm): codec selection, crop, scale etc. Such
   modifications (future features) require the reencoding path; with only
