@@ -1,5 +1,3 @@
-- add export button to main screen (currently export is triggered only by ctrl+enter).
-
 - yvidtrim: rotated mobile videos. Probe reports the unrotated size while
   ffmpeg autorotates on re-encode, so crop and scale likely see width and
   height swapped; read the rotation metadata when probing.

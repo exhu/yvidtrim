@@ -47,6 +47,10 @@ struct TransportIcons {
   VectorIcon fullscreenExit = VectorIcon(
     "", "M9 4V9H4 M20 9H15V4 M15 20V15H20 M4 15H9V20"
   );
+  /// Arrow leaving a tray.
+  VectorIcon exportFile = VectorIcon(
+    "", "M12 15V4 M7 9L12 4L17 9 M4 14V20H20V14"
+  );
   /// Three sliders.
   VectorIcon options = VectorIcon(
     "",
