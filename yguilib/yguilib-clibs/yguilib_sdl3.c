@@ -1,4 +1,5 @@
 #include "yguilib_sdl3.h"
+#include "yguilib_sdl3_pinch.h"
 
 #include <SDL3/SDL.h>
 #include <stdlib.h>
@@ -307,13 +308,30 @@ static int convert_gamepad_event(
   }
 }
 
+/*
+ * SDL documents the pinch scale as the change since the last update, but its
+ * Wayland and X11 backends (3.4.10) pass on the platform's value, which is
+ * the change since the pinch began.
+ */
+static int pinch_scale_is_total(void) {
+  const char *const driver = SDL_GetCurrentVideoDriver();
+  return driver
+    && (SDL_strcmp(driver, "wayland") == 0 || SDL_strcmp(driver, "x11") == 0);
+}
+
 static int convert_pinch_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
+  static float previous_total = 1.0f;
+  float scale = src->pinch.scale;
   switch (src->type) {
     case SDL_EVENT_PINCH_BEGIN:
       dst->type = YGUILIB_SDL3_EVENT_PINCH_BEGIN;
+      previous_total = 1.0f;
       break;
     case SDL_EVENT_PINCH_UPDATE:
       dst->type = YGUILIB_SDL3_EVENT_PINCH_UPDATE;
+      if (pinch_scale_is_total()) {
+        scale = yguilib_sdl3_pinch_ratio(&previous_total, scale);
+      }
       break;
     case SDL_EVENT_PINCH_END:
       dst->type = YGUILIB_SDL3_EVENT_PINCH_END;
@@ -322,7 +340,7 @@ static int convert_pinch_event(const SDL_Event *src, yguilib_sdl3_Event *dst) {
       return 0;
   }
   dst->pinch.window_id = src->pinch.windowID;
-  dst->pinch.scale = src->pinch.scale;
+  dst->pinch.scale = scale;
   return 1;
 }
 

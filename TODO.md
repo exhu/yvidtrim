@@ -1,11 +1,5 @@
 - yvidtrim full preview mode: see how crop, flip, rotate, scale affect the final result (zoom is reset to 1:1) toggle with 'P', add a button to transport panel. Entering crop mode switches off full preview mode.
 
-- yvidtrim: investigate stepped touchpad pinch zoom. Pinch changes the
-  zoom in visible steps instead of smoothly; the same touchpad is
-  perfectly smooth in Firefox. Start at the SDL pinch events
-  (`yguilib_sdl3.c`, `events/internal/sdl_events.d`) and
-  `handleVideoPinch` in `controller.d`.
-
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit

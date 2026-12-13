@@ -1,4 +1,5 @@
 #include "yguilib_sdl3.h"
+#include "yguilib_sdl3_pinch.h"
 #include <SDL3/SDL.h>
 #include <assert.h>
 #include <stddef.h>
@@ -164,7 +165,19 @@ static void test_clipboard(void) {
   yguilib_sdl3_free(NULL);
 }
 
+// Totals since the pinch began become ratios that multiply back to them.
+static void test_pinch_ratio(void) {
+  float previous = 1.0f;
+  assert(yguilib_sdl3_pinch_ratio(&previous, 1.25f) == 1.25f);
+  assert(yguilib_sdl3_pinch_ratio(&previous, 2.5f) == 2.0f);
+  assert(yguilib_sdl3_pinch_ratio(&previous, 2.5f) == 1.0f);
+  assert(yguilib_sdl3_pinch_ratio(&previous, 0.0f) == 1.0f);
+  assert(yguilib_sdl3_pinch_ratio(&previous, 0.625f) == 0.25f);
+}
+
 int main(void) {
+  test_pinch_ratio();
+
   // Not initialized yet: clipboard and gamepad calls must fail cleanly.
   assert(yguilib_sdl3_set_clipboard_text("x") == -1);
   assert(yguilib_sdl3_get_clipboard_text() == NULL);
