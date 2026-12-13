@@ -1,3 +1,11 @@
+- yvidtrim: show jump to timecoude dialog by clicking timecode text (make it look like a button),
+not only by 'G' key, make it larger; make export options button larger as well (to easily targeted on touch screen).
+
+- yvidtrim: add option to scale interface (user scaling) in Basic tab in options
+dialog: add text field for percent scaling input, and a button "2x" near that
+field, that puts 200% there , stored and loaded on start from the config.json
+beneath key_bindings.json
+
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
