@@ -8,6 +8,7 @@ import guidemo.common : makeSectionCard;
 import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
   HoverAnimConfig;
 import guidemo.model : TabControlPageModel;
+import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -18,7 +19,6 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
-import yguilib.widgets.switcher_comp : SwitcherModel;
 
 /// Event ids emitted by Page 5 TabControls and mutation buttons.
 struct TabControlPageEvents {
@@ -87,16 +87,12 @@ final class TabControlPage {
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
 
-    subTabsTracker = ModelTracker!TabsModel(
-      new TabsModel(["Overview", "Telemetry", "Settings"], 0)
-    );
     verticalTabsTracker = ModelTracker!TabsModel(
       new TabsModel(
         ["Video Track", "Audio Track", "Subtitles", "Chapters"],
         0
       )
     );
-    subPanelTracker = ModelTracker!SwitcherModel(new SwitcherModel());
 
     buildSwitcherSection();
     buildDynamicSection();
@@ -119,7 +115,6 @@ final class TabControlPage {
     }
 
     const auto m = tracker.getModel();
-    updateSubPanels(m.subTab);
 
     updateCaption(
       eventLogLabel,
@@ -205,17 +200,6 @@ private:
     );
   }
 
-  void updateSubPanels(size_t activeIdx) {
-    const size_t targetIdx = activeIdx < 2 ? activeIdx : 2;
-    if (subPanelTracker.getModel().activeIndex != targetIdx ||
-        subPanelTracker.getModel().selectNone ||
-        subPanelTracker.getModel().activeName.length > 0) {
-      auto sm = subPanelTracker.edit();
-      sm.selectIndex(targetIdx);
-      subPanelTracker.commit(sm);
-    }
-  }
-
   void updateVerticalInspector(size_t trackIdx) {
     import std.format : format;
 
@@ -266,15 +250,18 @@ private:
       .fontSize(12.0f)
       .build();
 
-    TabControlBuilder b;
-    b.name("subTabControl")
-      .modelTracker(subTabsTracker)
+    TabbedPanelBuilder b;
+    auto panel = b
+      .name("subTabs")
+      .tabs(["Overview", "Telemetry", "Settings"])
       .event(fEvents.pageTabSwitch)
       .buttonSize(160.0f, 30.0f)
-      .gap(10.0f)
-      .build(ui, card, RectF(16, 62, 570, 32), ui);
+      .tabGap(10.0f)
+      .panelGap(10.0f)
+      .framed(false)
+      .build(ui, card, RectF(16, 62, 573, 172), ui);
 
-    buildSubPanels(card);
+    buildSubPanels(panel.content);
 
     eventLogLabel = WidgetBuilder.make(ui)
       .parent(card)
@@ -286,16 +273,9 @@ private:
       .build();
   }
 
-  void buildSubPanels(Widget card) {
-    subPanelSwitcher = WidgetBuilder.make(ui)
-      .parent(card)
-      .name("subPanelSwitcher")
-      .rect(RectF(16, 104, 573, 130))
-      .switcher(subPanelTracker)
-      .build();
-
+  void buildSubPanels(Widget content) {
     makeSubPanelBox(
-      subPanelSwitcher,
+      content,
       "subPanelOverview",
       ColorF(0.10f, 0.14f, 0.20f, 1.0f),
       ColorF(0.28f, 0.45f, 0.75f, 1.0f),
@@ -306,7 +286,7 @@ private:
     );
 
     makeSubPanelBox(
-      subPanelSwitcher,
+      content,
       "subPanelTelemetry",
       ColorF(0.10f, 0.18f, 0.16f, 1.0f),
       ColorF(0.25f, 0.65f, 0.50f, 1.0f),
@@ -317,14 +297,14 @@ private:
     );
 
     makeSubPanelBox(
-      subPanelSwitcher,
+      content,
       "subPanelSettings",
       ColorF(0.18f, 0.13f, 0.20f, 1.0f),
       ColorF(0.60f, 0.38f, 0.78f, 1.0f),
       "Settings Panel (Tab Index 2)",
-      "TabControlWidgetViewController updates TabsModel.activeTab\n" ~
-        "without consuming the event, allowing DemoController to switch\n" ~
-        "these content panels in response to the same event."
+      "TabControlWidgetViewController handles internal buttonPress,\n" ~
+        "updates TabsModel + SwitcherModel, and emits the public event\n" ~
+        "so app controllers can safely consume it (TabbedPanel)."
     );
   }
 
@@ -681,12 +661,9 @@ private:
   ModelTracker!TabControlPageModel tracker;
   Widget root;
 
-  ModelTracker!TabsModel subTabsTracker;
   ModelTracker!TabsModel dynamicTabsTracker;
   ModelTracker!TabsModel verticalTabsTracker;
-  ModelTracker!SwitcherModel subPanelTracker;
 
-  Widget subPanelSwitcher;
   Widget dynamicTabControl;
   Widget eventLogLabel;
   Widget dynamicStatusLabel;
@@ -752,7 +729,7 @@ unittest {
   }
 
   // Materialize TabControl tab buttons via provider and verify Tooltip
-  auto subCtrl = findByName(page.getRootWidget(), "subTabControl");
+  auto subCtrl = findByName(page.getRootWidget(), "subTabsTabControl");
   assert(subCtrl !is null);
   auto tabsContainer = findWidgetArray(subCtrl);
   assert(tabsContainer !is null);

@@ -318,21 +318,7 @@ private:
     if (tab != OptionsTab.basic) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
     }
-    auto tabsTracker = &fWidgets.overlays.getOptionsTabsTracker();
-    if (tabsTracker.getModel().activeTab != idx) {
-      auto te = tabsTracker.edit();
-      te.activeTab = idx;
-      tabsTracker.commit(te);
-    }
-    auto swTracker = &fWidgets.overlays.getOptionsSwitcherTracker();
-    const auto sm = swTracker.getModel();
-    if (sm.selectNone || sm.activeName.length > 0 || sm.activeIndex != idx) {
-      auto se = swTracker.edit();
-      se.selectIndex(idx);
-      swTracker.commit(se);
-    }
-    fWidgets.overlays.optionsBasicPage.visible = (tab == OptionsTab.basic);
-    fWidgets.overlays.optionsCropPage.visible = (tab == OptionsTab.crop);
+    fWidgets.overlays.getOptionsTabs().selectTab(idx);
   }
 
   /// Shows the dialog card of `kind` on the shared dialog layer and closes
@@ -1272,11 +1258,11 @@ unittest {
     modelTracker.commit(mc);
   }
   view.update();
-  assert(view.fWidgets.overlays.getOptionsTabsTracker().getModel().activeTab
-    == 0);
+  assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
+    .activeTab == 0);
   assert(
-    view.fWidgets.overlays.getOptionsSwitcherTracker().getModel().activeIndex
-      == 0
+    view.fWidgets.overlays.getOptionsTabs().switcherTracker.getModel()
+      .activeIndex == 0
   );
   assert(view.fWidgets.overlays.optionsBasicPage.visible);
   assert(!view.fWidgets.overlays.optionsCropPage.visible);
@@ -1289,11 +1275,11 @@ unittest {
     modelTracker.commit(mc);
   }
   view.update();
-  assert(view.fWidgets.overlays.getOptionsTabsTracker().getModel().activeTab
-    == 1);
+  assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
+    .activeTab == 1);
   assert(
-    view.fWidgets.overlays.getOptionsSwitcherTracker().getModel().activeIndex
-      == 1
+    view.fWidgets.overlays.getOptionsTabs().switcherTracker.getModel()
+      .activeIndex == 1
   );
   assert(!view.fWidgets.overlays.optionsBasicPage.visible);
   assert(view.fWidgets.overlays.optionsCropPage.visible);
@@ -1319,7 +1305,7 @@ unittest {
   import yguilib.app : App;
   import yguilib.controller : DefaultController, Effects;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.controls.tabcontrol : TabIndex;
+  import yguilib.controls.tabcontrol : TabControlEvents, TabIndex;
   import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
   import yguilib.timers : invalidTimerId, TimerId, TimerMode;
   import yvidtrim.commands : registerYvidtrimCommands;
@@ -1349,6 +1335,9 @@ unittest {
     TimerId switchTid = invalidTimerId;
     TimerId quitTid = invalidTimerId;
     bool tabsReadyOnFirstFrame = false;
+    bool basicVisibleBeforeSwitch = false;
+    float basicCardWidth = 0.0f;
+    bool basicComboFits = false;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -1363,8 +1352,15 @@ unittest {
         auto ow = view.fWidgets.overlays;
         auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
         tabsReadyOnFirstFrame = (tabs.getChildren().length == 2);
+        basicVisibleBeforeSwitch =
+          ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
+        basicCardWidth = ow.optionsCard.rect.width;
+        basicComboFits = (ow.optionsContainerCombo.rect.x
+          + ow.optionsContainerCombo.rect.width
+          <= ow.optionsBasicPage.rect.width + 0.5f);
+        const tcEv = ui.getEvents().set!TabControlEvents();
         sendAppEvent(
-          ViewAppEventBuilder(events.optionsTabSwitch.id)
+          ViewAppEventBuilder(tcEv.buttonPress)
             .viewWidget(ow.optionsTabControl)
             .payload(TabIndex(1))
             .build()
@@ -1412,6 +1408,9 @@ unittest {
   assert(probe.observed);
   assert(probe.firstFrameTabCount == 2);
   assert(checkCtrl.tabsReadyOnFirstFrame);
+  assert(checkCtrl.basicVisibleBeforeSwitch);
+  assert(checkCtrl.basicCardWidth >= 430.0f);
+  assert(checkCtrl.basicComboFits);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
   assert(tabs.getChildren().length == 2);
@@ -1421,7 +1420,7 @@ unittest {
     == tabInactiveBg);
   assert(tabs.getChildren()[1].components.button.style.normal.bg
     == tabActiveBg);
-  assert(ow.optionsCard.rect.width >= 430.0f);
-  assert(ow.optionsContainerCombo.rect.x + ow.optionsContainerCombo.rect.width
-    <= ow.optionsBasicPage.rect.width + 0.5f);
+  assert(!ow.optionsBasicPage.visible);
+  assert(ow.optionsCropPage.visible);
+  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 1);
 }

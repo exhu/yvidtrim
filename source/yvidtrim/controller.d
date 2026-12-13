@@ -322,11 +322,9 @@ public:
       if (isYvidtrimCommand(fCommands, ev.getView().id)) {
         return handleCommand(ev);
       }
-      // Leave optionsTabSwitch unconsumed so TabControlWidgetViewController
-      // also receives it and refreshes the active tab button styling.
       if (fEvents.optionsTabSwitch.matches(ev)) {
         setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
-        return HandleResult.update();
+        return HandleResult.consumedUpdate();
       }
       if (handleViewEvent(ev)) {
         return HandleResult.consumedUpdate();
@@ -2940,17 +2938,17 @@ unittest {
   ));
 
   // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop
-  // without consuming the event (so TabControlWidgetViewController sees it).
+  // and consumes the event.
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   const res1 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(1))
   );
-  assert(!res1.consume);
+  assert(res1.consume);
   assert(mt.getModel().optionsTab == OptionsTab.crop);
   const res0 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(0))
   );
-  assert(!res0.consume);
+  assert(res0.consume);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   ctrl.onPop();
 }

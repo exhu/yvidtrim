@@ -102,7 +102,7 @@ final class DemoController : DefaultController {
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       if (handleHeaderTabEvent(ev)) {
-        return HandleResult.update();
+        return HandleResult.consumedUpdate();
       }
       if (fCommands.quit.matches(ev)) {
         return handleQuit();
@@ -262,7 +262,7 @@ unittest {
   auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
   assert(hrHeader.effects.update);
-  assert(!hrHeader.consume);
+  assert(hrHeader.consume);
   assert(demoCtrl.tracker.getModel().activePage == 3);
   assert(demoCtrl.tabsTracker.getModel().activeTab == 3);
   assert(demoCtrl.update() == Effects.withView());

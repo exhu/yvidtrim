@@ -387,6 +387,18 @@ struct TabControlStyle {
   ButtonRepeat arrowRepeat = ButtonRepeat(true);
 }
 
+/// Visual styling and layout configuration for a `TabbedPanel`.
+struct TabbedPanelStyle {
+  TabControlStyle tabs;
+  float tabGap = 4.0f;
+  float panelGap = 0.0f;
+  ColorF contentBg = ColorF(0.08f, 0.10f, 0.14f, 1.0f);
+  ColorF contentBorder = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
+  float contentRadius = 6.0f;
+  float contentBorderWidth = 1.0f;
+  Insets contentPadding = Insets.all(12.0f);
+}
+
 /// Default main-axis size in logical points for unmeasured `VirtList` items.
 enum defaultVirtListItemMainSize = 48.0f;
 

@@ -1,15 +1,3 @@
-- yguilib: decouple composite control sync (e.g. `TabControl`) from
-  controller stack order and event consumption—either drive `TabsModel`
-  visual sync in a `WidgetSystem` (like `SwitcherSystem`) or update
-  `TabsModel` on internal `buttonPress` before emitting the public `switched`
-  event so app controllers can safely consume `switched`.
-
-
-- yguilib: add a `TabbedPanelBuilder` (or shared `TabControl` + `Switcher`
-  selection binding and style in `yguilib.style`) so tabbed pages do not need
-  manual boilerplate for `TabsModel`, `SwitcherModel`, zero-gap wrapper,
-  framed container, and controller/view sync.
-
 - make C shortcut for Crop on the main screen (enters crop edit mode, after
 confirm/cancel returns to options Crop page, as if it is called from already
 opened options dialog before).

@@ -91,7 +91,7 @@ final class TabControlPageController : DefaultController {
 
       const size_t idx = ev.getView().payload.get!TabIndex().index;
       if (handleTabSwitch(id, idx)) {
-        return HandleResult.update();
+        return HandleResult.consumedUpdate();
       }
       return super.handleEvent(ev);
     }
@@ -242,8 +242,8 @@ unittest {
   auto trackers = TabControlPageTrackers.make();
   auto ctrl = makeController(ui, root, demoTracker, trackers);
 
-  // Tab switch events must not be consumed so TabControlWidgetViewController
-  // on the stack also receives them.
+  // Tab switch events are consumed by the page controller (TabControl already
+  // updated its TabsModel on the internal buttonPress event).
   import yguilib.controls.tabcontrol : TabIndex;
 
   const events = ui.getEvents().set!TabControlPageEvents();
@@ -252,7 +252,7 @@ unittest {
     .build();
   auto hrSub = ctrl.handleEvent(evSub);
   assert(hrSub.effects.update);
-  assert(!hrSub.consume);
+  assert(hrSub.consume);
   assert(trackers.page.getModel().subTab == 2);
 
   auto evDyn = ViewAppEventBuilder(events.dynamicTabSwitch)
@@ -260,7 +260,7 @@ unittest {
     .build();
   auto hrDyn = ctrl.handleEvent(evDyn);
   assert(hrDyn.effects.update);
-  assert(!hrDyn.consume);
+  assert(hrDyn.consume);
   assert(trackers.page.getModel().dynamicTab == 1);
 
   auto evVert = ViewAppEventBuilder(events.verticalTabSwitch)
@@ -268,7 +268,7 @@ unittest {
     .build();
   auto hrVert = ctrl.handleEvent(evVert);
   assert(hrVert.effects.update);
-  assert(!hrVert.consume);
+  assert(hrVert.consume);
   assert(trackers.page.getModel().verticalTab == 3);
 
   // Mutation events are consumed

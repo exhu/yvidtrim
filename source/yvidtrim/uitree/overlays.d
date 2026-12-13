@@ -16,7 +16,7 @@ import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
   TextDialogBuilder, TextDialogWidgets;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
-import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
+import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
 import yguilib.events.event_id : EventId;
@@ -32,7 +32,6 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListProvider;
@@ -303,20 +302,13 @@ struct OverlayWidgets {
     return fCropHEditTracker.get;
   }
 
-  /// Tracked options dialog tab control model (initialized by `buildOverlays`).
-  ref ModelTracker!TabsModel getOptionsTabsTracker() return {
-    return fOptionsTabsTracker.get;
-  }
-
-  /// Tracked options dialog page switcher model (initialized by
-  /// `buildOverlays`).
-  ref ModelTracker!SwitcherModel getOptionsSwitcherTracker() return {
-    return fOptionsSwitcherTracker.get;
+  /// Options dialog tabbed panel (initialized by `buildOverlays`).
+  ref TabbedPanel getOptionsTabs() return {
+    return fOptionsTabs.get;
   }
 
 private:
-  Nullable!(ModelTracker!TabsModel) fOptionsTabsTracker;
-  Nullable!(ModelTracker!SwitcherModel) fOptionsSwitcherTracker;
+  Nullable!TabbedPanel fOptionsTabs;
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
@@ -655,45 +647,16 @@ void buildOptionsOverlay(
     .closeEvent(events.close)
     .build(ui, ow.optionsCard);
 
-  auto tabsGroup = WidgetBuilder.make(ui)
-    .parent(ow.optionsCard)
-    .name("optionsTabsGroup")
-    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
-    .autoSize()
-    .flexDirection(FlexDirection.column)
-    .gap(0.0f)
-    .alignItems(AlignItems.stretch)
-    .build();
-
-  auto tabsTracker = ModelTracker!TabsModel(
-    new TabsModel(["Basic", "Crop"], 0)
-  );
-  ow.fOptionsTabsTracker = ModelTracker!TabsModel.from(tabsTracker);
-  TabControlBuilder tb;
-  ow.optionsTabControl = tb
-    .name("optionsTabControl")
-    .modelTracker(ow.getOptionsTabsTracker())
+  TabbedPanelBuilder tb;
+  auto panel = tb
+    .name("optionsTabs")
+    .tabs(["Basic", "Crop"])
     .event(events.optionsTabSwitch)
     .buttonSize(90.0f, 28.0f)
-    .gap(4.0f)
-    .build(ui, tabsGroup, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
-
-  auto switcherTracker = ModelTracker!SwitcherModel(new SwitcherModel());
-  ow.fOptionsSwitcherTracker = ModelTracker!SwitcherModel.from(switcherTracker);
-  ow.optionsPageSwitcher = WidgetBuilder.make(ui)
-    .parent(tabsGroup)
-    .name("optionsPageSwitcher")
-    .rect(RectF(0, 0, optionsInnerWidth, 28.0f))
-    .autoSize()
-    .flexDirection(FlexDirection.column)
-    .alignItems(AlignItems.stretch)
-    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 1.0f))
-    .bgRadius(6.0f)
-    .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f))
-    .borderWidth(1.0f)
-    .paddingAll(12.0f)
-    .switcher(ow.getOptionsSwitcherTracker())
-    .build();
+    .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
+  ow.fOptionsTabs = panel;
+  ow.optionsTabControl = panel.tabControl;
+  ow.optionsPageSwitcher = panel.content;
 
   ow.optionsBasicPage = WidgetBuilder.make(ui)
     .parent(ow.optionsPageSwitcher)
@@ -1026,8 +989,9 @@ unittest {
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
   assert(ow.optionsCard.name == "optionsCard");
-  assert(ow.optionsTabControl.name == "optionsTabControl");
-  assert(ow.optionsPageSwitcher.name == "optionsPageSwitcher");
+  assert(ow.getOptionsTabs().root.name == "optionsTabs");
+  assert(ow.optionsTabControl.name == "optionsTabsTabControl");
+  assert(ow.optionsPageSwitcher.name == "optionsTabsContent");
   assert(ow.optionsBasicPage.name == "optionsBasicPage");
   assert(ow.optionsCropPage.name == "optionsCropPage");
   assert(ow.optionsKeepAudioCheckbox.name == "optionsKeepAudioCheckbox");

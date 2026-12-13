@@ -43,7 +43,7 @@ yvidtrim/
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   ├── register.d            # registerStandardControls(ui)
-│   │   │   └── tabcontrol.d, virtlist.d # TabControl; VirtList widget & view
+│   │   │   └── tabcontrol.d, tabbed_panel.d, virtlist.d # Tabs; VirtList
 │   │   ├── events/        # app_event, event_id, keyboard, mouse, gamepad, ...
 │   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
 │   │   │   ├── canvas.d, canvas_types.d, path2d.d # Canvas; *_test.d (GL)
