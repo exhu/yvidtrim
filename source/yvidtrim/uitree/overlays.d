@@ -652,6 +652,7 @@ void buildOptionsOverlay(
     .name("optionsTabs")
     .tabs(["Basic", "Crop"])
     .event(events.optionsTabSwitch)
+    .ctrlTabSwitch(true)
     .buttonSize(90.0f, 28.0f)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
   ow.fOptionsTabs = panel;

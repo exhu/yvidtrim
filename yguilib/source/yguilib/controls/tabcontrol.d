@@ -16,14 +16,17 @@ import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.events.app_event : AppEvent;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
+import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.events.payload : ViewEventDef;
+import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : defaultTabGap, TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyVisible, Widget,
+  WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
@@ -33,7 +36,9 @@ import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
   FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
-import yguilib.widgets.system : SystemPhase, WidgetSystem, WidgetSystemContext;
+import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
+  WidgetSystemContext, WidgetSystemHost;
+import yguilib.widgets.visible : VisibleWidgets;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -182,6 +187,11 @@ struct TabControlRegistration {
   EventId pressEvent;
   /// Optional `SwitcherModel` tracker kept in sync with `activeTab`.
   Nullable!(ModelTracker!SwitcherModel) switcherTracker;
+  /// When true, `Ctrl+Tab` / `Ctrl+Shift+Tab` cycles this `TabControl`.
+  bool ctrlTabSwitch = false;
+  /// Optional ancestor widget delimiting focus affinity for `Ctrl+Tab`
+  /// (defaults to the `TabControl` root widget when null).
+  Widget keyScope = null;
 
   /// Sets the left/decrement scroll button.
   ref TabControlRegistration withLeftButton(Widget btn) return {
@@ -238,6 +248,18 @@ struct TabControlRegistration {
     assignBuilderTracker(switcherTracker, tracker);
     return this;
   }
+
+  /// Enables or disables `Ctrl+Tab` / `Ctrl+Shift+Tab` tab cycling.
+  ref TabControlRegistration withCtrlTabSwitch(bool enabled) return {
+    ctrlTabSwitch = enabled;
+    return this;
+  }
+
+  /// Sets the focus-affinity scope widget for `Ctrl+Tab` (may be null).
+  ref TabControlRegistration withKeyScope(Widget scopeWidget) return {
+    keyScope = scopeWidget;
+    return this;
+  }
 }
 
 /// Internal bookkeeping entry tracking composite TabControl parts.
@@ -252,6 +274,8 @@ private final class TabControlEntry {
   FlexDirection direction;
   EventId event;
   EventId pressEvent;
+  bool ctrlTabSwitch = false;
+  Widget keyScope;
   float lastViewportMain = -1.0f;
   PointF lastContentSize = PointF(0.0f, 0.0f);
   PointF lastViewportSize = PointF(0.0f, 0.0f);
@@ -295,6 +319,8 @@ final class TabControlWidgetView : WidgetViewBase {
     entry.direction = reg.direction;
     entry.event = reg.event;
     entry.pressEvent = reg.pressEvent;
+    entry.ctrlTabSwitch = reg.ctrlTabSwitch;
+    entry.keyScope = reg.keyScope;
     if (!reg.switcherTracker.isNull) {
       entry.switcherTracker =
         ModelTracker!SwitcherModel.from(reg.switcherTracker.get);
@@ -456,6 +482,58 @@ final class TabControlWidgetView : WidgetViewBase {
   }
 
   /**
+   * Advances (`step >= 0`) or rewinds (`step < 0`) `activeTab` of `viewWidget`
+   * with wrap-around. Returns the new active tab index when changed, else null.
+   */
+  Nullable!size_t cycleTab(Widget viewWidget, int step) {
+    assert(viewWidget !is null, "viewWidget must not be null");
+    auto entry = findEntry(tabEntries, viewWidget);
+    if (entry is null) {
+      return Nullable!size_t.init;
+    }
+    const size_t count = entry.tracker.getModel().tabNames.length;
+    if (count <= 1) {
+      return Nullable!size_t.init;
+    }
+    const size_t cur = entry.tracker.getModel().activeTab % count;
+    const size_t nextIdx = (step < 0)
+      ? (cur + count - 1) % count
+      : (cur + 1) % count;
+    if (!selectTab(viewWidget, nextIdx)) {
+      return Nullable!size_t.init;
+    }
+    return Nullable!size_t(nextIdx);
+  }
+
+  /**
+   * Finds the eligible `ctrlTabSwitch`-enabled `TabControl` root widget within
+   * `scopeRoot` (null = unscoped): first by walking `focused` up its parent
+   * chain against each entry's `keyScope`, then topmost in `visibleWidgets`,
+   * then last in `viewWidgets`.
+   * `visibleWidgets`, `scopeRoot`, and `focused` are allowed to be null.
+   */
+  Widget findCtrlTabTarget(
+    VisibleWidgets visibleWidgets,
+    Widget scopeRoot,
+    Widget focused
+  ) {
+    if (Widget byFocus = findCtrlTabByFocus(focused, scopeRoot)) {
+      return byFocus;
+    }
+    foreach_reverse (ref vw; visibleWidgets) {
+      if (isCtrlTabEligible(vw.widget, scopeRoot)) {
+        return vw.widget;
+      }
+    }
+    foreach_reverse (w; viewWidgets) {
+      if (isCtrlTabEligible(w, scopeRoot)) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Jumps the viewport scroll offset to the next tab button origin,
    * clamped to maxScroll.
    */
@@ -562,6 +640,37 @@ private:
   }
 
   TabControlEntry[Widget] tabEntries;
+
+  Widget findCtrlTabByFocus(Widget focused, Widget scopeRoot) {
+    for (Widget anc = focused; anc !is null; anc = anc.getParent()) {
+      foreach_reverse (w; viewWidgets) {
+        if (!isCtrlTabEligible(w, scopeRoot)) {
+          continue;
+        }
+        auto entry = findEntry(tabEntries, w);
+        Widget ks = (entry.keyScope !is null && !entry.keyScope.getReleased())
+          ? entry.keyScope
+          : w;
+        if (anc is ks) {
+          return w;
+        }
+      }
+    }
+    return null;
+  }
+
+  bool isCtrlTabEligible(Widget w, Widget scopeRoot) {
+    if (w is null || w.getReleased() || !isEffectivelyVisible(w) ||
+        !w.inputEnabled) {
+      return false;
+    }
+    if (scopeRoot !is null && w !is scopeRoot && !w.isChildOf(scopeRoot)) {
+      return false;
+    }
+    auto entry = findEntry(tabEntries, w);
+    return entry !is null && entry.ctrlTabSwitch &&
+      entry.tracker.getModel().tabNames.length > 1;
+  }
 
   bool scrollStep(Widget viewWidget, int dir) {
     assert(viewWidget !is null, "viewWidget must not be null");
@@ -1044,6 +1153,20 @@ struct TabControlBuilder {
     return this;
   }
 
+  /// Enables or disables `Ctrl+Tab` / `Ctrl+Shift+Tab` tab cycling (default
+  /// `false`).
+  ref TabControlBuilder ctrlTabSwitch(bool enabled) return {
+    fCtrlTabSwitch = enabled;
+    return this;
+  }
+
+  /// Sets the focus-affinity scope widget for `Ctrl+Tab` (may be null;
+  /// defaults to the built `TabControl` root).
+  ref TabControlBuilder keyScope(Widget scopeWidget) return {
+    fKeyScope = scopeWidget;
+    return this;
+  }
+
   ref TabControlBuilder direction(FlexDirection dir) return {
     flexDir = dir;
     return this;
@@ -1188,7 +1311,9 @@ private:
       .withStyle(btnStyle)
       .withDirection(flexDir)
       .withEvent(p.targetEvent)
-      .withPressEvent(p.ev.buttonPress);
+      .withPressEvent(p.ev.buttonPress)
+      .withCtrlTabSwitch(fCtrlTabSwitch)
+      .withKeyScope(fKeyScope);
     if (!fSwitcherTracker.isNull) {
       reg.withSwitcherTracker(fSwitcherTracker.get);
     }
@@ -1278,6 +1403,8 @@ private:
   Nullable!(ModelTracker!TabsModel) tabsTracker;
   Nullable!(ModelTracker!SwitcherModel) fSwitcherTracker;
   EventChoice fEvent;
+  bool fCtrlTabSwitch = false;
+  Widget fKeyScope = null;
   FlexDirection flexDir = FlexDirection.row;
   float flexGap = defaultTabGap;
   JustifyContent flexJustify = JustifyContent.start;
@@ -1313,7 +1440,56 @@ public:
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.update | SystemPhase.preLayout;
+    return SystemPhase.event | SystemPhase.update | SystemPhase.preLayout;
+  }
+
+  override SystemEventResult handleEvent(
+    in AppEvent event,
+    ref WidgetSystemContext ctx
+  ) {
+    if (event.getKind() != AppEvent.Kind.keyDown) {
+      return SystemEventResult(false, false);
+    }
+    const AppEvent.KeyData k = event.getKeyData();
+    if (!isCtrlTabKey(k)) {
+      return SystemEventResult(false, false);
+    }
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (h !is null && h.getCapturedWidget() !is null) {
+      return SystemEventResult(false, false);
+    }
+    Widget scopeRoot = scopeRootFromRoot(ctx.root);
+    if (ctx.root !is null && scopeRoot is null) {
+      return SystemEventResult(false, false);
+    }
+    Widget focused = h !is null ? h.getFocusedWidget() : null;
+    Widget target = fView.findCtrlTabTarget(
+      ctx.visibleWidgets, scopeRoot, focused
+    );
+    if (target is null) {
+      return SystemEventResult(false, false);
+    }
+    if (k.repeat) {
+      return SystemEventResult(true, false);
+    }
+    const int step = (k.mod & Keymod.shift) != 0 ? -1 : 1;
+    const auto nextIdx = fView.cycleTab(target, step);
+    if (nextIdx.isNull) {
+      return SystemEventResult(false, false);
+    }
+    if (h !is null) {
+      const EventId evId = fView.event(target);
+      if (!evId.isNull) {
+        auto viewEv = ViewAppEventBuilder(evId)
+          .widget(target)
+          .viewWidget(target)
+          .payload(TabIndex(nextIdx.get()))
+          .build();
+        h.sendAppEvent(viewEv);
+      }
+      h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+    }
+    return SystemEventResult(true, true);
   }
 
   override void update(ref WidgetSystemContext ctx) {
@@ -1327,6 +1503,14 @@ public:
   }
 
 private:
+  static bool isCtrlTabKey(in AppEvent.KeyData k) nothrow @safe @nogc {
+    if ((k.mod & Keymod.ctrl) == 0 ||
+        (k.mod & (Keymod.alt | Keymod.gui)) != 0) {
+      return false;
+    }
+    return k.key == Keycode.tab || k.scancode == Scancode.tab;
+  }
+
   TabControlWidgetView fView;
 }
 
@@ -2070,7 +2254,10 @@ unittest {
     syncSys.getPriority() == TabControlSyncSystem.tabControlSyncSystemPriority
   );
   assert(syncSys.getPriority() < SwitcherSystem.switcherSystemPriority);
-  assert(syncSys.getPhases() == (SystemPhase.update | SystemPhase.preLayout));
+  assert(
+    syncSys.getPhases() ==
+      (SystemPhase.event | SystemPhase.update | SystemPhase.preLayout)
+  );
 
   auto tabsModel = new TabsModel(["One", "Two", "Three"], 1);
   auto tabsTracker = ModelTracker!TabsModel(tabsModel);
@@ -2181,4 +2368,175 @@ unittest {
   assert(ui.sentEvents.length == 0);
 
   ui.releaseWidget(tabRoot);
+}
+
+// Ctrl+Tab / Ctrl+Shift+Tab switching: opt-in default, wrap-around, repeat
+// suppression, modifier filtering, modal scoping, captured mode, and keyScope.
+unittest {
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost,
+    RecordingUiSystem;
+
+  auto ui = new RecordingUiSystem();
+  const customEv = ui.getEvents().register("test.tabcontrol.ctrlTab");
+  registerTabControl(ui);
+  auto syncSys = tabControlSyncSystem(ui);
+  assert(syncSys !is null);
+  auto host = new MockWidgetSystemHost();
+  syncSys.onRegister(host);
+
+  AppEvent keyDown(Keycode kc, Scancode sc, ushort mod, bool rep) {
+    return AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, kc, sc, mod, rep)
+    );
+  }
+
+  auto root = WidgetBuilder.make(ui)
+    .name("winRoot")
+    .rect(RectF(0, 0, 800, 600))
+    .build();
+
+  // Default opt-out TabControl does not consume Ctrl+Tab.
+  auto optOutModel = new TabsModel(["A", "B"], 0);
+  TabControlBuilder bOut;
+  Widget optOut = bOut
+    .name("optOut")
+    .model(optOutModel)
+    .build(ui, root, RectF(0, 0, 200, 32), null);
+
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.root = root;
+  assert(
+    !syncSys.handleEvent(
+      keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+    ).consumed
+  );
+  assert(optOutModel.activeTab == 0);
+
+  // Opt-in TabControl cycles forward and backward with wrap-around.
+  auto m1 = new TabsModel(["One", "Two", "Three"], 0);
+  auto sw1 = new SwitcherModel();
+  auto sw1Tr = ModelTracker!SwitcherModel(sw1);
+  TabControlBuilder b1;
+  Widget tc1 = b1
+    .name("tc1")
+    .model(m1)
+    .switcherTracker(sw1Tr)
+    .event(customEv)
+    .ctrlTabSwitch(true)
+    .build(ui, root, RectF(0, 0, 300, 32), null);
+
+  // Plain Tab, Shift+Tab, Ctrl+Alt+Tab, Ctrl+Gui+Tab are ignored.
+  assert(!syncSys.handleEvent(keyDown(Keycode.tab, Scancode.tab, 0, false),
+    ctx).consumed);
+  assert(!syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lshift, false), ctx).consumed);
+  assert(!syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lalt, false),
+    ctx).consumed);
+  assert(!syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lgui, false),
+    ctx).consumed);
+
+  // Ctrl+Tab advances 0 -> 1 -> 2 -> 0 and emits public event + update.
+  auto r1 = syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  );
+  assert(r1.consumed && r1.requestUpdateView);
+  assert(m1.activeTab == 1 && sw1.activeIndex == 1);
+  assert(host.sentEvents.length == 2);
+  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
+  assert(host.sentEvents[0].getView().id == customEv);
+  assert(host.sentEvents[0].getView().viewWidget is tc1);
+  assert(host.sentEvents[0].getView().payload.get!TabIndex().index == 1);
+  assert(host.sentEvents[1].getKind() == AppEvent.Kind.update);
+  host.sentEvents = null;
+
+  // Auto-repeat Ctrl+Tab is consumed without switching.
+  auto rRep = syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, true), ctx
+  );
+  assert(rRep.consumed && !rRep.requestUpdateView);
+  assert(m1.activeTab == 1);
+  assert(host.sentEvents.length == 0);
+
+  // Ctrl+Shift+Tab rewinds 1 -> 0 -> 2.
+  assert(syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift, false),
+    ctx
+  ).consumed);
+  assert(m1.activeTab == 0 && sw1.activeIndex == 0);
+  assert(syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.rshift, false),
+    ctx
+  ).consumed);
+  assert(m1.activeTab == 2 && sw1.activeIndex == 2);
+  assert(syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  ).consumed);
+  assert(m1.activeTab == 0 && sw1.activeIndex == 0);
+
+  // Captured mode suppresses Ctrl+Tab switching.
+  host.capturedWidget = optOut;
+  assert(!syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  ).consumed);
+  assert(m1.activeTab == 0);
+  host.capturedWidget = null;
+
+  // Modal root blocks background TabControl and routes to modal TabControl.
+  auto modal = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("modalLayer")
+    .rect(RectF(0, 0, 800, 600))
+    .focusModalRoot(true)
+    .build();
+  assert(!syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  ).consumed);
+  assert(m1.activeTab == 0);
+
+  auto mModal = new TabsModel(["Basic", "Crop"], 0);
+  TabControlBuilder bModal;
+  bModal
+    .name("modalTabs")
+    .model(mModal)
+    .ctrlTabSwitch(true)
+    .build(ui, modal, RectF(0, 0, 200, 32), null);
+  assert(syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  ).consumed);
+  assert(mModal.activeTab == 1);
+  assert(m1.activeTab == 0);
+
+  // Nested keyScope focus affinity inside modal.
+  auto innerScope = WidgetBuilder.make(ui)
+    .parent(modal)
+    .name("innerScope")
+    .rect(RectF(0, 0, 200, 100))
+    .build();
+  auto innerChild = WidgetBuilder.make(ui)
+    .parent(innerScope)
+    .name("innerChild")
+    .rect(RectF(0, 0, 100, 30))
+    .build();
+  auto mInner = new TabsModel(["I0", "I1"], 0);
+  TabControlBuilder bInner;
+  bInner
+    .name("innerTabs")
+    .model(mInner)
+    .ctrlTabSwitch(true)
+    .keyScope(innerScope)
+    .build(ui, innerScope, RectF(0, 0, 200, 32), null);
+
+  host.focusWidget(innerChild);
+  assert(syncSys.handleEvent(
+    keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
+  ).consumed);
+  assert(mInner.activeTab == 1);
+  assert(mModal.activeTab == 1);
+
+  syncSys.onUnregister();
+  ui.releaseWidget(root);
 }

@@ -144,29 +144,21 @@ private:
     return HandleResult.consumedQuit();
   }
 
-  /// Handles the page switching commands (next, previous, go to page N).
+  /// Handles the page switching commands (go to page N).
   /// Returns true if `ev` was one of them.
   bool handlePageCommand(in AppEvent ev) {
     auto model = tracker.edit();
     const size_t prevPage = model.activePage;
-    bool handled = true;
+    bool handled = false;
 
-    if (fCommands.nextPage.matches(ev)) {
-      model.activePage = (model.activePage + 1) % getPageCount();
-    } else if (fCommands.prevPage.matches(ev)) {
-      model.activePage =
-        (model.activePage + getPageCount() - 1) % getPageCount();
-    } else {
-      handled = false;
-      const size_t count = getPageCount() < pageKeyCount
-        ? getPageCount()
-        : pageKeyCount;
-      foreach (i; 0 .. count) {
-        if (fCommands.goPage(i).matches(ev)) {
-          model.activePage = i;
-          handled = true;
-          break;
-        }
+    const size_t count = getPageCount() < pageKeyCount
+      ? getPageCount()
+      : pageKeyCount;
+    foreach (i; 0 .. count) {
+      if (fCommands.goPage(i).matches(ev)) {
+        model.activePage = i;
+        handled = true;
+        break;
       }
     }
 
@@ -199,11 +191,15 @@ unittest {
   import guidemo.view : createHeaderTabsModel;
   import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
     CommandSource;
+  import yguilib.controls.tabcontrol : registerTabControl,
+    tabControlSyncSystem;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
 
   auto ui = makeHeadlessUiSystem();
+  registerTabControl(ui);
   const cmds = registerGuidemoCommands(ui);
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
@@ -290,28 +286,76 @@ unittest {
   assert(ui.getCommands().findKeyBinding(
     makeKeyDown(Keycode.f6, Scancode.f6).getKeyData(), false) is null);
 
-  // Ctrl+Tab / Ctrl+Shift+Tab switch pages, wrapping both ways
-  assert(bound(
-    makeModKeyDown(Keycode.tab, Scancode.tab, Keymod.lctrl), cmds.nextPage
-  ));
-  assert(bound(
-    makeModKeyDown(
-      Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift
-    ),
-    cmds.prevPage
-  ));
+  // Ctrl+Tab / Ctrl+Shift+Tab switch pages via header TabControl, wrapping
+  // both ways (not bound in CommandRegistry).
+  assert(ui.getCommands().findKeyBinding(makeModKeyDown(
+    Keycode.tab, Scancode.tab, Keymod.lctrl).getKeyData(), false) is null);
+  assert(ui.getCommands().findKeyBinding(makeModKeyDown(
+    Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift).getKeyData(),
+    false) is null);
+
+  import yguilib.controller : Controller;
+  import yguilib.object_registry : ObjectRegistry;
+  import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+  import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
+  import yguilib.widgets.widget : Widget;
+  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
+
+  final class TabTestHost : WidgetSystemHost {
+    override void sendAppEvent(AppEvent ev) {
+      if (ev.getKind() == AppEvent.Kind.view) {
+        demoCtrl.handleEvent(ev);
+      }
+    }
+    override void setClipboardText(string text) {}
+    override string getClipboardText() { return null; }
+    override TimerId startControllerTimer(
+      Controller t, uint ms, TimerMode m
+    ) { return invalidTimerId; }
+    override TimerId startSystemTimer(
+      WidgetSystem t, uint ms, TimerMode m
+    ) { return invalidTimerId; }
+    override void stopTimer(TimerId id) {}
+    override bool isTimerActive(TimerId id) const { return false; }
+    override void enterCapturedMode(Widget t) {}
+    override void leaveCapturedMode() {}
+    override Widget getCapturedWidget() { return null; }
+    override ObjectRegistry!WidgetView getWidgetViews() {
+      return ui.getWidgetViews();
+    }
+    override ObjectRegistry!WidgetViewController getWidgetViewControllers() {
+      return ui.getWidgetViewControllers();
+    }
+    override void focusWidget(Widget w) {}
+    override bool focusGroupWithName(string name) { return false; }
+    override Widget getFocusedWidget() { return ui.getFocusedWidget(); }
+    override void clearFocus() {}
+    override bool getFocusVisible() { return false; }
+  }
+
+  auto tabSys = tabControlSyncSystem(ui);
+  assert(tabSys !is null);
+  WidgetSystemContext tabCtx;
+  tabCtx.root = demoView.getRootWidget();
+  tabCtx.host = new TabTestHost();
+  void dispatchCtrlTab(ushort mod) {
+    assert(tabSys.handleEvent(
+      makeModKeyDown(Keycode.tab, Scancode.tab, mod), tabCtx
+    ).consumed);
+  }
+
   const size_t last = getPageCount() - 1;
-  demoCtrl.handleEvent(fire(cmds.nextPage));
+  dispatchCtrlTab(Keymod.lctrl);
   assert(demoCtrl.tracker.getModel().activePage == 10);
   assert(demoCtrl.tabsTracker.getModel().activeTab == 10);
-  demoCtrl.handleEvent(fire(cmds.prevPage));
+  dispatchCtrlTab(Keymod.rctrl | Keymod.lshift);
   assert(demoCtrl.tracker.getModel().activePage == 9);
   demoCtrl.handleEvent(fire(cmds.goPage1));
   assert(demoCtrl.tracker.getModel().activePage == 0);
-  demoCtrl.handleEvent(fire(cmds.prevPage));
+  dispatchCtrlTab(Keymod.rctrl | Keymod.lshift);
   assert(demoCtrl.tracker.getModel().activePage == last);
   assert(demoCtrl.tabsTracker.getModel().activeTab == last);
-  demoCtrl.handleEvent(fire(cmds.nextPage));
+  dispatchCtrlTab(Keymod.lctrl);
   assert(demoCtrl.tracker.getModel().activePage == 0);
 
   // Quit: Q and Esc are bound; the command quits

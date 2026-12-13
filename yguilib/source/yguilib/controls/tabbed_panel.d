@@ -120,6 +120,13 @@ struct TabbedPanelBuilder {
     return this;
   }
 
+  /// Enables or disables `Ctrl+Tab` / `Ctrl+Shift+Tab` tab cycling (default
+  /// `false`).
+  ref TabbedPanelBuilder ctrlTabSwitch(bool enabled) return {
+    fCtrlTabSwitch = enabled;
+    return this;
+  }
+
   /// Sets the tab strip direction: `row` puts tabs on top (column wrapper),
   /// `column` puts vertical tabs on the left (row wrapper).
   ref TabbedPanelBuilder direction(FlexDirection dir) return {
@@ -224,6 +231,8 @@ struct TabbedPanelBuilder {
       .style(fStyle.tabs)
       .gap(fStyle.tabGap)
       .event(targetEvent)
+      .ctrlTabSwitch(fCtrlTabSwitch)
+      .keyScope(root)
       .build(ui, root, RectF(0, 0, 0, 0), registry);
 
     Widget content = buildContent(ui, root, rootName, swTr);
@@ -261,6 +270,7 @@ private:
   size_t fActiveTab = 0;
   Nullable!(ModelTracker!TabsModel) fTabsTracker;
   EventChoice fEvent;
+  bool fCtrlTabSwitch = false;
   FlexDirection fDirection = FlexDirection.row;
   TabbedPanelStyle fStyle;
   bool fFramed = true;
@@ -461,5 +471,81 @@ unittest {
   assert(!panel.selectTab(99));
   assert(!page0.visible && page1.visible && !page2.visible);
 
+  ui.releaseWidget(panel.root);
+}
+
+// Verify TabbedPanelBuilder.ctrlTabSwitch(true) cycles tabs and page
+// visibility on Ctrl+Tab / Ctrl+Shift+Tab even when focus is inside a page.
+unittest {
+  import yguilib.controls.tabcontrol : registerTabControl,
+    tabControlSyncSystem, TabIndex;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+  import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost,
+    RecordingUiSystem;
+
+  auto ui = new RecordingUiSystem();
+  const customEv = ui.getEvents().register("test.tabbedPanel.ctrlTab");
+  registerTabControl(ui);
+  auto syncSys = tabControlSyncSystem(ui);
+  assert(syncSys !is null);
+  auto host = new MockWidgetSystemHost();
+  syncSys.onRegister(host);
+
+  TabbedPanelBuilder b;
+  auto panel = b
+    .name("opts")
+    .tabs(["Basic", "Crop"])
+    .event(customEv)
+    .ctrlTabSwitch(true)
+    .build(ui, null, RectF(0, 0, 400, 200), null);
+
+  Widget page0 = WidgetBuilder.make(ui)
+    .parent(panel.content).name("basicPage").autoSize().build();
+  Widget focusChild = WidgetBuilder.make(ui)
+    .parent(page0).name("basicChild").autoSize().build();
+  Widget page1 = WidgetBuilder.make(ui)
+    .parent(panel.content).name("cropPage").autoSize().build();
+
+  auto swSys = new SwitcherSystem();
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.root = panel.root;
+  syncSys.preLayout(ctx);
+  swSys.preLayout(ctx);
+  assert(page0.visible && !page1.visible);
+
+  host.focusWidget(focusChild);
+  auto ctrlTab = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, false)
+  );
+  auto res = syncSys.handleEvent(ctrlTab, ctx);
+  assert(res.consumed && res.requestUpdateView);
+  assert(panel.tabsTracker.getModel().activeTab == 1);
+  assert(panel.switcherTracker.getModel().activeIndex == 1);
+  assert(host.sentEvents.length == 2);
+  assert(host.sentEvents[0].getView().id == customEv);
+  assert(host.sentEvents[0].getView().payload.get!TabIndex().index == 1);
+
+  syncSys.preLayout(ctx);
+  swSys.preLayout(ctx);
+  assert(!page0.visible && page1.visible);
+
+  auto ctrlShiftTab = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(
+      1, Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lshift, false
+    )
+  );
+  assert(syncSys.handleEvent(ctrlShiftTab, ctx).consumed);
+  assert(panel.tabsTracker.getModel().activeTab == 0);
+  syncSys.preLayout(ctx);
+  swSys.preLayout(ctx);
+  assert(page0.visible && !page1.visible);
+
+  syncSys.onUnregister();
   ui.releaseWidget(panel.root);
 }

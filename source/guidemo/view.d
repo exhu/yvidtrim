@@ -178,6 +178,7 @@ private:
       .name("headerTabControl")
       .modelTracker(tabsTracker)
       .event(fEvents.headerTabSwitch.id)
+      .ctrlTabSwitch(true)
       .gap(10.0f)
       .fractionWidth(1.0f)
       .build(ui, header, RectF(), registry);

@@ -25,3 +25,5 @@ model updates of tab and page switcher.
 
 - switch back to dub as primary build tool -- now it builds faster than meson + ninja,
 probably because there were 400+ targets that were created for each test before.
+
+- look what keyScope means in the code
