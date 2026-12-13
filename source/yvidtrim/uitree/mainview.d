@@ -186,11 +186,9 @@ MainViewWidgets makeMainViewWidgets(
     ui, widgets.content, sbTracker,
     events.timelineSeek.id, events.timelineDrag.id
   );
-  buildInfoStrip(ui, widgets);
-  buildTransportBar(
-    ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands(),
-    transportStyle
-  );
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  buildInfoStrip(ui, widgets, cmds, transportStyle);
+  buildTransportBar(ui, widgets, cmds, transportStyle);
   buildStatusBar(ui, widgets, transportStyle);
   buildCropHintPopup(ui, widgets, events);
   OverlayEvents ovEvents;
@@ -535,13 +533,18 @@ Widget makeVideoSurfaceWidget(
   return b.build();
 }
 
-void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
+void buildInfoStrip(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in YvidtrimCommands cmds,
+  in TransportStyle style
+) {
   widgets.infoStrip = WidgetBuilder.make(ui)
     .parent(widgets.content)
     .name("infoStrip")
-    .rect(RectF(0, 0, 1280, 24))
+    .rect(RectF(0, 0, 1280, style.infoStripHeight))
     .fractionWidth(1.0f)
-    .fixedHeight(24.0f)
+    .fixedHeight(style.infoStripHeight)
     .paddingVh(0.0f, 12.0f)
     .flexRow()
     .gap(12.0f)
@@ -550,16 +553,20 @@ void buildInfoStrip(UiSystem ui, ref MainViewWidgets widgets) {
     .bg(ColorF(0.10f, 0.11f, 0.14f, 1.0f))
     .build();
 
-  widgets.timecodeLabel = WidgetBuilder.make(ui)
-    .parent(widgets.infoStrip)
+  // A button, so it looks clickable; it runs the same command as `G`.
+  ButtonBuilder tc;
+  widgets.timecodeLabel = tc
     .name("timecodeLabel")
-    .rect(RectF(0, 0, 280, 18))
-    .autoSize()
+    .style(style.button)
     .text("00:00:00:00 / 00:00:00:00  frame 0  [0.0x]")
-    .textColor(ColorF(0.92f, 0.94f, 0.98f, 1.0f))
-    .fontSize(12.0f)
-    .ellipsis(false)
-    .build();
+    .fontSize(style.timecodeFontSize)
+    .radius(style.buttonRadius)
+    .padding(style.buttonPadding.top, style.timecodePaddingX)
+    .autoWidth()
+    .fixedHeight(style.timecodeHeight)
+    .command(cmds.jumpTo)
+    .focusable(false)
+    .build(ui, widgets.infoStrip, RectF(0, 0, 0, style.timecodeHeight));
 
   widgets.marksLabel = WidgetBuilder.make(ui)
     .parent(widgets.infoStrip)
@@ -686,7 +693,9 @@ void addUtilityButtons(
       "btnFullscreen", icons.fullscreenEnter, w, cmds.fullscreen
     ),
     TransportBtnSpec("btnExport", icons.exportFile, w, cmds.exportCut),
-    TransportBtnSpec("btnOptions", icons.options, w, cmds.options),
+    TransportBtnSpec(
+      "btnOptions", icons.options, style.optionsButtonWidth, cmds.options
+    ),
     TransportBtnSpec("btnInfo", icons.info, w, cmds.info),
     TransportBtnSpec("btnHelp", icons.help, w, cmds.help),
   ];
@@ -961,6 +970,11 @@ unittest {
     TransportStyle.init.barHeight);
   assert(widgets.transportBar.components.flexContainer !is null);
   assert(widgets.transportBar.components.flexContainer.wrap == FlexWrap.wrap);
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  assert(widgets.timecodeLabel.getParent() is widgets.infoStrip);
+  assert(widgets.timecodeLabel.components.button.command == cmds.jumpTo.id);
+  assert(widgets.timecodeLabel.components.size.width.mode ==
+    SizingMode.auto_);
   assert(widgets.videoContentSwitcher !is null);
   assert(widgets.videoContentSwitcher.components.switcher !is null);
   assert(

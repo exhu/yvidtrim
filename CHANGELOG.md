@@ -9,6 +9,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- `yvidtrim` timecode in the info strip is a button: clicking it opens the
+  jump-to-timecode dialog, as the `G` key does. It is larger for touch use.
+- `yvidtrim` export options button in the transport bar is wider.
+
 ## [0.14.0] - 2026-12-13
 
 ### Added

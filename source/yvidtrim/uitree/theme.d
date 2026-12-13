@@ -90,6 +90,8 @@ struct TransportStyle {
   ButtonStyle button;
   float buttonWidth = 36.0f;
   float playButtonWidth = 48.0f;
+  /// Export options button is wider than the rest: it is a touch target.
+  float optionsButtonWidth = 48.0f;
   float buttonHeight = 28.0f;
   float buttonRadius = 4.0f;
   /// Symmetric padding; the bottom part gives the icon sink room to move.
@@ -113,6 +115,14 @@ struct TransportStyle {
   ColorF separator = ColorF(0.24f, 0.27f, 0.34f, 1.0f);
   float separatorHeight = 22.0f;
   float separatorMargin = 4.0f;
+
+  /// Info strip under the video; tall enough for the timecode button.
+  float infoStripHeight = 34.0f;
+  /// Timecode button in the info strip; clicking it opens jump-to-timecode.
+  /// Its width follows the text; this is the space left and right of it.
+  float timecodePaddingX = 12.0f;
+  float timecodeHeight = 30.0f;
+  float timecodeFontSize = 14.0f;
 }
 
 // Every glyph has valid path data.
