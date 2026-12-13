@@ -1,3 +1,9 @@
+- yvidtrim: HEVC smart cut to .mp4 gives timestamp errors. Decoding the
+  output (`ffmpeg -v error -i out.mp4 -f null -`) reports "non monotonically
+  increasing dts"; .mkv output is clean. Not caused by rotation: an upright
+  copy of `test-samples/rotated270_hevc_aac_10s.mp4` does the same (in 1 s,
+  out 7 s, so head and tail are re-encoded).
+
 - flip/rotate tab to yvidtrim options:
 	- flip/mirror filter checkboxes (vertical, horizontal or both)
 	- 90/180/270 degree rotate filter (do we need counter-clockwise?): checkbox and combobox with the variant to apply
