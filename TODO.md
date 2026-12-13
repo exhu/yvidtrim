@@ -1,8 +1,22 @@
-- yvidtrim: HEVC smart cut to .mp4 gives timestamp errors. Decoding the
-  output (`ffmpeg -v error -i out.mp4 -f null -`) reports "non monotonically
-  increasing dts"; .mkv output is clean. Not caused by rotation: an upright
-  copy of `test-samples/rotated270_hevc_aac_10s.mp4` does the same (in 1 s,
-  out 7 s, so head and tail are re-encoded).
+- yvidtrim: smart cut joins leave video holes and repeated frames. All codecs
+  and containers are affected; HEVC .mp4 merely shows it as "non monotonically
+  increasing dts" in `ffmpeg -v error -i out.mp4 -f null -`. Repro: upright
+  copy of `test-samples/rotated270_hevc_aac_10s.mp4`, in 1 s, out 7 s: 153
+  frames instead of 151.
+  Causes: `-to` on a stream copy cuts by dts and overruns the end keyframe;
+  audio in the intermediate parts shifts video at the joins; open-GOP HEVC
+  keyframes have leading pictures.
+  Fix (tried by hand with ffmpeg 6.1.1, `smartcut/planner.d`):
+	- cut the body by packet count (`-frames:v`) instead of `-to`
+	- open GOP: drop the first keyframe's leading pictures from the body
+	  (`-bsf:v noise=drop=lt(pts\,startpts)`), start the tail at the first
+	  leading picture of the end keyframe; the keyframe index needs packet
+	  counts and leading picture times
+	- concat video-only parts and take the audio from the source in the final
+	  step, stream-copied: no `-ss` on that input (with `-c copy` it starts
+	  at the preceding video keyframe), trim with `-bsf:a noise=drop=...`
+	  and `setts` instead
+	- check the plain stream-copy export too, it also uses `-to` (untested)
 
 - flip/rotate tab to yvidtrim options:
 	- flip/mirror filter checkboxes (vertical, horizontal or both)
