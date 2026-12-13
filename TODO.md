@@ -1,3 +1,5 @@
+- yvidtrim: keep Reencode checkbox (rename the text to just "Reencode") on Basic tab, but move combobox "use ffmpeg defaults for container" to a new tab "Encode". On that "Encode" tab add a checkbox "Copy original audio stream" (off by default) which would recompress only video stream if reencoding is in effect, audio stream will be smart trimmed (or copied as is if export video duration is not changed).
+
 - flip/rotate tab to yvidtrim options:
 	- flip/mirror filter checkboxes (vertical, horizontal or both)
 	- 90/180/270 degree rotate filter (do we need counter-clockwise?): checkbox and combobox with the variant to apply
