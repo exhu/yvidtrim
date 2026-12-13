@@ -5,6 +5,7 @@
 #include <libavutil/avutil.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/dict.h>
+#include <libavutil/display.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
 #include <libavutil/hwcontext.h>
@@ -261,6 +262,57 @@ int yvidtrim_ffmpeg_probe_container(
   return 0;
 }
 
+static const int32_t *display_matrix(const AVStream *st) {
+  const size_t min_size = 9 * sizeof(int32_t);
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(60, 31, 102)
+  const AVPacketSideData *sd = av_packet_side_data_get(
+    st->codecpar->coded_side_data,
+    st->codecpar->nb_coded_side_data,
+    AV_PKT_DATA_DISPLAYMATRIX
+  );
+  if (!sd || sd->size < min_size) {
+    return NULL;
+  }
+  return (const int32_t *)sd->data;
+#else
+  size_t size = 0;
+  const uint8_t *data = av_stream_get_side_data(
+    st, AV_PKT_DATA_DISPLAYMATRIX, &size
+  );
+  return data && size >= min_size ? (const int32_t *)data : NULL;
+#endif
+}
+
+/* Clockwise quarter turn of the display matrix; 0 when there is none or
+ * its angle is not a quarter turn. */
+static int stream_rotation(const AVStream *st) {
+  const int32_t *matrix = display_matrix(st);
+  if (!matrix) {
+    return 0;
+  }
+  /* av_display_rotation_get is counter-clockwise, NaN when degenerate. */
+  const double ccw = av_display_rotation_get(matrix);
+  if (ccw != ccw) {
+    return 0;
+  }
+  const double cw = ccw > 0 ? 360.0 - ccw : -ccw;
+  const int quarter = (int)(cw / 90.0 + 0.5);
+  const double off = cw - quarter * 90.0;
+  return off > -1.0 && off < 1.0 ? (quarter % 4) * 90 : 0;
+}
+
+static void fill_video_geometry(
+  AVFormatContext *fmt_ctx,
+  AVStream *st,
+  yvidtrim_ffmpeg_StreamInfo *out
+) {
+  const AVRational sar = av_guess_sample_aspect_ratio(fmt_ctx, st, NULL);
+  const int known = sar.num > 0 && sar.den > 0;
+  out->sar_num = known ? sar.num : 1;
+  out->sar_den = known ? sar.den : 1;
+  out->rotation = stream_rotation(st);
+}
+
 static void fill_video_stream_info(
   AVFormatContext *fmt_ctx,
   AVStream *st,
@@ -297,6 +349,7 @@ static void fill_video_stream_info(
     sizeof(out->color_matrix),
     av_color_space_name(par->color_space)
   );
+  fill_video_geometry(fmt_ctx, st, out);
 }
 
 static void fill_audio_stream_info(

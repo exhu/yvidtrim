@@ -298,5 +298,21 @@ unittest {
     [0, 255, 0, 255], [0, 255, 0, 255], 0));
   assert(rectIs(2, 2, 0, 255, 0));
   assert(releaseCount == before + 5);
+
+  // Quarter turns: the green top row of a 2x2 frame moves to the right,
+  // bottom and left.
+  presentAndDraw(r, vt, FrameSpec(VideoPixelFormat.rgba8, 2, 2,
+    [0, 255, 0, 255], [0, 0, 255, 255], 0));
+  // Middle of the top, right, bottom and left side of the drawn square.
+  const int[2][4] sides = [[18, 12], [23, 18], [18, 23], [12, 18]];
+  foreach (turns; 0 .. 4) {
+    r.clearFrame(ColorF(0, 0, 0, 1));
+    r.drawTurnedVideo(vt, RectF(10, 10, 16, 16), RectF(0, 0, 2, 2),
+      ColorF(1, 1, 1, 1), turns);
+    const int[2] top = sides[turns];
+    const int[2] bottom = sides[(turns + 2) % 4];
+    assert(nearPixel(readAt(top[0], top[1]), 0, 255, 0, 8));
+    assert(nearPixel(readAt(bottom[0], bottom[1]), 0, 0, 255, 8));
+  }
   assert(glGetError() == GL_NO_ERROR);
 }

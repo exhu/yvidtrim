@@ -13,7 +13,7 @@ import yguilib.internal.assets : texVertexShaderSource,
 import yguilib.render.internal.gl_util : ProgramMesh, ProgramTracker,
   Vec2UniformCache, uploadAndDrawDynamic;
 import yguilib.render.internal.pipelines : TextureMode, TexturePipeline,
-  TexturedQuad, Viewport, quadVertices;
+  TexturedQuad, Viewport, turnedQuadVertices;
 import yguilib.video.frame : VideoPixelFormat, YuvMatrix, YuvRange,
   planeCount, planeSize;
 
@@ -80,7 +80,9 @@ struct YuvPipeline {
    * stencil state is left unchanged. Binds units 0..2 and afterwards
    * unbinds them, leaving unit 0 active. A zero plane 0 draws nothing.
    */
-  void draw(in YuvPlanes p, in TexturedQuad q, in Viewport vp) {
+  void draw(
+    in YuvPlanes p, in TexturedQuad q, int quarterTurns, in Viewport vp
+  ) {
     if (p.ids[0] == 0 || p.width <= 0 || p.height <= 0) {
       return;
     }
@@ -96,7 +98,8 @@ struct YuvPipeline {
       glActiveTexture(GL_TEXTURE0 + i);
       glBindTexture(GL_TEXTURE_2D, p.ids[i]);
     }
-    const float[24] vertices = quadVertices(q.dest, q.uv);
+    const float[24] vertices =
+      turnedQuadVertices(q.dest, q.uv, quarterTurns);
     uploadAndDrawDynamic(GL_TRIANGLES, mesh.va, vertices[], 6);
     foreach_reverse (i; 0 .. planes) {
       glActiveTexture(GL_TEXTURE0 + i);

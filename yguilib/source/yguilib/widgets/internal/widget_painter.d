@@ -16,7 +16,7 @@ import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
-import yguilib.widgets.video_comp : VideoFit, VideoSurface;
+import yguilib.widgets.video_comp : VideoFit, VideoSurface, VideoOrientation;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidgets;
@@ -167,13 +167,13 @@ private:
   }
 
   /**
-   * Where a `vw` x `vh` frame lands in `area`: `contain` fits it inside
-   * (letterbox or pillarbox), `cover` fills `area` and overflows it (the
-   * caller clips), `stretch` is `area`. A non-positive video size returns
-   * `area`.
+   * Where a frame of display size `vw` x `vh` (square pixels) lands in
+   * `area`: `contain` fits it inside (letterbox or pillarbox), `cover` fills
+   * `area` and overflows it (the caller clips), `stretch` is `area`. A
+   * non-positive video size returns `area`.
    */
   static RectF fitRect(
-    in RectF area, int vw, int vh, VideoFit fit
+    in RectF area, float vw, float vh, VideoFit fit
   ) pure nothrow @nogc @safe {
     if (vw <= 0 || vh <= 0 || fit == VideoFit.stretch) {
       return area;
@@ -204,10 +204,16 @@ private:
     r.drawFillRect(absContentRect, vs.letterbox);
     const int vw = tex.getWidth();
     const int vh = tex.getHeight();
-    const RectF fitted = fitRect(absContentRect, vw, vh, vs.fit);
+    const VideoOrientation o = vs.getStream().orientation;
+    const RectF fitted = fitRect(
+      absContentRect, o.displayWidthFromFrameSize(vw, vh),
+      o.displayHeightFromFrameSize(vw, vh), vs.fit
+    );
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
-    r.drawVideo(tex, fitted, RectF(0, 0, vw, vh), vs.tint);
+    r.drawTurnedVideo(
+      tex, fitted, RectF(0, 0, vw, vh), vs.tint, o.quarterTurns
+    );
   }
 
   /// Reused path of background shadows (thread-local: main thread only).

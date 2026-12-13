@@ -722,6 +722,16 @@ final class Renderer {
    * a frame is a no-op.
    */
   void drawVideo(VideoTexture vt, RectF dest, RectF srcPx, ColorF tint) {
+    drawTurnedVideo(vt, dest, srcPx, tint, 0);
+  }
+
+  /**
+   * `drawVideo` with the `srcPx` region turned clockwise by `quarterTurns`
+   * quarter turns before it is stretched to `dest`.
+   */
+  void drawTurnedVideo(
+    VideoTexture vt, RectF dest, RectF srcPx, ColorF tint, int quarterTurns
+  ) {
     if (!initialized || vt is null || !vt.hasFrame()) {
       return;
     }
@@ -736,7 +746,9 @@ final class Renderer {
       vt.getWidth(),
       vt.getHeight()
     );
-    yuvPipeline.draw(planes, TexturedQuad(dest, uv, tint), getLogicViewport());
+    yuvPipeline.draw(
+      planes, TexturedQuad(dest, uv, tint), quarterTurns, getLogicViewport()
+    );
   }
 
   /**

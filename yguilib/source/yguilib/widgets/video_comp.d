@@ -37,6 +37,29 @@ enum VideoFit {
 }
 
 /**
+ * How the stored frames of a stream are shown: turned upright and with
+ * their pixel shape applied.
+ */
+struct VideoOrientation {
+  /// Clockwise quarter turns applied to a stored frame.
+  int quarterTurns;
+  /// Width over height of one stored pixel; must be positive.
+  float pixelAspect = 1.0f;
+
+  /// Shown width, in square pixels, of a `w` x `h` stored frame.
+  float displayWidthFromFrameSize(int w, int h) const pure nothrow @nogc @safe {
+    return (quarterTurns & 1) != 0 ? h : w * pixelAspect;
+  }
+
+  /// Shown height, in square pixels, of a `w` x `h` stored frame.
+  float displayHeightFromFrameSize(
+    int w, int h
+  ) const pure nothrow @nogc @safe {
+    return (quarterTurns & 1) != 0 ? w * pixelAspect : h;
+  }
+}
+
+/**
  * The single consumer of `queue`, presenting its frames when `clock`
  * reaches their pts.
  *
@@ -50,6 +73,12 @@ enum VideoFit {
  * `VideoSurface` views show it. Two streams must never share a queue.
  */
 final class VideoStream {
+  /**
+   * Turn and pixel shape of the frames, shared by all views. Set it before
+   * the stream is shown, or mark the views for update after a change.
+   */
+  VideoOrientation orientation;
+
   /// Creates a stream consuming `queue` (non-null) timed by `clock`
   /// (non-null).
   this(VideoFrameQueue queue, MediaClock clock) {
@@ -237,6 +266,21 @@ unittest {
   assert(w.components.getNonNullComponentNames() == ["videoSurface"]);
   w.release();
   assert(w.components.videoSurface is null);
+}
+
+unittest {
+  VideoOrientation o;
+  assert(o.displayWidthFromFrameSize(720, 576) == 720);
+  assert(o.displayHeightFromFrameSize(720, 576) == 576);
+  o.pixelAspect = 2.0f;
+  assert(o.displayWidthFromFrameSize(100, 50) == 200);
+  assert(o.displayHeightFromFrameSize(100, 50) == 50);
+  // A quarter turn swaps the sides, pixel shape included.
+  o.quarterTurns = 1;
+  assert(o.displayWidthFromFrameSize(100, 50) == 50);
+  assert(o.displayHeightFromFrameSize(100, 50) == 200);
+  o.quarterTurns = 2;
+  assert(o.displayWidthFromFrameSize(100, 50) == 200);
 }
 
 // Two surfaces sharing a stream see the same clockVersion after one

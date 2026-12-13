@@ -64,6 +64,12 @@ typedef struct yvidtrim_ffmpeg_StreamInfo {
   /* Metadata. */
   char language[16];
   int is_default;
+  /* Display geometry of video streams (0 when non-video). */
+  /* Clockwise degrees to turn a decoded frame upright: 0, 90, 180, 270. */
+  int rotation;
+  /* Sample (pixel) aspect ratio; 1/1 when unknown. */
+  int sar_num;
+  int sar_den;
 } yvidtrim_ffmpeg_StreamInfo;
 
 typedef struct yvidtrim_ffmpeg_ContainerInfo {

@@ -3,6 +3,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/display.h>
 #include <libavutil/frame.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
@@ -17,12 +18,16 @@
 #include <unistd.h>
 
 _Static_assert(
-  sizeof(yvidtrim_ffmpeg_StreamInfo) == 472,
+  sizeof(yvidtrim_ffmpeg_StreamInfo) == 480,
   "StreamInfo size"
 );
 _Static_assert(
   offsetof(yvidtrim_ffmpeg_StreamInfo, is_default) == 464,
   "StreamInfo.is_default offset"
+);
+_Static_assert(
+  offsetof(yvidtrim_ffmpeg_StreamInfo, rotation) == 468,
+  "StreamInfo.rotation offset"
 );
 _Static_assert(
   sizeof(yvidtrim_ffmpeg_ContainerInfo) == 168,
@@ -299,6 +304,7 @@ static void test_probe_va(const char *va_path) {
   assert(vs.width == 64 && vs.height == 64);
   assert(vs.fps_num > 0 && vs.fps_den > 0);
   assert(vs.codec_name[0] != '\0' && vs.pix_fmt_name[0] != '\0');
+  assert(vs.rotation == 0 && vs.sar_num == 1 && vs.sar_den == 1);
 
   yvidtrim_ffmpeg_StreamInfo as;
   assert(yvidtrim_ffmpeg_probe_stream(p, 1, &as) == 0);
@@ -516,6 +522,74 @@ static void test_av1_decoder_selection(int pid) {
   }
 }
 
+/* Muxes a clip with a display matrix turning it `cw` degrees clockwise and
+ * the given sample aspect ratio, then checks that the probe reports both. */
+static void check_probed_geometry(
+  const char *path,
+  int cw,
+  AVRational sar
+) {
+  TestMuxer m;
+  memset(&m, 0, sizeof(m));
+  assert(avformat_alloc_output_context2(&m.fmt, NULL, NULL, path) >= 0);
+  add_video_stream(
+    &m, avcodec_find_encoder(AV_CODEC_ID_MPEG4), AV_PIX_FMT_YUV420P
+  );
+  m.v_st->sample_aspect_ratio = sar;
+  m.v_st->codecpar->sample_aspect_ratio = sar;
+  const size_t size = 9 * sizeof(int32_t);
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(60, 31, 102)
+  AVPacketSideData *sd = av_packet_side_data_new(
+    &m.v_st->codecpar->coded_side_data,
+    &m.v_st->codecpar->nb_coded_side_data,
+    AV_PKT_DATA_DISPLAYMATRIX, size, 0
+  );
+  assert(sd != NULL);
+  int32_t *matrix = (int32_t *)sd->data;
+#else
+  int32_t *matrix = (int32_t *)av_stream_new_side_data(
+    m.v_st, AV_PKT_DATA_DISPLAYMATRIX, size
+  );
+  assert(matrix != NULL);
+#endif
+  /* The setter takes clockwise degrees, the getter returns the opposite. */
+  av_display_rotation_set(matrix, (double)cw);
+  assert(avio_open(&m.fmt->pb, path, AVIO_FLAG_WRITE) >= 0);
+  assert(avformat_write_header(m.fmt, NULL) >= 0);
+  AVPacket *pkt = av_packet_alloc();
+  assert(pkt != NULL);
+  write_video_frames(&m, pkt, 5);
+  flush_encoder(m.fmt, m.v_ctx, m.v_st, pkt);
+  av_packet_free(&pkt);
+  assert(av_write_trailer(m.fmt) >= 0);
+  avio_closep(&m.fmt->pb);
+  avcodec_free_context(&m.v_ctx);
+  avformat_free_context(m.fmt);
+
+  char err[128] = {0};
+  yvidtrim_ffmpeg_Probe *p = yvidtrim_ffmpeg_probe_open(
+    path, err, sizeof(err)
+  );
+  assert(p != NULL);
+  yvidtrim_ffmpeg_StreamInfo vs;
+  assert(yvidtrim_ffmpeg_probe_stream(p, 0, &vs) == 0);
+  assert(vs.width == 64 && vs.height == 64);
+  assert(vs.rotation == cw);
+  assert(vs.sar_num == sar.num && vs.sar_den == sar.den);
+  yvidtrim_ffmpeg_probe_close(p);
+}
+
+static void test_probe_geometry(int pid) {
+  char path[128];
+  snprintf(path, sizeof(path), "/tmp/yvidtrim_test_%d_geom.mp4", pid);
+  const AVRational sars[] = {{1, 1}, {16, 15}, {8, 9}};
+  for (int i = 0; i < 4; i++) {
+    unlink(path);
+    check_probed_geometry(path, i * 90, sars[i % 3]);
+  }
+  unlink(path);
+}
+
 static void test_audio_only(const char *ao_path) {
   char err[128] = {0};
   yvidtrim_ffmpeg_Probe *p = yvidtrim_ffmpeg_probe_open(
@@ -560,6 +634,7 @@ int main(void) {
 
   test_null_and_invalid(va_path);
   test_probe_va(va_path);
+  test_probe_geometry(pid);
   test_player_va(va_path);
   test_hw_auto_decodes(va_path);
   test_av1_decoder_selection(pid);

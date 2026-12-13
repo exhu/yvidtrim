@@ -569,13 +569,19 @@ SmartCutPlan buildHybridPlan(
   plan.outputPath = output;
   plan.tempDirName = "yvidtrim_smartcut";
   addFallbackWarningIfNeeded(plan, info, spec);
+  // The copied body keeps the stored frame layout and rotation metadata, so
+  // re-encoded parts must not be turned upright.
+  const StreamInfo* video = info.primaryVideo();
+  const int rotation = video is null ? 0 : video.rotation;
+  const string[] partInputOptions =
+    rotation != 0 ? ["-noautorotate"] : null;
 
   if (!startOnKey) {
     const string headName = "part_head" ~ spec.tempExt;
     const long headDur = k1 > tStart ? (k1 - tStart) : 0;
-    string[] headArgv = buildReencodeArgv(
+    string[] headArgv = argvWithInputOptions(buildReencodeArgv(
       info, spec, input, tStart, headDur, keepAudio
-    );
+    ), partInputOptions);
     headArgv ~= tmpDirToken ~ "/" ~ headName;
     plan.concatEntries ~= headName;
     plan.steps ~= SmartCutStep(
@@ -604,9 +610,9 @@ SmartCutPlan buildHybridPlan(
   if (!endOnKey) {
     const string tailName = "part_tail" ~ spec.tempExt;
     const long tailDur = tEnd > k2 ? (tEnd - k2) : 0;
-    string[] tailArgv = buildReencodeArgv(
+    string[] tailArgv = argvWithInputOptions(buildReencodeArgv(
       info, spec, input, k2, tailDur, keepAudio
-    );
+    ), partInputOptions);
     tailArgv ~= tmpDirToken ~ "/" ~ tailName;
     plan.concatEntries ~= tailName;
     plan.steps ~= SmartCutStep(
@@ -619,10 +625,36 @@ SmartCutPlan buildHybridPlan(
 
   plan.steps ~= SmartCutStep(
     "Concatenate segments",
-    buildConcatArgv(info, output, keepAudio),
+    argvWithInputOptions(
+      buildConcatArgv(info, output, keepAudio),
+      concatRotationOptions(rotation)
+    ),
     tEnd > tStart ? (tEnd - tStart) : 0
   );
   return plan;
+}
+
+/// Returns `argv` with `options` inserted before its `-i`.
+string[] argvWithInputOptions(string[] argv, const(string)[] options) {
+  import std.algorithm.searching : countUntil;
+
+  const ptrdiff_t at = argv.countUntil("-i");
+  assert(at >= 0, "argv must have an input");
+  return argv[0 .. at] ~ options.dup ~ argv[at .. $];
+}
+
+/**
+ * Input options restoring a clockwise `rotation` that the concatenated
+ * parts may have lost (MPEG-TS cannot carry it). Null without rotation.
+ */
+string[] concatRotationOptions(int rotation) {
+  import std.conv : to;
+
+  if (rotation == 0) {
+    return null;
+  }
+  // ffmpeg's option is counter-clockwise.
+  return ["-display_rotation:v:0", to!string((360 - rotation) % 360)];
 }
 
 void addFallbackWarningIfNeeded(
@@ -1371,6 +1403,42 @@ unittest {
   assert(canFind(sh, "\"$tmpdir\"/part_head.ts"));
   assert(canFind(sh, "rm -rf \"$tmpdir\""));
   assert(canFind(sh, "'/my clips/in'\\''s.mp4'"));
+}
+
+unittest {
+  // Rotated source: re-encoded parts keep the stored layout like the copied
+  // body, and the concat step restores the rotation metadata.
+  const kf = KeyframeIndex([0, 2_000_000, 4_000_000, 6_000_000, 8_000_000]);
+  SmartCutPlan planFor(int rotation) {
+    MediaInfo info = makeTestVideoInfo("h264", "aac", 10_000_000);
+    info.streams[0].rotation = rotation;
+    return buildSmartCutPlan(
+      SmartCutRequest()
+        .withMediaInfo(info)
+        .withKeyframes(kf)
+        .withInputPath("/v/in.mp4")
+        .withOutputPath("/v/out.mp4")
+        .withMarkInUs(1_000_000)
+        .withMarkOutUs(7_000_000)
+    );
+  }
+
+  const upright = planFor(0);
+  foreach (ref st; upright.steps) {
+    assert(!canFind(st.argv, "-noautorotate"));
+    assert(!canFind(st.argv, "-display_rotation:v:0"));
+  }
+
+  const turned = planFor(90);
+  assert(turned.mode == SmartCutPlan.Mode.hybridSmartCut);
+  assert(turned.steps.length == 4);
+  foreach (i; [0, 2]) { // head and tail
+    const argv = turned.steps[i].argv;
+    assert(canFind(argv, ["-noautorotate", "-i"]));
+  }
+  assert(!canFind(turned.steps[1].argv, "-noautorotate"));
+  // ffmpeg's option is counter-clockwise: 90 clockwise is 270.
+  assert(canFind(turned.steps[3].argv, ["-display_rotation:v:0", "270", "-i"]));
 }
 
 unittest {

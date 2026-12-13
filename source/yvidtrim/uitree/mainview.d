@@ -29,6 +29,7 @@ import yguilib.widgets.video_comp : VideoFit, VideoPresented,
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yvidtrim.commands : YvidtrimCommands;
+import yvidtrim.media.geometry : PixelAspect;
 import yvidtrim.model : CropRect;
 import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
@@ -88,6 +89,7 @@ final class CropOverlayState {
   CropRect cropRect;
   int sourceWidth;
   int sourceHeight;
+  PixelAspect sourceSar;
 }
 
 /// Computed screen-space geometry for the video crop overlay.
@@ -174,14 +176,14 @@ MainViewWidgets makeMainViewWidgets(
 
 /**
  * Computes the fitted video rectangle inside `area` for a `vw` x `vh`
- * source frame using `VideoFit.contain` math.
+ * display size (square pixels) using `VideoFit.contain` math.
  *
  * Returns `area` when `vw <= 0`, `vh <= 0`, or `area` has non-positive size.
  */
 RectF computeFittedVideoRect(
   RectF area,
-  int vw,
-  int vh
+  float vw,
+  float vh
 ) pure nothrow @nogc @safe {
   if (vw <= 0 || vh <= 0 || area.width <= 0.0f || area.height <= 0.0f) {
     return area;
@@ -210,7 +212,7 @@ CropOverlayGeometry computeCropOverlayGeometry(
   assert(state !is null, "CropOverlayState must not be null");
   CropOverlayGeometry geom;
   geom.videoRect = computeFittedVideoRect(
-    absArea, state.sourceWidth, state.sourceHeight
+    absArea, state.sourceWidth * state.sourceSar.ratio(), state.sourceHeight
   );
   if (state.sourceWidth <= 0 || state.sourceHeight <= 0) {
     geom.keptRect = geom.videoRect;

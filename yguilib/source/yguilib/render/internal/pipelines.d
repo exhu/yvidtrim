@@ -495,6 +495,43 @@ float[24] quadVertices(in RectF dest, in RectF uv) nothrow @safe @nogc pure {
 }
 
 /**
+ * `quadVertices` with the `uv` region turned clockwise by `quarterTurns`
+ * quarter turns (any integer).
+ */
+float[24] turnedQuadVertices(
+  in RectF dest, in RectF uv, int quarterTurns
+) nothrow @safe @nogc pure {
+  const float u1 = uv.x + uv.width;
+  const float v1 = uv.y + uv.height;
+  // Source corners clockwise from the top left.
+  const float[2][4] corners = [[uv.x, uv.y], [u1, uv.y], [u1, v1], [uv.x, v1]];
+  const int turns = (quarterTurns % 4 + 4) % 4;
+  float[24] vertices = quadVertices(dest, uv);
+  // Clockwise corner number of each of the six vertices.
+  static immutable int[6] cornerOfVertex = [0, 1, 3, 3, 1, 2];
+  foreach (i, corner; cornerOfVertex) {
+    const int source = (corner + 4 - turns) % 4;
+    vertices[i * 4 + 2] = corners[source][0];
+    vertices[i * 4 + 3] = corners[source][1];
+  }
+  return vertices;
+}
+
+unittest {
+  const RectF dest = RectF(0, 0, 10, 20);
+  const RectF uv = RectF(0, 0, 1, 1);
+  assert(turnedQuadVertices(dest, uv, 0) == quadVertices(dest, uv));
+  assert(turnedQuadVertices(dest, uv, 4) == quadVertices(dest, uv));
+  // One clockwise turn: the shown top left is the source bottom left.
+  const float[24] q = turnedQuadVertices(dest, uv, 1);
+  assert(q[0 .. 4] == [0.0f, 0, 0, 1]);
+  assert(q[4 .. 8] == [10.0f, 0, 0, 0]);
+  assert(turnedQuadVertices(dest, uv, -3) == q);
+  assert(turnedQuadVertices(dest, uv, 2)[0 .. 4] == [0.0f, 0, 1, 1]);
+  assert(turnedQuadVertices(dest, uv, 3)[0 .. 4] == [0.0f, 0, 1, 0]);
+}
+
+/**
  * One pass of `BlurPipeline`: blurs the region `(0, 0, width, height)` of
  * `source` (allocated `textureWidth` x `textureHeight`) along one axis
  * into the same region of the bound framebuffer.

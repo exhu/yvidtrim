@@ -6,6 +6,7 @@ module yvidtrim.media.probe;
 import std.array : Appender;
 import std.typecons : Nullable;
 import yvidtrim.clibs.ffmpeg;
+import yvidtrim.media.geometry : FrameSize, PixelAspect, squarePixelSize;
 
 /// Kind of a media stream.
 enum StreamKind {
@@ -56,6 +57,30 @@ struct StreamInfo {
   string sampleFmtName;
   string language;
   bool isDefault;
+  /// Clockwise degrees turning a stored frame upright: 0, 90, 180 or 270.
+  int rotation;
+  /// Shape of a stored pixel.
+  PixelAspect sar;
+
+  /// Stored size turned upright, as ffmpeg's filters receive it.
+  FrameSize orientedSize() const pure nothrow @nogc @safe {
+    return isSideways() ? FrameSize(height, width) : FrameSize(width, height);
+  }
+
+  /// Shape of a pixel of the upright frame.
+  PixelAspect orientedSar() const pure nothrow @nogc @safe {
+    return isSideways() ? sar.inverted() : sar;
+  }
+
+  /// Upright size in square pixels, as the video is shown.
+  FrameSize displaySize() const pure nothrow @nogc @safe {
+    return squarePixelSize(orientedSize(), orientedSar());
+  }
+
+private:
+  bool isSideways() const pure nothrow @nogc @safe {
+    return rotation % 180 != 0;
+  }
 }
 
 /// Container and primary-stream metadata for a probed media file.
@@ -371,6 +396,10 @@ StreamInfo convertStreamInfo(in yvidtrim_ffmpeg_StreamInfo raw) {
   st.sampleFmtName = stringFromChars(raw.sample_fmt_name[]);
   st.language = stringFromChars(raw.language[]);
   st.isDefault = raw.is_default != 0;
+  st.rotation = raw.rotation;
+  if (raw.sar_num > 0 && raw.sar_den > 0) {
+    st.sar = PixelAspect(raw.sar_num, raw.sar_den);
+  }
   return st;
 }
 
@@ -513,6 +542,10 @@ void appendVideoDetails(ref Appender!string app, in StreamInfo st) {
     : formatFps(st.fpsNum, st.fpsDen);
   app.formattedWrite("  Resolution: %dx%d @ %s fps\n", st.width, st.height,
     fpsStr);
+  const FrameSize shown = st.displaySize();
+  app.formattedWrite("  Rotation: %d degrees clockwise\n", st.rotation);
+  app.formattedWrite("  SAR: %d:%d, display size: %dx%d\n", st.sar.num,
+    st.sar.den, shown.w, shown.h);
   if (st.pixFmtName.length > 0) {
     app.formattedWrite("  Pixel format: %s\n", st.pixFmtName);
   }
@@ -711,6 +744,26 @@ unittest {
   assert(vaText.canFind("1920x1080"));
   assert(vaText.canFind("23.976 fps"));
   assert(vaText.canFind("yuv420p"));
+  assert(vaText.canFind("Rotation: 0 degrees clockwise"));
+  assert(vaText.canFind("SAR: 1:1, display size: 1920x1080"));
+
+  // A sideways anamorphic stream is shown swapped and stretched.
+  StreamInfo turned = vid;
+  turned.width = 720;
+  turned.height = 576;
+  turned.rotation = 90;
+  turned.sar = PixelAspect(16, 15);
+  assert(turned.orientedSize() == FrameSize(576, 720));
+  assert(turned.orientedSar() == PixelAspect(15, 16));
+  assert(turned.displaySize() == FrameSize(576, 768));
+  MediaInfo turnedInfo;
+  turnedInfo.primaryVideoIndex = 0;
+  turnedInfo.streams = [turned];
+  const string turnedText =
+    formatMediaInfoText(turnedInfo, KeyframeIndex.init);
+  assert(turnedText.canFind("Resolution: 720x576"));
+  assert(turnedText.canFind("Rotation: 90 degrees clockwise"));
+  assert(turnedText.canFind("SAR: 16:15, display size: 576x768"));
   assert(vaText.canFind("bt709, limited"));
   assert(vaText.canFind("48000 Hz, 2 ch (stereo)"));
   assert(vaText.canFind("Stream #2 (Subtitle)"));

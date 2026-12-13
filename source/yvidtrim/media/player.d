@@ -14,7 +14,8 @@ import yguilib.video.frame : VideoFrame, VideoFrameStorage,
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : DecodeStatus, FrameSource, VideoProducer;
 import yguilib.widgets.widget : Widget;
-import yguilib.widgets.video_comp : VideoStream, notifyVideoClockChanged;
+import yguilib.widgets.video_comp : VideoOrientation, VideoStream,
+  notifyVideoClockChanged;
 import yvidtrim.clibs.ffmpeg;
 import yvidtrim.clibs.sdl3;
 import yvidtrim.media.audio_clock : AudioClockParams, AudioMasterClock,
@@ -353,6 +354,10 @@ public:
     }
     fSource.setAudioEnabled(fMediaInfo.hasAudio());
     fStream = new VideoStream(fQueue, fClock);
+    if (vid !is null) {
+      fStream.orientation =
+        VideoOrientation(vid.rotation / 90, vid.sar.ratio());
+    }
     fProducer = new VideoProducer(fQueue, fSource, &handleProducerEnd);
     fPendingGeneration = fQueue.getGeneration();
     fProducer.start(0);

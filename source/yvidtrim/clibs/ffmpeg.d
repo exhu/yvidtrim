@@ -50,6 +50,9 @@ extern(C) struct yvidtrim_ffmpeg_StreamInfo {
   char[32] sample_fmt_name;
   char[16] language;
   int is_default;
+  int rotation;
+  int sar_num;
+  int sar_den;
 }
 
 extern(C) struct yvidtrim_ffmpeg_ContainerInfo {
@@ -112,8 +115,9 @@ extern(C) struct yvidtrim_ffmpeg_StepResult {
 }
 
 static if ((void*).sizeof == 8) {
-  static assert(yvidtrim_ffmpeg_StreamInfo.sizeof == 472);
+  static assert(yvidtrim_ffmpeg_StreamInfo.sizeof == 480);
   static assert(yvidtrim_ffmpeg_StreamInfo.is_default.offsetof == 464);
+  static assert(yvidtrim_ffmpeg_StreamInfo.rotation.offsetof == 468);
   static assert(yvidtrim_ffmpeg_ContainerInfo.sizeof == 168);
   static assert(
     yvidtrim_ffmpeg_ContainerInfo.primary_audio_index.offsetof == 160

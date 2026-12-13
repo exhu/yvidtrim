@@ -15,7 +15,7 @@ yvidtrim/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
 │   │   ├── app.d, commands.d, controller.d, crop_selection.d, model.d, view.d
 │   │   ├── assets.d, cli.d, user_config.d, version_info.d, timecode_parse.d
-│   │   ├── media/         # probe.d, audio_clock.d, player.d, shuttle.d
+│   │   ├── media/         # probe, geometry (turn/SAR), audio_clock, player, …
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
 │   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
@@ -220,8 +220,8 @@ on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 **Video**: `VideoProducer` (thread) pulls frames from a client `FrameSource`
 into a `VideoFrameQueue` (wake via `sendAppEvent`); its consumer `VideoStream`
 is driven by `VideoSystem` (pop due at `MediaClock` on timers, one upload) for
-N `VideoSurface` views; `guidemo`'s `VideoTransport` runs play/seek/EOS over
-a `PlaybackClock`. See documentation/video_playback_architecture.md.
+N views per `VideoStream.orientation`; `guidemo`'s `VideoTransport` runs
+play/seek/EOS. See documentation/video_playback_architecture.md.
 
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.

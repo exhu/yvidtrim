@@ -940,13 +940,15 @@ private:
     if (vs is null || vs.width <= 0 || vs.height <= 0) {
       return;
     }
+    const auto size = vs.orientedSize();
     auto opt = fOptionsTracker.edit();
-    opt.sourceWidth = vs.width;
-    opt.sourceHeight = vs.height;
+    opt.sourceWidth = size.w;
+    opt.sourceHeight = size.h;
+    opt.sourceSar = vs.orientedSar();
     if (opt.cropRect.w <= 0 || opt.cropRect.h <= 0) {
-      opt.cropRect = CropRect(0, 0, vs.width, vs.height);
+      opt.cropRect = CropRect(0, 0, size.w, size.h);
     } else {
-      opt.cropRect = opt.cropRect.clampToVideo(vs.width, vs.height);
+      opt.cropRect = opt.cropRect.clampToVideo(size.w, size.h);
     }
     fOptionsTracker.commit(opt);
   }

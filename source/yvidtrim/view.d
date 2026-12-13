@@ -16,6 +16,7 @@ import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.video_comp : VideoStream;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
+import yvidtrim.media.geometry : FrameSize, squarePixelSize;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleSize, ViewportUiMode;
@@ -636,7 +637,8 @@ private:
     const bool overlayChanged = st.cropEnabled != opt.cropEnabled
       || st.cropRect != opt.cropRect
       || st.sourceWidth != opt.sourceWidth
-      || st.sourceHeight != opt.sourceHeight;
+      || st.sourceHeight != opt.sourceHeight
+      || st.sourceSar != opt.sourceSar;
     if (!overlayChanged) {
       return;
     }
@@ -644,6 +646,7 @@ private:
     st.cropRect = opt.cropRect;
     st.sourceWidth = opt.sourceWidth;
     st.sourceHeight = opt.sourceHeight;
+    st.sourceSar = opt.sourceSar;
     syncCropOverlay(fTracker.getModel());
     fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
   }
@@ -767,8 +770,13 @@ string formatSizeWarning(in ScaleSize size) {
 string formatScaleSource(const OptionsModel opt) {
   import std.format : format;
 
-  const string source =
-    format!"Source: %dx%d"(opt.sourceWidth, opt.sourceHeight);
+  string source = format!"Source: %dx%d"(opt.sourceWidth, opt.sourceHeight);
+  if (!opt.sourceSar.isSquare()) {
+    const FrameSize shown = squarePixelSize(
+      FrameSize(opt.sourceWidth, opt.sourceHeight), opt.sourceSar
+    );
+    source ~= format!" (display %dx%d)"(shown.w, shown.h);
+  }
   return opt.cropEnabled
     ? source ~ format!", crop %dx%d"(opt.cropRect.w, opt.cropRect.h)
     : source;

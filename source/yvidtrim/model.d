@@ -2,6 +2,7 @@
 module yvidtrim.model;
 
 import yguilib.model : VersionedModel;
+import yvidtrim.media.geometry : FrameSize, PixelAspect, squarePixelSize;
 import yvidtrim.reencode : ReencodeContainer;
 import yvidtrim.smartcut.runner : ExportStatus;
 
@@ -142,6 +143,9 @@ final class OptionsModel : VersionedModel {
   CropRect cropRect;
   int sourceWidth;
   int sourceHeight;
+  /// Pixel shape of the source; `sourceWidth/Height` and crop are upright
+  /// stored pixels.
+  PixelAspect sourceSar;
   /// When true, appends an even-dimension pad filter after `crop`.
   bool cropPadEven;
   /// When true, re-encode export scales the (cropped) video to
@@ -166,22 +170,28 @@ final class OptionsModel : VersionedModel {
       : ScaleSize(sourceWidth, sourceHeight);
   }
 
-  /// Frame size the scale filter produces from `inputScaleSize`.
+  /// Frame size the scale filter produces from `inputScaleSize`, in square
+  /// pixels: untyped dimensions follow the display size of the input.
   ScaleSize outputScaleSize() const nothrow @safe @nogc {
     const ScaleSize input = inputScaleSize();
+    const FrameSize shown =
+      squarePixelSize(FrameSize(input.w, input.h), sourceSar);
     if (!scaleKeepAspect) {
       return ScaleSize(
-        scaleW > 0 ? scaleW : input.w, scaleH > 0 ? scaleH : input.h
+        scaleW > 0 ? scaleW : shown.w, scaleH > 0 ? scaleH : shown.h
       );
     }
     const bool byWidth = scaleDriver == ScaleAxis.w;
     const int typed = byWidth ? scaleW : scaleH;
     if (typed <= 0 || input.w <= 0 || input.h <= 0) {
-      return input;
+      return ScaleSize(shown.w, shown.h);
     }
+    // Display aspect of the input: `aspectW : aspectH`.
+    const long aspectW = cast(long) input.w * sourceSar.num;
+    const long aspectH = cast(long) input.h * sourceSar.den;
     return byWidth
-      ? ScaleSize(typed, proportionalDimension(typed, input.h, input.w))
-      : ScaleSize(proportionalDimension(typed, input.w, input.h), typed);
+      ? ScaleSize(typed, proportionalDimension(typed, aspectH, aspectW))
+      : ScaleSize(proportionalDimension(typed, aspectW, aspectH), typed);
   }
 
   /// Applies `value` (at least 1, clamped to `maxScaleDimension`) typed into
@@ -231,10 +241,12 @@ int roundUpEven(int v) nothrow @safe @nogc {
 }
 
 /// `value * num / den` rounded, within `[1, maxScaleDimension]`.
-int proportionalDimension(int value, int num, int den) nothrow @safe @nogc {
+int proportionalDimension(
+  int value, long num, long den
+) nothrow @safe @nogc {
   import std.algorithm : clamp;
 
-  const long scaled = (cast(long) value * num + den / 2) / den;
+  const long scaled = (value * num + den / 2) / den;
   return cast(int) clamp(scaled, 1L, cast(long) maxScaleDimension);
 }
 
@@ -276,6 +288,31 @@ unittest {
   assert(ScaleSize(101, 57).hasOddDimensions());
   assert(ScaleSize(101, 57).proposedEvenSize() == ScaleSize(102, 58));
   assert(!ScaleSize(102, 58).hasOddDimensions());
+}
+
+unittest {
+  // Anamorphic source: the output keeps the display aspect in square pixels.
+  auto opts = new OptionsModel();
+  opts.sourceWidth = 720;
+  opts.sourceHeight = 576;
+  opts.sourceSar = PixelAspect(16, 15);
+  assert(opts.outputScaleSize() == ScaleSize(768, 576));
+  opts.setScaleDimension(ScaleAxis.w, 384);
+  assert(opts.outputScaleSize() == ScaleSize(384, 288));
+  opts.setScaleDimension(ScaleAxis.h, 576);
+  assert(opts.outputScaleSize() == ScaleSize(768, 576));
+  opts.cropEnabled = true;
+  opts.cropRect = CropRect(0, 0, 360, 576);
+  assert(opts.outputScaleSize() == ScaleSize(384, 576));
+
+  // Without aspect, the untyped dimension takes the display size.
+  auto free = new OptionsModel();
+  free.sourceWidth = 720;
+  free.sourceHeight = 576;
+  free.sourceSar = PixelAspect(16, 15);
+  free.scaleKeepAspect = false;
+  free.scaleH = 100;
+  assert(free.outputScaleSize() == ScaleSize(768, 100));
 }
 
 unittest {
