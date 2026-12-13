@@ -9,6 +9,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Encode tab in the `yvidtrim` Options dialog with "Copy original audio
+  stream": a re-encoded export recompresses only the video and stream-copies
+  the audio, trimmed to the marked range. `.webm` takes only Opus or Vorbis,
+  so other audio is re-encoded with a warning in the export log.
+
+### Changed
+
+- The Basic tab checkbox is now just "Reencode"; the container choice moved
+  to the Encode tab.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

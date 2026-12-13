@@ -254,6 +254,8 @@ struct OverlayWidgets {
   Widget optionsScaleAspectCheckbox;
   Widget optionsScaleWarnLabel;
   Widget optionsScalePadCheckbox;
+  Widget optionsEncodePage;
+  Widget optionsCopyAudioCheckbox;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -483,49 +485,10 @@ enum float optionsInnerWidth = optionsCardMinWidth -
   2.0f * DialogStyle.init.cardPadding;
 /// Minimum width of the container combobox.
 enum float containerComboWidth = 90.0f;
-/// Height of the re-encode row.
-enum float reencodeRowHeight = 30.0f;
-/// Gap between the re-encode checkbox and the container combobox.
-enum float reencodeRowGap = 8.0f;
-
-/// Builds the re-encode checkbox and its container combobox, which starts
-/// disabled (re-encoding is off by default).
-void buildReencodeRow(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
-  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
-  auto row = WidgetBuilder.make(ui)
-    .parent(parent)
-    .name("optionsReencodeRow")
-    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
-    .autoSize()
-    .minHeight(reencodeRowHeight)
-    .flexRow()
-    .gap(reencodeRowGap)
-    .alignItems(AlignItems.center)
-    .build();
-
-  CheckboxBuilder cb;
-  ow.optionsReencodeCheckbox = cb
-    .name("optionsReencodeCheckbox")
-    .text("Re-encode with ffmpeg defaults to:")
-    .command(cmds.reencode)
-    .autoSize()
-    .build(ui, row, RectF(0, 0, optionsInnerWidth, 28.0f));
-
-  auto model = new ComboBoxModel();
-  foreach (container; EnumMembers!ReencodeContainer) {
-    model.items ~= extensionFromContainer(container);
-  }
-  auto tracker = ModelTracker!ComboBoxModel(model);
-  ow.fContainerTracker = ModelTracker!ComboBoxModel.from(tracker);
-  ComboBoxBuilder combo;
-  ow.optionsContainerCombo = combo
-    .name("optionsContainerCombo")
-    .tracker(ow.getContainerTracker())
-    .autoWidth()
-    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
-  ow.optionsContainerCombo.inputEnabled = false;
-  ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
-}
+/// Height of an Options page row.
+enum float optionsRowHeight = 30.0f;
+/// Gap between the controls of an Options page row.
+enum float optionsRowGap = 8.0f;
 
 /// Height of each crop or scale input field.
 enum float numberFieldHeight = 28.0f;
@@ -569,11 +532,11 @@ Widget buildOptionsRow(UiSystem ui, Widget parent, string name) {
   return WidgetBuilder.make(ui)
     .parent(parent)
     .name(name)
-    .rect(RectF(0, 0, optionsInnerWidth, reencodeRowHeight))
+    .rect(RectF(0, 0, optionsInnerWidth, optionsRowHeight))
     .autoSize()
-    .minHeight(reencodeRowHeight)
+    .minHeight(optionsRowHeight)
     .flexRow()
-    .gap(reencodeRowGap)
+    .gap(optionsRowGap)
     .alignItems(AlignItems.center)
     .build();
 }
@@ -719,6 +682,48 @@ void buildScaleSection(
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
 
+/// Builds the Encode page: the container combobox, which starts disabled
+/// (re-encoding is off by default), and the audio copy checkbox.
+void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
+  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  auto row = buildOptionsRow(ui, parent, "optionsContainerRow");
+
+  WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsContainerLabel")
+    .rect(RectF(0, 0, 200.0f, 20.0f))
+    .autoSize()
+    .text("ffmpeg defaults for container:")
+    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  auto model = new ComboBoxModel();
+  foreach (container; EnumMembers!ReencodeContainer) {
+    model.items ~= extensionFromContainer(container);
+  }
+  auto tracker = ModelTracker!ComboBoxModel(model);
+  ow.fContainerTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ComboBoxBuilder combo;
+  ow.optionsContainerCombo = combo
+    .name("optionsContainerCombo")
+    .tracker(ow.getContainerTracker())
+    .autoWidth()
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  ow.optionsContainerCombo.inputEnabled = false;
+  ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
+
+  CheckboxBuilder cb;
+  ow.optionsCopyAudioCheckbox = cb
+    .name("optionsCopyAudioCheckbox")
+    .text("Copy original audio stream")
+    .command(cmds.copyAudio)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+}
+
 /// Builds the column holding the controls of one Options tab.
 Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
   return WidgetBuilder.make(ui)
@@ -754,10 +759,10 @@ void buildOptionsOverlay(
   TabbedPanelBuilder tb;
   auto panel = tb
     .name("optionsTabs")
-    .tabs(["Basic", "Crop", "Scale"])
+    .tabs(["Basic", "Crop", "Scale", "Encode"])
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
-    .buttonSize(90.0f, 28.0f)
+    .buttonSize(80.0f, 28.0f)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
   ow.fOptionsTabs = panel;
   ow.optionsTabControl = panel.tabControl;
@@ -788,7 +793,14 @@ void buildOptionsOverlay(
     .ellipsis(true)
     .build();
 
-  buildReencodeRow(ui, ow.optionsBasicPage, ow);
+  CheckboxBuilder reencodeCb;
+  ow.optionsReencodeCheckbox = reencodeCb
+    .name("optionsReencodeCheckbox")
+    .text("Reencode")
+    .command(cmds.reencode)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   ow.optionsCropPage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsCropPage");
@@ -797,6 +809,10 @@ void buildOptionsOverlay(
   ow.optionsScalePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsScalePage");
   buildScaleSection(ui, ow.optionsScalePage, events, ow);
+
+  ow.optionsEncodePage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsEncodePage");
+  buildEncodeSection(ui, ow.optionsEncodePage, ow);
 }
 
 void buildExportOverlay(
@@ -1126,6 +1142,11 @@ unittest {
     == ev.scaleHEdited);
   assert(!ow.optionsScaleWarnLabel.visible);
   assert(!ow.optionsScalePadCheckbox.visible);
+  assert(ow.optionsReencodeCheckbox.getParent() is ow.optionsBasicPage);
+  assert(ow.optionsEncodePage.name == "optionsEncodePage");
+  assert(ow.optionsCopyAudioCheckbox.getParent() is ow.optionsEncodePage);
+  assert(ow.optionsContainerCombo.getParent().getParent()
+    is ow.optionsEncodePage);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);

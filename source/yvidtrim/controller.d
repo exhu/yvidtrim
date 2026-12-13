@@ -529,6 +529,8 @@ private:
       toggleKeepAudio();
     } else if (id == fCommands.reencode.id) {
       toggleReencode();
+    } else if (id == fCommands.copyAudio.id) {
+      toggleCopyAudio();
     } else if (id == fCommands.crop.id) {
       toggleCrop();
     } else if (id == fCommands.cropPadEven.id) {
@@ -718,6 +720,7 @@ private:
         .withMarkInUs(st.markInUs)
         .withMarkOutUs(st.markOutUs)
         .withKeepAudio(opt.keepAudio)
+        .withCopyAudio(opt.copyAudio)
         .withCrop(opt.cropEnabled, opt.cropRect)
         .withCropPadEven(opt.cropPadEven)
         .withScale(opt.scaleEnabled, opt.outputScaleSize())
@@ -914,6 +917,13 @@ private:
     }
     auto opt = fOptionsTracker.edit();
     opt.keepAudio = !opt.keepAudio;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleCopyAudio() {
+    auto opt = fOptionsTracker.edit();
+    opt.copyAudio = !opt.copyAudio;
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
@@ -1176,6 +1186,9 @@ private:
     cmdState.setEnabled(fCommands.keepAudio.id, hasVideo);
     cmdState.setChecked(fCommands.keepAudio.id, opt.keepAudio);
     cmdState.setChecked(fCommands.reencode.id, opt.reencode);
+    cmdState.setEnabled(fCommands.copyAudio.id, opt.reencode
+      && opt.keepAudio && hasVideo && fMediaInfo.hasAudio());
+    cmdState.setChecked(fCommands.copyAudio.id, opt.copyAudio);
     cmdState.setEnabled(fCommands.crop.id, hasVideo);
     cmdState.setChecked(fCommands.crop.id, opt.cropEnabled);
     cmdState.setEnabled(fCommands.cropPadEven.id, hasVideo);
@@ -2786,6 +2799,7 @@ unittest {
   import yvidtrim.view : MainViewParams;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
   import yguilib.widgets.widget : Widget;
+  import std.algorithm.searching : canFind;
 
   auto ui = makeHeadlessUiSystem();
   registerStandardControls(ui);
@@ -2799,6 +2813,12 @@ unittest {
   vs.codecName = "h264";
   info.streams ~= vs;
   info.primaryVideoIndex = 0;
+  StreamInfo sound;
+  sound.index = 1;
+  sound.kind = StreamKind.audio;
+  sound.codecName = "aac";
+  info.streams ~= sound;
+  info.primaryAudioIndex = 1;
 
   ShuttleParams sp;
   sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
@@ -2824,6 +2844,9 @@ unittest {
   auto ctrl = new MainController(cp);
   Widget combo = view.getContainerComboBox();
   assert(!combo.inputEnabled);
+  const state = ui.getCommands().getStateModel();
+  assert(!state.getEnabled(cmds.copyAudio.id));
+  assert(!state.getChecked(cmds.copyAudio.id));
   const before = ctrl.buildCurrentExportPlan();
   assert(before.mode != SmartCutPlan.Mode.ffmpegDefaults);
 
@@ -2833,6 +2856,17 @@ unittest {
   auto plan = ctrl.buildCurrentExportPlan();
   assert(plan.mode == SmartCutPlan.Mode.ffmpegDefaults);
   assert(plan.steps.length == 1 && plan.outputPath[$ - 4 .. $] == ".mp4");
+  assert(state.getEnabled(cmds.copyAudio.id));
+  assert(!plan.steps[0].argv.canFind("copy"));
+  ctrl.handleEvent(fireForTest(cmds.copyAudio));
+  assert(state.getChecked(cmds.copyAudio.id));
+  assert(ctrl.buildCurrentExportPlan().steps[0].argv.canFind("copy"));
+  // Dropping audio disables the option but remembers it.
+  ctrl.handleEvent(fireForTest(cmds.keepAudio));
+  assert(!state.getEnabled(cmds.copyAudio.id));
+  assert(!ctrl.buildCurrentExportPlan().steps[0].argv.canFind("copy"));
+  ctrl.handleEvent(fireForTest(cmds.keepAudio));
+  assert(state.getChecked(cmds.copyAudio.id));
 
   const comboEvents = ui.getEvents().set!ComboBoxEvents();
   ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)

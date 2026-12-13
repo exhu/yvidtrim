@@ -43,8 +43,9 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `F`: Toggle fullscreen (`Full` button; `Esc` exits when no popup is open)
 * `V`: Cycle viewport UI (full UI, video-only, top-left/bottom-right timecode)
 * `Enter` / `Ctrl+Enter`: Dump the `ffmpeg` export plan / run the export
-* `Ctrl+,`: Export options: keep audio, or re-encode with ffmpeg defaults to
-  `.mp4` / `.webm` instead of the default smart cut
+* `Ctrl+,`: Export options: keep audio, or re-encode instead of the default
+  smart cut. The Encode tab picks the container (`.mp4` / `.webm`, ffmpeg
+  default codecs) and can copy the original audio while re-encoding video
 * `C`: Select the crop area on the video (`Enter` confirms, `Esc` cancels;
   both then open the Crop tab of export options)
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit

@@ -5,7 +5,7 @@
  */
 module yvidtrim.reencode;
 
-import yvidtrim.media.probe : formatTimestampMs, MediaInfo;
+import yvidtrim.media.probe : formatTimestampMs, MediaInfo, StreamKind;
 import yvidtrim.model : CropRect, ScaleSize;
 import yvidtrim.smartcut.planner : appendFaststart, CutRange,
   cutRangeFromMarks, formatSecondsUs, SmartCutPlan, SmartCutStep;
@@ -36,6 +36,9 @@ struct ReencodeRequest {
   long markOutUs;
   /// When false, strips audio (`-an`). Ignored for audio-only media.
   bool keepAudio = true;
+  /// When true, stream-copies the source audio, trimmed to the range, and
+  /// re-encodes only the video. Ignored without video or kept audio.
+  bool copyAudio;
   bool cropEnabled;
   CropRect cropRect;
   /// When true, appends `pad=ceil(iw/2)*2:ceil(ih/2)*2` after `crop`;
@@ -83,6 +86,12 @@ struct ReencodeRequest {
     return this;
   }
 
+  /// Sets whether source audio is stream-copied instead of re-encoded.
+  ref ReencodeRequest withCopyAudio(bool v) return {
+    copyAudio = v;
+    return this;
+  }
+
   /// Enables or disables video cropping with `rect`.
   ref ReencodeRequest withCrop(bool enabled, CropRect rect) return {
     cropEnabled = enabled;
@@ -117,14 +126,28 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
   const CutRange range =
     cutRangeFromMarks(req.mediaInfo, req.markInUs, req.markOutUs);
   const long durUs = range.endUs - range.startUs;
+  const bool wantCopy = req.copyAudio && req.keepAudio
+    && req.mediaInfo.hasVideo() && req.mediaInfo.hasAudio();
+  const string rejected = wantCopy ? codecRejectedByOutput(req) : "";
+  AudioMode audio = AudioMode.encode;
+  if (wantCopy && rejected.length == 0) {
+    audio = coversWholeMedia(req.mediaInfo, range)
+      ? AudioMode.copyWhole : AudioMode.copyTrimmed;
+  }
 
   string[] argv = [
     "ffmpeg", "-y",
     "-ss", formatSecondsUs(range.startUs),
     "-i", req.inputPath,
-    "-t", formatSecondsUs(durUs),
   ];
-  appendStreamMaps(argv, req);
+  if (audio == AudioMode.copyTrimmed) {
+    appendTrimmedAudioInput(argv, req.inputPath, range);
+  }
+  argv ~= ["-t", formatSecondsUs(durUs)];
+  appendStreamMaps(argv, req, audio);
+  if (audio == AudioMode.copyTrimmed) {
+    appendAudioTrim(argv, durUs);
+  }
   appendVideoFilters(argv, req);
   appendFaststart(argv, req.outputPath);
   argv ~= req.outputPath;
@@ -132,6 +155,10 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
   SmartCutPlan plan;
   plan.mode = SmartCutPlan.Mode.ffmpegDefaults;
   plan.outputPath = req.outputPath;
+  if (rejected.length > 0) {
+    plan.warnings ~= rejected
+      ~ " audio cannot be copied into .webm; re-encoding audio";
+  }
   plan.steps = [
     SmartCutStep(
       "Re-encode (" ~ formatTimestampMs(range.startUs)
@@ -145,8 +172,72 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
 
 private:
 
-/// Selects the streams to encode; no codec or quality flags on purpose.
-void appendStreamMaps(ref string[] argv, in ReencodeRequest req) {
+/// How the kept audio of a video export reaches the output.
+enum AudioMode {
+  encode,
+  /// Stream copy from the video's input.
+  copyWhole,
+  /// Stream copy from a second input, cut to the range.
+  copyTrimmed,
+}
+
+/// Codec of the first audio stream the output container cannot take as a
+/// stream copy; empty when all can. Only `.webm` is restricted.
+string codecRejectedByOutput(in ReencodeRequest req) {
+  import std.path : extension;
+  import std.string : toLower;
+
+  if (toLower(extension(req.outputPath)) != ".webm") {
+    return "";
+  }
+  foreach (ref st; req.mediaInfo.streams) {
+    if (st.kind != StreamKind.audio) {
+      continue;
+    }
+    const string codec = toLower(st.codecName);
+    if (codec != "opus" && codec != "vorbis") {
+      return codec.length > 0 ? codec : "unknown";
+    }
+  }
+  return "";
+}
+
+/// True when `range` keeps the media's duration, within half a frame.
+bool coversWholeMedia(in MediaInfo info, in CutRange range) {
+  const long slack = info.frameDurationUs / 2;
+  return info.durationUs > 0 && range.startUs <= slack
+    && range.endUs >= info.durationUs - slack;
+}
+
+/**
+ * The source as a second input for the copied audio, with times moved so the
+ * range starts at 0. It has no `-ss`: with stream copy that would start the
+ * audio at the preceding video keyframe. Unlike the smart cut, the shift is
+ * made on input, because the output `-t` is checked before the filters.
+ */
+void appendTrimmedAudioInput(
+  ref string[] argv, string input, in CutRange range
+) {
+  argv ~= [
+    "-itsoffset", "-" ~ formatSecondsUs(range.startUs),
+    "-to", formatSecondsUs(range.endUs + 1_000_000),
+    "-i", input,
+  ];
+}
+
+/// Keeps the copied audio packets starting within `0`..`durUs`.
+void appendAudioTrim(ref string[] argv, long durUs) {
+  argv ~= [
+    "-bsf:a",
+    "noise=drop=lt(pts*tb\\,0)+gte(pts*tb\\," ~ formatSecondsUs(durUs) ~ ")",
+  ];
+}
+
+/// Selects the streams to output; no codec or quality flags on purpose, only
+/// the stream copy of `audio`.
+void appendStreamMaps(
+  ref string[] argv, in ReencodeRequest req, AudioMode audio
+) {
   if (!req.mediaInfo.hasVideo()) {
     argv ~= ["-map", "0:a"];
     return;
@@ -155,7 +246,10 @@ void appendStreamMaps(ref string[] argv, in ReencodeRequest req) {
   if (!req.keepAudio) {
     argv ~= "-an";
   } else if (req.mediaInfo.hasAudio()) {
-    argv ~= ["-map", "0:a?"];
+    argv ~= ["-map", audio == AudioMode.copyTrimmed ? "1:a?" : "0:a?"];
+    if (audio != AudioMode.encode) {
+      argv ~= ["-c:a", "copy"];
+    }
   }
 }
 
@@ -189,7 +283,7 @@ void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
 }
 
 version (unittest) {
-  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.probe : StreamInfo;
 
   MediaInfo makeInfo(bool video, bool audio) {
     MediaInfo info;
@@ -288,6 +382,52 @@ unittest {
     ~ "pad=ceil(iw/2)*2:ceil(ih/2)*2");
   scaleReq.withScale(false, ScaleSize(641, 361)).withCropPadEven(false);
   assert(filtersOf(scaleReq) == "crop=641:361:5:7");
+}
+
+// Copied audio: whole media, trimmed range, and the .webm fallback.
+unittest {
+  import std.algorithm.searching : canFind;
+
+  MediaInfo info = makeInfo(true, true);
+  info.streams[1].codecName = "aac";
+
+  auto whole = makeRequest(info, "/o.mp4");
+  whole.withCopyAudio(true).withMarkInUs(0).withMarkOutUs(9_960_000);
+  assert(buildReencodePlan(whole).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "0.000000", "-i", "/v/in.mkv", "-t", "10.000000",
+    "-map", "0:v:0", "-map", "0:a?", "-c:a", "copy",
+    "-movflags", "+faststart", "/o.mp4",
+  ]);
+
+  auto trimmed = makeRequest(info, "/o.mp4");
+  trimmed.withCopyAudio(true);
+  assert(buildReencodePlan(trimmed).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv",
+    "-itsoffset", "-1.000000", "-to", "4.000000", "-i", "/v/in.mkv",
+    "-t", "2.000000",
+    "-map", "0:v:0", "-map", "1:a?", "-c:a", "copy",
+    "-bsf:a", "noise=drop=lt(pts*tb\\,0)+gte(pts*tb\\,2.000000)",
+    "-movflags", "+faststart", "/o.mp4",
+  ]);
+
+  // .webm takes neither AAC copy; it re-encodes the audio and warns.
+  auto webm = makeRequest(info, "/o.webm");
+  webm.withCopyAudio(true);
+  const fallback = buildReencodePlan(webm);
+  assert(fallback.warnings
+    == ["aac audio cannot be copied into .webm; re-encoding audio"]);
+  assert(!fallback.steps[0].argv.canFind("copy"));
+  info.streams[1].codecName = "opus";
+  webm.withMediaInfo(info);
+  assert(buildReencodePlan(webm).warnings.length == 0);
+  assert(buildReencodePlan(webm).steps[0].argv.canFind("copy"));
+
+  // Dropped audio and audio-only media ignore the option.
+  trimmed.withKeepAudio(false);
+  assert(!buildReencodePlan(trimmed).steps[0].argv.canFind("copy"));
+  auto audioOnly = makeRequest(makeInfo(false, true), "/o.mp4");
+  audioOnly.withCopyAudio(true);
+  assert(!buildReencodePlan(audioOnly).steps[0].argv.canFind("copy"));
 }
 
 // Container extension in output paths: auto names, `-o` swap, collisions.

@@ -166,6 +166,8 @@ public:
     assert(fWidgets.overlays.optionsScaleAspectCheckbox !is null);
     assert(fWidgets.overlays.optionsScaleWarnLabel !is null);
     assert(fWidgets.overlays.optionsScalePadCheckbox !is null);
+    assert(fWidgets.overlays.optionsEncodePage !is null);
+    assert(fWidgets.overlays.optionsCopyAudioCheckbox !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -333,7 +335,7 @@ private:
 
   void syncOptionsTab(OptionsTab tab) {
     const size_t idx = cast(size_t) tab;
-    if (tab != OptionsTab.basic) {
+    if (tab != OptionsTab.encode) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
     }
     fWidgets.overlays.getOptionsTabs().selectTab(idx);
@@ -373,6 +375,9 @@ private:
         return fWidgets.overlays.optionsCropCheckbox;
       case OptionsTab.scale:
         return fWidgets.overlays.optionsScaleCheckbox;
+      case OptionsTab.encode:
+        // Stays unfocused while disabled.
+        return fWidgets.overlays.optionsCopyAudioCheckbox;
     }
   }
 
@@ -1486,7 +1491,8 @@ unittest {
     bool tabsReadyOnFirstFrame = false;
     bool basicVisibleBeforeSwitch = false;
     float basicCardWidth = 0.0f;
-    bool basicComboFits = false;
+    bool encodeComboFits = false;
+    bool tabButtonsFit = false;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -1500,22 +1506,28 @@ unittest {
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
         auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-        tabsReadyOnFirstFrame = (tabs.getChildren().length == 3);
+        tabsReadyOnFirstFrame = (tabs.getChildren().length == 4);
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
         basicCardWidth = ow.optionsCard.rect.width;
-        basicComboFits = (ow.optionsContainerCombo.rect.x
-          + ow.optionsContainerCombo.rect.width
-          <= ow.optionsBasicPage.rect.width + 0.5f);
         const tcEv = ui.getEvents().set!TabControlEvents();
         sendAppEvent(
           ViewAppEventBuilder(tcEv.buttonPress)
             .viewWidget(ow.optionsTabControl)
-            .payload(TabIndex(1))
+            .payload(TabIndex(3))
             .build()
         );
         quitTid = startTimer(25, TimerMode.oneShot);
       } else if (id == quitTid) {
+        auto ow = view.fWidgets.overlays;
+        const row = ow.optionsContainerCombo.getParent();
+        encodeComboFits = ow.optionsContainerCombo.rect.x
+          + ow.optionsContainerCombo.rect.width - row.rect.x
+          <= ow.optionsEncodePage.rect.width + 0.5f;
+        auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+        const last = tabs.getChildren()[$ - 1];
+        tabButtonsFit = last.rect.x + last.rect.width - tabs.rect.x
+          <= ow.optionsTabControl.rect.width + 0.5f;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
       return Effects();
@@ -1555,22 +1567,24 @@ unittest {
   import yguilib.style : tabActiveBg, tabInactiveBg;
 
   assert(probe.observed);
-  assert(probe.firstFrameTabCount == 3);
+  assert(probe.firstFrameTabCount == 4);
   assert(checkCtrl.tabsReadyOnFirstFrame);
   assert(checkCtrl.basicVisibleBeforeSwitch);
-  assert(checkCtrl.basicCardWidth >= 430.0f);
-  assert(checkCtrl.basicComboFits);
+  assert(checkCtrl.basicCardWidth >= 360.0f);
+  assert(checkCtrl.encodeComboFits);
+  assert(checkCtrl.tabButtonsFit);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-  assert(tabs.getChildren().length == 3);
+  assert(tabs.getChildren().length == 4);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
   assert(tabs.getChildren()[2].components.textLabel.caption == "Scale");
+  assert(tabs.getChildren()[3].components.textLabel.caption == "Encode");
   assert(tabs.getChildren()[0].components.button.style.normal.bg
     == tabInactiveBg);
-  assert(tabs.getChildren()[1].components.button.style.normal.bg
+  assert(tabs.getChildren()[3].components.button.style.normal.bg
     == tabActiveBg);
   assert(!ow.optionsBasicPage.visible);
-  assert(ow.optionsCropPage.visible);
-  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 1);
+  assert(ow.optionsEncodePage.visible);
+  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 3);
 }

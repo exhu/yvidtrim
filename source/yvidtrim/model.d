@@ -11,6 +11,7 @@ enum OptionsTab {
   basic,
   crop,
   scale,
+  encode,
 }
 
 /// Active modal overlay shown over the main player window.
@@ -137,6 +138,8 @@ final class OptionsModel : VersionedModel {
   /// When true, export re-encodes with ffmpeg's defaults into
   /// `reencodeContainer`; when false (default), export is a smart cut.
   bool reencode;
+  /// When true, a re-encoded export stream-copies the source audio.
+  bool copyAudio;
   ReencodeContainer reencodeContainer = ReencodeContainer.mp4;
   /// When true, re-encode export crops video to `cropRect`.
   bool cropEnabled;

@@ -56,6 +56,8 @@ struct YvidtrimCommands {
   CommandDef keepAudio;
   /// Toggles re-encoding with ffmpeg's defaults instead of the smart cut.
   CommandDef reencode;
+  /// Toggles copying the source audio stream when re-encoding.
+  CommandDef copyAudio;
   /// Toggles video cropping.
   CommandDef crop;
   /// Toggles padding cropped video to even dimensions.
@@ -106,7 +108,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("info", "Media Information"),
     CommandInfo("options", "Export Options"),
     CommandInfo("keepAudio", "Keep audio", true),
-    CommandInfo("reencode", "Re-encode with ffmpeg defaults", true),
+    CommandInfo("reencode", "Reencode", true),
+    CommandInfo("copyAudio", "Copy original audio stream", true),
     CommandInfo("crop", "Crop video", true),
     CommandInfo("cropPadEven", "Pad crop to even dimensions", true),
     CommandInfo("cropSelect", "Select crop area"),
@@ -202,6 +205,7 @@ unittest {
   assert(reg.isCheckable(cmds.mute.id));
   assert(reg.isCheckable(cmds.fullscreen.id));
   assert(reg.isCheckable(cmds.keepAudio.id));
+  assert(reg.isCheckable(cmds.copyAudio.id));
   assert(reg.isCheckable(cmds.crop.id));
   assert(reg.isCheckable(cmds.cropPadEven.id));
   assert(!reg.isCheckable(cmds.options.id));
