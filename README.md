@@ -45,6 +45,8 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `Enter` / `Ctrl+Enter`: Dump the `ffmpeg` export plan / run the export
 * `Ctrl+,`: Export options: keep audio, or re-encode with ffmpeg defaults to
   `.mp4` / `.webm` instead of the default smart cut
+* `C`: Select the crop area on the video (`Enter` confirms, `Esc` cancels;
+  both then open the Crop tab of export options)
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
 ### Custom key bindings

@@ -533,6 +533,8 @@ private:
       toggleCrop();
     } else if (id == fCommands.cropPadEven.id) {
       toggleCropPadEven();
+    } else if (id == fCommands.cropSelect.id) {
+      startCropSelection();
     } else if (id == fCommands.help.id) {
       openOverlay(OverlayKind.help);
     } else if (id == fCommands.jumpTo.id) {
@@ -602,7 +604,7 @@ private:
     if (id == fEvents.exportLogChanged) {
       return true;
     }
-    return handleCropViewEvent(ev, id);
+    return handleCropViewEvent(ev);
   }
 
   void setOptionsTab(size_t index) {
@@ -617,11 +619,7 @@ private:
     fModelTracker.commit(m);
   }
 
-  bool handleCropViewEvent(AppEvent ev, EventId id) {
-    if (id == fEvents.cropSelectStart) {
-      startCropSelection();
-      return true;
-    }
+  bool handleCropViewEvent(AppEvent ev) {
     if (fEvents.cropXEdited.matches(ev)) {
       handleCropFieldEdited(CropAxis.x, fEvents.cropXEdited.payload(ev).text);
       return true;
@@ -977,7 +975,8 @@ private:
   }
 
   void startCropSelection() {
-    if (!hasCropVideo()) {
+    // Restarting would overwrite the snapshot that cancel restores.
+    if (!hasCropVideo() || fModelTracker.getModel().cropSelectionActive) {
       return;
     }
     const auto opt = fOptionsTracker.getModel();
@@ -987,6 +986,8 @@ private:
     auto m = fModelTracker.edit();
     m.activeOverlay = OverlayKind.none;
     m.cropSelectionActive = true;
+    // Confirm and cancel reopen Options on this tab.
+    m.optionsTab = OptionsTab.crop;
     fModelTracker.commit(m);
   }
 
@@ -1095,6 +1096,7 @@ private:
     cmdState.setChecked(fCommands.crop.id, opt.cropEnabled);
     cmdState.setEnabled(fCommands.cropPadEven.id, hasVideo);
     cmdState.setChecked(fCommands.cropPadEven.id, opt.cropPadEven);
+    cmdState.setEnabled(fCommands.cropSelect.id, hasVideo);
     fView.syncExportOptions(opt);
   }
 
@@ -2882,7 +2884,7 @@ unittest {
   ctrl.openOverlay(OverlayKind.options);
   view.getCropOverlay().rect = RectF(0, 0, 400, 200);
   view.update();
-  ctrl.handleEvent(ViewAppEventBuilder(events.cropSelectStart).build());
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.update();
   assert(mt.getModel().cropSelectionActive);
   assert(mt.getModel().activeOverlay == OverlayKind.none);
@@ -2906,7 +2908,7 @@ unittest {
   assert(!opt.getModel().cropEnabled);
 
   // Interactive selection: Enter confirms crop, enables reencode, reopens Opts.
-  ctrl.handleEvent(ViewAppEventBuilder(events.cropSelectStart).build());
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.update();
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(400.0f, 200.0f, 1, true)
@@ -2936,6 +2938,42 @@ unittest {
   assert(plan.steps[0].argv.canFind(
     "crop=301:151:0:0,pad=ceil(iw/2)*2:ceil(ih/2)*2"
   ));
+
+  // `C` on the main screen starts selection; Esc and Enter both open Options
+  // on the Crop tab, and a second `C` keeps the cancel snapshot.
+  const cKey = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.c, Scancode.c, 0, false)
+  );
+  foreach (confirmKey; [Keycode.escape, Keycode.return_]) {
+    ctrl.closeOverlay();
+    ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(0)));
+    view.update();
+    dispatchKeyForTest(ctrl, ui, cKey);
+    view.update();
+    assert(mt.getModel().cropSelectionActive);
+    assert(mt.getModel().activeOverlay == OverlayKind.none);
+    ctrl.handleEvent(events.cropMouseDown.make(
+      null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
+    ));
+    ctrl.handleEvent(events.cropMouseUp.make(
+      null, MouseEvent.AppEventViewValue.packLocal(40.0f, 20.0f, 1, true)
+    ));
+    assert(opt.getModel().cropRect == CropRect(40, 20, 261, 131));
+    dispatchKeyForTest(ctrl, ui, cKey);
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, confirmKey, Scancode.unknown, 0, false)
+    ));
+    view.update();
+    assert(!mt.getModel().cropSelectionActive);
+    assert(mt.getModel().activeOverlay == OverlayKind.options);
+    assert(mt.getModel().optionsTab == OptionsTab.crop);
+    assert(opt.getModel().cropRect == (confirmKey == Keycode.escape
+      ? CropRect(0, 0, 301, 151)
+      : CropRect(40, 20, 261, 131)));
+  }
+  ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(0)));
 
   // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop
   // and consumes the event.

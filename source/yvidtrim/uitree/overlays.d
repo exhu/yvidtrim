@@ -108,6 +108,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
     ~ line(c.exportCut, "Dump commands to stdout and run the export")
     ~ line(c.options, "Open Export Options popup")
+    ~ line(c.cropSelect, "Select crop area on the video")
     ~ line(c.info, "Open Media Information popup")
     ~ line(c.help, "Open Keyboard Shortcuts Help popup")
     ~ line(c.escape, "Close popup, or exit fullscreen when none is open")
@@ -326,7 +327,6 @@ struct OverlayEvents {
   EventId jumpEdited;
   EventId exportLogChanged;
   EventId exportAction;
-  EventId cropSelectStart;
   EventId cropXEdited;
   EventId cropYEdited;
   EventId cropWEdited;
@@ -576,7 +576,7 @@ void buildCropSection(
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
-    .action(events.cropSelectStart)
+    .command(cmds.cropSelect)
     .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
 
   auto fieldsRow = WidgetBuilder.make(ui)
@@ -972,7 +972,6 @@ unittest {
   );
   ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
   ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
-  ev.cropSelectStart = ui.getEvents().register("test.overlays.cropSelect");
   ev.cropXEdited = ui.getEvents().register("test.overlays.cropXEdited");
   ev.cropYEdited = ui.getEvents().register("test.overlays.cropYEdited");
   ev.cropWEdited = ui.getEvents().register("test.overlays.cropWEdited");
@@ -1012,8 +1011,6 @@ unittest {
   assert(helpCloseBtn.components.button.actionEvent == ev.close);
   assert(ow.optionsCropCheckbox.name == "optionsCropCheckbox");
   assert(ow.optionsCropSelectBtn.name == "optionsCropSelectBtn");
-  assert(ow.optionsCropSelectBtn.components.button.actionEvent
-    == ev.cropSelectStart);
   assert(ow.optionsCropXEdit.name == "optionsCropXEdit");
   assert(ow.optionsCropYEdit.name == "optionsCropYEdit");
   assert(ow.optionsCropWEdit.name == "optionsCropWEdit");

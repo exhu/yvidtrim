@@ -60,6 +60,8 @@ struct YvidtrimCommands {
   CommandDef crop;
   /// Toggles padding cropped video to even dimensions.
   CommandDef cropPadEven;
+  /// Starts interactive crop area selection on the video.
+  CommandDef cropSelect;
   /// Opens the keyboard shortcuts Help dialog.
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
@@ -101,6 +103,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("reencode", "Re-encode with ffmpeg defaults", true),
     CommandInfo("crop", "Crop video", true),
     CommandInfo("cropPadEven", "Pad crop to even dimensions", true),
+    CommandInfo("cropSelect", "Select crop area"),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
   ]);
@@ -193,6 +196,8 @@ unittest {
   assert(reg.isCheckable(cmds.crop.id));
   assert(reg.isCheckable(cmds.cropPadEven.id));
   assert(!reg.isCheckable(cmds.options.id));
+  assert(!reg.isCheckable(cmds.cropSelect.id));
+  assert(reg.shortcutText(cmds.cropSelect.id) == "C");
   assert(reg.shortcutText(cmds.jumpTo.id) == "G");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");

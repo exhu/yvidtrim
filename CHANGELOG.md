@@ -9,6 +9,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `C` shortcut in `yvidtrim` to select the crop area from the main screen.
+
 ## [0.11.0] - 2026-12-12
 
 ### Added

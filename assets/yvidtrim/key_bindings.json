@@ -30,6 +30,7 @@
     "yvidtrim.cmd.exportCut": ["Ctrl+Return", "Ctrl+Keypad Enter"],
     "yvidtrim.cmd.info": ["Ctrl+Alt+I"],
     "yvidtrim.cmd.options": ["Ctrl+,"],
+    "yvidtrim.cmd.cropSelect": ["C"],
     "yvidtrim.cmd.help": ["?", "Shift+/"],
     "yvidtrim.cmd.jumpTo": ["G"],
     "yvidtrim.cmd.escape": ["Escape"]

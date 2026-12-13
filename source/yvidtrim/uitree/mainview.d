@@ -57,8 +57,6 @@ struct MainEvents {
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
   EventId exportUpdate;
-  /// View event emitted when the Options "Select..." crop button is clicked.
-  EventId cropSelectStart;
   /// View event emitted when the Options dialog tab is switched.
   ViewEventDef!TabIndex optionsTabSwitch;
   /// View event emitted when the Options crop X field commits (Enter).
@@ -176,7 +174,6 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.jumpEdited = events.jumpEdited.id;
   ovEvents.exportLogChanged = events.exportLogChanged;
   ovEvents.exportAction = events.exportAction;
-  ovEvents.cropSelectStart = events.cropSelectStart;
   ovEvents.optionsTabSwitch = events.optionsTabSwitch.id;
   ovEvents.cropXEdited = events.cropXEdited.id;
   ovEvents.cropYEdited = events.cropYEdited.id;
