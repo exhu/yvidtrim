@@ -681,6 +681,19 @@ private:
       handleCropMouseUp(fEvents.cropMouseUp.payload(ev));
       return true;
     }
+    const EventId id = ev.getView().id;
+    if (id == fEvents.cropApply) {
+      if (fModelTracker.getModel().cropSelectionActive) {
+        confirmCropSelection();
+      }
+      return true;
+    }
+    if (id == fEvents.cropCancel) {
+      if (fModelTracker.getModel().cropSelectionActive) {
+        cancelCropSelection();
+      }
+      return true;
+    }
     return false;
   }
 
@@ -3142,6 +3155,54 @@ unittest {
   assert(opt.getModel().cropRect == CropRect(0, 0, 301, 151));
   assert(opt.getModel().cropEnabled);
   assert(opt.getModel().reencode);
+
+  // Crop bar buttons: Cancel restores snapshot; Apply confirms; stray events
+  // outside crop selection are no-ops.
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  view.update();
+  assert(mt.getModel().cropSelectionActive);
+  ctrl.handleEvent(events.cropMouseDown.make(
+    null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseUp.make(
+    null, MouseEvent.AppEventViewValue.packLocal(20.0f, 10.0f, 1, true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(20, 10, 281, 141));
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropCancel).build());
+  assert(!mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.options);
+  assert(mt.getModel().optionsTab == OptionsTab.crop);
+  assert(opt.getModel().cropRect == CropRect(0, 0, 301, 151));
+  assert(opt.getModel().cropEnabled);
+
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  view.update();
+  ctrl.handleEvent(events.cropMouseDown.make(
+    null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
+  ));
+  ctrl.handleEvent(events.cropMouseUp.make(
+    null, MouseEvent.AppEventViewValue.packLocal(10.0f, 5.0f, 1, true)
+  ));
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropApply).build());
+  assert(!mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.options);
+  assert(mt.getModel().optionsTab == OptionsTab.crop);
+  assert(opt.getModel().cropRect == CropRect(10, 5, 291, 146));
+  assert(opt.getModel().cropEnabled);
+  assert(opt.getModel().reencode);
+
+  ctrl.closeOverlay();
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropApply).build());
+  ctrl.handleEvent(ViewAppEventBuilder(events.cropCancel).build());
+  assert(!mt.getModel().cropSelectionActive);
+  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(opt.getModel().cropRect == CropRect(10, 5, 291, 146));
+
+  // Restore cropRect(0, 0, 301, 151) for the export-plan check below.
+  ctrl.handleEvent(events.cropXEdited.make(null, TextEditPayload("0", true)));
+  ctrl.handleEvent(events.cropYEdited.make(null, TextEditPayload("0", true)));
+  ctrl.handleEvent(events.cropWEdited.make(null, TextEditPayload("301", true)));
+  ctrl.handleEvent(events.cropHEdited.make(null, TextEditPayload("151", true)));
 
   // cropPadEven and export plan integration.
   ctrl.handleEvent(fireForTest(cmds.cropPadEven));

@@ -42,7 +42,7 @@ struct CropDragState {
 }
 
 /// Hit radius in logical pixels around crop corners and edges.
-enum float cropHitRadius = 8.0f;
+enum float cropHitRadius = 20.0f;
 
 /// Parses `text` as a base-10 integer, returning null on invalid input.
 Nullable!int parseCropInt(string text) {
@@ -73,30 +73,41 @@ CropDragHandle hitTestCropHandle(
   const float y0 = kr.y;
   const float x1 = kr.x + kr.width;
   const float y1 = kr.y + kr.height;
-  const float r = cropHitRadius;
+  const float outR = cropHitRadius;
+  // Cap inward reach to one-third of each axis so small crop rects keep a
+  // draggable center (`move`) and opposite corners/edges never overlap.
+  const float inX = minFloat(outR, kr.width / 3.0f);
+  const float inY = minFloat(outR, kr.height / 3.0f);
 
-  if (nearPoint(pos, x0, y0, r)) {
+  const bool nearLeft = pos.x >= x0 - outR && pos.x <= x0 + inX;
+  const bool nearRight = pos.x >= x1 - inX && pos.x <= x1 + outR;
+  const bool nearTop = pos.y >= y0 - outR && pos.y <= y0 + inY;
+  const bool nearBottom = pos.y >= y1 - inY && pos.y <= y1 + outR;
+
+  if (nearLeft && nearTop) {
     return CropDragHandle.topLeft;
   }
-  if (nearPoint(pos, x1, y0, r)) {
+  if (nearRight && nearTop) {
     return CropDragHandle.topRight;
   }
-  if (nearPoint(pos, x0, y1, r)) {
+  if (nearLeft && nearBottom) {
     return CropDragHandle.bottomLeft;
   }
-  if (nearPoint(pos, x1, y1, r)) {
+  if (nearRight && nearBottom) {
     return CropDragHandle.bottomRight;
   }
-  if (absDiff(pos.y, y0) <= r && pos.x >= x0 - r && pos.x <= x1 + r) {
+  const bool inSpanX = pos.x >= x0 - outR && pos.x <= x1 + outR;
+  const bool inSpanY = pos.y >= y0 - outR && pos.y <= y1 + outR;
+  if (nearTop && inSpanX) {
     return CropDragHandle.top;
   }
-  if (absDiff(pos.y, y1) <= r && pos.x >= x0 - r && pos.x <= x1 + r) {
+  if (nearBottom && inSpanX) {
     return CropDragHandle.bottom;
   }
-  if (absDiff(pos.x, x0) <= r && pos.y >= y0 - r && pos.y <= y1 + r) {
+  if (nearLeft && inSpanY) {
     return CropDragHandle.left;
   }
-  if (absDiff(pos.x, x1) <= r && pos.y >= y0 - r && pos.y <= y1 + r) {
+  if (nearRight && inSpanY) {
     return CropDragHandle.right;
   }
   if (pos.x >= x0 && pos.x <= x1 && pos.y >= y0 && pos.y <= y1) {
@@ -177,17 +188,8 @@ CropRect applyCropDrag(
 
 private:
 
-float absDiff(float a, float b) pure nothrow @nogc @safe {
-  return a >= b ? a - b : b - a;
-}
-
-bool nearPoint(
-  PointF p,
-  float cx,
-  float cy,
-  float r
-) pure nothrow @nogc @safe {
-  return absDiff(p.x, cx) <= r && absDiff(p.y, cy) <= r;
+float minFloat(float a, float b) pure nothrow @nogc @safe {
+  return a <= b ? a : b;
 }
 
 unittest {
@@ -213,6 +215,48 @@ unittest {
   assert(hitTestCropHandle(PointF(140, 45), geom) == CropDragHandle.right);
   assert(hitTestCropHandle(PointF(90, 45), geom) == CropDragHandle.move);
   assert(hitTestCropHandle(PointF(10, 10), geom) == CropDragHandle.none);
+
+  // Enlarged hit radius: outward reach is full `cropHitRadius` (20 px).
+  assert(hitTestCropHandle(PointF(20, 0), geom) == CropDragHandle.topLeft);
+  assert(hitTestCropHandle(PointF(19, 0), geom) == CropDragHandle.none);
+  assert(
+    hitTestCropHandle(PointF(160, 90), geom) == CropDragHandle.bottomRight
+  );
+  assert(hitTestCropHandle(PointF(90, 0), geom) == CropDragHandle.top);
+  assert(hitTestCropHandle(PointF(90, 90), geom) == CropDragHandle.bottom);
+  assert(hitTestCropHandle(PointF(20, 45), geom) == CropDragHandle.left);
+  assert(hitTestCropHandle(PointF(160, 45), geom) == CropDragHandle.right);
+
+  // Small crop rect: inward reach is capped to width/3 and height/3 so all
+  // corners, edges, and the interior `move` region remain disjoint.
+  CropOverlayGeometry smallGeom;
+  smallGeom.videoRect = RectF(0, 0, 200, 200);
+  smallGeom.keptRect = RectF(100, 100, 18, 12);
+  assert(
+    hitTestCropHandle(PointF(100, 100), smallGeom) == CropDragHandle.topLeft
+  );
+  assert(
+    hitTestCropHandle(PointF(118, 100), smallGeom) == CropDragHandle.topRight
+  );
+  assert(
+    hitTestCropHandle(PointF(100, 112), smallGeom) == CropDragHandle.bottomLeft
+  );
+  assert(
+    hitTestCropHandle(PointF(118, 112), smallGeom)
+      == CropDragHandle.bottomRight
+  );
+  assert(
+    hitTestCropHandle(PointF(130, 90), smallGeom) == CropDragHandle.topRight
+  );
+  assert(hitTestCropHandle(PointF(109, 100), smallGeom) == CropDragHandle.top);
+  assert(
+    hitTestCropHandle(PointF(109, 112), smallGeom) == CropDragHandle.bottom
+  );
+  assert(hitTestCropHandle(PointF(100, 106), smallGeom) == CropDragHandle.left);
+  assert(
+    hitTestCropHandle(PointF(118, 106), smallGeom) == CropDragHandle.right
+  );
+  assert(hitTestCropHandle(PointF(109, 106), smallGeom) == CropDragHandle.move);
 
   CropDragState drag;
   drag.active = true;

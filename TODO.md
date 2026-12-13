@@ -3,10 +3,6 @@
   usable in smaller windows (or has a switchable layout). Measured at commit
   18679b9 (2026-12-13) by offscreen rendering at 800x480 and 640x400: at
   800x480 the main view and all dialogs fit; the items below are open.
--- crop selection: add Apply and Cancel buttons; today only Enter/Esc leave
-   it, and the hint popup covers the transport bar, so there is no touch way
-   out
--- crop handles: enlarge the hit area (`cropHitRadius` is 8 px)
 -- touch targets: transport buttons are 36x28 px, about 7x5 mm on the 7"
    display (usual target about 9 mm); review the other controls too
    (28 px checkboxes, fields and Close buttons, timeline scrollbar)

@@ -134,6 +134,8 @@ public:
     assert(fWidgets.filenameLabel !is null);
     assert(fWidgets.transportBar !is null);
     assert(fWidgets.cropHintPopup !is null);
+    assert(fWidgets.cropApplyButton !is null);
+    assert(fWidgets.cropCancelButton !is null);
     assert(fWidgets.playButton !is null);
     assert(fWidgets.loopButton !is null);
     assert(fWidgets.muteButton !is null);

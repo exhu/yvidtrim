@@ -6,7 +6,7 @@ module yvidtrim.uitree.mainview;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.render.renderer : Renderer;
-import yguilib.style : WidgetColors;
+import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.combobox : ComboBoxSelection;
@@ -83,6 +83,10 @@ struct MainEvents {
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseMove;
   /// View event emitted when the pointer is released on the crop overlay.
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseUp;
+  /// View event emitted when the crop selection Apply button is clicked.
+  EventId cropApply;
+  /// View event emitted when the crop selection Cancel button is clicked.
+  EventId cropCancel;
 }
 
 /// Mutable state drawn by the `cropOverlay` `CustomDraw` layer.
@@ -123,6 +127,8 @@ struct MainViewWidgets {
   Widget filenameLabel;
   Widget transportBar;
   Widget cropHintPopup;
+  Widget cropApplyButton;
+  Widget cropCancelButton;
   Widget playButton;
   Widget loopButton;
   Widget muteButton;
@@ -160,7 +166,7 @@ MainViewWidgets makeMainViewWidgets(
     ui, widgets, ui.getCommands().getEventRegistry().set!YvidtrimCommands(),
     transportStyle
   );
-  buildCropHintPopup(ui, widgets);
+  buildCropHintPopup(ui, widgets, events);
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
   ovEvents.jumpEdited = events.jumpEdited.id;
@@ -677,29 +683,84 @@ void drawCropOverlay(
   }
 }
 
-void buildCropHintPopup(UiSystem ui, ref MainViewWidgets widgets) {
+void buildCropHintPopup(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
   widgets.cropHintPopup = WidgetBuilder.make(ui)
     .parent(widgets.content)
     .name("cropHintPopup")
-    .rect(RectF(0, 0, 520, 34))
+    .rect(RectF(0, 0, 520, 40))
     .autoSize()
     .anchorLeft(12.0f)
     .anchorRight(12.0f)
     .anchorBottom(2.0f)
-    .paddingVh(6.0f, 14.0f)
+    .paddingVh(4.0f, 12.0f)
+    .flexRow()
+    .gap(8.0f)
+    .alignItems(AlignItems.center)
     .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.94f))
     .bgRadius(6.0f)
     .border(ColorF(0.34f, 0.60f, 0.88f, 0.95f))
     .borderWidth(1.5f)
+    .handleInput(true)
+    .visible(false)
+    .build();
+
+  WidgetBuilder.make(ui)
+    .parent(widgets.cropHintPopup)
+    .name("cropHintLabel")
+    .rect(RectF(0, 0, 320, 22))
+    .fractionWidth(1.0f)
+    .minWidth(1.0f)
+    .autoHeight()
     .text(
       "Crop selection: drag frame sides/corners • "
       ~ "Enter: Apply • Esc: Cancel"
     )
     .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
     .fontSize(13.5f)
-    .textAlign(TextLabel.Alignment.center)
-    .visible(false)
+    .textAlign(TextLabel.Alignment.left)
+    .ellipsis(true)
     .build();
+
+  ButtonStyle applyStyle;
+  applyStyle.normal = ButtonStyle.init.checked;
+  applyStyle.pressed = WidgetColors(
+    ColorF(0.11f, 0.32f, 0.48f, 1.0f),
+    ColorF(0.45f, 0.82f, 1.0f, 1.0f),
+    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  );
+
+  ButtonBuilder applyBtn;
+  widgets.cropApplyButton = applyBtn
+    .name("cropApplyButton")
+    .text("Apply")
+    .style(applyStyle)
+    .autoWidth()
+    .minWidth(76.0f)
+    .fixedHeight(32.0f)
+    .radius(4.0f)
+    .padding(4.0f, 12.0f)
+    .fontSize(13.0f)
+    .action(events.cropApply)
+    .focusable(false)
+    .build(ui, widgets.cropHintPopup, RectF(0, 0, 76.0f, 32.0f));
+
+  ButtonBuilder cancelBtn;
+  widgets.cropCancelButton = cancelBtn
+    .name("cropCancelButton")
+    .text("Cancel")
+    .autoWidth()
+    .minWidth(76.0f)
+    .fixedHeight(32.0f)
+    .radius(4.0f)
+    .padding(4.0f, 12.0f)
+    .fontSize(13.0f)
+    .action(events.cropCancel)
+    .focusable(false)
+    .build(ui, widgets.cropHintPopup, RectF(0, 0, 76.0f, 32.0f));
 }
 
 Widget makeSeparator(
@@ -782,7 +843,22 @@ unittest {
   assert(widgets.cropHintPopup !is null);
   assert(widgets.cropHintPopup.name == "cropHintPopup");
   assert(widgets.cropHintPopup.getParent() is widgets.content);
+  assert(widgets.cropHintPopup.handleInput);
   assert(!widgets.cropHintPopup.visible);
+  assert(widgets.cropApplyButton !is null);
+  assert(widgets.cropApplyButton.name == "cropApplyButton");
+  assert(widgets.cropApplyButton.getParent() is widgets.cropHintPopup);
+  assert(widgets.cropApplyButton.components.button !is null);
+  assert(
+    widgets.cropApplyButton.components.button.actionEvent == events.cropApply
+  );
+  assert(widgets.cropCancelButton !is null);
+  assert(widgets.cropCancelButton.name == "cropCancelButton");
+  assert(widgets.cropCancelButton.getParent() is widgets.cropHintPopup);
+  assert(widgets.cropCancelButton.components.button !is null);
+  assert(
+    widgets.cropCancelButton.components.button.actionEvent == events.cropCancel
+  );
   assert(widgets.videoTimecodeOverlay !is null);
   assert(widgets.videoTimecodeOverlay.name == "videoTimecodeOverlay");
   assert(!widgets.videoTimecodeOverlay.visible);
