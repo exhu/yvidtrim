@@ -679,8 +679,9 @@ void addUtilityButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[6] specs = [
+  const TransportBtnSpec[7] specs = [
     TransportBtnSpec("btnMute", icons.volume, w, cmds.mute),
+    TransportBtnSpec("btnPreview", icons.preview, w, cmds.preview),
     TransportBtnSpec(
       "btnFullscreen", icons.fullscreenEnter, w, cmds.fullscreen
     ),

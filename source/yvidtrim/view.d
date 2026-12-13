@@ -14,12 +14,14 @@ import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.widgets.video_comp : VideoPlacement, VideoStream;
+import yguilib.widgets.video_comp : VideoPlacement, VideoStream,
+  VideoTransform;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleSize, ViewportUiMode;
+import yvidtrim.preview : previewTransformFromOptions;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
@@ -298,11 +300,17 @@ public:
   /// Syncs the export options dialog controls from `opt`.
   void syncExportOptions(const OptionsModel opt) {
     assert(opt !is null, "OptionsModel must not be null");
+    const VideoTransform preview = previewTransformFromOptions(opt);
+    const bool previewChanged = preview != fPreview;
+    fPreview = preview;
     syncContainerCombo(opt);
     syncCropOptions(opt);
     syncExportStatusBar(opt);
     syncScaleOptions(opt);
     syncRotateOptions(opt);
+    if (previewChanged && fTracker.getModel().previewActive) {
+      syncZoom(fTracker.getModel());
+    }
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
@@ -322,6 +330,8 @@ private:
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
+  /// Video transform of the full preview for the current export options.
+  VideoTransform fPreview;
 
   void syncWidgets() {
     const auto m = fTracker.getModel();
@@ -722,17 +732,22 @@ private:
   /// Pushes zoom and pan to the video, the crop overlay and the scrollbars.
   void syncZoom(const MainModel m) {
     auto st = fWidgets.cropOverlayState;
-    const ZoomGeometry g = makeZoomGeometry(
-      m.viewportSize, st.sourceWidth, st.sourceHeight, st.sourceSar,
-      m.pixelScaling
-    );
+    const VideoTransform transform =
+      m.previewActive ? fPreview : VideoTransform.init;
+    const ZoomGeometry g = m.previewActive
+      ? ZoomGeometry(m.viewportSize, transform.displaySize, m.pixelScaling)
+      : makeZoomGeometry(
+        m.viewportSize, st.sourceWidth, st.sourceHeight, st.sourceSar,
+        m.pixelScaling
+      );
     const VideoPlacement p = placementFromZoom(m.zoom, g);
     if (st.placement != p) {
       st.placement = p;
       fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
     }
     if (auto vs = fWidgets.videoSurface.components.videoSurface) {
-      if (vs.getPlacement() != p) {
+      if (vs.getPlacement() != p || vs.transform != transform) {
+        vs.transform = transform;
         vs.fit = p.fit;
         vs.zoom = p.zoom;
         vs.center = p.center;
@@ -790,7 +805,7 @@ private:
   void syncCropOverlay(const MainModel m) {
     auto st = fWidgets.cropOverlayState;
     const bool active = m.cropSelectionActive;
-    const bool showOverlay = st.cropEnabled || active;
+    const bool showOverlay = !m.previewActive && (st.cropEnabled || active);
     updateVisibility(fWidgets.cropOverlay, showOverlay);
     updateVisibility(fWidgets.cropHintPopup, active);
     if (fWidgets.cropOverlay.handleInput != active) {

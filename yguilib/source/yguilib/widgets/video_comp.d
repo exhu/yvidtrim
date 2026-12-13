@@ -109,6 +109,81 @@ struct VideoOrientation {
 }
 
 /**
+ * How one view shows the upright frame of its stream: a part of it, turned,
+ * then mirrored, then drawn at `displaySize`.
+ */
+struct VideoTransform {
+  /// Shown part of the upright frame, normalized to 0..1.
+  RectF crop = RectF(0.0f, 0.0f, 1.0f, 1.0f);
+  /// Clockwise quarter turns applied to the cropped frame.
+  int quarterTurns;
+  /// Mirrors the turned picture left to right.
+  bool flipHorizontal;
+  /// Mirrors the turned picture top to bottom.
+  bool flipVertical;
+  /// Shown size in square pixels; zero derives it from the cropped frame.
+  PointF displaySize = PointF(0.0f, 0.0f);
+
+  /// Turns from a stored frame to the shown picture, within 0..3.
+  int quarterTurnsFromOrientation(
+    in VideoOrientation o
+  ) const pure nothrow @nogc @safe {
+    return ((o.quarterTurns + quarterTurns) % 4 + 4) % 4;
+  }
+
+  /**
+   * Shown part of a stored `w` x `h` frame in its pixels. A negative width
+   * or height mirrors that axis of the stored frame.
+   */
+  RectF sourceRectFromFrameSize(
+    in VideoOrientation o, int w, int h
+  ) const pure nothrow @nogc @safe {
+    RectF r = storedCrop((o.quarterTurns % 4 + 4) % 4);
+    // An odd total turn swaps the axes a flip of the picture mirrors.
+    const bool odd = (quarterTurnsFromOrientation(o) & 1) != 0;
+    if (odd ? flipVertical : flipHorizontal) {
+      r.x += r.width;
+      r.width = -r.width;
+    }
+    if (odd ? flipHorizontal : flipVertical) {
+      r.y += r.height;
+      r.height = -r.height;
+    }
+    return RectF(r.x * w, r.y * h, r.width * w, r.height * h);
+  }
+
+  /// Shown size of a stored `w` x `h` frame, in square pixels.
+  PointF displaySizeFromFrameSize(
+    in VideoOrientation o, int w, int h
+  ) const pure nothrow @nogc @safe {
+    if (displaySize.x > 0 && displaySize.y > 0) {
+      return displaySize;
+    }
+    const float cw = o.displayWidthFromFrameSize(w, h) * crop.width;
+    const float ch = o.displayHeightFromFrameSize(w, h) * crop.height;
+    return (quarterTurns & 1) != 0 ? PointF(ch, cw) : PointF(cw, ch);
+  }
+
+private:
+
+  /// `crop` in the coordinates of a frame stored `turns` turns back.
+  RectF storedCrop(int turns) const pure nothrow @nogc @safe {
+    const float right = 1.0f - crop.x - crop.width;
+    const float bottom = 1.0f - crop.y - crop.height;
+    switch (turns) {
+      case 1:
+        return RectF(crop.y, right, crop.height, crop.width);
+      case 2:
+        return RectF(right, bottom, crop.width, crop.height);
+      case 3:
+        return RectF(bottom, crop.x, crop.height, crop.width);
+      default:
+        return crop;
+    }
+  }
+}
+
+/**
  * The single consumer of `queue`, presenting its frames when `clock`
  * reaches their pts.
  *
@@ -234,6 +309,9 @@ final class VideoSurface : WidgetComponent {
   float zoom = 1.0f;
   /// Pan point of `VideoFit.zoom`, see `VideoPlacement.center`.
   PointF center = PointF(0.5f, 0.5f);
+  /// Part, turn, mirroring and size of the shown frame. Mark the widget for
+  /// a visuals update after changing it.
+  VideoTransform transform;
   /// Color of the content rect around the fitted frame.
   ColorF letterbox = defaultVideoLetterbox;
   /// Color multiplied into the video, e.g. to dim or tint one view.
@@ -340,6 +418,48 @@ unittest {
   assert(o.displayHeightFromFrameSize(100, 50) == 200);
   o.quarterTurns = 2;
   assert(o.displayWidthFromFrameSize(100, 50) == 200);
+}
+
+// VideoTransform: source rect and size for every turn, with crop and flips.
+unittest {
+  const VideoOrientation upright;
+  VideoTransform t;
+  assert(t.sourceRectFromFrameSize(upright, 80, 40) == RectF(0, 0, 80, 40));
+  assert(t.displaySizeFromFrameSize(upright, 80, 40) == PointF(80, 40));
+
+  t.crop = RectF(0.125f, 0.25f, 0.5f, 0.25f);
+  assert(t.sourceRectFromFrameSize(upright, 80, 40)
+    == RectF(10, 10, 40, 10));
+  RectF turned(int turns) {
+    return t.sourceRectFromFrameSize(VideoOrientation(turns), 80, 40);
+  }
+
+  assert(turned(1) == RectF(20, 15, 20, 20));
+  assert(turned(2) == RectF(30, 20, 40, 10));
+  assert(turned(3) == RectF(40, 5, 20, 20));
+  assert(turned(-1) == turned(3));
+
+  // A turn of the view leaves the source part, and swaps the shown sides.
+  t.quarterTurns = 1;
+  assert(t.quarterTurnsFromOrientation(upright) == 1);
+  assert(t.quarterTurnsFromOrientation(VideoOrientation(3)) == 0);
+  assert(t.sourceRectFromFrameSize(upright, 80, 40)
+    == RectF(10, 10, 40, 10));
+  assert(t.displaySizeFromFrameSize(upright, 80, 40) == PointF(10, 40));
+
+  // Flips mirror the shown picture: on a turned one, the other source axis.
+  t.flipHorizontal = true;
+  assert(t.sourceRectFromFrameSize(upright, 80, 40)
+    == RectF(10, 20, 40, -10));
+  t.quarterTurns = 0;
+  assert(t.sourceRectFromFrameSize(upright, 80, 40)
+    == RectF(50, 10, -40, 10));
+  t.flipVertical = true;
+  assert(t.sourceRectFromFrameSize(upright, 80, 40)
+    == RectF(50, 20, -40, -10));
+
+  t.displaySize = PointF(64, 48);
+  assert(t.displaySizeFromFrameSize(upright, 80, 40) == PointF(64, 48));
 }
 
 // Two surfaces sharing a stream see the same clockVersion after one

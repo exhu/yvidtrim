@@ -104,6 +104,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.mute, "Toggle audio mute")
     ~ line(c.fullscreen, "Toggle fullscreen window")
     ~ line(c.viewMode, "Cycle viewport UI (full / video / timecode corners)")
+    ~ line(c.preview, "Full preview of the export (crop, rotate, flip, scale)")
     ~ line(c.zoomActual, "Zoom to 100% (one video pixel per screen pixel)")
     ~ line(c.zoomFit, "Zoom to fit the window")
     ~ line(c.zoomIn, "Zoom in")

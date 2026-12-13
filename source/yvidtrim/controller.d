@@ -31,6 +31,7 @@ import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleAxis, ScaleSize, ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest, RotateAngle;
+import yvidtrim.preview : previewTransformFromOptions;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
   OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
@@ -383,6 +384,8 @@ private:
   PointF fPanLast = PointF(0.0f, 0.0f);
   /// Wheel motion not yet worth a zoom step.
   float fWheelSteps = 0.0f;
+  /// Zoom to return to when the full preview ends.
+  ZoomState fZoomBeforePreview;
 
   HandleResult forwardWindowRedrawEvent(AppEvent ev) {
     auto res = super.handleEvent(ev);
@@ -525,6 +528,8 @@ private:
       toggleFullscreen();
     } else if (id == fCommands.viewMode.id) {
       cycleViewportUiMode();
+    } else if (id == fCommands.preview.id) {
+      togglePreview();
     } else {
       return false;
     }
@@ -1163,6 +1168,8 @@ private:
     if (!hasSizedVideo() || fModelTracker.getModel().cropSelectionActive) {
       return;
     }
+    // The area is selected on the source picture.
+    leavePreview();
     const auto opt = fOptionsTracker.getModel();
     fCropSnapEnabled = opt.cropEnabled;
     fCropSnapRect = opt.cropRect;
@@ -1174,6 +1181,52 @@ private:
     // Confirm and cancel reopen Options on this tab.
     m.optionsTab = OptionsTab.crop;
     fModelTracker.commit(m);
+    syncPreviewCommandState();
+  }
+
+  void togglePreview() {
+    if (fModelTracker.getModel().previewActive) {
+      leavePreview();
+    } else {
+      enterPreview();
+    }
+  }
+
+  /// Shows the video as exported, at 100%.
+  void enterPreview() {
+    if (!hasSizedVideo() || fModelTracker.getModel().cropSelectionActive) {
+      return;
+    }
+    fPanActive = false;
+    fZoomBeforePreview = fModelTracker.getModel().zoom;
+    setPreviewActive(true);
+    setZoom(ZoomState(false, 1.0f));
+  }
+
+  /// Shows the source again, at the zoom used before the preview.
+  void leavePreview() {
+    if (!fModelTracker.getModel().previewActive) {
+      return;
+    }
+    fPanActive = false;
+    setPreviewActive(false);
+    setZoom(fZoomBeforePreview);
+  }
+
+  void setPreviewActive(bool active) {
+    auto m = fModelTracker.edit();
+    m.previewActive = active;
+    fModelTracker.commit(m);
+    syncPreviewCommandState();
+  }
+
+  void syncPreviewCommandState() {
+    const auto m = fModelTracker.getModel();
+    auto cmdState = getUiSystem().getCommands().getStateModel();
+    cmdState.setEnabled(
+      fCommands.preview.id, hasSizedVideo() && !m.cropSelectionActive
+    );
+    cmdState.setChecked(fCommands.preview.id, m.previewActive);
   }
 
   void confirmCropSelection() {
@@ -1193,6 +1246,7 @@ private:
     m.cropSelectionActive = false;
     m.activeOverlay = OverlayKind.options;
     fModelTracker.commit(m);
+    syncPreviewCommandState();
   }
 
   void cancelCropSelection() {
@@ -1206,6 +1260,7 @@ private:
     m.cropSelectionActive = false;
     m.activeOverlay = OverlayKind.options;
     fModelTracker.commit(m);
+    syncPreviewCommandState();
   }
 
   void handleCropMouseDown(in MouseEvent.AppEventViewValue val) {
@@ -1269,6 +1324,12 @@ private:
   ZoomGeometry zoomGeometry() {
     const auto m = fModelTracker.getModel();
     const auto opt = fOptionsTracker.getModel();
+    if (m.previewActive) {
+      return ZoomGeometry(
+        m.viewportSize, previewTransformFromOptions(opt).displaySize,
+        m.pixelScaling
+      );
+    }
     return makeZoomGeometry(
       m.viewportSize, opt.sourceWidth, opt.sourceHeight, opt.sourceSar,
       m.pixelScaling
@@ -1492,6 +1553,7 @@ private:
     cmdState.setChecked(fCommands.flipVertical.id, opt.flipVertical);
     cmdState.setEnabled(fCommands.rotate.id, hasVideo);
     cmdState.setChecked(fCommands.rotate.id, opt.rotateEnabled);
+    syncPreviewCommandState();
     fView.syncExportOptions(opt);
   }
 
@@ -3240,6 +3302,9 @@ unittest {
     const stA = uiA.getCommands().getStateModel();
     assert(!stA.getEnabled(cmdsA.crop.id));
     assert(!stA.getEnabled(cmdsA.cropPadEven.id));
+    assert(!stA.getEnabled(cmdsA.preview.id));
+    ctrlA.handleEvent(fireForTest(cmdsA.preview));
+    assert(!mtA.getModel().previewActive);
     ctrlA.onPop();
   }
 
@@ -3741,5 +3806,129 @@ unittest {
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
   assert(mt.getModel().zoom.center.x < beforeX);
   assert(opt.getModel().cropRect == CropRect(0, 0, 800, 900));
+  ctrl.onPop();
+}
+
+// Full preview: 100% of the output, zoom restored, crop mode switches it off.
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.scroll_comp : ScrollableArea;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
+  import yguilib.widgets.video_comp : VideoFit;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/preview_test.mkv";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  StreamInfo vs;
+  vs.kind = StreamKind.video;
+  vs.codecName = "h264";
+  vs.width = 1600;
+  vs.height = 900;
+  info.streams ~= vs;
+  info.primaryVideoIndex = 0;
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(9_960_000).withHasVideo(true);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withOptionsTracker(opt).withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+
+  ScrollableArea.AppEventViewValue size;
+  size.viewportSize = PointF(800, 450);
+  ctrl.handleEvent(events.viewportResized.make(null, size));
+  view.update();
+
+  void key(Keycode code) {
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, code, Scancode.unknown, 0, false)
+    ));
+    view.update();
+  }
+
+  auto state = ui.getCommands().getStateModel();
+  auto zoomLabel = view.getStatusWidgets()[0];
+  ctrl.handleEvent(fireForTest(cmds.crop));
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  ctrl.handleEvent(events.cropWEdited.make(
+    null, TextEditPayload("800", true)
+  ));
+  ctrl.handleEvent(fireForTest(cmds.dumpPlan));
+  // Confirming reopened Options, whose dialog would hold back the keys.
+  void closeDialogs() {
+    ctrl.handleEvent(ViewAppEventBuilder(events.overlayClose).build());
+    view.update();
+  }
+
+  closeDialogs();
+  assert(view.getCropOverlay().visible);
+  assert(state.getEnabled(cmds.preview.id));
+  assert(!state.getChecked(cmds.preview.id));
+
+  // A zoom to return to.
+  key(Keycode.equals);
+  const before = mt.getModel().zoom;
+  assert(!before.fit && before.scale != 1.0f);
+
+  key(Keycode.p);
+  assert(mt.getModel().previewActive);
+  assert(state.getChecked(cmds.preview.id));
+  assert(mt.getModel().zoom == ZoomState(false, 1.0f));
+  assert(!view.getCropOverlay().visible);
+  assert(view.getCropOverlayState().placement.fit == VideoFit.zoom);
+  assert(zoomLabel.components.textLabel.caption == "100%");
+
+  // The output is the 800x900 crop: fit follows it, and its changes.
+  key(cast(Keycode) '2');
+  assert(zoomLabel.components.textLabel.caption == "50%");
+  ctrl.handleEvent(fireForTest(cmds.rotate));
+  view.update();
+  assert(zoomLabel.components.textLabel.caption == "56%");
+
+  key(Keycode.p);
+  assert(!mt.getModel().previewActive);
+  assert(!state.getChecked(cmds.preview.id));
+  assert(mt.getModel().zoom == before);
+  assert(view.getCropOverlay().visible);
+
+  // Entering crop mode switches the preview off and disables it.
+  key(Keycode.p);
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  view.update();
+  assert(!mt.getModel().previewActive);
+  assert(mt.getModel().zoom == before);
+  assert(!state.getEnabled(cmds.preview.id));
+  key(Keycode.p);
+  assert(!mt.getModel().previewActive);
+  ctrl.handleEvent(fireForTest(cmds.escape));
+  closeDialogs();
+  assert(state.getEnabled(cmds.preview.id));
+
+  // The button works like the key.
+  ctrl.handleEvent(fireForTest(cmds.preview));
+  assert(mt.getModel().previewActive);
   ctrl.onPop();
 }

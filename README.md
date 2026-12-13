@@ -42,6 +42,8 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `M`: Toggle audio mute (`Mute` button, `MUTED` HUD badge)
 * `F`: Toggle fullscreen (`Full` button; `Esc` exits when no popup is open)
 * `V`: Cycle viewport UI (full UI, video-only, top-left/bottom-right timecode)
+* `P`: Full preview: show the video as exported (crop, rotate, flip, scale)
+  at 100%
 * `Enter` / `Ctrl+Enter`: Dump the `ffmpeg` export plan / run the export
 * `Ctrl+,`: Export options: keep audio, or re-encode instead of the default
   smart cut. The Flip/Rotate tab mirrors or rotates the re-encoded video. The

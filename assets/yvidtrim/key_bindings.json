@@ -5,6 +5,7 @@
     "yvidtrim.cmd.mute": ["M"],
     "yvidtrim.cmd.fullscreen": ["F"],
     "yvidtrim.cmd.viewMode": ["V"],
+    "yvidtrim.cmd.preview": ["P"],
     "yvidtrim.cmd.zoomActual": ["1"],
     "yvidtrim.cmd.zoomFit": ["2"],
     "yvidtrim.cmd.zoomIn": [

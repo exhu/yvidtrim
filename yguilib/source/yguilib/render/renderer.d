@@ -727,7 +727,8 @@ final class Renderer {
 
   /**
    * `drawVideo` with the `srcPx` region turned clockwise by `quarterTurns`
-   * quarter turns before it is stretched to `dest`.
+   * quarter turns before it is stretched to `dest`. A negative width or
+   * height of `srcPx` mirrors that source axis, before the turn.
    */
   void drawTurnedVideo(
     VideoTexture vt, RectF dest, RectF srcPx, ColorF tint, int quarterTurns

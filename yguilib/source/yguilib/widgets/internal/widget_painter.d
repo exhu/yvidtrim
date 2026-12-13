@@ -183,11 +183,7 @@ private:
     const int vh = tex.getHeight();
     const VideoOrientation o = vs.getStream().orientation;
     RectF fitted = videoRectFromArea(
-      absContentRect,
-      PointF(
-        o.displayWidthFromFrameSize(vw, vh),
-        o.displayHeightFromFrameSize(vw, vh)
-      ),
+      absContentRect, vs.transform.displaySizeFromFrameSize(o, vw, vh),
       vs.getPlacement()
     );
     if (vs.fit == VideoFit.zoom) {
@@ -199,7 +195,8 @@ private:
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
     r.drawTurnedVideo(
-      tex, fitted, RectF(0, 0, vw, vh), vs.tint, o.quarterTurns
+      tex, fitted, vs.transform.sourceRectFromFrameSize(o, vw, vh), vs.tint,
+      vs.transform.quarterTurnsFromOrientation(o)
     );
   }
 

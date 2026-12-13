@@ -22,6 +22,8 @@ struct YvidtrimCommands {
   CommandDef fullscreen;
   /// Cycles the viewport UI mode.
   CommandDef viewMode;
+  /// Toggles the full preview of the export options.
+  CommandDef preview;
   /// Shows the video at 100%.
   CommandDef zoomActual;
   /// Fits the video to the window.
@@ -99,6 +101,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("mute", "Toggle sound mute", true),
     CommandInfo("fullscreen", "Toggle fullscreen", true),
     CommandInfo("viewMode", "Cycle viewport UI"),
+    CommandInfo("preview", "Full preview", true),
     CommandInfo("zoomActual", "Zoom to 100%"),
     CommandInfo("zoomFit", "Zoom to fit"),
     CommandInfo("zoomIn", "Zoom in"),

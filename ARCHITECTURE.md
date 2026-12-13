@@ -12,8 +12,8 @@ C static libraries isolating external C/C++ dependencies).
 yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
-│   │   ├── app, commands, controller, crop_selection, model, view, zoom (.d)
-│   │   ├── assets.d, cli.d, user_config.d, version_info.d, timecode_parse.d
+│   │   ├── app, commands, controller, crop_selection, model, preview, view (.d)
+│   │   ├── zoom, assets, cli, user_config, version_info, timecode_parse (.d)
 │   │   ├── media/         # probe, geometry (turn/SAR), audio_clock, player, …
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
 │   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays
@@ -216,8 +216,8 @@ into `TextBatch` (`TextPipeline` indexed quads, per-vertex RGBA), flushing
 on state/target/scissor change, 2048 quads, or `Renderer.flush()`
 (swap/readback); gradient/pattern fills still mask per label.
 **Zoom**: `yvidtrim.zoom` (pure) maps fit/scale/center to `VideoSurface`,
-crop overlay and scrollbars (100% = physical pixels). Pinch: SDL (touchpad)
-or `TouchPinch` (fingers) ──► `Kind.pinch` ──► `MouseEvent.pinch`.
+crop overlay, scrollbars (100% = physical pixels). Pinch: SDL or `TouchPinch`
+──► `MouseEvent.pinch`. Preview: `yvidtrim.preview` ──► `VideoTransform`.
 **Video**: `VideoProducer` (thread) pulls frames from a client `FrameSource`
 into a `VideoFrameQueue` (wake via `sendAppEvent`); its consumer `VideoStream`
 is driven by `VideoSystem` (pop due at `MediaClock` on timers, one upload) for

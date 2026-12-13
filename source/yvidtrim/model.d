@@ -132,6 +132,8 @@ final class MainModel : VersionedModel {
   bool exportFinished;
   /// True while interactive crop selection mode is active on the viewport.
   bool cropSelectionActive;
+  /// True while the viewport shows the video as exported.
+  bool previewActive;
   /// Zoom and pan of the video viewport.
   ZoomState zoom;
   /// Size of the video viewport in logical units (0 until laid out).

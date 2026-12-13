@@ -1061,6 +1061,69 @@ unittest {
   assert(rig.queue.onWake() !is null);
 }
 
+// GL: a view's transform crops, turns and mirrors the frame.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, nearPixel,
+    readAt;
+  import yguilib.video.frame : VideoPixelFormat, VideoPlane;
+  import yguilib.widgets.internal.widget_painter : WidgetPainterSystem;
+  import yguilib.widgets.video_comp : VideoTransform;
+
+  auto win = GlTestWindow("test_video_transform");
+  scope(exit) win.destroy();
+  auto r = win.getRenderer();
+
+  auto rig = new VideoRig();
+  rig.w.rect = RectF(20, 20, 100, 100);
+  scope(exit) rig.sys.onWidgetReleased(rig.w);
+  scope(exit) win.endTargets();
+
+  // 4x4 I420: the left half white, the top right quarter black, the rest
+  // gray.
+  ubyte[16] luma = [
+    235, 235, 16, 16, 235, 235, 16, 16,
+    235, 235, 126, 126, 235, 235, 126, 126,
+  ];
+  ubyte[4] cb = 128;
+  ubyte[4] cr = 128;
+  VideoFrame f;
+  f.format = VideoPixelFormat.i420;
+  f.width = 4;
+  f.height = 4;
+  f.planes[0] = VideoPlane(luma.ptr, 4);
+  f.planes[1] = VideoPlane(cb.ptr, 2);
+  f.planes[2] = VideoPlane(cr.ptr, 2);
+  f.release = &countRelease;
+  assert(rig.queue.push(f, Duration.zero) ==
+    VideoFrameQueue.PushResult.accepted);
+  rig.preLayout();
+
+  auto ctx = rig.getContext();
+  ctx.renderer = r;
+  rig.sys.render(ctx);
+  assert(rig.getStream().tex !is null && rig.getStream().tex.hasFrame());
+
+  // The right half (black over gray), turned cw: gray left, black right.
+  VideoTransform t;
+  t.crop = RectF(0.5f, 0, 0.5f, 1);
+  t.quarterTurns = 1;
+  rig.getSurface().transform = t;
+  auto painter = new WidgetPainterSystem();
+  void paint() {
+    r.clearFrame(ColorF(0, 0, 1, 1));
+    painter.drawTree(ctx.visibleWidgets, r);
+  }
+
+  // The 2x4 part turned is 4x2: rows 45..94 of the 100x100 widget at 20.
+  paint();
+  assert(nearPixel(readAt(30, 70), 128, 128, 128, 3));
+  assert(nearPixel(readAt(110, 70), 0, 0, 0, 3));
+  rig.getSurface().transform.flipHorizontal = true;
+  paint();
+  assert(nearPixel(readAt(30, 70), 0, 0, 0, 3));
+  assert(nearPixel(readAt(110, 70), 128, 128, 128, 3));
+}
+
 // Playback rate scales the timer interval and clamps non-positive rates.
 unittest {
   auto rig = new VideoRig();
