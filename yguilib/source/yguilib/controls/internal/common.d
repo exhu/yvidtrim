@@ -13,6 +13,7 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
 
 package(yguilib):
@@ -74,14 +75,18 @@ float firstPositive(float a, float b, float c) nothrow @safe @nogc {
   return 0.0f;
 }
 
-/// Returns the decrement arrow glyph for `ax`.
-string decArrow(Axis ax) nothrow @safe @nogc {
-  return ax.isRow ? "<" : "^";
+/// Returns the decrement arrow icon for `ax` (triangle left or up).
+VectorIcon decArrowIcon(Axis ax) nothrow @safe @nogc {
+  return VectorIcon(
+    ax.isRow ? "M16 6L8 12L16 18Z" : "M6 16L12 8L18 16Z", ""
+  );
 }
 
-/// Returns the increment arrow glyph for `ax`.
-string incArrow(Axis ax) nothrow @safe @nogc {
-  return ax.isRow ? ">" : "v";
+/// Returns the increment arrow icon for `ax` (triangle right or down).
+VectorIcon incArrowIcon(Axis ax) nothrow @safe @nogc {
+  return VectorIcon(
+    ax.isRow ? "M8 6L16 12L8 18Z" : "M6 8L12 16L18 8Z", ""
+  );
 }
 
 /// Instantiates `V` and `C(ui)`, links them, and registers both in `ui`.
@@ -206,10 +211,17 @@ unittest {
   assert(firstPositive(-1.0f, 0.0f, 5.0f) == 5.0f);
   assert(firstPositive(0.0f, -2.0f, 0.0f) == 0.0f);
 
-  assert(Axis(true).decArrow() == "<");
-  assert(Axis(true).incArrow() == ">");
-  assert(Axis(false).decArrow() == "^");
-  assert(Axis(false).incArrow() == "v");
+  import yguilib.render.path2d : Path2d;
+
+  // Every arrow is a filled glyph with valid path data.
+  foreach (ax; [Axis(true), Axis(false)]) {
+    assert(ax.decArrowIcon() != ax.incArrowIcon());
+    foreach (icon; [ax.decArrowIcon(), ax.incArrowIcon()]) {
+      assert(icon.stroke.length == 0);
+      auto path = new Path2d();
+      assert(path.addSvgPath(icon.fill));
+    }
+  }
 }
 
 unittest {

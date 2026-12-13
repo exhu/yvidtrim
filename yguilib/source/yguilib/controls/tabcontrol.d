@@ -10,8 +10,8 @@ import std.typecons : Nullable, Rebindable, rebindable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
-  decArrow, emitViewPayloadEvent, findArrowComposite, firstPositive, incArrow,
-  orDefault, registerWidgetViewPair;
+  decArrowIcon, emitViewPayloadEvent, findArrowComposite, firstPositive,
+  incArrowIcon, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
@@ -31,6 +31,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
 import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
   FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
@@ -1279,7 +1280,7 @@ private:
     string name;
     float width;
     float height;
-    string label;
+    VectorIcon icon;
     EventId event;
   }
 
@@ -1292,14 +1293,14 @@ private:
       : btnStyle.arrowButtonSize;
     auto leftBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
       p.rootName ~ "LeftBtn", arrowW, arrowH,
-      p.ax.decArrow(), p.ev.scrollLeft
+      p.ax.decArrowIcon(), p.ev.scrollLeft
     ));
     auto vpRes = buildViewport(
       p.ui, p.root, p.rootName, p.rect, p.ax, p.ev
     );
     auto rightBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
       p.rootName ~ "RightBtn", arrowW, arrowH,
-      p.ax.incArrow(), p.ev.scrollRight
+      p.ax.incArrowIcon(), p.ev.scrollRight
     ));
 
     p.root.update(WidgetUpdateScope.parentView);
@@ -1328,10 +1329,9 @@ private:
     const TabButtonStyle bs = btnStyle.button;
     ButtonBuilder b;
     return b.name(spec.name)
-      .text(spec.label)
+      .icon(spec.icon, btnStyle.arrowIcon)
       .fixedSize(spec.width, spec.height)
       .radius(bs.cornerRadius)
-      .fontSize(bs.fontSize)
       .padding(btnStyle.arrowPadding.top, btnStyle.arrowPadding.left)
       .style(bs.pressStyleWith(bs.inactive))
       .border(bs.inactive.border, bs.borderWidth)
@@ -1927,12 +1927,17 @@ unittest {
     tabActiveColors);
 
   // Arrow buttons: press trigger with auto-repeat, built disabled and hidden
+  assert(view.leftButton(tabRoot).components.icon.getIcon() ==
+    Axis(true).decArrowIcon());
+  assert(view.rightButton(tabRoot).components.icon.getIcon() ==
+    Axis(true).incArrowIcon());
   foreach (arrow; [view.leftButton(tabRoot), view.rightButton(tabRoot)]) {
     auto comp = arrow.components.button;
     assert(comp !is null);
     assert(comp.trigger == ButtonTrigger.press);
     assert(comp.repeat.enabled);
     assert(comp.repeat == TabControlStyle.init.arrowRepeat);
+    assert(arrow.components.textLabel.caption == "");
     assert(!arrow.inputEnabled && !arrow.visible);
     // Arrow buttons are not focusable; tabs are.
     assert(arrow.components.focus is null);

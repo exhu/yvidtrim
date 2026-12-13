@@ -306,11 +306,12 @@ struct ScrollbarStyle {
   float minThumbSize = 20.0f;
   float cornerRadius = 4.0f;
   float thumbCornerRadius = 3.0f;
-  float fontSize = 11.0f;
-  /// Caption padding of the arrow buttons; the vertical part gives the
-  /// caption sink room to move.
+  /// Triangle of the arrow buttons (shrunk to fit a thin bar).
+  IconStyle arrowIcon;
+  /// Icon padding of the arrow buttons; the vertical part gives the
+  /// icon sink room to move.
   Insets arrowPadding = Insets.vh(1.0f, 0.0f);
-  /// Caption sink distance of a fully pressed arrow button.
+  /// Icon sink distance of a fully pressed arrow button.
   float arrowSinkPx = 1.0f;
   float arrowBorderWidth = 1.0f;
   float trackBorderWidth = 1.0f;
@@ -398,7 +399,9 @@ struct TabControlStyle {
   WidgetColors disabled = defaultDisabledColors;
   float arrowButtonSize = 26.0f;
   float arrowGap = 6.0f;
-  /// Caption padding of the scroll arrow buttons.
+  /// Triangle of the scroll arrow buttons.
+  IconStyle arrowIcon;
+  /// Icon padding of the scroll arrow buttons.
   Insets arrowPadding = Insets.vh(2.0f, 4.0f);
   /// Auto-repeat of the scroll arrows while held (tab buttons never repeat).
   ButtonRepeat arrowRepeat = ButtonRepeat(true);

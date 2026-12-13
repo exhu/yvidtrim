@@ -10,8 +10,8 @@ import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  decArrow, emitViewPayloadEvent, findArrowComposite, firstPositive,
-  incArrow, orDefault, registerWidgetViewPair;
+  decArrowIcon, emitViewPayloadEvent, findArrowComposite, firstPositive,
+  incArrowIcon, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
@@ -29,6 +29,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.button_comp : ButtonRepeat, ButtonTrigger,
   applyButtonRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.internal.layout_axis : Axis;
 import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
@@ -1123,7 +1124,7 @@ private:
     string name;
     float width;
     float height;
-    string label;
+    VectorIcon icon;
     EventId event;
   }
 
@@ -1150,7 +1151,7 @@ private:
     const float arrowH = p.ax.isRow ? p.barThickness : cfg.arrowButtonSize;
     auto decBtn = buildArrowBtn(p.ui, p.root, ArrowBtnSpec(
       p.rootName ~ "DecBtn", arrowW, arrowH,
-      p.ax.decArrow(), p.ev.dec
+      p.ax.decArrowIcon(), p.ev.dec
     ));
     auto trackRes = buildTrack(p.ui, p.root, TrackSpec(
       p.rootName, p.rect, p.ax, arrowW, arrowH, p.barThickness, p.ev
@@ -1160,7 +1161,7 @@ private:
     ));
     auto incBtn = buildArrowBtn(p.ui, p.root, ArrowBtnSpec(
       p.rootName ~ "IncBtn", arrowW, arrowH,
-      p.ax.incArrow(), p.ev.inc
+      p.ax.incArrowIcon(), p.ev.inc
     ));
 
     assert(
@@ -1193,10 +1194,9 @@ private:
     bs.normal = cfg.arrow;
     ButtonBuilder b;
     return b.name(spec.name)
-      .text(spec.label)
+      .icon(spec.icon, cfg.arrowIcon)
       .fixedSize(spec.width, spec.height)
       .radius(cfg.cornerRadius)
-      .fontSize(cfg.fontSize)
       .padding(cfg.arrowPadding.top, cfg.arrowPadding.left)
       .style(bs)
       .border(cfg.arrow.border, cfg.arrowBorderWidth)
@@ -1385,6 +1385,8 @@ unittest {
   );
   assert(!decBtn.inputEnabled);
   assert(incBtn.inputEnabled);
+  assert(decBtn.components.icon.getIcon() == Axis(true).decArrowIcon());
+  assert(incBtn.components.icon.getIcon() == Axis(true).incArrowIcon());
   foreach (arrow; [decBtn, incBtn]) {
     auto comp = arrow.components.button;
     assert(comp !is null);
@@ -1392,6 +1394,7 @@ unittest {
     assert(arrow.components.focus is null);
     assert(comp.repeat.enabled);
     assert(comp.repeat == ButtonRepeat(true, 400, 50));
+    assert(arrow.components.textLabel.caption == "");
     // A full press sinks the caption by 1 px (top +1, bottom -1).
     import yguilib.widgets.layout_comp : Insets;
     assert(comp.basePadding == Insets.vh(1.0f, 0.0f));
