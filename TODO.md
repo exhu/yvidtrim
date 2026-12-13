@@ -13,7 +13,7 @@ scale value reencode status is displayed ("Reencode/Smartcut" as a word). Zoom s
 displayed as a numeric label with percents. Keep audio status is displayed with an icon. Hint text
 over icon explains the meaning.
 
-- yvidtrim preview mode: see how crop, flip and rotate affect the final result
+- yvidtrim full preview mode: see how crop, flip, rotate, scale affect the final result (zoom is reset to 1:1) toggle with 'P', add a button to transport panel. Entering crop mode switches off full preview mode.
 
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
