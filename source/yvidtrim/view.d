@@ -1660,6 +1660,7 @@ unittest {
 // Live App layout & DataSystem test for tabbed Options dialog.
 unittest {
   import yguilib.app : App;
+  import yguilib.render.render_types : RectF;
   import yguilib.controller : DefaultController, Effects;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.tabcontrol : TabControlEvents, TabIndex;
@@ -1693,6 +1694,9 @@ unittest {
     TimerId quitTid = invalidTimerId;
     bool tabsReadyOnFirstFrame = false;
     bool basicVisibleBeforeSwitch = false;
+    RectF basicCardRect;
+    RectF basicTabsRect;
+    bool sizeKeptAcrossTabs = false;
     float basicCardWidth = 0.0f;
     bool encodeComboFits = false;
     bool tabButtonsFit = false;
@@ -1713,6 +1717,8 @@ unittest {
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
         basicCardWidth = ow.optionsCard.rect.width;
+        basicCardRect = ow.optionsCard.rect;
+        basicTabsRect = tabs.rect;
         const tcEv = ui.getEvents().set!TabControlEvents();
         sendAppEvent(
           ViewAppEventBuilder(tcEv.buttonPress)
@@ -1731,6 +1737,8 @@ unittest {
         const last = tabs.getChildren()[$ - 1];
         tabButtonsFit = last.rect.x + last.rect.width - tabs.rect.x
           <= ow.optionsTabControl.rect.width + 0.5f;
+        sizeKeptAcrossTabs = ow.optionsCard.rect == basicCardRect
+          && tabs.rect == basicTabsRect;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
       return Effects();
@@ -1776,6 +1784,7 @@ unittest {
   assert(checkCtrl.basicCardWidth >= 630.0f);
   assert(checkCtrl.encodeComboFits);
   assert(checkCtrl.tabButtonsFit);
+  assert(checkCtrl.sizeKeptAcrossTabs);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
   assert(tabs.getChildren().length == 5);

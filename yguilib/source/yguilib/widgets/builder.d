@@ -888,6 +888,14 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Sets whether the switcher's auto size covers its largest child,
+  /// hidden ones included; call `switcher` or `component` first.
+  WidgetBuilder switcherSizeToLargest(bool enabled) {
+    assert(fWidget.components.switcher !is null, "call switcher first");
+    fWidget.components.switcher.sizeToLargest = enabled;
+    return this;
+  }
+
   /**
    * Attaches or replaces the component `comp` of type `C`: a built-in type
    * (`WidgetComponents.isBuiltinComponent!C`, e.g. `Size`, `Anchor`,

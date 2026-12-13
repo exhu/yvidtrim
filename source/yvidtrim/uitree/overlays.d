@@ -930,6 +930,7 @@ void buildOptionsOverlay(
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
     .buttonSize(116.0f, 28.0f)
+    .sizeToLargestPage(true)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f), ui);
   ow.fOptionsTabs = panel;
   ow.optionsTabControl = panel.tabControl;

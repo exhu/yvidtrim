@@ -59,6 +59,11 @@ final class SwitcherComponent : WidgetComponent {
   /// When true, hides the container when no valid child is selected and
   /// shows it when one is selected.
   bool hideWhenEmpty = false;
+  /// When true, the container's auto size covers its largest
+  /// non-anchored child, hidden ones included, so switching children
+  /// does not resize it. Hidden children are measured bottom-up only:
+  /// text that wraps only at the stretched width counts as one line.
+  bool sizeToLargest = false;
 
   @disable this();
 

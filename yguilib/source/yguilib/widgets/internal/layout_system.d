@@ -93,6 +93,9 @@ final class LayoutSystem : TwoPassWidgetSystem {
     if (hasVirtListAncestor(vw.widget)) {
       return;
     }
+    if (sizesToLargest(vw.widget)) {
+      measureHiddenChildren(vw.widget, ctx.renderer);
+    }
     handleSizeCompForVisible(vw, ctx.renderer);
   }
 
@@ -279,6 +282,37 @@ package(yguilib):
   }
 
 private:
+  static bool sizesToLargest(const Widget w) nothrow @safe {
+    const sw = w.components.switcher;
+    return sw !is null && sw.sizeToLargest;
+  }
+
+  /// Sizes the hidden children of `w`, which are not in the collected
+  /// widget list. `r` may be null.
+  static void measureHiddenChildren(Widget w, Renderer r) {
+    foreach (child; w.getChildren()) {
+      if (!child.visible) {
+        measureSubtree(child, r);
+      }
+    }
+  }
+
+  /// Post-order size pass over a hidden subtree. Clears the layout dirty
+  /// flags, which would otherwise stop later changes from propagating to
+  /// the visible ancestors. `r` may be null.
+  static void measureSubtree(Widget w, Renderer r) {
+    if (w.components.virtList is null) {
+      const bool allChildren = sizesToLargest(w);
+      foreach (child; w.getChildren()) {
+        if (allChildren || child.visible) {
+          measureSubtree(child, r);
+        }
+      }
+    }
+    handleSizeComp(w, r);
+    w.setLayoutDirty(false);
+  }
+
   static bool hasVirtListAncestor(Widget w) nothrow @safe {
     Widget p = w is null ? null : w.getParent();
     while (p !is null) {
@@ -1030,3 +1064,60 @@ unittest {
   assert(c2.rect == RectF(0, 30, 100, 20));
 }
 
+
+// A sizeToLargest switcher keeps the size of its largest child, hidden ones
+// included, and follows changes made inside a hidden child.
+unittest {
+  import yguilib.model : ModelTracker;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto ls = new LayoutSystem();
+  auto collector = new VisibleWidgetsCollector();
+
+  auto root = fix.makeRootWithRect(RectF(0, 0, 400, 400));
+  auto box = fix.makeChildWithRect(root, RectF(0, 0, 0, 0));
+  box.components.size = Size.autoSize();
+  box.components.flexContainer = FlexContainer.column(0.0f);
+  auto tracker = ModelTracker!SwitcherModel(new SwitcherModel());
+  auto sw = new SwitcherComponent(ModelTracker!SwitcherModel.from(tracker));
+  box.components.switcher = sw;
+
+  auto shown = fix.makeChildWithRect(box, RectF(0, 0, 100, 30));
+  shown.components.size = Size.fixed(100, 30);
+  auto hidden = fix.makeChildWithRect(box, RectF(0, 0, 0, 0));
+  hidden.components.size = Size.autoSize();
+  hidden.components.flexContainer = FlexContainer.column(0.0f);
+  auto item = fix.makeChildWithRect(hidden, RectF(0, 0, 150, 80));
+  item.components.size = Size.fixed(150, 80);
+  hidden.visible = false;
+
+  // layout() without a renderer, then clear the flags as layoutTree does.
+  void relayout() {
+    auto visible = collector.collectVisibleWithViewport(root, 400, 400, true);
+    WidgetSystemContext ctx;
+    ctx.root = root;
+    ctx.unclippedWidgets = visible;
+    ls.layout(ctx);
+    foreach (ref vw; visible) {
+      vw.widget.setLayoutDirty(false);
+    }
+  }
+
+  relayout();
+  assert(box.rect.width == 100 && box.rect.height == 30);
+
+  sw.sizeToLargest = true;
+  relayout();
+  assert(box.rect.width == 150 && box.rect.height == 80);
+  assert(!root.isTreeLayoutDirty());
+
+  // Growing content of the hidden child reaches the visible ancestors.
+  item.components.size = Size.fixed(150, 120);
+  item.update(WidgetUpdateScope.layout);
+  assert(root.isTreeLayoutDirty());
+  relayout();
+  assert(box.rect.height == 120);
+}

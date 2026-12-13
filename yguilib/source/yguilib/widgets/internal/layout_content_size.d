@@ -50,6 +50,12 @@ PointF calcContentSize(Widget w, Renderer r) {
     }
   }
 
+  if (auto sw = w.components.switcher) {
+    if (sw.sizeToLargest) {
+      return calcLargestChildSize(w);
+    }
+  }
+
   FlexContainer flexComp = w.components.flexContainer;
   if (flexComp !is null) {
     const Nullable!PointF res = tryCalcFlexContentSize(w, flexComp);
@@ -110,6 +116,20 @@ PointF calcContentSize(Widget w, Renderer r) {
     }
   }
   return textSz;
+}
+
+/// Largest outer width and height among the non-anchored children of `w`,
+/// visible or not.
+PointF calcLargestChildSize(const Widget w) {
+  import std.algorithm.comparison : max;
+  PointF size = PointF(0.0f, 0.0f);
+  foreach (child; w.getChildren()) {
+    if (child.components.anchor is null) {
+      size.x = max(size.x, crossOuterSize(child, false));
+      size.y = max(size.y, mainOuterSize(child, false));
+    }
+  }
+  return size;
 }
 
 /// Width of the widest of `captions` in the font of `tl`, at least

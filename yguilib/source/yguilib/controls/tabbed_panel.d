@@ -172,6 +172,13 @@ struct TabbedPanelBuilder {
     return this;
   }
 
+  /// Sizes the content container to its largest page, so that switching
+  /// tabs does not resize it (default false).
+  ref TabbedPanelBuilder sizeToLargestPage(bool enabled) return {
+    fSizeToLargestPage = enabled;
+    return this;
+  }
+
   mixin FluentBuilderSizing!TabbedPanelBuilder;
 
   /**
@@ -250,6 +257,7 @@ private:
       .parent(root)
       .name(rootName ~ "Content")
       .switcher(swTr)
+      .switcherSizeToLargest(fSizeToLargestPage)
       .flexDirection(FlexDirection.column)
       .alignItems(AlignItems.stretch)
       .autoSize();
@@ -274,6 +282,7 @@ private:
   FlexDirection fDirection = FlexDirection.row;
   TabbedPanelStyle fStyle;
   bool fFramed = true;
+  bool fSizeToLargestPage = false;
 }
 
 ////// TESTS //////
