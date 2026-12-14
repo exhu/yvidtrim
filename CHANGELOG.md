@@ -9,17 +9,29 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-14
+
 ### Added
 
 - `yguilib` `UiScaleController` (`yguilib.utils.uiscale`): user UI scaling
-  with the `Ctrl+=`, `Ctrl+-` and `Ctrl+0` shortcuts.
+  with the `Ctrl+=`, `Ctrl+-` and `Ctrl+0` shortcuts, also enabled in
+  `guidemo`.
 
 ### Changed
 
+- `yvidtrim` UI scale 2x button on the Options Basic tab is replaced by an
+  `Adjust...` dialog for touch screens. Cancel, `Esc` and a backdrop tap
+  restore the previous scale.
 - `yvidtrim` UI scale commands in `key_bindings.json` are now
   `yguilib.uiscale.up`, `down` and `reset` (were `yvidtrim.cmd.uiScaleUp`,
   `uiScaleDown` and `resetUiScale`). Overrides under the old names are skipped
   with a warning.
+
+### Fixed
+
+- `yvidtrim` playback no longer ends on an invalid audio packet, such as after
+  a seek in an AVI with AC3 audio; such packets are skipped and logged. A
+  jump-to-timecode seek there shows the new frame again.
 
 ## [0.15.0] - 2026-12-13
 
@@ -29,10 +41,9 @@ and this project adheres to
   marks are on the same scale as the arrow and the timeline thumb.
 - `yvidtrim` jump-to-timecode dialog accepts a frame number with `f`, such as
   `f25`.
-- `yvidtrim` UI scale option on the Options Basic tab (a percent field and an
-  `Adjust...` dialog for touch screens), saved in `config.json`. `Ctrl+-` and
-  `Ctrl+=` step it through browser-like zoom levels, and `Ctrl+0` resets it to
-  100%.
+- `yvidtrim` UI scale option on the Options Basic tab (a percent field and a
+  2x button), saved in `config.json`. `Ctrl+-` and `Ctrl+=` step it through
+  browser-like zoom levels, and `Ctrl+0` resets it to 100%.
 - `yguilib` switchers can size their card to the largest child, hidden ones
   included. The `yvidtrim` Options dialog uses this to keep its size constant
   across tabs.
