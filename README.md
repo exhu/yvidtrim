@@ -222,3 +222,8 @@ Final project will implement the following:
 			- crop
 			- scale
 			- rotate
+
+## Raspberry 5 with touch panel 7" 800x480
+Checked that it actually works like on amd64 desktop, plus pinch zoom works as
+expected, virtual keyboard is displayed in window mode when editing text fields
+(not displayed in fullscreen), interface scaling works.

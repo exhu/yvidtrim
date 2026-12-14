@@ -3,10 +3,14 @@
   usable in smaller windows (or has a switchable layout). Measured at commit
   18679b9 (2026-12-13) by offscreen rendering at 800x480 and 640x400: at
   800x480 the main view and all dialogs fit; the items below are open.
--- touchscreen pinch zoom (`events/internal/touch_pinch.d`) is untested on
-   hardware
--- text entry without a keyboard: jump to timecode, crop and scale fields
-   need an on-screen keyboard (untested) or touch-friendly input
+-- Checked that it actually works like on amd64 desktop, plus pinch zoom works
+as expected, interface scaling has a minor problem: after clicking 2x button in
+options we cannot cancel that via touchscreen because the button becomes
+displayed beyond the visible area. Change 2x button caption to "Adjust..." and
+make it display a new modal dialog always at the top-left corner of the window
+with two larger buttons for selecting ui scaling with the current percentage label
+in between like:`[-][100%][+]`, and `Cancel`, and `Confirm` buttons beneath (tapping backdrop
+closes the dialog cancelling changes).
 -- window size or fullscreen launch option (always opens at 1280x720)
 -- touch targets: transport buttons are 36x28 px, about 7x5 mm on the 7"
    display (usual target about 9 mm); review the other controls too
