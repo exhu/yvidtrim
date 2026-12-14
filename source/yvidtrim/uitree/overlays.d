@@ -1,6 +1,7 @@
 /**
  * Declarative modal dialog widget trees for Help (`?`), Media Info
- * (`Ctrl+Alt+I`), and Export Output & Progress (`Ctrl+Enter`),
+ * (`Ctrl+Alt+I`), Jump, Options, UI scale adjustment and Export Output &
+ * Progress (`Ctrl+Enter`),
  * built as dialog cards on the shared dialog layer
  * (`UiSystem.getDialogLayer()`).
  */
@@ -33,8 +34,8 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
-  JustifyContent, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
+  FlexDirection, Insets, JustifyContent, SizingMode;
 import yguilib.widgets.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
@@ -231,7 +232,7 @@ final class ExportProgressState {
   bool cancelled;
 }
 
-/// References to the three modal dialog cards and interactive sub-widgets.
+/// References to the modal dialog cards and interactive sub-widgets.
 struct OverlayWidgets {
   Widget helpCard;
   Widget helpTextBox;
@@ -251,7 +252,7 @@ struct OverlayWidgets {
   Widget optionsKeepAudioCheckbox;
   Widget optionsReencodeCheckbox;
   Widget optionsUiScaleEdit;
-  Widget optionsUiScaleDoubleBtn;
+  Widget optionsUiScaleAdjustBtn;
   Widget optionsContainerCombo;
   Widget optionsCropCheckbox;
   Widget optionsCropSelectBtn;
@@ -286,6 +287,13 @@ struct OverlayWidgets {
   ExportProgressState exportProgressState;
   Widget exportProgressLabel;
   Widget exportActionButton;
+
+  Widget uiScaleCard;
+  Widget uiScaleDownBtn;
+  Widget uiScaleUpBtn;
+  Widget uiScaleValueLabel;
+  Widget uiScaleCancelBtn;
+  Widget uiScaleConfirmBtn;
 
   /// Tracked Help text box model (initialized by `buildOverlays`).
   ref ModelTracker!ScrollableTextBoxModel getHelpTextBoxTracker() return {
@@ -389,16 +397,20 @@ struct OverlayEvents {
   EventId scaleWEdited;
   EventId scaleHEdited;
   EventId uiScaleEdited;
-  EventId uiScaleDouble;
+  EventId uiScaleAdjust;
+  EventId uiScaleDown;
+  EventId uiScaleUp;
+  EventId uiScaleCancel;
+  EventId uiScaleConfirm;
   EventId optionsTabSwitch;
   EventId rotateAngleChanged;
 }
 
 /**
  * Builds the hidden modal dialog cards (`helpCard`, `infoCard`,
- * `jumpCard`, `optionsCard`, `exportCard`) under the shared dialog layer
- * `ui.getDialogLayer()`, which must exist (see `yguilib.controls.ui_layers`).
- * Show them with `showDialog`.
+ * `jumpCard`, `optionsCard`, `exportCard`, `uiScaleCard`) under the shared
+ * dialog layer `ui.getDialogLayer()`, which must exist (see
+ * `yguilib.controls.ui_layers`). Show them with `showDialog`.
  */
 OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   assert(ui !is null, "UiSystem must not be null");
@@ -413,6 +425,7 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   buildExportOverlay(
     ui, layer, events.exportLogChanged, events.exportAction, ow
   );
+  buildUiScaleOverlay(ui, layer, events, ow);
   return ow;
 }
 
@@ -856,7 +869,7 @@ Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
     .build();
 }
 
-/// Builds the UI scale field, its "2x" button and the hint about resetting.
+/// Builds the UI scale field, its "Adjust..." button and the reset hint.
 void buildUiScaleSection(
   UiSystem ui,
   Widget parent,
@@ -880,15 +893,18 @@ void buildUiScaleSection(
     .textAlign(TextLabel.Alignment.left)
     .build();
 
-  ButtonBuilder doubleBtn;
-  ow.optionsUiScaleDoubleBtn = doubleBtn
-    .name("optionsUiScaleDoubleBtn")
-    .text("2x")
-    .fixedSize(48.0f, numberFieldHeight)
+  ButtonBuilder adjustBtn;
+  ow.optionsUiScaleAdjustBtn = adjustBtn
+    .name("optionsUiScaleAdjustBtn")
+    .text("Adjust...")
+    .autoWidth()
+    .minWidth(84.0f)
+    .fixedHeight(numberFieldHeight)
     .radius(4.0f)
+    .padding(4.0f, 10.0f)
     .fontSize(12.5f)
-    .action(events.uiScaleDouble)
-    .build(ui, row, RectF(0, 0, 48.0f, numberFieldHeight));
+    .action(events.uiScaleAdjust)
+    .build(ui, row, RectF(0, 0, 84.0f, numberFieldHeight));
 
   const string keys = ui.getCommands().shortcutText(cmds.reset.id);
   WidgetBuilder.make(ui)
@@ -989,6 +1005,129 @@ void buildOptionsOverlay(
   ow.optionsEncodePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsEncodePage");
   buildEncodeSection(ui, ow.optionsEncodePage, ow);
+}
+
+// The UI scale dialog is compact: at 400% an 800x480 window is only 200x120.
+
+/// Padding of the UI scale dialog card, and the gap between its rows.
+enum float uiScalePadding = 8.0f;
+/// Gap between the controls of a UI scale dialog row.
+enum float uiScaleGap = 6.0f;
+/// Size of the "-" and "+" buttons.
+enum float uiScaleStepWidth = 52.0f;
+/// ditto
+enum float uiScaleStepHeight = 44.0f;
+/// Width of the percentage between the step buttons.
+enum float uiScaleValueWidth = 64.0f;
+/// Width of the rows of the UI scale dialog.
+enum float uiScaleRowWidth = 2.0f * uiScaleStepWidth + uiScaleValueWidth
+  + 2.0f * uiScaleGap;
+/// Size of the Cancel and Confirm buttons.
+enum float uiScaleEndWidth = (uiScaleRowWidth - uiScaleGap) / 2.0f;
+/// ditto
+enum float uiScaleEndHeight = 40.0f;
+
+Widget buildUiScaleRow(
+  UiSystem ui,
+  Widget card,
+  string name,
+  float height
+) {
+  return WidgetBuilder.make(ui)
+    .parent(card)
+    .name(name)
+    .rect(RectF(0, 0, uiScaleRowWidth, height))
+    .fixedSize(uiScaleRowWidth, height)
+    .flexRow()
+    .gap(uiScaleGap)
+    .alignItems(AlignItems.center)
+    .build();
+}
+
+/// Look and event of a button of the UI scale dialog.
+struct UiScaleButtonSpec {
+  string name;
+  string caption;
+  EventId event;
+  float width;
+  float height;
+  float fontSize;
+  /// Caption is drawn at the top of the padded area, so this centers it.
+  float verticalPadding;
+}
+
+Widget buildUiScaleButton(
+  UiSystem ui,
+  Widget row,
+  in UiScaleButtonSpec spec
+) {
+  ButtonBuilder btn;
+  return btn.name(spec.name)
+    .text(spec.caption)
+    .fixedSize(spec.width, spec.height)
+    .radius(4.0f)
+    .padding(spec.verticalPadding, 4.0f)
+    .fontSize(spec.fontSize)
+    .action(spec.event)
+    .build(ui, row, RectF(0, 0, spec.width, spec.height));
+}
+
+/**
+ * Builds the UI scale adjustment card, anchored to the top-left corner of the
+ * window so that it stays reachable while the scale grows:
+ * `[-] 100% [+]` above `[Cancel] [Confirm]`.
+ */
+void buildUiScaleOverlay(
+  UiSystem ui,
+  Widget layer,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  DialogCardBuilder cb;
+  ow.uiScaleCard = cb.name("uiScaleCard")
+    .autoSize(uiScaleRowWidth + 2.0f * uiScalePadding)
+    .build(ui, layer);
+  ow.uiScaleCard.components.size.padding = Insets.all(uiScalePadding);
+  ow.uiScaleCard.components.flexContainer.gap = uiScalePadding;
+  auto anchor = new Anchor();
+  anchor.left = 0.0f;
+  anchor.top = 0.0f;
+  ow.uiScaleCard.components.anchor = anchor;
+
+  auto steps = buildUiScaleRow(
+    ui, ow.uiScaleCard, "uiScaleStepRow", uiScaleStepHeight
+  );
+  ow.uiScaleDownBtn = buildUiScaleButton(ui, steps, UiScaleButtonSpec(
+    "uiScaleDownBtn", "-", events.uiScaleDown,
+    uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
+  ));
+  ow.uiScaleValueLabel = WidgetBuilder.make(ui)
+    .parent(steps)
+    .name("uiScaleValueLabel")
+    .rect(RectF(0, 0, uiScaleValueWidth, uiScaleStepHeight))
+    .fixedSize(uiScaleValueWidth, uiScaleStepHeight)
+    .paddingVh(12.0f, 0.0f)
+    .text("")
+    .textColor(DialogStyle.init.titleColor)
+    .fontSize(16.0f)
+    .textAlign(TextLabel.Alignment.center)
+    .build();
+  ow.uiScaleUpBtn = buildUiScaleButton(ui, steps, UiScaleButtonSpec(
+    "uiScaleUpBtn", "+", events.uiScaleUp,
+    uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
+  ));
+
+  auto ends = buildUiScaleRow(
+    ui, ow.uiScaleCard, "uiScaleEndRow", uiScaleEndHeight
+  );
+  ow.uiScaleCancelBtn = buildUiScaleButton(ui, ends, UiScaleButtonSpec(
+    "uiScaleCancelBtn", "Cancel", events.uiScaleCancel,
+    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f
+  ));
+  ow.uiScaleConfirmBtn = buildUiScaleButton(ui, ends, UiScaleButtonSpec(
+    "uiScaleConfirmBtn", "Confirm", events.uiScaleConfirm,
+    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f
+  ));
 }
 
 void buildExportOverlay(
@@ -1264,7 +1403,11 @@ unittest {
   ev.scaleWEdited = ui.getEvents().register("test.overlays.scaleWEdited");
   ev.scaleHEdited = ui.getEvents().register("test.overlays.scaleHEdited");
   ev.uiScaleEdited = ui.getEvents().register("test.overlays.uiScaleEdited");
-  ev.uiScaleDouble = ui.getEvents().register("test.overlays.uiScaleDouble");
+  ev.uiScaleAdjust = ui.getEvents().register("test.overlays.uiScaleAdjust");
+  ev.uiScaleDown = ui.getEvents().register("test.overlays.uiScaleDown");
+  ev.uiScaleUp = ui.getEvents().register("test.overlays.uiScaleUp");
+  ev.uiScaleCancel = ui.getEvents().register("test.overlays.uiScaleCancel");
+  ev.uiScaleConfirm = ui.getEvents().register("test.overlays.uiScaleConfirm");
   ev.optionsTabSwitch = ui.getEvents().register(
     "test.overlays.optionsTabSwitch"
   );
@@ -1272,12 +1415,19 @@ unittest {
     "test.overlays.rotateAngleChanged"
   );
   auto ow = buildOverlays(ui, ev);
-  assert(layer.getChildren().length == 5);
+  assert(layer.getChildren().length == 6);
   assert(layer.getChildren()[0] is ow.helpCard);
   assert(layer.getChildren()[1] is ow.infoCard);
   assert(layer.getChildren()[2] is ow.jumpCard);
   assert(layer.getChildren()[3] is ow.optionsCard);
   assert(layer.getChildren()[4] is ow.exportCard);
+  assert(layer.getChildren()[5] is ow.uiScaleCard);
+  assert(ow.uiScaleDownBtn.components.button.actionEvent == ev.uiScaleDown);
+  assert(ow.uiScaleUpBtn.components.button.actionEvent == ev.uiScaleUp);
+  assert(ow.uiScaleCancelBtn.components.button.actionEvent
+    == ev.uiScaleCancel);
+  assert(ow.uiScaleConfirmBtn.components.button.actionEvent
+    == ev.uiScaleConfirm);
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
   assert(ow.optionsCard.name == "optionsCard");
@@ -1294,7 +1444,7 @@ unittest {
   assert(ow.helpTextBox.name == "helpTextBox");
   assert(ow.infoTextBox.name == "infoTextBox");
   foreach (card; [ow.helpCard, ow.infoCard, ow.jumpCard, ow.optionsCard,
-      ow.exportCard]) {
+      ow.exportCard, ow.uiScaleCard]) {
     assert(!card.visible);
     assert(card.handleInput);
   }
@@ -1326,7 +1476,9 @@ unittest {
   assert(ow.optionsReencodeCheckbox.getParent() is ow.optionsBasicPage);
   assert(ow.optionsUiScaleEdit.components.textEdit.editedEvent
     == ev.uiScaleEdited);
-  assert(ow.optionsUiScaleDoubleBtn.name == "optionsUiScaleDoubleBtn");
+  assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
+  assert(ow.optionsUiScaleAdjustBtn.components.button.actionEvent
+    == ev.uiScaleAdjust);
   assert(ow.optionsEncodePage.name == "optionsEncodePage");
   assert(ow.optionsRotatePage.name == "optionsRotatePage");
   assert(ow.optionsFlipHorizontalCheckbox.getParent() is ow.optionsRotatePage);

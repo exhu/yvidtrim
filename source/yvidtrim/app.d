@@ -144,6 +144,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   view.update();
 
   app.run();
+  // Quitting with the UI scale dialog open must not keep the previewed scale.
+  controller.cancelUiScaleAdjust();
 
   if (controller.shouldDumpOnExit()) {
     writeln("# Unexported In/Out marks -- export command(s):");

@@ -10,6 +10,7 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
+import yguilib.utils.uiscale : maxUiScalePercent, minUiScalePercent;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
@@ -351,6 +352,7 @@ private:
     updateTextEditInt(
       fWidgets.overlays.getUiScaleTracker(), m.uiScalePercent
     );
+    syncUiScaleDialog(m.uiScalePercent);
     syncOptionsTab(m.optionsTab);
     syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {
@@ -367,6 +369,20 @@ private:
       m.exportFinished ? "Close" : "Cancel"
     );
     syncExportProgress(m);
+  }
+
+  void syncUiScaleDialog(int percent) {
+    import std.conv : to;
+
+    updateCaption(
+      fWidgets.overlays.uiScaleValueLabel, percent.to!string ~ "%"
+    );
+    updateInputEnabled(
+      fWidgets.overlays.uiScaleDownBtn, percent > minUiScalePercent
+    );
+    updateInputEnabled(
+      fWidgets.overlays.uiScaleUpBtn, percent < maxUiScalePercent
+    );
   }
 
   void syncOptionsTab(OptionsTab tab) {
@@ -391,7 +407,7 @@ private:
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
-        fWidgets.overlays.exportCard]) {
+        fWidgets.overlays.exportCard, fWidgets.overlays.uiScaleCard]) {
       if (card !is target) {
         closeDialog(fUi, card);
       }
@@ -438,6 +454,8 @@ private:
         return fWidgets.overlays.optionsCard;
       case OverlayKind.exportLog:
         return fWidgets.overlays.exportCard;
+      case OverlayKind.uiScale:
+        return fWidgets.overlays.uiScaleCard;
     }
   }
 
@@ -1886,4 +1904,66 @@ unittest {
     style.timecodeMinWidth >= needed,
     format("'%s' needs %s px", widest, needed)
   );
+}
+
+// The UI scale dialog sits in the top-left corner and fits an 800x480 window
+// at 400% scale (200x120 logical units).
+unittest {
+  import yguilib.app : App;
+  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.timers : TimerId, TimerMode;
+  import yguilib.utils.uiscale : UiScaleControllerBuilder;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto app = App.makeAppWithTitleWh("uiscale_test", 800, 480);
+  scope (exit) destroy(app);
+  auto ui = app.getUi();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto model = new MainModel();
+  model.activeOverlay = OverlayKind.uiScale;
+  auto modelTracker = ModelTracker!MainModel(model);
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  app.withRootWidget(view.getRootWidget());
+  auto scale = UiScaleControllerBuilder.make(ui)
+    .withInitialPercent(400)
+    .build();
+
+  final class QuitCtrl : DefaultController {
+    this(UiSystem u) {
+      assert(u !is null, "u must not be null");
+      super(u);
+    }
+    override void onPush() {
+      startTimer(30, TimerMode.oneShot);
+    }
+    override Effects onTimer(TimerId id, float dt) {
+      sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+      return Effects();
+    }
+  }
+  ui.pushController(new QuitCtrl(ui));
+  ui.pushController(scale);
+  view.update();
+  app.run();
+
+  const ow = view.fWidgets.overlays;
+  const card = ow.uiScaleCard.rect;
+  assert(card.x == 0 && card.y == 0);
+  assert(card.width <= 200 && card.height <= 120);
+  foreach (btn; [ow.uiScaleDownBtn, ow.uiScaleUpBtn, ow.uiScaleCancelBtn,
+      ow.uiScaleConfirmBtn]) {
+    assert(btn.rect.width > 0 && btn.rect.height > 0);
+    assert(btn.rect.x >= 0 && btn.rect.x + btn.rect.width <= card.width);
+    assert(btn.rect.y >= 0 && btn.rect.y + btn.rect.height <= card.height);
+  }
 }

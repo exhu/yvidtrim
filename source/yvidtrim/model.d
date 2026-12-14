@@ -25,6 +25,7 @@ enum OverlayKind {
   jumpTo,
   options,
   exportLog,
+  uiScale,
 }
 
 /// Viewport UI chrome and overlay timecode visibility mode.

@@ -17,7 +17,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.utils.uiscale : defaultUiScalePercent, UiScaleController;
+import yguilib.utils.uiscale : stepUiScalePercent, UiScaleController;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.input_comp : MouseEvent;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
@@ -351,6 +351,16 @@ public:
     return super.handleEvent(ev);
   }
 
+  /// Restores the UI scale from before the adjustment dialog and returns to
+  /// Options; a no-op unless that dialog is open.
+  void cancelUiScaleAdjust() {
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+      return;
+    }
+    setUiScale(fUiScaleBeforeAdjust);
+    finishUiScaleAdjust();
+  }
+
   /// True when marks differ from initial defaults and were not exported.
   bool shouldDumpOnExit() const {
     return fShuttle.shouldDumpOnExit();
@@ -378,6 +388,8 @@ private:
   string fOutputDir;
   bool fOverwrite;
   UiScaleController fUiScale;
+  /// UI scale to restore when the adjustment dialog is cancelled.
+  int fUiScaleBeforeAdjust;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
   bool fExportAutoScroll = true;
@@ -451,7 +463,9 @@ private:
   /// the Export overlay only once the export finished.
   void handleOverlayCancel() {
     const auto m = fModelTracker.getModel();
-    if (m.activeOverlay == OverlayKind.help
+    if (m.activeOverlay == OverlayKind.uiScale) {
+      cancelUiScaleAdjust();
+    } else if (m.activeOverlay == OverlayKind.help
         || m.activeOverlay == OverlayKind.info
         || m.activeOverlay == OverlayKind.jumpTo
         || m.activeOverlay == OverlayKind.options
@@ -618,7 +632,9 @@ private:
     }
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
       const auto ov = fModelTracker.getModel().activeOverlay;
-      if (ov == OverlayKind.help || ov == OverlayKind.info
+      if (ov == OverlayKind.uiScale) {
+        cancelUiScaleAdjust();
+      } else if (ov == OverlayKind.help || ov == OverlayKind.info
           || ov == OverlayKind.jumpTo || ov == OverlayKind.options) {
         closeOverlay();
       }
@@ -672,8 +688,17 @@ private:
   bool handleUiScaleViewEvent(AppEvent ev) {
     if (fEvents.uiScaleEdited.matches(ev)) {
       handleUiScaleEdited(fEvents.uiScaleEdited.payload(ev).text);
-    } else if (ev.getView().id == fEvents.uiScaleDouble) {
-      setUiScale(2 * defaultUiScalePercent);
+    } else if (ev.getView().id == fEvents.uiScaleAdjust) {
+      fUiScaleBeforeAdjust = fModelTracker.getModel().uiScalePercent;
+      openOverlay(OverlayKind.uiScale);
+    } else if (ev.getView().id == fEvents.uiScaleDown) {
+      stepUiScale(-1);
+    } else if (ev.getView().id == fEvents.uiScaleUp) {
+      stepUiScale(1);
+    } else if (ev.getView().id == fEvents.uiScaleCancel) {
+      cancelUiScaleAdjust();
+    } else if (ev.getView().id == fEvents.uiScaleConfirm) {
+      finishUiScaleAdjust();
     } else {
       return false;
     }
@@ -688,6 +713,22 @@ private:
     if (!parsed.isNull) {
       setUiScale(parsed.get);
     }
+  }
+
+  void stepUiScale(int direction) {
+    setUiScale(stepUiScalePercent(
+      fModelTracker.getModel().uiScalePercent, direction
+    ));
+  }
+
+  /// Returns from the UI scale dialog to Options, keeping the current scale.
+  void finishUiScaleAdjust() {
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.activeOverlay = OverlayKind.options;
+    fModelTracker.commit(m);
   }
 
   void setUiScale(int percent) {
@@ -4069,9 +4110,61 @@ unittest {
   assert(scale() == 400);
   type("1");
   assert(scale() == 50);
-  ctrl.handleEvent(ViewAppEventBuilder(events.uiScaleDouble).build());
-  assert(scale() == 200);
-  assert(loadUiScalePercent(path) == 200);
+
+  void click(EventId id) {
+    ctrl.handleEvent(ViewAppEventBuilder(id).build());
+    view.update();
+  }
+
+  OverlayKind overlay() {
+    return modelTracker.getModel().activeOverlay;
+  }
+
+  type("100");
+  ctrl.openOverlay(OverlayKind.options);
+  view.update();
+  click(events.uiScaleAdjust);
+  assert(overlay() == OverlayKind.uiScale);
+  click(events.uiScaleUp);
+  click(events.uiScaleUp);
+  assert(scale() == 125);
+  click(events.uiScaleDown);
+  assert(scale() == 110);
+  click(events.uiScaleConfirm);
+  assert(overlay() == OverlayKind.options);
+  assert(scale() == 110);
+  assert(loadUiScalePercent(path) == 110);
+
+  // Cancel, the backdrop and Esc restore the scale the dialog opened with.
+  const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
+  foreach (cancelEv; [events.uiScaleCancel, events.overlayBackdropClick,
+      dialogCancelEv]) {
+    click(events.uiScaleAdjust);
+    click(events.uiScaleUp);
+    assert(scale() == 125);
+    click(cancelEv);
+    assert(overlay() == OverlayKind.options);
+    assert(scale() == 110);
+    assert(loadUiScalePercent(path) == 110);
+  }
+
+  // The steps stop at the limits.
+  type("400");
+  click(events.uiScaleAdjust);
+  click(events.uiScaleUp);
+  assert(scale() == 400);
+  click(events.uiScaleCancel);
+  type("50");
+  click(events.uiScaleAdjust);
+  click(events.uiScaleDown);
+  assert(scale() == 50);
+
+  // Quitting with the dialog open cancels too; otherwise a no-op.
+  click(events.uiScaleUp);
+  ctrl.cancelUiScaleAdjust();
+  assert(scale() == 50);
+  ctrl.cancelUiScaleAdjust();
+  assert(overlay() == OverlayKind.options);
 
   ctrl.onPop();
 }

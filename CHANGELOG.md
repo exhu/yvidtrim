@@ -29,9 +29,10 @@ and this project adheres to
   marks are on the same scale as the arrow and the timeline thumb.
 - `yvidtrim` jump-to-timecode dialog accepts a frame number with `f`, such as
   `f25`.
-- `yvidtrim` UI scale option on the Options Basic tab (a percent field and a
-  2x button), saved in `config.json`. `Ctrl+-` and `Ctrl+=` step it through
-  browser-like zoom levels, and `Ctrl+0` resets it to 100%.
+- `yvidtrim` UI scale option on the Options Basic tab (a percent field and an
+  `Adjust...` dialog for touch screens), saved in `config.json`. `Ctrl+-` and
+  `Ctrl+=` step it through browser-like zoom levels, and `Ctrl+0` resets it to
+  100%.
 - `yguilib` switchers can size their card to the largest child, hidden ones
   included. The `yvidtrim` Options dialog uses this to keep its size constant
   across tabs.

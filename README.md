@@ -57,8 +57,11 @@ Player keyboard shortcuts (also listed in-app via `?`):
 
 ### UI scale
 The Basic tab of the export options has a UI scale field (50 to 400 percent,
-on top of the display scaling) and a `2x` button. The value applies at once and
-is saved in `config.json`, in the same folder as the key bindings below:
+on top of the display scaling) and an `Adjust...` button. The button opens a
+small dialog in the top-left corner, with `-` and `+` to step the scale and
+`Cancel`/`Confirm` (Cancel, `Esc` or a tap outside restores the old value).
+The value applies at once and is saved in `config.json`, in the same folder as
+the key bindings below:
 
 ```json
 {"uiScalePercent": 200}
