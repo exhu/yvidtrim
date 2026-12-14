@@ -68,6 +68,8 @@ struct yvidtrim_ffmpeg_Player {
   int hw_alt_dec;   /* VAAPI-only decoder chosen over the default one */
   int hw_reopen;    /* alt decoder rejected by driver: reopen in sw   */
   int64_t last_seek_us;
+  int audio_skips;  /* invalid audio packets skipped since last take  */
+  char audio_skip_err[128];
 };
 
 static void write_err(
@@ -1344,6 +1346,31 @@ static int drain_video_decoder(
   }
 }
 
+/* Counts an audio packet or frame dropped as invalid data and keeps the
+ * reason for yvidtrim_ffmpeg_player_take_audio_skips. */
+static void record_audio_skip(
+  yvidtrim_ffmpeg_Player *p,
+  const char *prefix,
+  int errnum
+) {
+  if (p->audio_skips < INT_MAX) {
+    ++p->audio_skips;
+  }
+  write_err(p->audio_skip_err, sizeof(p->audio_skip_err), prefix, errnum);
+}
+
+/* Sends the current audio packet. Invalid data (a partial frame after a
+ * seek, a corrupt chunk) is skipped like the ffmpeg CLI does, so a bad
+ * audio packet never ends video playback. Returns the send result or 0. */
+static int send_audio_packet(yvidtrim_ffmpeg_Player *p) {
+  const int rc = avcodec_send_packet(p->a_ctx, p->tmp_pkt);
+  if (rc == AVERROR_INVALIDDATA) {
+    record_audio_skip(p, "Audio packet skipped", rc);
+    return 0;
+  }
+  return rc;
+}
+
 static int drain_audio_decoder(
   yvidtrim_ffmpeg_Player *p,
   yvidtrim_ffmpeg_StepResult *out
@@ -1365,6 +1392,10 @@ static int drain_audio_decoder(
     if (rc == AVERROR_EOF) {
       p->audio_eof = 1;
       return 0;
+    }
+    if (rc == AVERROR_INVALIDDATA) {
+      record_audio_skip(p, "Audio decode error", rc);
+      continue;
     }
     if (rc < 0) {
       out->kind = YVIDTRIM_FFMPEG_STEP_ERROR;
@@ -1407,16 +1438,18 @@ static int step_demux_one(
     return -1;
   }
   int send_rc = 0;
+  int is_video = 0;
   if (p->tmp_pkt->stream_index == p->video_idx && p->v_ctx) {
     const int skip = p->keyframe_only && p->hw_alt_dec
       && !(p->tmp_pkt->flags & AV_PKT_FLAG_KEY);
     send_rc = skip ? 0 : avcodec_send_packet(p->v_ctx, p->tmp_pkt);
+    is_video = 1;
   } else if (p->tmp_pkt->stream_index == p->audio_idx && p->a_ctx
       && p->audio_enabled) {
-    send_rc = avcodec_send_packet(p->a_ctx, p->tmp_pkt);
+    send_rc = send_audio_packet(p);
   }
   av_packet_unref(p->tmp_pkt);
-  if (send_rc < 0 && p->hw_reopen) {
+  if (send_rc < 0 && is_video && p->hw_reopen) {
     return reopen_video_sw(p) == 0 ? 0 : -1;
   }
   if (send_rc < 0 && send_rc != AVERROR(EAGAIN) && send_rc != AVERROR_EOF) {
@@ -1481,6 +1514,20 @@ void yvidtrim_ffmpeg_player_set_audio_enabled(
     return;
   }
   player->audio_enabled = (enabled != 0);
+}
+
+int yvidtrim_ffmpeg_player_take_audio_skips(
+  yvidtrim_ffmpeg_Player *player,
+  char *last_err,
+  size_t last_err_cap
+) {
+  if (!player || player->audio_skips == 0) {
+    return 0;
+  }
+  const int count = player->audio_skips;
+  player->audio_skips = 0;
+  copy_str(last_err, last_err_cap, player->audio_skip_err);
+  return count;
 }
 
 yvidtrim_ffmpeg_HwStatus yvidtrim_ffmpeg_player_hw_status(

@@ -313,6 +313,23 @@ void yvidtrim_ffmpeg_player_set_audio_enabled(
 );
 
 /**
+ * Reports and resets the count of audio packets skipped because the audio
+ * decoder rejected them as invalid data (for example a partial AC3 frame
+ * after a seek in an AVI file). Such packets do not end decoding.
+ *
+ * @param player Player handle (NULL returns 0).
+ * @param last_err Destination for the NUL-terminated reason of the last
+ *   skip (NULL allowed; untouched when the count is 0).
+ * @param last_err_cap Capacity of last_err in bytes.
+ * @return Number of packets skipped since the previous call (>= 0).
+ */
+int yvidtrim_ffmpeg_player_take_audio_skips(
+  yvidtrim_ffmpeg_Player *player,
+  char *last_err,
+  size_t last_err_cap
+);
+
+/**
  * Releases a video frame handle returned in yvidtrim_ffmpeg_StepResult.
  * Thread-safe; compatible with VideoFrame.release.
  *

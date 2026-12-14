@@ -218,6 +218,15 @@ extern(C) nothrow @nogc {
     int enabled
   );
 
+  /// Returns and resets the count of invalid audio packets skipped since the
+  /// last call; null player returns 0. lastErr may be null, otherwise it
+  /// receives the NUL-terminated reason of the last skip (when count > 0).
+  int yvidtrim_ffmpeg_player_take_audio_skips(
+    yvidtrim_ffmpeg_Player* player,
+    char* lastErr,
+    size_t lastErrCap
+  );
+
   /// Releases a frame handle from StepResult (thread-safe); null is ignored.
   void yvidtrim_ffmpeg_frame_release(void* handle);
 
@@ -250,6 +259,7 @@ unittest {
   assert(yvidtrim_ffmpeg_player_seek(null, 0, 0) == -1);
   assert(yvidtrim_ffmpeg_player_step(null, 0, null) == -1);
   yvidtrim_ffmpeg_player_set_audio_enabled(null, 0);
+  assert(yvidtrim_ffmpeg_player_take_audio_skips(null, null, 0) == 0);
   yvidtrim_ffmpeg_frame_release(null);
   yvidtrim_ffmpeg_player_close(null);
 }

@@ -54,6 +54,8 @@ typedef struct TestMuxer {
   AVStream *v_st;
   AVCodecContext *a_ctx;
   AVStream *a_st;
+  int corrupt_audio; /* zero every other audio packet (no sync word) */
+  int audio_packets;
 } TestMuxer;
 
 static void flush_encoder(
@@ -195,6 +197,10 @@ static void write_audio_frames(TestMuxer *m, AVPacket *pkt, int total_samples) {
     pts += frame_sz;
     assert(avcodec_send_frame(m->a_ctx, f) >= 0);
     while (avcodec_receive_packet(m->a_ctx, pkt) == 0) {
+      if (m->corrupt_audio && m->audio_packets++ % 2 == 1) {
+        assert(av_packet_make_writable(pkt) >= 0);
+        memset(pkt->data, 0, (size_t)pkt->size);
+      }
       av_packet_rescale_ts(pkt, m->a_ctx->time_base, m->a_st->time_base);
       pkt->stream_index = m->a_st->index;
       assert(av_interleaved_write_frame(m->fmt, pkt) >= 0);
@@ -602,6 +608,63 @@ static void test_probe_geometry(int pid) {
   unlink(path);
 }
 
+/* Writes a 2 s MPEG-4 + AC3 Matroska clip whose every other audio packet
+ * is zeroed, so the AC3 decoder rejects it as invalid data. */
+static void create_corrupt_audio_clip(const char *path) {
+  TestMuxer m;
+  memset(&m, 0, sizeof(m));
+  m.corrupt_audio = 1;
+  assert(avformat_alloc_output_context2(&m.fmt, NULL, NULL, path) >= 0);
+  add_video_stream(
+    &m, avcodec_find_encoder(AV_CODEC_ID_MPEG4), AV_PIX_FMT_YUV420P
+  );
+  add_audio_stream(&m, AV_CODEC_ID_AC3, AV_SAMPLE_FMT_FLTP);
+  assert(avio_open(&m.fmt->pb, path, AVIO_FLAG_WRITE) >= 0);
+  assert(avformat_write_header(m.fmt, NULL) >= 0);
+  AVPacket *pkt = av_packet_alloc();
+  assert(pkt != NULL);
+  write_video_frames(&m, pkt, 20);
+  write_audio_frames(&m, pkt, 96000);
+  flush_encoder(m.fmt, m.v_ctx, m.v_st, pkt);
+  flush_encoder(m.fmt, m.a_ctx, m.a_st, pkt);
+  av_packet_free(&pkt);
+  assert(av_write_trailer(m.fmt) >= 0);
+  avio_closep(&m.fmt->pb);
+  avcodec_free_context(&m.v_ctx);
+  avcodec_free_context(&m.a_ctx);
+  avformat_free_context(m.fmt);
+}
+
+/* Invalid audio packets are skipped and counted; video and the valid
+ * audio still decode to EOF, also after a precise seek. */
+static void test_corrupt_audio_skipped(int pid) {
+  char path[128];
+  snprintf(path, sizeof(path), "/tmp/yvidtrim_test_%d_badac3.mkv", pid);
+  unlink(path);
+  create_corrupt_audio_clip(path);
+  char err[128] = {0};
+  yvidtrim_ffmpeg_Player *pl = yvidtrim_ffmpeg_player_open(
+    path, 0, 1, YVIDTRIM_FFMPEG_OPEN_SW_DECODE, err, sizeof(err)
+  );
+  assert(pl != NULL);
+  assert(yvidtrim_ffmpeg_player_take_audio_skips(pl, err, sizeof(err)) == 0);
+  int vc = 0;
+  int ac = 0;
+  step_to_eof(pl, &vc, &ac);
+  assert(vc == 20 && ac > 0);
+  err[0] = '\0';
+  assert(yvidtrim_ffmpeg_player_take_audio_skips(pl, err, sizeof(err)) > 0);
+  assert(strlen(err) > 0);
+  assert(yvidtrim_ffmpeg_player_take_audio_skips(pl, NULL, 0) == 0);
+
+  assert(yvidtrim_ffmpeg_player_seek(pl, 1000000, 0) == 0);
+  step_to_eof(pl, &vc, &ac);
+  assert(vc >= 10 && ac > 0);
+  assert(yvidtrim_ffmpeg_player_take_audio_skips(pl, NULL, 0) > 0);
+  yvidtrim_ffmpeg_player_close(pl);
+  unlink(path);
+}
+
 static void test_audio_only(const char *ao_path) {
   char err[128] = {0};
   yvidtrim_ffmpeg_Probe *p = yvidtrim_ffmpeg_probe_open(
@@ -651,6 +714,7 @@ int main(void) {
   test_hw_auto_decodes(va_path);
   test_av1_decoder_selection(pid);
   test_audio_only(ao_path);
+  test_corrupt_audio_skipped(pid);
 
   unlink(va_path);
   unlink(ao_path);

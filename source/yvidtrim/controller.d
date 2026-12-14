@@ -891,6 +891,7 @@ private:
     const long us = parsed.isFrame
       ? seekUsFromFrame(fMediaInfo, parsed.frame) : parsed.us;
     handleTimelineSeek(durUs > 0 && us > durUs ? durUs : us);
+    syncFromShuttle();
     closeOverlay();
   }
 

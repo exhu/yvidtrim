@@ -99,6 +99,7 @@ public:
     const bool wantAudio = effectiveAudioEnabled(kfOnly);
     syncAudioFlag(wantAudio);
     fDeliveredVideoSinceSeek = false;
+    fDecodedAudioSinceSeek = false;
     fWorkerAudioGen = fAudioClock.getGeneration();
     fAudioClock.clearBufferedForGeneration(fWorkerAudioGen);
     yvidtrim_ffmpeg_player_seek(fPlayer, ptsUs, kfOnly ? 1 : 0);
@@ -123,7 +124,9 @@ public:
 
     yvidtrim_ffmpeg_StepResult res;
     const int rc = yvidtrim_ffmpeg_player_step(fPlayer, 15, &res);
+    logAudioSkips();
     if (rc != 0 || res.kind == yvidtrim_ffmpeg_StepKind.error) {
+      logDecodeFailure(res);
       return DecodeStatus.failed;
     }
     return handleStepResult(res, wantAudio, f);
@@ -148,6 +151,8 @@ private:
   shared bool fAudioEnabled;
   bool fLastAudioEnabled = true;
   bool fDeliveredVideoSinceSeek;
+  /// True once an audio chunk was decoded since the last seek (or open).
+  bool fDecodedAudioSinceSeek;
   uint fWorkerAudioGen;
   string fVideoCodecName;
   yvidtrim_ffmpeg_HwStatus fLoggedHwStatus = yvidtrim_ffmpeg_HwStatus.pending;
@@ -187,6 +192,40 @@ private:
     info(describeHwStatus(st, text));
   }
 
+  /**
+   * Logs audio packets the decoder skipped as invalid data. Skips before
+   * the first decoded audio chunk after a seek are expected (a seek can land
+   * inside a split frame, e.g. AC3 in AVI) and go to `trace`; later ones
+   * hint at a damaged stream and go to `warning`.
+   */
+  void logAudioSkips() {
+    import std.logger : trace, warning;
+
+    char[128] detail = '\0';
+    const int skipped = yvidtrim_ffmpeg_player_take_audio_skips(
+      fPlayer, detail.ptr, detail.length
+    );
+    if (skipped <= 0) {
+      return;
+    }
+    const string reason = stringFromChars(detail[]);
+    if (fDecodedAudioSinceSeek) {
+      warning("Skipped ", skipped, " invalid audio packet(s): ", reason);
+    } else {
+      trace("Skipped ", skipped, " invalid audio packet(s) after seek: ",
+        reason);
+    }
+  }
+
+  /// Logs (error) the reason of a failed decode step, which ends playback.
+  static void logDecodeFailure(in yvidtrim_ffmpeg_StepResult res) {
+    import std.logger : error;
+
+    const string reason = stringFromChars(res.err_msg[]);
+    error("Decoding stopped: ",
+      reason.length > 0 ? reason : "unknown decoder error");
+  }
+
   void syncAudioFlag(bool wantAudio) {
     if (wantAudio != fLastAudioEnabled) {
       fLastAudioEnabled = wantAudio;
@@ -208,6 +247,7 @@ private:
         populateVideoFrame(res, f);
         return DecodeStatus.frame;
       case yvidtrim_ffmpeg_StepKind.audio:
+        fDecodedAudioSinceSeek = true;
         if (wantAudio && res.samples_ptr !is null && res.byte_count > 0) {
           const auto ptr = cast(const(ubyte)*)res.samples_ptr;
           fAudioClock.pushPcmForGeneration(
