@@ -56,8 +56,8 @@ yvidtrim/
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
 │   │   │                  # text_edit_state, focus*, scroll_textbox_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
-│   │   └── utils/, internal/  # debugdraw, screenshot; UiSystemImpl, common,
-│   │                          # controller_stack, allochelpers, serhelpers
+│   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
+│   │                          # common, controller_stack, alloc/serhelpers
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)

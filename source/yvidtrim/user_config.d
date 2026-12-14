@@ -7,59 +7,10 @@ module yvidtrim.user_config;
 import yguilib.commands.bindings_json : BindingImportResult,
   importBindingOverridesJson;
 import yguilib.commands.registry : CommandRegistry;
+import yguilib.utils.uiscale : clampUiScalePercent, defaultUiScalePercent;
 
 /// Returns the value of an environment variable, or null when unset.
 alias EnvLookup = string delegate(string name);
-
-/// User UI scaling, percent on top of the display scaling.
-enum int defaultUiScalePercent = 100;
-/// ditto
-enum int minUiScalePercent = 50;
-/// ditto
-enum int maxUiScalePercent = 400;
-
-/// Returns `percent` limited to the supported UI scale range.
-int clampUiScalePercent(long percent) pure nothrow @safe @nogc {
-  if (percent < minUiScalePercent) {
-    return minUiScalePercent;
-  }
-  return percent > maxUiScalePercent ? maxUiScalePercent : cast(int) percent;
-}
-
-/**
- * Returns the UI scale step next to `percent` (which need not be a step
- * itself): the larger one for a positive `direction`, else the smaller one;
- * the limit of the range when there is none.
- */
-int stepUiScalePercent(int percent, int direction) pure nothrow @safe @nogc {
-  static immutable int[14] steps = [
-    minUiScalePercent, 67, 75, 80, 90, defaultUiScalePercent, 110, 125, 150,
-    175, 200, 250, 300, maxUiScalePercent
-  ];
-  if (direction > 0) {
-    foreach (step; steps) {
-      if (step > percent) {
-        return step;
-      }
-    }
-    return maxUiScalePercent;
-  }
-  foreach_reverse (step; steps) {
-    if (step < percent) {
-      return step;
-    }
-  }
-  return minUiScalePercent;
-}
-
-unittest {
-  assert(stepUiScalePercent(100, 1) == 110);
-  assert(stepUiScalePercent(100, -1) == 90);
-  assert(stepUiScalePercent(137, 1) == 150);
-  assert(stepUiScalePercent(137, -1) == 125);
-  assert(stepUiScalePercent(400, 1) == 400);
-  assert(stepUiScalePercent(50, -1) == 50);
-}
 
 /**
  * Returns the path of the user's `config.json`, next to the key binding
@@ -280,7 +231,7 @@ unittest {
 
   // Other keys survive a save.
   write(path, `{"other": "x", "uiScalePercent": 9000}`);
-  assert(loadUiScalePercent(path) == maxUiScalePercent);
+  assert(loadUiScalePercent(path) == 400);
   saveUiScalePercent(path, 150);
   assert(parseJSON(readText(path))["other"].str == "x");
   assert(loadUiScalePercent(path) == 150);

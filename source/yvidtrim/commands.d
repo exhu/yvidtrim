@@ -10,6 +10,7 @@ import yguilib.commands.bindings_json : bindDefaultBindingsJson;
 import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
+import yguilib.utils.uiscale : registerUiScaleCommands;
 import yvidtrim.assets : defaultKeyBindingsJson;
 
 /// Commands of the yvidtrim main window.
@@ -22,10 +23,6 @@ struct YvidtrimCommands {
   CommandDef fullscreen;
   /// Cycles the viewport UI mode.
   CommandDef viewMode;
-  /// Steps the user UI scaling up / down.
-  CommandDef uiScaleUp, uiScaleDown;
-  /// Sets the user UI scaling back to 100%.
-  CommandDef resetUiScale;
   /// Toggles the full preview of the export options.
   CommandDef preview;
   /// Shows the video at 100%.
@@ -95,8 +92,9 @@ struct YvidtrimCommands {
 }
 
 /// Registers the yvidtrim commands and binds their default keys
-/// (`assets/yvidtrim/key_bindings.json`). Call once per `UiSystem`, before
-/// building the view and the controller; returns the command set.
+/// (`assets/yvidtrim/key_bindings.json`), and the UI scale commands of
+/// `yguilib.utils.uiscale`, which the view names. Call once per `UiSystem`,
+/// before building the view and the controller; returns the command set.
 YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
   auto reg = ui.getCommands();
@@ -105,9 +103,6 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("mute", "Toggle sound mute", true),
     CommandInfo("fullscreen", "Toggle fullscreen", true),
     CommandInfo("viewMode", "Cycle viewport UI"),
-    CommandInfo("uiScaleUp", "Enlarge UI"),
-    CommandInfo("uiScaleDown", "Shrink UI"),
-    CommandInfo("resetUiScale", "Reset UI scale"),
     CommandInfo("preview", "Full preview", true),
     CommandInfo("zoomActual", "Zoom to 100%"),
     CommandInfo("zoomFit", "Zoom to fit"),
@@ -150,6 +145,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   ]);
   const bound = bindDefaultBindingsJson(reg, defaultKeyBindingsJson);
   assert(bound.skipped == 0, "invalid default key bindings");
+  registerUiScaleCommands(ui);
   return cast() cmds;
 }
 

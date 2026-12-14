@@ -17,6 +17,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
+import yguilib.utils.uiscale : defaultUiScalePercent, UiScaleController;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.input_comp : MouseEvent;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
@@ -37,8 +38,6 @@ import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
-import yvidtrim.user_config : clampUiScalePercent, defaultUiScalePercent,
-  saveUiScalePercent, stepUiScalePercent;
 import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
@@ -84,8 +83,9 @@ struct MainControllerParams {
   string outputDir;
   /// True when `-y`/`--overwrite` was supplied.
   bool overwrite;
-  /// `config.json` to save settings to (empty saves none).
-  string configPath;
+  /// UI scale controller behind the Options field (`@nullable` for headless
+  /// unit tests).
+  UiScaleController uiScale;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel getModelTracker() return {
@@ -129,9 +129,9 @@ struct MainControllerParams {
     return this;
   }
 
-  /// Sets the `config.json` to save settings to; empty (default) saves none.
-  ref MainControllerParams withConfigPath(string v) return {
-    configPath = v;
+  /// Sets the UI scale controller (`@nullable`).
+  ref MainControllerParams withUiScale(UiScaleController v) return {
+    uiScale = v;
     return this;
   }
 
@@ -236,7 +236,7 @@ public:
     fExplicitOutput = params.explicitOutput;
     fOutputDir = params.outputDir;
     fOverwrite = params.overwrite;
-    fConfigPath = params.configPath;
+    fUiScale = params.uiScale;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
@@ -377,7 +377,7 @@ private:
   string fExplicitOutput;
   string fOutputDir;
   bool fOverwrite;
-  string fConfigPath;
+  UiScaleController fUiScale;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
   bool fExportAutoScroll = true;
@@ -540,12 +540,6 @@ private:
       toggleFullscreen();
     } else if (id == fCommands.viewMode.id) {
       cycleViewportUiMode();
-    } else if (id == fCommands.uiScaleUp.id) {
-      stepUiScale(1);
-    } else if (id == fCommands.uiScaleDown.id) {
-      stepUiScale(-1);
-    } else if (id == fCommands.resetUiScale.id) {
-      setUiScale(defaultUiScalePercent);
     } else if (id == fCommands.preview.id) {
       togglePreview();
     } else {
@@ -696,38 +690,10 @@ private:
     }
   }
 
-  void stepUiScale(int direction) {
-    const int current = fModelTracker.getModel().uiScalePercent;
-    setUiScale(stepUiScalePercent(current, direction));
-  }
-
-  /// Rescales the UI and saves the setting.
-  void setUiScale(int requested) {
-    const int percent = clampUiScalePercent(requested);
-    if (fModelTracker.getModel().uiScalePercent == percent) {
-      return;
+  void setUiScale(int percent) {
+    if (fUiScale !is null) {
+      fUiScale.setPercent(percent);
     }
-    auto m = fModelTracker.edit();
-    m.uiScalePercent = percent;
-    fModelTracker.commit(m);
-    applyUiScale(percent);
-    if (fConfigPath.length > 0) {
-      saveUiScalePercent(fConfigPath, percent);
-    }
-  }
-
-  void applyUiScale(int percent) {
-    auto window = getUiSystem().getMainWindow();
-    if (window is null) {
-      return;
-    }
-    window.setUnitsScaling(percent / 100.0f);
-    // Relayouts, and resizes the dialogs, as a display scale change does
-    // (window id 0: the main window).
-    getUiSystem().sendAppEvent(AppEvent.windowEvent(
-      AppEvent.Kind.windowDisplayScaleChanged,
-      AppEvent.WindowData(0, 0, 0, window.getDisplayScaling())
-    ));
   }
 
   void setOptionsTab(size_t index) {
@@ -4017,13 +3983,14 @@ unittest {
 unittest {
   import std.conv : to;
   import std.file : exists, rmdirRecurse, tempDir;
-  import std.path : buildPath, dirName;
+  import std.path : buildPath;
   import std.process : thisProcessID;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.utils.uiscale : UiScaleControllerBuilder;
   import yguilib.widgets.text_edit_comp : TextEditPayload;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
-  import yvidtrim.user_config : loadUiScalePercent;
+  import yvidtrim.user_config : loadUiScalePercent, saveUiScalePercent;
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
@@ -4039,7 +4006,7 @@ unittest {
     .withLastPositionUs(9_960_000)
     .withHasVideo(false);
 
-  const cmds = registerYvidtrimCommands(ui);
+  registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto modelTracker = ModelTracker!MainModel(new MainModel());
   auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
@@ -4059,6 +4026,14 @@ unittest {
       rmdirRecurse(dir);
     }
   }
+  // Stores a change as the app does.
+  void storeScale(int percent) {
+    auto m = modelTracker.edit();
+    m.uiScalePercent = percent;
+    modelTracker.commit(m);
+    saveUiScalePercent(path, percent);
+  }
+
   MainControllerParams cp;
   cp.withUi(ui)
     .withModelTracker(modelTracker)
@@ -4068,7 +4043,9 @@ unittest {
     .withShuttle(new ShuttleController(sp))
     .withMediaInfo(info)
     .withKeyframes(KeyframeIndex.init)
-    .withConfigPath(path);
+    .withUiScale(
+      UiScaleControllerBuilder.make(ui).withChangeCallback(&storeScale).build()
+    );
   auto ctrl = new MainController(cp);
 
   void type(string text) {
@@ -4094,36 +4071,6 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(events.uiScaleDouble).build());
   assert(scale() == 200);
   assert(loadUiScalePercent(path) == 200);
-
-  // Ctrl+0 is a global binding: it resets from inside the Options dialog.
-  ctrl.handleEvent(fireForTest(cmds.options));
-  view.update();
-  assert(ui.hasBlockingInputContext());
-  dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, cast(Keycode) '0', Scancode.unknown, Keymod.lctrl,
-      false)
-  ));
-  assert(scale() == 100);
-  assert(loadUiScalePercent(path) == 100);
-
-  // The step keys, also from inside the dialog.
-  void press(dchar key, ushort mods) {
-    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
-      AppEvent.Kind.keyDown,
-      AppEvent.KeyData(1, cast(Keycode) key, Scancode.unknown, mods, false)
-    ));
-  }
-
-  press('=', Keymod.lctrl);
-  assert(scale() == 110);
-  press('+', Keymod.rctrl);
-  assert(scale() == 125);
-  press('=', Keymod.lctrl | Keymod.lshift);
-  assert(scale() == 150);
-  press('-', Keymod.lctrl);
-  assert(scale() == 125);
-  assert(loadUiScalePercent(path) == 125);
 
   ctrl.onPop();
 }

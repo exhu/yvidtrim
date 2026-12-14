@@ -28,6 +28,7 @@ import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : DialogStyle, VirtListStyle;
 import yguilib.uisystem : UiSystem;
+import yguilib.utils.uiscale : UiScaleCommands;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
@@ -49,6 +50,7 @@ string helpShortcutsText(UiSystem ui) {
   assert(ui !is null, "UiSystem must not be null");
   auto reg = ui.getCommands();
   const c = reg.getEventRegistry().set!YvidtrimCommands();
+  const scale = reg.getEventRegistry().set!UiScaleCommands();
 
   string keys(CommandDef cmd) {
     return reg.shortcutText(cmd.id);
@@ -109,9 +111,9 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.zoomFit, "Zoom to fit the window")
     ~ line(c.zoomIn, "Zoom in")
     ~ line(c.zoomOut, "Zoom out")
-    ~ line(c.uiScaleUp, "Enlarge the UI")
-    ~ line(c.uiScaleDown, "Shrink the UI")
-    ~ line(c.resetUiScale, "Reset the UI scale to 100%")
+    ~ line(scale.up, "Enlarge the UI")
+    ~ line(scale.down, "Shrink the UI")
+    ~ line(scale.reset, "Reset the UI scale to 100%")
     ~ "\n"
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
@@ -861,7 +863,7 @@ void buildUiScaleSection(
   in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
-  const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
+  const cmds = ui.getCommands().getEventRegistry().set!UiScaleCommands();
   auto row = buildOptionsRow(ui, parent, "optionsUiScaleRow");
   ow.optionsUiScaleEdit = buildNumberField(
     ui, row, "optionsUiScale", "UI scale", events.uiScaleEdited,
@@ -888,7 +890,7 @@ void buildUiScaleSection(
     .action(events.uiScaleDouble)
     .build(ui, row, RectF(0, 0, 48.0f, numberFieldHeight));
 
-  const string keys = ui.getCommands().shortcutText(cmds.resetUiScale.id);
+  const string keys = ui.getCommands().shortcutText(cmds.reset.id);
   WidgetBuilder.make(ui)
     .parent(parent)
     .name("optionsUiScaleHint")

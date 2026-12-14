@@ -94,6 +94,7 @@
  *   [T]           Cycle text sample (auto-sizing / playground caption)
  *   [Alt+F12]     Cycle debug draw mode (off, all, page; +hidden)
  *   [F12]         Save screenshot-YYYYMMDD-HHMMSS.png to current directory
+ *   [Ctrl+=]/[Ctrl+-] Enlarge / shrink the UI; [Ctrl+0] resets it
  *   [Q]/[Esc]     Quit demo
  */
 module guidemo.guidemoapp;
@@ -103,6 +104,7 @@ import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder, DebugDrawState;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
+import yguilib.utils.uiscale : UiScaleControllerBuilder;
 import yguilib.widgets.widget : Widget;
 
 import guidemo.commands : registerGuidemoCommands;
@@ -211,10 +213,10 @@ void main() {
 private:
 
 /**
- * Pushes the F12 `ScreenshotController` and the Alt+F12
- * `DebugDrawController` with the targets `"all"` (`demoRoot`) and `"page"`
- * (the entry of `pageRoots` for `DemoModel.activePage`). Mode changes are
- * stored in `DemoModel.debugDrawLabel`.
+ * Pushes the `UiScaleController`, the F12 `ScreenshotController` and the
+ * Alt+F12 `DebugDrawController` with the targets `"all"` (`demoRoot`) and
+ * `"page"` (the entry of `pageRoots` for `DemoModel.activePage`). Mode changes
+ * are stored in `DemoModel.debugDrawLabel`.
  */
 void pushDebugControllers(
   UiSystem ui,
@@ -237,6 +239,7 @@ void pushDebugControllers(
     tracker.commit(m);
   }
 
+  ui.pushController(UiScaleControllerBuilder.make(ui).build());
   ui.pushController(ScreenshotControllerBuilder.make(ui).build());
   ui.pushController(
     DebugDrawControllerBuilder.make(ui)

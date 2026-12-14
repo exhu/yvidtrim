@@ -10,6 +10,7 @@ import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
+import yguilib.utils.uiscale : UiScaleControllerBuilder;
 import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
 import yvidtrim.commands : registerYvidtrimCommands;
@@ -22,7 +23,7 @@ import yvidtrim.model : MainModel, OptionsModel;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.user_config : loadUiScalePercent, loadUserKeyBindings,
-  userConfigPath, userKeyBindingsPath;
+  saveUiScalePercent, userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -66,14 +67,29 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   );
   const string configPath =
     userConfigPath((name) => environment.get(name));
-  const int uiScalePercent = loadUiScalePercent(configPath);
-  app.getUi().getMainWindow().setUnitsScaling(uiScalePercent / 100.0f);
+  MainModel initialModel = makeInitialModel(info, kf);
+  initialModel.uiScalePercent = loadUiScalePercent(configPath);
+  auto modelTracker = ModelTracker!MainModel(initialModel);
+
+  void storeUiScale(int percent) {
+    auto m = modelTracker.edit();
+    m.uiScalePercent = percent;
+    modelTracker.commit(m);
+    if (configPath.length > 0) {
+      saveUiScalePercent(configPath, percent);
+    }
+  }
+
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
   // Building these registers their commands, so that the user's key bindings
   // can name them; loaded before the view, whose tooltips show the keys.
   auto screenshots = ScreenshotControllerBuilder.make(app.getUi()).build();
   auto debugDraw = DebugDrawControllerBuilder.make(app.getUi()).build();
+  auto uiScale = UiScaleControllerBuilder.make(app.getUi())
+    .withInitialPercent(initialModel.uiScalePercent)
+    .withChangeCallback(&storeUiScale)
+    .build();
   loadUserKeyBindings(app.getUi().getCommands(),
     userKeyBindingsPath((name) => environment.get(name)));
   const events =
@@ -86,9 +102,6 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto session = new PlayerSession(sessionParams);
   scope (exit) session.close();
 
-  MainModel initialModel = makeInitialModel(info, kf);
-  initialModel.uiScalePercent = uiScalePercent;
-  auto modelTracker = ModelTracker!MainModel(initialModel);
   auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
   auto optionsTracker = ModelTracker!OptionsModel(new OptionsModel());
 
@@ -120,10 +133,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withExplicitOutput(opts.explicitOutput)
     .withOutputDir(opts.outputDir)
     .withOverwrite(opts.overwrite)
-    .withConfigPath(configPath);
+    .withUiScale(uiScale);
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
-  // F12 screenshots and Alt+F12 debug draw; pushed last to see keys first.
+  // UI scale keys, F12 screenshots and Alt+F12 debug draw; pushed last to see
+  // keys first.
+  app.getUi().pushController(uiScale);
   app.getUi().pushController(screenshots);
   app.getUi().pushController(debugDraw);
   view.update();

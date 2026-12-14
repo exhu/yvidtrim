@@ -9,6 +9,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `yguilib` `UiScaleController` (`yguilib.utils.uiscale`): user UI scaling
+  with the `Ctrl+=`, `Ctrl+-` and `Ctrl+0` shortcuts.
+
+### Changed
+
+- `yvidtrim` UI scale commands in `key_bindings.json` are now
+  `yguilib.uiscale.up`, `down` and `reset` (were `yvidtrim.cmd.uiScaleUp`,
+  `uiScaleDown` and `resetUiScale`). Overrides under the old names are skipped
+  with a warning.
+
 ## [0.15.0] - 2026-12-13
 
 ### Added
