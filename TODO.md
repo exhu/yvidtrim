@@ -5,6 +5,9 @@
   800x480 the main view and all dialogs fit; the items below are open.
 -- touchscreen pinch zoom (`events/internal/touch_pinch.d`) is untested on
    hardware
+-- text entry without a keyboard: jump to timecode, crop and scale fields
+   need an on-screen keyboard (untested) or touch-friendly input
+-- window size or fullscreen launch option (always opens at 1280x720)
 -- touch targets: transport buttons are 36x28 px, about 7x5 mm on the 7"
    display (usual target about 9 mm); review the other controls too
    (28 px checkboxes, fields and Close buttons, timeline scrollbar)
@@ -16,10 +19,6 @@
    1280x720 with 200% UI scale the Out time is clipped
 -- help dialog at 640x400: some shortcut lines ("J", "L") lose their column
    alignment
--- window size or fullscreen launch option (always opens at 1280x720)
--- text entry without a keyboard: jump to timecode, crop and scale fields
-   need an on-screen keyboard (untested) or touch-friendly input; jump to
-   timecode also has no button to open it
 
 - yvidtrim: grow the reencoding export path (`yvidtrim.reencode`, today
   ffmpeg defaults to .mp4/.webm): codec selection, crop, scale etc. Such
