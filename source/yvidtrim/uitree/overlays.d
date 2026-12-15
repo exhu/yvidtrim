@@ -251,7 +251,7 @@ struct OverlayWidgets {
   Widget optionsCropPage;
   Widget optionsKeepAudioCheckbox;
   Widget optionsReencodeCheckbox;
-  Widget optionsUiScaleEdit;
+  Widget optionsUiScaleLabel;
   Widget optionsUiScaleAdjustBtn;
   Widget optionsContainerCombo;
   Widget optionsCropCheckbox;
@@ -291,7 +291,7 @@ struct OverlayWidgets {
   Widget uiScaleCard;
   Widget uiScaleDownBtn;
   Widget uiScaleUpBtn;
-  Widget uiScaleValueLabel;
+  Widget uiScaleEdit;
   Widget uiScaleCancelBtn;
   Widget uiScaleConfirmBtn;
 
@@ -869,7 +869,7 @@ Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
     .build();
 }
 
-/// Builds the UI scale field, its "Adjust..." button and the reset hint.
+/// Builds the UI scale label, its "Adjust..." button and the reset hint.
 void buildUiScaleSection(
   UiSystem ui,
   Widget parent,
@@ -878,16 +878,12 @@ void buildUiScaleSection(
 ) {
   const cmds = ui.getCommands().getEventRegistry().set!UiScaleCommands();
   auto row = buildOptionsRow(ui, parent, "optionsUiScaleRow");
-  ow.optionsUiScaleEdit = buildNumberField(
-    ui, row, "optionsUiScale", "UI scale", events.uiScaleEdited,
-    ow.fUiScaleEditTracker
-  );
-  WidgetBuilder.make(ui)
+  ow.optionsUiScaleLabel = WidgetBuilder.make(ui)
     .parent(row)
-    .name("optionsUiScaleUnitLabel")
-    .rect(RectF(0, 0, 14, 20))
+    .name("optionsUiScaleLabel")
+    .rect(RectF(0, 0, 100, 20))
     .autoSize()
-    .text("%")
+    .text("UI scale")
     .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
@@ -1101,17 +1097,14 @@ void buildUiScaleOverlay(
     "uiScaleDownBtn", "-", events.uiScaleDown,
     uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
   ));
-  ow.uiScaleValueLabel = WidgetBuilder.make(ui)
-    .parent(steps)
-    .name("uiScaleValueLabel")
-    .rect(RectF(0, 0, uiScaleValueWidth, uiScaleStepHeight))
-    .fixedSize(uiScaleValueWidth, uiScaleStepHeight)
-    .paddingVh(12.0f, 0.0f)
-    .text("")
-    .textColor(DialogStyle.init.titleColor)
-    .fontSize(16.0f)
-    .textAlign(TextLabel.Alignment.center)
-    .build();
+  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  ow.fUiScaleEditTracker = ModelTracker!TextEditModel.from(tracker);
+  TextInputBuilder eb;
+  ow.uiScaleEdit = eb.name("uiScaleEdit")
+    .tracker(ow.fUiScaleEditTracker.get())
+    .editedEvent(events.uiScaleEdited)
+    .contextMenu(false)
+    .build(ui, steps, RectF(0, 0, uiScaleValueWidth, numberFieldHeight));
   ow.uiScaleUpBtn = buildUiScaleButton(ui, steps, UiScaleButtonSpec(
     "uiScaleUpBtn", "+", events.uiScaleUp,
     uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
@@ -1474,8 +1467,11 @@ unittest {
   assert(!ow.optionsScaleWarnLabel.visible);
   assert(!ow.optionsScalePadCheckbox.visible);
   assert(ow.optionsReencodeCheckbox.getParent() is ow.optionsBasicPage);
-  assert(ow.optionsUiScaleEdit.components.textEdit.editedEvent
-    == ev.uiScaleEdited);
+  assert(ow.uiScaleEdit.components.textEdit.editedEvent == ev.uiScaleEdited);
+  assert(ow.uiScaleEdit.getParent().getParent() is ow.uiScaleCard);
+  assert(ow.optionsUiScaleLabel.name == "optionsUiScaleLabel");
+  assert(ow.optionsUiScaleLabel.getParent().getParent()
+    is ow.optionsBasicPage);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
   assert(ow.optionsUiScaleAdjustBtn.components.button.actionEvent
     == ev.uiScaleAdjust);

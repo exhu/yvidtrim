@@ -349,9 +349,6 @@ private:
   }
 
   void syncOverlays(const MainModel m) {
-    updateTextEditInt(
-      fWidgets.overlays.getUiScaleTracker(), m.uiScalePercent
-    );
     syncUiScaleDialog(m.uiScalePercent);
     syncOptionsTab(m.optionsTab);
     syncDialogs(m.activeOverlay);
@@ -374,8 +371,10 @@ private:
   void syncUiScaleDialog(int percent) {
     import std.conv : to;
 
+    const string text = percent.to!string ~ "%";
+    updateTextEditText(fWidgets.overlays.getUiScaleTracker(), text);
     updateCaption(
-      fWidgets.overlays.uiScaleValueLabel, percent.to!string ~ "%"
+      fWidgets.overlays.optionsUiScaleLabel, "UI scale: " ~ text
     );
     updateInputEnabled(
       fWidgets.overlays.uiScaleDownBtn, percent > minUiScalePercent
@@ -951,7 +950,15 @@ void updateTextEditInt(
 ) {
   import std.conv : to;
 
-  const string text = to!string(value);
+  updateTextEditText(tracker, to!string(value));
+}
+
+/// Shows `text` in the edit of `tracker` with the caret at its end; a no-op
+/// when it already shows `text`.
+void updateTextEditText(
+  ref ModelTracker!TextEditModel tracker,
+  string text
+) {
   if (tracker.getModel().text == text) {
     return;
   }
@@ -1961,7 +1968,7 @@ unittest {
   assert(card.x == 0 && card.y == 0);
   assert(card.width <= 200 && card.height <= 120);
   foreach (btn; [ow.uiScaleDownBtn, ow.uiScaleUpBtn, ow.uiScaleCancelBtn,
-      ow.uiScaleConfirmBtn]) {
+      ow.uiScaleConfirmBtn, ow.uiScaleEdit]) {
     assert(btn.rect.width > 0 && btn.rect.height > 0);
     assert(btn.rect.x >= 0 && btn.rect.x + btn.rect.width <= card.width);
     assert(btn.rect.y >= 0 && btn.rect.y + btn.rect.height <= card.height);

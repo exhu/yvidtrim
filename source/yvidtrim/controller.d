@@ -706,9 +706,14 @@ private:
   }
 
   /// Applies the typed percent; invalid text leaves the scale unchanged.
+  /// Ignored outside the Adjust dialog: hiding it commits a pending draft
+  /// after Cancel restored the scale.
   void handleUiScaleEdited(string text) {
     import std.string : chomp, strip;
 
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+      return;
+    }
     const auto parsed = parseCropInt(text.strip.chomp("%"));
     if (!parsed.isNull) {
       setUiScale(parsed.get);
@@ -4100,6 +4105,22 @@ unittest {
     return modelTracker.getModel().uiScalePercent;
   }
 
+  void click(EventId id) {
+    ctrl.handleEvent(ViewAppEventBuilder(id).build());
+    view.update();
+  }
+
+  OverlayKind overlay() {
+    return modelTracker.getModel().activeOverlay;
+  }
+
+  // Typing is ignored outside the Adjust dialog.
+  type("150");
+  assert(scale() == 100);
+  ctrl.openOverlay(OverlayKind.options);
+  view.update();
+  click(events.uiScaleAdjust);
+  assert(overlay() == OverlayKind.uiScale);
   assert(scale() == 100);
   type(" 150% ");
   assert(scale() == 150);
@@ -4111,20 +4132,7 @@ unittest {
   type("1");
   assert(scale() == 50);
 
-  void click(EventId id) {
-    ctrl.handleEvent(ViewAppEventBuilder(id).build());
-    view.update();
-  }
-
-  OverlayKind overlay() {
-    return modelTracker.getModel().activeOverlay;
-  }
-
   type("100");
-  ctrl.openOverlay(OverlayKind.options);
-  view.update();
-  click(events.uiScaleAdjust);
-  assert(overlay() == OverlayKind.uiScale);
   click(events.uiScaleUp);
   click(events.uiScaleUp);
   assert(scale() == 125);
@@ -4148,21 +4156,27 @@ unittest {
     assert(loadUiScalePercent(path) == 110);
   }
 
-  // The steps stop at the limits.
-  type("400");
+  // A draft committed after the dialog closed does not override the restore.
   click(events.uiScaleAdjust);
+  click(events.uiScaleCancel);
+  type("300");
+  assert(scale() == 110);
+
+  // The steps stop at the limits.
+  click(events.uiScaleAdjust);
+  type("400");
   click(events.uiScaleUp);
   assert(scale() == 400);
-  click(events.uiScaleCancel);
-  type("50");
+  click(events.uiScaleConfirm);
   click(events.uiScaleAdjust);
+  type("50");
   click(events.uiScaleDown);
   assert(scale() == 50);
 
   // Quitting with the dialog open cancels too; otherwise a no-op.
   click(events.uiScaleUp);
   ctrl.cancelUiScaleAdjust();
-  assert(scale() == 50);
+  assert(scale() == 400);
   ctrl.cancelUiScaleAdjust();
   assert(overlay() == OverlayKind.options);
 

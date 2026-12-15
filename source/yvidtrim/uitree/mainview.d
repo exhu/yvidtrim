@@ -79,7 +79,7 @@ struct MainEvents {
   ViewEventDef!TextEditPayload scaleWEdited;
   /// View event emitted when the Options scale H field commits (Enter).
   ViewEventDef!TextEditPayload scaleHEdited;
-  /// View event emitted when the Options UI scale field commits.
+  /// View event emitted when the UI scale dialog field commits.
   ViewEventDef!TextEditPayload uiScaleEdited;
   /// View event emitted when the Options UI scale "Adjust..." button is
   /// clicked.

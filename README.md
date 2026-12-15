@@ -56,10 +56,11 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
 ### UI scale
-The Basic tab of the export options has a UI scale field (50 to 400 percent,
-on top of the display scaling) and an `Adjust...` button. The button opens a
-small dialog in the top-left corner, with `-` and `+` to step the scale and
-`Cancel`/`Confirm` (Cancel, `Esc` or a tap outside restores the old value).
+The Basic tab of the export options shows the UI scale (50 to 400 percent,
+on top of the display scaling) and has an `Adjust...` button. The button opens
+a small dialog in the top-left corner, with `-` and `+` to step the scale, a
+field to type it (applied on `Enter`) and `Cancel`/`Confirm` (Cancel, `Esc`
+or a tap outside restores the old value).
 The value applies at once and is saved in `config.json`, in the same folder as
 the key bindings below:
 
