@@ -4,6 +4,7 @@
  */
 module yvidtrim.controller;
 
+import std.math : abs;
 import std.path : baseName;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
@@ -60,6 +61,9 @@ enum uint busyShowDelayMs = 120;
 
 /// Interval in milliseconds for the busy indicator spinner animation (~60 FPS).
 enum uint busyAnimIntervalMs = 16;
+
+/// Largest pointer travel in pixels for a video press to still count as a tap.
+enum float tapMaxMovePx = 6.0f;
 
 /// Fluent parameters for constructing `MainController`.
 struct MainControllerParams {
@@ -406,6 +410,9 @@ private:
   CropDragState fCropDrag;
   bool fPanActive;
   PointF fPanLast = PointF(0.0f, 0.0f);
+  /// True while the left-button press on the video may still be a tap.
+  bool fTapCandidate;
+  PointF fTapStart = PointF(0.0f, 0.0f);
   /// Wheel motion not yet worth a zoom step.
   float fWheelSteps = 0.0f;
   /// Zoom to return to when the full preview ends.
@@ -1477,7 +1484,7 @@ private:
     } else if (fEvents.videoMouseDrag.matches(ev)) {
       dragPan(fEvents.videoMouseDrag.payload(ev));
     } else if (fEvents.videoMouseUp.matches(ev)) {
-      fPanActive = false;
+      endPan(fEvents.videoMouseUp.payload(ev));
     } else if (fEvents.videoWheel.matches(ev)) {
       handleVideoWheel(fEvents.videoWheel.payload(ev));
     } else if (fEvents.videoPinch.matches(ev)) {
@@ -1501,6 +1508,19 @@ private:
     }
     fPanActive = true;
     fPanLast = PointF(val.windowX, val.windowY);
+    fTapCandidate = val.buttons == 1;
+    fTapStart = fPanLast;
+  }
+
+  /// Ends a pan drag; a left press released in place cycles the UI mode.
+  void endPan(in MouseEvent.AppEventViewValue val) {
+    const bool isTap =
+      fPanActive && fTapCandidate && val.buttons == 1 && val.inside;
+    fPanActive = false;
+    fTapCandidate = false;
+    if (isTap) {
+      cycleViewportUiMode();
+    }
   }
 
   void dragPan(in MouseEvent.AppEventViewValue val) {
@@ -1508,6 +1528,11 @@ private:
       return;
     }
     const PointF pos = PointF(val.windowX, val.windowY);
+    if (fTapCandidate
+        && (abs(pos.x - fTapStart.x) > tapMaxMovePx
+          || abs(pos.y - fTapStart.y) > tapMaxMovePx)) {
+      fTapCandidate = false;
+    }
     const PointF delta = PointF(pos.x - fPanLast.x, pos.y - fPanLast.y);
     fPanLast = pos;
     setZoom(panBy(fModelTracker.getModel().zoom, zoomGeometry(), delta));
@@ -3860,6 +3885,20 @@ unittest {
   assert(isClose(mt.getModel().zoom.center.x, 0.45f));
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(300, 300, 1)));
   assert(isClose(mt.getModel().zoom.center.x, 0.45f), "released");
+
+  // A press released in place cycles the UI mode; drags, pinches and
+  // other buttons do not.
+  const modeBefore = mt.getModel().viewportUiMode;
+  ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
+  ctrl.handleEvent(events.videoMouseUp.make(null, pointer(100, 100, 1)));
+  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
+  ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
+  ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(120, 100, 1)));
+  ctrl.handleEvent(events.videoMouseUp.make(null, pointer(120, 100, 1)));
+  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
+  ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 2)));
+  ctrl.handleEvent(events.videoMouseUp.make(null, pointer(100, 100, 2)));
+  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
   ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(0)));
   view.update();
   assert(isClose(mt.getModel().zoom.center.x, 784.0f / 2 / 1600));
