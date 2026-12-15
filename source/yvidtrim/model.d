@@ -36,6 +36,13 @@ enum ViewportUiMode {
   videoTimeBottomRight,
 }
 
+/// What the step buttons of the transport bar do (the keys are unaffected).
+enum StepMode {
+  frame,
+  halfSpeed,
+  second,
+}
+
 /// Pixel-space crop rectangle within the source video frame.
 struct CropRect {
   int x;
@@ -115,6 +122,8 @@ final class MainModel : VersionedModel {
   bool seekBusy;
   bool fullscreen;
   ViewportUiMode viewportUiMode = ViewportUiMode.full;
+  /// Effect of the previous / next step buttons.
+  StepMode stepMode = StepMode.frame;
   string filename;
   string fullPath;
   string statusMessage;
@@ -150,6 +159,9 @@ final class OptionsModel : VersionedModel {
   /// When true (default), exported video keeps audio tracks; when false,
   /// audio tracks are omitted via ffmpeg `-an`.
   bool keepAudio = true;
+  /// When true, the Export button dumps the plan to stdout instead of
+  /// exporting (the keyboard shortcuts are unaffected).
+  bool exportButtonDumpsPlan;
   /// When true, export re-encodes with ffmpeg's defaults into
   /// `reencodeContainer`; when false (default), export is a smart cut.
   bool reencode;

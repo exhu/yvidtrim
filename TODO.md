@@ -1,13 +1,3 @@
-- yvidtrim: keyboard-only actions to reach by touch/mouse:
--- jump to Mark In / Mark Out buttons
--- zoom to 100% / fit buttons; also show the current zoom level in the
-   status bar
--- stop shuttle (`K`): a step-mode toggle button (frame / 0.5x speed /
-   second) that changes what the frame step GUI buttons do
--- crop mode: allow the `V` action (cycle viewport UI) by tap/click
-   outside the selected area
--- dump export plan GUI button
-
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit

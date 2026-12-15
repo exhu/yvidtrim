@@ -163,6 +163,7 @@ struct MainViewWidgets {
   Widget cropCancelButton;
   Widget playButton;
   Widget loopButton;
+  Widget stepModeButton;
   Widget muteButton;
   Widget fullscreenButton;
   Widget dialogLayer;
@@ -196,7 +197,7 @@ MainViewWidgets makeMainViewWidgets(
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
   buildInfoStrip(ui, widgets, cmds, transportStyle);
   buildTransportBar(ui, widgets, cmds, transportStyle);
-  buildStatusBar(ui, widgets, transportStyle);
+  buildStatusBar(ui, widgets, cmds, transportStyle);
   buildCropHintPopup(ui, widgets, events);
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
@@ -648,7 +649,7 @@ void addNavButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[7] specs = [
+  const TransportBtnSpec[8] specs = [
     TransportBtnSpec("btnBegin", icons.skipStart, w, cmds.jumpStart),
     TransportBtnSpec("btnRewind", icons.rewind, w, cmds.shuttleJ),
     TransportBtnSpec("btnPrevFrame", icons.stepBack, w, cmds.stepFrameBack),
@@ -658,6 +659,9 @@ void addNavButtons(
     TransportBtnSpec("btnNextFrame", icons.stepForward, w, cmds.stepFrameFwd),
     TransportBtnSpec("btnForward", icons.fastForward, w, cmds.shuttleL),
     TransportBtnSpec("btnEnd", icons.skipEnd, w, cmds.jumpEnd),
+    TransportBtnSpec(
+      "btnStepMode", icons.stepModeFrame, w, cmds.cycleStepMode
+    ),
   ];
   foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(
@@ -665,6 +669,8 @@ void addNavButtons(
     );
     if (spec.name == "btnPlay") {
       widgets.playButton = btn;
+    } else if (spec.name == "btnStepMode") {
+      widgets.stepModeButton = btn;
     }
   }
 }
@@ -678,8 +684,14 @@ void addMarkButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[3] specs = [
+  const TransportBtnSpec[5] specs = [
     TransportBtnSpec("btnMarkIn", icons.markIn, w, cmds.markIn),
+    TransportBtnSpec(
+      "btnJumpMarkIn", icons.jumpMarkIn, w, cmds.jumpMarkIn
+    ),
+    TransportBtnSpec(
+      "btnJumpMarkOut", icons.jumpMarkOut, w, cmds.jumpMarkOut
+    ),
     TransportBtnSpec("btnMarkOut", icons.markOut, w, cmds.markOut),
     TransportBtnSpec("btnLoop", icons.loop, w, cmds.toggleLoop),
   ];
@@ -879,6 +891,7 @@ void buildCropHintPopup(
 void buildStatusBar(
   UiSystem ui,
   ref MainViewWidgets widgets,
+  in YvidtrimCommands cmds,
   in TransportStyle style
 ) {
   widgets.statusBar = WidgetBuilder.make(ui)
@@ -894,8 +907,21 @@ void buildStatusBar(
     .bg(style.barBg)
     .build();
 
-  widgets.statusZoomLabel =
-    makeStatusLabel(ui, widgets.statusBar, "statusZoomLabel", "100%");
+  // A button, so it looks clickable; it toggles 100% / fit.
+  ButtonBuilder zoomBtn;
+  widgets.statusZoomLabel = zoomBtn
+    .name("statusZoomLabel")
+    .style(style.button)
+    .text("100%")
+    .fontSize(12.0f)
+    .radius(style.buttonRadius)
+    .padding(0.0f, 8.0f)
+    .autoWidth()
+    .minWidth(48.0f)
+    .fixedHeight(statusBarHeight - 2.0f)
+    .command(cmds.zoomToggle)
+    .focusable(false)
+    .build(ui, widgets.statusBar, RectF(0, 0, 48, statusBarHeight - 2.0f));
   widgets.statusModeLabel =
     makeStatusLabel(ui, widgets.statusBar, "statusModeLabel", "Smartcut");
 

@@ -29,6 +29,8 @@ struct YvidtrimCommands {
   CommandDef zoomActual;
   /// Fits the video to the window.
   CommandDef zoomFit;
+  /// Toggles between 100% and fit (the status bar zoom button).
+  CommandDef zoomToggle;
   /// Zooms one step in / out.
   CommandDef zoomIn, zoomOut;
   /// Toggles play and pause.
@@ -43,6 +45,8 @@ struct YvidtrimCommands {
   CommandDef toggleLoop;
   /// Steps one frame back / forward.
   CommandDef stepFrameBack, stepFrameFwd;
+  /// Cycles what the step buttons do: frame, half speed, second.
+  CommandDef cycleStepMode;
   /// Steps one second back / forward.
   CommandDef stepSecondBack, stepSecondFwd;
   /// Sets Mark In / Mark Out at the playhead.
@@ -63,6 +67,8 @@ struct YvidtrimCommands {
   CommandDef options;
   /// Toggles keeping audio tracks in exported video.
   CommandDef keepAudio;
+  /// Toggles whether the Export button dumps the plan to stdout instead.
+  CommandDef exportButtonDumps;
   /// Toggles re-encoding with ffmpeg's defaults instead of the smart cut.
   CommandDef reencode;
   /// Toggles copying the source audio stream when re-encoding.
@@ -106,6 +112,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("preview", "Full preview", true),
     CommandInfo("zoomActual", "Zoom to 100%"),
     CommandInfo("zoomFit", "Zoom to fit"),
+    CommandInfo("zoomToggle", "Toggle zoom 100% / fit"),
     CommandInfo("zoomIn", "Zoom in"),
     CommandInfo("zoomOut", "Zoom out"),
     CommandInfo("playPause", "Play / Pause"),
@@ -115,6 +122,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("toggleLoop", "Toggle loop between In and Out", true),
     CommandInfo("stepFrameBack", "Previous frame"),
     CommandInfo("stepFrameFwd", "Next frame"),
+    CommandInfo("cycleStepMode", "Cycle step mode"),
     CommandInfo("stepSecondBack", "Step back 1 second"),
     CommandInfo("stepSecondFwd", "Step forward 1 second"),
     CommandInfo("markIn", "Set Mark In"),
@@ -129,6 +137,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("info", "Media Information"),
     CommandInfo("options", "Export Options"),
     CommandInfo("keepAudio", "Keep audio", true),
+    CommandInfo("exportButtonDumps", "Export button dumps plan", true),
     CommandInfo("reencode", "Reencode", true),
     CommandInfo("copyAudio", "Copy original audio stream", true),
     CommandInfo("crop", "Crop video", true),

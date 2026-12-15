@@ -30,7 +30,8 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
-  OverlayKind, ScaleAxis, ScaleSize, ViewportUiMode;
+  OverlayKind, ScaleAxis, ScaleSize, StepMode,
+  ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest, RotateAngle;
 import yvidtrim.preview : previewTransformFromOptions;
@@ -440,12 +441,14 @@ private:
         && id == fCommands.escape.id) {
       cancelCropSelection();
       return HandleResult.consumedUpdate();
+    } else if (isExportDumpRequest(id, payload)) {
+      dumpPlanToStdout();
     } else if (id == fCommands.quit.id) {
       return HandleResult.consumedQuit();
     } else if (id == fCommands.escape.id) {
       return handleEscapeCommand();
     } else if (!handlePlaybackCommand(id, payload)
-        && !handleStepCommand(id)
+        && !handleStepCommand(id, payload)
         && !handleMarkCommand(id)
         && !handleViewCommand(id)
         && !handleZoomCommand(id)
@@ -522,11 +525,36 @@ private:
     return true;
   }
 
-  bool handleStepCommand(EventId id) {
+  /// The step buttons follow the step mode; the keys always step a frame.
+  void stepWithMode(int dir, in CommandPayload payload) {
+    const StepMode mode = payload.source == CommandSource.key
+      ? StepMode.frame : fModelTracker.getModel().stepMode;
+    final switch (mode) {
+    case StepMode.frame:
+      fShuttle.stepFrames(dir);
+      break;
+    case StepMode.halfSpeed:
+      fShuttle.toggleHalfSpeed(dir);
+      break;
+    case StepMode.second:
+      fShuttle.stepSeconds(dir);
+      break;
+    }
+  }
+
+  void cycleStepMode() {
+    auto m = fModelTracker.edit();
+    m.stepMode = cast(StepMode) ((m.stepMode + 1) % (StepMode.max + 1));
+    fModelTracker.commit(m);
+  }
+
+  bool handleStepCommand(EventId id, in CommandPayload payload) {
     if (id == fCommands.stepFrameBack.id) {
-      fShuttle.stepFrames(-1);
+      stepWithMode(-1, payload);
     } else if (id == fCommands.stepFrameFwd.id) {
-      fShuttle.stepFrames(1);
+      stepWithMode(1, payload);
+    } else if (id == fCommands.cycleStepMode.id) {
+      cycleStepMode();
     } else if (id == fCommands.stepSecondBack.id) {
       fShuttle.stepSeconds(-1);
     } else if (id == fCommands.stepSecondFwd.id) {
@@ -574,6 +602,8 @@ private:
       openOverlay(OverlayKind.info);
     } else if (id == fCommands.options.id) {
       openOverlay(OverlayKind.options);
+    } else if (id == fCommands.exportButtonDumps.id) {
+      toggleExportButtonDumps();
     } else if (id == fCommands.keepAudio.id) {
       toggleKeepAudio();
     } else if (id == fCommands.reencode.id) {
@@ -1047,6 +1077,21 @@ private:
     syncFullscreenModel(getUiSystem().isFullscreen());
   }
 
+  void toggleExportButtonDumps() {
+    auto opt = fOptionsTracker.edit();
+    opt.exportButtonDumpsPlan = !opt.exportButtonDumpsPlan;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  /// The Export button dumps the plan instead when the option says so.
+  bool isExportDumpRequest(EventId id, in CommandPayload payload) {
+    return id == fCommands.exportCut.id
+      && payload.source != CommandSource.key
+      && fMediaInfo.hasVideo()
+      && fOptionsTracker.getModel().exportButtonDumpsPlan;
+  }
+
   void toggleKeepAudio() {
     if (!fMediaInfo.hasVideo()) {
       return;
@@ -1407,8 +1452,10 @@ private:
     fOptionsTracker.commit(opt);
   }
 
+  /// A tap outside the crop frame cycles the viewport UI mode like a tap
+  /// on the video.
   void handleCropMouseUp(in MouseEvent.AppEventViewValue val) {
-    fPanActive = false;
+    endPan(val);
     if (!fCropDrag.active || val.buttons != 1) {
       return;
     }
@@ -1451,6 +1498,9 @@ private:
       setZoom(ZoomState(false, 1.0f));
     } else if (id == fCommands.zoomFit.id) {
       setZoom(ZoomState.init);
+    } else if (id == fCommands.zoomToggle.id) {
+      setZoom(fModelTracker.getModel().zoom.fit
+        ? ZoomState(false, 1.0f) : ZoomState.init);
     } else if (id == fCommands.zoomIn.id) {
       stepZoom(1, videoAreaCenter());
     } else if (id == fCommands.zoomOut.id) {
@@ -1645,6 +1695,9 @@ private:
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setEnabled(fCommands.keepAudio.id, hasVideo);
     cmdState.setChecked(fCommands.keepAudio.id, opt.keepAudio);
+    cmdState.setChecked(
+      fCommands.exportButtonDumps.id, opt.exportButtonDumpsPlan
+    );
     cmdState.setChecked(fCommands.reencode.id, opt.reencode);
     cmdState.setEnabled(fCommands.copyAudio.id, opt.reencode
       && opt.keepAudio && hasVideo && fMediaInfo.hasAudio());
@@ -4219,5 +4272,123 @@ unittest {
   ctrl.cancelUiScaleAdjust();
   assert(overlay() == OverlayKind.options);
 
+  ctrl.onPop();
+}
+
+// Touch paths of the keyboard actions: zoom toggle, step mode, Export button
+// dumping the plan, and a tap outside the crop frame.
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.scroll_comp : ScrollableArea;
+  import yguilib.widgets.text_edit_comp : TextEditPayload;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/touch_test.mkv";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  StreamInfo vs;
+  vs.kind = StreamKind.video;
+  vs.codecName = "h264";
+  vs.width = 1600;
+  vs.height = 900;
+  info.streams ~= vs;
+  info.primaryVideoIndex = 0;
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost()).withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(9_960_000).withHasVideo(true);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withOptionsTracker(opt).withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+  view.syncExportOptions(opt.getModel());
+  ScrollableArea.AppEventViewValue size;
+  size.viewportSize = PointF(800, 450);
+  ctrl.handleEvent(events.viewportResized.make(null, size));
+  view.update();
+
+  // The zoom button toggles between fit and 100%.
+  assert(mt.getModel().zoom.fit);
+  ctrl.handleEvent(fireForTest(cmds.zoomToggle));
+  assert(!mt.getModel().zoom.fit && mt.getModel().zoom.scale == 1.0f);
+  ctrl.handleEvent(fireForTest(cmds.zoomToggle));
+  assert(mt.getModel().zoom.fit);
+
+  // The step buttons follow the step mode; the keys always step a frame.
+  assert(mt.getModel().stepMode == StepMode.frame);
+  ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
+  assert(ctrl.fShuttle.getState().positionUs == 40_000);
+  ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
+  assert(mt.getModel().stepMode == StepMode.halfSpeed);
+  ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
+  assert(ctrl.fShuttle.getState().speed == 0.5);
+  ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
+  assert(ctrl.fShuttle.getState().speed == 0.0);
+  ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
+  assert(mt.getModel().stepMode == StepMode.second);
+  const long before = ctrl.fShuttle.getState().positionUs;
+  ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
+  assert(ctrl.fShuttle.getState().positionUs == before + 1_000_000);
+  ctrl.handleEvent(cmds.stepFrameBack.make(null, CommandPayload(
+    CommandPhase.press, false, CommandSource.key
+  )));
+  assert(ctrl.fShuttle.getState().positionUs == before + 1_000_000 - 40_000);
+  ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
+  assert(mt.getModel().stepMode == StepMode.frame);
+
+  // With the option on, the Export button dumps the plan, not the dialog.
+  ctrl.handleEvent(fireForTest(cmds.exportButtonDumps));
+  assert(opt.getModel().exportButtonDumpsPlan);
+  assert(ui.getCommands().getStateModel().getChecked(
+    cmds.exportButtonDumps.id
+  ));
+  ctrl.handleEvent(fireForTest(cmds.exportCut));
+  assert(mt.getModel().activeOverlay == OverlayKind.none);
+
+  // A tap outside the crop frame cycles the viewport UI like the video.
+  ctrl.handleEvent(fireForTest(cmds.zoomActual));
+  view.getCropOverlay().rect = RectF(0, 0, 784, 434);
+  ctrl.handleEvent(fireForTest(cmds.cropSelect));
+  view.update();
+  ctrl.handleEvent(events.cropWEdited.make(
+    null, TextEditPayload("800", true)
+  ));
+  view.update();
+  MouseEvent.AppEventViewValue pointer(float x, float y, ubyte button) {
+    MouseEvent.PackParams p;
+    p.withLocalPos(x, y).withWindowPos(x, y).withButtons(button)
+      .withInside(true);
+    return MouseEvent.AppEventViewValue.pack(p);
+  }
+  const mode = mt.getModel().viewportUiMode;
+  ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
+  ctrl.handleEvent(events.cropMouseUp.make(null, pointer(700, 200, 1)));
+  assert(mt.getModel().viewportUiMode != mode);
+  // A drag does not.
+  const moved = mt.getModel().viewportUiMode;
+  ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
+  ctrl.handleEvent(events.cropMouseMove.make(null, pointer(740, 200, 1)));
+  ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
+  assert(mt.getModel().viewportUiMode == moved);
   ctrl.onPop();
 }

@@ -21,7 +21,8 @@ import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
-  OverlayKind, ScaleSize, ViewportUiMode;
+  OverlayKind, ScaleSize, StepMode,
+  ViewportUiMode;
 import yvidtrim.preview : previewTransformFromOptions;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
@@ -595,6 +596,7 @@ private:
 
   // The loop button keeps one icon: its checked colours show the state.
   void syncButtons(const MainModel m) {
+    updateIcon(fWidgets.stepModeButton, stepModeIcon(m.stepMode));
     updateIcon(fWidgets.playButton, m.playing ? fIcons.pause : fIcons.play);
     updateIcon(
       fWidgets.muteButton, m.muted ? fIcons.volumeMuted : fIcons.volume
@@ -603,6 +605,17 @@ private:
       fWidgets.fullscreenButton,
       m.fullscreen ? fIcons.fullscreenExit : fIcons.fullscreenEnter
     );
+  }
+
+  VectorIcon stepModeIcon(StepMode mode) const {
+    final switch (mode) {
+    case StepMode.frame:
+      return fIcons.stepModeFrame;
+    case StepMode.halfSpeed:
+      return fIcons.stepModeHalf;
+    case StepMode.second:
+      return fIcons.stepModeSecond;
+    }
   }
 
   void syncContainerCombo(const OptionsModel opt) {

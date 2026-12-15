@@ -256,6 +256,13 @@ public:
     applySpeed(fNeighborDir * 0.5);
   }
 
+  /// Starts shuttling at 0.5x in direction dir, or stops when it already runs.
+  void toggleHalfSpeed(int dir) {
+    assert(dir == -1 || dir == 1, "dir must be -1 or +1");
+    clearDwellState();
+    applySpeed(fState.speed == dir * 0.5 ? 0.0 : dir * 0.5);
+  }
+
   /// Pauses and steps `n` video frames (clamped to `[0, lastPositionUs]`).
   void stepFrames(long n) {
     pauseWithoutParkSeek();

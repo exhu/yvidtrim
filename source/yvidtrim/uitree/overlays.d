@@ -250,6 +250,7 @@ struct OverlayWidgets {
   Widget optionsBasicPage;
   Widget optionsCropPage;
   Widget optionsKeepAudioCheckbox;
+  Widget optionsExportDumpsCheckbox;
   Widget optionsReencodeCheckbox;
   Widget optionsUiScaleLabel;
   Widget optionsUiScaleAdjustBtn;
@@ -980,6 +981,15 @@ void buildOptionsOverlay(
     .name("optionsReencodeCheckbox")
     .text("Reencode")
     .command(cmds.reencode)
+    .fractionWidth(1.0f)
+    .fixedHeight(28.0f)
+    .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  CheckboxBuilder dumpCb;
+  ow.optionsExportDumpsCheckbox = dumpCb
+    .name("optionsExportDumpsCheckbox")
+    .text("Export button dumps plan to stdout")
+    .command(cmds.exportButtonDumps)
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));

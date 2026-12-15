@@ -29,6 +29,22 @@ struct TransportIcons {
   VectorIcon markOut = VectorIcon(
     "M12 8L6 12L12 16Z", "M14 4H18V20H14"
   );
+  /// Arrow back to the opening bracket.
+  VectorIcon jumpMarkIn = VectorIcon(
+    "M20 7L12 12L20 17Z", "M10 4H6V20H10"
+  );
+  /// Arrow forward to the closing bracket.
+  VectorIcon jumpMarkOut = VectorIcon(
+    "M4 7L12 12L4 17Z", "M14 4H18V20H14"
+  );
+  /// Step mode: one frame (a film frame).
+  VectorIcon stepModeFrame = VectorIcon("", "M5 7H19V17H5Z M9 7V17 M15 7V17");
+  /// Step mode: half speed (a slow arrow).
+  VectorIcon stepModeHalf = VectorIcon("M7 6L17 12L7 18Z", "M4 6V18");
+  /// Step mode: one second (a clock).
+  VectorIcon stepModeSecond = VectorIcon(
+    "", "M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4 M12 8V12L15 14"
+  );
   VectorIcon loop = VectorIcon(
     "",
     "M17 3L21 7L17 11 M3 12V11A4 4 0 0 1 7 7H21 "
