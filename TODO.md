@@ -20,6 +20,8 @@
   ffmpeg defaults to .mp4/.webm): codec selection, crop, scale etc. Such
   modifications (future features) require the reencoding path; with only
   in/out points set, smart cut stays the default.
+-- ping-pong preview loop, export: makes video loop (no sound) -- normal in-out video + backwards
+-- codec selection
 
 - excessive helpers in registry.d, think if they are necessary, because they just wrap
 a function call, e.g.
