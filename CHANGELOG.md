@@ -9,6 +9,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-15
+
+### Added
+
+- `yvidtrim` tap or click on the video cycles the viewport UI mode.
+- `yvidtrim` GUI paths for keyboard-only actions: jump to Mark In/Out
+  buttons, a clickable zoom label toggling 100%/fit, a step mode button
+  (frame, half speed, second), and tap-outside-crop viewport UI cycling.
+- `yvidtrim` Options setting that makes the Export button dump the plan.
+
+### Changed
+
+- `yvidtrim` the UI scale value in the `Adjust...` dialog is now editable;
+  the Options Basic tab shows a static `UI scale: N%` label.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added
