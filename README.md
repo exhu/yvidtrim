@@ -209,14 +209,20 @@ Implemented:
 		- j-k-l seek control (back, stop, forward; multiply speed)
 		- alternative: [,] for per frame seek
 		- smart reencoding output
+		- g to enter time to jump to
 	 * basic gui with mouse control
 	 * other
 		- script execution not leaving the app
 		- raw ffmpeg script output
+		- no audio
+		- crop
+		- scale
+		- rotate
 
 Final project will implement the following:
 	 * other
-		- g to enter time to jump to
+	    - simple project file to save filters selected, in/out
+		- tag time code (to mark scenes)
 		- edit lists (multiple scenes cut) and simple file project support
 		- export profiles
 			- no audio
