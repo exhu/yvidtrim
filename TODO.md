@@ -1,9 +1,3 @@
-- yvidtrim: add several command line options:
--- --reset-scale command option to reset saved ui scaling to 100%;
--- `--fullscreen` to start in fullscreen mode
--- `--window-size WxH` -- to start with window sizes to W width and H height (logic units)
--- `--keys` -- display the same help text as the help dialog for keyboard shortcuts used.
-
 - yvidtrim: track first launch (save as a setting in json) to display the help dialog on
 first launch.
 

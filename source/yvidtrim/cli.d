@@ -1,15 +1,22 @@
 /// Command-line argument parsing for the `yvidtrim` application.
 module yvidtrim.cli;
 
+import std.typecons : Nullable;
 import yvidtrim.version_info : yvidtrimAboutText;
 
 public:
+
+/// Default initial window width in logic units.
+enum int defaultWindowWidth = 1280;
+/// Default initial window height in logic units.
+enum int defaultWindowHeight = 720;
 
 /// Outcome action requested after parsing command-line arguments.
 enum CliAction {
   run,
   exitOk,
   exitError,
+  resetScale,
 }
 
 /// Result of validating an `--output-dir` path on the filesystem.
@@ -26,6 +33,21 @@ struct CliOptions {
   string outputDir;
   bool overwrite;
   bool swDecode;
+  bool resetScale;
+  bool fullscreen;
+  int windowWidth = defaultWindowWidth;
+  int windowHeight = defaultWindowHeight;
+}
+
+/// Filesystem check callback for `--output-dir`.
+alias DirCheckFn = DirCheckStatus delegate(string);
+/// Shortcut help text callback for `--keys`.
+alias KeysTextFn = string delegate();
+
+/// Testable hooks for filesystem and shortcut-help dependencies.
+struct CliHooks {
+  DirCheckFn dirCheck;
+  KeysTextFn keysText;
 }
 
 /// Result of parsing command-line arguments.
@@ -39,14 +61,12 @@ struct CliParseResult {
 
 /// Parses `rawArgs` into an action, options, and any stdout/stderr text.
 CliParseResult parseCliArgs(const(string)[] rawArgs) {
-  import std.file : exists, isDir;
+  import std.functional : toDelegate;
 
-  return parseCliArgsWithDirCheck(rawArgs, (string dir) {
-    if (!exists(dir)) {
-      return DirCheckStatus.notFound;
-    }
-    return isDir(dir) ? DirCheckStatus.ok : DirCheckStatus.notADir;
-  });
+  return parseCliArgsWithHooks(
+    rawArgs,
+    CliHooks(toDelegate(&defaultDirCheck), toDelegate(&defaultKeysText))
+  );
 }
 
 /**
@@ -55,14 +75,32 @@ CliParseResult parseCliArgs(const(string)[] rawArgs) {
  */
 CliParseResult parseCliArgsWithDirCheck(
   const(string)[] rawArgs,
-  DirCheckStatus delegate(string) dirCheck
+  DirCheckFn dirCheck
+) {
+  import std.functional : toDelegate;
+
+  return parseCliArgsWithHooks(
+    rawArgs, CliHooks(dirCheck, toDelegate(&defaultKeysText))
+  );
+}
+
+/**
+ * Parses `rawArgs` using `hooks` for `--output-dir` and `--keys`.
+ * `hooks.dirCheck` and `hooks.keysText` must not be null.
+ */
+CliParseResult parseCliArgsWithHooks(
+  const(string)[] rawArgs,
+  CliHooks hooks
 ) {
   import std.getopt : config, getopt, GetOptException;
 
-  assert(dirCheck !is null, "dirCheck must not be null");
+  assert(hooks.dirCheck !is null, "dirCheck must not be null");
+  assert(hooks.keysText !is null, "keysText must not be null");
   CliParseResult res;
   string[] args = rawArgs.length > 0 ? rawArgs.dup : ["yvidtrim"];
   bool showVersion = false;
+  bool showKeys = false;
+  string windowSizeSpec;
 
   try {
     auto helpInfo = getopt(
@@ -74,6 +112,12 @@ CliParseResult parseCliArgsWithDirCheck(
       "y|overwrite", "Overwrite existing output file", &res.options.overwrite,
       "sw-decode", "Force software video decoding (disable VAAPI)",
       &res.options.swDecode,
+      "reset-scale", "Reset saved UI scaling to 100%",
+      &res.options.resetScale,
+      "fullscreen", "Start in fullscreen mode", &res.options.fullscreen,
+      "window-size", "Start with window size WxH (logic units)",
+      &windowSizeSpec,
+      "keys", "Show keyboard shortcuts and exit", &showKeys,
       "V|version", "Show version information", &showVersion
     );
     if (showVersion) {
@@ -82,15 +126,36 @@ CliParseResult parseCliArgsWithDirCheck(
     if (helpInfo.helpWanted) {
       return exitOkResult(formatHelpText(helpInfo.options));
     }
+    if (showKeys) {
+      return exitOkResult(ensureTrailingNewline(hooks.keysText()));
+    }
   } catch (GetOptException ex) {
     return exitErrorResult(
       "Error: " ~ ex.msg ~ "\nRun 'yvidtrim --help' for usage.\n"
     );
   }
 
-  const string outErr = validateOutputOptions(res.options, dirCheck);
+  if (windowSizeSpec.length > 0) {
+    const parsed = parseWindowSize(windowSizeSpec);
+    if (parsed.isNull) {
+      return exitErrorResult(
+        "Error: invalid --window-size '" ~ windowSizeSpec
+        ~ "', expected WxH with positive integers.\n"
+      );
+    }
+    res.options.windowWidth = parsed.get().width;
+    res.options.windowHeight = parsed.get().height;
+  }
+
+  const string outErr = validateOutputOptions(res.options, hooks.dirCheck);
   if (outErr.length > 0) {
     return exitErrorResult(outErr);
+  }
+
+  if (args.length == 1 && res.options.resetScale) {
+    res.action = CliAction.resetScale;
+    res.exitCode = 0;
+    return res;
   }
 
   if (args.length != 2 || args[1].length == 0) {
@@ -107,6 +172,68 @@ CliParseResult parseCliArgsWithDirCheck(
 }
 
 private:
+
+struct WindowSize {
+  int width;
+  int height;
+}
+
+DirCheckStatus defaultDirCheck(string dir) {
+  import std.file : exists, isDir;
+
+  if (!exists(dir)) {
+    return DirCheckStatus.notFound;
+  }
+  return isDir(dir) ? DirCheckStatus.ok : DirCheckStatus.notADir;
+}
+
+string defaultKeysText() {
+  import std.process : environment;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.commands : registerYvidtrimCommands;
+  import yvidtrim.uitree.overlays : helpShortcutsText;
+  import yvidtrim.user_config : loadUserKeyBindings, userKeyBindingsPath;
+
+  auto ui = makeHeadlessUiSystem();
+  registerYvidtrimCommands(ui);
+  loadUserKeyBindings(
+    ui.getCommands(),
+    userKeyBindingsPath((name) => environment.get(name))
+  );
+  return helpShortcutsText(ui);
+}
+
+Nullable!WindowSize parseWindowSize(string spec) {
+  import std.algorithm.iteration : splitter;
+  import std.conv : ConvException, to;
+  import std.string : toLower;
+
+  const string lower = spec.toLower();
+  int[2] dims;
+  size_t count = 0;
+  foreach (part; lower.splitter('x')) {
+    if (count >= 2 || part.length == 0) {
+      return Nullable!WindowSize.init;
+    }
+    try {
+      dims[count] = to!int(part);
+    } catch (ConvException) {
+      return Nullable!WindowSize.init;
+    }
+    count++;
+  }
+  if (count != 2 || dims[0] <= 0 || dims[1] <= 0) {
+    return Nullable!WindowSize.init;
+  }
+  return Nullable!WindowSize(WindowSize(dims[0], dims[1]));
+}
+
+string ensureTrailingNewline(string text) {
+  if (text.length == 0 || text[$ - 1] == '\n') {
+    return text;
+  }
+  return text ~ "\n";
+}
 
 string validateOutputOptions(
   in CliOptions opts,
@@ -186,6 +313,10 @@ unittest {
   assert(rHelp.outputText.canFind("--overwrite"));
   assert(rHelp.outputText.canFind("--version"));
   assert(rHelp.outputText.canFind("--sw-decode"));
+  assert(rHelp.outputText.canFind("--reset-scale"));
+  assert(rHelp.outputText.canFind("--fullscreen"));
+  assert(rHelp.outputText.canFind("--window-size"));
+  assert(rHelp.outputText.canFind("--keys"));
 
   auto rValid = parseCliArgs([
     "yvidtrim", "-o", "out.mp4", "-y", "clip.mp4"
@@ -278,4 +409,64 @@ unittest {
   assert(rInvalid.action == CliAction.exitError);
   assert(rInvalid.exitCode == 1);
   assert(rInvalid.errorText.canFind("--help"));
+
+  auto rResetOnly = parseCliArgs(["yvidtrim", "--reset-scale"]);
+  assert(rResetOnly.action == CliAction.resetScale);
+  assert(rResetOnly.exitCode == 0);
+  assert(rResetOnly.options.resetScale);
+  assert(rResetOnly.options.inputPath.length == 0);
+
+  auto rResetWithFile = parseCliArgs([
+    "yvidtrim", "--reset-scale", "--fullscreen", "--window-size", "800x480",
+    "clip.mp4"
+  ]);
+  assert(rResetWithFile.action == CliAction.run);
+  assert(rResetWithFile.exitCode == 0);
+  assert(rResetWithFile.options.resetScale);
+  assert(rResetWithFile.options.fullscreen);
+  assert(rResetWithFile.options.windowWidth == 800);
+  assert(rResetWithFile.options.windowHeight == 480);
+  assert(rResetWithFile.options.inputPath == "clip.mp4");
+
+  auto rUpperX = parseCliArgs([
+    "yvidtrim", "--window-size", "1920X1080", "clip.mp4"
+  ]);
+  assert(rUpperX.action == CliAction.run);
+  assert(rUpperX.options.windowWidth == 1920);
+  assert(rUpperX.options.windowHeight == 1080);
+
+  foreach (badSize; [
+    "0x480", "800x0", "10x-480", "abc", "800", "800x480x2", "800x", "x480"
+  ]) {
+    auto rBadSize = parseCliArgs([
+      "yvidtrim", "--window-size", badSize, "clip.mp4"
+    ]);
+    assert(rBadSize.action == CliAction.exitError);
+    assert(rBadSize.exitCode == 1);
+    assert(rBadSize.errorText.canFind("--window-size"));
+  }
+
+  auto rNegWidth = parseCliArgs([
+    "yvidtrim", "--window-size=-10x480", "clip.mp4"
+  ]);
+  assert(rNegWidth.action == CliAction.exitError);
+  assert(rNegWidth.exitCode == 1);
+  assert(rNegWidth.errorText.canFind("--window-size"));
+
+  auto rKeysHook = parseCliArgsWithHooks(
+    ["yvidtrim", "--keys"],
+    CliHooks(
+      (string dir) => DirCheckStatus.ok,
+      () => "CUSTOM KEYS"
+    )
+  );
+  assert(rKeysHook.action == CliAction.exitOk);
+  assert(rKeysHook.exitCode == 0);
+  assert(rKeysHook.outputText == "CUSTOM KEYS\n");
+
+  auto rKeysDefault = parseCliArgs(["yvidtrim", "--keys"]);
+  assert(rKeysDefault.action == CliAction.exitOk);
+  assert(rKeysDefault.exitCode == 0);
+  assert(rKeysDefault.outputText.canFind("PLAYBACK & J-K-L SHUTTLE"));
+  assert(rKeysDefault.outputText.canFind(yvidtrimVersionBanner()));
 }

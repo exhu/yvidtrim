@@ -10,7 +10,8 @@ import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
-import yguilib.utils.uiscale : UiScaleControllerBuilder;
+import yguilib.utils.uiscale : defaultUiScalePercent,
+  UiScaleControllerBuilder;
 import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
 import yvidtrim.commands : registerYvidtrimCommands;
@@ -29,6 +30,12 @@ import yvidtrim.view : MainView, MainViewParams;
 
 int main(string[] args) {
   const CliParseResult cli = parseCliArgs(args);
+  if (cli.action == CliAction.resetScale) {
+    resetSavedUiScale();
+    writeln("UI scale reset to 100%.");
+    stdout.flush();
+    return 0;
+  }
   if (cli.action != CliAction.run) {
     if (cli.outputText.length > 0) {
       write(cli.outputText);
@@ -55,6 +62,14 @@ int main(string[] args) {
 
 private:
 
+void resetSavedUiScale() {
+  const string configPath =
+    userConfigPath((name) => environment.get(name));
+  if (configPath.length > 0) {
+    saveUiScalePercent(configPath, defaultUiScalePercent);
+  }
+}
+
 void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   yvidtrim_sdl3_audio_init();
   scope (exit) yvidtrim_sdl3_audio_quit();
@@ -63,12 +78,19 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   KeyframeIndex kf = probed.keyframes;
 
   auto app = App.makeAppWithTitleWh(
-    "yvidtrim - " ~ baseName(info.path), 1280, 720
+    "yvidtrim - " ~ baseName(info.path), opts.windowWidth, opts.windowHeight
   );
   const string configPath =
     userConfigPath((name) => environment.get(name));
   MainModel initialModel = makeInitialModel(info, kf);
-  initialModel.uiScalePercent = loadUiScalePercent(configPath);
+  if (opts.resetScale) {
+    initialModel.uiScalePercent = defaultUiScalePercent;
+    if (configPath.length > 0) {
+      saveUiScalePercent(configPath, defaultUiScalePercent);
+    }
+  } else {
+    initialModel.uiScalePercent = loadUiScalePercent(configPath);
+  }
   auto modelTracker = ModelTracker!MainModel(initialModel);
 
   void storeUiScale(int percent) {
@@ -117,6 +139,10 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     session.notifyClockChanged();
   }
   app.withRootWidget(view.getRootWidget());
+
+  if (opts.fullscreen) {
+    app.getUi().setFullscreen(true);
+  }
 
   auto shuttle = makeShuttle(session, info, kf);
   MainControllerParams cp;
