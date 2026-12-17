@@ -1,9 +1,17 @@
+- yvidtrim: add several command line options:
+-- --reset-scale command option to reset saved ui scaling to 100%;
+-- `--fullscreen` to start in fullscreen mode
+-- `--window-size WxH` -- to start with window sizes to W width and H height (logic units)
+-- `--keys` -- display the same help text as the help dialog for keyboard shortcuts used.
+
+- yvidtrim: track first launch (save as a setting in json) to display the help dialog on
+first launch.
+
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
   18679b9 (2026-12-13) by offscreen rendering at 800x480 and 640x400: at
   800x480 the main view and all dialogs fit; the items below are open.
--- window size or fullscreen launch option (always opens at 1280x720)
 -- touch targets: transport buttons are 36x28 px, about 7x5 mm on the 7"
    display (usual target about 9 mm); review the other controls too
    (28 px checkboxes, fields and Close buttons, timeline scrollbar)
