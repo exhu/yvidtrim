@@ -54,27 +54,61 @@ int loadUiScalePercent(string path) {
 }
 
 /**
+ * Returns whether this is the first launch according to `path`. A missing file
+ * or missing/false key returns `true`; an empty `path`, a `true` key, or an
+ * unreadable/invalid file returns `false` (logging a warning on invalid data).
+ */
+bool isFirstLaunch(string path) {
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+
+  if (path.length == 0) {
+    return false;
+  }
+  if (!exists(path)) {
+    return true;
+  }
+  try {
+    const json = readConfigObject(path);
+    const entry = firstLaunchDoneKey in json.object;
+    if (entry is null || entry.type == JSONType.false_) {
+      return true;
+    }
+    if (entry.type == JSONType.true_) {
+      return false;
+    }
+    warningf("config %s: %s must be a boolean", path, firstLaunchDoneKey);
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return false;
+}
+
+/**
+ * Records in `path` that the first launch has occurred, keeping its other keys
+ * and creating its directory. An existing file that cannot be read as a JSON
+ * object is left alone. Failures log a warning.
+ */
+void markFirstLaunchDone(string path) {
+  import std.json : JSONValue;
+
+  updateConfigJson(path, (ref json) {
+    json[firstLaunchDoneKey] = JSONValue(true);
+  });
+}
+
+/**
  * Stores the UI scale percent in the file `path`, keeping its other keys and
  * creating its directory. An existing file that cannot be read as a JSON
  * object is left alone. Failures log a warning.
  */
 void saveUiScalePercent(string path, int percent) {
-  import std.file : exists, mkdirRecurse, rename, write;
-  import std.json : JSONValue, parseJSON;
-  import std.logger : warningf;
-  import std.path : dirName;
+  import std.json : JSONValue;
 
-  assert(path.length > 0, "path must not be empty");
-  try {
-    JSONValue json = exists(path) ? readConfigObject(path) : parseJSON("{}");
+  updateConfigJson(path, (ref json) {
     json[uiScaleKey] = JSONValue(percent);
-    mkdirRecurse(dirName(path));
-    const string temp = path ~ ".tmp";
-    write(temp, json.toPrettyString() ~ "\n");
-    rename(temp, path);
-  } catch (Exception e) {
-    warningf("cannot save config %s: %s", path, e.msg);
-  }
+  });
 }
 
 /**
@@ -124,7 +158,10 @@ BindingImportResult loadUserKeyBindings(CommandRegistry reg, string path) {
 
 private:
 
+import std.json : JSONValue;
+
 enum string uiScaleKey = "uiScalePercent";
+enum string firstLaunchDoneKey = "firstLaunchDone";
 
 /// Reads `path` as a JSON object; throws when it is not one.
 auto readConfigObject(string path) {
@@ -135,6 +172,29 @@ auto readConfigObject(string path) {
   auto json = parseJSON(readText(path));
   enforce(json.type == JSONType.object, "not a JSON object");
   return json;
+}
+
+/// Applies `mutate` to the JSON object in `path` and saves it atomically.
+void updateConfigJson(
+  string path,
+  scope void delegate(ref JSONValue) mutate
+) {
+  import std.file : exists, mkdirRecurse, rename, write;
+  import std.json : JSONValue, parseJSON;
+  import std.logger : warningf;
+  import std.path : dirName;
+
+  assert(path.length > 0, "path must not be empty");
+  try {
+    JSONValue json = exists(path) ? readConfigObject(path) : parseJSON("{}");
+    mutate(json);
+    mkdirRecurse(dirName(path));
+    const string temp = path ~ ".tmp";
+    write(temp, json.toPrettyString() ~ "\n");
+    rename(temp, path);
+  } catch (Exception e) {
+    warningf("cannot save config %s: %s", path, e.msg);
+  }
 }
 
 string userConfigBaseDir(EnvLookup env) {
@@ -243,5 +303,46 @@ unittest {
   write(path, "{broken");
   assert(loadUiScalePercent(path) == 100);
   saveUiScalePercent(path, 200);
+  assert(readText(path) == "{broken");
+}
+
+unittest {
+  import std.conv : to;
+  import std.file : readText, rmdirRecurse, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string dir = buildPath(
+    tempDir(), "yvidtrim_first_launch_" ~ thisProcessID.to!string
+  );
+  const string path = buildPath(dir, "yvidtrim", "config.json");
+  assert(!isFirstLaunch(""));
+  assert(isFirstLaunch(path));
+
+  markFirstLaunchDone(path);
+  scope (exit) rmdirRecurse(dir);
+  assert(!isFirstLaunch(path));
+  assert(parseJSON(readText(path))[firstLaunchDoneKey].boolean);
+
+  // Other keys survive markFirstLaunchDone and saveUiScalePercent.
+  write(path, `{"uiScalePercent": 150}`);
+  assert(isFirstLaunch(path));
+  markFirstLaunchDone(path);
+  assert(!isFirstLaunch(path));
+  assert(loadUiScalePercent(path) == 150);
+  saveUiScalePercent(path, 200);
+  assert(!isFirstLaunch(path));
+
+  write(path, `{"firstLaunchDone": false}`);
+  assert(isFirstLaunch(path));
+
+  write(path, `{"firstLaunchDone": "yes"}`);
+  assert(!isFirstLaunch(path));
+
+  // A broken file is not overwritten.
+  write(path, "{broken");
+  assert(!isFirstLaunch(path));
+  markFirstLaunchDone(path);
   assert(readText(path) == "{broken");
 }

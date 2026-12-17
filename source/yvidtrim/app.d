@@ -20,11 +20,12 @@ import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
-import yvidtrim.model : MainModel, OptionsModel;
+import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : loadUiScalePercent, loadUserKeyBindings,
-  saveUiScalePercent, userConfigPath, userKeyBindingsPath;
+import yvidtrim.user_config : isFirstLaunch, loadUiScalePercent,
+  loadUserKeyBindings, markFirstLaunchDone, saveUiScalePercent, userConfigPath,
+  userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -82,7 +83,14 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   );
   const string configPath =
     userConfigPath((name) => environment.get(name));
+  const bool firstLaunch = configPath.length > 0 && isFirstLaunch(configPath);
+  if (firstLaunch) {
+    markFirstLaunchDone(configPath);
+  }
   MainModel initialModel = makeInitialModel(info, kf);
+  if (firstLaunch) {
+    initialModel.activeOverlay = OverlayKind.help;
+  }
   if (opts.resetScale) {
     initialModel.uiScalePercent = defaultUiScalePercent;
     if (configPath.length > 0) {

@@ -1,6 +1,3 @@
-- yvidtrim: track first launch (save as a setting in json) to display the help dialog on
-first launch.
-
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
