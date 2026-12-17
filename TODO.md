@@ -1,4 +1,3 @@
-- make timeline panel (current time code, in/out, vide file name) wrap like the transport buttons panel, so that when window is too small the fields are wrapped to the next row.
 - yvidtrim touch support and small window layout: make sure the ui fits at
   800x480 (raspberry pi touch display) with maximum usability, and stays
   usable in smaller windows (or has a switchable layout). Measured at commit
@@ -11,9 +10,8 @@
 -- compact layout chosen by window width: larger buttons in two rows, or the
    less used ones behind a menu. The single-row bar needs about 772 px (only
    ~28 px spare at 800), so buttons cannot just grow in place
--- smaller windows: at 640x400 the transport bar now wraps onto a second row,
-   but the end of the info strip (duration, file name) is still cut off; at
-   1280x720 with 200% UI scale the Out time is clipped
+-- smaller windows: at 640x400 the transport bar and the info strip now wrap,
+   at 1280x720 with 200% UI scale the Out time is clipped
 -- help dialog at 640x400: some shortcut lines ("J", "L") lose their column
    alignment
 

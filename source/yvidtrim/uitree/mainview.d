@@ -558,10 +558,13 @@ void buildInfoStrip(
     .name("infoStrip")
     .rect(RectF(0, 0, 1280, style.infoStripHeight))
     .fractionWidth(1.0f)
-    .fixedHeight(style.infoStripHeight)
-    .paddingVh(0.0f, 12.0f)
+    .autoHeight()
+    .minHeight(style.infoStripHeight)
+    .paddingVh(2.0f, 12.0f)
     .flexRow()
+    .flexWrap(FlexWrap.wrap)
     .gap(12.0f)
+    .crossGap(4.0f)
     .justify(JustifyContent.spaceBetween)
     .alignItems(AlignItems.center)
     .bg(ColorF(0.10f, 0.11f, 0.14f, 1.0f))
@@ -599,7 +602,7 @@ void buildInfoStrip(
     .name("filenameLabel")
     .rect(RectF(0, 0, 240, 18))
     .fractionWidth(1.0f)
-    .minWidth(48.0f)
+    .minWidth(160.0f)
     .autoHeight()
     .text("")
     .textColor(ColorF(0.76f, 0.79f, 0.85f, 1.0f))
@@ -1003,7 +1006,10 @@ unittest {
     SizingMode.fraction);
   assert(widgets.timeline.root.components.size.height.mode ==
     SizingMode.fixed);
-  assert(widgets.infoStrip.components.size.height.mode == SizingMode.fixed);
+  assert(widgets.infoStrip.components.size.height.mode == SizingMode.auto_);
+  assert(widgets.infoStrip.components.size.minHeight ==
+    TransportStyle.init.infoStripHeight);
+  assert(widgets.infoStrip.components.flexContainer.wrap == FlexWrap.wrap);
   assert(widgets.transportBar.components.size.height.mode ==
     SizingMode.auto_);
   assert(widgets.transportBar.components.size.minHeight ==

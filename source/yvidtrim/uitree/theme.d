@@ -132,7 +132,8 @@ struct TransportStyle {
   float separatorHeight = 22.0f;
   float separatorMargin = 4.0f;
 
-  /// Info strip under the video; tall enough for the timecode button.
+  /// Minimum height of the info strip under the video (tall enough for the
+  /// timecode button); it grows when its items wrap onto more rows.
   float infoStripHeight = 34.0f;
   /// Timecode button in the info strip; clicking it opens jump-to-timecode.
   /// Its width follows the text; this is the space left and right of it.
