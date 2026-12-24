@@ -231,6 +231,10 @@ with editable rows. Fixed tabs and an append-only log do not need it.
 
 ## 4. `Behavior` objects
 
+The checkbox parts of this section describe the old, single-widget checkbox. It
+has since been rebuilt as a widget tree with a `WidgetView` + controller pair
+instead of a `Behavior` (see `composite-widget.md`).
+
 ### 4.1 The problem
 
 One control's logic is spread over several places. For the checkbox:

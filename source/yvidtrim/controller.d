@@ -1692,6 +1692,7 @@ private:
   void syncOptionsCommandState() {
     const auto opt = fOptionsTracker.getModel();
     const bool hasVideo = fMediaInfo.hasVideo();
+    const bool hasSize = hasSizedVideo();
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setEnabled(fCommands.keepAudio.id, hasVideo);
     cmdState.setChecked(fCommands.keepAudio.id, opt.keepAudio);
@@ -1702,22 +1703,22 @@ private:
     cmdState.setEnabled(fCommands.copyAudio.id, opt.reencode
       && opt.keepAudio && hasVideo && fMediaInfo.hasAudio());
     cmdState.setChecked(fCommands.copyAudio.id, opt.copyAudio);
-    cmdState.setEnabled(fCommands.crop.id, hasVideo);
+    cmdState.setEnabled(fCommands.crop.id, hasSize);
     cmdState.setChecked(fCommands.crop.id, opt.cropEnabled);
-    cmdState.setEnabled(fCommands.cropPadEven.id, hasVideo);
+    cmdState.setEnabled(fCommands.cropPadEven.id, hasSize);
     cmdState.setChecked(fCommands.cropPadEven.id, opt.cropPadEven);
-    cmdState.setEnabled(fCommands.cropSelect.id, hasVideo);
-    cmdState.setEnabled(fCommands.scale.id, hasVideo);
+    cmdState.setEnabled(fCommands.cropSelect.id, hasSize);
+    cmdState.setEnabled(fCommands.scale.id, hasSize);
     cmdState.setChecked(fCommands.scale.id, opt.scaleEnabled);
-    cmdState.setEnabled(fCommands.scaleKeepAspect.id, hasVideo);
+    cmdState.setEnabled(fCommands.scaleKeepAspect.id, hasSize);
     cmdState.setChecked(fCommands.scaleKeepAspect.id, opt.scaleKeepAspect);
-    cmdState.setEnabled(fCommands.scalePadEven.id, hasVideo);
+    cmdState.setEnabled(fCommands.scalePadEven.id, hasSize);
     cmdState.setChecked(fCommands.scalePadEven.id, opt.scalePadEven);
-    cmdState.setEnabled(fCommands.flipHorizontal.id, hasVideo);
+    cmdState.setEnabled(fCommands.flipHorizontal.id, hasSize);
     cmdState.setChecked(fCommands.flipHorizontal.id, opt.flipHorizontal);
-    cmdState.setEnabled(fCommands.flipVertical.id, hasVideo);
+    cmdState.setEnabled(fCommands.flipVertical.id, hasSize);
     cmdState.setChecked(fCommands.flipVertical.id, opt.flipVertical);
-    cmdState.setEnabled(fCommands.rotate.id, hasVideo);
+    cmdState.setEnabled(fCommands.rotate.id, hasSize);
     cmdState.setChecked(fCommands.rotate.id, opt.rotateEnabled);
     syncPreviewCommandState();
     fView.syncExportOptions(opt);
@@ -3193,13 +3194,13 @@ unittest {
   // audio-only media disables keepAudio; toggle commands sync checked state.
   {
     import std.algorithm.searching : canFind;
-    import yguilib.controls.scrollbars : registerScrollbars;
+    import yguilib.controls.register : registerStandardControls;
     import yguilib.uisystem : makeHeadlessUiSystem;
     import yvidtrim.media.probe : StreamInfo, StreamKind;
     import yvidtrim.media.shuttle : ShuttleParams;
 
     auto ui = makeHeadlessUiSystem();
-    registerScrollbars(ui);
+    registerStandardControls(ui);
     auto host = new FakeTransportHost();
 
     MediaInfo info;
@@ -3282,7 +3283,7 @@ unittest {
 
     // Audio-only media disables keepAudio command.
     auto uiAudio = makeHeadlessUiSystem();
-    registerScrollbars(uiAudio);
+    registerStandardControls(uiAudio);
     MediaInfo audioInfo;
     audioInfo.path = "/tmp/song.m4a";
     audioInfo.durationUs = 10_000_000;
@@ -3442,7 +3443,7 @@ unittest {
   // Audio-only disables crop and cropPadEven commands.
   {
     auto uiA = makeHeadlessUiSystem();
-    registerStandardControls(uiA);
+    auto checkboxesA = registerStandardControls(uiA).checkbox;
     MediaInfo audioOnly;
     audioOnly.path = "/tmp/audio.m4a";
     audioOnly.durationUs = 5_000_000;
@@ -3474,6 +3475,12 @@ unittest {
     const stA = uiA.getCommands().getStateModel();
     assert(!stA.getEnabled(cmdsA.crop.id));
     assert(!stA.getEnabled(cmdsA.cropPadEven.id));
+    checkboxesA.updateView();
+    foreach (name; ["optionsCropCheckbox", "optionsCropPadCheckbox",
+        "optionsScaleCheckbox", "optionsScaleAspectCheckbox",
+        "optionsFlipHorizontalCheckbox", "optionsRotateCheckbox"]) {
+      assert(!viewA.getRootWidget().findByName(name).inputEnabled);
+    }
     assert(!stA.getEnabled(cmdsA.preview.id));
     ctrlA.handleEvent(fireForTest(cmdsA.preview));
     assert(!mtA.getModel().previewActive);
@@ -3481,7 +3488,7 @@ unittest {
   }
 
   auto ui = makeHeadlessUiSystem();
-  registerStandardControls(ui);
+  auto checkboxes = registerStandardControls(ui).checkbox;
   MediaInfo info;
   info.path = "/tmp/crop_test.mkv";
   info.durationUs = 10_000_000;
@@ -3524,13 +3531,25 @@ unittest {
   assert(cmdState.getEnabled(cmds.crop.id));
   assert(cmdState.getEnabled(cmds.cropPadEven.id));
 
+  // The checkboxes show the command state after an update.
+  bool isShownChecked(string name) {
+    checkboxes.updateView();
+    return view.getRootWidget().findByName(name ~ "Box")
+      .components.icon.getIcon().stroke.length > 0;
+  }
+  assert(!isShownChecked("optionsCropCheckbox"));
+  assert(view.getRootWidget().findByName("optionsCropCheckbox").inputEnabled);
+
   // Checking Crop enables Re-encode; unchecking Re-encode clears Crop.
   ctrl.handleEvent(fireForTest(cmds.crop));
   assert(opt.getModel().cropEnabled);
   assert(opt.getModel().reencode);
+  assert(isShownChecked("optionsCropCheckbox"));
+  assert(isShownChecked("optionsReencodeCheckbox"));
   ctrl.handleEvent(fireForTest(cmds.reencode));
   assert(!opt.getModel().reencode);
   assert(!opt.getModel().cropEnabled);
+  assert(!isShownChecked("optionsCropCheckbox"));
 
   // Field editing: invalid ignored, valid clamped, full-frame resets Crop.
   ctrl.handleEvent(fireForTest(cmds.crop));

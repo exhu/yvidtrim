@@ -1,21 +1,20 @@
 /**
  * checkbox_view.d - View and controller of a checkbox built as a widget tree:
  *
- *     root      ViewComponent, ViewArguments, Focus, flex row; optional
- *      |          PressState for the pressed look
+ *     root      ViewComponent, ViewArguments, Focus, PressState, flex row
  *      |- box      Background, Border; the check mark icon is set here
  *      |- label    TextLabel
- *      `- tapArea  optional, sends `CheckboxEvents.activate`
+ *      `- tapArea  covers the root, sends `CheckboxEvents.activate`, Tooltip
  *
  * `activate` (click or key) is renamed to `press` at the root. The controller
  * answers `press` with `toggled` sent from the root, which
  * `ViewArguments.events` maps to the user's event. The app then changes the
- * `CheckboxModel`, and the view shows it.
- *
- * Not used by `CheckboxBuilder` yet (see `documentation/composite-widget.md`).
+ * `CheckboxModel`, and the view shows it. `CheckboxBuilder` builds the tree.
  */
 module yguilib.controls.checkbox_view;
 
+import yguilib.commands.registry : CommandPayload, CommandPhase,
+  CommandSource;
 import yguilib.controller : HandleResult;
 import yguilib.controls.checkbox_model : CheckboxModel;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
@@ -24,6 +23,7 @@ import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findEntry, findOwningView;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
+import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.style : CheckboxStyle, CheckmarkStyle;
 import yguilib.uisystem : UiSystem;
@@ -49,8 +49,9 @@ struct CheckboxEvents {
   /// `CheckboxWidgetViewController`.
   EventId press;
   /// Declared event: the user wants to toggle the checkbox. Sent from the
-  /// root without payload; the model is not changed yet.
-  EventId toggled;
+  /// root; the model is not changed yet. The payload (press phase, source
+  /// `button`) lets `ViewArguments.events` map it to a command id.
+  ViewEventDef!CommandPayload toggled;
 }
 
 /// WidgetView showing the `CheckboxModel` of each bound checkbox.
@@ -128,9 +129,12 @@ final class CheckboxWidgetViewController : WidgetViewControllerBase {
     if (isEffectivelyEnabled(root)) {
       passViewEvent(
         getUiSystem(), root,
-        ViewAppEventBuilder(fEvents.toggled)
+        ViewAppEventBuilder(fEvents.toggled.id)
           .widget(root)
           .viewWidget(root)
+          .payload(CommandPayload(
+            CommandPhase.press, false, CommandSource.button
+          ))
           .build()
       );
     }
@@ -249,18 +253,21 @@ private:
 }
 
 /// Returns the check mark of a box with `style`. Icons are drawn inside the
-/// border, while `CheckmarkStyle` is relative to the whole box.
+/// border from a whole logic unit, while `CheckmarkStyle` is relative to the
+/// whole box.
 VectorIcon checkmarkFromStyle(in CheckboxStyle style) {
   import std.format : format;
+  import std.math : floor;
   import yguilib.render.render_types : PointF;
 
   const float inner = style.boxSize - style.borderWidth * 2.0f;
   assert(inner > 0.0f, "checkbox border leaves no room for the mark");
+  const float inset = floor(style.borderWidth);
   enum mark = CheckmarkStyle.init;
   string inIcon(in PointF p) {
     return format!"%.3f %.3f"(
-      p.x * style.boxSize - style.borderWidth,
-      p.y * style.boxSize - style.borderWidth
+      p.x * style.boxSize - inset,
+      p.y * style.boxSize - inset
     );
   }
   const string path = "M" ~ inIcon(mark.start) ~ "L" ~ inIcon(mark.corner) ~
@@ -268,14 +275,12 @@ VectorIcon checkmarkFromStyle(in CheckboxStyle style) {
   return VectorIcon("", path, inner);
 }
 
-version (unittest) {
+version (unittest) package(yguilib) {
+  import yguilib.controls.checkbox : CheckboxBuilder;
   import yguilib.controls.checkbox_model : CheckboxStateModel;
-  import yguilib.events.event_id : EventIdMap;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : RectF;
-  import yguilib.widgets.builder : WidgetBuilder;
-  import yguilib.widgets.input_comp : PressState;
   import yguilib.widgets.internal.input_system : InputSystem;
   import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
   import yguilib.widgets.system : WidgetSystemContext;
@@ -283,7 +288,7 @@ version (unittest) {
   import yguilib.widgets.widget : ViewComponent;
   import yguilib.widgets.widget_view : findWidgetView;
 
-  /// A hand-built checkbox tree with its registered controller.
+  /// A checkbox with its registered controller.
   final class CheckboxFixture {
     UiSystemImpl ui;
     CheckboxWidgetViewController ctrl;
@@ -294,12 +299,14 @@ version (unittest) {
     Widget panel;
     CheckboxStateModel model;
     Widget root;
+    InputSystem input;
 
     this() {
       ui = new UiSystemImpl(null);
       ctrl = registerCheckbox(ui);
       view = findWidgetView!CheckboxWidgetView(ui, checkboxWidgetViewName);
       events = ui.getEvents().set!CheckboxEvents();
+      input = new InputSystem(ui);
       userToggled = ui.getEvents().register("test.userToggled");
       panel = ui.makeWidget();
       panel.rect = RectF(0, 0, 200, 100);
@@ -309,34 +316,9 @@ version (unittest) {
 
     /// `mapped` null leaves `toggled` unmapped.
     Widget makeCheckbox(CheckboxStateModel m, EventId mapped) {
-      EventIdMap renames;
-      renames.set(events.activate, events.press);
-      auto b = WidgetBuilder.make(ui).name("cb").parent(panel)
-        .rect(RectF(0, 0, 100, 26))
-        .viewEvents(renames)
-        .viewName(checkboxWidgetViewName)
-        .declareEvent(events.toggled)
-        .declareModel(
-          checkboxModelParam, ui.getModels().idFromType!CheckboxModel()
-        )
-        .argModel(checkboxModelParam, m)
-        .focus(false)
-        .component(new PressState())
-        .onActivate(events.activate)
-        .flexRow()
-        .child((WidgetBuilder c) {
-          c.name("cbBox").roundBg(style.boxBg).roundBorder(style.boxBorder);
-        })
-        .child((WidgetBuilder c) { c.name("cbLabel").text("Caption"); })
-        .child((WidgetBuilder c) {
-          c.name("cbTapArea").onClick(events.activate);
-        });
-      if (!mapped.isNull) {
-        b.argEvent(events.toggled, mapped);
-      }
-      Widget w = b.build();
-      view.bindCheckbox(w, boxOf(w), labelOf(w), style);
-      return w;
+      CheckboxBuilder b;
+      return b.name("cb").text("Caption").model(m).action(mapped)
+        .build(ui, panel, RectF(0, 0, 100, 26));
     }
 
     static Widget boxOf(Widget w) {
@@ -353,23 +335,29 @@ version (unittest) {
 
     /// Presses and releases the primary button on the tap area of `w`.
     void click(Widget w) {
-      auto sys = new InputSystem(ui);
+      mouse(w, AppEvent.Kind.mouseButtonDown, 10);
+      mouse(w, AppEvent.Kind.mouseButtonUp, 10);
+    }
+
+    /// Sends a primary button event at (`x`, 10) to the tap area of `w`.
+    void mouse(Widget w, AppEvent.Kind kind, float x) {
       WidgetSystemContext ctx;
       ctx.host = ui;
       ctx.visibleWidgets = [
         VisibleWidget(w.getChildren()[2], w.rect, false, RectF.init),
       ];
-      foreach (kind; [
-        AppEvent.Kind.mouseButtonDown, AppEvent.Kind.mouseButtonUp
-      ]) {
-        sys.handleEvent(AppEvent.mouseEvent(
-          kind, AppEvent.MouseData(1, 10, 10, 0, 0, 0, 1, true, 1)
-        ), ctx);
-      }
+      input.handleEvent(AppEvent.mouseEvent(
+        kind, AppEvent.MouseData(1, x, 10, 0, 0, 0, 1, true, 1)
+      ), ctx);
     }
 
     /// Focuses `w` and presses and releases Enter.
     void pressEnter(Widget w) {
+      pressKey(w, Keycode.return_, Scancode.return_);
+    }
+
+    /// Focuses `w` and presses and releases `key`.
+    void pressKey(Widget w, Keycode key, Scancode sc) {
       ui.focusWidget(w);
       auto sys = new KeyActivationSystem();
       sys.onRegister(ui);
@@ -377,7 +365,7 @@ version (unittest) {
       ctx.host = ui;
       foreach (kind; [AppEvent.Kind.keyDown, AppEvent.Kind.keyUp]) {
         sys.handleCaptureEvent(AppEvent.keyEvent(kind, AppEvent.KeyData(
-          1, Keycode.return_, Scancode.return_, 0, false
+          1, key, sc, 0, false
         )), ctx);
       }
     }
@@ -454,7 +442,7 @@ unittest {
   Widget plain = f.makeCheckbox(new CheckboxStateModel(), EventId.init);
   f.click(plain);
   evs = f.pump();
-  assert(evs.length == 1 && evs[0].getView().id == f.events.toggled);
+  assert(evs.length == 1 && f.events.toggled.matches(evs[0]));
   assert(evs[0].getView().widget is plain);
 }
 

@@ -100,13 +100,6 @@ PointF calcContentSize(Widget w, Renderer r) {
       max(textSz.y, combo.arrow.height)
     );
   }
-  if (auto cb = w.components.checkbox) {
-    import std.algorithm.comparison : max;
-
-    const float box = cb.style.boxSize;
-    const float extraW = textSz.x > 0.0f ? (box + cb.style.boxGap) : box;
-    return PointF(extraW + textSz.x, max(box, textSz.y));
-  }
   if (auto mc = w.components.popupMenuCheck) {
     import std.algorithm.comparison : max;
 

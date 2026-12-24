@@ -220,9 +220,11 @@ version (unittest) {
     bool quitSeen;
 
     this() {
+      import yguilib.controls.checkbox_view : registerCheckbox;
       import yguilib.uisystem : makeHeadlessUiSystem;
 
       inner = makeHeadlessUiSystem();
+      registerCheckbox(inner);
     }
 
     /// Queues `ev` and dispatches every queued event.

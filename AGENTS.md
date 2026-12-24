@@ -33,7 +33,9 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
 - **Widget components & systems**: `yguilib`-provided widget components
   live in `yguilib/source/yguilib/widgets/` as built-in fields on
   `WidgetComponents`, and their `WidgetSystem`s live in
-  `yguilib/source/yguilib/widgets/internal/`. `yguilib/source/yguilib/controls/`
+  `yguilib/source/yguilib/widgets/internal/`. They are for generic behaviors;
+  a specific control (e.g. checkbox) is a composite built from them, without
+  its own component or system. `yguilib/source/yguilib/controls/`
   holds high-level builders and composite controls (`yguilib.widgets` must not
   import `yguilib.controls`). `CustomDraw` and custom components
   (`WidgetComponents.set`/`get`/`has`) are for user/application extensions,

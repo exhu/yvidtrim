@@ -147,9 +147,11 @@
   (e.g., `assets/yguilib/font.ttf`) and put string imports in `assets.d` or
   `internal/assets.d`.
 - **UI controllers vs systems/components:** Use `WidgetComponent` +
-  `WidgetSystem` for per-widget or multi-instance behaviors (e.g., focus,
-  hover). Use `Controller` for composite multi-widget coordination via named
-  events.
+  `WidgetSystem` for generic per-widget behaviors that any widget can use
+  (e.g., focus, hover, click, key activation). Build a specific control
+  (checkbox, switch, radio) as a widget tree from them, with a `WidgetView` +
+  `Controller` pair and a model, without its own component or system. Use
+  `Controller` for composite multi-widget coordination via named events.
 
 ## 6. C Coding Style
 - **Naming:**

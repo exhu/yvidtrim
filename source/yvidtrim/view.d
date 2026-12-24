@@ -631,24 +631,6 @@ private:
   }
 
   void syncRotateOptions(const OptionsModel opt) {
-    const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
-    foreach (w; [
-      fWidgets.overlays.optionsFlipHorizontalCheckbox,
-      fWidgets.overlays.optionsFlipVerticalCheckbox,
-      fWidgets.overlays.optionsRotateCheckbox,
-    ]) {
-      updateInputEnabled(w, hasVideo);
-    }
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsFlipHorizontalCheckbox, opt.flipHorizontal
-    );
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsFlipVerticalCheckbox, opt.flipVertical
-    );
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsRotateCheckbox, opt.rotateEnabled
-    );
-
     updateInputEnabled(
       fWidgets.overlays.optionsRotateCombo, opt.rotateEnabled
     );
@@ -665,20 +647,15 @@ private:
   void syncCropOptions(const OptionsModel opt) {
     const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
     foreach (w; [
-      fWidgets.overlays.optionsCropCheckbox,
       fWidgets.overlays.optionsCropSelectBtn,
       fWidgets.overlays.optionsCropXEdit,
       fWidgets.overlays.optionsCropYEdit,
       fWidgets.overlays.optionsCropWEdit,
       fWidgets.overlays.optionsCropHEdit,
-      fWidgets.overlays.optionsCropPadCheckbox,
     ]) {
       updateInputEnabled(w, hasVideo);
     }
 
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsCropCheckbox, opt.cropEnabled
-    );
     updateTextEditInt(fWidgets.overlays.getCropLeftTracker(), opt.cropRect.x);
     updateTextEditInt(fWidgets.overlays.getCropTopTracker(), opt.cropRect.y);
     updateTextEditInt(fWidgets.overlays.getCropWidthTracker(), opt.cropRect.w);
@@ -698,30 +675,18 @@ private:
       )) : ""
     );
     updateVisibility(fWidgets.overlays.optionsCropPadCheckbox, oddOrTiny);
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsCropPadCheckbox, opt.cropPadEven
-    );
     syncCropOverlayState(opt);
   }
 
   void syncScaleOptions(const OptionsModel opt) {
     const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
     foreach (w; [
-      fWidgets.overlays.optionsScaleCheckbox,
       fWidgets.overlays.optionsScaleWEdit,
       fWidgets.overlays.optionsScaleHEdit,
-      fWidgets.overlays.optionsScaleAspectCheckbox,
-      fWidgets.overlays.optionsScalePadCheckbox,
     ]) {
       updateInputEnabled(w, hasVideo);
     }
 
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsScaleCheckbox, opt.scaleEnabled
-    );
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsScaleAspectCheckbox, opt.scaleKeepAspect
-    );
     const ScaleSize size = opt.outputScaleSize();
     updateTextEditInt(fWidgets.overlays.getScaleWidthTracker(), size.w);
     updateTextEditInt(fWidgets.overlays.getScaleHeightTracker(), size.h);
@@ -738,9 +703,6 @@ private:
       oddOrTiny ? formatSizeWarning(size) : ""
     );
     updateVisibility(fWidgets.overlays.optionsScalePadCheckbox, oddOrTiny);
-    updateCheckboxChecked(
-      fWidgets.overlays.optionsScalePadCheckbox, opt.scalePadEven
-    );
   }
 
   void syncCropOverlayState(const OptionsModel opt) {
@@ -945,15 +907,6 @@ void updateInputEnabled(Widget w, bool enabled) {
   if (w.inputEnabled != enabled) {
     w.inputEnabled = enabled;
     w.update(WidgetUpdateScope.visuals);
-  }
-}
-
-void updateCheckboxChecked(Widget w, bool checked) {
-  if (auto cb = w.components.checkbox) {
-    if (cb.checked != checked) {
-      cb.checked = checked;
-      w.update(WidgetUpdateScope.visuals);
-    }
   }
 }
 
@@ -1517,7 +1470,6 @@ unittest {
   // syncExportOptions: audio-only (!hasVideo) disables all crop controls.
   auto opt = new OptionsModel();
   view.syncExportOptions(opt);
-  assert(!view.fWidgets.overlays.optionsCropCheckbox.inputEnabled);
   assert(!view.fWidgets.overlays.optionsCropSelectBtn.inputEnabled);
   assert(!view.fWidgets.overlays.optionsCropXEdit.inputEnabled);
   assert(!view.fWidgets.overlays.optionsCropYEdit.inputEnabled);
@@ -1531,7 +1483,6 @@ unittest {
   opt.sourceHeight = 1080;
   opt.cropRect = CropRect(10, 20, 640, 480);
   view.syncExportOptions(opt);
-  assert(view.fWidgets.overlays.optionsCropCheckbox.inputEnabled);
   assert(view.fWidgets.overlays.optionsCropSelectBtn.inputEnabled);
   assert(view.fWidgets.overlays.optionsCropXEdit.inputEnabled);
   assert(view.fWidgets.overlays.optionsCropYEdit.inputEnabled);
@@ -1551,14 +1502,8 @@ unittest {
   opt.cropRect = CropRect(10, 20, 641, 480);
   opt.cropPadEven = true;
   view.syncExportOptions(opt);
-  assert(
-    view.fWidgets.overlays.optionsCropCheckbox.components.checkbox.checked
-  );
   assert(view.fWidgets.overlays.optionsCropWarnLabel.visible);
   assert(view.fWidgets.overlays.optionsCropPadCheckbox.visible);
-  assert(
-    view.fWidgets.overlays.optionsCropPadCheckbox.components.checkbox.checked
-  );
 
   // Crop overlay & hint popup sync from OptionsModel and MainModel.
   assert(view.fWidgets.cropOverlay.visible);
@@ -1650,15 +1595,12 @@ unittest {
   auto ow = view.fWidgets.overlays;
   auto scaleOpt = new OptionsModel();
   view.syncExportOptions(scaleOpt);
-  assert(!ow.optionsScaleCheckbox.inputEnabled);
   assert(!ow.optionsScaleWEdit.inputEnabled);
   assert(!ow.optionsScaleWarnLabel.visible);
 
   scaleOpt.sourceWidth = 1920;
   scaleOpt.sourceHeight = 1080;
   view.syncExportOptions(scaleOpt);
-  assert(ow.optionsScaleCheckbox.inputEnabled);
-  assert(ow.optionsScaleAspectCheckbox.components.checkbox.checked);
   assert(ow.getScaleWidthTracker().getModel().text == "1920");
   assert(ow.getScaleHeightTracker().getModel().text == "1080");
   assert(ow.optionsScaleSourceLabel.components.textLabel.caption

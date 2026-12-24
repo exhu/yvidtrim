@@ -9,8 +9,8 @@ a function call, e.g.
     bindInput(inputBindingFromKey(b));
   }
 
-- thoroughly review components and widgets, probably there should not be Button
-and Checkbox components, as they are a composite system.
+- thoroughly review components and widgets, probably there should not be a
+Button component, as it is a composite system (the checkbox is one already).
 
 - yguilib.render should be a separate 2d graphics library at some point, but it must play nicely
 with custom opengl code, so need to design carefully later, first it must have proper extension points

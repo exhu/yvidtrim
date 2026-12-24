@@ -111,7 +111,7 @@ Key collection difference (`collect_visible.d`):
 
 ### 4. Key or click swallowed / reaches wrong target
 - Run `inspect_pipeline.d --phase capture` and check capture priorities
-  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`Button`/`Checkbox` `0`,
+  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`Button`/`KeyActivation` `0`,
   `CommandKey` `100`).
 - Check `InputContextStack`: `showDialog` pushes `dialogInputContext` with
   `blocksLower = true`, which blocks raw keyboard/mouse/gamepad events from

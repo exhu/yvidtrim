@@ -33,7 +33,7 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
-│   │   │   ├── button.d, checkbox*.d, combobox.d # builders; cb model, view
+│   │   │   ├── button.d, checkbox*.d, combobox.d # builders; cb model+view
 │   │   │   ├── internal/             # common (arrows, view events),
 │   │   │   │                         # composite_view, control_events/models
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
@@ -110,11 +110,11 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
-**Buttons & checkboxes**: `ButtonSystem`/`CheckboxSystem` drive built-in
-`components.button`/`components.checkbox` (`ButtonBuilder`, `CheckboxBuilder`);
-`.command(def)` fires a command and mirrors `CommandStateModel` (`enabled` and
-checkable `checked`, also in `PopupMenu` items); `preLayout` applies visuals.
-`ButtonRepeat` auto-repeats. `CheckboxModel`/`CheckboxWidgetView`: unused yet.
+**Buttons & checkboxes**: `ButtonSystem` drives `components.button`; a checkbox
+is a widget tree shown by `CheckboxWidgetView` from a `CheckboxModel`, needing
+`registerCheckbox`. `.command(def)` of both builders fires a command and mirrors
+`CommandStateModel` (`enabled`, checkable `checked`; also in `PopupMenu`).
+`ButtonRepeat` auto-repeats.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):

@@ -12,7 +12,6 @@ import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widgets.internal.button_system : ButtonSystem;
-import yguilib.widgets.internal.checkbox_system : CheckboxSystem;
 import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
 import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
@@ -86,7 +85,6 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     pipeline.registerSystem(new ButtonSystem());
-    pipeline.registerSystem(new CheckboxSystem());
     pipeline.registerSystem(new KeyActivationSystem());
     pipeline.registerSystem(new SwitcherSystem());
     pipeline.registerSystem(new DialogLayerSystem(

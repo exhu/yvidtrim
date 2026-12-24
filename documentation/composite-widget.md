@@ -16,12 +16,12 @@ can check if they should handle that widget's event.
 # How the current yguilib compares
 
 Based on reading the code on 2026-12-24. Paths are relative to
-`yguilib/source/yguilib/`. Code marked "proposed" does not exist yet.
+`yguilib/source/yguilib/`.
 
-**Short answer.** The tree, view boundary, event renaming, parent-view links
-and mouse focus already follow this design. The checkbox does not use them: it
-is one widget whose behavior, drawing and size are built into the library.
-`CheckboxSystem` exists because a plain widget tree could not express:
+**Short answer.** The checkbox is now built as this design asks (steps 1-6 of
+the plan are done; step 7 is open). Before, it was one widget whose behavior,
+drawing and size were built into the library. Its `CheckboxSystem` existed
+because a plain widget tree could not express:
 
 1. a *click* (press and release on the same widget, primary button only);
 2. a key press delivered to the focused widget as a view event;
@@ -29,10 +29,10 @@ is one widget whose behavior, drawing and size are built into the library.
 
 All three now exist (steps 1, 2 and 4 of the plan), and so does an enabled
 state inherited from ancestors (step 3) and a shared pressed state (step 5).
-What remains is the switch itself (step 6), after which `CheckboxComponent` and
-`CheckboxSystem` can go.
 
-## The checkbox today
+## The checkbox before step 6
+
+Kept as the reason for the plan; none of this code exists any more.
 
 ```
 Widget "checkbox"    handleInput, Focus, Size (padding), TextLabel,
@@ -51,8 +51,8 @@ Widget "checkbox"    handleInput, Focus, Size (padding), TextLabel,
 |                    | `internal/layout_content_size.d`                |
 | Registration       | field in `WidgetComponents`, `UiSystemImpl`     |
 
-Box and label are not widgets, so the painter and the layout code each repeat
-the "box + gap + text" arithmetic that a flex row would do.
+Box and label were not widgets, so the painter and the layout code each
+repeated the "box + gap + text" arithmetic that a flex row does.
 
 ## Design against library
 
@@ -98,13 +98,10 @@ negative insets can extend past the root:
 - Limits: an ancestor with `clipChildren` cuts it off, a widget drawn later
   wins where they overlap, and it is not drawn or hit if the root is culled.
 
-It does not work with today's checkbox: `CheckboxSystem` needs the hit widget
-itself to carry `CheckboxComponent`, so a child would swallow the press.
+## Why the checkbox needed a component and a system
 
-## Why the checkbox needs a component and a system
-
-Each row is a job `CheckboxSystem` or the component does because no general
-mechanism does it.
+Each row is a job that `CheckboxSystem` or the component did because no general
+mechanism did it. The table describes the state before the plan.
 
 | Job                       | Why a tree with `ViewComponent` cannot      |
 |---------------------------|---------------------------------------------|
@@ -131,17 +128,17 @@ really belong to a checkbox are its style and "show the mark when checked".
 does. It needs a name, startup registration and a widget-to-state map, but no
 second mechanism, so the new checkbox uses it (step 4).
 
-Costs of the current approach:
+Costs of the old approach:
 
-- `CheckboxSystem` repeats the press and key logic of `ButtonSystem`, and they
-  have drifted: a button accepts Space only after keyboard focus, a checkbox
-  also after a mouse click.
-- The look is fixed in the painter. A switch or radio button needs a new
-  component, system, painter branch and size branch.
-- With `action()` there is no model reference. The app handles the event,
-  changes its model and calls `setCheckboxChecked` itself.
+- `CheckboxSystem` repeated the press and key logic of `ButtonSystem`, and they
+  had drifted: a button accepts Space only after keyboard focus, the checkbox
+  did also after a mouse click.
+- The look was fixed in the painter. A switch or radio button would have needed
+  a new component, system, painter branch and size branch.
+- With `action()` there was no model reference. The app had to handle the
+  event, change its model and call `setCheckboxChecked` itself.
 
-## What is missing
+## What was missing
 
 ### 1. Click event (done)
 
@@ -215,7 +212,7 @@ all its ancestors are (`isEffectivelyEnabled`). `Widget.inputEnabled` is the
 widget's own flag. Disabling the checkbox root therefore also disables its tap
 area, which still blocks the pointer.
 
-### 6. Declared events and arguments
+### 6. Declared events and arguments (done)
 
 Implemented; used by the new checkbox view (step 4):
 
@@ -250,7 +247,7 @@ This does not happen when the composite's controller sends a new declared event
 from the view root: `widget` is then the root, and outer views change only
 `viewWidget`. Events that only mirror an inner control still have the problem.
 
-## The checkbox after these changes (proposed)
+## The checkbox now
 
 ```
 checkbox          ViewComponent, ViewArguments, Focus,
@@ -258,7 +255,7 @@ checkbox          ViewComponent, ViewArguments, Focus,
  |- box           Background, Border, IconComponent (check mark)
  |- label         TextLabel
  `- tapArea       Anchor (negative insets), handleInput,
-                  MouseEvent.click = activate
+                  MouseEvent.click = activate, Tooltip
 ```
 
 ```
@@ -286,7 +283,6 @@ That is fine for dialogs; rows in long lists should be measured first.
 Input state lives on the widgets, in components written by the input systems,
 as `FocusSystem` already does with `Focus.focused`. Steps not marked "done" are
 proposals.
-Each step can be built and tested alone; steps 1-3 are useful without the rest.
 
 ### Step 1. `MouseEvent.click` (done)
 
@@ -314,8 +310,8 @@ EventId activate;
 - Sent on key release if the widget is still focused, as buttons do now.
 - Space follows the button rule: it activates only after keyboard or API focus
   (`getFocusVisible()`). After a mouse click it is not consumed and reaches app
-  shortcuts. Enter works after any focus. This changes today's checkbox, which
-  accepts Space after a click too.
+  shortcuts. Enter works after any focus. The old checkbox accepted Space after
+  a click too.
 - Has no payload, unlike `click`: a handler of both must not read it.
 - Tests: both keys, Space after mouse focus, key repeat, focus lost while held,
   disabled widget.
@@ -345,7 +341,6 @@ bool isEffectivelyEnabled(const Widget w);
 - `CheckboxWidgetViewController` answers `press` with `toggled`, sent from the
   root, so `widget` identifies the checkbox (7). It does not change the model.
 - `registerCheckbox`, also called by `registerStandardControls`.
-- `CheckboxBuilder` does not use any of this until step 6.
 
 ### Step 5. `PressState` (done)
 
@@ -378,22 +373,25 @@ Not planned:
   getter does not trigger a redraw. Add it if a controller needs it.
 - A `pressedChanged` event: the library pulls state.
 
-### Step 6. Rebuild the checkbox
+### Step 6. Rebuild the checkbox (done)
 
-- Build the tree above behind the same `CheckboxBuilder`, so app code stays
-  almost unchanged. Replace uses of `components.checkbox` in `yvidtrim`.
-- Remove `CheckboxComponent`, `CheckboxSystem`, and the checkbox branches in
-  the painter and `calcContentSize`.
-- Fix late sync. The apps push the standard controls before their own
-  controllers, and `updateView()` runs oldest first. A model commit or a
-  disabled ancestor set in an app's `updateView()` is therefore shown only on
-  the next update. `MainView.update()` sets its checkboxes there today: move
-  that to `handleEvent()`/`update()`, or request another update.
-- Fire commands. `toggled` has no `CommandPayload`, so mapping it to a command
-  id is not enough; `CommandCheckboxModel` covers only the state.
-- Apps and tests that build checkboxes will need `registerCheckbox` or
-  `registerStandardControls`.
-- Update `ARCHITECTURE.md`.
+- `CheckboxBuilder` builds the tree above. `.command(def)` works as before.
+  `.checked()` and `.enabled()` are gone: without a command, pass a
+  `.model(...)`, and handle the `.action(id)` event by changing that model.
+- `CheckboxComponent`, `CheckboxSystem`, and the checkbox branches in the
+  painter and `calcContentSize` are removed.
+- `toggled` carries a `CommandPayload` (press, source `button`), so
+  `ViewArguments.events` can map it straight to a command id.
+- `build()` asserts that `registerCheckbox` or `registerStandardControls` was
+  called.
+- `yvidtrim` sets its checkboxes only through the command state
+  (`MainController.syncOptionsCommandState`); `MainView` no longer writes them.
+- Late sync: the apps push the standard controls before their own controllers,
+  and `updateView()` runs oldest first. Change checkbox models in
+  `handleEvent()` or `update()`; a commit made in an app's `updateView()` is
+  shown only on the next update.
+- The caption and the box can be 1 px lower than before: a flex row rounds a
+  half pixel up, the old painter rounded it down.
 
 ### Step 7. Decide on `Button`
 
@@ -402,11 +400,10 @@ click and key handling become shared.
 
 ### Effect on the code style rule
 
-These steps mostly fit `codestyle.md` section 5, which recommends component +
-system for per-widget behaviors such as focus and hover. Click and key
-activation stay that way, but as generic features any widget can use. What goes
-away is a component and system for one specific control. If the rebuilt checkbox
-is simpler, clarify the rule:
+`codestyle.md` section 5 recommended component + system for per-widget
+behaviors such as focus and hover. Click and key activation are built that way,
+as generic features any widget can use. What went away is a component and
+system for one specific control. The rule now says so:
 
 - Generic behaviors (focus, hover, click, key activation): `WidgetComponent` +
   `WidgetSystem`.
