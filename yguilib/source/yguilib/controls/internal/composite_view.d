@@ -8,7 +8,7 @@ import std.typecons : Nullable;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget;
-import yguilib.widgets.widget_view : WidgetView;
+import yguilib.widgets.widget_view : findWidgetView, WidgetView;
 
 package(yguilib):
 
@@ -114,6 +114,56 @@ V findOwningView(V : WidgetView)(WidgetView[] views, Widget viewWidget) {
 UiRegistry resolveBuilderRegistry(UiSystem ui, UiRegistry registry) {
   assert(ui !is null, "ui must not be null");
   return (registry !is null) ? registry : ui;
+}
+
+/// Resolves `registry` (falling back to `ui`) and looks up `viewName`.
+/// `registry` is allowed to be null. Returns null when not found.
+V findBuilderView(V : WidgetView)(
+  UiSystem ui,
+  UiRegistry registry,
+  string viewName
+) {
+  return findWidgetView!V(resolveBuilderRegistry(ui, registry), viewName);
+}
+
+/// The model of a composite builder: not set, or held by a `ModelTracker!M`.
+struct ModelBinding(M : VersionedModel) {
+  /// Binds `model` (not null).
+  void setModel(M model) {
+    assert(model !is null, "model must not be null");
+    fTracker = ModelTracker!M(model);
+  }
+
+  /// Binds a copy of the initialized tracker `src`, so the next `update()`
+  /// reports a change.
+  void setTracker(ref ModelTracker!M src) {
+    assert(src.getModel() !is null, "src must be initialized");
+    fTracker = ModelTracker!M.from(src);
+  }
+
+  /// True when a model or tracker was set.
+  bool isBound() const nothrow @safe @nogc {
+    return !fTracker.isNull;
+  }
+
+  /// Returns the tracker, first binding the model of `makeDefault` when
+  /// unbound. `makeDefault` is required only in that case.
+  ref ModelTracker!M resolveOrCreate(scope M delegate() makeDefault) {
+    if (fTracker.isNull) {
+      assert(makeDefault !is null, "makeDefault must not be null");
+      setModel(makeDefault());
+    }
+    return fTracker.get;
+  }
+
+  /// Returns the tracker; asserts with `message` that it is bound.
+  ref ModelTracker!M require(string message) {
+    assert(!fTracker.isNull, message);
+    return fTracker.get;
+  }
+
+private:
+  Nullable!(ModelTracker!M) fTracker;
 }
 
 /// Stores `model` into builder `tracker`.
@@ -365,4 +415,80 @@ unittest {
   assert(tracker.get.getModel() is m3);
   assert(tracker.get.update());
   assert(!tracker.get.update());
+}
+
+unittest {
+  static final class BoundModel : VersionedModel {}
+
+  auto first = new BoundModel();
+  auto second = new BoundModel();
+
+  ModelBinding!BoundModel binding;
+  assert(!binding.isBound());
+  binding.setModel(first);
+  assert(binding.isBound());
+  assert(binding.require("unbound").getModel() is first);
+  assert(binding.resolveOrCreate(null).getModel() is first);
+
+  auto src = ModelTracker!BoundModel(second);
+  assert(src.update());
+  binding.setTracker(src);
+  assert(binding.require("unbound").getModel() is second);
+  // The copy has not seen the version; the returned tracker is the stored one.
+  assert(binding.require("unbound").update());
+  assert(!binding.require("unbound").update());
+
+  ModelBinding!BoundModel lazyBinding;
+  int made = 0;
+  BoundModel makeDefault() {
+    made++;
+    return first;
+  }
+  assert(lazyBinding.resolveOrCreate(&makeDefault).getModel() is first);
+  assert(lazyBinding.isBound());
+  assert(lazyBinding.resolveOrCreate(&makeDefault).getModel() is first);
+  assert(made == 1);
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.object_registry : ObjectRegistry;
+  import yguilib.widgets.widget_view : WidgetViewBase,
+    WidgetViewController;
+
+  static final class FoundView : WidgetViewBase {
+    override bool update() {
+      return false;
+    }
+  }
+
+  static final class OtherRegistry : UiRegistry {
+    ObjectRegistry!WidgetViewController ctrls;
+    ObjectRegistry!WidgetView views;
+
+    this() {
+      ctrls = new ObjectRegistry!WidgetViewController();
+      views = new ObjectRegistry!WidgetView();
+    }
+
+    override ObjectRegistry!WidgetViewController
+    getWidgetViewControllers() {
+      return ctrls;
+    }
+
+    override ObjectRegistry!WidgetView getWidgetViews() {
+      return views;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto custom = new OtherRegistry();
+  auto inUi = new FoundView();
+  auto inCustom = new FoundView();
+  ui.getWidgetViews().register("test.found", inUi);
+  custom.getWidgetViews().register("test.found", inCustom);
+
+  assert(findBuilderView!FoundView(ui, null, "test.found") is inUi);
+  assert(findBuilderView!FoundView(ui, custom, "test.found") is inCustom);
+  assert(findBuilderView!FoundView(ui, custom, "test.missing") is null);
 }

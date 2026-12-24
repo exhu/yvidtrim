@@ -1,24 +1,26 @@
 /**
- * common.d - Shared input-state, registry, event, and composite tree
- * helpers for `yguilib.controls`.
+ * common.d - Shared input-state, registry, event, control root, and
+ * composite tree helpers for `yguilib.controls`.
  */
 module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandRegistry;
+import yguilib.controls.options : ControlOptions, SizeOptions;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : CheckmarkStyle, defaultDisabledColors,
   WidgetColors;
 import yguilib.events.app_event : ViewAppEventBuilder;
-import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
+import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
+  nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors,
   Border;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : BuilderSizeSpec, Size;
+import yguilib.widgets.layout_comp : Size;
 
 package(yguilib):
 
@@ -104,13 +106,106 @@ ControlRoot makeControlRoot(
 ) {
   assert(ui !is null, "ui must not be null");
   assert(size !is null, "size must not be null");
-  const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, size);
+  const RectF initRect = SizeOptions.resolveInitialRect(rect, size);
   auto b = WidgetBuilder.make(ui)
     .parent(parent)
     .name(name)
     .rect(initRect)
     .component(size);
   return ControlRoot(b, initRect);
+}
+
+/// Composed root name + sizing options shared by sized control builders.
+struct ControlBase {
+  /// Returns a `ControlBase` with fallback `defaultName` (usable in struct
+  /// field initializers).
+  static ControlBase withDefaultName(string defaultName)
+  nothrow @safe @nogc {
+    ControlBase b;
+    b.fDefaultName = defaultName;
+    return b;
+  }
+
+  /// Sets the root widget name (empty or null = the default name).
+  void setName(string widgetName) nothrow @safe @nogc {
+    fName = widgetName;
+  }
+
+  /// Replaces the sizing options.
+  void setSizing(SizeOptions opts) nothrow @safe @nogc {
+    fSizing = opts;
+  }
+
+  /// The set name, or the default name.
+  string resolvedName() const nothrow @safe @nogc {
+    return orDefault(fName, fDefaultName);
+  }
+
+  /// The sizing options.
+  ref SizeOptions sizing() return nothrow @safe @nogc {
+    return fSizing;
+  }
+
+  /// Starts the control root widget using `resolvedName()` and `size`.
+  /// `parent` is allowed to be null.
+  ControlRoot startRoot(
+    UiSystem ui,
+    Widget parent,
+    RectF rect,
+    Size size
+  ) const {
+    return makeControlRoot(ui, parent, resolvedName(), rect, size);
+  }
+
+private:
+  string fDefaultName;
+  string fName;
+  SizeOptions fSizing;
+}
+
+/// Asserts with `msg` that `id` is null or registered in `registry`.
+void assertEventRegistered(EventRegistry registry, EventId id, string msg) {
+  assert(registry !is null, "registry must not be null");
+  assert(id.isNull || registry.isRegistered(id), msg);
+}
+
+/// Returns `id`, or `fallback` when `id` is null; asserts with `msg` that the
+/// result is a non-null id registered in `registry`.
+EventId resolveOptionalEvent(
+  EventRegistry registry,
+  EventId id,
+  EventId fallback,
+  string msg
+) {
+  const EventId res = id.isNull ? fallback : id;
+  assert(!res.isNull, msg);
+  assertEventRegistered(registry, res, msg);
+  return res;
+}
+
+/// Returns a map of each of `ids` (none null) to itself.
+EventIdMap identityEventMap(const(EventId)[] ids) {
+  EventIdMap map;
+  foreach (id; ids) {
+    map.set(id, id);
+  }
+  return map;
+}
+
+/// Makes `w` the root of the view `viewName` that renames event `fromId` to
+/// `toId` (null = suppress), and updates it.
+void attachRenamedView(
+  Widget w,
+  string viewName,
+  EventId fromId,
+  EventId toId
+) {
+  assert(w !is null, "w must not be null");
+  auto view = new ViewComponent();
+  view.widgetViewName = viewName;
+  view.renameIds.set(fromId, toId);
+  w.components.view = view;
+  w.update(WidgetUpdateScope.parentView);
 }
 
 /// Background and border of a widget.
@@ -150,6 +245,46 @@ string commandTooltipText(CommandRegistry commands, EventId id) {
   const string label = commands.label(id);
   const string shortcut = commands.shortcutText(id);
   return shortcut.length == 0 ? label : label ~ " (" ~ shortcut ~ ")";
+}
+
+/// When `opts.tooltip` is not set, sets it to the tooltip of command
+/// `commandId` (registered in `commands`), unless that text is empty.
+void applyDefaultCommandTooltip(
+  CommandRegistry commands,
+  EventId commandId,
+  ref ControlOptions opts
+) {
+  if (!opts.tooltip.isNull) {
+    return;
+  }
+  const string tip = commandTooltipText(commands, commandId);
+  if (tip.length > 0) {
+    opts = opts.withTooltipText(tip);
+  }
+}
+
+/**
+ * Starts a full-window layer widget anchored to all four edges of `parent`
+ * (allowed to be null) and sized by its content.
+ */
+WidgetBuilder fullWindowLayerBuilder(
+  UiSystem ui,
+  Widget parent,
+  string layerName,
+  RectF rect,
+  bool visible
+) {
+  assert(ui !is null, "ui must not be null");
+  return WidgetBuilder.make(ui)
+    .parent(parent)
+    .name(layerName)
+    .rect(rect)
+    .visible(visible)
+    .autoSize()
+    .anchorLeft(0.0f)
+    .anchorTop(0.0f)
+    .anchorRight(0.0f)
+    .anchorBottom(0.0f);
 }
 
 /// Returns `value` when non-empty, or `fallback` otherwise.
@@ -424,4 +559,93 @@ unittest {
   auto f = flat.build();
   assert(f.components.background.style == Background.Style.rect);
   assert(f.components.border is null);
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  auto base = ControlBase.withDefaultName("control");
+  assert(base.resolvedName() == "control");
+  base.setName("");
+  assert(base.resolvedName() == "control");
+  base.setName("custom");
+  assert(base.resolvedName() == "custom");
+
+  base.setSizing(SizeOptions.fixed(40, 20));
+  base.sizing() = base.sizing().withMinWidth(3);
+  assert(base.sizing().hasMinWidth());
+  auto size = base.sizing().resolveAuto();
+  auto parent = ui.makeWidget();
+  auto root = base.startRoot(ui, parent, RectF(1, 2, 5, 5), size);
+  auto w = root.builder.build();
+  assert(w.name == "custom" && w.rect == RectF(1, 2, 40, 20));
+  assert(w.components.size is size && size.minWidth == 3);
+  assert(parent.getChildren()[0] is w);
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  auto reg = ui.getEvents();
+  const a = reg.register("test.common.a");
+  const b = reg.register("test.common.b");
+
+  assertEventRegistered(reg, nullEventId, "unregistered");
+  assertEventRegistered(reg, a, "unregistered");
+  assert(resolveOptionalEvent(reg, nullEventId, b, "unregistered") == b);
+  assert(resolveOptionalEvent(reg, a, b, "unregistered") == a);
+  assert(resolveOptionalEvent(reg, a, nullEventId, "unregistered") == a);
+
+  const map = identityEventMap([a, b]);
+  assert(map.length == 2);
+  assert(*map.lookup(a) == a && *map.lookup(b) == b);
+  assert(identityEventMap(null).empty);
+
+  auto w = ui.makeWidget();
+  attachRenamedView(w, "SomeView", a, b);
+  assert(w.components.view.widgetViewName == "SomeView");
+  assert(*w.components.view.renameIds.lookup(a) == b);
+}
+
+unittest {
+  import yguilib.commands.registry : CommandDef, CommandInfo;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widgets.layout_comp : SizingMode;
+
+  static struct Cmds {
+    CommandDef play;
+    CommandDef silent;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto commands = ui.getCommands();
+  const cmds = commands.registerSet!Cmds("test.common.cmd", [
+    CommandInfo("play", "Play"),
+    CommandInfo("silent", ""),
+  ]);
+
+  ControlOptions opts;
+  applyDefaultCommandTooltip(commands, cmds.silent.id, opts);
+  assert(opts.tooltip.isNull);
+  applyDefaultCommandTooltip(commands, cmds.play.id, opts);
+  assert(opts.tooltip.get == "Play");
+  auto custom = ControlOptions().withTooltipText("Custom");
+  applyDefaultCommandTooltip(commands, cmds.play.id, custom);
+  assert(custom.tooltip.get == "Custom");
+
+  auto parent = ui.makeWidget();
+  const rect = RectF(1, 2, 3, 4);
+  auto layer = fullWindowLayerBuilder(ui, parent, "layer", rect, false)
+    .build();
+  assert(layer.name == "layer" && layer.rect == rect && !layer.visible);
+  assert(parent.getChildren()[0] is layer);
+  assert(layer.components.size.width.mode == SizingMode.auto_);
+  assert(layer.components.size.height.mode == SizingMode.auto_);
+  const anchor = layer.components.anchor;
+  assert(anchor.left.get == 0 && anchor.top.get == 0);
+  assert(anchor.right.get == 0 && anchor.bottom.get == 0);
+  auto shown = fullWindowLayerBuilder(ui, null, "shown", rect, true).build();
+  assert(shown.visible);
 }
