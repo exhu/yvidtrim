@@ -33,7 +33,7 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
-│   │   │   ├── button.d, checkbox*.d, combobox.d # builders; cb model+view
+│   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders, opts
 │   │   │   ├── internal/             # common (arrows, view events),
 │   │   │   │                         # composite_view, control_events/models
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
@@ -113,8 +113,8 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
 **Controls**: a button is one widget with `PressAction` (event or command;
 `PressRepeat`) and `StateLook` (state colours and fades). Checkboxes and tabs
 are trees shown by a `WidgetView` from `ViewArguments` models (`CheckboxModel`;
-`TabsModel`, optional `SwitcherModel`). `.command(def)` of button and checkbox
-builders fires it and mirrors its `CommandStateModel` state (and `PopupMenu`).
+`TabsModel`, optional `SwitcherModel`). `ActivationOptions.fromCommand` makes a
+button or checkbox fire and mirror a command (`CommandStateModel`; `PopupMenu`).
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):
@@ -125,7 +125,7 @@ hittable widget swallows clicks. `PressState`/`HoverState`: for looks. **Focus**
 F6/Shift+F6 jump groups (memory); clicks focus without the `FocusRingSystem`
 ring (priority 50). `FocusControl` focuses widgets/groups. Enter (Space only
 after keyboard focus: `getFocusVisible`) presses a focused `ButtonBuilder`
-button (`.focusable(false)` opts out); scroll boxes get keys.
+button (`ControlOptions.focusable` opts out); scroll boxes get keys.
 **Commands & input modes**: `UiSystem` tracks `InputMode` (`normal`,
 `widgetFocus`, `modalDialog`, `capturedViewport`) and an `InputContextStack`
 (`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on

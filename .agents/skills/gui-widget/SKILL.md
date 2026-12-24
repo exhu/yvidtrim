@@ -99,6 +99,12 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Define a fluent `*Builder` struct with
   `build(UiSystem ui, Widget parent, RectF rect)` (no default parameter
   values; see `codestyle.md`).
+- `ButtonBuilder` and `CheckboxBuilder` take visibility, focus, anchor and
+  tooltip as `options(ControlOptions)`, and an event or command as
+  `activation(ActivationOptions)` (`yguilib.controls.options`). Each call
+  replaces the whole struct.
+- Inside `yguilib`, start root widgets with `makeControlRoot` and style faces
+  with `applyFace` (`yguilib.controls.internal.common`).
 - Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
   to the root widget so child `MouseEvent` triggers bubble up and get
   translated by `WidgetView`.
