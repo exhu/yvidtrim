@@ -641,7 +641,7 @@ unittest {
   assert(titleLabel.components.textLabel.caption == "Settings");
   auto btn = header.getChildren()[1];
   assert(btn.name == "hdrCloseBtn");
-  assert(btn.components.button.actionEvent == settingsClose);
+  assert(btn.components.pressAction.event == settingsClose);
 
   DialogHeaderBuilder noCloseId;
   auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
@@ -650,8 +650,8 @@ unittest {
   // Default: `DialogEvents.close`.
   DialogHeaderBuilder dflt;
   auto withDefault = dflt.name("dflt").build(h.ui, h.b);
-  assert(withDefault.getChildren()[1].components.button
-    .actionEvent == h.ui.getEvents().set!DialogEvents().close);
+  assert(withDefault.getChildren()[1].components.pressAction
+    .event == h.ui.getEvents().set!DialogEvents().close);
 }
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.

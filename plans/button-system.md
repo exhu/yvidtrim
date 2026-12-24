@@ -36,7 +36,7 @@ KeyActivationSystem -+-- began/ended --> PressActionSystem --> event/command
 | File                   | Status  |
 |------------------------|---------|
 | `button-system-01.md` | done    |
-| `button-system-02.md` | pending |
+| `button-system-02.md` | done    |
 | `button-system-03.md` | pending |
 | `button-system-04.md` | pending |
 

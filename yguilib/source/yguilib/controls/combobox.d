@@ -463,7 +463,8 @@ version (unittest) {
 unittest {
   auto f = new ComboFixture();
   assert(f.box.name == "box");
-  assert(f.box.components.button !is null && f.box.components.focus !is null);
+  assert(f.box.components.pressAction !is null);
+  assert(f.box.components.focus !is null);
   assert(f.box.components.textLabel.caption == ".mp4");
   assert(f.menu !is null && !f.menu.isOpen());
   assert(f.menu.getRootWidget().name == "boxMenu");

@@ -782,8 +782,8 @@ private:
 
 /// Capture-pass system that intercepts the next key, mouse, or gamepad button
 /// press while Page 16 is in interactive rebind-listening mode. Runs before
-/// `FocusSystem` (-100), `ButtonSystem` (0), `CommandKeySystem` (100), and
-/// `UiSystemImpl.dispatchToControllers` (which blocks raw input under the
+/// `FocusSystem` (-100), `KeyActivationSystem` (0), `CommandKeySystem` (100),
+/// and `UiSystemImpl.dispatchToControllers` (which blocks raw input under the
 /// blocking `rebindInputContext`).
 final class RebindCaptureSystem : WidgetSystem {
   @disable this();

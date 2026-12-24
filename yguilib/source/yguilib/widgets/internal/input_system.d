@@ -11,6 +11,8 @@ import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.internal.press_action_system : PressActionSystem,
+  PressSource;
 import yguilib.widgets.internal.press_support : PressMark,
   pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
@@ -31,6 +33,13 @@ final class InputSystem : WidgetSystem {
   this(WidgetSystemHost host) {
     assert(host !is null);
     this.host = host;
+  }
+
+  /// Reports primary button presses to `system`; without it, `PressAction`
+  /// has no effect here.
+  void setPressActions(PressActionSystem system) {
+    assert(system !is null, "system must not be null");
+    fPressActions = system;
   }
 
   override int getPriority() const nothrow @safe {
@@ -105,6 +114,7 @@ final class InputSystem : WidgetSystem {
     fPersistentWindowId = lastWindowId;
     fPersistentOrigin = hasLastMousePos ? lastMousePos : lastPressPos;
     // The release goes to the captured widget only.
+    endPrimaryPress(pressedWidgets[1], false);
     fPressMark.moveTo(null, host);
     syncCursorCapture();
   }
@@ -248,15 +258,16 @@ private:
       }
 
       // The first hittable widget is the target and always blocks; a
-      // disabled one (or one without MouseEvent) swallows the press.
-      if (w.components.mouseEvent !is null && isEffectivelyEnabled(w)) {
+      // disabled one (or one without press handling) swallows the press.
+      if (hasPressHandling(w) && isEffectivelyEnabled(w)) {
         if (btn < maxMouseButtons) {
           pressedWidgets[btn] = w;
           lastPressPos = p;
           syncCursorCapture();
         }
 
-        if (!w.components.mouseEvent.mouseDown.isNull) {
+        if (w.components.mouseEvent !is null &&
+            !w.components.mouseEvent.mouseDown.isNull) {
           const float lx = p.x - vw.absRect.x;
           const float ly = p.y - vw.absRect.y;
           auto val = MouseEvent.AppEventViewValue.pack(
@@ -264,8 +275,23 @@ private:
           );
           sendMouseEvent(w, w.components.mouseEvent.mouseDown, val);
         }
+        if (btn == 1 && fPressActions !is null) {
+          fPressActions.beginPress(w, PressSource.mouse);
+        }
       }
       return;
+    }
+  }
+
+  static bool hasPressHandling(const Widget w) {
+    return w.components.mouseEvent !is null ||
+      w.components.pressAction !is null;
+  }
+
+  /// Reports the end of a primary button press of `w` (null = no press).
+  void endPrimaryPress(Widget w, bool activated) {
+    if (w !is null && fPressActions !is null) {
+      fPressActions.endPress(w, PressSource.mouse, activated);
     }
   }
 
@@ -280,10 +306,23 @@ private:
     pressedWidgets[btn] = null;
     syncCursorCapture();
 
-    if (target.getReleased() || !isEffectivelyEnabled(target) ||
-        !isEffectivelyVisible(target))
+    if (!isPressable(target)) {
+      if (btn == 1) {
+        endPrimaryPress(target, false);
+      }
       return;
+    }
+    const bool isClick = btn == 1 && isTopmostHit(widgets, target, p);
+    sendMouseUp(target, btn, p, isClick, widgets);
+    if (btn == 1) {
+      endPrimaryPress(target, isClick);
+    }
+  }
 
+  /// Sends `mouseUp` and, if `isClick`, `click` of `target`.
+  void sendMouseUp(
+    Widget target, ubyte btn, PointF p, bool isClick, VisibleWidgets widgets
+  ) {
     MouseEvent me = target.components.mouseEvent;
     if (me is null || (me.mouseUp.isNull && me.click.isNull))
       return;
@@ -296,7 +335,7 @@ private:
       MouseEvent.PackParams(lx, ly, btn, hit.inside, 0.0f, 0.0f, p.x, p.y)
     );
     sendMouseEvent(target, me.mouseUp, val);
-    if (btn == 1 && isTopmostHit(widgets, target, p)) {
+    if (isClick) {
       sendMouseEvent(target, me.click, val);
     }
   }
@@ -601,6 +640,9 @@ private:
 
   void handleWindowMouseLeave(VisibleWidgets widgets) {
     hasLastMousePos = false;
+    // Stops a repeat: the release may never arrive. The widget stays pressed,
+    // so returning and releasing over it is still a click.
+    endPrimaryPress(pressedWidgets[1], false);
     fPressMark.moveTo(null, host);
     updateHoverState(lastMousePos, widgets, false);
   }
@@ -705,6 +747,7 @@ private:
     fPersistentCapture = null;
     hoveredWidgets.clear();
     hoverScratch.clear();
+    endPrimaryPress(pressedWidgets[1], false);
     pressedWidgets[] = null;
     hasLastMousePos = false;
     fPressMark.moveTo(null, host);
@@ -718,6 +761,8 @@ private:
   ReusableArray!HoverEntry hoverScratch;
   Widget[maxMouseButtons] pressedWidgets;
   PressMark!"byMouse" fPressMark;
+  /// Null until `setPressActions`.
+  PressActionSystem fPressActions;
   bool hasCursorCapture = false;
   bool hasCursorLock = false;
   uint lockWindowId = 0;

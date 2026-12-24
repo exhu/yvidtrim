@@ -1,11 +1,14 @@
 /**
  * key_activation_system.d - `KeyActivationSystem`: sends
- * `KeyboardEvent.activate` of the focused widget on Enter/Space.
+ * `KeyboardEvent.activate` of the focused widget on Enter/Space, and presses
+ * its `PressAction`.
  */
 module yguilib.widgets.internal.key_activation_system;
 
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.keyboard : Scancode;
+import yguilib.widgets.internal.press_action_system : PressActionSystem,
+  PressSource;
 import yguilib.widgets.internal.press_support : isActivationKey, isSpaceKey,
   PressMark, pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -26,11 +29,19 @@ package(yguilib):
  * - Space works only after keyboard or API focus (`getFocusVisible`), like
  *   for buttons; after mouse focus it is not consumed.
  * - A newer activation key press replaces one that is still held.
+ * - A widget with a `PressAction` is pressed for as long as the key is held.
  * - `PressState.byKey` is set while the key is held and the widget can still
  *   be activated.
  */
 final class KeyActivationSystem : WidgetSystem {
   this() nothrow @safe {
+  }
+
+  /// Reports key presses to `system`; without it, `PressAction` has no effect
+  /// here.
+  void setPressActions(PressActionSystem system) {
+    assert(system !is null, "system must not be null");
+    pressActions = system;
   }
 
   override SystemPhase getPhases() const nothrow @safe {
@@ -76,6 +87,15 @@ private:
   /// Key holding `pressed`.
   Scancode pressScancode;
   PressMark!"byKey" pressMark;
+  /// Null until `setPressActions`.
+  PressActionSystem pressActions;
+
+  /// Reports the end of the key press of `w` (null = no press).
+  void endPress(Widget w, bool activated) {
+    if (w !is null && pressActions !is null) {
+      pressActions.endPress(w, PressSource.key, activated);
+    }
+  }
 
   /// Returns true if the key was consumed.
   bool handleKeyDown(in AppEvent.KeyData k, WidgetSystemHost h) {
@@ -84,9 +104,13 @@ private:
       return false;
     }
     if (!k.repeat) {
+      endPress(pressed, false);
       pressed = w;
       pressScancode = k.scancode;
       pressMark.moveTo(pressStateFromWidget(w), h);
+      if (pressActions !is null) {
+        pressActions.beginPress(w, PressSource.key);
+      }
     }
     return true;
   }
@@ -100,7 +124,8 @@ private:
     Widget w = pressed;
     pressed = null;
     pressMark.moveTo(null, h);
-    if (focusedTarget(h) is w) {
+    const bool activated = focusedTarget(h) is w;
+    if (activated && hasActivateEvent(w)) {
       passViewEvent(
         h, w,
         ViewAppEventBuilder(w.components.keyboardEvent.activate)
@@ -108,6 +133,7 @@ private:
           .build()
       );
     }
+    endPress(w, activated);
     return true;
   }
 
@@ -123,11 +149,16 @@ private:
   static Widget focusedTarget(WidgetSystemHost h) {
     Widget w = h.getFocusedWidget();
     if (w is null || w.getReleased() || !isEffectivelyEnabled(w) ||
-        !isEffectivelyVisible(w) || w.components.keyboardEvent is null ||
-        w.components.keyboardEvent.activate.isNull) {
+        !isEffectivelyVisible(w) ||
+        (!hasActivateEvent(w) && w.components.pressAction is null)) {
       return null;
     }
     return w;
+  }
+
+  static bool hasActivateEvent(const Widget w) {
+    return w.components.keyboardEvent !is null &&
+      !w.components.keyboardEvent.activate.isNull;
   }
 }
 

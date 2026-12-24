@@ -1,13 +1,11 @@
 /**
  * button.d - Plain push button control: `ButtonBuilder` and `createButton`.
  *
- * The `ButtonComponent` (with `ButtonTrigger`, `ButtonRepeat`) is in
- * `yguilib.widgets.button_comp` and its `ButtonStyle` in `yguilib.style`; its
- * behaviour (press animation, action
- * events, repeat, keyboard, disabled state, timers) is implemented by
- * `ButtonSystem` in `yguilib.widgets.internal.button_system`, which processes
- * every visible widget carrying the component. This module's tests cover the
- * builder together with that system.
+ * A button is one widget without a component or system of its own. The builder
+ * combines generic components: `PressAction` (event or command, trigger,
+ * repeat), `PressState` and `StateLook` (`ButtonStyle` colours, press
+ * animation), `Focus`, and the face (`Background`, `Border`, `TextLabel` or
+ * `IconComponent`). `Widget.inputEnabled` is the enabled flag.
  */
 module yguilib.controls.button;
 
@@ -16,22 +14,17 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
   defaultButtonWidth, IconStyle, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
-import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonComponent, ButtonRepeat,
-  ButtonTrigger, applyButtonRestColors;
-import yguilib.widgets.drawing_comp : Border, TextLabel, applyColors;
+import yguilib.widgets.drawing_comp : Border, TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
-import yguilib.widgets.internal.button_system : ButtonSystem;
+import yguilib.widgets.input_comp : PressAction, PressRepeat, PressState,
+  PressTrigger;
 import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
   FluentBuilderSizing, Insets, Size, SizingMode;
-import yguilib.widgets.system : SystemEventResult, SystemPhase,
-  WidgetSystemContext;
+import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.tooltip_comp : Tooltip;
 
 /// Widget construction styling options (caption, colours, shape, padding,
@@ -58,8 +51,8 @@ struct ButtonBuilder {
   bool isChecked = false;
   bool isVisible = true;
   bool isFocusable = true;
-  ButtonTrigger buttonTrigger = ButtonTrigger.release;
-  ButtonRepeat buttonRepeat;
+  PressTrigger buttonTrigger = PressTrigger.release;
+  PressRepeat buttonRepeat;
   EventId commandId;
 
   /// Sets the widget name (a default is used when empty).
@@ -200,20 +193,20 @@ struct ButtonBuilder {
   }
 
   /// Sets when the action event is sent (release by default).
-  ref ButtonBuilder trigger(ButtonTrigger t) return {
+  ref ButtonBuilder trigger(PressTrigger t) return {
     buttonTrigger = t;
     return this;
   }
 
   /// Enables auto-repeat with `delayMs` before the first repeated event
-  /// and `intervalMs` between later ones (needs `ButtonTrigger.press`).
+  /// and `intervalMs` between later ones (needs `PressTrigger.press`).
   ref ButtonBuilder repeatWithTiming(uint delayMs, uint intervalMs) return {
-    buttonRepeat = ButtonRepeat(true, delayMs, intervalMs);
+    buttonRepeat = PressRepeat(true, delayMs, intervalMs);
     return this;
   }
 
-  /// Sets the auto-repeat settings; enabled needs `ButtonTrigger.press`.
-  ref ButtonBuilder repeat(in ButtonRepeat r) return {
+  /// Sets the auto-repeat settings; enabled needs `PressTrigger.press`.
+  ref ButtonBuilder repeat(in PressRepeat r) return {
     buttonRepeat = r;
     return this;
   }
@@ -246,8 +239,8 @@ struct ButtonBuilder {
   /// Builds the button widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(
-      !buttonRepeat.enabled || buttonTrigger == ButtonTrigger.press,
-      "repeat requires ButtonTrigger.press"
+      !buttonRepeat.enabled || buttonTrigger == PressTrigger.press,
+      "repeat requires PressTrigger.press"
     );
     assert(
       !buttonRepeat.enabled || buttonRepeat.intervalMs > 0,
@@ -257,37 +250,8 @@ struct ButtonBuilder {
     const bool commandEnabled = prepareCommand(ui);
     const bool startEnabled = isEnabled && commandEnabled;
     auto b = makeButtonBase(ui, parent, rect, "button");
-    auto comp = new ButtonComponent();
-    comp.style = buttonStyle;
-    comp.style.normal = WidgetColors(
-      config.normalBg,
-      config.borderColor,
-      config.textColor
-    );
-    assert(
-      config.actionEvent.isNull
-        || ui.getEvents().isRegistered(config.actionEvent),
-      "button actionEvent is not registered in this registry"
-    );
-    comp.actionEvent = config.actionEvent;
-    comp.trigger = buttonTrigger;
-    comp.repeat = buttonRepeat;
-    comp.basePadding = config.padding;
-    comp.appliedEnabled = startEnabled;
-    bool startChecked = isChecked;
-    if (!commandId.isNull) {
-      comp.bindCommand(ui.getCommands(), commandId);
-      if (comp.isCheckable) {
-        startChecked =
-          ui.getCommands().getStateModel().getChecked(commandId);
-      }
-      // The current state is applied below; syncing it again would override
-      // `enabled(false)`.
-      comp.commandTracker.get.update();
-    }
-    comp.isChecked = startChecked;
-    comp.appliedChecked = startChecked;
-    b.component(comp);
+    PressAction action = makePressAction(ui);
+    b.component(action).component(new PressState());
     if (!startEnabled) {
       b.inputEnabled(false);
     }
@@ -303,11 +267,8 @@ struct ButtonBuilder {
       w.components.icon.style = iconStyle;
       w.components.icon.setIcon(iconGlyph);
     }
-    if (!startEnabled) {
-      applyColors(w, comp.style.disabled);
-    } else if (startChecked) {
-      applyColors(w, comp.style.checked);
-    }
+    w.components.stateLook = makeStateLook(ui, action);
+    w.components.stateLook.reset(w);
     return w;
   }
 
@@ -320,6 +281,39 @@ private:
   bool hasIcon = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
+
+  PressAction makePressAction(UiSystem ui) {
+    assert(
+      config.actionEvent.isNull
+        || ui.getEvents().isRegistered(config.actionEvent),
+      "button actionEvent is not registered in this registry"
+    );
+    auto action = new PressAction();
+    action.event = config.actionEvent;
+    action.trigger = buttonTrigger;
+    action.repeat = buttonRepeat;
+    if (!commandId.isNull) {
+      action.bindCommand(ui.getCommands(), commandId);
+      // `build` applies the current state; syncing it again would override
+      // `enabled(false)`.
+      action.commandTracker.get.update();
+    }
+    return action;
+  }
+
+  StateLook makeStateLook(UiSystem ui, const PressAction action) {
+    auto look = new StateLook();
+    look.style = buttonStyle;
+    look.style.normal = WidgetColors(
+      config.normalBg,
+      config.borderColor,
+      config.textColor
+    );
+    look.isChecked = action.isCheckable
+      ? ui.getCommands().getStateModel().getChecked(commandId)
+      : isChecked;
+    return look;
+  }
 
   /**
    * Creates a `WidgetBuilder` with name, rect, size, anchor, padding, face
@@ -475,7 +469,9 @@ unittest {
   assert(btn.components.textLabel.fontSize == 15.0f);
   assert(btn.components.textLabel.alignment == TextLabel.Alignment.center);
   assert(btn.components.size.padding == Insets.vh(2.0f, 4.0f));
-  assert(btn.components.button !is null);
+  assert(btn.components.pressAction !is null);
+  assert(btn.components.pressState !is null);
+  assert(btn.components.stateLook !is null);
   assert(btn.components.tooltip.resolveText(btn) == "Hint");
 
   // Rect background and no border when radius and border width are 0
@@ -514,784 +510,272 @@ unittest {
   assert(fracBtn.components.size.height == Dimension(28.0f, SizingMode.fixed));
 }
 
-version (unittest) private AppEvent mouseEv(
-  AppEvent.Kind kind,
-  float x,
-  float y
-) {
-  auto ev = AppEvent(kind);
-  ev.getMouse().x = x;
-  ev.getMouse().y = y;
-  ev.getMouse().button = 1;
-  return ev;
-}
-
-// Unit tests for ButtonBuilder, enabled state, and ButtonSystem
-unittest {
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+version (unittest) {
+  import yguilib.commands.registry : CommandInfo, CommandPayload,
+    CommandPhase, CommandSource, KeyBinding;
+  import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import std.math : isClose;
-  import yguilib.widgets.visible : VisibleWidget;
-
-  bool colorClose(ColorF a, ColorF b) {
-    return isClose(a.r, b.r) && isClose(a.g, b.g) && isClose(a.b, b.b) &&
-      isClose(a.a, b.a);
-  }
-
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
-
-  // Builder tree and defaults
-  ButtonBuilder b;
-  auto btn = b
-    .text("OK")
-    .bg(ColorF(0.3f, 0.3f, 0.3f, 1.0f))
-    .fixedSize(100.0f, 30.0f)
-    .action(host.evId("okClicked"))
-    .build(testUi, null, RectF(10, 10, 100, 30));
-  assert(btn !is null);
-  assert(btn.name == "button");
-  assert(btn.inputEnabled);
-  assert(btn.components.textLabel.caption == "OK");
-  auto comp = btn.components.button;
-  assert(comp !is null);
-  assert(comp.appliedEnabled);
-  assert(comp.actionEvent == host.evId("okClicked"));
-  assert(comp.style.normal.bg == ColorF(0.3f, 0.3f, 0.3f, 1.0f));
-  assert(comp.style.normal.border == ButtonConfig.init.borderColor);
-  assert(comp.basePadding == ButtonConfig.init.padding);
-  assert(comp.style.sinkPx == 2.0f);
-  assert(btn.components.background.color == comp.style.normal.bg);
-
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  assert((sys.getPhases() & SystemPhase.event) != 0);
-  assert((sys.getPhases() & SystemPhase.postLayout) != 0);
-  assert((sys.getPhases() & SystemPhase.update) == 0);
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(10, 10, 100, 30), false, RectF.init),
-  ];
-  const Insets base = comp.basePadding;
-
-  // Hover (motion without press) starts no timer
-  auto res = sys.handleEvent(
-    mouseEv(AppEvent.Kind.mouseMotion, 50, 20), ctx
-  );
-  assert(!res.consumed && !res.requestUpdateView);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Press -> timer active, progress and sink grow, padding shifts
-  res = sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  assert(!res.consumed);
-  assert(comp.isPressed);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  foreach (_; 0 .. 10) {
-    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  }
-  assert(comp.pressProgress == 1.0f);
-  assert(comp.appliedSink == 2);
-  assert(btn.components.size.padding.top == base.top + 2.0f);
-  assert(btn.components.size.padding.bottom == base.bottom - 2.0f);
-  assert(colorClose(btn.components.background.color, comp.style.pressed.bg));
-  // Fully pressed and held: settled, timer stopped
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Release inside -> exactly one event
-  host.sentEvents = null;
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 50, 20), ctx);
-  assert(!comp.isPressed);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
-  assert(host.sentEvents[0].getView().id == host.evId("okClicked"));
-  assert(host.sentEvents[0].getView().widget is btn);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  }
-  assert(comp.pressProgress == 0.0f && comp.appliedSink == 0);
-  assert(btn.components.size.padding == base);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Press, drag off (un-sinks), drag back (re-sinks), drag off, release
-  host.sentEvents = null;
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(comp.pressProgress > 0.0f);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
-  assert(!comp.isPressed);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 60, 20), ctx);
-  assert(comp.isPressed);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
-  assert(!comp.isPressed);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
-  assert(host.sentEvents.length == 0);
-  foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  }
-  assert(comp.pressProgress == 0.0f);
-  assert(btn.components.size.padding == base);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Window mouse leave un-presses visually, release still cancels
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  auto leave = AppEvent(AppEvent.Kind.windowMouseLeave);
-  sys.handleEvent(leave, ctx);
-  assert(!comp.isPressed);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
-  assert(host.sentEvents.length == 0);
-  foreach (_; 0 .. 20) {
-    sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  }
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // inputEnabled = false mid-press: pressed button is ignored at once,
-  // postLayout applies muted colours and cancels the press
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(comp.appliedSink > 0);
-  btn.setDirty(false);
-  btn.setLayoutDirty(false);
-  btn.inputEnabled = false;
-  btn.update(WidgetUpdateScope.visuals);
-  assert(btn.getDirty() && !btn.getLayoutDirty());
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(!sys.isAnyAnimating());
-  sys.postLayout(ctx);
-  assert(!comp.appliedEnabled);
-  assert(comp.pressProgress == 0.0f && !comp.isPressed);
-  assert(btn.components.size.padding == base);
-  assert(btn.components.background.color == comp.style.disabled.bg);
-  assert(btn.components.textLabel.color == comp.style.disabled.text);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 50, 20), ctx);
-  assert(host.sentEvents.length == 0);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Press on disabled button is ignored
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  assert(!comp.isPressed && !sys.isAnyAnimating());
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 50, 20), ctx);
-  assert(host.sentEvents.length == 0);
-
-  // Re-enable restores normal colours on the next postLayout
-  btn.inputEnabled = true;
-  btn.update(WidgetUpdateScope.visuals);
-  sys.postLayout(ctx);
-  assert(comp.appliedEnabled);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  assert(btn.components.border.color == comp.style.normal.border);
-  assert(btn.components.textLabel.color == comp.style.normal.text);
-
-  // Builder-disabled button and null-safety
-  ButtonBuilder db;
-  auto dis = db.enabled(false).action(host.evId("never"))
-    .build(testUi, null, RectF(200, 10, 100, 30));
-  auto disComp = dis.components.button;
-  assert(!dis.inputEnabled && !disComp.appliedEnabled);
-  assert(dis.components.background.color == disComp.style.disabled.bg);
-  assert(dis.components.textLabel.color == disComp.style.disabled.text);
-  ctx.visibleWidgets = [
-    VisibleWidget(dis, RectF(200, 10, 100, 30), false, RectF.init),
-  ];
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 250, 20), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 250, 20), ctx);
-  assert(host.sentEvents.length == 0);
-  // postLayout keeps the builder-disabled colours (already in sync)
-  sys.postLayout(ctx);
-  assert(dis.components.background.color == disComp.style.disabled.bg);
-
-  // Style/pressedColors and createButton convenience
-  ButtonStyle st;
-  st.normal.bg = ColorF(0.5f, 0.1f, 0.1f, 1.0f);
-  ButtonBuilder sb;
-  auto styled = sb.style(st)
-    .pressedColors(ColorF(0.1f, 0.1f, 0.1f, 1.0f), ColorF(1, 1, 1, 1))
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  auto stComp = styled.components.button;
-  assert(stComp.style.normal.bg == ColorF(0.5f, 0.1f, 0.1f, 1.0f));
-  assert(stComp.style.pressed.bg == ColorF(0.1f, 0.1f, 0.1f, 1.0f));
-  ButtonConfig cfg;
-  cfg.text = "Created";
-  cfg.actionEvent = host.evId("created");
-  auto created = createButton(testUi, null, RectF(0, 0, 80, 30), cfg, st);
-  auto crComp = created.components.button;
-  assert(created.components.textLabel.caption == "Created");
-  assert(crComp.actionEvent == host.evId("created"));
-  assert(crComp.style.normal.bg == cfg.normalBg);
-
-  // onWidgetReleased cleanup stops timer
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(10, 10, 100, 30), false, RectF.init),
-  ];
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  sys.onWidgetReleased(btn);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-  assert(sys.press.pressed is null);
-
-  // postLayout resets and forgets invisible buttons
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 50, 20), ctx);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  btn.visible = false;
-  sys.postLayout(ctx);
-  assert(!sys.isAnyAnimating());
-  assert(sys.press.pressed is null);
-  assert(comp.pressProgress == 0.0f);
-  assert(btn.components.size.padding == base);
-  assert(sys.getAnimTimerId() == invalidTimerId);
-  sys.onUnregister();
-}
-
-// Unit tests for ButtonTrigger.press, applyButtonRestColors, builder setters
-// and view-event routing through parent ViewComponents
-unittest {
+  import yguilib.widgets.internal.press_action_system : PressFixture;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.widget : ViewComponent;
-  import yguilib.widgets.visible : VisibleWidget;
 
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
+  /// A headless UI that builds buttons, and the systems they need.
+  final class ButtonFixture {
+    UiSystemImpl ui;
+    PressFixture f;
+    alias f this;
 
-  void settle(ButtonSystem sys, ref WidgetSystemContext ctx) {
-    foreach (_; 0 .. 30) {
-      if (sys.getAnimTimerId() != invalidTimerId) {
-        sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-      }
+    this() {
+      ui = new UiSystemImpl(null);
+      auto mock = new MockWidgetSystemHost();
+      mock.registry = ui.getEvents();
+      f = new PressFixture(mock);
+    }
+
+    /// Clicks at (`x`, 10); returns the number of view events sent.
+    size_t click(float x) {
+      f.down(x, 10);
+      f.up(x, 10);
+      return f.takeSent().length;
     }
   }
+}
 
-  // Builder setters: trigger, sink, disabledColors, visible
+// Builder: what it puts into the components, and style precedence.
+unittest {
+  auto f = new ButtonFixture();
+  const ok = f.host.evId("ok");
+  const gray = ColorF(0.3f, 0.3f, 0.3f, 1.0f);
+  ButtonBuilder b;
+  auto btn = b.text("OK").bg(gray).action(ok)
+    .build(f.ui, null, RectF(0, 0, 100, 30));
+  auto action = btn.components.pressAction;
+  auto look = btn.components.stateLook;
+  assert(action.event == ok && action.command.isNull);
+  assert(action.trigger == PressTrigger.release && !action.repeat.enabled);
+  assert(look.style.normal.bg == gray);
+  assert(look.style.normal.border == ButtonConfig.init.borderColor);
+  assert(btn.components.background.color == gray);
+  assert(btn.components.focus !is null);
+
   const WidgetColors dimmed = WidgetColors(
     ColorF(0.1f, 0.1f, 0.1f, 1.0f),
     ColorF(0.2f, 0.2f, 0.2f, 1.0f),
     ColorF(0.3f, 0.3f, 0.3f, 1.0f)
   );
-  ButtonBuilder b;
-  auto btn = b
-    .text("Tab")
-    .action(host.evId("tabPressed"))
-    .trigger(ButtonTrigger.press)
+  ButtonBuilder ob;
+  auto off = ob.trigger(PressTrigger.press)
+    .repeatWithTiming(300, 50)
     .sink(1.0f)
     .disabledColors(dimmed)
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  auto comp = btn.components.button;
-  assert(comp.trigger == ButtonTrigger.press);
-  assert(comp.style.sinkPx == 1.0f);
-  assert(comp.style.disabled == dimmed);
-  assert(btn.visible);
-  ButtonBuilder hb;
-  auto hidden = hb.visible(false).build(testUi, null, RectF(0, 0, 80, 30));
-  assert(!hidden.visible);
-  ButtonBuilder rb;
-  auto relBtn = rb.build(testUi, null, RectF(0, 0, 80, 30));
-  assert(relBtn.components.button.trigger ==
-    ButtonTrigger.release);
+    .enabled(false)
+    .visible(false)
+    .focusable(false)
+    .build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(off.components.pressAction.trigger == PressTrigger.press);
+  assert(off.components.pressAction.repeat == PressRepeat(true, 300, 50));
+  assert(off.components.stateLook.style.sinkPx == 1.0f);
+  assert(!off.inputEnabled && !off.visible && off.components.focus is null);
+  assert(off.components.background.color == dimmed.bg);
+  assert(off.components.textLabel.color == dimmed.text);
 
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
-  ];
-
-  // Press trigger: one event on mouseDown, none on mouseUp
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].getKind() == AppEvent.Kind.view);
-  assert(host.sentEvents[0].getView().id == host.evId("tabPressed"));
-  assert(host.sentEvents[0].getView().widget is btn);
-  assert(comp.isPressed);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  settle(sys, ctx);
-  assert(comp.pressProgress == 1.0f && comp.appliedSink == 1);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(!comp.isPressed);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  settle(sys, ctx);
-  assert(comp.pressProgress == 0.0f && comp.appliedSink == 0);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // applyButtonRestColors while idle applies at once
-  const WidgetColors active = WidgetColors(
-    ColorF(0.4f, 0.5f, 0.6f, 1.0f),
-    ColorF(0.7f, 0.7f, 0.7f, 1.0f),
-    ColorF(1.0f, 1.0f, 0.0f, 1.0f)
-  );
-  applyButtonRestColors(btn, active);
-  assert(comp.style.normal == active);
-  assert(btn.components.background.color == active.bg);
-  assert(btn.components.border.color == active.border);
-  assert(btn.components.textLabel.color == active.text);
-
-  // Mid-press: normal updated, background lerps to new normal on settle
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(comp.pressProgress > 0.0f);
-  const WidgetColors inactive = WidgetColors(
-    ColorF(0.25f, 0.25f, 0.25f, 1.0f),
-    ColorF(0.3f, 0.3f, 0.3f, 1.0f),
-    ColorF(0.8f, 0.8f, 0.8f, 1.0f)
-  );
-  applyButtonRestColors(btn, inactive);
-  assert(comp.style.normal == inactive);
-  assert(btn.components.background.color != inactive.bg);
-  assert(btn.components.textLabel.color == inactive.text);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
-  settle(sys, ctx);
-  assert(comp.pressProgress == 0.0f);
-  assert(btn.components.background.color == inactive.bg);
-  assert(btn.components.border.color == inactive.border);
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Disabled: rest colours are stored, disabled colours stay visible
-  btn.inputEnabled = false;
-  btn.update(WidgetUpdateScope.visuals);
-  sys.postLayout(ctx);
-  assert(btn.components.background.color == dimmed.bg);
-  applyButtonRestColors(btn, active);
-  assert(comp.style.normal == active);
-  assert(btn.components.background.color == dimmed.bg);
-  assert(btn.components.textLabel.color == dimmed.text);
-  btn.inputEnabled = true;
-  btn.update(WidgetUpdateScope.visuals);
-  sys.postLayout(ctx);
-  assert(btn.components.background.color == active.bg);
-
-  // Routing: parent ViewComponent renames the action event
-  auto viewRoot = testUi.makeWidget();
-  viewRoot.name = "viewRoot";
-  viewRoot.components.view = new ViewComponent;
-  viewRoot.components.view.renameIds.set(
-    host.evId("clicked"),
-    host.evId("renamed")
-  );
   ButtonBuilder cb;
-  auto child = cb.action(host.evId("clicked"))
-    .build(testUi, viewRoot, RectF(0, 0, 80, 30));
-  viewRoot.update(WidgetUpdateScope.parentView);
-  assert(child.getParentView() is viewRoot);
-  ctx.visibleWidgets = [
-    VisibleWidget(child, RectF(0, 0, 80, 30), false, RectF.init),
-  ];
-  host.sentEvents = null;
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].getView().id == host.evId("renamed"));
-  assert(host.sentEvents[0].getView().widget is child);
-  assert(host.sentEvents[0].getView().viewWidget is viewRoot);
-  settle(sys, ctx);
-  sys.onUnregister();
-}
+  auto on = cb.checked(true).build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(on.components.background.color == ButtonStyle.init.checked.bg);
 
-// Unit tests for ButtonRepeat: builder, delay/interval timeline, drag-off
-// skip and stop conditions (release, disable, widget release, hide)
-unittest {
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.visible : VisibleWidget;
-
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
-
-  // Builder: repeatWithTiming / repeat set comp.repeat; default is off
-  ButtonBuilder db;
-  auto plain = db.trigger(ButtonTrigger.press).action(host.evId("plain"))
-    .build(testUi, null, RectF(200, 0, 80, 30));
-  auto plainComp = plain.components.button;
-  assert(!plainComp.repeat.enabled);
+  ButtonStyle st;
+  st.normal.bg = ColorF(0.5f, 0.1f, 0.1f, 1.0f);
   ButtonBuilder sb;
-  auto viaStruct = sb.trigger(ButtonTrigger.press)
-    .repeat(ButtonRepeat(true))
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  auto vsComp = viaStruct.components.button;
-  assert(vsComp.repeat == ButtonRepeat(true, 400, 80));
+  auto styled = sb.style(st)
+    .pressedColors(ColorF(0.1f, 0.1f, 0.1f, 1.0f), ColorF(1, 1, 1, 1))
+    .build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(styled.components.stateLook.style.normal.bg == st.normal.bg);
+  assert(styled.components.stateLook.style.pressed.bg ==
+    ColorF(0.1f, 0.1f, 0.1f, 1.0f));
+
+  ButtonConfig cfg;
+  cfg.text = "Created";
+  cfg.actionEvent = f.host.evId("created");
+  auto created = createButton(f.ui, null, RectF(0, 0, 80, 30), cfg, st);
+  assert(created.components.textLabel.caption == "Created");
+  assert(created.components.pressAction.event == cfg.actionEvent);
+  assert(created.components.stateLook.style.normal.bg == cfg.normalBg);
+}
+
+// Mouse: hovering starts nothing; a click animates and sends one event; no
+// layout is needed.
+unittest {
+  auto f = new ButtonFixture();
   ButtonBuilder b;
-  auto btn = b
-    .action(host.evId("step"))
-    .trigger(ButtonTrigger.press)
-    .repeatWithTiming(300, 50)
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  auto comp = btn.components.button;
-  assert(comp.repeat == ButtonRepeat(true, 300, 50));
+  auto btn = b.action(f.host.evId("ok")).build(f.ui, null,
+    RectF(0, 0, 100, 30));
+  auto look = btn.components.stateLook;
+  f.show(btn);
+  btn.setLayoutDirty(false);
+  f.move(50, 10);
+  assert(!f.looks.isAnyAnimating());
 
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
+  f.down(50, 10);
+  f.settle();
+  assert(look.getPressProgress() == 1.0f && btn.contentOffset.y == 2.0f);
+  f.up(50, 10);
+  const sent = f.takeSent();
+  assert(sent.length == 1 && sent[0].getView().widget is btn);
+  f.settle();
+  assert(btn.contentOffset.y == 0.0f);
+  assert(btn.components.background.color == look.style.normal.bg);
+  assert(!btn.getLayoutDirty());
 
-  // Non-repeat press-trigger button starts no repeat timer
-  ctx.visibleWidgets = [
-    VisibleWidget(plain, RectF(200, 0, 80, 30), false, RectF.init),
-  ];
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 240, 15), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(sys.repeatTimerId == invalidTimerId);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 240, 15), ctx);
+  // Dragging off releases the look, returning presses it again.
+  f.down(50, 10);
+  f.settle();
+  f.move(300, 10);
+  f.settle();
+  assert(look.getPressProgress() == 0.0f);
+  f.move(50, 10);
+  f.settle();
+  assert(look.getPressProgress() == 1.0f);
+  f.up(300, 10);
+  assert(f.takeSent().length == 0);
+}
 
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
-  ];
+// Disabled while pressed, by itself or by an ancestor: disabled look at once
+// and no event. The button's own flag still counts after the ancestor is
+// enabled again.
+unittest {
+  auto f = new ButtonFixture();
+  auto panel = f.ui.makeWidget();
+  ButtonBuilder b;
+  auto btn = b.action(f.host.evId("go")).build(f.ui, panel,
+    RectF(0, 0, 100, 30));
+  const style = btn.components.stateLook.style;
+  f.show(btn);
+  assert(f.click(10) == 1);
 
-  // Press -> 1 event, delay timer; delay fire -> 2 events, interval timer
-  host.sentEvents = null;
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].getView().id == host.evId("step"));
-  assert(host.isTimerActive(sys.repeatTimerId));
-  const TimerId delayId = sys.repeatTimerId;
-  sys.onTimer(ctx, delayId, 0.3f);
-  assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[1].getView().widget is btn);
-  assert(sys.repeatTimerId != delayId);
-  assert(host.isTimerActive(sys.repeatTimerId));
-  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
-  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
-  assert(host.sentEvents.length == 4);
+  f.down(10, 10);
+  f.settle();
+  panel.inputEnabled = false;
+  f.preLayout();
+  assert(btn.inputEnabled && btn.contentOffset.y == 0.0f);
+  assert(btn.components.background.color == style.disabled.bg);
+  f.up(10, 10);
+  assert(f.takeSent().length == 0 && f.click(10) == 0);
 
-  // Animation timer ticks emit nothing
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
-  assert(host.sentEvents.length == 4);
-
-  // Dragged off: fire skipped, timer kept; dragged back: fire emits
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 15), ctx);
-  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
-  assert(host.sentEvents.length == 4);
-  assert(host.isTimerActive(sys.repeatTimerId));
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 40, 15), ctx);
-  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
-  assert(host.sentEvents.length == 5);
-
-  // Release stops the repeat timer
-  const TimerId intervalId = sys.repeatTimerId;
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!host.isTimerActive(intervalId));
-  assert(host.sentEvents.length == 5);
-
-  // Disabled mid-hold: next fire emits nothing and stops the timer
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(host.sentEvents.length == 6);
-  TimerId heldId = sys.repeatTimerId;
-  assert(host.isTimerActive(heldId));
   btn.inputEnabled = false;
-  btn.update(WidgetUpdateScope.visuals);
-  sys.onTimer(ctx, heldId, 0.3f);
-  assert(host.sentEvents.length == 6);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!host.isTimerActive(heldId));
+  panel.inputEnabled = true;
+  f.preLayout();
+  assert(btn.components.background.color == style.disabled.bg);
+  assert(f.click(10) == 0);
   btn.inputEnabled = true;
-  btn.update(WidgetUpdateScope.visuals);
-  sys.postLayout(ctx);
-
-  // Widget release stops the repeat timer
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  heldId = sys.repeatTimerId;
-  assert(host.isTimerActive(heldId));
-  sys.onWidgetReleased(btn);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!host.isTimerActive(heldId));
-
-  // Hidden button: postLayout forgets the press and stops the timer
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  heldId = sys.repeatTimerId;
-  assert(host.isTimerActive(heldId));
-  btn.visible = false;
-  sys.postLayout(ctx);
-  assert(sys.press.pressed is null);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!host.isTimerActive(heldId));
-  sys.onUnregister();
-  assert(sys.repeatTimerId == invalidTimerId);
+  f.preLayout();
+  assert(btn.components.background.color == style.normal.bg);
+  assert(f.click(10) == 1);
 }
 
-// Edge-case tests: preLayout sync, disable mid-repeat, second press, leave
+// A disabled button still blocks the pointer. A parent view renames the event.
 unittest {
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.visible : VisibleWidget;
+  import yguilib.widgets.widget : ViewComponent, WidgetUpdateScope;
 
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
-
-  ButtonBuilder b1;
-  auto btn1 = b1
-    .text("One")
-    .trigger(ButtonTrigger.press)
-    .repeatWithTiming(200, 50)
-    .padding(1.0f, 4.0f)
-    .sink(4.0f)
-    .action(host.evId("act1"))
-    .build(testUi, null, RectF(0, 0, 80, 30));
-
-  ButtonBuilder b2;
-  auto btn2 = b2
-    .text("Two")
-    .action(host.evId("act2"))
-    .build(testUi, null, RectF(100, 0, 80, 30));
-
-  // applySink must not increase total vertical padding when bottom < sinkPx
-  auto comp1 = btn1.components.button;
-  comp1.applySink(btn1, 4);
-  const auto p = btn1.components.size.padding;
-  assert(p.top + p.bottom <= 2.0f + 0.001f);
-  comp1.applySink(btn1, 0);
-
-  auto sys = new ButtonSystem();
-  assert((sys.getPhases() & SystemPhase.preLayout) != 0);
-  sys.onRegister(host);
-
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn1, RectF(0, 0, 80, 30), false, RectF.init),
-    VisibleWidget(btn2, RectF(100, 0, 80, 30), false, RectF.init),
-  ];
-
-  // Disable mid-press/repeat in preLayout stops repeat & anim timers
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(sys.press.pressed is btn1);
-  assert(sys.repeatTimerId != invalidTimerId);
-  btn1.inputEnabled = false;
-  btn1.update(WidgetUpdateScope.visuals);
-  sys.preLayout(ctx);
-  assert(sys.press.pressed is null);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!sys.isAnyAnimating());
-  assert(sys.getAnimTimerId() == invalidTimerId);
-
-  // Re-enable in preLayout
-  btn1.inputEnabled = true;
-  btn1.update(WidgetUpdateScope.visuals);
-  sys.preLayout(ctx);
-
-  // Second mouseButtonDown on btn2 cancels btn1 press and stops repeat
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(sys.press.pressed is btn1);
-  assert(sys.repeatTimerId != invalidTimerId);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 140, 15), ctx);
-  assert(sys.press.pressed is btn2);
-  assert(!comp1.isPressed);
-  assert(sys.repeatTimerId == invalidTimerId);
-
-  // windowMouseLeave cancels active press and repeat
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  assert(sys.press.pressed is btn1);
-  assert(sys.repeatTimerId != invalidTimerId);
-  sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
-  assert(sys.press.pressed is null);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!comp1.isPressed);
-}
-
-version (unittest) private AppEvent keyEv(
-  AppEvent.Kind kind,
-  Keycode kc,
-  Scancode sc,
-  bool repeat
-) {
-  return AppEvent.keyEvent(kind, AppEvent.KeyData(1, kc, sc, 0, repeat));
-}
-
-// Keyboard: focusable default, Enter/Space/keypad Enter act only on the
-// focused enabled button, press/release triggers and key repeat.
-unittest {
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.visible : VisibleWidget;
-
-  enum AppEvent.Kind down = AppEvent.Kind.keyDown;
-  enum AppEvent.Kind up = AppEvent.Kind.keyUp;
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
-  ButtonBuilder b1;
-  auto ok = b1.action(host.evId("ok"))
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  ButtonBuilder b2;
-  auto other = b2.action(host.evId("other"))
-    .build(testUi, null, RectF(100, 0, 80, 30));
-  ButtonBuilder b3;
-  auto plain = b3.focusable(false).build(testUi, null, RectF(0, 0, 80, 30));
-  assert(ok.components.focus !is null && !ok.components.focus.focused);
-  assert(plain.components.focus is null);
-  auto okComp = ok.components.button;
-
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(ok, RectF(0, 0, 80, 30), false, RectF.init),
-    VisibleWidget(other, RectF(100, 0, 80, 30), false, RectF.init),
-  ];
-  // Keys are handled in the capture pass; the bubble pass ignores them.
-  SystemEventResult capture(AppEvent ev, ref WidgetSystemContext c) {
-    assert(!sys.handleEvent(ev, c).consumed);
-    return sys.handleCaptureEvent(ev, c);
-  }
-
-  // Nothing focused: keys pass through.
-  auto res = capture(keyEv(down, Keycode.return_, Scancode.return_,
-    false), ctx);
-  assert(!res.consumed && !okComp.isPressed);
-  assert(!capture(keyEv(up, Keycode.return_, Scancode.return_,
-    false), ctx).consumed);
-
-  // Enter on the focused button: down presses, up fires once (release).
-  host.focusWidget(ok);
-  res = capture(keyEv(down, Keycode.return_, Scancode.return_,
-    false), ctx);
-  assert(res.consumed && okComp.isPressed);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
-  assert(host.sentEvents.length == 0);
-  // Auto-repeat and pointer motion/release keep the key press.
-  assert(capture(keyEv(down, Keycode.return_, Scancode.return_,
-    true), ctx).consumed);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseMotion, 300, 20), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 300, 20), ctx);
-  sys.handleEvent(AppEvent(AppEvent.Kind.windowMouseLeave), ctx);
-  assert(okComp.isPressed && host.sentEvents.length == 0);
-  // Another activation key's release does not end the press.
-  assert(capture(keyEv(up, Keycode.space, Scancode.space, false),
-    ctx).consumed);
-  assert(okComp.isPressed);
-  assert(capture(keyEv(up, Keycode.return_, Scancode.return_,
-    false), ctx).consumed);
-  assert(!okComp.isPressed);
-  assert(host.sentEvents.length == 1);
-  assert(host.sentEvents[0].getView().id == host.evId("ok"));
-  assert(host.sentEvents[0].getView().widget is ok);
-
-  // Space and keypad Enter work too; only the focused button fires.
-  host.sentEvents = null;
-  host.focusWidget(other);
-  capture(keyEv(down, Keycode.space, Scancode.space, false), ctx);
-  capture(keyEv(up, Keycode.space, Scancode.space, false), ctx);
-  capture(keyEv(down, Keycode.kpEnter, Scancode.kpEnter, false),
-    ctx);
-  capture(keyEv(up, Keycode.kpEnter, Scancode.kpEnter, false), ctx);
-  assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[0].getView().id == host.evId("other"));
-  assert(host.sentEvents[1].getView().widget is other);
-
-  // Other keys and Ctrl+Enter are not consumed.
-  assert(!capture(keyEv(down, Keycode.a, Scancode.a, false),
-    ctx).consumed);
-  assert(!capture(AppEvent.keyEvent(down, AppEvent.KeyData(1,
-    Keycode.return_, Scancode.return_, Keymod.lctrl, false)), ctx).consumed);
-
-  // Focus moved away while held: release un-presses without firing.
-  host.sentEvents = null;
-  host.focusWidget(ok);
-  capture(keyEv(down, Keycode.space, Scancode.space, false), ctx);
-  host.focusWidget(other);
-  capture(keyEv(up, Keycode.space, Scancode.space, false), ctx);
-  assert(!okComp.isPressed && sys.press.pressed is null);
-  assert(host.sentEvents.length == 0);
-
-  // A disabled focused button does nothing.
-  ok.inputEnabled = false;
-  host.focusWidget(ok);
-  res = capture(keyEv(down, Keycode.return_, Scancode.return_,
-    false), ctx);
-  assert(!res.consumed && !okComp.isPressed);
-  capture(keyEv(up, Keycode.return_, Scancode.return_, false), ctx);
-  assert(host.sentEvents.length == 0);
-  ok.inputEnabled = true;
-
-  // A focused widget without ButtonComponent is ignored.
-  auto notButton = testUi.makeWidget();
-  host.focusWidget(notButton);
-  assert(!capture(keyEv(down, Keycode.space, Scancode.space, false),
-    ctx).consumed);
-  sys.onUnregister();
-}
-
-// Keyboard on press-trigger buttons with ButtonRepeat: fires on keyDown,
-// repeats while held, stops on keyUp.
-unittest {
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.visible : VisibleWidget;
-
-  auto host = new MockWidgetSystemHost();
-  auto testUi = new UiSystemImpl(null);
-  host.registry = testUi.getEvents();
+  auto f = new ButtonFixture();
+  const clicked = f.host.evId("clicked");
+  const renamed = f.host.evId("renamed");
+  auto viewRoot = f.ui.makeWidget();
+  viewRoot.components.view = new ViewComponent;
+  viewRoot.components.view.renameIds.set(clicked, renamed);
   ButtonBuilder b;
-  auto btn = b.action(host.evId("step"))
-    .trigger(ButtonTrigger.press)
-    .repeatWithTiming(300, 50)
-    .build(testUi, null, RectF(0, 0, 80, 30));
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
-  ];
-  SystemEventResult capture(AppEvent ev, ref WidgetSystemContext c) {
-    return sys.handleCaptureEvent(ev, c);
-  }
+  auto below = b.action(clicked).build(f.ui, viewRoot, RectF(0, 0, 80, 30));
+  ButtonBuilder tb;
+  auto above = tb.enabled(false).build(f.ui, viewRoot, RectF(0, 0, 80, 30));
+  viewRoot.update(WidgetUpdateScope.parentView);
+  f.show(below, above);
+  assert(f.click(10) == 0);
 
-  host.focusWidget(btn);
-  capture(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
-    false), ctx);
-  assert(host.sentEvents.length == 1);
-  assert(host.isTimerActive(sys.repeatTimerId));
-  sys.onTimer(ctx, sys.repeatTimerId, 0.3f);
-  sys.onTimer(ctx, sys.repeatTimerId, 0.05f);
-  assert(host.sentEvents.length == 3);
-  // OS key repeat does not add events; the timer drives repeat.
-  capture(keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space,
-    true), ctx);
-  assert(host.sentEvents.length == 3);
-  const TimerId intervalId = sys.repeatTimerId;
-  capture(keyEv(AppEvent.Kind.keyUp, Keycode.space, Scancode.space,
-    false), ctx);
-  assert(sys.repeatTimerId == invalidTimerId);
-  assert(!host.isTimerActive(intervalId));
-  assert(host.sentEvents.length == 3);
-  sys.onUnregister();
+  f.show(below);
+  f.down(10, 10);
+  f.up(10, 10);
+  const sent = f.takeSent();
+  assert(sent.length == 1 && sent[0].getView().id == renamed);
+  assert(sent[0].getView().widget is below);
+  assert(sent[0].getView().viewWidget is viewRoot);
+}
+
+// Keyboard: only the focused enabled button; the pointer does not affect a key
+// press; focus lost while the key is held.
+unittest {
+  auto f = new ButtonFixture();
+  ButtonBuilder b1;
+  auto ok = b1.action(f.host.evId("ok")).build(f.ui, null,
+    RectF(0, 0, 80, 30));
+  ButtonBuilder b2;
+  auto other = b2.action(f.host.evId("other")).build(f.ui, null,
+    RectF(100, 0, 80, 30));
+  f.show(ok, other);
+  auto state = ok.components.pressState;
+  assert(!f.keyDown(Keycode.return_, Scancode.return_));
+  assert(!f.keyUp(Keycode.return_, Scancode.return_));
+
+  f.host.focusWidget(ok);
+  assert(f.keyDown(Keycode.return_, Scancode.return_));
+  assert(state.byKey && f.looks.isAnyAnimating());
+  f.move(300, 10);
+  f.up(300, 10);
+  f.leaveWindow();
+  assert(f.keyUp(Keycode.space, Scancode.space));
+  assert(state.byKey && f.takeSent().length == 0);
+  assert(f.keyUp(Keycode.return_, Scancode.return_));
+  auto sent = f.takeSent();
+  assert(!state.byKey && sent.length == 1);
+  assert(sent[0].getView().widget is ok);
+
+  f.host.focusWidget(other);
+  f.keyDown(Keycode.kpEnter, Scancode.kpEnter);
+  f.keyUp(Keycode.kpEnter, Scancode.kpEnter);
+  sent = f.takeSent();
+  assert(sent.length == 1 && sent[0].getView().widget is other);
+
+  f.host.focusWidget(ok);
+  f.keyDown(Keycode.space, Scancode.space);
+  f.host.focusWidget(other);
+  f.keyUp(Keycode.space, Scancode.space);
+  assert(!state.byKey && f.takeSent().length == 0);
+
+  ok.inputEnabled = false;
+  f.host.focusWidget(ok);
+  assert(!f.keyDown(Keycode.return_, Scancode.return_));
+}
+
+// Keyboard on a repeating press-trigger button: fires on key down, repeats by
+// timer and not by OS key repeat, stops on key up.
+unittest {
+  import yguilib.events.app_event : AppEvent;
+
+  auto f = new ButtonFixture();
+  ButtonBuilder b;
+  auto btn = b.action(f.host.evId("step"))
+    .trigger(PressTrigger.press)
+    .repeat(PressRepeat(true))
+    .build(f.ui, null, RectF(0, 0, 80, 30));
+  f.show(btn);
+  f.host.focusWidget(btn);
+  f.keyDown(Keycode.space, Scancode.space);
+  f.repeatTick();
+  f.repeatTick();
+  assert(f.takeSent().length == 3);
+  f.key(AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.space, Scancode.space, 0, true));
+  assert(f.takeSent().length == 0 && f.isRepeating());
+  f.keyUp(Keycode.space, Scancode.space);
+  assert(f.takeSent().length == 0 && !f.isRepeating());
 }
 
 // Command buttons: fire on click, enabled sync, tooltip text.
 unittest {
-  import yguilib.commands.registry : CommandInfo, CommandPayload, CommandPhase,
-    CommandSource, KeyBinding;
-  import yguilib.events.keyboard : KeyChord;
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.tooltip_comp : Tooltip;
-  import yguilib.widgets.visible : VisibleWidget;
-
   static struct Cmds {
     CommandDef play;
     CommandDef stop;
   }
 
-  auto ui = new UiSystemImpl(null);
+  auto f = new ButtonFixture();
+  auto ui = f.ui;
   const cmds = ui.getCommands().registerSet!Cmds("test.btn", [
     CommandInfo("play", "Play / Pause"),
     CommandInfo("stop", "Stop"),
@@ -1304,11 +788,10 @@ unittest {
   ui.getCommands().bindKey(kb);
 
   ButtonBuilder pb;
-  auto play = pb.text("Play").command(cmds.play).fixedSize(80, 30)
+  auto play = pb.text("Play").command(cmds.play)
     .build(ui, null, RectF(0, 0, 80, 30));
   ButtonBuilder sb;
-  auto stop = sb.command(cmds.stop).fixedSize(80, 30)
-    .build(ui, null, RectF(100, 0, 80, 30));
+  auto stop = sb.command(cmds.stop).build(ui, null, RectF(100, 0, 80, 30));
   ButtonBuilder eb;
   auto explicit = eb.command(cmds.play).tooltipText("Custom")
     .build(ui, null, RectF(200, 0, 80, 30));
@@ -1318,100 +801,71 @@ unittest {
   assert(stop.components.tooltip.text == "Stop");
   assert(explicit.components.tooltip.text == "Custom");
 
-  auto host = new MockWidgetSystemHost();
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(play, RectF(0, 0, 80, 30), false, RectF.init),
-    VisibleWidget(stop, RectF(100, 0, 80, 30), false, RectF.init),
-  ];
-
   // Click: one command event with source button, no action event.
+  f.show(play, stop);
   ui.takeQueuedForTest();
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
+  assert(f.click(40) == 0);
   auto queued = ui.takeQueuedForTest();
-  assert(queued.length == 1 && host.sentEvents.length == 0);
-  assert(cmds.play.matches(queued[0]));
+  assert(queued.length == 1 && cmds.play.matches(queued[0]));
   const got = cmds.play.payload(queued[0]);
   assert(got.source == CommandSource.button);
   assert(got.phase == CommandPhase.press && !got.repeat);
 
   // Disabling the command disables the button; re-enabling restores it.
-  const comp = play.components.button;
+  const style = play.components.stateLook.style;
   auto state = ui.getCommands().getStateModel();
   state.setEnabled(cmds.play.id, false);
-  sys.preLayout(ctx);
+  f.preLayout();
   assert(!play.inputEnabled && stop.inputEnabled);
-  sys.postLayout(ctx);
-  assert(play.components.background.color == comp.style.disabled.bg);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
+  assert(play.components.background.color == style.disabled.bg);
+  f.click(40);
   assert(ui.takeQueuedForTest().length == 0);
   state.setEnabled(cmds.play.id, true);
-  sys.preLayout(ctx);
-  sys.postLayout(ctx);
+  f.preLayout();
   assert(play.inputEnabled);
-  assert(play.components.background.color == comp.style.normal.bg);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 40, 15), ctx);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 40, 15), ctx);
-  assert(ui.takeQueuedForTest().length == 1);
+  assert(play.components.background.color == style.normal.bg);
 
   // A button built while its command is disabled starts disabled.
   state.setEnabled(cmds.stop.id, false);
   ButtonBuilder lb;
   auto late = lb.command(cmds.stop).build(ui, null, RectF(0, 0, 80, 30));
   assert(!late.inputEnabled);
+  assert(late.components.background.color == style.disabled.bg);
 
   // Binding directly to a disabled command syncs on the first pass, while
   // a builder's `enabled(false)` survives it.
   ButtonBuilder db;
   auto direct = db.build(ui, null, RectF(0, 0, 80, 30));
-  direct.components.button.bindCommand(ui.getCommands(), cmds.stop.id);
+  direct.components.pressAction.bindCommand(ui.getCommands(), cmds.stop.id);
   ButtonBuilder ob;
   auto off = ob.command(cmds.play).enabled(false)
     .build(ui, null, RectF(100, 0, 80, 30));
-  ctx.visibleWidgets = [
-    VisibleWidget(direct, RectF(0, 0, 80, 30), false, RectF.init),
-    VisibleWidget(off, RectF(100, 0, 80, 30), false, RectF.init),
-  ];
-  sys.preLayout(ctx);
+  f.show(direct, off);
+  f.preLayout();
   assert(!direct.inputEnabled && !off.inputEnabled);
 
   // Auto-repeat re-fires with repeat set.
   state.setEnabled(cmds.stop.id, true);
   ButtonBuilder rb;
-  auto rep = rb.command(cmds.stop).trigger(ButtonTrigger.press)
+  auto rep = rb.command(cmds.stop).trigger(PressTrigger.press)
     .repeatWithTiming(300, 50).build(ui, null, RectF(300, 0, 80, 30));
-  ctx.visibleWidgets = [
-    VisibleWidget(rep, RectF(300, 0, 80, 30), false, RectF.init),
-  ];
-  ui.takeQueuedForTest();
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonDown, 340, 15), ctx);
-  sys.onTimer(ctx, sys.repeatTimerId, 0.3f);
+  f.show(rep);
+  f.down(340, 10);
+  f.repeatTick();
   queued = ui.takeQueuedForTest();
   assert(queued.length == 2);
   assert(!cmds.stop.payload(queued[0]).repeat);
   assert(cmds.stop.payload(queued[1]).repeat);
-  sys.handleEvent(mouseEv(AppEvent.Kind.mouseButtonUp, 340, 15), ctx);
-  sys.onUnregister();
 }
 
 // Checkable command button: mirrors checked state and checked colours.
 unittest {
-  import yguilib.commands.registry : CommandInfo;
-  import yguilib.uisystem : makeHeadlessUiSystem;
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.widgets.visible : VisibleWidget;
-
   struct ToggleCmds {
     CommandDef loop;
   }
 
-  auto ui = makeHeadlessUiSystem();
-  auto reg = ui.getCommands();
+  auto f = new ButtonFixture();
+  auto reg = f.ui.getCommands();
   const cmds = reg.registerSet!ToggleCmds("test.togbtn", [
     CommandInfo("loop", "Toggle Loop", true),
   ]);
@@ -1421,123 +875,38 @@ unittest {
     ColorF(0.20f, 0.80f, 0.95f, 1.0f),
     ColorF(1.0f, 1.0f, 1.0f, 1.0f)
   );
+  Widget build() {
+    ButtonBuilder b;
+    return b.command(cmds.loop).checkedColors(checkedCol)
+      .build(f.ui, null, RectF(0, 0, 80, 30));
+  }
 
-  // Starts unchecked -> normal colours.
-  ButtonBuilder b1;
-  auto btn = b1.name("btnLoop")
-    .text("Loop")
-    .command(cmds.loop)
-    .checkedColors(checkedCol)
-    .build(ui, null, RectF(0, 0, 80, 30));
-  const comp = btn.components.button;
-  assert(comp.isCheckable && !comp.isChecked);
-  assert(btn.components.background.color == comp.style.normal.bg);
+  auto btn = build();
+  const look = btn.components.stateLook;
+  assert(btn.components.pressAction.isCheckable && !look.isChecked);
+  assert(btn.components.background.color == look.style.normal.bg);
+  f.show(btn);
 
-  auto host = new MockWidgetSystemHost();
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(0, 0, 80, 30), false, RectF.init),
-  ];
-
-  // Checking the command switches to checked colours.
   state.setChecked(cmds.loop.id, true);
-  sys.preLayout(ctx);
-  assert(comp.isChecked);
+  f.preLayout();
+  assert(look.isChecked);
   assert(btn.components.background.color == checkedCol.bg);
   assert(btn.components.border.color == checkedCol.border);
 
-  // Disabling while checked shows disabled colours; re-enabling restores
-  // checked colours.
+  // Disabled while checked, then enabled again.
   state.setEnabled(cmds.loop.id, false);
-  sys.preLayout(ctx);
-  assert(!btn.inputEnabled);
-  assert(btn.components.background.color == comp.style.disabled.bg);
+  f.preLayout();
+  assert(btn.components.background.color == look.style.disabled.bg);
   state.setEnabled(cmds.loop.id, true);
-  sys.preLayout(ctx);
-  assert(btn.inputEnabled && comp.isChecked);
+  f.preLayout();
   assert(btn.components.background.color == checkedCol.bg);
 
-  // Building while already checked starts with checked colours.
-  ButtonBuilder b2;
-  auto late = b2.name("btnLoopLate")
-    .text("Loop")
-    .command(cmds.loop)
-    .checkedColors(checkedCol)
-    .build(ui, null, RectF(0, 0, 80, 30));
-  assert(late.components.button.isChecked);
+  // Built while already checked.
+  auto late = build();
+  assert(late.components.stateLook.isChecked);
   assert(late.components.background.color == checkedCol.bg);
 
-  // Unchecking restores normal colours.
   state.setChecked(cmds.loop.id, false);
-  sys.preLayout(ctx);
-  assert(!comp.isChecked);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  sys.onUnregister();
-}
-
-// A disabled ancestor disables the button; the button's own flag still counts
-// after the ancestor is enabled again.
-unittest {
-  import yguilib.events.app_event : AppEvent;
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.internal.button_system : ButtonSystem;
-  import yguilib.widgets.system : WidgetSystemContext;
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
-  import yguilib.widgets.visible : VisibleWidget;
-
-  auto ui = new UiSystemImpl(null);
-  auto host = new MockWidgetSystemHost();
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
-  auto panel = ui.makeWidget();
-  ButtonBuilder b;
-  auto btn = b.text("Go")
-    .action(host.evId("go"))
-    .build(ui, panel, RectF(0, 0, 100, 30));
-  auto comp = btn.components.button;
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(btn, RectF(0, 0, 100, 30), false, RectF.init),
-  ];
-
-  /// Clicks the button; returns the number of events sent.
-  size_t click() {
-    host.sentEvents = null;
-    foreach (kind; [
-      AppEvent.Kind.mouseButtonDown, AppEvent.Kind.mouseButtonUp
-    ]) {
-      sys.handleEvent(
-        AppEvent.mouseEvent(
-          kind, AppEvent.MouseData(1, 10.0f, 10.0f, 0, 0, 0, 1)
-        ),
-        ctx
-      );
-    }
-    return host.sentEvents.length;
-  }
-
-  assert(click() == 1);
-  panel.inputEnabled = false;
-  sys.preLayout(ctx);
-  assert(btn.inputEnabled);
-  assert(btn.components.background.color == comp.style.disabled.bg);
-  assert(click() == 0);
-
-  panel.inputEnabled = true;
-  sys.preLayout(ctx);
-  assert(btn.components.background.color == comp.style.normal.bg);
-  assert(click() == 1);
-
-  btn.inputEnabled = false;
-  panel.inputEnabled = false;
-  sys.preLayout(ctx);
-  panel.inputEnabled = true;
-  sys.preLayout(ctx);
-  assert(btn.components.background.color == comp.style.disabled.bg);
-  assert(click() == 0);
-  sys.onUnregister();
+  f.preLayout();
+  assert(btn.components.background.color == look.style.normal.bg);
 }

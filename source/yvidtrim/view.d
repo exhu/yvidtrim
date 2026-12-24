@@ -1150,9 +1150,9 @@ unittest {
   assert(view.fWidgets.playButton.components.icon.getIcon() ==
     style.icons.play);
 
-  auto loopComp = view.fWidgets.loopButton.components.button;
+  auto loopComp = view.fWidgets.loopButton.components.stateLook;
   assert(loopComp !is null);
-  assert(loopComp.isCheckable);
+  assert(view.fWidgets.loopButton.components.pressAction.isCheckable);
   assert(loopComp.style.normal == style.button.normal);
   assert(loopComp.style.checked == style.loopOn);
 
@@ -1345,11 +1345,12 @@ unittest {
     .withEvents(events);
   auto view = new MainView(vp);
 
-  auto muteComp = view.fWidgets.muteButton.components.button;
+  auto muteComp = view.fWidgets.muteButton.components.stateLook;
   auto fullComp =
-    view.fWidgets.fullscreenButton.components.button;
+    view.fWidgets.fullscreenButton.components.stateLook;
   assert(muteComp !is null && fullComp !is null);
-  assert(muteComp.isCheckable && fullComp.isCheckable);
+  assert(view.fWidgets.muteButton.components.pressAction.isCheckable);
+  assert(view.fWidgets.fullscreenButton.components.pressAction.isCheckable);
   const TransportStyle style;
   auto muteIcon = view.fWidgets.muteButton.components.icon;
   auto fullIcon = view.fWidgets.fullscreenButton.components.icon;
@@ -1774,9 +1775,9 @@ unittest {
   assert(tabs.getChildren()[3].components.textLabel.caption
     == "Flip/Rotate");
   assert(tabs.getChildren()[4].components.textLabel.caption == "Encode");
-  assert(tabs.getChildren()[0].components.button.style.normal.bg
+  assert(tabs.getChildren()[0].components.stateLook.style.normal.bg
     == tabInactiveBg);
-  assert(tabs.getChildren()[4].components.button.style.normal.bg
+  assert(tabs.getChildren()[4].components.stateLook.style.normal.bg
     == tabActiveBg);
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);

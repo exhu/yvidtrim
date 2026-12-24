@@ -26,8 +26,7 @@ import yguilib.style : ButtonStyle, ScrollbarStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonRepeat, ButtonTrigger,
-  applyButtonRestColors;
+import yguilib.widgets.input_comp : PressRepeat, PressTrigger;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
@@ -875,7 +874,7 @@ private:
   ) {
     const bool canDec = (effMax > effMin && val > effMin);
     const bool canInc = (effMax > effMin && val < effMax);
-    // ButtonSystem applies normal/disabled colours in postLayout.
+    // StateLookSystem applies normal/disabled colours in postLayout.
     applyWidgetInputEnabled(entry.decBtn, canDec);
     applyWidgetInputEnabled(entry.incBtn, canInc);
   }
@@ -1202,7 +1201,7 @@ private:
       .border(cfg.arrow.border, cfg.arrowBorderWidth)
       .disabledColors(cfg.disabled)
       .sink(cfg.arrowSinkPx)
-      .trigger(ButtonTrigger.press)
+      .trigger(PressTrigger.press)
       .repeat(cfg.arrowRepeat)
       .action(spec.event)
       .focusable(false)
@@ -1388,20 +1387,16 @@ unittest {
   assert(decBtn.components.icon.getIcon() == Axis(true).decArrowIcon());
   assert(incBtn.components.icon.getIcon() == Axis(true).incArrowIcon());
   foreach (arrow; [decBtn, incBtn]) {
-    auto comp = arrow.components.button;
+    auto comp = arrow.components.pressAction;
     assert(comp !is null);
     // Arrow buttons opt out of keyboard focus.
     assert(arrow.components.focus is null);
     assert(comp.repeat.enabled);
-    assert(comp.repeat == ButtonRepeat(true, 400, 50));
+    assert(comp.repeat == PressRepeat(true, 400, 50));
     assert(arrow.components.textLabel.caption == "");
-    // A full press sinks the caption by 1 px (top +1, bottom -1).
-    import yguilib.widgets.layout_comp : Insets;
-    assert(comp.basePadding == Insets.vh(1.0f, 0.0f));
-    comp.applySink(arrow, 1);
-    assert(arrow.components.size.padding == Insets(2.0f, 0.0f, 0.0f, 0.0f));
-    comp.applySink(arrow, 0);
-    assert(arrow.components.size.padding == Insets.vh(1.0f, 0.0f));
+    // The style leaves room for a sink of 1 px.
+    assert(arrow.components.stateLook.style.sinkPx == 1.0f);
+    assert(arrow.components.size.padding.bottom == 1.0f);
   }
 
   AppEvent translateChildEv(Widget root, AppEvent ev) {

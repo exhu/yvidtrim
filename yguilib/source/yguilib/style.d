@@ -6,7 +6,7 @@ module yguilib.style;
 
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : black, ColorF, PointF;
-import yguilib.widgets.button_comp : ButtonRepeat;
+import yguilib.widgets.input_comp : PressRepeat;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : Insets;
 
@@ -337,7 +337,7 @@ struct ScrollbarStyle {
   );
   WidgetColors disabled = defaultDisabledColors;
   /// Auto-repeat of the dec/inc arrow buttons while held.
-  ButtonRepeat arrowRepeat = ButtonRepeat(true, 400, 50);
+  PressRepeat arrowRepeat = PressRepeat(true, 400, 50);
 }
 
 /// Default visual dimensions and font metrics for header tab buttons.
@@ -404,7 +404,7 @@ struct TabControlStyle {
   /// Icon padding of the scroll arrow buttons.
   Insets arrowPadding = Insets.vh(2.0f, 4.0f);
   /// Auto-repeat of the scroll arrows while held (tab buttons never repeat).
-  ButtonRepeat arrowRepeat = ButtonRepeat(true);
+  PressRepeat arrowRepeat = PressRepeat(true);
 }
 
 /// Visual styling and layout configuration for a `TabbedPanel`.

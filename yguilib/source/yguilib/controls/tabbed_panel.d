@@ -364,20 +364,20 @@ unittest {
   ui.releaseWidget(p2.root);
 }
 
-// Verify clicking a tab button (ButtonSystem -> TabControlWidgetViewController
-// -> TabControlSyncSystem + SwitcherSystem) updates TabsModel, SwitcherModel,
-// page visibility, and emits the public event; also verify selectTab() syncs
-// both models and visibility synchronously.
+// Verify clicking a tab button (PressActionSystem ->
+// TabControlWidgetViewController -> TabControlSyncSystem + SwitcherSystem)
+// updates TabsModel, SwitcherModel, page visibility, and emits the public
+// event; also verify selectTab() syncs both models and visibility
+// synchronously.
 unittest {
   import yguilib.controller : HandleResult;
   import yguilib.controls.tabcontrol : registerTabControl,
     tabControlSyncSystem, TabControlWidgetView, tabControlWidgetViewName,
     TabIndex;
   import yguilib.events.app_event : AppEvent;
-  import yguilib.widgets.internal.button_system : ButtonSystem;
+  import yguilib.widgets.internal.press_action_system : PressFixture;
   import yguilib.widgets.internal.switcher_system : SwitcherSystem;
   import yguilib.widgets.system : WidgetSystemContext;
-  import yguilib.widgets.visible : VisibleWidget;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost,
     RecordingUiSystem;
   import yguilib.widgets.widget : WidgetUpdateScope;
@@ -423,33 +423,23 @@ unittest {
   swSys.preLayout(swCtx);
   assert(page0.visible && !page1.visible && !page2.visible);
 
-  // Click tab 2 via ButtonSystem -> TabControlWidgetViewController.
+  // Click tab 2 via PressActionSystem -> TabControlWidgetViewController.
   auto host = new MockWidgetSystemHost();
   host.getWidgetViews().register(tabControlWidgetViewName, view);
-  auto btnSys = new ButtonSystem();
-  btnSys.onRegister(host);
+  auto press = new PressFixture(host);
 
   Widget tab2 = tabsContainer.getChildren()[2];
   tab2.rect = RectF(284, 0, 138, 30);
-  WidgetSystemContext btnCtx;
-  btnCtx.host = host;
-  btnCtx.visibleWidgets = [
-    VisibleWidget(tab2, tab2.rect, false, RectF.init),
-  ];
-
-  auto down = AppEvent(AppEvent.Kind.mouseButtonDown);
-  down.getMouse().x = 320;
-  down.getMouse().y = 15;
-  down.getMouse().button = 1;
-  btnSys.handleEvent(down, btnCtx);
-  assert(host.sentEvents.length == 1);
-  AppEvent pressEv = host.sentEvents[0];
+  press.show(tab2);
+  press.down(320, 15);
+  const pressed = press.takeSent();
+  assert(pressed.length == 1);
+  AppEvent pressEv = pressed[0];
   assert(pressEv.getKind() == AppEvent.Kind.view);
   assert(pressEv.getView().id == tcEv.buttonPress);
   assert(pressEv.getView().viewWidget is panel.tabControl);
   assert(pressEv.getView().payload.get!TabIndex().index == 2);
-  btnSys.onWidgetReleased(tab2);
-  btnSys.onUnregister();
+  press.unregister();
 
   HandleResult hr = ctrl.handleEvent(pressEv);
   assert(hr.consume);

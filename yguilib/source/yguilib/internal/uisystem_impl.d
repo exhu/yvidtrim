@@ -11,7 +11,6 @@ import yguilib.commands.context : capturedInputContext, dialogInputContext,
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
-import yguilib.widgets.internal.button_system : ButtonSystem;
 import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
 import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
@@ -44,6 +43,7 @@ debug {
 import yguilib.widgets.internal.data_system: DataSystem;
 import yguilib.widgets.internal.dialog_layer_system : DialogLayerSystem;
 import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
+import yguilib.widgets.internal.press_action_system : PressActionSystem;
 import yguilib.widgets.internal.scroll_system : ScrollSystem;
 import yguilib.widgets.internal.state_look_system : StateLookSystem;
 import yguilib.widgets.internal.switcher_system : SwitcherSystem;
@@ -85,9 +85,7 @@ class UiSystemImpl : UiSystem {
         ~ "-d-debug); DebugDrawComponent has no effect");
     }
     pipeline.registerSystem(new DataSystem());
-    pipeline.registerSystem(new ButtonSystem());
-    pipeline.registerSystem(new KeyActivationSystem());
-    pipeline.registerSystem(new StateLookSystem());
+    registerPressSystems();
     pipeline.registerSystem(new SwitcherSystem());
     pipeline.registerSystem(new DialogLayerSystem(
       fEvents,
@@ -578,6 +576,18 @@ package(yguilib):
   }
 
 private:
+  /// Registers the systems of presses and their look. `PressActionSystem`
+  /// comes before `StateLookSystem`, which shows the command state it copies.
+  void registerPressSystems() {
+    auto pressActions = new PressActionSystem();
+    inputSystem.setPressActions(pressActions);
+    auto keyActivation = new KeyActivationSystem();
+    keyActivation.setPressActions(pressActions);
+    pipeline.registerSystem(pressActions);
+    pipeline.registerSystem(keyActivation);
+    pipeline.registerSystem(new StateLookSystem());
+  }
+
   void notifyReleaseListeners(Widget w) {
     SmallBuffer!(WidgetView, 16) viewsSnapshot;
     foreach (view; fWidgetViews) {
@@ -2908,6 +2918,72 @@ unittest {
 
   ui.popController();
   ui.popController();
+}
+
+// A button in the event loop steps: a press and a release each start the
+// animation although nothing is dirty.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.system : WidgetSystemContext;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(200, 100, "button_loop_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 200, 100)).build();
+  window.rootWidget = root;
+  const clicked = ui.getEvents().register("test.loop.clicked");
+  ButtonBuilder b;
+  auto btn = b.action(clicked).build(ui, root, RectF(10, 10, 80, 30));
+  auto looks = ui.findWidgetSystem!StateLookSystem();
+  ui.pipeline.updateAndRender(window);
+
+  /// Sends a primary button event at (`x`, 20) and runs the update phase.
+  void mouse(AppEvent.Kind kind, float x) {
+    ui.sendAppEvent(AppEvent.mouseEvent(
+      kind, AppEvent.MouseData(0, x, 20, 0, 0, 0, 1)
+    ));
+    UiSystemImpl.EventStepLists lists;
+    // The second batch holds the update that the first one requested.
+    foreach (_; 0 .. 2) {
+      const batch = ui.drainMessageBus(lists);
+      ui.runPhase2Updates(lists, batch.updateRequested);
+    }
+  }
+  void settle() {
+    WidgetSystemContext ctx;
+    ctx.host = ui;
+    foreach (_; 0 .. 30) {
+      looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+    }
+    assert(!looks.isAnyAnimating());
+    ui.pipeline.updateAndRender(window);
+    assert(!root.isTreeDirty() && !root.isTreeLayoutDirty());
+  }
+
+  // Hover first, so that the press itself changes nothing else.
+  mouse(AppEvent.Kind.mouseMotion, 20);
+  settle();
+  mouse(AppEvent.Kind.mouseButtonDown, 20);
+  assert(looks.isAnyAnimating());
+  settle();
+  assert(btn.contentOffset.y == 2.0f);
+  mouse(AppEvent.Kind.mouseButtonUp, 20);
+  assert(looks.isAnyAnimating());
+  settle();
+  assert(btn.contentOffset.y == 0.0f);
 }
 
 // Verifies broadcast update() (requestUpdate(), Effects.update from one

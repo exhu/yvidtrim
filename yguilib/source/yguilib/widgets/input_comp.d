@@ -1,5 +1,8 @@
 module yguilib.widgets.input_comp;
+import std.typecons : Nullable;
+import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.events.event_id : EventId;
+import yguilib.model : ModelTracker;
 import yguilib.widgets.widget : WidgetComponent;
 
 /**
@@ -65,12 +68,61 @@ final class PressState : WidgetComponent {
   /// The primary button is held and the pointer is over the pressed widget.
   /// Written only by `InputSystem`.
   bool byMouse;
-  /// The key of `KeyboardEvent.activate` is held. Written only by
+  /// The activation key of the focused widget is held. Written only by
   /// `KeyActivationSystem`.
   bool byKey;
 
   bool isPressed() const nothrow @safe @nogc {
     return byMouse || byKey;
+  }
+}
+
+/// When a `PressAction` fires.
+enum PressTrigger { release, press }
+
+/// Auto-repeat of a `PressTrigger.press` action while it is held.
+struct PressRepeat {
+  bool enabled = false;
+  /// Delay before the first repeated event.
+  uint delayMs = 400;
+  /// Interval between subsequent repeated events.
+  uint intervalMs = 80;
+}
+
+/**
+ * What a press of the widget does, by the primary mouse button (needs
+ * `Widget.handleInput`) or by Enter/Space (needs `Focus`; Space only after
+ * keyboard or API focus). Unlike `MouseEvent.click` and
+ * `KeyboardEvent.activate` it can fire a command, fire on press and repeat.
+ * Repeating pauses while the pointer is dragged off only if there is a
+ * `PressState`. Processed by `PressActionSystem`.
+ */
+final class PressAction : WidgetComponent {
+  /// View event without payload; null for none.
+  EventId event;
+  /// Command fired (`CommandSource.button`) instead of `event`; null for none.
+  /// The widget mirrors its enabled state. Set it with `bindCommand`.
+  EventId command;
+  /// Registry `command` belongs to; null without a command.
+  CommandRegistry commandRegistry;
+  /// Watches the state of `command`; null without a command.
+  Nullable!(ModelTracker!CommandStateModel) commandTracker;
+  /// True if `command` is checkable: `StateLook.isChecked` follows it.
+  bool isCheckable = false;
+  PressTrigger trigger = PressTrigger.release;
+  /// Needs `PressTrigger.press`.
+  PressRepeat repeat;
+
+  /// Fires `id` of `registry` instead of an event.
+  void bindCommand(CommandRegistry registry, EventId id) {
+    assert(registry !is null, "registry must not be null");
+    assert(!id.isNull, "id must not be null");
+    assert(event.isNull, "a PressAction has either a command or an event");
+    command = id;
+    commandRegistry = registry;
+    isCheckable = registry.isCheckable(id);
+    commandTracker =
+      ModelTracker!CommandStateModel(registry.getStateModel());
   }
 }
 

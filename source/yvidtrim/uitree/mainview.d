@@ -1018,7 +1018,9 @@ unittest {
   assert(widgets.transportBar.components.flexContainer.wrap == FlexWrap.wrap);
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
   assert(widgets.timecodeLabel.getParent() is widgets.infoStrip);
-  assert(widgets.timecodeLabel.components.button.command == cmds.jumpTo.id);
+  assert(
+    widgets.timecodeLabel.components.pressAction.command == cmds.jumpTo.id
+  );
   assert(widgets.timecodeLabel.components.size.width.mode ==
     SizingMode.auto_);
   assert(widgets.videoContentSwitcher !is null);
@@ -1067,16 +1069,16 @@ unittest {
   assert(widgets.cropApplyButton !is null);
   assert(widgets.cropApplyButton.name == "cropApplyButton");
   assert(widgets.cropApplyButton.getParent() is widgets.cropHintPopup);
-  assert(widgets.cropApplyButton.components.button !is null);
+  assert(widgets.cropApplyButton.components.pressAction !is null);
   assert(
-    widgets.cropApplyButton.components.button.actionEvent == events.cropApply
+    widgets.cropApplyButton.components.pressAction.event == events.cropApply
   );
   assert(widgets.cropCancelButton !is null);
   assert(widgets.cropCancelButton.name == "cropCancelButton");
   assert(widgets.cropCancelButton.getParent() is widgets.cropHintPopup);
-  assert(widgets.cropCancelButton.components.button !is null);
+  assert(widgets.cropCancelButton.components.pressAction !is null);
   assert(
-    widgets.cropCancelButton.components.button.actionEvent == events.cropCancel
+    widgets.cropCancelButton.components.pressAction.event == events.cropCancel
   );
   assert(widgets.videoTimecodeOverlay !is null);
   assert(widgets.videoTimecodeOverlay.name == "videoTimecodeOverlay");

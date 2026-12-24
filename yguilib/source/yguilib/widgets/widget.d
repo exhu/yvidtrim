@@ -124,6 +124,7 @@ struct WidgetComponents {
   KeyboardEvent keyboardEvent;
   MouseEvent mouseEvent;
   PressState pressState;
+  PressAction pressAction;
   ViewportCapture viewportCapture;
 
   import yguilib.widgets.virtlist_comp : VirtListComponent;
@@ -136,7 +137,6 @@ struct WidgetComponents {
   // media
   VideoSurface videoSurface;
 
-  import yguilib.widgets.button_comp : ButtonComponent;
   import yguilib.widgets.combobox_comp : ComboBoxComponent;
   import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
@@ -145,7 +145,6 @@ struct WidgetComponents {
   import yguilib.widgets.text_edit_comp : TextEditComponent;
   import yguilib.widgets.tooltip_comp : Tooltip, TooltipLayerComponent;
   // interactive built-in components
-  ButtonComponent button;
   ComboBoxComponent comboBox;
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;

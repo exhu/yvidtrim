@@ -28,7 +28,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
+import yguilib.widgets.input_comp : PressTrigger;
+import yguilib.widgets.state_look_comp : applyRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.icon_comp : VectorIcon;
@@ -119,7 +120,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .border(bs.inactive.border, bs.borderWidth)
       .disabledColors(style.disabled)
       .captionTooltip()
-      .trigger(ButtonTrigger.press)
+      .trigger(PressTrigger.press)
       .action(ui.getEvents().set!TabControlEvents().buttonPress)
       .build(ui, parent, RectF(0, 0, bs.width, bs.height));
   }
@@ -140,7 +141,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       w.components.textLabel.caption = caption;
       w.update(WidgetUpdateScope.content);
     }
-    applyButtonRestColors(
+    applyRestColors(
       w,
       isActive ? style.button.active : style.button.inactive
     );
@@ -1046,7 +1047,7 @@ private:
   ) {
     const bool canScrollLeft = (currentOffset > 0.5f);
     const bool canScrollRight = (currentOffset < maxScroll - 0.5f);
-    // ButtonSystem applies normal/disabled colours in postLayout.
+    // StateLookSystem applies normal/disabled colours in postLayout.
     applyWidgetInputEnabled(entry.leftBtn, canScrollLeft);
     applyWidgetInputEnabled(entry.rightBtn, canScrollRight);
   }
@@ -1336,7 +1337,7 @@ private:
       .style(bs.pressStyleWith(bs.inactive))
       .border(bs.inactive.border, bs.borderWidth)
       .disabledColors(btnStyle.disabled)
-      .trigger(ButtonTrigger.press)
+      .trigger(PressTrigger.press)
       .repeat(btnStyle.arrowRepeat)
       .action(spec.event)
       .enabled(false)
@@ -1861,15 +1862,12 @@ unittest {
 }
 
 // Tab and arrow buttons are ButtonBuilder buttons firing on press: default
-// size, names, caption tooltip, active/inactive colours, and a headless
-// ButtonSystem press sending the renamed, index-carrying event.
+// size, names, caption tooltip, active/inactive colours, and a headless press
+// sending the renamed, index-carrying event.
 unittest {
-  import yguilib.widgets.button_comp : ButtonComponent;
-  import yguilib.widgets.internal.button_system : ButtonSystem;
+  import yguilib.widgets.internal.press_action_system : PressFixture;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost, RecordingUiSystem;
   import yguilib.widgets.layout_comp : SizingMode;
-  import yguilib.widgets.system : WidgetSystemContext;
-  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new RecordingUiSystem();
   const tcEv = ui.getEvents().set!TabControlEvents();
@@ -1906,11 +1904,11 @@ unittest {
     assert(tab.components.tooltip !is null);
     assert(tab.components.tooltip.resolveText(tab) ==
       model.tabNames[i]);
-    auto comp = tab.components.button;
+    auto comp = tab.components.pressAction;
     assert(comp !is null);
-    assert(comp.trigger == ButtonTrigger.press);
+    assert(comp.trigger == PressTrigger.press);
     assert(!comp.repeat.enabled);
-    assert(comp.actionEvent == tcEv.buttonPress);
+    assert(comp.event == tcEv.buttonPress);
     assert(tab.components.focus !is null);
   }
 
@@ -1923,7 +1921,7 @@ unittest {
   assert(inactiveTab.components.background.color == tabInactiveBg);
   assert(inactiveTab.components.border.color == tabInactiveBorder);
   assert(inactiveTab.components.textLabel.color == tabInactiveText);
-  assert(activeTab.components.button.style.normal ==
+  assert(activeTab.components.stateLook.style.normal ==
     tabActiveColors);
 
   // Arrow buttons: press trigger with auto-repeat, built disabled and hidden
@@ -1932,54 +1930,46 @@ unittest {
   assert(view.rightButton(tabRoot).components.icon.getIcon() ==
     Axis(true).incArrowIcon());
   foreach (arrow; [view.leftButton(tabRoot), view.rightButton(tabRoot)]) {
-    auto comp = arrow.components.button;
+    auto comp = arrow.components.pressAction;
     assert(comp !is null);
-    assert(comp.trigger == ButtonTrigger.press);
+    assert(comp.trigger == PressTrigger.press);
     assert(comp.repeat.enabled);
     assert(comp.repeat == TabControlStyle.init.arrowRepeat);
     assert(arrow.components.textLabel.caption == "");
     assert(!arrow.inputEnabled && !arrow.visible);
     // Arrow buttons are not focusable; tabs are.
     assert(arrow.components.focus is null);
-    assert(comp.style.normal == tabInactiveColors);
-    assert(comp.style.disabled == TabControlStyle.init.disabled);
+    const style = arrow.components.stateLook.style;
+    assert(style.normal == tabInactiveColors);
+    assert(style.disabled == TabControlStyle.init.disabled);
     assert(arrow.components.background.color ==
       TabControlStyle.init.disabled.bg);
   }
-  assert(view.leftButton(tabRoot).components.button
-    .actionEvent == tcEv.scrollLeft);
-  assert(view.rightButton(tabRoot).components.button
-    .actionEvent == tcEv.scrollRight);
+  assert(view.leftButton(tabRoot).components.pressAction
+    .event == tcEv.scrollLeft);
+  assert(view.rightButton(tabRoot).components.pressAction
+    .event == tcEv.scrollRight);
 
-  // Headless ButtonSystem: mouseButtonDown over tab 2 sends internal
+  // Headless press: mouseButtonDown over tab 2 sends internal
   // buttonPress carrying the tab index
   auto host = new MockWidgetSystemHost();
   host.getWidgetViews().register(tabControlWidgetViewName, view);
-  auto sys = new ButtonSystem();
-  sys.onRegister(host);
+  auto press = new PressFixture(host);
   // Dynamically added tabs get their parentView on the next update pass.
   tabRoot.update(WidgetUpdateScope.parentView);
   Widget tab2 = tabsContainer.getChildren()[2];
   tab2.rect = RectF(296, 0, 138, 30);
-  WidgetSystemContext ctx;
-  ctx.host = host;
-  ctx.visibleWidgets = [
-    VisibleWidget(tab2, tab2.rect, false, RectF.init),
-  ];
-  auto down = AppEvent(AppEvent.Kind.mouseButtonDown);
-  down.getMouse().x = 350;
-  down.getMouse().y = 15;
-  down.getMouse().button = 1;
-  sys.handleEvent(down, ctx);
-  assert(host.sentEvents.length == 1);
-  AppEvent sent = host.sentEvents[0];
+  press.show(tab2);
+  press.down(350, 15);
+  const pressed = press.takeSent();
+  assert(pressed.length == 1);
+  AppEvent sent = pressed[0];
   assert(sent.getKind() == AppEvent.Kind.view);
   assert(sent.getView().id == tcEv.buttonPress);
   assert(sent.getView().widget is tab2);
   assert(sent.getView().viewWidget is tabRoot);
   assert(sent.getView().payload.get!TabIndex().index == 2);
-  sys.onWidgetReleased(tab2);
-  sys.onUnregister();
+  press.unregister();
 
   // Controller consumes buttonPress, updates model, and queues public event;
   // provider swaps rest colours

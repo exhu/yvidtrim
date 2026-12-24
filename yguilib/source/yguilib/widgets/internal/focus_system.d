@@ -29,10 +29,10 @@ import yguilib.widgets.widget_view : passViewEvent;
  *
  * Focus changes keep `Focus.focused` in sync, send `Focus.focusIn` /
  * `Focus.focusOut` view events and mark both widgets for redraw. Key events
- * are not routed to the focused widget here: consumers (`ButtonSystem`,
- * `ScrollableTextBox`) read `getFocusedWidget()`, and `FocusRingSystem` draws
- * the ring while `getFocusVisible()`. `Widget.handleInput` (hittable/blocking)
- * affects pointer input only.
+ * are not routed to the focused widget here: consumers
+ * (`KeyActivationSystem`, `ScrollableTextBox`) read `getFocusedWidget()`, and
+ * `FocusRingSystem` draws the ring while `getFocusVisible()`.
+ * `Widget.handleInput` (hittable/blocking) affects pointer input only.
  */
 final class FocusSystem : WidgetSystem {
   // TODO needs to cache widgets to map distance, detect which widget is

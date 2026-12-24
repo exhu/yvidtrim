@@ -1425,11 +1425,11 @@ unittest {
   assert(layer.getChildren()[3] is ow.optionsCard);
   assert(layer.getChildren()[4] is ow.exportCard);
   assert(layer.getChildren()[5] is ow.uiScaleCard);
-  assert(ow.uiScaleDownBtn.components.button.actionEvent == ev.uiScaleDown);
-  assert(ow.uiScaleUpBtn.components.button.actionEvent == ev.uiScaleUp);
-  assert(ow.uiScaleCancelBtn.components.button.actionEvent
+  assert(ow.uiScaleDownBtn.components.pressAction.event == ev.uiScaleDown);
+  assert(ow.uiScaleUpBtn.components.pressAction.event == ev.uiScaleUp);
+  assert(ow.uiScaleCancelBtn.components.pressAction.event
     == ev.uiScaleCancel);
-  assert(ow.uiScaleConfirmBtn.components.button.actionEvent
+  assert(ow.uiScaleConfirmBtn.components.pressAction.event
     == ev.uiScaleConfirm);
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
@@ -1453,7 +1453,7 @@ unittest {
   }
   Widget helpCloseBtn = ow.helpCard.getChildren()[0].getChildren()[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
-  assert(helpCloseBtn.components.button.actionEvent == ev.close);
+  assert(helpCloseBtn.components.pressAction.event == ev.close);
   assert(ow.optionsCropCheckbox.name == "optionsCropCheckbox");
   assert(ow.optionsCropSelectBtn.name == "optionsCropSelectBtn");
   assert(ow.optionsCropXEdit.name == "optionsCropXEdit");
@@ -1483,7 +1483,7 @@ unittest {
   assert(ow.optionsUiScaleLabel.getParent().getParent()
     is ow.optionsBasicPage);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
-  assert(ow.optionsUiScaleAdjustBtn.components.button.actionEvent
+  assert(ow.optionsUiScaleAdjustBtn.components.pressAction.event
     == ev.uiScaleAdjust);
   assert(ow.optionsEncodePage.name == "optionsEncodePage");
   assert(ow.optionsRotatePage.name == "optionsRotatePage");
