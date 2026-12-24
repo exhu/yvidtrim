@@ -192,6 +192,10 @@ ColorF lerpColor(in ColorF a, in ColorF b, float t) nothrow @safe @nogc {
   import std.algorithm.comparison : clamp;
 
   const float k = clamp(t, 0.0f, 1.0f);
+  if (k == 1.0f) {
+    // The formula below may miss `b` by a rounding error.
+    return b;
+  }
   return ColorF(
     a.r + (b.r - a.r) * k,
     a.g + (b.g - a.g) * k,

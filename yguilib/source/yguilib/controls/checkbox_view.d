@@ -2,7 +2,8 @@
  * checkbox_view.d - View and controller of a checkbox built as a widget tree:
  *
  *     root      ViewComponent, ViewArguments, Focus, PressState, flex row
- *      |- box      Background, Border; the check mark icon is set here
+ *      |- box      Background, Border; the check mark icon and the StateLook
+ *      |           are set here
  *      |- label    TextLabel
  *      `- tapArea  covers the root, sends `CheckboxEvents.activate`, Tooltip
  *
@@ -25,10 +26,12 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
-import yguilib.style : CheckboxStyle, CheckmarkStyle;
+import yguilib.style : ButtonStyle, CheckboxStyle, CheckmarkStyle,
+  WidgetColors;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors, TextLabel;
+import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
+import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.widget : isEffectivelyEnabled, ViewArguments, Widget,
   WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewBase,
@@ -190,10 +193,16 @@ final class CheckboxEntry {
       // Holds the icon colour.
       fBox.components.textLabel = new TextLabel("", style.checkColor);
     }
+    auto look = new StateLook();
+    look.style = boxLookFromStyle(style);
+    look.isChecked = fTracker.getModel().getChecked();
+    fBox.components.stateLook = look;
+    look.reset(fBox);
   }
 
-  /// Applies the model, the enabled state of the ancestors and the press state
-  /// to the widgets. Returns true if something changed.
+  /// Applies the model and the enabled state of the ancestors to the widgets;
+  /// the `StateLook` of the box shows its colours and the press. Returns true
+  /// if something changed.
   bool sync() {
     const CheckboxModel m = fTracker.getModel();
     if (fTracker.update()) {
@@ -201,16 +210,12 @@ final class CheckboxEntry {
     }
     const bool checked = m.getChecked();
     const bool enabled = isEffectivelyEnabled(fRoot);
-    const press = fRoot.components.pressState;
-    const bool pressed = press !is null && press.isPressed();
-    if (fApplied && checked == fChecked && enabled == fEnabled &&
-        pressed == fPressed) {
+    if (fApplied && checked == fChecked && enabled == fEnabled) {
       return false;
     }
     fApplied = true;
     fChecked = checked;
     fEnabled = enabled;
-    fPressed = pressed;
     applyLook();
     return true;
   }
@@ -226,30 +231,37 @@ private:
   bool fApplied = false;
   bool fChecked;
   bool fEnabled;
-  bool fPressed;
 
   void applyLook() {
-    if (fEnabled) {
-      applyBgAndBorderColors(
-        fBox,
-        fPressed
-          ? fStyle.pressedBoxBg
-          : (fChecked ? fStyle.checkedBoxBg : fStyle.boxBg),
-        fChecked ? fStyle.checkedBoxBorder : fStyle.boxBorder
-      );
-    } else {
-      applyBgAndBorderColors(
-        fBox, fStyle.disabledBoxBg, fStyle.disabledBoxBorder
-      );
-    }
+    auto look = fBox.components.stateLook;
+    look.isChecked = fChecked;
+    // A press changes the fill only.
+    look.style.pressed.border =
+      fChecked ? fStyle.checkedBoxBorder : fStyle.boxBorder;
     fBox.components.icon.setIcon(fChecked ? fMark : VectorIcon.init);
-    fBox.components.textLabel.color =
-      fEnabled ? fStyle.checkColor : fStyle.disabledCheckColor;
     fBox.update(WidgetUpdateScope.visuals);
     fLabel.components.textLabel.color =
       fEnabled ? fStyle.textColor : fStyle.disabledTextColor;
     fLabel.update(WidgetUpdateScope.visuals);
   }
+}
+
+/// Returns the box colours of `style` by state; the text colour is the one of
+/// the check mark.
+ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
+  ButtonStyle s;
+  s.normal = WidgetColors(style.boxBg, style.boxBorder, style.checkColor);
+  s.checked = WidgetColors(
+    style.checkedBoxBg, style.checkedBoxBorder, style.checkColor
+  );
+  s.pressed = WidgetColors(
+    style.pressedBoxBg, style.boxBorder, style.checkColor
+  );
+  s.disabled = WidgetColors(
+    style.disabledBoxBg, style.disabledBoxBorder, style.disabledCheckColor
+  );
+  s.sinkPx = 0.0f;
+  return s;
 }
 
 /// Returns the check mark of a box with `style`. Icons are drawn inside the
@@ -283,6 +295,7 @@ version (unittest) package(yguilib) {
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.internal.input_system : InputSystem;
   import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
+  import yguilib.widgets.internal.state_look_system : StateLookSystem;
   import yguilib.widgets.system : WidgetSystemContext;
   import yguilib.widgets.visible : VisibleWidget;
   import yguilib.widgets.widget : ViewComponent;
@@ -300,6 +313,7 @@ version (unittest) package(yguilib) {
     CheckboxStateModel model;
     Widget root;
     InputSystem input;
+    StateLookSystem looks;
 
     this() {
       ui = new UiSystemImpl(null);
@@ -307,6 +321,8 @@ version (unittest) package(yguilib) {
       view = findWidgetView!CheckboxWidgetView(ui, checkboxWidgetViewName);
       events = ui.getEvents().set!CheckboxEvents();
       input = new InputSystem(ui);
+      looks = new StateLookSystem();
+      looks.onRegister(ui);
       userToggled = ui.getEvents().register("test.userToggled");
       panel = ui.makeWidget();
       panel.rect = RectF(0, 0, 200, 100);
@@ -327,6 +343,26 @@ version (unittest) package(yguilib) {
 
     static Widget labelOf(Widget w) {
       return w.getChildren()[1];
+    }
+
+    /// Updates the view, then shows the state of the boxes as the systems do,
+    /// with the press animation run to its end. Returns true if the view
+    /// changed.
+    bool showChanges() {
+      const bool changed = view.update();
+      WidgetSystemContext ctx;
+      ctx.host = ui;
+      foreach (cb; panel.getChildren()) {
+        ctx.visibleWidgets ~= VisibleWidget(
+          boxOf(cb), boxOf(cb).rect, false, RectF.init
+        );
+      }
+      looks.preLayout(ctx);
+      foreach (_; 0 .. 30) {
+        looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+      }
+      assert(!looks.isAnyAnimating());
+      return changed;
     }
 
     static bool hasMark(Widget w) {
@@ -399,6 +435,7 @@ unittest {
 
   f.model.setChecked(true);
   assert(f.ctrl.updateView());
+  f.showChanges();
   assert(box.components.background.color == f.style.checkedBoxBg);
   assert(box.components.border.color == f.style.checkedBoxBorder);
   assert(box.components.textLabel.color == f.style.checkColor);
@@ -453,7 +490,7 @@ unittest {
   f.view.update();
 
   void checkDisabled() {
-    assert(f.view.update());
+    assert(f.showChanges());
     Widget box = f.boxOf(f.root);
     assert(box.components.background.color == f.style.disabledBoxBg);
     assert(box.components.border.color == f.style.disabledBoxBorder);
@@ -504,19 +541,26 @@ unittest {
   auto f = new CheckboxFixture();
   Widget box = f.boxOf(f.root);
   f.model.setChecked(true);
-  f.view.update();
+  assert(f.showChanges());
 
   f.root.components.pressState.byMouse = true;
-  assert(f.view.update() && !f.view.update());
+  assert(!f.showChanges());
   assert(box.components.background.color == f.style.pressedBoxBg);
   assert(box.components.border.color == f.style.checkedBoxBorder);
-  assert(f.hasMark(f.root));
+  assert(f.hasMark(f.root) && box.contentOffset.y == 0.0f);
 
   f.model.setEnabled(false);
-  assert(f.view.update());
+  assert(f.showChanges());
   assert(box.components.background.color == f.style.disabledBoxBg);
   f.model.setEnabled(true);
   f.root.components.pressState.byMouse = false;
-  assert(f.view.update());
+  assert(f.showChanges());
   assert(box.components.background.color == f.style.checkedBoxBg);
+
+  // Pressed while unchecked keeps the unchecked border.
+  f.model.setChecked(false);
+  f.root.components.pressState.byKey = true;
+  assert(f.showChanges());
+  assert(box.components.background.color == f.style.pressedBoxBg);
+  assert(box.components.border.color == f.style.boxBorder);
 }
