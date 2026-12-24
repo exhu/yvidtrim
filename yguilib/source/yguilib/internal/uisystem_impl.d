@@ -3109,6 +3109,8 @@ unittest {
     ScrollableTextBoxBuilder, ScrollableTextBoxModel;
   import yguilib.controls.scrollbars : registerScrollbars, ScrollPos;
   import yguilib.events.keyboard : Keycode, Scancode;
+  import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -3211,6 +3213,22 @@ unittest {
   press(1, false);
   press(2, true);
   assert(app.keys == 1);
+  assert(tracker.getModel().scrollOffsetY == 192.0f);
+
+  // A focused text input inside the box keeps the keys that the box binds.
+  ui.pushController(registerTextInput(ui));
+  auto editModel = new TextEditModel();
+  auto editTracker = ModelTracker!TextEditModel(editModel);
+  TextInputBuilder tb;
+  auto edit = tb.name("edit").tracker(editTracker)
+    .build(ui, box, RectF(0, 0, 100, 30));
+  ui.focusWidget(edit);
+  press(0, false);
+  ui.sendAppEvent(AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.down, Scancode.down, 0, false)
+  ));
+  press(0, false);
   assert(tracker.getModel().scrollOffsetY == 192.0f);
 }
 
