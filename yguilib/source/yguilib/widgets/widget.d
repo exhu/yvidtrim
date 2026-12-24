@@ -6,6 +6,7 @@ import yguilib.widgets.input_comp;
 import yguilib.widgets.data_comp;
 import yguilib.internal.serhelpers : SerIgnore, shortTypeName, toJsonValue;
 import yguilib.events.event_id : EventIdMap;
+import yguilib.model : VersionedModel;
 import std.array : Appender;
 import std.json : JSONValue;
 
@@ -45,7 +46,7 @@ abstract class WidgetComponent {
 class ViewComponent : WidgetComponent {
   /// Renames an event (by id) and changes event.view.viewWidget to the
   /// attached widget. A null target suppresses the event: it does not go up
-  /// the tree.
+  /// the tree. Used by composite widget designer for events that mirror inner controls.
   @SerIgnore EventIdMap renameIds;
 
   /// Replaces the rename mappings with a copy of `map`.
@@ -72,6 +73,18 @@ class ViewComponent : WidgetComponent {
   // This is a design parameter; at runtime ModelTracker instances are
   // constructed. Need a named registry of model types and a factory so
   // ModelTracker instances can be constructed at runtime via string params.
+
+  /// Events that this view (composite widget) generates
+  string[] declaredEventNames;
+  /// Parameter name to model type name mapping
+  string[string] declaredModels;
+}
+
+/// User data to pass to the composite widget (declared with ViewComponent).
+class ViewArguments : WidgetComponent {
+  /// Maps composite widget's declared events to those handled by user code.
+  string[string] events;
+  VersionedModel[string] models;
 }
 
 struct WidgetComponents {
