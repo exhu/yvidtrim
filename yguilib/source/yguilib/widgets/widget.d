@@ -111,6 +111,8 @@ struct WidgetComponents {
   CustomDraw customDraw;
   import yguilib.widgets.icon_comp : IconComponent;
   IconComponent icon;
+  import yguilib.widgets.state_look_comp : StateLook;
+  StateLook stateLook;
 
   import yguilib.widgets.scroll_comp : ScrollableArea;
   // action/logic
@@ -487,6 +489,7 @@ final class Widget {
     fields["uId"] = toJsonValue(uId);
     fields["name"] = toJsonValue(name);
     fields["rect"] = toJsonValue(rect);
+    fields["contentOffset"] = toJsonValue(contentOffset);
     fields["components"] = toJsonValue(components);
     fields["handleInput"] = toJsonValue(handleInput);
     fields["clipContents"] = toJsonValue(clipContents);
@@ -562,6 +565,10 @@ final class Widget {
 
   const uint uId;
   RectF rect;
+  /// Moves the drawn contents (text, icon, custom drawing) without affecting
+  /// layout, children or hit tests. Call `update(WidgetUpdateScope.visuals)`
+  /// after changing on a live widget.
+  PointF contentOffset = PointF(0, 0);
   /// it is not allowed to change available components after initialization
   WidgetComponents components;
   /// marks Widget if it accepts touch/mouse input (e.g. mouse clicks):

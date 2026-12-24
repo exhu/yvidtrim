@@ -78,7 +78,7 @@ private:
 }
 
 /// Shared 60 FPS animation-timer lifecycle and active-button stepping driver.
-struct ButtonAnimDriver {
+struct WidgetAnimDriver {
   ActiveWidgets activeButtons;
   TimerId animTimerId = invalidTimerId;
 

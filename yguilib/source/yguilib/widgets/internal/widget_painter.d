@@ -98,8 +98,8 @@ private:
 
     const RectF contentArea = w.getContentArea();
     const RectF absContentRect = RectF(
-      absRect.x + contentArea.x,
-      absRect.y + contentArea.y,
+      absRect.x + contentArea.x + w.contentOffset.x,
+      absRect.y + contentArea.y + w.contentOffset.y,
       contentArea.width,
       contentArea.height
     );
@@ -661,12 +661,15 @@ unittest {
   const RectF ca = cdW.getContentArea();
   assert(seenE == 30 + ca.x);
   assert(seenF == 40 + ca.y);
+  cdW.contentOffset = PointF(1, 2);
+  painter.drawTree(cdWidgets, renderer);
+  assert(seenE == 31 + ca.x && seenF == 42 + ca.y);
   assert(renderer.getCanvas().getTransform().isIdentity());
 
   // a null drawFunc is skipped
   cd.drawFunc = null;
   painter.drawTree(cdWidgets, renderer);
-  assert(calls == 1);
+  assert(calls == 2);
 
   // Consecutive clipped text-only sibling widgets share 1 flush.
   auto clipParent = new Widget(9);

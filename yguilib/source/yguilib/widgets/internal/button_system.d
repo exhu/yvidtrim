@@ -74,7 +74,7 @@ import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
 import yguilib.widgets.button_comp : ButtonComponent, ButtonTrigger;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
-import yguilib.widgets.internal.press_support : ButtonAnimDriver, PressTracker,
+import yguilib.widgets.internal.press_support : WidgetAnimDriver, PressTracker,
   emitButtonAction, isActivationKey, isSpaceKey;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -554,7 +554,7 @@ private:
 
 package(yguilib):
   PressTracker press;
-  ButtonAnimDriver anim;
+  WidgetAnimDriver anim;
   TimerId repeatTimerId = invalidTimerId;
   bool repeatInDelay = false;
   /// True when the active press was started by an activation key.

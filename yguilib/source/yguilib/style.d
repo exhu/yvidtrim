@@ -119,7 +119,7 @@ struct FocusRingStyle {
   float cornerRadius = 3.0f;
 }
 
-/// Press animation and state colours of a `Button`.
+/// Press animation and state colours of a `StateLook`, e.g. of a button.
 struct ButtonStyle {
   /// Resting colours; the builder's bg/border/text settings override them.
   WidgetColors normal = WidgetColors(
