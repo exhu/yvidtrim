@@ -3100,6 +3100,120 @@ unittest {
   assert(panel.tabsTracker.getModel().activeTab == 1);
 }
 
+// Scroll keys of a text box in the event loop steps: a focused box takes them
+// before the controllers, an unfocused one only what they leave, and a held
+// key scrolls once per repeat.
+unittest {
+  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
+    ScrollableTextBoxBuilder, ScrollableTextBoxModel;
+  import yguilib.controls.scrollbars : registerScrollbars, ScrollPos;
+  import yguilib.events.keyboard : Keycode, Scancode;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+
+  static final class ShortcutController : DefaultController {
+    EventId scrolled;
+    long[] offsets;
+    bool consumesKeys;
+    size_t keys;
+
+    this(UiSystem ui, EventId scrolled) {
+      super(ui);
+      this.scrolled = scrolled;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == scrolled) {
+        offsets ~= ev.getView().payload.get!ScrollPos().offset;
+        return HandleResult.consumedUpdate();
+      }
+      if (ev.getKind() == AppEvent.Kind.keyDown && consumesKeys) {
+        keys++;
+        return HandleResult.consumed();
+      }
+      return super.handleEvent(ev);
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(200, 100, "scroll_keys_loop_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 200, 100)).build();
+  window.rootWidget = root;
+  const scrolled = ui.getEvents().register("test.loop.scrolled");
+  ui.pushController(registerScrollbars(ui));
+  ui.pushController(registerScrollableTextBox(ui));
+  auto app = new ShortcutController(ui, scrolled);
+  ui.pushController(app);
+  string text;
+  foreach (i; 0 .. 40) {
+    text ~= "line\n";
+  }
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText(text)
+  );
+  ScrollableTextBoxBuilder b;
+  auto box = b.name("box").modelTracker(tracker).event(scrolled)
+    .build(ui, root, RectF(0, 0, 200, 100), ui);
+  ui.pipeline.updateAndRender(window);
+
+  /// Queues `count` key downs of `j` and runs the loop steps once for all.
+  void press(size_t count, bool repeat) {
+    foreach (_; 0 .. count) {
+      ui.sendAppEvent(AppEvent.keyEvent(
+        AppEvent.Kind.keyDown,
+        AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, repeat)
+      ));
+    }
+    UiSystemImpl.EventStepLists lists;
+    // The second batch holds the update that the first one requested.
+    foreach (_; 0 .. 2) {
+      const batch = ui.drainMessageBus(lists);
+      ui.runPhase2Updates(lists, batch.updateRequested);
+      ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+    }
+  }
+
+  // Delivers the metrics of the first layout.
+  press(0, false);
+  assert(tracker.getModel().contentHeight > 200.0f);
+  assert(app.offsets.length == 0);
+
+  // Unfocused.
+  press(1, false);
+  assert(app.offsets == [24]);
+  press(1, true);
+  assert(app.offsets == [24, 48]);
+  press(3, true);
+  assert(app.offsets == [24, 48, 72, 96, 120]);
+  assert(tracker.getModel().scrollOffsetY == 120.0f);
+
+  app.consumesKeys = true;
+  press(1, false);
+  assert(app.keys == 1);
+  assert(tracker.getModel().scrollOffsetY == 120.0f);
+
+  // Focused.
+  ui.focusWidget(box);
+  press(1, false);
+  press(2, true);
+  assert(app.keys == 1);
+  assert(tracker.getModel().scrollOffsetY == 192.0f);
+}
+
 // A click on the combobox chevron in the event loop steps presses the box:
 // both sink together and the menu opens.
 unittest {

@@ -18,25 +18,18 @@ import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.internal.common : scopeRootFromRoot;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ScrollableTextBoxStyle;
-import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
-import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
-  Widget, WidgetUpdateScope;
+import yguilib.uisystem : UiRegistry, UiSystem;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
-import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.input_comp : KeyEvents, MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
   FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
-import yguilib.widgets.internal.scroll_textbox_key_system :
-  ScrollableTextBoxKeySystem;
-import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
-  WidgetSystemContext, WidgetSystemHost;
-import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -51,6 +44,18 @@ struct ScrollableTextBoxEvents {
   EventId mouseDown;
   /// Internal event emitted on mouse wheel over the text box.
   EventId mouseWheel;
+  /// Internal event of the keys `j` and Down.
+  EventId lineDown;
+  /// Internal event of the keys `k` and Up.
+  EventId lineUp;
+  /// Internal event of the Page Down key.
+  EventId pageDown;
+  /// Internal event of the Page Up key.
+  EventId pageUp;
+  /// Internal event of the keys Ctrl+Home.
+  EventId toTop;
+  /// Internal event of the keys Ctrl+End.
+  EventId toBottom;
   /// Default external event emitted when the scroll offset changes.
   ViewEventDef!ScrollPos scrolled;
 }
@@ -215,6 +220,9 @@ public:
     entry.event = reg.event;
     entry.keyboardScrollEnabled = reg.keyboardScrollEnabled;
     entries[viewWidget] = entry;
+    if (auto keys = viewWidget.components.keyEvents) {
+      keys.isActive = entry.keyboardScrollEnabled;
+    }
     if (entry.scrollbar !is null) {
       scrollbarToRoot[entry.scrollbar] = viewWidget;
     }
@@ -244,7 +252,7 @@ public:
 
   override void unregisterViewWidget(Widget viewWidget) {
     if (fActiveWidget is viewWidget) {
-      fActiveWidget = null;
+      activateWidget(null);
     }
     removeScrollbarMapping(viewWidget);
     entries.remove(viewWidget);
@@ -291,7 +299,9 @@ public:
   /// Sets the active keyboard-scroll target root (`viewWidget` may be null).
   void activateWidget(Widget viewWidget) {
     if (viewWidget is null || findEntry(entries, viewWidget) !is null) {
+      setPreferred(fActiveWidget, false);
       fActiveWidget = viewWidget;
+      setPreferred(fActiveWidget, true);
     }
   }
 
@@ -411,31 +421,6 @@ public:
     return scrollBy(viewWidget, -wheelY * step);
   }
 
-  /// Finds the visible enabled `ScrollableTextBox` target for scroll keys:
-  /// the focused widget or its nearest textbox ancestor (via `focus`), else
-  /// the last clicked box, else the topmost visible one.
-  /// `visibleWidgets` and `scopeRoot` are allowed to be null; when `scopeRoot`
-  /// is non-null, only boxes inside `scopeRoot`'s subtree are eligible.
-  Widget findKeyboardTarget(VisibleWidgets visibleWidgets, Widget scopeRoot) {
-    if (Widget focused = focusedTextBox(scopeRoot)) {
-      return focused;
-    }
-    if (isKeyboardEligible(fActiveWidget, scopeRoot)) {
-      return fActiveWidget;
-    }
-    foreach_reverse (i, ref vw; visibleWidgets) {
-      if (isKeyboardEligible(vw.widget, scopeRoot)) {
-        return vw.widget;
-      }
-    }
-    foreach_reverse (w; viewWidgets) {
-      if (isKeyboardEligible(w, scopeRoot)) {
-        return w;
-      }
-    }
-    return null;
-  }
-
   override bool update() {
     return updateCompositeEntries(entries, (ScrollableTextBoxEntry entry) {
       return syncModelToWidgets(entry);
@@ -444,38 +429,17 @@ public:
 
 package(yguilib):
   UiRegistry registry = null;
-  /// Focus source for `findKeyboardTarget`; null skips the focus lookup.
-  FocusControl focus = null;
 
 private:
   ScrollableTextBoxEntry[Widget] entries;
   Widget[Widget] scrollbarToRoot;
   Widget fActiveWidget;
 
-  /// Returns the keyboard-eligible textbox that is the focused widget or
-  /// its nearest ancestor within `scopeRoot` (null = unscoped), or null.
-  Widget focusedTextBox(Widget scopeRoot) {
-    if (focus is null) {
-      return null;
+  /// Marks the `KeyEvents` of `w` (allowed to be null) as preferred or not.
+  static void setPreferred(Widget w, bool preferred) {
+    if (w !is null && w.components.keyEvents !is null) {
+      w.components.keyEvents.isPreferred = preferred;
     }
-    for (Widget w = focus.getFocusedWidget(); w !is null; w = w.getParent()) {
-      if (findEntry(entries, w) !is null) {
-        return isKeyboardEligible(w, scopeRoot) ? w : null;
-      }
-    }
-    return null;
-  }
-
-  bool isKeyboardEligible(Widget w, Widget scopeRoot) {
-    if (w is null || w.getReleased() || !isEffectivelyVisible(w) ||
-        !isEffectivelyEnabled(w)) {
-      return false;
-    }
-    if (scopeRoot !is null && w !is scopeRoot && !w.isChildOf(scopeRoot)) {
-      return false;
-    }
-    auto entry = findEntry(entries, w);
-    return entry !is null && entry.keyboardScrollEnabled;
   }
 
   void removeScrollbarMapping(Widget viewWidget) {
@@ -744,44 +708,6 @@ public:
     return super.handleEvent(ev);
   }
 
-  /**
-   * Scroll key `ev` (a keyDown) for the focused `ScrollableTextBox` (the
-   * focused widget or its nearest box ancestor within `scopeRoot`, null =
-   * unscoped); used by the capture pass of `ScrollableTextBoxKeySystem`.
-   * Not consumed when no box is focused or `ev` is no scroll key.
-   */
-  HandleResult handleFocusedScrollKey(in AppEvent ev, Widget scopeRoot) {
-    foreach_reverse (v; views) {
-      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
-        if (Widget target = stbv.focusedTextBox(scopeRoot)) {
-          return dispatchScrollKey(stbv, target, ev);
-        }
-      }
-    }
-    return HandleResult.nothing();
-  }
-
-  /**
-   * Scroll key `ev` (a keyDown) for an unfocused `ScrollableTextBox`
-   * within `scopeRoot` (null = unscoped); used by the bubble pass
-   * (`SystemPhase.event`) of `ScrollableTextBoxKeySystem`.
-   */
-  HandleResult handleUnfocusedScrollKey(
-    in AppEvent ev,
-    VisibleWidgets visible,
-    Widget scopeRoot
-  ) {
-    foreach_reverse (v; views) {
-      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
-        Widget target = stbv.findKeyboardTarget(visible, scopeRoot);
-        if (target !is null) {
-          return dispatchScrollKey(stbv, target, ev);
-        }
-      }
-    }
-    return HandleResult.nothing();
-  }
-
 private:
   ScrollableTextBoxEvents fEvents;
 
@@ -799,7 +725,7 @@ private:
       if (ev.getView().id == fEvents.mouseWheel) {
         return handleMouseWheelViewEvent(stbv, ev);
       }
-      return HandleResult.nothing();
+      return handleScrollKeyViewEvent(stbv, ev);
     }
 
     if (ev.getView().id != fEvents.scroll) {
@@ -869,77 +795,34 @@ private:
       : HandleResult.consumedView();
   }
 
-  HandleResult dispatchScrollKey(
+  /// Scrolls for the event of a scroll key; nothing for other events.
+  HandleResult handleScrollKeyViewEvent(
     ScrollableTextBoxWidgetView stbv,
-    Widget target,
-    in AppEvent ev
+    AppEvent ev
   ) {
-    const ushort mods = ev.getKeyData().mod &
-      (Keymod.ctrl | Keymod.alt | Keymod.gui | Keymod.shift);
-    const bool ctrl = (mods & Keymod.ctrl) != 0;
-    const bool otherMod =
-      (mods & (Keymod.alt | Keymod.gui | Keymod.shift)) != 0;
-    if (otherMod) {
-      return HandleResult.nothing();
-    }
-    bool matched = false;
+    Widget root = ev.getView().viewWidget;
+    const EventId id = ev.getView().id;
     bool changed = false;
-    if (!ctrl) {
-      matched = dispatchUnmodifiedScrollKey(stbv, target, ev, changed);
+    if (id == fEvents.lineDown) {
+      changed = stbv.scrollByLines(root, 1);
+    } else if (id == fEvents.lineUp) {
+      changed = stbv.scrollByLines(root, -1);
+    } else if (id == fEvents.pageDown) {
+      changed = stbv.scrollByPages(root, 1);
+    } else if (id == fEvents.pageUp) {
+      changed = stbv.scrollByPages(root, -1);
+    } else if (id == fEvents.toTop) {
+      changed = stbv.scrollToTop(root);
+    } else if (id == fEvents.toBottom) {
+      changed = stbv.scrollToBottom(root);
     } else {
-      matched = dispatchCtrlScrollKey(stbv, target, ev, changed);
-    }
-    if (!matched) {
       return HandleResult.nothing();
     }
-    if (changed) {
-      emitScrolledEvent(stbv, target);
+    if (!changed) {
+      return HandleResult.consumed();
     }
-    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
-  }
-
-  static bool dispatchUnmodifiedScrollKey(
-    ScrollableTextBoxWidgetView stbv,
-    Widget target,
-    in AppEvent ev,
-    ref bool changed
-  ) {
-    if (isKeyMatch(ev, Keycode.j, Scancode.j) ||
-        isKeyMatch(ev, Keycode.down, Scancode.down)) {
-      changed = stbv.scrollByLines(target, 1);
-      return true;
-    }
-    if (isKeyMatch(ev, Keycode.k, Scancode.k) ||
-        isKeyMatch(ev, Keycode.up, Scancode.up)) {
-      changed = stbv.scrollByLines(target, -1);
-      return true;
-    }
-    if (isKeyMatch(ev, Keycode.pagedown, Scancode.pagedown)) {
-      changed = stbv.scrollByPages(target, 1);
-      return true;
-    }
-    if (isKeyMatch(ev, Keycode.pageup, Scancode.pageup)) {
-      changed = stbv.scrollByPages(target, -1);
-      return true;
-    }
-    return false;
-  }
-
-  static bool dispatchCtrlScrollKey(
-    ScrollableTextBoxWidgetView stbv,
-    Widget target,
-    in AppEvent ev,
-    ref bool changed
-  ) {
-    if (isKeyMatch(ev, Keycode.home, Scancode.home)) {
-      changed = stbv.scrollToTop(target);
-      return true;
-    }
-    if (isKeyMatch(ev, Keycode.end, Scancode.end)) {
-      changed = stbv.scrollToBottom(target);
-      return true;
-    }
-    return false;
+    emitScrolledEvent(stbv, root);
+    return HandleResult.consumedUpdate();
   }
 }
 
@@ -1027,6 +910,10 @@ public:
     renameMap.set(ev.areaChanged, ev.areaChanged);
     renameMap.set(ev.mouseDown, ev.mouseDown);
     renameMap.set(ev.mouseWheel, ev.mouseWheel);
+    foreach (id; [ev.lineDown, ev.lineUp, ev.pageDown, ev.pageUp, ev.toTop,
+        ev.toBottom]) {
+      renameMap.set(id, id);
+    }
 
     Size rootSize = fSizeSpec.resolve(
       BuilderSizeSpec.fixedOrAuto(rect.width),
@@ -1047,6 +934,7 @@ public:
       .onMouseWheel(ev.mouseWheel)
       .viewEvents(renameMap)
       .viewName(scrollableTextBoxWidgetViewName)
+      .component(makeScrollKeys(ev, fKeyboardScroll))
       .focus(false)
       .build();
 
@@ -1177,6 +1065,31 @@ private:
       .build(ui, root, RectF(0, 0, thickness, vpH), registry);
   }
 
+  /// Returns the scroll keys of a text box.
+  static KeyEvents makeScrollKeys(in ScrollableTextBoxEvents ev, bool active) {
+    static KeyEvents.Binding bind(
+      Keycode key, Scancode scancode, ushort mods, EventId event
+    ) {
+      return KeyEvents.Binding(KeyChord(key, scancode, mods), event, true);
+    }
+
+    auto keys = new KeyEvents();
+    keys.bindings = [
+      bind(Keycode.j, Scancode.j, Keymod.none, ev.lineDown),
+      bind(Keycode.down, Scancode.down, Keymod.none, ev.lineDown),
+      bind(Keycode.k, Scancode.k, Keymod.none, ev.lineUp),
+      bind(Keycode.up, Scancode.up, Keymod.none, ev.lineUp),
+      bind(Keycode.pagedown, Scancode.pagedown, Keymod.none, ev.pageDown),
+      bind(Keycode.pageup, Scancode.pageup, Keymod.none, ev.pageUp),
+      bind(Keycode.home, Scancode.home, Keymod.ctrl, ev.toTop),
+      bind(Keycode.end, Scancode.end, Keymod.ctrl, ev.toBottom),
+    ];
+    keys.capturesFocused = true;
+    keys.worksUnfocused = true;
+    keys.isActive = active;
+    return keys;
+  }
+
   static ModelTracker!ScrollbarModel makeScrollTracker(long step) {
     auto m = new ScrollbarModel()
       .withRange(0, 0)
@@ -1207,26 +1120,8 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
       ui, scrollableTextBoxWidgetViewName
     )) {
     stbv.registry = ui;
-    stbv.focus = ui;
   }
-  if (auto old = ui.findWidgetSystem!ScrollableTextBoxKeySystem()) {
-    ui.unregisterWidgetSystem(old);
-  }
-  ui.registerWidgetSystem(new ScrollableTextBoxKeySystem(
-      &ctrl.handleFocusedScrollKey, &ctrl.handleUnfocusedScrollKey
-    ));
   return ctrl;
-}
-
-/**
- * Returns the key-dispatch `WidgetSystem` (capture pass: focused box keys;
- * bubble pass: unfocused box fallback) registered by
- * `registerScrollableTextBox` in `ui`, or null when none is registered.
- * Lets tests drive both passes with their own `WidgetSystemContext`.
- */
-WidgetSystem scrollableTextBoxKeySystem(UiSystem ui) {
-  assert(ui !is null, "ui must not be null");
-  return ui.findWidgetSystem!ScrollableTextBoxKeySystem();
 }
 
 private:
@@ -1253,10 +1148,6 @@ final class ScrollableTextBoxEntry {
     this.scrollbarTracker =
       ModelTracker!ScrollbarModel.from(scrollbarTracker);
   }
-}
-
-bool isKeyMatch(in AppEvent ev, Keycode kc, Scancode sc) {
-  return ev.getKeyData().key == kc || ev.getKeyData().scancode == sc;
 }
 
 float positiveOr(float v, float fallback) nothrow @safe @nogc {
@@ -1349,6 +1240,9 @@ unittest {
   import yguilib.widgets.test_fixture : RecordingUiSystem;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.internal.input_system : InputSystem;
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1395,13 +1289,19 @@ unittest {
     );
   }
 
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
   WidgetSystemContext keyCtx;
   keyCtx.host = ui;
+  keyCtx.visibleWidgets = [VisibleWidget(box, RectF(10, 20, 400, 200))];
 
   bool pressKey(Keycode kc, Scancode sc, ushort mod, bool rep) {
-    return keySys.handleEvent(keyDown(kc, sc, mod, rep), keyCtx).consumed;
+    ui.sentEvents = null;
+    const bool consumed =
+      keySys.handleEvent(keyDown(kc, sc, mod, rep), keyCtx).consumed;
+    foreach (sent; ui.sentEvents) {
+      ctrl.handleEvent(sent);
+    }
+    return consumed;
   }
 
   // Controller itself no longer handles raw keyDown events.
@@ -1441,6 +1341,9 @@ unittest {
   assert(area.components.scrollableArea.offset.y == 600.0f);
   assert(tracker.getModel().scrollOffsetY == 600.0f);
   assert(pressKey(Keycode.home, Scancode.home, Keymod.ctrl, false));
+  assert(area.components.scrollableArea.offset.y == 0.0f);
+  // The key is consumed at the end of the box as well.
+  assert(pressKey(Keycode.k, Scancode.k, 0, false));
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
   // Wheel inside box scrolls; wheel outside box is ignored.
@@ -1505,7 +1408,9 @@ unittest {
   import yguilib.widgets.test_fixture : RecordingUiSystem;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.internal.input_system : InputSystem;
-  import yguilib.widgets.internal.input_system : InputSystem;
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1562,15 +1467,21 @@ unittest {
     AppEvent.MouseData(1, 20.0f, 20.0f, 1, 0.0f, 0.0f, 1, true, 1)
   ), visBoxes);
   assert(stbv.getActiveWidget() is box1);
+  assert(box1.components.keyEvents.isPreferred);
+  assert(!box2.components.keyEvents.isPreferred);
 
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
   WidgetSystemContext keyCtx;
   keyCtx.host = ui;
+  keyCtx.visibleWidgets = visBoxes;
+  ui.sentEvents = null;
   assert(keySys.handleEvent(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
   ), keyCtx).consumed);
+  foreach (sent; ui.sentEvents) {
+    ctrl.handleEvent(sent);
+  }
   assert(stbv.scrollArea(box1).components.scrollableArea.offset.y == 24.0f);
   assert(stbv.scrollArea(box2).components.scrollableArea.offset.y == 0.0f);
 
@@ -1628,6 +1539,11 @@ unittest {
     AppEvent.WheelData(1, 0.0f, -1.0f, 120.0f, 80.0f, 1, 0, -1)
   ), visWithDialog);
   assert(stbv.scrollArea(dlgBox).components.scrollableArea.offset.y == 40.0f);
+  assert(!box1.components.keyEvents.isPreferred);
+
+  // A released box is forgotten.
+  ui.releaseWidget(dlgBox);
+  assert(stbv.getActiveWidget() is null);
 }
 
 // The keyboard scroll target follows focus (the focused box or the nearest
@@ -1638,6 +1554,9 @@ unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.internal.input_system : InputSystem;
   import yguilib.widgets.input_comp : Focus;
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1676,24 +1595,38 @@ unittest {
     return stbv.scrollArea(b).components.scrollableArea.offset.y;
   }
 
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
   WidgetSystemContext ctx;
   ctx.host = ui;
+  ctx.visibleWidgets = [
+    VisibleWidget(box1, RectF(0, 0, 200, 150)),
+    VisibleWidget(box2, RectF(220, 0, 200, 150)),
+  ];
 
-  void pressJ() {
-    assert(keySys.handleEvent(AppEvent.keyEvent(
-      AppEvent.Kind.keyDown,
-      AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
-    ), ctx).consumed);
+  const AppEvent jDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
+  );
+
+  /// Sends `j` to one pass and delivers the view event to the controller.
+  bool pressJ(bool isCapture) {
+    ui.sentEvents = null;
+    const bool consumed = (isCapture
+      ? keySys.handleCaptureEvent(jDown, ctx)
+      : keySys.handleEvent(jDown, ctx)).consumed;
+    foreach (sent; ui.sentEvents) {
+      // A model sync is requested.
+      assert(ctrl.handleEvent(sent).effects.update);
+    }
+    return consumed;
   }
 
-  // box1 is the clicked (active) box, but focused box2 wins.
+  // Capture pass: box1 is the clicked (active) box, but focused box2 scrolls
+  // before any controller.
   stbv.activateWidget(box1);
   ui.focusWidget(box2);
   assert(ui.getFocusedWidget() is box2);
-  assert(stbv.findKeyboardTarget(null, null) is box2);
-  pressJ();
+  assert(pressJ(true));
   assert(offsetOf(box2) == 24.0f && offsetOf(box1) == 0.0f);
 
   // A focused descendant resolves to its box.
@@ -1701,19 +1634,8 @@ unittest {
   label2.components.focus = new Focus();
   ui.focusWidget(label2);
   assert(ui.getFocusedWidget() is label2);
-  assert(stbv.findKeyboardTarget(null, null) is box2);
-
-  // Capture pass: the focused box scrolls before any controller; a model
-  // sync (update event) is requested.
-  const AppEvent jDown = AppEvent.keyEvent(
-    AppEvent.Kind.keyDown,
-    AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
-  );
-  ui.sentEvents = null;
-  assert(keySys.handleCaptureEvent(jDown, ctx).consumed);
-  assert(offsetOf(box2) == 48.0f);
-  assert(ui.sentEvents.length > 0);
-  assert(ui.sentEvents[$ - 1].getKind() == AppEvent.Kind.update);
+  assert(pressJ(true));
+  assert(offsetOf(box2) == 48.0f && offsetOf(box1) == 0.0f);
   assert(!keySys.handleCaptureEvent(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
@@ -1721,15 +1643,45 @@ unittest {
 
   // Without focus the clicked box is used again; capture passes.
   ui.clearFocus();
-  assert(!keySys.handleCaptureEvent(jDown, ctx).consumed);
-  assert(stbv.findKeyboardTarget(null, null) is box1);
-  pressJ();
+  assert(!pressJ(true));
+  assert(pressJ(false));
   assert(offsetOf(box1) == 24.0f && offsetOf(box2) == 48.0f);
 
   // A disabled focused box falls back as well.
   ui.focusWidget(box2);
   box2.inputEnabled = false;
-  assert(stbv.findKeyboardTarget(null, null) is box1);
+  assert(!pressJ(true));
+  assert(pressJ(false));
+  assert(offsetOf(box1) == 48.0f && offsetOf(box2) == 48.0f);
+}
+
+// A box built without keyboard scrolling takes no keys.
+unittest {
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.widgets.visible : VisibleWidget;
+
+  auto ui = new RecordingUiSystem();
+  auto ctrl = registerScrollableTextBox(ui);
+  ui.pushController(ctrl);
+  ScrollableTextBoxBuilder b;
+  Widget box = b
+    .keyboardScroll(false)
+    .build(ui, null, RectF(0, 0, 200, 150), ui);
+  assert(!box.components.keyEvents.isActive);
+
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  ctx.visibleWidgets = [VisibleWidget(box, box.rect)];
+  const AppEvent jDown = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
+  );
+  auto keySys = keyEventsSystem(ui);
+  assert(!keySys.handleEvent(jDown, ctx).consumed);
+  ui.focusWidget(box);
+  assert(!keySys.handleCaptureEvent(jDown, ctx).consumed);
 }
 
 // Modal dialog scoping: scroll keys do not scroll a background
@@ -1740,6 +1692,9 @@ unittest {
   import yguilib.widgets.test_fixture : RecordingUiSystem;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.input_comp : Focus;
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1749,8 +1704,7 @@ unittest {
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName
   );
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
 
   Widget root = WidgetBuilder.make(ui)
     .name("root")
@@ -1820,13 +1774,22 @@ unittest {
   seedBox(dlgBox);
   ctx.visibleWidgets ~= VisibleWidget(dlgBox, RectF(100, 50, 200, 150));
 
-  assert(keySys.handleEvent(jDown, ctx).consumed);
+  /// Sends `j` and delivers the view event to the controller.
+  void pressJ() {
+    ui.sentEvents = null;
+    assert(keySys.handleEvent(jDown, ctx).consumed);
+    foreach (sent; ui.sentEvents) {
+      ctrl.handleEvent(sent);
+    }
+  }
+
+  pressJ();
   assert(offsetOf(dlgBox) == 24.0f);
   assert(offsetOf(bgBox) == 0.0f);
 
   // Closing the modal dialog restores scroll keys to bgBox.
   dialogLayer.visible = false;
-  assert(keySys.handleEvent(jDown, ctx).consumed);
+  pressJ();
   assert(offsetOf(bgBox) == 24.0f);
 }
 
@@ -1837,6 +1800,9 @@ unittest {
     ScrollbarWidgetView, scrollbarWidgetViewName;
   import yguilib.widgets.test_fixture : RecordingUiSystem;
   import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.uisystem : keyEventsSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new RecordingUiSystem();
   const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1849,8 +1815,7 @@ unittest {
     ui, scrollableTextBoxWidgetViewName
   );
   auto sbv = findWidgetView!ScrollbarWidgetView(ui, scrollbarWidgetViewName);
-  auto keySys = ui.findWidgetSystem!ScrollableTextBoxKeySystem();
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
 
   Widget box = ScrollableTextBoxBuilder()
     .name("syncBox")
@@ -1900,7 +1865,15 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, false)
   );
-  assert(keySys.handleEvent(jDown, ctx).consumed);
+  void press(in AppEvent ev) {
+    ui.sentEvents = null;
+    assert(keySys.handleEvent(ev, ctx).consumed);
+    foreach (sent; ui.sentEvents) {
+      ctrl.handleEvent(sent);
+    }
+  }
+
+  press(jDown);
   runUpdateStep();
   const float scrolledDownThumbY = thumb.rect.y;
   assert(scrolledDownThumbY > initialThumbY);
@@ -1909,7 +1882,7 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.k, Scancode.k, 0, false)
   );
-  assert(keySys.handleEvent(kDown, ctx).consumed);
+  press(kDown);
   runUpdateStep();
   assert(thumb.rect.y < scrolledDownThumbY);
 }

@@ -38,6 +38,10 @@ final class KeyEventsSystem : WidgetSystem {
     return keyEventsSystemPriority;
   }
 
+  override int getCapturePriority() const nothrow @safe {
+    return keyEventsCapturePriority;
+  }
+
   override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.capture | SystemPhase.event;
   }
@@ -245,6 +249,7 @@ version (unittest) {
 unittest {
   auto f = new KeysFixture();
   assert(f.sys.getPriority() == WidgetSystem.keyEventsSystemPriority);
+  assert(f.sys.getCapturePriority() == WidgetSystem.keyEventsCapturePriority);
   assert(f.sys.getPhases() == (SystemPhase.capture | SystemPhase.event));
 
   f.host.focusWidget(f.leaf);

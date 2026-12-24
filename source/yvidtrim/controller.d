@@ -2677,15 +2677,16 @@ unittest {
 unittest {
   import yguilib.widgets.widget_view : findWidgetView;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.controls.scrollable_textbox : scrollableTextBoxKeySystem,
-    ScrollableTextBoxEvents,
+  import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents,
     ScrollableTextBoxWidgetView, scrollableTextBoxWidgetViewName;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.render.render_types : PointF, RectF;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : keyEventsSystem, makeHeadlessUiSystem,
+    runQueuedEvents;
   import yguilib.widgets.widget : Widget;
   import yguilib.widgets.scroll_comp : ScrollableArea;
   import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
   import yvidtrim.media.probe : StreamInfo, StreamKind;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
   import yvidtrim.view : MainViewParams;
@@ -2764,15 +2765,22 @@ unittest {
     );
   }
 
-  auto keySys = scrollableTextBoxKeySystem(ui);
-  assert(keySys !is null);
+  auto keySys = keyEventsSystem(ui);
 
   // Capture -> controllers (with modal barrier) -> bubble (keySys).
   HandleResult dispatch(AppEvent ev) {
     WidgetSystemContext ctx;
     ctx.host = ui;
     ctx.root = view.getRootWidget();
+    void collect(Widget w) {
+      ctx.visibleWidgets ~= VisibleWidget(w, w.rect);
+      foreach (child; w.getChildren()) {
+        collect(child);
+      }
+    }
+    collect(ctx.root);
     if (keySys.handleCaptureEvent(ev, ctx).consumed) {
+      runQueuedEvents(ui);
       return HandleResult.consumed();
     }
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
@@ -2789,6 +2797,7 @@ unittest {
       return stbRes;
     }
     if (keySys.handleEvent(ev, ctx).consumed) {
+      runQueuedEvents(ui);
       return HandleResult.consumed();
     }
     return HandleResult.nothing();
@@ -2826,6 +2835,8 @@ unittest {
   );
   view.update();
   assert(dialogLayer.visible && helpCard.visible);
+  // As the loop does after the key: applies the pending scroll to top.
+  stbCtrl.updateView();
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(area.components.scrollableArea.offset.y == 24.0f);
   assert(shuttle.getState().speed == 0.0);

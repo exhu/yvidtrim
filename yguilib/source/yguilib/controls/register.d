@@ -34,8 +34,8 @@ struct StandardControls {
 }
 
 /**
- * Registers the widget views, controllers and key systems of the standard
- * composite controls in `ui` and pushes the controllers in this order:
+ * Registers the widget views and controllers of the standard composite
+ * controls in `ui` and pushes the controllers in this order:
  * `TabControl`, `Scrollbars`, `VirtList`, `ScrollableTextBox`, `TextInput`,
  * `ComboBox`, `Checkbox`. Call once at startup. Returns the pushed controllers.
  */
@@ -60,11 +60,11 @@ StandardControls registerStandardControls(UiSystem ui) {
 }
 
 // Every standard view and controller is registered; the controllers are
-// pushed newest last; the scrollable text box key system is registered.
+// pushed newest last.
 unittest {
   import yguilib.controls.checkbox_view : checkboxWidgetViewName;
   import yguilib.controls.combobox : comboBoxWidgetViewName;
-  import yguilib.controls.scrollable_textbox : scrollableTextBoxKeySystem,
+  import yguilib.controls.scrollable_textbox :
     scrollableTextBoxWidgetViewName;
   import yguilib.controls.scrollbars : scrollbarWidgetViewName;
   import yguilib.controls.tabcontrol : tabControlWidgetViewName;
@@ -87,5 +87,4 @@ unittest {
     assert(ui.getWidgetViews().findByName(name) !is null);
   }
   assert(ui.getActiveControllerOrNull() is c.checkbox);
-  assert(scrollableTextBoxKeySystem(ui) !is null);
 }

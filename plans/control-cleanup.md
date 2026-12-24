@@ -13,7 +13,7 @@ are left out on purpose, search for the names.
 |                          | bound through `ViewArguments`          |         |
 | `control-cleanup-04.md`  | `KeyEvents` component and system;      | done    |
 |                          | `TabControlSyncSystem` removed         |         |
-| `control-cleanup-05.md`  | `ScrollableTextBoxKeySystem` removed   | pending |
+| `control-cleanup-05.md`  | `ScrollableTextBoxKeySystem` removed   | done    |
 | `control-cleanup-06.md`  | documentation                          | pending |
 
 ## Order and stopping points

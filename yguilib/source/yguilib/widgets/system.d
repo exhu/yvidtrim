@@ -134,9 +134,11 @@ abstract class WidgetSystem {
   /// Priority constant for FocusSystem (runs before InputSystem in event
   /// phase).
   enum int focusSystemPriority = -100;
-  /// Priority constant for KeyEventsSystem: its capture pass runs after the
-  /// open popup menu and the focus keys, before CommandKeySystem.
+  /// Priority constant for KeyEventsSystem.
   enum int keyEventsSystemPriority = -60;
+  /// Capture priority of KeyEventsSystem: after the open popup menu, the
+  /// focus keys and a focused text input, before CommandKeySystem.
+  enum int keyEventsCapturePriority = -5;
   /// Priority constant for VideoSystem (presents frames before the
   /// painter draws them in the render phase).
   enum int videoSystemPriority = -10;
@@ -156,7 +158,8 @@ abstract class WidgetSystem {
   /// Priority constant for DebugDrawSystem (runs after WidgetPainterSystem).
   enum int debugDrawSystemPriority = 100;
   /// Capture priority of CommandKeySystem: after every widget-local key
-  /// system (popup menu -200, focus -100, text input -10, others 0).
+  /// system (popup menu -200, focus -100, text input -10, key events -5,
+  /// others 0).
   enum int commandKeyCapturePriority = 100;
   /// Default priority for user-defined systems when not specified.
   enum int defaultPriority = 0;
