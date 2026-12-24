@@ -74,13 +74,18 @@ class ViewComponent : WidgetComponent {
   // constructed. Need a named registry of model types and a factory so
   // ModelTracker instances can be constructed at runtime via string params.
 
-  /// Events that this view (composite widget) generates
+  /// Events that this view (composite widget) generates when event renaming is
+  /// not enough (i.e. the widget's controller needs to process the event and then
+  /// send a new one declared there (checkbox, button case).
   string[] declaredEventNames;
-  /// Parameter name to model type name mapping
+  /// Parameter name to model type name mapping, e.g. a checkbox may declare
+  /// 'command' parameter that is a reference to CommandStateModel instance.
   string[string] declaredModels;
 }
 
-/// User data to pass to the composite widget (declared with ViewComponent).
+/// User data to pass to the composite widget (added together with ViewComponent),
+/// Or in future may be the component of a widget that lazily loads a widget tree of
+/// a composite widget (the root widget of which has ViewComponent).
 class ViewArguments : WidgetComponent {
   /// Maps composite widget's declared events to those handled by user code.
   string[string] events;
@@ -105,6 +110,7 @@ struct WidgetComponents {
   // action/logic
   ScrollableArea scrollableArea;
   ViewComponent view;
+  ViewArguments viewArgs;
   Focus focus;
   DefaultButton defaultButton;
   KeyboardEvent keyboardEvent;
