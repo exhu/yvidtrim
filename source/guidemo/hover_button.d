@@ -658,6 +658,7 @@ unittest {
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.controller : Controller;
   import yguilib.commands.context : InputContext, InputMode;
+  import yguilib.model_registry : ModelRegistry;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
@@ -743,6 +744,12 @@ unittest {
       return registry;
     }
     UiSystem commandHost;
+    override ModelRegistry getModels() {
+      if (commandHost is null) {
+        commandHost = makeHeadlessUiSystem();
+      }
+      return commandHost.getModels();
+    }
     override CommandRegistry getCommands() {
       if (commandHost is null) {
         commandHost = makeHeadlessUiSystem();

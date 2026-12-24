@@ -194,6 +194,7 @@ version (unittest) {
   import yguilib.controller : Controller;
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.events.keyboard : Keycode, Scancode;
+  import yguilib.model_registry : ModelRegistry;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timers : TimerId;
   import yguilib.timers : TimerMode;
@@ -338,6 +339,10 @@ version (unittest) {
 
     override MainWindowType getMainWindow() {
       return null;
+    }
+
+    override ModelRegistry getModels() {
+      return inner.getModels();
     }
 
     override CommandRegistry getCommands() {

@@ -5,8 +5,9 @@ import yguilib.widgets.layout_comp;
 import yguilib.widgets.input_comp;
 import yguilib.widgets.data_comp;
 import yguilib.internal.serhelpers : SerIgnore, shortTypeName, toJsonValue;
-import yguilib.events.event_id : EventIdMap;
+import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : VersionedModel;
+import yguilib.model_registry : ModelId;
 import std.array : Appender;
 import std.json : JSONValue;
 
@@ -38,6 +39,7 @@ abstract class WidgetComponent {
 ///      event.view.viewWidget to that view widget.
 ///    - If mapped to the null id: suppresses (consumes) the event.
 ///    - If unmapped: passes through unchanged up the tree.
+///    Then `ViewArguments.events` of the same widget is applied the same way.
 /// 5. When the root widget for the window is reached (i.e. parent is null),
 ///    UiSystem.sendAppEvent is called.
 ///
@@ -46,7 +48,8 @@ abstract class WidgetComponent {
 class ViewComponent : WidgetComponent {
   /// Renames an event (by id) and changes event.view.viewWidget to the
   /// attached widget. A null target suppresses the event: it does not go up
-  /// the tree. Used by composite widget designer for events that mirror inner controls.
+  /// the tree. Used by composite widget designer for events that mirror inner
+  /// controls.
   @SerIgnore EventIdMap renameIds;
 
   /// Replaces the rename mappings with a copy of `map`.
@@ -69,26 +72,29 @@ class ViewComponent : WidgetComponent {
   // and to update values from model
   string widgetViewName;
 
-  // TODO parameters to that view, whose controller checks models on update.
-  // This is a design parameter; at runtime ModelTracker instances are
-  // constructed. Need a named registry of model types and a factory so
-  // ModelTracker instances can be constructed at runtime via string params.
-
   /// Events that this view (composite widget) generates when event renaming is
-  /// not enough (i.e. the widget's controller needs to process the event and then
-  /// send a new one declared there (checkbox, button case).
-  string[] declaredEventNames;
-  /// Parameter name to model type name mapping, e.g. a checkbox may declare
-  /// 'command' parameter that is a reference to CommandStateModel instance.
-  string[string] declaredModels;
+  /// not enough (i.e. the widget's controller needs to process the event and
+  /// then send a new one declared there (checkbox, button case).
+  /// `ViewArguments.events` maps them to user events.
+  EventId[] declaredEvents;
+  /// Parameter name to accepted model type (see `UiSystem.getModels()`), e.g.
+  /// a checkbox may declare a 'model' parameter of type `CheckboxModel`.
+  /// `ViewArguments.models` holds the instances under the same names.
+  // TODO the view's controller checks these models on update.
+  ModelId[string] declaredModels;
 }
 
-/// User data to pass to the composite widget (added together with ViewComponent),
-/// Or in future may be the component of a widget that lazily loads a widget tree of
-/// a composite widget (the root widget of which has ViewComponent).
+/// User data to pass to the composite widget (added together with
+/// ViewComponent). Or in future may be the component of a widget that lazily
+/// loads a widget tree of a composite widget (the root widget of which has
+/// ViewComponent).
 class ViewArguments : WidgetComponent {
   /// Maps composite widget's declared events to those handled by user code.
-  string[string] events;
+  /// Applied after `ViewComponent.renameIds`; a null target suppresses the
+  /// event, an unmapped event keeps its declared id.
+  @SerIgnore EventIdMap events;
+  /// Model instances by the parameter names of `ViewComponent.declaredModels`
+  /// (all required).
   VersionedModel[string] models;
 }
 

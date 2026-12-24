@@ -29,7 +29,7 @@ yvidtrim/
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
-│   │   ├── uisystem.d, model.d, timers.d, style.d # style.d: widget look
+│   │   ├── uisystem.d, model.d, model_registry.d, timers.d, style.d # (look)
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
@@ -232,8 +232,8 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
 - Widget Release: `releaseWidget` disposes bottom-up.
 - Event ids & payloads: `UiSystem.getEvents()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
-  `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned); check
-  with `.matches(ev)` / `.payload(ev)` or compare `id ==`.
+  `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned): `.matches`
+  / `.payload(ev)`. Views apply `renameIds`, then `ViewArguments.events`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
 - `WidgetUpdateScope` limits relayout; `assets/<pkg>/` is `import()`ed.

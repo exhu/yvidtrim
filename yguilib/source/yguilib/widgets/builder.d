@@ -1,13 +1,15 @@
 module yguilib.widgets.builder;
 
 import yguilib.events.event_id : EventId, EventIdMap;
-import yguilib.model : ModelTracker;
+import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model_registry : ModelId;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : BoxShadow, defaultBuilderBorderColor,
   defaultBuilderBorderWidth, defaultRoundRadius, defaultTextLabelColor;
-import yguilib.widgets.widget : ViewComponent, Widget, WidgetComponent,
-  WidgetComponents, WidgetUpdateScope;
+import yguilib.widgets.internal.view_args : checkViewArguments;
+import yguilib.widgets.widget : ViewArguments, ViewComponent, Widget,
+  WidgetComponent, WidgetComponents, WidgetUpdateScope;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widgets.drawing_comp : Background, Border, CustomDraw,
@@ -685,6 +687,36 @@ final class WidgetBuilder {
     return this;
   }
 
+  /// Declares that this view sends `declared` (registered, not null).
+  WidgetBuilder declareEvent(EventId declared) {
+    assert(!declared.isNull, "declared event must not be null");
+    ensureView().declaredEvents ~= checkedId(declared);
+    return this;
+  }
+
+  /// Declares that this view needs a model of type `type` (registered in
+  /// `UiSystem.getModels()`) as the argument `param`.
+  WidgetBuilder declareModel(string param, ModelId type) {
+    assert(param.length > 0, "param must not be empty");
+    ensureView().declaredModels[param] = type;
+    return this;
+  }
+
+  /// Passes the user event sent instead of the event `declared` of this view;
+  /// a null `user` suppresses it. Checked in `build()`.
+  WidgetBuilder argEvent(EventId declared, EventId user) {
+    ensureViewArgs().events.set(declared, checkedId(user));
+    return this;
+  }
+
+  /// Passes `model` as the argument `param` of this view. Checked in
+  /// `build()`.
+  WidgetBuilder argModel(string param, VersionedModel model) {
+    assert(model !is null, "model must not be null");
+    ensureViewArgs().models[param] = model;
+    return this;
+  }
+
   /// Attaches a ScrollableArea component and enables child clipping.
   WidgetBuilder scrollableArea() {
     fWidget.clipChildren = true;
@@ -934,9 +966,11 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Finalizes construction, registers any named WidgetView with `UiSystem`,
+  /// Finalizes construction, asserts that `ViewArguments` match what the
+  /// `ViewComponent` declares, registers any named WidgetView with `UiSystem`,
   /// updates `parentView` scope, and returns the constructed `Widget`.
   Widget build() {
+    checkViewArguments(fWidget, fUi.getEvents(), fUi.getModels());
     if (ViewComponent v = fWidget.components.view) {
       if (v.widgetViewName.length > 0 && fUi.getWidgetViews() !is null) {
         if (WidgetView wv = fUi.getWidgetViews().findByName(v.widgetViewName)) {
@@ -1043,6 +1077,13 @@ private:
       fWidget.components.view = new ViewComponent();
     }
     return fWidget.components.view;
+  }
+
+  ViewArguments ensureViewArgs() {
+    if (fWidget.components.viewArgs is null) {
+      fWidget.components.viewArgs = new ViewArguments();
+    }
+    return fWidget.components.viewArgs;
   }
 
   ScrollableArea ensureScrollableArea() {
@@ -1360,4 +1401,43 @@ unittest {
   assert(w.components.flexContainer.wrap == FlexWrap.wrap);
   assert(w.components.flexContainer.gap == 6.0f);
   assert(w.components.flexContainer.effectiveCrossGap() == 10.0f);
+}
+
+// Declared events and models with their arguments; build() checks them.
+unittest {
+  import core.exception : AssertError;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  static final class ArgModel : VersionedModel {
+  }
+
+  auto ui = new UiSystemImpl(null);
+  const toggled = ui.getEvents().register("test.toggled");
+  const user = ui.getEvents().register("test.user");
+  const type = ui.getModels().register!ArgModel("test.argModel");
+  auto model = new ArgModel();
+
+  auto w = WidgetBuilder.make(ui)
+    .name("composite")
+    .rect(RectF(0, 0, 10, 10))
+    .declareEvent(toggled)
+    .declareModel("model", type)
+    .argEvent(toggled, user)
+    .argModel("model", model)
+    .build();
+  assert(w.components.view.declaredEvents == [toggled]);
+  assert(*w.components.viewArgs.events.lookup(toggled) == user);
+  assert(w.components.viewArgs.models["model"] is model);
+
+  bool threw = false;
+  try {
+    WidgetBuilder.make(ui)
+      .name("noModel")
+      .rect(RectF(0, 0, 10, 10))
+      .declareModel("model", type)
+      .build();
+  } catch (AssertError) {
+    threw = true;
+  }
+  assert(threw, "a missing model must assert");
 }

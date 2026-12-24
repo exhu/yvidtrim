@@ -171,6 +171,8 @@ V findWidgetView(V)(UiRegistry registry, string name) {
 /**
  * Bubbles a view event through the widget hierarchy, renaming or suppressing
  * it when passing through ViewComponents, and finally delivering it to host.
+ * At each view `ViewComponent.renameIds` is applied first, then
+ * `ViewArguments.events`.
  * Custom `WidgetSystem`s use it to send widget-originated view events.
  * `w` is allowed to be null (the event goes straight to `host`).
  */
@@ -207,18 +209,34 @@ bool applyViewRenaming(
     return false;
   }
 
-  const pNewId = view.renameIds.lookup(event.getView().id);
-  if (pNewId is null) {
-    return false;
+  if (const pNewId = view.renameIds.lookup(event.getView().id)) {
+    if ((*pNewId).isNull) {
+      return true;
+    }
+    translateRenamed(host, viewWidget, event, *pNewId);
   }
-  if ((*pNewId).isNull) {
-    return true;
-  }
-  translateRenamed(host, viewWidget, event, *pNewId);
-  return false;
+  return applyViewArguments(viewWidget, event);
 }
 
 private:
+
+/// Renames a declared event to the user's one from the `ViewArguments` of
+/// `viewWidget`, if any. Returns true if the event should be suppressed.
+bool applyViewArguments(Widget viewWidget, ref AppEvent event) {
+  const args = viewWidget.components.viewArgs;
+  if (args is null) {
+    return false;
+  }
+  const pUserId = args.events.lookup(event.getView().id);
+  if (pUserId is null) {
+    return false;
+  }
+  if ((*pUserId).isNull) {
+    return true;
+  }
+  renameViewWidgetEvent(event, *pUserId, viewWidget);
+  return false;
+}
 
 /// Renames `event` at `viewWidget`, via its named `WidgetView` when set.
 void translateRenamed(
@@ -336,4 +354,58 @@ unittest {
   ctrl.unregisterWidgetView(view);
   assert(!ctrl.updateView());
   assert(view.updateCalls == 1);
+}
+
+// ViewArguments.events: declared events become user events, both when a child
+// event is renamed to a declared one and when the view root sends it itself.
+unittest {
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.widget : ViewArguments;
+
+  auto host = new MockWidgetSystemHost();
+  const inner = host.evId("inner");
+  const declared = host.evId("declared");
+  const user = host.evId("user");
+  const outerUser = host.evId("outerUser");
+
+  auto outer = new Widget(1);
+  outer.components.view = new ViewComponent();
+  auto root = new Widget(2);
+  root.components.view = new ViewComponent();
+  root.components.view.renameIds.set(inner, declared);
+  root.components.viewArgs = new ViewArguments();
+  root.components.viewArgs.events.set(declared, user);
+  auto child = new Widget(3);
+  root.addChild(child);
+  outer.addChild(root);
+
+  void send(Widget w, EventId id) {
+    host.sentEvents = null;
+    passViewEvent(host, w, ViewAppEventBuilder(id).widget(w).build());
+  }
+
+  // Mirrored: inner -> declared -> user.
+  send(child, inner);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].getView().id == user);
+  assert(host.sentEvents[0].getView().viewWidget is root);
+  assert(host.sentEvents[0].getView().widget is child);
+
+  // Sent from the root: `widget` identifies it even after an outer rename.
+  outer.components.view.renameIds.set(user, outerUser);
+  send(root, declared);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].getView().id == outerUser);
+  assert(host.sentEvents[0].getView().viewWidget is outer);
+  assert(host.sentEvents[0].getView().widget is root);
+
+  // Mapped to the null id: not sent. Unmapped: keeps the declared id.
+  root.components.viewArgs.events.set(declared, nullEventId);
+  send(root, declared);
+  assert(host.sentEvents.length == 0);
+  root.components.viewArgs.events.clear();
+  send(root, declared);
+  assert(host.sentEvents.length == 1);
+  assert(host.sentEvents[0].getView().id == declared);
 }

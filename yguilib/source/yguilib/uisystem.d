@@ -3,6 +3,7 @@ import yguilib.controller : Controller;
 import yguilib.commands.context : InputContext, InputMode;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
+import yguilib.model_registry : ModelRegistry;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
@@ -67,6 +68,10 @@ interface UiSystem : WidgetSystemHost {
   /// any widget system is registered, so systems can register their event
   /// sets in their constructors. Main-thread only.
   EventRegistry getEvents();
+
+  /// Returns this instance's registry of model types (never null), used to
+  /// declare the models a composite widget accepts. Main-thread only.
+  ModelRegistry getModels();
 
   /// Returns this instance's command registry (never null): named commands,
   /// key bindings, labels and shortcut text. Main-thread only.

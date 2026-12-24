@@ -21,6 +21,7 @@ import yguilib.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.internal.control_events : registerControlEvents;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
+import yguilib.model_registry : ModelRegistry;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
   eventInLogicUnits;
@@ -58,6 +59,7 @@ class UiSystemImpl : UiSystem {
     fMainWindow = w;
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
+    fModels = new ModelRegistry();
     fCommands = new CommandRegistry(fEvents, &sendAppEvent);
     fInputContexts = new InputContextStack();
     messageBus = MessageBus(this);
@@ -101,6 +103,7 @@ class UiSystemImpl : UiSystem {
 
   invariant {
     assert(fEvents !is null);
+    assert(fModels !is null);
     assert(fCommands !is null);
     assert(fInputContexts !is null);
     assert(fCommandKeySystem !is null);
@@ -113,6 +116,10 @@ class UiSystemImpl : UiSystem {
 
   override EventRegistry getEvents() {
     return fEvents;
+  }
+
+  override ModelRegistry getModels() {
+    return fModels;
   }
 
   override CommandRegistry getCommands() {
@@ -942,6 +949,7 @@ private:
   }
 
   EventRegistry fEvents;
+  ModelRegistry fModels;
   CommandRegistry fCommands;
   InputContextStack fInputContexts;
   CommandKeySystem fCommandKeySystem;

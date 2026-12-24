@@ -72,9 +72,9 @@ the "box + gap + text" arithmetic that a flex row would do.
 | Larger tap area        | partly  | anchored child, see below             |
 | Touch triggers event   | partly  | `mouseDown`/`mouseUp`, no click       |
 | Keys trigger event     | no      | `KeyboardEvent` is an empty stub      |
-| Declared events        | no      | only the rename map                   |
-| Declared models        | no      | TODO in `ViewComponent`               |
-| `ViewArguments`        | no      | each builder has its own setters      |
+| Declared events        | yes     | `ViewComponent.declaredEvents`        |
+| Declared models        | yes     | `declaredModels`, `ModelRegistry`     |
+| `ViewArguments`        | yes     | checked in `WidgetBuilder.build()`    |
 
 Existing composites are close to the design: `TabControl`, `TextInput` and
 `ComboBox` have a `ViewComponent` root, a tracked model and a registered
@@ -164,18 +164,20 @@ into a press by itself. That is what `click` and the pressed state (3) avoid.
 
 Give `KeyboardEvent` an `activate` id and one system that, for the focused
 widget, turns Enter/Space into that event. Tap area and keys can then use the
-same id, and the root renames it once. This is also the one place to decide the
-Space rule.
+same id, and the root renames it once. This also gives all controls one Space
+rule, the one buttons use (see step 2 of the plan).
 
 ### 3. Pressed state
 
-Visuals need to know that the view is pressed, by mouse or key. Keep it in one
-place, for example a `pressed` flag on the view root set by the systems above:
+Needed only for the pressed look; `click` and `activate` are enough to toggle.
+Visuals must know that the view is pressed, by mouse or key. Keep it in one
+place, an optional `PressState` component on the view root (see step 5 of the
+plan), set by the systems above:
 
 - True while the pointer is held over the pressed widget, or an activation key
   is held down.
 - Cleared on drag-off (set again on return), release, disable and hide.
-- A change marks the widget for redraw; the box only reads the flag.
+- The view's sync code reads it and picks the box color.
 
 Mouse events alone cannot replace it. If a widget is disabled or hidden while
 pressed, `InputSystem` drops the press without sending `mouseUp`, so a control
@@ -209,31 +211,44 @@ through its tap area.
 
 ### 6. Declared events and arguments
 
-`renameIds` maps ids but does not say which events and models a view offers, so
-a missing one is not reported. In D, a typed struct is enough (proposed):
+Implemented; no composite uses them yet:
 
-```d
-struct CheckboxArgs {
-  ModelTracker!CheckboxModel model;
-  EventId toggled;
-}
-```
+| Declared by the composite          | Passed by the user                    |
+|------------------------------------|---------------------------------------|
+| `ViewComponent.declaredEvents`     | `ViewArguments.events`                |
+| (`EventId[]`)                      | (`EventIdMap`, declared -> user)      |
+| `ViewComponent.declaredModels`     | `ViewArguments.models`                |
+| (parameter name -> `ModelId`)      | (parameter name -> model instance)    |
 
-`build()` can assert that required fields are set. A general `ViewArguments`
-with names and a type registry is needed only for the text format in `TODO.md`.
+- `ModelId` names a model *type*. `UiSystem.getModels()` returns the
+  `ModelRegistry` that maps types to string names and checks instances.
+- Ids are resolved by builder methods. Building a tree from text (JSON), which
+  resolves names to ids, is a future feature.
+- `renameIds` stays for events that only mirror an inner control: it turns the
+  inner event into a declared one, then `ViewArguments.events` turns that into
+  the user's. An unmapped event keeps its declared id, a null target drops it.
+- `WidgetBuilder`: `declareEvent`, `declareModel`, `argEvent`, `argModel`.
+  `build()` asserts that mapped events are declared, and that every declared
+  model is passed with a matching type.
+
+A composite's controller must send its declared events with `passViewEvent`
+from the view root. `UiSystem.sendAppEvent` skips the mapping.
 
 ### 7. Which instance sent the event
 
 `viewWidget` holds only the *last* view that renamed the event. If a dialog
 renames the checkbox event again, `viewWidget` is the dialog and `widget` is
-the tap area, so the checkbox root is lost. Either do not rename twice, or put
-the instance in the payload.
+the tap area, so the checkbox root is lost.
+
+This does not happen when the composite's controller sends a new declared event
+from the view root: `widget` is then the root, and outer views change only
+`viewWidget`. Events that only mirror an inner control still have the problem.
 
 ## The checkbox after these changes (proposed)
 
 ```
 checkbox          ViewComponent (activate -> args.toggled), Focus,
- |                KeyboardEvent.activate, flex row
+ |                KeyboardEvent.activate, PressState, flex row
  |- box           Background, Border, IconComponent (check mark)
  |- label         TextLabel
  `- tapArea       Anchor (negative insets), handleInput,
@@ -255,17 +270,98 @@ the `Tooltip`: tooltips look only at the topmost hit widget, not its ancestors.
 Costs: four widgets instead of one, and automatic size now depends on children.
 That is fine for dialogs; rows in long lists should be measured first.
 
-## Suggested order
+## Plan
 
-1. Click event and keyboard activation (1, 2). Useful without the rest.
-2. Inherited enabled state and shared pressed state (3, 5).
-3. `CheckboxModel`, per-instance sync and `CheckboxArgs` (4, 6), with a rule
-   for identifying the instance (7). Then rebuild the checkbox behind the same
-   `CheckboxBuilder`, so the app code stays almost unchanged.
-4. Remove `CheckboxComponent`, `CheckboxSystem`, and the checkbox branches in
-   the painter and `calcContentSize`.
-5. Decide on `Button`. It has press animation and auto-repeat, so it may keep a
-   system even if its click and key handling become shared.
+Input state lives on the widgets, in components written by the input systems,
+as `FocusSystem` already does with `Focus.focused`. All code here is proposed.
+Each step can be built and tested alone; steps 1-3 are useful without the rest.
+
+### Step 1. `MouseEvent.click`
+
+```d
+// MouseEvent; WidgetBuilder.onClick(id)
+EventId click;
+```
+
+- `InputSystem` sends it after `mouseUp`, for the primary button only, if the
+  pressed widget is still the topmost hit.
+- Named `click` to match `mouseDown` and `mouseUp`; `on` belongs to the builder.
+- Tests: release inside, outside, after returning, over a covering widget, with
+  another button, after disable or hide.
+
+### Step 2. `KeyboardEvent.activate`
+
+```d
+// KeyboardEvent, replacing the unused Params; WidgetBuilder.onActivate(id)
+EventId activate;
+```
+
+- A new small system handles it in the capture pass, so Enter/Space reach the
+  focused widget before app shortcuts. `InputSystem` runs after controllers,
+  which is too late.
+- Sent on key release if the widget is still focused, as buttons do now.
+- Space follows the button rule: it activates only after keyboard or API focus
+  (`getFocusVisible()`). After a mouse click it is not consumed and reaches app
+  shortcuts. Enter works after any focus. This changes today's checkbox, which
+  accepts Space after a click too.
+- Tests: both keys, Space after mouse focus, key repeat, focus lost while held,
+  disabled widget.
+
+### Step 3. Inherited enabled state
+
+Pointer and key code treat a widget as disabled if any ancestor is (5 above).
+Check existing screens for disabled containers with enabled children first.
+
+### Step 4. Model and per-instance sync
+
+- Add `CheckboxModel` (4) and builder methods that fill `ViewArguments` (6).
+- Add an adapter that exposes one command of `CommandStateModel` as a
+  `CheckboxModel`, so the checkbox knows nothing about commands.
+- Add the per-instance object that owns the tracker and updates `box` and
+  `label`. It runs after input and `updateView()`, before the redraw check.
+- Send `toggled` from the checkbox root, so `widget` identifies it (7).
+
+### Step 5. `PressState`
+
+```d
+/// Optional: on the view root when it needs a pressed look.
+final class PressState : WidgetComponent {
+  bool byMouse;   // written only by InputSystem
+  bool byKey;     // written only by the key activation system
+  bool isPressed() const { return byMouse || byKey; }
+}
+```
+
+- The mouse presses `tapArea`, keys act on the root. Each system sets its flag
+  on the nearest ancestor-or-self with `PressState`, so both reach the root.
+- `Background` knows nothing about it, so the sync object from step 4 picks the
+  color, and calls `update(WidgetUpdateScope.visuals)` when it changes:
+
+```d
+box.components.background.color =
+  press.isPressed() ? style.pressedBoxBg : colorFromChecked(model.checked);
+```
+
+Not planned:
+
+- `UiSystem.isPressed(w)`: drawing code gets the widget, not `UiSystem`, and a
+  getter does not trigger a redraw. Add it if a controller needs it.
+- A `pressedChanged` event: the library pulls state.
+
+### Step 6. Rebuild the checkbox
+
+- Build the tree above behind the same `CheckboxBuilder`, so app code stays
+  almost unchanged. Replace uses of `components.checkbox` in `yvidtrim`.
+- Remove `CheckboxComponent`, `CheckboxSystem`, and the checkbox branches in
+  the painter and `calcContentSize`.
+- Update `ARCHITECTURE.md`.
+
+### Step 7. Decide on `Button`
+
+It has press animation and auto-repeat, so it may keep a system even if its
+click and key handling become shared.
+
+### Effect on the code style rule
 
 These steps mostly fit `codestyle.md` section 5, which recommends component +
 system for per-widget behaviors such as focus and hover. Click and key
