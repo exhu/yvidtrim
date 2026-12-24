@@ -3070,7 +3070,7 @@ unittest {
     .tabs(["One", "Two", "Three"])
     .event(switched)
     .ctrlTabSwitch(true)
-    .build(ui, root, RectF(0, 0, 400, 200), null);
+    .build(ui, root, RectF(0, 0, 400, 200));
   Widget[] pages;
   foreach (name; ["pageOne", "pageTwo", "pageThree"]) {
     pages ~= WidgetBuilder.make(ui)
@@ -3368,7 +3368,7 @@ unittest {
   auto swTracker = ModelTracker!SwitcherModel(new SwitcherModel());
   TabControlBuilder tb;
   auto tabs = tb.modelTracker(tracker).switcherTracker(swTracker)
-    .build(ui, root, RectF(0, 0, 400, 32), null);
+    .build(ui, root, RectF(0, 0, 400, 32));
   auto box = WidgetBuilder.make(ui)
     .parent(root)
     .name("box")
@@ -3382,7 +3382,7 @@ unittest {
 
   TabbedPanelBuilder pb;
   selecting.panel = pb.tabs(["X", "Y"])
-    .build(ui, root, RectF(0, 200, 400, 150), null);
+    .build(ui, root, RectF(0, 200, 400, 150));
 
   auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
   bool isActiveOnly(Widget tabControl, size_t index) {
@@ -3723,7 +3723,7 @@ unittest {
   auto behindTabs = bTabB.name("behindTabs")
     .modelTracker(behindTabsTracker)
     .buttonSize(90.0f, 28.0f)
-    .build(ui, content, RectF(10, 134, 240, 32), null);
+    .build(ui, content, RectF(10, 134, 240, 32));
 
   auto behindVlModel = VirtListModel.withCount(40);
   auto behindVlTracker = ModelTracker!VirtListModel(behindVlModel);
@@ -3767,7 +3767,7 @@ unittest {
   auto modalTabs = mTabB.name("modalTabs")
     .modelTracker(modalTabsTracker)
     .buttonSize(90.0f, 28.0f)
-    .build(ui, card, RectF(0, 0, 240, 32), null);
+    .build(ui, card, RectF(0, 0, 240, 32));
 
   auto modalVlModel = VirtListModel.withCount(40);
   auto modalVlTracker = ModelTracker!VirtListModel(modalVlModel);

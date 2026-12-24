@@ -8,16 +8,16 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.algebraic : abs;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.button : ArrowButtonSpec, buildArrowButton,
+  ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
-import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
-  decArrowIcon, firstPositive, incArrowIcon, makeControlRoot, orDefault,
-  registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ensureDefaultModelTracker,
-  ensureViewWidgetRegistered, findEntry, findOwningView, entryField,
-  resolveBuilderRegistry, assignBuilderModel, assignBuilderTracker,
-  updateCompositeEntries;
+import yguilib.controls.internal.common : ControlBase, EventChoice,
+  applyWidgetInputEnabled, decArrowIcon, firstPositive, identityEventMap,
+  incArrowIcon, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  ensureViewWidgetRegistered, findBuilderView, findEntry, findOwningView,
+  entryField, updateCompositeEntries;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
@@ -34,8 +34,8 @@ import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
-  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  Insets, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.system : WidgetSystemHost;
@@ -1017,20 +1017,30 @@ private:
  * `TabControlWidgetView` via `UiRegistry`.
  */
 struct TabControlBuilder {
+  /// Sets the root widget name (null or empty for default `"tabControl"`).
   ref TabControlBuilder name(string controlName) return {
-    widgetName = controlName;
+    fBase.setName(controlName);
     return this;
   }
 
+  /// Replaces the sizing options; unset axes keep the default: the cross axis
+  /// fits the buttons, the main axis follows the build rect.
+  ref TabControlBuilder sizing(SizeOptions opts) return {
+    fBase.setSizing(opts);
+    return this;
+  }
+
+  /// Binds an explicit `TabsModel`.
   ref TabControlBuilder model(TabsModel m) return {
-    assignBuilderModel(tabsTracker, m);
+    fTabs.setModel(m);
     return this;
   }
 
+  /// Binds an existing `ModelTracker!TabsModel`.
   ref TabControlBuilder modelTracker(
     ref ModelTracker!TabsModel tracker
   ) return {
-    assignBuilderTracker(tabsTracker, tracker);
+    fTabs.setTracker(tracker);
     return this;
   }
 
@@ -1038,7 +1048,14 @@ struct TabControlBuilder {
   ref TabControlBuilder switcherTracker(
     ref ModelTracker!SwitcherModel tracker
   ) return {
-    assignBuilderTracker(fSwitcherTracker, tracker);
+    fSwitcher.setTracker(tracker);
+    return this;
+  }
+
+  /// Sets the registry used to look up `TabControlWidgetView` (allowed to be
+  /// null, defaulting to the `UiSystem` passed to `build`).
+  ref TabControlBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
     return this;
   }
 
@@ -1094,8 +1111,6 @@ struct TabControlBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!TabControlBuilder;
-
   /**
    * Builds the TabControl composite Widget tree.
    *
@@ -1103,39 +1118,28 @@ struct TabControlBuilder {
    *   ui = Active UiSystem (must not be null).
    *   parent = Parent widget (allowed to be null for root/test widgets).
    *   rect = Initial rectangle of the TabControl container.
-   *   registry = UiRegistry used to look up `TabControlWidgetView` (defaults
-   *     to `ui` when null).
    */
-  Widget build(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    UiRegistry registry
-  ) {
+  Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    registry = resolveBuilderRegistry(ui, registry);
-    ensureDefaultModelTracker(tabsTracker, () => new TabsModel(null, 0));
+    fTabs.resolveOrCreate(() => new TabsModel(null, 0));
 
     const ev = ui.getEvents().set!TabControlEvents();
     const targetEvent = fEvent.resolve(ui.getEvents(), ev.switched.id);
-    EventIdMap renameMap;
-    renameMap.set(ev.buttonPress, ev.buttonPress);
-    renameMap.set(ev.scrollLeft, ev.scrollLeft);
-    renameMap.set(ev.scrollRight, ev.scrollRight);
-    renameMap.set(ev.scrollChanged, ev.scrollChanged);
-    renameMap.set(ev.nextTab, ev.nextTab);
-    renameMap.set(ev.prevTab, ev.prevTab);
+    const EventIdMap renameMap = identityEventMap([
+      ev.buttonPress, ev.scrollLeft, ev.scrollRight, ev.scrollChanged,
+      ev.nextTab, ev.prevTab
+    ]);
 
     const Axis ax = Axis.of(flexDir);
-    const string rootName = orDefault(widgetName, "tabControl");
+    const string rootName = fBase.resolvedName();
     const Dimension defaultW = ax.isRow
-      ? BuilderSizeSpec.fixedOrAuto(rect.width)
+      ? SizeOptions.fixedOrAuto(rect.width)
       : Dimension(btnStyle.button.width, SizingMode.fixed);
     const Dimension defaultH = ax.isRow
       ? Dimension(btnStyle.button.height, SizingMode.fixed)
-      : BuilderSizeSpec.fixedOrAuto(rect.height);
-    Size rootSize = fSizeSpec.resolve(defaultW, defaultH);
-    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+      : SizeOptions.fixedOrAuto(rect.height);
+    Size rootSize = fBase.sizing().resolve(defaultW, defaultH);
+    auto rootParts = fBase.startRoot(ui, parent, rect, rootSize);
     const RectF initRect = rootParts.rect;
 
     auto rootBuilder = rootParts.builder
@@ -1152,7 +1156,7 @@ struct TabControlBuilder {
       : null;
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, initRect, ax, ev, keys
+      ui, root, rootName, initRect, ax, ev, keys
     ));
     return root;
   }
@@ -1165,7 +1169,6 @@ private:
 
   struct BuildPartsParams {
     UiSystem ui;
-    UiRegistry registry;
     Widget root;
     string rootName;
     RectF rect;
@@ -1173,14 +1176,6 @@ private:
     TabControlEvents ev;
     /// Null without `ctrlTabSwitch`.
     KeyEvents keys;
-  }
-
-  struct ArrowButtonSpec {
-    string name;
-    float width;
-    float height;
-    VectorIcon icon;
-    EventId event;
   }
 
   /// Declares the events and models of the view and passes the arguments.
@@ -1193,13 +1188,17 @@ private:
     auto models = ui.getModels();
     b.declareEvent(ev.switched.id)
       .declareModel(tabControlTabsParam, models.idFromType!TabsModel())
-      .argModel(tabControlTabsParam, tabsTracker.get.getSharedModel());
-    if (!fSwitcherTracker.isNull) {
+      .argModel(
+        tabControlTabsParam,
+        fTabs.require("tabs model not bound").getSharedModel()
+      );
+    if (fSwitcher.isBound()) {
       b.declareModel(
           tabControlSwitcherParam, models.idFromType!SwitcherModel()
         )
         .argModel(
-          tabControlSwitcherParam, fSwitcherTracker.get.getSharedModel()
+          tabControlSwitcherParam,
+          fSwitcher.require("switcher model not bound").getSharedModel()
         );
     }
     if (targetEvent != ev.switched.id) {
@@ -1247,15 +1246,15 @@ private:
     const float arrowH = p.ax.isRow
       ? btnStyle.button.height
       : btnStyle.arrowButtonSize;
-    auto leftBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
-      p.rootName ~ "LeftBtn", arrowW, arrowH,
+    auto leftBtn = buildArrowButton(p.ui, p.root, makeArrowSpec(
+      p.rootName ~ "LeftBtn", PointF(arrowW, arrowH),
       p.ax.decArrowIcon(), p.ev.scrollLeft
     ));
     auto vpRes = buildViewport(
       p.ui, p.root, p.rootName, p.rect, p.ax, p.ev
     );
-    auto rightBtn = buildArrowButton(p.ui, p.root, ArrowButtonSpec(
-      p.rootName ~ "RightBtn", arrowW, arrowH,
+    auto rightBtn = buildArrowButton(p.ui, p.root, makeArrowSpec(
+      p.rootName ~ "RightBtn", PointF(arrowW, arrowH),
       p.ax.incArrowIcon(), p.ev.scrollRight
     ));
 
@@ -1269,31 +1268,39 @@ private:
       .withDirection(flexDir)
       .withPressEvent(p.ev.buttonPress)
       .withKeys(p.keys);
-    registerBuiltTabControl(p.registry, p.root, reg);
+    if (auto tcv = findBuilderView!TabControlWidgetView(
+        p.ui, fRegistry, tabControlWidgetViewName
+      )) {
+      tcv.registerTabControl(p.root, reg);
+    }
   }
 
-  Widget buildArrowButton(
-    UiSystem ui,
-    Widget root,
-    in ArrowButtonSpec spec
+  /// Spec of a scroll arrow button of `size`, initially disabled and hidden.
+  ArrowButtonSpec makeArrowSpec(
+    string name,
+    PointF size,
+    VectorIcon icon,
+    EventId event
   ) {
     const TabButtonStyle bs = btnStyle.button;
-    ButtonBuilder b;
-    return b.name(spec.name)
-      .icon(spec.icon, btnStyle.arrowIcon)
-      .sizing(SizeOptions.fixed(spec.width, spec.height))
-      .radius(bs.cornerRadius)
-      .padding(btnStyle.arrowPadding.top, btnStyle.arrowPadding.left)
-      .style(bs.pressStyleWith(bs.inactive))
-      .border(bs.inactive.border, bs.borderWidth)
-      .disabledColors(btnStyle.disabled)
-      .trigger(PressTrigger.press)
-      .repeat(btnStyle.arrowRepeat)
-      .activation(ActivationOptions.fromAction(spec.event))
-      .enabled(false)
-      .options(
-        ControlOptions().withVisible(false).withFocusable(false))
-      .build(ui, root, RectF(0, 0, spec.width, spec.height));
+    ArrowButtonSpec spec;
+    spec.name = name;
+    spec.width = size.x;
+    spec.height = size.y;
+    spec.icon = icon;
+    spec.iconStyle = btnStyle.arrowIcon;
+    spec.cornerRadius = bs.cornerRadius;
+    spec.padding = Insets.vh(
+      btnStyle.arrowPadding.top, btnStyle.arrowPadding.left
+    );
+    spec.style = bs.pressStyleWith(bs.inactive);
+    spec.style.disabled = btnStyle.disabled;
+    spec.borderWidth = bs.borderWidth;
+    spec.repeat = btnStyle.arrowRepeat;
+    spec.event = event;
+    spec.enabled = false;
+    spec.visible = false;
+    return spec;
   }
 
   ViewportBuildResult buildViewport(
@@ -1320,8 +1327,8 @@ private:
       .clipChildren(true)
       .build();
 
-    auto provider =
-      new TabButtonsProvider(ui, tabsTracker.get.getModel(), btnStyle);
+    const tabsModel = fTabs.require("tabs model not bound").getModel();
+    auto provider = new TabButtonsProvider(ui, tabsModel, btnStyle);
     auto tabsContainer = WidgetBuilder.make(ui)
       .parent(scrollViewport)
       .name(rootName ~ "Tabs")
@@ -1334,25 +1341,15 @@ private:
       .justify(flexJustify)
       .alignItems(flexAlign)
       .widgetArray(provider)
-      .widgetArrayCount(tabsTracker.get.getModel().tabNames.length)
+      .widgetArrayCount(tabsModel.tabNames.length)
       .build();
     return ViewportBuildResult(scrollViewport, tabsContainer);
   }
 
-  void registerBuiltTabControl(
-    UiRegistry registry,
-    Widget root,
-    TabControlRegistration reg
-  ) {
-    if (auto tcv = findWidgetView!TabControlWidgetView(
-        registry, tabControlWidgetViewName
-      )) {
-      tcv.registerTabControl(root, reg);
-    }
-  }
-
-  Nullable!(ModelTracker!TabsModel) tabsTracker;
-  Nullable!(ModelTracker!SwitcherModel) fSwitcherTracker;
+  ControlBase fBase = ControlBase.withDefaultName("tabControl");
+  ModelBinding!TabsModel fTabs;
+  ModelBinding!SwitcherModel fSwitcher;
+  UiRegistry fRegistry;
   EventChoice fEvent;
   bool fCtrlTabSwitch = false;
   Widget fKeyScope = null;
@@ -1361,7 +1358,6 @@ private:
   JustifyContent flexJustify = JustifyContent.start;
   AlignItems flexAlign = AlignItems.center;
   TabControlStyle btnStyle;
-  string widgetName = null;
 }
 
 /**
@@ -1410,7 +1406,7 @@ unittest {
     .event(ui.getEvents().register("customTabSwitch"))
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
-    .build(ui, null, RectF(0, 0, 400, 32), null);
+    .build(ui, null, RectF(0, 0, 400, 32));
 
   assert(tabRoot !is null);
   assert(registeredView.isWidgetRegistered(tabRoot));
@@ -1632,7 +1628,7 @@ unittest {
     .modelTracker(tracker)
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
-    .build(ui, null, RectF(0, 0, 400, 32), null);
+    .build(ui, null, RectF(0, 0, 400, 32));
 
   Widget tabsContainer = view.tabsContainer(tabRoot);
   Widget leftBtn = view.leftButton(tabRoot);
@@ -1719,7 +1715,7 @@ unittest {
   Widget tabRoot = builder
     .modelTracker(tracker)
     .event(ui.getEvents().register("pressTabSwitch"))
-    .build(ui, null, RectF(0, 0, 600, 40), null);
+    .build(ui, null, RectF(0, 0, 600, 40));
   Widget tabsContainer = view.tabsContainer(tabRoot);
   auto provider = tabsContainer.components.widgetArray.provider;
   foreach (i; 0 .. 3) {
@@ -1849,7 +1845,7 @@ unittest {
   Widget root1 = b1
     .modelTracker(t1)
     .event(ui.getEvents().register("tabPicked"))
-    .build(ui, null, RectF(0, 0, 500, 32), null);
+    .build(ui, null, RectF(0, 0, 500, 32));
   Widget tc1 = view.tabsContainer(root1);
   auto prov1 = tc1.components.widgetArray.provider;
   foreach (i; 0 .. 2) {
@@ -1901,7 +1897,7 @@ unittest {
   TabControlBuilder eb;
   Widget eRoot = eb
     .model(new TabsModel([], 0))
-    .build(ui, null, RectF(0, 0, 500, 32), null);
+    .build(ui, null, RectF(0, 0, 500, 32));
   assert(view.tabsContainer(eRoot).components.widgetArray.itemsCount == 0);
   assert(!view.selectTab(eRoot, 0));
   assert(!view.revealActiveTab(eRoot));
@@ -1920,7 +1916,7 @@ unittest {
     .buttonSize(100.0f, 30.0f)
     .gap(4.0f)
     .model(new TabsModel(["Top", "Mid", "Bot", "End"], 3))
-    .build(ui, null, RectF(0, 0, 100, 110), null);
+    .build(ui, null, RectF(0, 0, 100, 110));
   Widget vTc = view.tabsContainer(vRoot);
   auto vProv = vTc.components.widgetArray.provider;
   foreach (i; 0 .. 4) {
@@ -1950,7 +1946,7 @@ unittest {
   TabControlBuilder rowB;
   Widget rowRoot = rowB
     .buttonSize(110.0f, 28.0f)
-    .build(ui, null, RectF(0, 0, 400, 0), null);
+    .build(ui, null, RectF(0, 0, 400, 0));
   assert(rowRoot.components.size !is null);
   assert(rowRoot.components.size.width == Dimension(400.0f, SizingMode.fixed));
   assert(rowRoot.components.size.height == Dimension(28.0f, SizingMode.fixed));
@@ -1959,8 +1955,8 @@ unittest {
   TabControlBuilder fracB;
   Widget fracRoot = fracB
     .buttonSize(110.0f, 26.0f)
-    .fractionWidth(1.0f)
-    .build(ui, null, RectF(), null);
+    .sizing(SizeOptions().withFractionWidth(1.0f))
+    .build(ui, null, RectF());
   assert(fracRoot.components.size.width ==
     Dimension(1.0f, SizingMode.fraction));
   assert(fracRoot.components.size.height ==
@@ -1971,7 +1967,7 @@ unittest {
   Widget colRoot = colB
     .direction(FlexDirection.column)
     .buttonSize(130.0f, 30.0f)
-    .build(ui, null, RectF(0, 0, 0, 220), null);
+    .build(ui, null, RectF(0, 0, 0, 220));
   assert(colRoot.components.size.width == Dimension(130.0f, SizingMode.fixed));
   assert(colRoot.components.size.height == Dimension(220.0f, SizingMode.fixed));
   assert(colRoot.rect.width == 130.0f);
@@ -2031,7 +2027,7 @@ unittest {
   Widget tabRoot = b
     .modelTracker(tracker)
     .event(customEv)
-    .build(ui, null, RectF(0, 0, 400, 32), null);
+    .build(ui, null, RectF(0, 0, 400, 32));
 
   Widget tc = view.tabsContainer(tabRoot);
   auto prov = tc.components.widgetArray.provider;
@@ -2086,7 +2082,7 @@ unittest {
   Widget tabRoot = b
     .model(tabsModel)
     .switcherTracker(switcherTracker)
-    .build(ui, null, RectF(0, 0, 400, 32), null);
+    .build(ui, null, RectF(0, 0, 400, 32));
 
   assert(!switcherModel.selectNone);
   assert(switcherModel.activeName.length == 0);
@@ -2122,14 +2118,14 @@ unittest {
     TabControlBuilder b;
     return b.model(new TabsModel(["A", "B"], 0))
       .event(id)
-      .build(ui, panel, RectF(0, 0, 400, 32), null);
+      .build(ui, panel, RectF(0, 0, 400, 32));
   }
   Widget firstRoot = make(first);
   Widget secondRoot = make(second);
   TabControlBuilder plainB;
   Widget plainRoot = plainB
     .model(new TabsModel(["A", "B"], 0))
-    .build(ui, panel, RectF(0, 0, 400, 32), null);
+    .build(ui, panel, RectF(0, 0, 400, 32));
 
   /// Presses tab 1 of `root` and returns the only event sent.
   AppEvent press(Widget root) {
@@ -2189,7 +2185,7 @@ unittest {
     .modelTracker(tabsTracker)
     .switcherTracker(switcherTracker)
     .event(nullEventId)
-    .build(ui, null, RectF(0, 0, 400, 32), null);
+    .build(ui, null, RectF(0, 0, 400, 32));
 
   Widget tc = view.tabsContainer(tabRoot);
   auto prov = tc.components.widgetArray.provider;
@@ -2268,7 +2264,7 @@ unittest {
   Widget optOut = bOut
     .name("optOut")
     .model(optOutModel)
-    .build(ui, root, RectF(0, 0, 200, 32), null);
+    .build(ui, root, RectF(0, 0, 200, 32));
   assert(optOut.components.keyEvents is null);
   assert(!pressTab(Keymod.lctrl, false));
   assert(optOutModel.activeTab == 0);
@@ -2284,7 +2280,7 @@ unittest {
     .switcherTracker(sw1Tr)
     .event(customEv)
     .ctrlTabSwitch(true)
-    .build(ui, root, RectF(0, 0, 300, 32), null);
+    .build(ui, root, RectF(0, 0, 300, 32));
 
   // Plain Tab, Shift+Tab, Ctrl+Alt+Tab, Ctrl+Gui+Tab are ignored.
   assert(!pressTab(0, false));
@@ -2341,7 +2337,7 @@ unittest {
     .name("modalTabs")
     .model(mModal)
     .ctrlTabSwitch(true)
-    .build(ui, modal, RectF(0, 0, 200, 32), null);
+    .build(ui, modal, RectF(0, 0, 200, 32));
   assert(pressTab(Keymod.lctrl, false));
   assert(mModal.activeTab == 1);
   assert(m1.activeTab == 0);
@@ -2365,7 +2361,7 @@ unittest {
     .model(mInner)
     .ctrlTabSwitch(true)
     .keyScope(innerScope)
-    .build(ui, innerScope, RectF(0, 0, 200, 32), null);
+    .build(ui, innerScope, RectF(0, 0, 200, 32));
   assert(innerScope.components.keyEvents.target is innerTabs);
 
   ui.focusWidget(innerChild);

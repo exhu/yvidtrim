@@ -260,7 +260,7 @@ private:
       .tabGap(10.0f)
       .panelGap(10.0f)
       .framed(false)
-      .build(ui, card, RectF(16, 62, 573, 172), ui);
+      .build(ui, card, RectF(16, 62, 573, 172));
 
     buildSubPanels(panel.content);
 
@@ -376,7 +376,7 @@ private:
       .event(fEvents.dynamicTabSwitch)
       .buttonSize(108.0f, 30.0f)
       .gap(8.0f)
-      .build(ui, card, RectF(16, 62, 580, 32), ui);
+      .build(ui, card, RectF(16, 62, 580, 32));
 
     buildDynamicMutationButtons(card);
     buildDynamicInfoBox(card);
@@ -570,7 +570,7 @@ private:
       .alignItems(AlignItems.start)
       .gap(8.0f)
       .style(emeraldStyle)
-      .build(ui, card, RectF(16, 66, 165, 190), ui);
+      .build(ui, card, RectF(16, 66, 165, 190));
 
     buildVerticalInspectorBox(card);
   }

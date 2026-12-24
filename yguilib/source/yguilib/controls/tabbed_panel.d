@@ -4,11 +4,10 @@
  */
 module yguilib.controls.tabbed_panel;
 
-import std.typecons : Nullable;
-import yguilib.controls.internal.common : EventChoice, makeControlRoot,
-  orDefault;
-import yguilib.controls.internal.composite_view : assignBuilderModel,
-  assignBuilderTracker, ensureDefaultModelTracker;
+import yguilib.controls.internal.common : applyFace, ControlBase, EventChoice,
+  FaceSpec;
+import yguilib.controls.internal.composite_view : ModelBinding;
+import yguilib.controls.options : SizeOptions;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlEvents,
   TabsModel;
 import yguilib.events.app_event : AppEvent;
@@ -19,8 +18,7 @@ import yguilib.style : TabbedPanelStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.internal.switcher_system : syncSwitcher;
-import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
-  FluentBuilderSizing, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Size;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.widget : Widget;
 
@@ -89,7 +87,14 @@ struct TabbedPanelBuilder {
   /// Sets the root widget name (`panelName` may be null/empty for default
   /// `"tabbedPanel"`).
   ref TabbedPanelBuilder name(string panelName) return {
-    fName = panelName;
+    fBase.setName(panelName);
+    return this;
+  }
+
+  /// Replaces the sizing options; unset axes of the outer wrapper are sized
+  /// to content.
+  ref TabbedPanelBuilder sizing(SizeOptions opts) return {
+    fBase.setSizing(opts);
     return this;
   }
 
@@ -109,7 +114,7 @@ struct TabbedPanelBuilder {
 
   /// Binds an explicit `TabsModel`.
   ref TabbedPanelBuilder model(TabsModel m) return {
-    assignBuilderModel(fTabsTracker, m);
+    fTabs.setModel(m);
     return this;
   }
 
@@ -117,7 +122,14 @@ struct TabbedPanelBuilder {
   ref TabbedPanelBuilder modelTracker(
     ref ModelTracker!TabsModel tracker
   ) return {
-    assignBuilderTracker(fTabsTracker, tracker);
+    fTabs.setTracker(tracker);
+    return this;
+  }
+
+  /// Sets the registry used to look up `TabControlWidgetView` (allowed to be
+  /// null, defaulting to the `UiSystem` passed to `build`).
+  ref TabbedPanelBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
     return this;
   }
 
@@ -187,8 +199,6 @@ struct TabbedPanelBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!TabbedPanelBuilder;
-
   /**
    * Builds the `TabbedPanel` widget hierarchy and links its `TabsModel` and
    * `SwitcherModel`.
@@ -197,33 +207,23 @@ struct TabbedPanelBuilder {
    *   ui = Active `UiSystem` (must not be null).
    *   parent = Parent widget (allowed to be null).
    *   rect = Initial rectangle of the outer wrapper.
-   *   registry = `UiRegistry` for `TabControlWidgetView` lookup (allowed to
-   *     be null, defaulting to `ui`).
    */
-  TabbedPanel build(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    UiRegistry registry
-  ) {
+  TabbedPanel build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    ensureDefaultModelTracker(
-      fTabsTracker,
+    auto tabsTr = fTabs.resolveOrCreate(
       () => new TabsModel(fTabNames, fActiveTab)
     );
-    auto tabsTr = ModelTracker!TabsModel.from(fTabsTracker.get);
     auto switcherModel = new SwitcherModel();
     switcherModel.selectIndex(tabsTr.getModel().activeTab);
     auto swTr = ModelTracker!SwitcherModel(switcherModel);
 
-    const string rootName = orDefault(fName, "tabbedPanel");
+    const string rootName = fBase.resolvedName();
     const FlexDirection wrapperDir = (fDirection == FlexDirection.row)
       ? FlexDirection.column
       : FlexDirection.row;
-    const Dimension autoDim = Dimension(0.0f, SizingMode.auto_);
-    Size rootSize = fSizeSpec.resolve(autoDim, autoDim);
+    Size rootSize = fBase.sizing().resolveAuto();
 
-    Widget root = makeControlRoot(ui, parent, rootName, rect, rootSize)
+    Widget root = fBase.startRoot(ui, parent, rect, rootSize)
       .builder
       .flexDirection(wrapperDir)
       .gap(fStyle.panelGap)
@@ -244,7 +244,8 @@ struct TabbedPanelBuilder {
       .event(targetEvent)
       .ctrlTabSwitch(fCtrlTabSwitch)
       .keyScope(root)
-      .build(ui, root, RectF(0, 0, 0, 0), registry);
+      .registry(fRegistry)
+      .build(ui, root, RectF(0, 0, 0, 0));
 
     Widget content = buildContent(ui, root, rootName, swTr);
     return TabbedPanel(root, tabControl, content, tabsTr, swTr, ui);
@@ -266,9 +267,11 @@ private:
       .alignItems(AlignItems.stretch)
       .autoSize();
     if (fFramed) {
-      cb.roundBg(fStyle.contentBg)
-        .bgRadius(fStyle.contentRadius)
-        .padding(fStyle.contentPadding);
+      // The border stays square-cornered, unlike the one `applyFace` draws.
+      applyFace(cb, FaceSpec(
+        fStyle.contentBg, fStyle.contentBorder, 0.0f, fStyle.contentRadius
+      ));
+      cb.padding(fStyle.contentPadding);
       if (fStyle.contentBorderWidth > 0.0f) {
         cb.border(fStyle.contentBorder)
           .borderWidth(fStyle.contentBorderWidth);
@@ -277,10 +280,11 @@ private:
     return cb.build();
   }
 
-  string fName = null;
+  ControlBase fBase = ControlBase.withDefaultName("tabbedPanel");
+  ModelBinding!TabsModel fTabs;
+  UiRegistry fRegistry;
   string[] fTabNames = null;
   size_t fActiveTab = 0;
-  Nullable!(ModelTracker!TabsModel) fTabsTracker;
   EventChoice fEvent;
   bool fCtrlTabSwitch = false;
   FlexDirection fDirection = FlexDirection.row;
@@ -306,7 +310,7 @@ version (unittest) {
 unittest {
   import yguilib.controls.tabcontrol : registerTabControl;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background, Border;
 
   auto ui = new UiSystemImpl(null);
   registerTabControl(ui);
@@ -319,7 +323,7 @@ unittest {
     .name("settings")
     .tabs(["General", "Audio", "Video"])
     .activeTab(1)
-    .build(ui, null, RectF(0, 0, 600, 400), null);
+    .build(ui, null, RectF(0, 0, 600, 400));
 
   verifyAllNamed(p1.root);
   assert(p1.root.name == "settings");
@@ -340,6 +344,7 @@ unittest {
   assert(p1.content.components.border !is null);
   assert(p1.content.components.border.color == defStyle.contentBorder);
   assert(p1.content.components.border.width == defStyle.contentBorderWidth);
+  assert(p1.content.components.border.style == Border.Style.rect);
   assert(p1.content.components.size !is null);
   assert(p1.content.components.size.padding == defStyle.contentPadding);
 
@@ -350,7 +355,9 @@ unittest {
     .tabs(["One", "Two"])
     .framed(false)
     .panelGap(8.0f)
-    .build(ui, null, RectF(0, 0, 600, 400), null);
+    .sizing(SizeOptions.fixed(320.0f, 240.0f))
+    .build(ui, null, RectF(0, 0, 600, 400));
+  assert(p2.root.rect == RectF(0, 0, 320, 240));
 
   verifyAllNamed(p2.root);
   assert(p2.root.name == "tabbedPanel");
@@ -399,7 +406,7 @@ unittest {
     .name("demo")
     .tabs(["Alpha", "Beta", "Gamma"])
     .event(customEv)
-    .build(ui, null, RectF(0, 0, 500, 300), null);
+    .build(ui, null, RectF(0, 0, 500, 300));
 
   Widget page0 = WidgetBuilder.make(ui)
     .parent(panel.content).name("page0").autoSize().build();
@@ -497,7 +504,7 @@ unittest {
     .tabs(["Basic", "Crop"])
     .event(customEv)
     .ctrlTabSwitch(true)
-    .build(ui, null, RectF(0, 0, 400, 200), null);
+    .build(ui, null, RectF(0, 0, 400, 200));
 
   Widget page0 = WidgetBuilder.make(ui)
     .parent(panel.content).name("basicPage").autoSize().build();

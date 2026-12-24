@@ -6,6 +6,7 @@ module guidemo.view;
 import guidemo.demo_model_helpers : formatGlobalHints, getHeaderTabNames;
 import guidemo.model : DemoModel;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
+import yguilib.controls.options : SizeOptions;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
@@ -180,8 +181,9 @@ private:
       .event(fEvents.headerTabSwitch.id)
       .ctrlTabSwitch(true)
       .gap(10.0f)
-      .fractionWidth(1.0f)
-      .build(ui, header, RectF(), registry);
+      .sizing(SizeOptions().withFractionWidth(1.0f))
+      .registry(registry)
+      .build(ui, header, RectF());
   }
 
   void buildHeaderTitleBox(Widget header) {
