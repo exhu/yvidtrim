@@ -389,11 +389,12 @@ struct TextDialogBuilder {
     dw.textBox = textBoxBuilder
       .name(prefix ~ "TextBox")
       .event(nullEventId)
-      .fractionWidth(1.0f)
-      .fractionHeight(1.0f)
-      .minWidth(1.0f)
-      .minHeight(1.0f)
-      .build(ui, dw.card, RectF(0, 0, cardWidth - pad, bodyHeight), ui);
+      .sizing(SizeOptions()
+        .withFractionWidth(1.0f)
+        .withFractionHeight(1.0f)
+        .withMinWidth(1.0f)
+        .withMinHeight(1.0f))
+      .build(ui, dw.card, RectF(0, 0, cardWidth - pad, bodyHeight));
     return dw;
   }
 

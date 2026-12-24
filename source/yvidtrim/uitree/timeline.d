@@ -6,6 +6,7 @@ module yvidtrim.uitree.timeline;
 
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : ScrollbarStyle, WidgetColors;
+import yguilib.controls.options : SizeOptions;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick, ScrollbarWidgetView, scrollbarWidgetViewName;
 import yguilib.events.event_id : EventId;
@@ -70,8 +71,8 @@ TimelineWidgets buildTimelineBar(
     .direction(FlexDirection.row)
     .thickness(28.0f)
     .style(makeTimelineScrollbarStyle())
-    .autoSize()
-    .build(ui, root, RectF(0, 0, 1280, 28), ui);
+    .sizing(SizeOptions.autoSize())
+    .build(ui, root, RectF(0, 0, 1280, 28));
   attachFillAnchors(scrollbar);
 
   Widget track = findScrollbarTrack(ui, scrollbar);

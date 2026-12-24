@@ -8,35 +8,33 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
-import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions,
-  SizeOptions;
-import yguilib.controls.internal.common : applyWidgetInputEnabled, decArrowIcon,
-  emitViewPayloadEvent, findArrowComposite, firstPositive, incArrowIcon,
-  makeControlRoot, orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : bindCompositeModel,
-  ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
-  findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
-  assignBuilderTracker, updateCompositeEntries;
+import yguilib.controls.button : ArrowButtonSpec, buildArrowButton;
+import yguilib.controls.options : SizeOptions;
+import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
+  applyWidgetInputEnabled, assertEventRegistered, decArrowIcon,
+  emitViewPayloadEvent, findArrowComposite, firstPositive, identityEventMap,
+  incArrowIcon, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
+  findEntry, findOwningView, updateCompositeEntries;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : ButtonStyle, ScrollbarStyle;
+import yguilib.style : ScrollbarStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.input_comp : PressRepeat, PressTrigger;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.icon_comp : VectorIcon;
-import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.input_comp : CursorCapture, MouseEvent, PressRepeat;
 import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
-  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  Insets, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
-import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Scrollbar position payload emitted on `changed` (or configured `event`).
@@ -1000,20 +998,36 @@ private:
  * and registering it with `ScrollbarWidgetView` via `UiRegistry`.
  */
 struct ScrollbarBuilder {
+  /// Sets the root widget name (a default is used when empty).
   ref ScrollbarBuilder name(string controlName) return {
-    widgetName = controlName;
+    fBase.setName(controlName);
     return this;
   }
 
+  /// Sets the sizing; unset axes take the thickness or the build rectangle.
+  ref ScrollbarBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
+    return this;
+  }
+
+  /// Binds a `ScrollbarModel` instance.
   ref ScrollbarBuilder model(ScrollbarModel m) return {
-    assignBuilderModel(sbTracker, m);
+    fModel.setModel(m);
     return this;
   }
 
+  /// Binds an existing `ModelTracker!ScrollbarModel`.
   ref ScrollbarBuilder modelTracker(
     ref ModelTracker!ScrollbarModel tracker
   ) return {
-    assignBuilderTracker(sbTracker, tracker);
+    fModel.setTracker(tracker);
+    return this;
+  }
+
+  /// Sets the registry used to look up `ScrollbarWidgetView` (null = the
+  /// `UiSystem` passed to `build`).
+  ref ScrollbarBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
     return this;
   }
 
@@ -1045,8 +1059,6 @@ struct ScrollbarBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!ScrollbarBuilder;
-
   /**
    * Builds the Scrollbar composite Widget tree.
    *
@@ -1054,45 +1066,34 @@ struct ScrollbarBuilder {
    *   ui = Active UiSystem (must not be null).
    *   parent = Parent widget (allowed to be null in isolated tests).
    *   rect = Initial rectangle of the Scrollbar root container.
-   *   registry = UiRegistry used to look up `ScrollbarWidgetView` (defaults
-   *     to `ui` when null).
    */
-  Widget build(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    UiRegistry registry
-  ) {
+  Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    registry = resolveBuilderRegistry(ui, registry);
-    ensureDefaultModelTracker(sbTracker, () => new ScrollbarModel());
+    fModel.resolveOrCreate(() => new ScrollbarModel());
 
-    const string rootName = orDefault(widgetName, "scrollbar");
+    const string rootName = fBase.resolvedName();
     const Axis ax = Axis.of(flexDir);
     const float barThickness = firstPositive(
       customThickness, cfg.thickness, 0.0f
     );
 
     const ev = ui.getEvents().set!ScrollbarEvents();
-    EventIdMap renameMap;
-    foreach (id; [
+    const EventIdMap renameMap = identityEventMap([
       ev.dec, ev.inc, ev.trackDown, ev.trackDrag, ev.trackUp,
       ev.trackChanged, ev.thumbDown, ev.thumbDrag, ev.thumbUp
-    ]) {
-      renameMap.set(id, id);
-    }
+    ]);
 
-    const Dimension mainDim = BuilderSizeSpec.fixedOrAuto(
+    const Dimension mainDim = SizeOptions.fixedOrAuto(
       ax.isRow ? rect.width : rect.height
     );
     const Dimension crossDim = barThickness > 0.0f
       ? Dimension(barThickness, SizingMode.fixed)
-      : BuilderSizeSpec.fixedOrAuto(ax.isRow ? rect.height : rect.width);
-    Size rootSize = fSizeSpec.resolve(
+      : SizeOptions.fixedOrAuto(ax.isRow ? rect.height : rect.width);
+    Size rootSize = fBase.sizing.resolve(
       ax.isRow ? mainDim : crossDim,
       ax.isRow ? crossDim : mainDim
     );
-    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    auto rootParts = fBase.startRoot(ui, parent, rect, rootSize);
     const RectF initRect = rootParts.rect;
 
     Widget root = rootParts.builder
@@ -1105,7 +1106,7 @@ struct ScrollbarBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, initRect, ax, barThickness, ev
+      ui, root, rootName, initRect, ax, barThickness, ev
     ));
     return root;
   }
@@ -1119,21 +1120,12 @@ private:
 
   struct BuildPartsParams {
     UiSystem ui;
-    UiRegistry registry;
     Widget root;
     string rootName;
     RectF rect;
     Axis ax;
     float barThickness;
     ScrollbarEvents ev;
-  }
-
-  struct ArrowBtnSpec {
-    string name;
-    float width;
-    float height;
-    VectorIcon icon;
-    EventId event;
   }
 
   struct TrackSpec {
@@ -1157,8 +1149,8 @@ private:
   void buildAndRegisterParts(BuildPartsParams p) {
     const float arrowW = p.ax.isRow ? cfg.arrowButtonSize : p.barThickness;
     const float arrowH = p.ax.isRow ? p.barThickness : cfg.arrowButtonSize;
-    auto decBtn = buildArrowBtn(p.ui, p.root, ArrowBtnSpec(
-      p.rootName ~ "DecBtn", arrowW, arrowH,
+    auto decBtn = buildArrowButton(p.ui, p.root, makeArrowSpec(
+      p.rootName ~ "DecBtn", PointF(arrowW, arrowH),
       p.ax.decArrowIcon(), p.ev.dec
     ));
     auto trackRes = buildTrack(p.ui, p.root, TrackSpec(
@@ -1167,17 +1159,17 @@ private:
     auto thumb = buildThumb(p.ui, trackRes.track, ThumbSpec(
       p.rootName, p.ax, trackRes.estWidth, trackRes.estHeight, p.ev
     ));
-    auto incBtn = buildArrowBtn(p.ui, p.root, ArrowBtnSpec(
-      p.rootName ~ "IncBtn", arrowW, arrowH,
+    auto incBtn = buildArrowButton(p.ui, p.root, makeArrowSpec(
+      p.rootName ~ "IncBtn", PointF(arrowW, arrowH),
       p.ax.incArrowIcon(), p.ev.inc
     ));
 
-    assert(
-      fEventId.isNull || p.ui.getEvents().isRegistered(fEventId),
+    assertEventRegistered(
+      p.ui.getEvents(), fEventId,
       "scrollbar event id is not registered in this registry"
     );
-    assert(
-      fDragEventId.isNull || p.ui.getEvents().isRegistered(fDragEventId),
+    assertEventRegistered(
+      p.ui.getEvents(), fDragEventId,
       "scrollbar dragEvent id is not registered in this registry"
     );
     p.root.update(WidgetUpdateScope.parentView);
@@ -1190,31 +1182,37 @@ private:
       .withDirection(flexDir)
       .withEvent(fEventId)
       .withDragEvent(fDragEventId);
-    registerBuiltScrollbar(p.registry, p.root, reg);
+    if (auto sbv = findBuilderView!ScrollbarWidgetView(
+        p.ui, fRegistry, scrollbarWidgetViewName
+      )) {
+      sbv.registerScrollbar(
+        p.root, fModel.require("scrollbar model is not bound"), reg
+      );
+    }
   }
 
-  Widget buildArrowBtn(
-    UiSystem ui,
-    Widget root,
-    in ArrowBtnSpec spec
-  ) {
-    ButtonStyle bs;
-    bs.normal = cfg.arrow;
-    ButtonBuilder b;
-    return b.name(spec.name)
-      .icon(spec.icon, cfg.arrowIcon)
-      .sizing(SizeOptions.fixed(spec.width, spec.height))
-      .radius(cfg.cornerRadius)
-      .padding(cfg.arrowPadding.top, cfg.arrowPadding.left)
-      .style(bs)
-      .border(cfg.arrow.border, cfg.arrowBorderWidth)
-      .disabledColors(cfg.disabled)
-      .sink(cfg.arrowSinkPx)
-      .trigger(PressTrigger.press)
-      .repeat(cfg.arrowRepeat)
-      .activation(ActivationOptions.fromAction(spec.event))
-      .options(ControlOptions().withFocusable(false))
-      .build(ui, root, RectF(0, 0, spec.width, spec.height));
+  /// Returns the spec of an arrow button of `size` showing `icon`.
+  ArrowButtonSpec makeArrowSpec(
+    string buttonName,
+    PointF size,
+    VectorIcon icon,
+    EventId event
+  ) const {
+    ArrowButtonSpec spec;
+    spec.name = buttonName;
+    spec.width = size.x;
+    spec.height = size.y;
+    spec.icon = icon;
+    spec.iconStyle = cfg.arrowIcon;
+    spec.cornerRadius = cfg.cornerRadius;
+    spec.padding = Insets.vh(cfg.arrowPadding.top, cfg.arrowPadding.left);
+    spec.style.normal = cfg.arrow;
+    spec.style.disabled = cfg.disabled;
+    spec.style.sinkPx = cfg.arrowSinkPx;
+    spec.borderWidth = cfg.arrowBorderWidth;
+    spec.repeat = cfg.arrowRepeat;
+    spec.event = event;
+    return spec;
   }
 
   TrackBuildResult buildTrack(
@@ -1229,7 +1227,7 @@ private:
       ? spec.barThickness
       : max(1.0f, spec.rect.height - 2.0f * (spec.arrowH + cfg.gap));
 
-    Widget track = WidgetBuilder.make(ui)
+    auto trackBuilder = WidgetBuilder.make(ui)
       .parent(root)
       .name(spec.rootName ~ "Track")
       .rect(RectF(0, 0, estTrackW, estTrackH))
@@ -1239,18 +1237,18 @@ private:
       .minWidth(1.0f)
       .minHeight(1.0f)
       .paddingAll(cfg.trackPadding)
-      .roundBg(cfg.trackBg)
-      .bgRadius(cfg.cornerRadius)
-      .border(cfg.trackBorder)
-      .borderWidth(cfg.trackBorderWidth)
       .scrollableArea()
       .scrollClamp(false)
       .onScrollChanged(spec.ev.trackChanged)
       .onMouseDown(spec.ev.trackDown)
       .onMouseDrag(spec.ev.trackDrag, CursorCapture.capture)
-      .onMouseUp(spec.ev.trackUp)
-      .build();
-    return TrackBuildResult(track, estTrackW, estTrackH);
+      .onMouseUp(spec.ev.trackUp);
+    // The border stays square-cornered, unlike a `FaceSpec` border.
+    applyFace(trackBuilder, FaceSpec(
+      cfg.trackBg, cfg.trackBorder, 0.0f, cfg.cornerRadius
+    ));
+    trackBuilder.border(cfg.trackBorder).borderWidth(cfg.trackBorderWidth);
+    return TrackBuildResult(trackBuilder.build(), estTrackW, estTrackH);
   }
 
   Widget buildThumb(
@@ -1269,13 +1267,14 @@ private:
           spec.ax.isRow ? max(1.0f, spec.estTrackH - 2.0f) : cfg.minThumbSize
         )
       )
-      .roundBg(cfg.thumb.bg)
-      .bgRadius(cfg.thumbCornerRadius)
-      .border(cfg.thumb.border)
-      .borderWidth(cfg.thumbBorderWidth)
       .onMouseDown(spec.ev.thumbDown)
       .onMouseDrag(spec.ev.thumbDrag, CursorCapture.capture)
       .onMouseUp(spec.ev.thumbUp);
+    // The border stays square-cornered, unlike a `FaceSpec` border.
+    applyFace(thumbBuilder, FaceSpec(
+      cfg.thumb.bg, cfg.thumb.border, 0.0f, cfg.thumbCornerRadius
+    ));
+    thumbBuilder.border(cfg.thumb.border).borderWidth(cfg.thumbBorderWidth);
 
     if (spec.ax.isRow) {
       thumbBuilder
@@ -1295,26 +1294,62 @@ private:
     return thumbBuilder.build();
   }
 
-  void registerBuiltScrollbar(
-    UiRegistry registry,
-    Widget root,
-    ScrollbarRegistration reg
-  ) {
-    if (auto sbv = findWidgetView!ScrollbarWidgetView(
-        registry, scrollbarWidgetViewName
-      )) {
-      sbv.registerScrollbar(root, sbTracker.get, reg);
-    }
-  }
-
-  Nullable!(ModelTracker!ScrollbarModel) sbTracker;
+  ControlBase fBase = ControlBase.withDefaultName("scrollbar");
+  ModelBinding!ScrollbarModel fModel;
+  UiRegistry fRegistry;
   EventId fEventId;
   EventId fDragEventId;
   FlexDirection flexDir = FlexDirection.row;
   ScrollbarStyle cfg;
   float customThickness = 0.0f;
-  string widgetName = null;
 }
+
+package(yguilib):
+
+/// Parameters for building a flex-attached scrollbar inside a composite.
+struct AttachedScrollbarSpec {
+  string name;
+  FlexDirection direction = FlexDirection.column;
+  float thickness = 0.0f;
+  float mainLength = 0.0f;
+  EventId event;
+  ScrollbarStyle style;
+  /// Optional registry override; null falls back to `ui`.
+  UiRegistry registry;
+}
+
+/// Builds a scrollbar sized to fill its main axis (`fraction(1.0f)`,
+/// `min = 1.0f`) and fixed to `spec.thickness` on its cross axis. `parent` is
+/// allowed to be null.
+Widget buildAttachedScrollbar(
+  UiSystem ui,
+  Widget parent,
+  ref ModelTracker!ScrollbarModel tracker,
+  AttachedScrollbarSpec spec
+) {
+  const bool isRow = Axis.of(spec.direction).isRow;
+  const RectF rect = isRow
+    ? RectF(0, 0, spec.mainLength, spec.thickness)
+    : RectF(0, 0, spec.thickness, spec.mainLength);
+  SizeOptions sizing = isRow
+    ? SizeOptions().withFractionWidth(1.0f).withMinWidth(1.0f)
+      .withFixedHeight(spec.thickness)
+    : SizeOptions().withFixedWidth(spec.thickness).withFractionHeight(1.0f)
+      .withMinHeight(1.0f);
+  ScrollbarBuilder sb;
+  return sb
+    .name(spec.name)
+    .modelTracker(tracker)
+    .event(spec.event)
+    .direction(spec.direction)
+    .thickness(spec.thickness)
+    .style(spec.style)
+    .sizing(sizing)
+    .registry(spec.registry)
+    .build(ui, parent, rect);
+}
+
+public:
 
 /**
  * Registers a shared `ScrollbarWidgetView` and
@@ -1378,7 +1413,7 @@ unittest {
     .modelTracker(tracker)
     .event(ui.evId("hScrollPos"))
     .direction(FlexDirection.row)
-    .build(ui, null, RectF(0, 0, 248, 22), null);
+    .build(ui, null, RectF(0, 0, 248, 22));
 
   assert(sb !is null);
   assert(sbView.isWidgetRegistered(sb));
@@ -1537,7 +1572,7 @@ unittest {
     .modelTracker(tracker)
     .event(ui.evId("dragScrollPos"))
     .dragEvent(ui.evId("dragScrollDrag"))
-    .build(ui, null, RectF(0, 0, 248, 22), null);
+    .build(ui, null, RectF(0, 0, 248, 22));
   assert(sbView.dragEvent(sb) == ui.evId("dragScrollDrag"));
   Widget thumb = sbView.thumb(sb);
   ctrl.handleEvent(translateChildEv(
@@ -1604,7 +1639,7 @@ unittest {
   ScrollbarBuilder plain;
   Widget plainSb = plain.name("plainScroll")
     .modelTracker(tracker)
-    .build(ui, null, RectF(0, 0, 248, 22), null);
+    .build(ui, null, RectF(0, 0, 248, 22));
   assert(sbView.dragEvent(plainSb).isNull);
   ui.sentEvents = null;
   ctrl.handleEvent(translateChildEv(
@@ -1649,7 +1684,7 @@ unittest {
     .modelTracker(relTracker)
     .event(ui.evId("relScrollPos"))
     .direction(FlexDirection.column)
-    .build(ui, null, RectF(0, 0, 22, 248), null);
+    .build(ui, null, RectF(0, 0, 22, 248));
   Widget relTrack = sbView.track(relSb);
   Widget relThumb = sbView.thumb(relSb);
 
@@ -1720,7 +1755,7 @@ unittest {
   Widget hugeSb = hugeBuilder
     .name("hugeScroll")
     .model(hugeModel)
-    .build(ui, null, RectF(0, 0, 248, 22), null);
+    .build(ui, null, RectF(0, 0, 248, 22));
   ctrl.handleEvent(translateChildEv(
     hugeSb,
     ViewAppEventBuilder(sbEv.trackChanged)
@@ -1760,7 +1795,7 @@ unittest {
     .name("vScroll")
     .modelTracker(tracker)
     .direction(FlexDirection.column)
-    .build(ui, null, RectF(0, 0, 22, 248), null);
+    .build(ui, null, RectF(0, 0, 22, 248));
   Widget vTrack = sbView.track(vSb);
   Widget vThumb = sbView.thumb(vSb);
 
@@ -1852,9 +1887,7 @@ unittest {
       .dragEvent(ui.evId(name ~ "Drag"))
       .direction(dir)
       .build(
-        ui, null,
-        isRow ? RectF(0, 0, 248, 22) : RectF(0, 0, 22, 248),
-        null
+        ui, null, isRow ? RectF(0, 0, 248, 22) : RectF(0, 0, 22, 248)
       );
     ctrl.handleEvent(translateChildEv(
       sb,
@@ -1993,7 +2026,7 @@ unittest {
   Widget hBar = hb
     .direction(FlexDirection.row)
     .thickness(18.0f)
-    .build(ui, null, RectF(0, 0, 240, 0), null);
+    .build(ui, null, RectF(0, 0, 240, 0));
   assert(hBar.components.size !is null);
   assert(hBar.components.size.width == Dimension(240.0f, SizingMode.fixed));
   assert(hBar.components.size.height == Dimension(18.0f, SizingMode.fixed));
@@ -2003,17 +2036,77 @@ unittest {
   Widget vBar = vb
     .direction(FlexDirection.column)
     .thickness(16.0f)
-    .fractionHeight(1.0f)
-    .minHeight(1.0f)
-    .build(ui, null, RectF(), null);
+    .sizing(SizeOptions().withFractionHeight(1.0f).withMinHeight(1.0f))
+    .build(ui, null, RectF());
   assert(vBar.components.size.width == Dimension(16.0f, SizingMode.fixed));
   assert(vBar.components.size.height == Dimension(1.0f, SizingMode.fraction));
   assert(vBar.components.size.minHeight == 1.0f);
 
   ScrollbarBuilder ab;
   Widget aBar = ab
-    .autoSize()
-    .build(ui, null, RectF(), null);
+    .sizing(SizeOptions.autoSize())
+    .build(ui, null, RectF());
   assert(aBar.components.size.width.mode == SizingMode.auto_);
   assert(aBar.components.size.height.mode == SizingMode.auto_);
+}
+
+// Attached scrollbars fill the main axis; `.registry` picks the view and
+// `.sizing` overrides the default size.
+unittest {
+  import yguilib.object_registry : ObjectRegistry;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
+
+  static final class CustomRegistry : UiRegistry {
+    ObjectRegistry!WidgetViewController ctrls;
+    ObjectRegistry!WidgetView views;
+
+    this() {
+      ctrls = new ObjectRegistry!WidgetViewController();
+      views = new ObjectRegistry!WidgetView();
+    }
+
+    override ObjectRegistry!WidgetViewController
+    getWidgetViewControllers() {
+      return ctrls;
+    }
+
+    override ObjectRegistry!WidgetView getWidgetViews() {
+      return views;
+    }
+  }
+
+  auto ui = makeHeadlessUiSystem();
+  auto custom = new CustomRegistry();
+  auto view = new ScrollbarWidgetView();
+  custom.getWidgetViews().register(scrollbarWidgetViewName, view);
+
+  auto tracker = makeScrollTracker(1);
+  foreach (dir; [FlexDirection.row, FlexDirection.column]) {
+    const bool isRow = dir == FlexDirection.row;
+    AttachedScrollbarSpec spec;
+    spec.name = "attached";
+    spec.direction = dir;
+    spec.thickness = 14.0f;
+    spec.mainLength = 120.0f;
+    spec.registry = custom;
+    Widget bar = buildAttachedScrollbar(ui, null, tracker, spec);
+    auto size = bar.components.size;
+    const fill = Dimension(1.0f, SizingMode.fraction);
+    const cross = Dimension(14.0f, SizingMode.fixed);
+    assert(size.width == (isRow ? fill : cross));
+    assert(size.height == (isRow ? cross : fill));
+    assert((isRow ? size.minWidth : size.minHeight) == 1.0f);
+    assert(bar.components.flexContainer.direction == dir);
+    assert((isRow ? bar.rect.height : bar.rect.width) == 14.0f);
+    assert(view.isWidgetRegistered(bar));
+  }
+
+  ScrollbarBuilder b;
+  Widget sized = b
+    .registry(custom)
+    .sizing(SizeOptions.fixed(100.0f, 12.0f))
+    .build(ui, null, RectF(0, 0, 248, 22));
+  assert(sized.rect == RectF(0, 0, 100, 12));
+  assert(view.isWidgetRegistered(sized));
 }

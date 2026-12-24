@@ -509,7 +509,7 @@ Widget makeVideoScrollbar(
     .style(style)
     .build(
       ui, parent,
-      RectF(0, 0, isRow ? 0 : zoomBarSize, isRow ? zoomBarSize : 0), ui
+      RectF(0, 0, isRow ? 0 : zoomBarSize, isRow ? zoomBarSize : 0)
     );
   auto anchor = new Anchor();
   anchor.right = 0.0f;

@@ -3173,7 +3173,7 @@ unittest {
   );
   ScrollableTextBoxBuilder b;
   auto box = b.name("box").modelTracker(tracker).event(scrolled)
-    .build(ui, root, RectF(0, 0, 200, 100), ui);
+    .build(ui, root, RectF(0, 0, 200, 100));
   ui.pipeline.updateAndRender(window);
 
   /// Queues `count` key downs of `j` and runs the loop steps once for all.
@@ -3706,7 +3706,7 @@ unittest {
   ScrollableTextBoxBuilder bStbB;
   auto behindStb = bStbB.name("behindStb")
     .modelTracker(behindStbTracker)
-    .build(ui, content, RectF(10, 10, 200, 80), ui);
+    .build(ui, content, RectF(10, 10, 200, 80));
 
   auto behindSbModel = new ScrollbarModel()
     .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
@@ -3715,7 +3715,7 @@ unittest {
   auto behindSb = bSbB.name("behindSb")
     .modelTracker(behindSbTracker)
     .direction(FlexDirection.row)
-    .build(ui, content, RectF(10, 100, 200, 24), null);
+    .build(ui, content, RectF(10, 100, 200, 24));
 
   auto behindTabsModel = new TabsModel(["A", "B"], 0);
   auto behindTabsTracker = ModelTracker!TabsModel(behindTabsModel);
@@ -3733,7 +3733,7 @@ unittest {
     .provider(new ModalRowProvider(ui))
     .direction(FlexDirection.column)
     .defaultItemSize(30.0f)
-    .build(ui, content, RectF(10, 176, 200, 100), null);
+    .build(ui, content, RectF(10, 176, 200, 100));
 
   auto behindTiModel = new TextEditModel();
   behindTiModel.text = "behind";
@@ -3750,7 +3750,7 @@ unittest {
   ScrollableTextBoxBuilder mStbB;
   auto modalStb = mStbB.name("modalStb")
     .modelTracker(modalStbTracker)
-    .build(ui, card, RectF(0, 0, 200, 80), ui);
+    .build(ui, card, RectF(0, 0, 200, 80));
 
   auto modalSbModel = new ScrollbarModel()
     .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
@@ -3759,7 +3759,7 @@ unittest {
   auto modalSb = mSbB.name("modalSb")
     .modelTracker(modalSbTracker)
     .direction(FlexDirection.row)
-    .build(ui, card, RectF(0, 0, 200, 24), null);
+    .build(ui, card, RectF(0, 0, 200, 24));
 
   auto modalTabsModel = new TabsModel(["A", "B"], 0);
   auto modalTabsTracker = ModelTracker!TabsModel(modalTabsModel);
@@ -3777,7 +3777,7 @@ unittest {
     .provider(new ModalRowProvider(ui))
     .direction(FlexDirection.column)
     .defaultItemSize(30.0f)
-    .build(ui, card, RectF(0, 0, 200, 100), null);
+    .build(ui, card, RectF(0, 0, 200, 100));
 
   auto modalTiModel = new TextEditModel();
   modalTiModel.text = "modal";

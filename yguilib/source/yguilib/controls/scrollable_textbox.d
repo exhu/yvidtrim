@@ -5,16 +5,15 @@
  */
 module yguilib.controls.scrollable_textbox;
 
-import std.typecons : Nullable;
 import yguilib.controller : Effects, HandleResult;
-import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
-  emitViewPayloadEvent, makeControlRoot, orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : assignBuilderModel,
-  assignBuilderTracker, bindCompositeModel, ensureDefaultModelTracker,
-  ensureViewWidgetRegistered, entryField, findEntry, findOwningView,
-  resolveBuilderRegistry, updateCompositeEntries;
-import yguilib.controls.scrollbars : makeScrollTracker,
-  ScrollbarBuilder, ScrollbarModel,
+import yguilib.controls.internal.common : ControlBase, EventChoice, FaceSpec,
+  applyFace, emitViewPayloadEvent, identityEventMap, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
+  findEntry, findOwningView, updateCompositeEntries;
+import yguilib.controls.options : SizeOptions;
+import yguilib.controls.scrollbars : AttachedScrollbarSpec,
+  buildAttachedScrollbar, makeScrollTracker, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
@@ -28,8 +27,8 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.input_comp : KeyEvents, MouseEvent;
-import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
-  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, JustifyContent,
+  Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -836,13 +835,19 @@ struct ScrollableTextBoxBuilder {
 public:
   /// Sets the root widget name.
   ref ScrollableTextBoxBuilder name(string controlName) return {
-    widgetName = controlName;
+    fBase.setName(controlName);
+    return this;
+  }
+
+  /// Sets the sizing; unset axes take the build rectangle's size.
+  ref ScrollableTextBoxBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
     return this;
   }
 
   /// Binds a `ScrollableTextBoxModel` instance.
   ref ScrollableTextBoxBuilder model(ScrollableTextBoxModel m) return {
-    assignBuilderModel(boxTracker, m);
+    fModel.setModel(m);
     return this;
   }
 
@@ -850,7 +855,14 @@ public:
   ref ScrollableTextBoxBuilder modelTracker(
     ref ModelTracker!ScrollableTextBoxModel tracker
   ) return {
-    assignBuilderTracker(boxTracker, tracker);
+    fModel.setTracker(tracker);
+    return this;
+  }
+
+  /// Sets the registry used to look up `ScrollableTextBoxWidgetView` and
+  /// `ScrollbarWidgetView` (null = the `UiSystem` passed to `build`).
+  ref ScrollableTextBoxBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
     return this;
   }
 
@@ -880,8 +892,6 @@ public:
     return this;
   }
 
-  mixin FluentBuilderSizing!ScrollableTextBoxBuilder;
-
   /**
    * Builds the `ScrollableTextBox` composite widget tree.
    *
@@ -889,38 +899,23 @@ public:
    *   ui = Active `UiSystem` (must not be null).
    *   parent = Parent widget (`@nullable`, allowed to be null in tests).
    *   rect = Initial rectangle of the root container.
-   *   registry = `UiRegistry` used to look up `ScrollableTextBoxWidgetView`
-   *     and `ScrollbarWidgetView` (`@nullable`, defaults to `ui` when null).
    */
-  Widget build(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    UiRegistry registry
-  ) {
+  Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    registry = resolveBuilderRegistry(ui, registry);
-    ensureDefaultModelTracker(
-      boxTracker, () => ScrollableTextBoxModel.withText(fInitialText)
+    fModel.resolveOrCreate(
+      () => ScrollableTextBoxModel.withText(fInitialText)
     );
 
-    const string rootName = orDefault(widgetName, "scrollableTextBox");
+    const string rootName = fBase.resolvedName();
     const ev = ui.getEvents().set!ScrollableTextBoxEvents();
     const targetEv = fEvent.resolve(ui.getEvents(), ev.scrolled.id);
-    EventIdMap renameMap;
-    renameMap.set(ev.areaChanged, ev.areaChanged);
-    renameMap.set(ev.mouseDown, ev.mouseDown);
-    renameMap.set(ev.mouseWheel, ev.mouseWheel);
-    foreach (id; [ev.lineDown, ev.lineUp, ev.pageDown, ev.pageUp, ev.toTop,
-        ev.toBottom]) {
-      renameMap.set(id, id);
-    }
+    const EventIdMap renameMap = identityEventMap([
+      ev.areaChanged, ev.mouseDown, ev.mouseWheel, ev.lineDown, ev.lineUp,
+      ev.pageDown, ev.pageUp, ev.toTop, ev.toBottom
+    ]);
 
-    Size rootSize = fSizeSpec.resolve(
-      BuilderSizeSpec.fixedOrAuto(rect.width),
-      BuilderSizeSpec.fixedOrAuto(rect.height)
-    );
-    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    Size rootSize = fBase.sizing.resolveFromRect(rect);
+    auto rootParts = fBase.startRoot(ui, parent, rect, rootSize);
     const RectF initRect = rootParts.rect;
 
     Widget root = rootParts.builder
@@ -937,7 +932,7 @@ public:
       .build();
 
     buildAndRegisterParts(
-      BuildParams(ui, registry, root, rootName, initRect, targetEv, ev)
+      BuildParams(ui, root, rootName, initRect, targetEv, ev)
     );
     return root;
   }
@@ -945,7 +940,6 @@ public:
 private:
   struct BuildParams {
     UiSystem ui;
-    UiRegistry registry;
     Widget root;
     string rootName;
     RectF rect;
@@ -966,14 +960,20 @@ private:
     const float padW = cfg.viewportPadding.left + cfg.viewportPadding.right +
       max(0.0f, cfg.borderWidth) * 2.0f;
     const float initWrapW = max(1.0f, vpW - padW);
+    auto tracker = &fModel.require("text box model is not bound");
     Widget textLabel = buildTextLabel(
-      p.ui, scrollArea, p.rootName, initWrapW, boxTracker.get.getModel().text
+      p.ui, scrollArea, p.rootName, initWrapW, tracker.getModel().text
     );
 
     auto sbTracker = makeScrollTracker(max(1L, cast(long) round(cfg.lineStep)));
-    Widget vScroll = buildScrollbar(
-      p.ui, p.registry, p.root, sbTracker, p.rootName, thickness, vpH
-    );
+    AttachedScrollbarSpec sbSpec;
+    sbSpec.name = p.rootName ~ "VScroll";
+    sbSpec.thickness = thickness;
+    sbSpec.mainLength = vpH;
+    sbSpec.event = p.ev.scroll;
+    sbSpec.style = cfg.scrollbarStyle;
+    sbSpec.registry = fRegistry;
+    Widget vScroll = buildAttachedScrollbar(p.ui, p.root, sbTracker, sbSpec);
 
     p.root.update(WidgetUpdateScope.parentView);
     auto reg = ScrollableTextBoxRegistration()
@@ -983,10 +983,10 @@ private:
       .withStyle(cfg)
       .withEvent(p.targetEvent)
       .withKeyboardScroll(fKeyboardScroll);
-    if (auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
-        p.registry, scrollableTextBoxWidgetViewName
+    if (auto stbv = findBuilderView!ScrollableTextBoxWidgetView(
+        p.ui, fRegistry, scrollableTextBoxWidgetViewName
       )) {
-      stbv.registerTextBox(p.root, boxTracker.get, sbTracker, reg);
+      stbv.registerTextBox(p.root, *tracker, sbTracker, reg);
     }
   }
 
@@ -1031,29 +1031,6 @@ private:
       .build();
   }
 
-  Widget buildScrollbar(
-    UiSystem ui,
-    UiRegistry registry,
-    Widget root,
-    ref ModelTracker!ScrollbarModel sbTracker,
-    string rootName,
-    float thickness,
-    float vpH
-  ) {
-    ScrollbarBuilder sb;
-    return sb
-      .name(rootName ~ "VScroll")
-      .modelTracker(sbTracker)
-      .event(ui.getEvents().set!ScrollableTextBoxEvents().scroll)
-      .direction(FlexDirection.column)
-      .thickness(thickness)
-      .style(cfg.scrollbarStyle)
-      .fixedWidth(thickness)
-      .fractionHeight(1.0f)
-      .minHeight(1.0f)
-      .build(ui, root, RectF(0, 0, thickness, vpH), registry);
-  }
-
   /// Returns the scroll keys of a text box.
   static KeyEvents makeScrollKeys(in ScrollableTextBoxEvents ev, bool active) {
     static KeyEvents.Binding bind(
@@ -1079,8 +1056,9 @@ private:
     return keys;
   }
 
-  Nullable!(ModelTracker!ScrollableTextBoxModel) boxTracker;
-  string widgetName = null;
+  ControlBase fBase = ControlBase.withDefaultName("scrollableTextBox");
+  ModelBinding!ScrollableTextBoxModel fModel;
+  UiRegistry fRegistry;
   string fInitialText = "";
   EventChoice fEvent;
   bool fKeyboardScroll = true;
@@ -1155,7 +1133,7 @@ unittest {
   Widget box = b
     .name("helpBox")
     .text("Line 1\nLine 2")
-    .build(ui, null, RectF(0, 0, 500, 300), ui);
+    .build(ui, null, RectF(0, 0, 500, 300));
 
   assert(box !is null);
   assert(box.name == "helpBox");
@@ -1245,7 +1223,7 @@ unittest {
     .name("keyBox")
     .modelTracker(tracker)
     .style(st)
-    .build(ui, null, RectF(10, 20, 400, 200), ui);
+    .build(ui, null, RectF(10, 20, 400, 200));
 
   Widget area = stbv.scrollArea(box);
   area.rect = RectF(0, 0, 376, 200);
@@ -1406,11 +1384,11 @@ unittest {
   Widget box1 = ScrollableTextBoxBuilder()
     .name("boxOne")
     .text("A")
-    .build(ui, null, RectF(0, 0, 200, 150), ui);
+    .build(ui, null, RectF(0, 0, 200, 150));
   Widget box2 = ScrollableTextBoxBuilder()
     .name("boxTwo")
     .text("B")
-    .build(ui, null, RectF(220, 0, 200, 150), ui);
+    .build(ui, null, RectF(220, 0, 200, 150));
 
   foreach (b; [box1, box2]) {
     Widget area = stbv.scrollArea(b);
@@ -1481,7 +1459,7 @@ unittest {
   Widget dlgBox = ScrollableTextBoxBuilder()
     .name("dlgBox")
     .text("Dialog")
-    .build(ui, dialogLayer, RectF(100, 50, 200, 150), ui);
+    .build(ui, dialogLayer, RectF(100, 50, 200, 150));
   ctrl.handleEvent(
     ViewAppEventBuilder(tbEv.areaChanged)
       .widget(stbv.scrollArea(dlgBox))
@@ -1550,11 +1528,11 @@ unittest {
   Widget box1 = ScrollableTextBoxBuilder()
     .name("boxOne")
     .text("A")
-    .build(ui, null, RectF(0, 0, 200, 150), ui);
+    .build(ui, null, RectF(0, 0, 200, 150));
   Widget box2 = ScrollableTextBoxBuilder()
     .name("boxTwo")
     .text("B")
-    .build(ui, null, RectF(220, 0, 200, 150), ui);
+    .build(ui, null, RectF(220, 0, 200, 150));
   assert(box1.components.focus !is null);
   assert(!box1.components.focus.focused);
 
@@ -1648,7 +1626,7 @@ unittest {
   ScrollableTextBoxBuilder b;
   Widget box = b
     .keyboardScroll(false)
-    .build(ui, null, RectF(0, 0, 200, 150), ui);
+    .build(ui, null, RectF(0, 0, 200, 150));
   assert(!box.components.keyEvents.isActive);
 
   WidgetSystemContext ctx;
@@ -1693,7 +1671,7 @@ unittest {
   Widget bgBox = ScrollableTextBoxBuilder()
     .name("bgBox")
     .text("Background")
-    .build(ui, root, RectF(0, 0, 200, 150), ui);
+    .build(ui, root, RectF(0, 0, 200, 150));
 
   Widget dialogLayer = WidgetBuilder.make(ui)
     .name("dialogLayer")
@@ -1750,7 +1728,7 @@ unittest {
   Widget dlgBox = ScrollableTextBoxBuilder()
     .name("dlgBox")
     .text("Dialog")
-    .build(ui, dialogLayer, RectF(100, 50, 200, 150), ui);
+    .build(ui, dialogLayer, RectF(100, 50, 200, 150));
   seedBox(dlgBox);
   ctx.visibleWidgets ~= VisibleWidget(dlgBox, RectF(100, 50, 200, 150));
 
@@ -1800,7 +1778,7 @@ unittest {
   Widget box = ScrollableTextBoxBuilder()
     .name("syncBox")
     .text("Line 1\nLine 2\nLine 3")
-    .build(ui, null, RectF(0, 0, 200, 150), ui);
+    .build(ui, null, RectF(0, 0, 200, 150));
   Widget sb = stbv.scrollbar(box);
   assert(sb !is null);
   Widget track = sbv.track(sb);
@@ -1873,18 +1851,19 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   ScrollableTextBoxBuilder defB;
-  Widget defW = defB.build(ui, null, RectF(0, 0, 320, 180), null);
+  Widget defW = defB.build(ui, null, RectF(0, 0, 320, 180));
   assert(defW.components.size !is null);
   assert(defW.components.size.width == Dimension(320.0f, SizingMode.fixed));
   assert(defW.components.size.height == Dimension(180.0f, SizingMode.fixed));
 
   ScrollableTextBoxBuilder fillB;
   Widget fillW = fillB
-    .fractionWidth(1.0f)
-    .fractionHeight(1.0f)
-    .minWidth(1.0f)
-    .minHeight(1.0f)
-    .build(ui, null, RectF(), null);
+    .sizing(SizeOptions()
+      .withFractionWidth(1.0f)
+      .withFractionHeight(1.0f)
+      .withMinWidth(1.0f)
+      .withMinHeight(1.0f))
+    .build(ui, null, RectF());
   assert(fillW.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(fillW.components.size.height == Dimension(1.0f, SizingMode.fraction));
   assert(fillW.components.size.minWidth == 1.0f);

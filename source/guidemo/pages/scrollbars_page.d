@@ -290,14 +290,14 @@ private:
       .modelTracker(vScrollTracker)
       .event(fEvents.vertScroll)
       .direction(FlexDirection.column)
-      .build(ui, card, RectF(564, 40, 22, 178), ui);
+      .build(ui, card, RectF(564, 40, 22, 178));
 
     ScrollbarBuilder hb;
     hb.name("sbViewportHBar")
       .modelTracker(hScrollTracker)
       .event(fEvents.horizScroll)
       .direction(FlexDirection.row)
-      .build(ui, card, RectF(16, 224, 540, 22), ui);
+      .build(ui, card, RectF(16, 224, 540, 22));
 
     viewportStatusLabel = WidgetBuilder.make(ui)
       .parent(card)
@@ -383,7 +383,7 @@ private:
       .modelTracker(liveTracker)
       .event(fEvents.liveScroll)
       .direction(FlexDirection.row)
-      .build(ui, card, RectF(16, 58, 580, 24), ui);
+      .build(ui, card, RectF(16, 58, 580, 24));
 
     releaseStatusLabel = WidgetBuilder.make(ui)
       .parent(card)
@@ -406,7 +406,7 @@ private:
       .event(fEvents.releaseScroll)
       .direction(FlexDirection.row)
       .style(amberStyle)
-      .build(ui, card, RectF(16, 110, 580, 24), ui);
+      .build(ui, card, RectF(16, 110, 580, 24));
 
     buildJumpBar(card);
     buildReportingInfoBox(card);
@@ -427,7 +427,7 @@ private:
       .modelTracker(jumpTracker)
       .event(fEvents.jumpScroll)
       .direction(FlexDirection.row)
-      .build(ui, card, RectF(16, 162, 580, 24), ui);
+      .build(ui, card, RectF(16, 162, 580, 24));
   }
 
   void buildReportingInfoBox(Widget card) {
@@ -490,7 +490,7 @@ private:
       .event(fEvents.playgroundScroll)
       .direction(FlexDirection.row)
       .style(emeraldStyle)
-      .build(ui, card, RectF(16, 66, playgroundDefaultWidth, 24), ui);
+      .build(ui, card, RectF(16, 66, playgroundDefaultWidth, 24));
 
     buildPlaygroundButtons(card);
     buildPlaygroundInfoBox(card);

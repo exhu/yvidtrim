@@ -1210,11 +1210,12 @@ void buildExportLogList(
     .defaultItemSize(20.0f)
     .stretchCrossAxis(false)
     .style(listStyle)
-    .fractionWidth(1.0f)
-    .fractionHeight(1.0f)
-    .minWidth(1.0f)
-    .minHeight(1.0f)
-    .build(ui, ow.exportCard, RectF(0, 0, 1056, 440), ui);
+    .sizing(SizeOptions()
+      .withFractionWidth(1.0f)
+      .withFractionHeight(1.0f)
+      .withMinWidth(1.0f)
+      .withMinHeight(1.0f))
+    .build(ui, ow.exportCard, RectF(0, 0, 1056, 440));
 }
 
 void buildExportFooter(

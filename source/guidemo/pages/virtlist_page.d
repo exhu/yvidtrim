@@ -331,7 +331,7 @@ private:
       .gap(6.0f)
       .defaultItemSize(56.0f)
       .stretchCrossAxis(false)
-      .build(ui, card, RectF(16, 100, 573, 404), ui);
+      .build(ui, card, RectF(16, 100, 573, 404));
 
     buildVerticalTelemetryBox(card);
   }
@@ -433,9 +433,7 @@ private:
       .gap(8.0f)
       .defaultItemSize(140.0f)
       .stretchCrossAxis(false)
-      .build(
-        ui, card, RectF(16, 100, hViewportDefaultWidth, 244), ui
-      );
+      .build(ui, card, RectF(16, 100, hViewportDefaultWidth, 244));
 
     buildHorizontalTelemetryBox(card);
     buildArchitectureNotesBox(card);

@@ -271,7 +271,7 @@ private:
       .event(fEvents.seek.id)
       .dragEvent(fEvents.drag.id)
       .direction(FlexDirection.row)
-      .build(ui, card, RectF(16, 474, 768, 22), ui);
+      .build(ui, card, RectF(16, 474, 768, 22));
 
     timecodeLabel = WidgetBuilder.make(ui)
       .parent(card)

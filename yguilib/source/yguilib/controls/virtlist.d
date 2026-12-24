@@ -8,14 +8,15 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
 import yguilib.controller : Effects, HandleResult;
-import yguilib.controls.internal.common : emitViewPayloadEvent, makeControlRoot,
-  orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : bindCompositeModel,
-  ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
-  findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
-  assignBuilderTracker, updateCompositeEntries;
-import yguilib.controls.scrollbars : makeScrollTracker,
-  ScrollbarBuilder, ScrollbarModel,
+import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
+  emitViewPayloadEvent, identityEventMap, registerWidgetViewPair,
+  resolveOptionalEvent;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
+  findEntry, findOwningView, updateCompositeEntries;
+import yguilib.controls.options : SizeOptions;
+import yguilib.controls.scrollbars : AttachedScrollbarSpec,
+  buildAttachedScrollbar, makeScrollTracker, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
@@ -26,9 +27,8 @@ import yguilib.style : defaultVirtListItemMainSize, VirtListStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.internal.layout_axis : Axis;
-import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
-  FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
+  JustifyContent, Size;
 import yguilib.widgets.virtlist_comp : VirtListChange, VirtListComponent,
   VirtListProvider;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
@@ -724,13 +724,19 @@ private:
 struct VirtListBuilder {
   /// Sets the root widget name.
   ref VirtListBuilder name(string controlName) return {
-    widgetName = controlName;
+    fBase.setName(controlName);
+    return this;
+  }
+
+  /// Sets the sizing; unset axes take the build rectangle's size.
+  ref VirtListBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
     return this;
   }
 
   /// Binds a `VirtListModel` instance.
   ref VirtListBuilder model(VirtListModel m) return {
-    assignBuilderModel(listTracker, m);
+    fModel.setModel(m);
     return this;
   }
 
@@ -738,7 +744,14 @@ struct VirtListBuilder {
   ref VirtListBuilder modelTracker(
     ref ModelTracker!VirtListModel tracker
   ) return {
-    assignBuilderTracker(listTracker, tracker);
+    fModel.setTracker(tracker);
+    return this;
+  }
+
+  /// Sets the registry used to look up `VirtListWidgetView` and
+  /// `ScrollbarWidgetView` (null = the `UiSystem` passed to `build`).
+  ref VirtListBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
     return this;
   }
 
@@ -785,8 +798,6 @@ struct VirtListBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!VirtListBuilder;
-
   /**
    * Builds the `VirtList` composite widget tree.
    *
@@ -794,36 +805,23 @@ struct VirtListBuilder {
    *   ui = Active `UiSystem` (must not be null).
    *   parent = Parent widget (allowed to be null in isolated tests).
    *   rect = Initial rectangle of the `VirtList` root container.
-   *   registry = `UiRegistry` used to look up `VirtListWidgetView` and
-   *     `ScrollbarWidgetView` (defaults to `ui` when null).
    */
-  Widget build(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    UiRegistry registry
-  ) {
+  Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    registry = resolveBuilderRegistry(ui, registry);
-    ensureDefaultModelTracker(listTracker, () => new VirtListModel());
+    fModel.resolveOrCreate(() => new VirtListModel());
 
-    const string rootName = orDefault(widgetName, "virtList");
+    const string rootName = fBase.resolvedName();
     const ev = ui.getEvents().set!VirtListEvents();
-    const targetEvent = fEventId.isNull ? ev.changed.id : fEventId;
-    assert(
-      ui.getEvents().isRegistered(targetEvent),
+    const targetEvent = resolveOptionalEvent(
+      ui.getEvents(), fEventId, ev.changed.id,
       "virtlist event id is not registered in this registry"
     );
-    EventIdMap renameMap;
-    renameMap.set(ev.metricsChanged, ev.metricsChanged);
-    renameMap.set(ev.mainScroll, ev.mainScroll);
-    renameMap.set(ev.crossScroll, ev.crossScroll);
+    const EventIdMap renameMap = identityEventMap([
+      ev.metricsChanged, ev.mainScroll, ev.crossScroll
+    ]);
 
-    Size rootSize = fSizeSpec.resolve(
-      BuilderSizeSpec.fixedOrAuto(rect.width),
-      BuilderSizeSpec.fixedOrAuto(rect.height)
-    );
-    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    Size rootSize = fBase.sizing.resolveFromRect(rect);
+    auto rootParts = fBase.startRoot(ui, parent, rect, rootSize);
     const RectF initRect = rootParts.rect;
 
     Widget root = rootParts.builder
@@ -836,7 +834,7 @@ struct VirtListBuilder {
       .build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, initRect, targetEvent, ev
+      ui, root, rootName, initRect, targetEvent, ev
     ));
     return root;
   }
@@ -844,7 +842,6 @@ struct VirtListBuilder {
 private:
   struct BuildPartsParams {
     UiSystem ui;
-    UiRegistry registry;
     Widget root;
     string rootName;
     RectF rect;
@@ -858,14 +855,6 @@ private:
     float height;
     float gap;
     bool fixedHeightMode = false;
-  }
-
-  struct ScrollbarSpec {
-    string name;
-    FlexDirection dir;
-    float thickness;
-    float mainLen;
-    EventId event;
   }
 
   float getEffItemSize() const {
@@ -890,24 +879,22 @@ private:
     auto crossTracker = makeScrollTracker(cast(long) defaultVirtListCrossStep);
     const bool isColumn = (listDirection == FlexDirection.column);
 
-    Widget rightBar = buildScrollbar(
-      p.ui, p.registry, topRow,
-      isColumn ? mainTracker : crossTracker,
-      ScrollbarSpec(
-        p.rootName ~ "VScroll", FlexDirection.column, thickness, topH,
-        isColumn ? p.ev.mainScroll : p.ev.crossScroll
-      )
+    AttachedScrollbarSpec vSpec = makeScrollbarSpec(
+      p.rootName ~ "VScroll", FlexDirection.column, thickness, topH
+    );
+    vSpec.event = isColumn ? p.ev.mainScroll : p.ev.crossScroll;
+    Widget rightBar = buildAttachedScrollbar(
+      p.ui, topRow, isColumn ? mainTracker : crossTracker, vSpec
     );
     Widget bottomRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
       "BottomRow", p.rect.width, thickness, sbGap, true
     ));
-    Widget bottomBar = buildScrollbar(
-      p.ui, p.registry, bottomRow,
-      isColumn ? crossTracker : mainTracker,
-      ScrollbarSpec(
-        p.rootName ~ "HScroll", FlexDirection.row, thickness, vpW,
-        isColumn ? p.ev.crossScroll : p.ev.mainScroll
-      )
+    AttachedScrollbarSpec hSpec = makeScrollbarSpec(
+      p.rootName ~ "HScroll", FlexDirection.row, thickness, vpW
+    );
+    hSpec.event = isColumn ? p.ev.crossScroll : p.ev.mainScroll;
+    Widget bottomBar = buildAttachedScrollbar(
+      p.ui, bottomRow, isColumn ? crossTracker : mainTracker, hSpec
     );
     Widget cornerBox = buildCornerBox(p.ui, bottomRow, p.rootName, thickness);
 
@@ -920,7 +907,31 @@ private:
       .withCornerBox(cornerBox)
       .withDirection(listDirection)
       .withEvent(p.targetEvent);
-    registerBuiltVirtList(p.registry, p.root, scrollTrackers, reg);
+    if (auto vlv = findBuilderView!VirtListWidgetView(
+        p.ui, fRegistry, virtListWidgetViewName
+      )) {
+      vlv.registerVirtList(
+        p.root, fModel.require("virtlist model is not bound"),
+        scrollTrackers, reg
+      );
+    }
+  }
+
+  /// Returns the scrollbar spec without its event.
+  AttachedScrollbarSpec makeScrollbarSpec(
+    string barName,
+    FlexDirection dir,
+    float thickness,
+    float mainLength
+  ) {
+    AttachedScrollbarSpec spec;
+    spec.name = barName;
+    spec.direction = dir;
+    spec.thickness = thickness;
+    spec.mainLength = mainLength;
+    spec.style = cfg.scrollbarStyle;
+    spec.registry = fRegistry;
+    return spec;
   }
 
   Widget buildRow(
@@ -956,7 +967,7 @@ private:
     float h
   ) {
     const float effGap = (customItemGap >= 0.0f) ? customItemGap : cfg.itemGap;
-    Widget vp = WidgetBuilder.make(ui)
+    auto b = WidgetBuilder.make(ui)
       .parent(topRow)
       .name(rootName ~ "Viewport")
       .rect(RectF(0, 0, w, h))
@@ -965,47 +976,24 @@ private:
       .minWidth(1.0f)
       .minHeight(1.0f)
       .padding(cfg.viewportPadding)
-      .roundBg(cfg.viewportBg)
-      .bgRadius(cfg.cornerRadius)
-      .border(cfg.viewportBorder)
-      .borderWidth(cfg.viewportBorderWidth)
       .virtList(listProvider)
-      .virtListCount(listTracker.get.getModel().itemsCount)
+      .virtListCount(
+        fModel.require("virtlist model is not bound").getModel().itemsCount
+      )
       .virtListDirection(listDirection)
       .virtListGap(effGap)
       .virtListStretchCross(stretchCross)
       .onVirtListMetricsChanged(
         ui.getEvents().set!VirtListEvents().metricsChanged
-      )
-      .build();
+      );
+    // The border stays square-cornered, unlike a `FaceSpec` border.
+    applyFace(b, FaceSpec(
+      cfg.viewportBg, cfg.viewportBorder, 0.0f, cfg.cornerRadius
+    ));
+    b.border(cfg.viewportBorder).borderWidth(cfg.viewportBorderWidth);
+    Widget vp = b.build();
     vp.components.virtList.defaultItemMainSize = getEffItemSize();
     return vp;
-  }
-
-  Widget buildScrollbar(
-    UiSystem ui,
-    UiRegistry registry,
-    Widget parent,
-    ref ModelTracker!ScrollbarModel tracker,
-    in ScrollbarSpec spec
-  ) {
-    const Axis ax = Axis.of(spec.dir);
-    const RectF sbRect = ax.isRow
-      ? RectF(0, 0, spec.mainLen, spec.thickness)
-      : RectF(0, 0, spec.thickness, spec.mainLen);
-    ScrollbarBuilder sb;
-    sb.name(spec.name)
-      .modelTracker(tracker)
-      .event(spec.event)
-      .direction(spec.dir)
-      .thickness(spec.thickness)
-      .style(cfg.scrollbarStyle);
-    if (ax.isRow) {
-      sb.fractionWidth(1.0f).minWidth(1.0f).fixedHeight(spec.thickness);
-    } else {
-      sb.fixedWidth(spec.thickness).fractionHeight(1.0f).minHeight(1.0f);
-    }
-    return sb.build(ui, parent, sbRect, registry);
   }
 
   Widget buildCornerBox(
@@ -1014,32 +1002,22 @@ private:
     string rootName,
     float thickness
   ) {
-    return WidgetBuilder.make(ui)
+    auto b = WidgetBuilder.make(ui)
       .parent(bottomRow)
       .name(rootName ~ "Corner")
       .rect(RectF(0, 0, thickness, thickness))
-      .fixedSize(thickness, thickness)
-      .roundBg(cfg.cornerBg)
-      .bgRadius(cfg.scrollbarStyle.cornerRadius)
-      .border(cfg.cornerBorder)
-      .borderWidth(cfg.cornerBorderWidth)
-      .build();
+      .fixedSize(thickness, thickness);
+    // The border stays square-cornered, unlike a `FaceSpec` border.
+    applyFace(b, FaceSpec(
+      cfg.cornerBg, cfg.cornerBorder, 0.0f, cfg.scrollbarStyle.cornerRadius
+    ));
+    b.border(cfg.cornerBorder).borderWidth(cfg.cornerBorderWidth);
+    return b.build();
   }
 
-  void registerBuiltVirtList(
-    UiRegistry registry,
-    Widget root,
-    ref VirtListScrollTrackers scrollTrackers,
-    VirtListRegistration reg
-  ) {
-    if (auto vlv = findWidgetView!VirtListWidgetView(
-        registry, virtListWidgetViewName
-      )) {
-      vlv.registerVirtList(root, listTracker.get, scrollTrackers, reg);
-    }
-  }
-
-  Nullable!(ModelTracker!VirtListModel) listTracker;
+  ControlBase fBase = ControlBase.withDefaultName("virtList");
+  ModelBinding!VirtListModel fModel;
+  UiRegistry fRegistry;
   VirtListProvider listProvider = null;
   EventId fEventId;
   FlexDirection listDirection = FlexDirection.column;
@@ -1047,7 +1025,6 @@ private:
   float customDefaultItemSize = 0.0f;
   bool stretchCross = false;
   VirtListStyle cfg;
-  string widgetName = null;
 }
 
 /**
@@ -1165,7 +1142,7 @@ private:
       .direction(FlexDirection.column)
       .gap(4.0f)
       .defaultItemSize(40.0f)
-      .build(ui, null, RectF(0, 0, 400, 300), ui);
+      .build(ui, null, RectF(0, 0, 400, 300));
     verifyAllNamed(vlRoot);
     app.withRootWidget(vlRoot);
 
@@ -1349,7 +1326,7 @@ unittest {
     .gap(6.0f)
     .defaultItemSize(52.0f)
     .stretchCrossAxis(true)
-    .build(ui, null, RectF(0, 0, 420, 320), null);
+    .build(ui, null, RectF(0, 0, 420, 320));
   verifyAllNamed(vList);
   assert(vlView.isWidgetRegistered(vList));
   assert(vlView.viewport(vList).components.virtList.gap == 6.0f);
@@ -1367,7 +1344,7 @@ unittest {
     .model(hModel)
     .provider(hProvider)
     .direction(FlexDirection.row)
-    .build(ui, null, RectF(0, 0, 420, 220), null);
+    .build(ui, null, RectF(0, 0, 420, 220));
   verifyAllNamed(hList);
   Widget hMainSb = vlView.mainScrollbar(hList);
   Widget hCrossSb = vlView.crossScrollbar(hList);
@@ -1438,7 +1415,7 @@ unittest {
   Widget listRoot = b
     .name("boundList")
     .model(VirtListModel.withCount(10))
-    .build(ui, null, RectF(0, 0, 320, 240), null);
+    .build(ui, null, RectF(0, 0, 320, 240));
   const unrelatedEv = ui.getEvents().register("test.virtList.unrelated");
   auto unknownEv = ViewAppEventBuilder(unrelatedEv)
     .widget(listRoot)
@@ -1488,18 +1465,19 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   VirtListBuilder defB;
-  Widget defW = defB.build(ui, null, RectF(0, 0, 500, 300), null);
+  Widget defW = defB.build(ui, null, RectF(0, 0, 500, 300));
   assert(defW.components.size !is null);
   assert(defW.components.size.width == Dimension(500.0f, SizingMode.fixed));
   assert(defW.components.size.height == Dimension(300.0f, SizingMode.fixed));
 
   VirtListBuilder fillB;
   Widget fillW = fillB
-    .fractionWidth(1.0f)
-    .fractionHeight(1.0f)
-    .minWidth(1.0f)
-    .minHeight(1.0f)
-    .build(ui, null, RectF(), null);
+    .sizing(SizeOptions()
+      .withFractionWidth(1.0f)
+      .withFractionHeight(1.0f)
+      .withMinWidth(1.0f)
+      .withMinHeight(1.0f))
+    .build(ui, null, RectF());
   assert(fillW.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(fillW.components.size.height == Dimension(1.0f, SizingMode.fraction));
   assert(fillW.components.size.minWidth == 1.0f);
