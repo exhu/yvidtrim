@@ -20,26 +20,26 @@
 module yguilib.controls.text_input;
 
 import yguilib.controller : HandleResult;
-import yguilib.controls.internal.common : makeControlRoot, orDefault,
-  registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
-  findOwningView, resolveBuilderRegistry;
+import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
+  assertEventRegistered, attachRenamedView, orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  ensureViewWidgetRegistered, findBuilderView, findOwningView;
+import yguilib.controls.options : ControlOptions, SizeOptions;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
-import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
-  SizingMode;
+import yguilib.widgets.layout_comp : Size;
 import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
 import yguilib.style : PopupMenuStyle, TextEditStyle;
 import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
-import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
+import yguilib.widgets.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
 
 /// Registered name of `TextInputWidgetView` in `UiRegistry`.
@@ -234,7 +234,19 @@ TextInputWidgetViewController registerTextInput(UiSystem ui) {
 struct TextInputBuilder {
   /// Sets the widget name (default `"textInput"`).
   ref TextInputBuilder name(string widgetName) return {
-    fName = widgetName;
+    fBase.setName(widgetName);
+    return this;
+  }
+
+  /// Sets the sizing; unset axes take the `build` rect size.
+  ref TextInputBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
+    return this;
+  }
+
+  /// Sets visibility, focus, anchor and tooltip (an empty tooltip adds none).
+  ref TextInputBuilder options(ControlOptions o) return {
+    fOptions = o;
     return this;
   }
 
@@ -246,7 +258,7 @@ struct TextInputBuilder {
 
   /// Sets the tracked model (a new tracker sharing `t`'s model).
   ref TextInputBuilder tracker(ref ModelTracker!TextEditModel t) return {
-    fComp = new TextEditComponent(ModelTracker!TextEditModel.from(t));
+    fModel.setTracker(t);
     return this;
   }
 
@@ -279,43 +291,37 @@ struct TextInputBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!TextInputBuilder;
-
   /// Builds the text input widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    assert(fComp !is null, "tracker() is required");
-    assert(
-      fEditedEvent.isNull || ui.getEvents().isRegistered(fEditedEvent),
+    auto tr = fModel.require("tracker() is required");
+    assertEventRegistered(
+      ui.getEvents(),
+      fEditedEvent,
       "text input editedEvent is not registered in this registry"
     );
-    assert(
-      fSelectionEvent.isNull || ui.getEvents().isRegistered(fSelectionEvent),
+    assertEventRegistered(
+      ui.getEvents(),
+      fSelectionEvent,
       "text input selectionEvent is not registered in this registry"
     );
-    TextEditComponent comp = fComp;
+    auto comp = new TextEditComponent(ModelTracker!TextEditModel.from(tr));
     comp.style = fStyle;
     comp.editedEvent = fEditedEvent;
     comp.selectionEvent = fSelectionEvent;
     comp.tracker.update();
     comp.resetDraftFromModel();
-    Size resolvedSize = fSizeSpec.resolve(
-      Dimension(rect.width, SizingMode.fixed),
-      Dimension(rect.height, SizingMode.fixed)
-    );
-    const string rootName = orDefault(fName, "textInput");
-    Widget w = makeControlRoot(ui, parent, rootName, rect, resolvedSize)
-      .builder
-      .roundBg(fStyle.bg)
-      .bgRadius(fStyle.cornerRadius)
-      .roundBorder(fStyle.border)
-      .borderRadius(fStyle.cornerRadius)
-      .borderWidth(fStyle.borderWidth)
-      .padding(fStyle.padding)
+    Size resolvedSize = fBase.sizing.resolveFixedRect(rect);
+    auto b = fBase.startRoot(ui, parent, rect, resolvedSize).builder;
+    applyFace(b, FaceSpec(
+      fStyle.bg, fStyle.border, fStyle.borderWidth, fStyle.cornerRadius
+    ));
+    fOptions.applyTo(b);
+    fOptions.applyTooltipTo(b, false);
+    Widget w = b.padding(fStyle.padding)
       .clipContents(true)
       .handleInput(true)
       .cursorCapture(CursorCapture.capture)
-      .focus(false)
       .component(comp)
       .build();
     if (fContextMenu) {
@@ -325,9 +331,10 @@ struct TextInputBuilder {
   }
 
 private:
-  TextEditComponent fComp;
+  ModelBinding!TextEditModel fModel;
+  ControlBase fBase = ControlBase.withDefaultName("textInput");
+  ControlOptions fOptions;
   TextEditStyle fStyle;
-  string fName = "textInput";
   EventId fEditedEvent;
   EventId fSelectionEvent;
   UiRegistry fRegistry;
@@ -337,15 +344,12 @@ private:
   void attachContextMenu(UiSystem ui, Widget w) {
     const ev = ui.getEvents().set!TextInputEvents();
     w.components.mouseEvent.mouseDown = ev.mouseDownInternal;
-    auto viewComp = new ViewComponent();
-    viewComp.widgetViewName = textInputWidgetViewName;
-    viewComp.renameIds.set(ev.mouseDownInternal, ev.mouseDown);
-    w.components.view = viewComp;
-    w.update(WidgetUpdateScope.parentView);
+    attachRenamedView(
+      w, textInputWidgetViewName, ev.mouseDownInternal, ev.mouseDown
+    );
 
-    UiRegistry reg = resolveBuilderRegistry(ui, fRegistry);
-    if (auto view = findWidgetView!TextInputWidgetView(
-      reg, textInputWidgetViewName
+    if (auto view = findBuilderView!TextInputWidgetView(
+      ui, fRegistry, textInputWidgetViewName
     )) {
       ensureViewWidgetRegistered(view, w);
     }
@@ -389,9 +393,8 @@ struct TextInputMenuLayerBuilder {
       .closedEvent(ui.getEvents().set!TextInputEvents().menuClosed)
       .build(ui);
 
-    UiRegistry reg = resolveBuilderRegistry(ui, fRegistry);
-    if (auto view = findWidgetView!TextInputWidgetView(
-      reg, textInputWidgetViewName
+    if (auto view = findBuilderView!TextInputWidgetView(
+      ui, fRegistry, textInputWidgetViewName
     )) {
       view.attachMenu(menu);
     }
@@ -432,7 +435,9 @@ version (unittest) {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widgets.layout_comp : Anchor, Dimension;
   import yguilib.widgets.test_fixture : verifyAllNamed;
+  import yguilib.widgets.widget_view : findWidgetView;
 
   TextEditModel makeTestModel(string text) {
     auto m = new TextEditModel();
@@ -523,7 +528,7 @@ unittest {
   // Fluent single-axis sizing preserves fixed height and style padding.
   TextInputBuilder fb;
   auto fw = fb.tracker(tracker)
-    .fractionWidth(1.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f))
     .contextMenu(false)
     .build(ui, null, RectF(0, 0, 80, 26));
   assert(fw.components.size.width == Dimension(1.0f, SizingMode.fraction));
@@ -535,6 +540,35 @@ unittest {
   assert(acceptsTextInput(d));
   d.inputEnabled = false;
   assert(!acceptsTextInput(d) && !acceptsTextInput(null));
+}
+
+// TextInputBuilder control options; each build gets its own component.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  auto m = makeTestModel("abc");
+  auto tracker = ModelTracker!TextEditModel(m);
+  auto anchor = new Anchor();
+  TextInputBuilder b;
+  b.tracker(tracker).contextMenu(false);
+  auto plain = b.build(ui, null, RectF(0, 0, 80, 24));
+  auto w = b.options(ControlOptions()
+      .withVisible(false)
+      .withFocusable(false)
+      .withAnchor(anchor)
+      .withTooltipText("Name"))
+    .build(ui, null, RectF(0, 0, 80, 24));
+  assert(!w.visible && w.components.focus is null);
+  assert(w.components.anchor is anchor);
+  assert(w.components.tooltip.text == "Name");
+  assert(plain.visible && plain.components.focus !is null);
+  assert(plain.components.anchor is null && plain.components.tooltip is null);
+  assert(plain.components.textEdit !is w.components.textEdit);
+
+  auto bare = b.options(ControlOptions().withTooltipText(""))
+    .build(ui, null, RectF(0, 0, 80, 24));
+  assert(bare.components.tooltip is null);
 }
 
 // UiSystem.getTextInputActive() follows focus of an enabled text input.

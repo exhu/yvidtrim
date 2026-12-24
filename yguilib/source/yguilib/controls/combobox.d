@@ -18,11 +18,12 @@ module yguilib.controls.combobox;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, SizeOptions;
-import yguilib.controls.internal.common : EventChoice, emitViewPayloadEvent,
-  orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : findEntry, findOwningView,
-  resolveBuilderRegistry;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
+import yguilib.controls.internal.common : ControlBase, EventChoice,
+  attachRenamedView, emitViewPayloadEvent, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ModelBinding,
+  findBuilderView, findEntry, findOwningView;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
 import yguilib.events.app_event : AppEvent;
@@ -36,10 +37,9 @@ import yguilib.style : ComboBoxArrowStyle, ComboBoxStyle, IconStyle,
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
-import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
-  SizingMode;
+import yguilib.widgets.layout_comp : Size, SizingMode;
 import yguilib.widgets.state_look_comp : StateLook;
-import yguilib.widgets.widget : isEffectivelyEnabled, ViewComponent, Widget,
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget,
   WidgetUpdateScope;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
@@ -254,19 +254,25 @@ void closeComboBoxMenu(UiSystem ui, Widget w) {
 struct ComboBoxBuilder {
   /// Sets the widget name (default `"comboBox"`); the menu appends `Menu`.
   ref ComboBoxBuilder name(string widgetName) return {
-    fName = widgetName;
+    fBase.setName(widgetName);
     return this;
   }
 
-  /// Sizes the width to the widest item (the `build` rect width is the
-  /// minimum) instead of fixing it.
-  ref ComboBoxBuilder autoWidth() return {
-    fAutoWidth = true;
-    fSizeSpec.setAutoWidth();
+  /**
+   * Sets the sizing; unset axes take the `build` rect size. An auto width
+   * fits the widest item, with the rect width as the minimum unless `s` sets
+   * one.
+   */
+  ref ComboBoxBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
     return this;
   }
 
-  mixin FluentBuilderSizing!ComboBoxBuilder;
+  /// Sets visibility, focus, anchor and tooltip of the box.
+  ref ComboBoxBuilder options(ControlOptions o) return {
+    fOptions = o;
+    return this;
+  }
 
   /// Sets the visual style.
   ref ComboBoxBuilder style(in ComboBoxStyle s) return {
@@ -276,7 +282,7 @@ struct ComboBoxBuilder {
 
   /// Sets the tracked model (a new tracker sharing `t`'s model).
   ref ComboBoxBuilder tracker(ref ModelTracker!ComboBoxModel t) return {
-    fTracker = ModelTracker!ComboBoxModel.from(t);
+    fModel.setTracker(t);
     return this;
   }
 
@@ -297,32 +303,27 @@ struct ComboBoxBuilder {
   /// already exist.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    assert(!fTracker.isNull, "tracker() is required");
+    auto tr = fModel.require("tracker() is required");
     assert(rect.width > 0.0f && rect.height > 0.0f, "rect must have a size");
     const ev = ui.getEvents().set!ComboBoxEvents();
-    const string rootName = orDefault(fName, "comboBox");
+    const string rootName = fBase.resolvedName();
     ButtonBuilder bb;
     Widget w = bb.name(rootName)
       .style(fStyle.button)
-      .text(captionFromModel(fTracker.get.getModel()))
+      .text(captionFromModel(tr.getModel()))
       .sizing(SizeOptions.fromSize(sizeFor(rect)))
+      .options(fOptions)
       .activation(ActivationOptions.fromAction(ev.pressInternal))
       .build(ui, parent, rect);
-    auto viewComp = new ViewComponent();
-    viewComp.widgetViewName = comboBoxWidgetViewName;
-    viewComp.renameIds.set(ev.pressInternal, ev.press);
-    w.components.view = viewComp;
-    w.components.textLabel.sizeCaptions =
-      fTracker.get.getModel().items.dup;
+    w.components.textLabel.sizeCaptions = tr.getModel().items.dup;
     buildArrow(ui, w);
-    w.update(WidgetUpdateScope.parentView);
+    attachRenamedView(w, comboBoxWidgetViewName, ev.pressInternal, ev.press);
 
     PopupMenu menu = buildMenu(ui, rootName ~ "Menu", rect.width);
-    UiRegistry reg = resolveBuilderRegistry(ui, fRegistry);
-    if (auto view = findWidgetView!ComboBoxWidgetView(
-      reg, comboBoxWidgetViewName
+    if (auto view = findBuilderView!ComboBoxWidgetView(
+      ui, fRegistry, comboBoxWidgetViewName
     )) {
-      auto e = new ComboBoxEntry(ui, w, menu, fTracker.get);
+      auto e = new ComboBoxEntry(ui, w, menu, tr);
       e.changedEvent = fChanged.resolve(ui.getEvents(), ev.changed.id);
       view.addEntry(e);
     }
@@ -331,18 +332,16 @@ struct ComboBoxBuilder {
 
 private:
   ComboBoxStyle fStyle;
-  Nullable!(ModelTracker!ComboBoxModel) fTracker;
-  string fName;
+  ModelBinding!ComboBoxModel fModel;
+  ControlBase fBase = ControlBase.withDefaultName("comboBox");
+  ControlOptions fOptions;
   EventChoice fChanged;
   UiRegistry fRegistry;
-  bool fAutoWidth;
 
   Size sizeFor(RectF rect) {
-    const Dimension defW = fAutoWidth
-      ? Dimension(0.0f, SizingMode.auto_)
-      : Dimension(rect.width, SizingMode.fixed);
-    Size sz = fSizeSpec.resolve(defW, Dimension(rect.height, SizingMode.fixed));
-    if (fAutoWidth && !fSizeSpec.hasCustomSize() && !fSizeSpec.hasMinWidth()) {
+    Size sz = fBase.sizing.resolveFixedRect(rect);
+    if (!fBase.sizing.hasCustomSize() && !fBase.sizing.hasMinWidth() &&
+        sz.width.mode == SizingMode.auto_) {
       sz.minWidth = rect.width;
     }
     return sz;
@@ -389,7 +388,9 @@ private:
     menuStyle.minWidth = width;
     menuStyle.cursorOffset = PointF(0.0f, 0.0f);
     PopupMenuBuilder mb;
-    foreach (caption; fTracker.get.getModel().items) {
+    const ComboBoxModel model =
+      fModel.require("tracker() is required").getModel();
+    foreach (caption; model.items) {
       mb.item(caption, caption, "");
     }
     return mb.name(menuName)
@@ -455,6 +456,7 @@ version (unittest) {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widgets.layout_comp : Anchor, Dimension;
   import yguilib.window : Window;
 
   /// Combobox `[".mp4", ".webm"]` with its pushed controller.
@@ -594,11 +596,44 @@ unittest {
   Widget fw = fb
     .name("fracCombo")
     .tracker(f.tracker)
-    .fractionWidth(1.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f))
     .build(f.ui, null, RectF(0, 0, 120, 28));
   assert(fw.components.size !is null);
   assert(fw.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(fw.components.size.height == Dimension(28.0f, SizingMode.fixed));
+
+  // An auto width takes the rect width as its default minimum.
+  ComboBoxBuilder ab;
+  Widget aw = ab.tracker(f.tracker)
+    .sizing(SizeOptions().withAutoWidth())
+    .build(f.ui, null, RectF(0, 0, 120, 28));
+  assert(aw.name == "comboBox");
+  assert(aw.components.size.width.mode == SizingMode.auto_);
+  assert(aw.components.size.minWidth == 120.0f);
+  ComboBoxBuilder mb;
+  Widget mw = mb.tracker(f.tracker)
+    .sizing(SizeOptions().withAutoWidth().withMinWidth(40.0f))
+    .build(f.ui, null, RectF(0, 0, 120, 28));
+  assert(mw.components.size.minWidth == 40.0f);
+}
+
+// ComboBoxBuilder control options
+unittest {
+  auto f = new ComboFixture(null);
+  auto anchor = new Anchor();
+  ComboBoxBuilder b;
+  Widget w = b.name("optCombo")
+    .tracker(f.tracker)
+    .options(ControlOptions()
+      .withVisible(false)
+      .withFocusable(false)
+      .withAnchor(anchor)
+      .withTooltipText("Container"))
+    .build(f.ui, f.root, RectF(0, 0, 120, 28));
+  assert(!w.visible && w.components.focus is null);
+  assert(w.components.anchor is anchor);
+  assert(w.components.tooltip.text == "Container");
+  assert(f.box.visible && f.box.components.tooltip is null);
 }
 
 version (unittest) {
@@ -651,7 +686,7 @@ unittest {
   ComboBoxBuilder b;
   Widget w = b.name("autoBox")
     .tracker(f.tracker)
-    .autoWidth()
+    .sizing(SizeOptions().withAutoWidth())
     .build(f.ui, f.root, RectF(10, 100, 20, 28));
 
   float widthFromItems(string[] items) {

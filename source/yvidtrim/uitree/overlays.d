@@ -517,7 +517,7 @@ void buildJumpOverlay(
     .tracker(ow.getJumpEditTracker())
     .editedEvent(jumpEditedEvent)
     .contextMenu(false)
-    .fractionWidth(1.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f))
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
 
   WidgetBuilder.make(ui)
@@ -806,7 +806,7 @@ void buildRotateSection(
     .name("optionsRotateCombo")
     .tracker(ow.getRotateAngleTracker())
     .changedEvent(events.rotateAngleChanged)
-    .autoWidth()
+    .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   ow.optionsRotateCombo.inputEnabled = false;
   ow.optionsRotateCombo.update(WidgetUpdateScope.visuals);
@@ -839,7 +839,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   ow.optionsContainerCombo = combo
     .name("optionsContainerCombo")
     .tracker(ow.getContainerTracker())
-    .autoWidth()
+    .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   ow.optionsContainerCombo.inputEnabled = false;
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
