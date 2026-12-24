@@ -21,13 +21,14 @@ Based on reading the code on 2026-12-24. Paths are relative to
 **Short answer.** The tree, view boundary, event renaming, parent-view links
 and mouse focus already follow this design. The checkbox does not use them: it
 is one widget whose behavior, drawing and size are built into the library.
-`CheckboxSystem` exists because a plain widget tree cannot yet express:
+`CheckboxSystem` exists because a plain widget tree could not express:
 
 1. a *click* (press and release on the same widget, primary button only);
 2. a key press delivered to the focused widget as a view event;
 3. a model reference that keeps the view's children up to date.
 
-With these three added, `CheckboxComponent` and `CheckboxSystem` can go.
+The first two now exist (steps 1 and 2 of the plan). With the third,
+`CheckboxComponent` and `CheckboxSystem` can go.
 
 ## The checkbox today
 
@@ -70,8 +71,8 @@ the "box + gap + text" arithmetic that a flex row would do.
 | Focus on the root      | yes     | `Focus`; a press on a child focuses   |
 |                        |         | its nearest focusable ancestor        |
 | Larger tap area        | partly  | anchored child, see below             |
-| Touch triggers event   | partly  | `mouseDown`/`mouseUp`, no click       |
-| Keys trigger event     | no      | `KeyboardEvent` is an empty stub      |
+| Touch triggers event   | yes     | `MouseEvent.click`                    |
+| Keys trigger event     | yes     | `KeyboardEvent.activate`              |
 | Declared events        | yes     | `ViewComponent.declaredEvents`        |
 | Declared models        | yes     | `declaredModels`, `ModelRegistry`     |
 | `ViewArguments`        | yes     | checked in `WidgetBuilder.build()`    |
@@ -140,7 +141,7 @@ Costs of the current approach:
 
 ## What is missing
 
-### 1. Click event
+### 1. Click event (done)
 
 Add `EventId click` to `MouseEvent`, sent by `InputSystem` when the primary
 button is released over the widget that was pressed. `InputSystem` already
@@ -160,7 +161,7 @@ No separate "mouse up away" or "drag away" events are needed:
 With them, each control would still have to combine down, away, back and up
 into a press by itself. That is what `click` and the pressed state (3) avoid.
 
-### 2. Keys as view events
+### 2. Keys as view events (done)
 
 Give `KeyboardEvent` an `activate` id and one system that, for the focused
 widget, turns Enter/Space into that event. Tap area and keys can then use the
@@ -273,10 +274,11 @@ That is fine for dialogs; rows in long lists should be measured first.
 ## Plan
 
 Input state lives on the widgets, in components written by the input systems,
-as `FocusSystem` already does with `Focus.focused`. All code here is proposed.
+as `FocusSystem` already does with `Focus.focused`. Steps not marked "done" are
+proposals.
 Each step can be built and tested alone; steps 1-3 are useful without the rest.
 
-### Step 1. `MouseEvent.click`
+### Step 1. `MouseEvent.click` (done)
 
 ```d
 // MouseEvent; WidgetBuilder.onClick(id)
@@ -289,14 +291,14 @@ EventId click;
 - Tests: release inside, outside, after returning, over a covering widget, with
   another button, after disable or hide.
 
-### Step 2. `KeyboardEvent.activate`
+### Step 2. `KeyboardEvent.activate` (done)
 
 ```d
 // KeyboardEvent, replacing the unused Params; WidgetBuilder.onActivate(id)
 EventId activate;
 ```
 
-- A new small system handles it in the capture pass, so Enter/Space reach the
+- `KeyActivationSystem` handles it in the capture pass, so Enter/Space reach the
   focused widget before app shortcuts. `InputSystem` runs after controllers,
   which is too late.
 - Sent on key release if the widget is still focused, as buttons do now.
@@ -304,6 +306,7 @@ EventId activate;
   (`getFocusVisible()`). After a mouse click it is not consumed and reaches app
   shortcuts. Enter works after any focus. This changes today's checkbox, which
   accepts Space after a click too.
+- Has no payload, unlike `click`: a handler of both must not read it.
 - Tests: both keys, Space after mouse focus, key repeat, focus lost while held,
   disabled widget.
 

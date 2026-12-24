@@ -7,12 +7,13 @@ module yguilib.widgets.internal.checkbox_system;
 
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.events.app_event : AppEvent;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : Scancode;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
-import yguilib.widgets.internal.press_support : emitButtonAction, PressTracker;
+import yguilib.widgets.internal.press_support : emitButtonAction,
+  isActivationKey, PressTracker;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidgets;
@@ -185,15 +186,6 @@ private:
       return null;
     }
     return w;
-  }
-
-  static bool isActivationKey(in AppEvent.KeyData k) {
-    if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
-      return false;
-    }
-    return k.key == Keycode.return_ || k.scancode == Scancode.return_ ||
-      k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter ||
-      k.key == Keycode.space || k.scancode == Scancode.space;
   }
 
   bool handleKeyDown(in AppEvent event, ref WidgetSystemContext ctx) {

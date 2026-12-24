@@ -7,8 +7,9 @@ module yguilib.widgets.internal.press_support;
 
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : ReusableArray;
-import yguilib.events.app_event : ViewAppEventBuilder;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
+import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
@@ -197,6 +198,22 @@ struct PressTracker {
       pressed = null;
     }
   }
+}
+
+/// Returns true for an Enter, keypad Enter or Space key without Ctrl, Alt or
+/// Gui.
+bool isActivationKey(in AppEvent.KeyData k) {
+  if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
+    return false;
+  }
+  return k.key == Keycode.return_ || k.scancode == Scancode.return_ ||
+    k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter ||
+    isSpaceKey(k);
+}
+
+/// Returns true for the Space key, with any modifiers.
+bool isSpaceKey(in AppEvent.KeyData k) {
+  return k.key == Keycode.space || k.scancode == Scancode.space;
 }
 
 /// Sends a view event `actionEvent` targeting `target` through `ctx.host`,

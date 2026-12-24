@@ -15,7 +15,7 @@ import yguilib.widgets.data_comp : WidgetArrayComponent,
 import yguilib.widgets.drawing_comp : Background, Border, CustomDraw,
   DebugDrawComponent, TextLabel;
 import yguilib.widgets.input_comp : CursorCapture, DefaultButton, Focus,
-  MouseEvent, ViewportCapture;
+  KeyboardEvent, MouseEvent, ViewportCapture;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
   FlexContainer, FlexDirection, FlexWrap, Insets, JustifyContent, Size,
   SizingMode;
@@ -588,6 +588,23 @@ final class WidgetBuilder {
   /// Sets the mouse-up view event id and makes the widget hittable.
   WidgetBuilder onMouseUp(EventId id) {
     ensureMouseEvent().mouseUp = checkedId(id);
+    return this;
+  }
+
+  /// Sets the click view event id (`MouseEvent.click`) and makes the widget
+  /// hittable.
+  WidgetBuilder onClick(EventId id) {
+    ensureMouseEvent().click = checkedId(id);
+    return this;
+  }
+
+  /// Sets the Enter/Space view event id (`KeyboardEvent.activate`). The widget
+  /// also needs `focus`.
+  WidgetBuilder onActivate(EventId id) {
+    if (fWidget.components.keyboardEvent is null) {
+      fWidget.components.keyboardEvent = new KeyboardEvent();
+    }
+    fWidget.components.keyboardEvent.activate = checkedId(id);
     return this;
   }
 

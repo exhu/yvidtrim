@@ -247,8 +247,8 @@ private:
         !isEffectivelyVisible(target))
       return;
 
-    if (target.components.mouseEvent is null ||
-        target.components.mouseEvent.mouseUp.isNull)
+    MouseEvent me = target.components.mouseEvent;
+    if (me is null || (me.mouseUp.isNull && me.click.isNull))
       return;
 
     const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, target, p);
@@ -258,7 +258,10 @@ private:
     auto val = MouseEvent.AppEventViewValue.pack(
       MouseEvent.PackParams(lx, ly, btn, hit.inside, 0.0f, 0.0f, p.x, p.y)
     );
-    sendMouseEvent(target, target.components.mouseEvent.mouseUp, val);
+    sendMouseEvent(target, me.mouseUp, val);
+    if (btn == 1 && isTopmostHit(widgets, target, p)) {
+      sendMouseEvent(target, me.click, val);
+    }
   }
 
   /// A wheel step or a pinch: where it points and what it carries.
@@ -702,6 +705,12 @@ ptrdiff_t findVisibleWidgetIndex(VisibleWidgets widgets, Widget w) {
       return idx;
   }
   return -1;
+}
+
+/// True if `w` is the topmost hittable widget at `p`.
+bool isTopmostHit(VisibleWidgets widgets, const Widget w, PointF p) {
+  const idx = findHoverTargetIndex(widgets, p);
+  return idx >= 0 && widgets[idx].widget is w;
 }
 
 ptrdiff_t findHoverTargetIndex(VisibleWidgets widgets, PointF p) {
@@ -2177,4 +2186,84 @@ unittest {
     testUi.sentEvents[0].getView().payload.get!(MouseEvent.AppEventViewValue)();
   assert(val.localX == 100.0f && val.localY == 100.0f);
   assert(val.relX == 4.0f);
+}
+
+// click: primary press and release on the same, uncovered widget.
+unittest {
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost;
+  auto inputSys = new InputSystem(testUi);
+
+  const up = testUi.evId("up");
+  const click = testUi.evId("click");
+  auto box = fix.makeRootWithRect(RectF(0, 0, 50, 50));
+  box.handleInput = true;
+  box.components.mouseEvent = new MouseEvent;
+  box.components.mouseEvent.click = click;
+  auto cover = fix.makeRootWithRect(RectF(30, 0, 50, 50));
+  cover.handleInput = true;
+  VisibleWidgets vis = [
+    VisibleWidget(box, RectF(0, 0, 50, 50), false, RectF.init),
+    VisibleWidget(cover, RectF(30, 0, 50, 50), false, RectF.init),
+  ];
+
+  void mouse(AppEvent.Kind kind, float x, ubyte btn) {
+    inputSys.handleEventAndUpdateView(
+      AppEvent.mouseEvent(
+        kind, AppEvent.MouseData(1, x, 10.0f, 0, 0, 0, btn)
+      ),
+      vis
+    );
+  }
+
+  /// Ids sent by the events since the last call.
+  EventId[] takeIds() {
+    EventId[] ids;
+    foreach (ref ev; testUi.sentEvents) {
+      assert(ev.getView().widget is box);
+      ids ~= ev.getView().id;
+    }
+    testUi.sentEvents = null;
+    return ids;
+  }
+
+  EventId[] pressAndRelease(float releaseX, ubyte btn) {
+    mouse(AppEvent.Kind.mouseButtonDown, 10.0f, btn);
+    mouse(AppEvent.Kind.mouseButtonUp, releaseX, btn);
+    return takeIds();
+  }
+
+  // Without a mouseUp id only the click is sent.
+  assert(pressAndRelease(20.0f, 1) == [click]);
+  box.components.mouseEvent.mouseUp = up;
+  assert(pressAndRelease(20.0f, 1) == [up, click]);
+
+  // Outside, over the covering widget, and other buttons.
+  assert(pressAndRelease(200.0f, 1) == [up]);
+  assert(pressAndRelease(40.0f, 1) == [up]);
+  assert(pressAndRelease(20.0f, 2) == [up]);
+  assert(pressAndRelease(20.0f, 3) == [up]);
+
+  // Dragged off and back.
+  mouse(AppEvent.Kind.mouseButtonDown, 10.0f, 1);
+  mouse(AppEvent.Kind.mouseMotion, 200.0f, 0);
+  mouse(AppEvent.Kind.mouseMotion, 10.0f, 0);
+  mouse(AppEvent.Kind.mouseButtonUp, 10.0f, 1);
+  assert(takeIds() == [up, click]);
+
+  // Pressed elsewhere, released here.
+  mouse(AppEvent.Kind.mouseButtonDown, 200.0f, 1);
+  mouse(AppEvent.Kind.mouseButtonUp, 10.0f, 1);
+  assert(takeIds().length == 0);
+
+  // Disabled or hidden while pressed.
+  mouse(AppEvent.Kind.mouseButtonDown, 10.0f, 1);
+  box.inputEnabled = false;
+  mouse(AppEvent.Kind.mouseButtonUp, 10.0f, 1);
+  assert(takeIds().length == 0);
+  box.inputEnabled = true;
+  mouse(AppEvent.Kind.mouseButtonDown, 10.0f, 1);
+  box.visible = false;
+  mouse(AppEvent.Kind.mouseButtonUp, 10.0f, 1);
+  assert(takeIds().length == 0);
 }

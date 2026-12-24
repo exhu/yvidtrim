@@ -98,7 +98,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
-           ├─► Button/TextEdit ──► Enter/Space; text/IME, clipboard, plain keys
+           ├─► Button/KeyActivation/TextEdit ──► Enter/Space; text/IME, copy
            ├─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.

@@ -68,14 +68,14 @@ module yguilib.widgets.internal.button_system;
 import std.math : round;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.events.app_event : AppEvent;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : Scancode;
 import yguilib.render.render_types : PointF, lerpColor;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.button_comp : ButtonComponent, ButtonTrigger;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.internal.press_support : ButtonAnimDriver, PressTracker,
-  emitButtonAction;
+  emitButtonAction, isActivationKey, isSpaceKey;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidgets;
@@ -416,10 +416,8 @@ private:
     if (w is null) {
       return null;
     }
-    const bool isSpace = k.key == Keycode.space ||
-      k.scancode == Scancode.space;
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    return isSpace && !h.getFocusVisible() ? null : w;
+    return isSpaceKey(k) && !h.getFocusVisible() ? null : w;
   }
 
   /// Enter/Space on the focused button starts its press (like a primary
@@ -562,15 +560,4 @@ package(yguilib):
   bool pressedByKey = false;
   /// Scancode of the activation key holding the press.
   Scancode pressScancode;
-
-  /// Returns true for an Enter, keypad Enter or Space key without Ctrl, Alt
-  /// or Gui.
-  static bool isActivationKey(in AppEvent.KeyData k) {
-    if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
-      return false;
-    }
-    return k.key == Keycode.return_ || k.scancode == Scancode.return_ ||
-      k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter ||
-      k.key == Keycode.space || k.scancode == Scancode.space;
-  }
 }

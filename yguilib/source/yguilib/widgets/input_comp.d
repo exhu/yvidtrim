@@ -45,11 +45,14 @@ final class Focus : WidgetComponent {
 final class DefaultButton : WidgetComponent {
 }
 
-/// convert event press and release to event with parameter
+/// Turns keys into view events while the widget is focused; the widget also
+/// needs `Focus`.
 final class KeyboardEvent : WidgetComponent {
-  struct Params {
-    bool isPressed;
-  }
+  /// Sent without payload when Enter or Space is released after being pressed
+  /// on the focused widget (null = none). Space works only after keyboard or
+  /// API focus (`FocusControl.getFocusVisible`). It can share an id with
+  /// `MouseEvent.click` if its handler ignores the payload.
+  EventId activate;
 }
 
 import yguilib.events.app_event : AppEvent;
@@ -166,6 +169,10 @@ final class MouseEvent : WidgetComponent {
   /// Sent on mouse button release to the widget that previously received
   /// mouseDown.
   EventId mouseUp;
+  /// Sent after mouseUp when the primary button is released over the widget
+  /// it was pressed on, not covered by another hittable widget. Same payload
+  /// as mouseUp.
+  EventId click;
   /// mouse entered widget abs rect, mouseMove is sent together with enter/leave
   /// events
   EventId mouseEnter;
@@ -246,7 +253,7 @@ unittest {
   auto defBtn = new DefaultButton();
   assert(defBtn !is null);
   auto kb = new KeyboardEvent();
-  assert(kb !is null);
+  assert(kb.activate.isNull);
   auto vc = new ViewportCapture();
   assert(vc.contextName.length == 0);
   assert(!vc.captureOnClick);
