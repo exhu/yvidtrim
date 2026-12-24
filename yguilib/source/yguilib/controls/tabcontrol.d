@@ -11,7 +11,8 @@ import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
-  decArrowIcon, firstPositive, incArrowIcon, orDefault, registerWidgetViewPair;
+  decArrowIcon, firstPositive, incArrowIcon, makeControlRoot, orDefault,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureDefaultModelTracker,
   ensureViewWidgetRegistered, findEntry, findOwningView, entryField,
   resolveBuilderRegistry, assignBuilderModel, assignBuilderTracker,
@@ -1133,13 +1134,10 @@ struct TabControlBuilder {
       ? Dimension(btnStyle.button.height, SizingMode.fixed)
       : BuilderSizeSpec.fixedOrAuto(rect.height);
     Size rootSize = fSizeSpec.resolve(defaultW, defaultH);
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    const RectF initRect = rootParts.rect;
 
-    auto rootBuilder = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(initRect)
-      .component(rootSize)
+    auto rootBuilder = rootParts.builder
       .flexDirection(flexDir)
       .gap(btnStyle.arrowGap)
       .justify(JustifyContent.start)

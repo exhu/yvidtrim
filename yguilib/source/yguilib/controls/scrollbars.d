@@ -10,9 +10,9 @@ import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions;
-import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  decArrowIcon, emitViewPayloadEvent, findArrowComposite, firstPositive,
-  incArrowIcon, orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.common : applyWidgetInputEnabled, decArrowIcon,
+  emitViewPayloadEvent, findArrowComposite, firstPositive, incArrowIcon,
+  makeControlRoot, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
@@ -206,6 +206,16 @@ final class ScrollbarModel : VersionedModel {
     this.trackClick = mode;
     return this;
   }
+}
+
+/// Returns a tracker of a new, empty `ScrollbarModel` stepping by `step`.
+package(yguilib) ModelTracker!ScrollbarModel makeScrollTracker(long step) {
+  auto m = new ScrollbarModel()
+    .withRange(0, 0)
+    .withValue(0)
+    .withVisibleSize(1)
+    .withStepSize(step);
+  return ModelTracker!ScrollbarModel(m);
 }
 
 /// Parameters for registering a constructed Scrollbar with
@@ -1081,13 +1091,10 @@ struct ScrollbarBuilder {
       ax.isRow ? mainDim : crossDim,
       ax.isRow ? crossDim : mainDim
     );
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    const RectF initRect = rootParts.rect;
 
-    Widget root = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(initRect)
-      .component(rootSize)
+    Widget root = rootParts.builder
       .flexDirection(flexDir)
       .gap(cfg.gap)
       .justify(JustifyContent.start)

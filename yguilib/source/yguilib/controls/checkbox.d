@@ -12,7 +12,8 @@ import yguilib.commands.registry : CommandDef;
 import yguilib.controls.checkbox_model : CheckboxModel, CommandCheckboxModel;
 import yguilib.controls.checkbox_view : CheckboxEvents, checkboxModelParam,
   CheckboxWidgetView, checkboxWidgetViewName;
-import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.internal.common : commandTooltipText,
+  makeControlRoot, orDefault;
 import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.render.render_types : RectF;
@@ -22,8 +23,8 @@ import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.input_comp : PressState;
-import yguilib.widgets.layout_comp : AlignItems, Anchor, BuilderSizeSpec,
-  Dimension, FluentBuilderSizing, Insets, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Dimension,
+  FluentBuilderSizing, Insets, Size, SizingMode;
 import yguilib.widgets.tooltip_comp : Tooltip;
 import yguilib.widgets.widget_view : findWidgetView;
 
@@ -121,11 +122,8 @@ struct CheckboxBuilder {
     Widget box = buildBox(ui, rootName ~ "Box");
     Widget label = buildLabel(ui, rootName ~ "Label", autoWidth);
 
-    auto b = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(BuilderSizeSpec.resolveInitialRect(rect, resolvedSize))
-      .component(resolvedSize)
+    auto b = makeControlRoot(ui, parent, rootName, rect, resolvedSize)
+      .builder
       .padding(checkboxStyle.padding)
       .flexRow()
       .gap(checkboxStyle.boxGap)
@@ -164,8 +162,7 @@ private:
       captionText = lbl;
     }
     if (fOptions.tooltip.isNull) {
-      const string sc = reg.shortcutText(commandId);
-      const string tip = sc.length > 0 ? lbl ~ " (" ~ sc ~ ")" : lbl;
+      const string tip = commandTooltipText(reg, commandId);
       if (tip.length > 0) {
         fOptions = fOptions.withTooltipText(tip);
       }

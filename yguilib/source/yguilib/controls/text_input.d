@@ -20,7 +20,8 @@
 module yguilib.controls.text_input;
 
 import yguilib.controller : HandleResult;
-import yguilib.controls.internal.common : orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.common : makeControlRoot, orDefault,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findOwningView, resolveBuilderRegistry;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
@@ -32,8 +33,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
-import yguilib.widgets.layout_comp : BuilderSizeSpec, Dimension,
-  FluentBuilderSizing, Size, SizingMode;
+import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
+  SizingMode;
 import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
 import yguilib.style : PopupMenuStyle, TextEditStyle;
@@ -302,14 +303,9 @@ struct TextInputBuilder {
       Dimension(rect.width, SizingMode.fixed),
       Dimension(rect.height, SizingMode.fixed)
     );
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(
-      rect, resolvedSize
-    );
-    Widget w = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(orDefault(fName, "textInput"))
-      .rect(initRect)
-      .component(resolvedSize)
+    const string rootName = orDefault(fName, "textInput");
+    Widget w = makeControlRoot(ui, parent, rootName, rect, resolvedSize)
+      .builder
       .roundBg(fStyle.bg)
       .bgRadius(fStyle.cornerRadius)
       .roundBorder(fStyle.border)

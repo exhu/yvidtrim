@@ -5,7 +5,8 @@
 module yguilib.controls.tabbed_panel;
 
 import std.typecons : Nullable;
-import yguilib.controls.internal.common : EventChoice, orDefault;
+import yguilib.controls.internal.common : EventChoice, makeControlRoot,
+  orDefault;
 import yguilib.controls.internal.composite_view : assignBuilderModel,
   assignBuilderTracker, ensureDefaultModelTracker;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlEvents,
@@ -18,8 +19,8 @@ import yguilib.style : TabbedPanelStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.internal.switcher_system : syncSwitcher;
-import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
-  FlexDirection, FluentBuilderSizing, Size, SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  FluentBuilderSizing, Size, SizingMode;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.widget : Widget;
 
@@ -221,13 +222,9 @@ struct TabbedPanelBuilder {
       : FlexDirection.row;
     const Dimension autoDim = Dimension(0.0f, SizingMode.auto_);
     Size rootSize = fSizeSpec.resolve(autoDim, autoDim);
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
 
-    Widget root = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(initRect)
-      .component(rootSize)
+    Widget root = makeControlRoot(ui, parent, rootName, rect, rootSize)
+      .builder
       .flexDirection(wrapperDir)
       .gap(fStyle.panelGap)
       .alignItems(AlignItems.stretch)

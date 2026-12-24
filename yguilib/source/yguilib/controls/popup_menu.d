@@ -31,8 +31,8 @@ import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
   CommandSource;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.internal.common : checkmarkFromSide, EventChoice,
-  emitViewEvent, emitViewPayloadEvent, orDefault;
+import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
+  checkmarkFromSide, emitViewEvent, emitViewPayloadEvent, orDefault;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
@@ -45,7 +45,7 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
-import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.internal.switcher_system : selectSwitcherChild;
@@ -277,20 +277,11 @@ private:
       .viewEvents(closedMap)
       .widgetArray(provider);
 
-    if (config.cornerRadius > 0.0f) {
-      b.roundBg(config.bg).bgRadius(config.cornerRadius);
-    } else {
-      b.bg(config.bg);
-    }
+    applyFace(b, FaceSpec(
+      config.bg, config.border,
+      config.borderWidth, config.cornerRadius
+    ));
     b.boxShadow(config.shadow.offset, config.shadow.blur, config.shadow.color);
-    if (config.borderWidth > 0.0f) {
-      b.border(config.border)
-        .borderWidth(config.borderWidth)
-        .borderStyle(
-          config.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
-        )
-        .borderRadius(config.cornerRadius);
-    }
     return b.build();
   }
 }

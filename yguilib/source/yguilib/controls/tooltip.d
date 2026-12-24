@@ -5,7 +5,7 @@
  */
 module yguilib.controls.tooltip;
 
-import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.internal.common : FaceSpec, applyFace, orDefault;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -79,24 +79,14 @@ private:
       .maxWidth(config.maxWidth)
       .maxHeight(config.maxHeight);
 
-    if (config.cornerRadius > 0.0f) {
-      b.roundBg(config.colors.bg).bgRadius(config.cornerRadius);
-    } else {
-      b.bg(config.colors.bg);
-    }
+    applyFace(b, FaceSpec(
+      config.colors.bg, config.colors.border,
+      config.borderWidth, config.cornerRadius
+    ));
     // Full-opacity shadow; `TooltipSystem` scales it with the popup fade.
     b.boxShadow(
       config.shadow.offset, config.shadow.blur, config.shadow.color
     );
-
-    if (config.borderWidth > 0.0f) {
-      b.border(config.colors.border)
-        .borderWidth(config.borderWidth)
-        .borderStyle(
-          config.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
-        )
-        .borderRadius(config.cornerRadius);
-    }
 
     b.text("")
       .textColor(config.colors.text)

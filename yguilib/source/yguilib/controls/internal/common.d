@@ -5,7 +5,8 @@
 module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
-import yguilib.render.render_types : ColorF;
+import yguilib.commands.registry : CommandRegistry;
+import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : CheckmarkStyle, defaultDisabledColors,
   WidgetColors;
 import yguilib.events.app_event : ViewAppEventBuilder;
@@ -13,9 +14,11 @@ import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors,
+  Border;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
+import yguilib.widgets.layout_comp : BuilderSizeSpec, Size;
 
 package(yguilib):
 
@@ -80,6 +83,73 @@ struct EventChoice {
 private:
   bool custom;
   EventId id;
+}
+
+/// Builder of a control root and the rectangle it starts with.
+struct ControlRoot {
+  WidgetBuilder builder;
+  RectF rect;
+}
+
+/**
+ * Starts the root widget of a control: parent (may be null), name, the `Size`
+ * component `size` and `rect` with the fixed dimensions of `size` applied.
+ */
+ControlRoot makeControlRoot(
+  UiSystem ui,
+  Widget parent,
+  string name,
+  RectF rect,
+  Size size
+) {
+  assert(ui !is null, "ui must not be null");
+  assert(size !is null, "size must not be null");
+  const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, size);
+  auto b = WidgetBuilder.make(ui)
+    .parent(parent)
+    .name(name)
+    .rect(initRect)
+    .component(size);
+  return ControlRoot(b, initRect);
+}
+
+/// Background and border of a widget.
+struct FaceSpec {
+  ColorF bg;
+  ColorF border;
+  /// Border width; 0 omits the border.
+  float borderWidth = 0.0f;
+  /// Corner radius; 0 gives a rectangular background and border.
+  float cornerRadius = 0.0f;
+}
+
+/// Gives `b` the background and border of `face`.
+void applyFace(WidgetBuilder b, in FaceSpec face) {
+  assert(b !is null, "b must not be null");
+  const bool rounded = face.cornerRadius > 0.0f;
+  if (rounded) {
+    b.roundBg(face.bg).bgRadius(face.cornerRadius);
+  } else {
+    b.bg(face.bg);
+  }
+  if (face.borderWidth > 0.0f) {
+    b.border(face.border)
+      .borderWidth(face.borderWidth)
+      .borderStyle(rounded ? Border.Style.round : Border.Style.rect)
+      .borderRadius(face.cornerRadius);
+  }
+}
+
+/**
+ * Returns the tooltip of a control bound to command `id`: its label followed
+ * by its shortcut, for example `Play / Pause (Space / K)`. The command must
+ * be registered in `commands`.
+ */
+string commandTooltipText(CommandRegistry commands, EventId id) {
+  assert(commands !is null, "commands must not be null");
+  const string label = commands.label(id);
+  const string shortcut = commands.shortcutText(id);
+  return shortcut.length == 0 ? label : label ~ " (" ~ shortcut ~ ")";
 }
 
 /// Returns `value` when non-empty, or `fallback` otherwise.
@@ -328,4 +398,30 @@ unittest {
     parts.dec is c0 && parts.middle is c1 &&
     parts.inner is c1Inner && parts.inc is c2
   );
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widgets.drawing_comp : Background;
+
+  auto ui = new UiSystemImpl(null);
+  auto size = Size.fixed(40.0f, 20.0f);
+  auto root = makeControlRoot(
+    ui, null, "root", RectF(1, 2, 5, 5), size
+  );
+  assert(root.rect == RectF(1, 2, 40, 20));
+  applyFace(root.builder, FaceSpec(
+    ColorF(0.1f, 0.1f, 0.1f, 1.0f), ColorF(1, 1, 1, 1), 1.0f, 3.0f
+  ));
+  auto w = root.builder.build();
+  assert(w.name == "root" && w.rect == root.rect);
+  assert(w.components.size is size);
+  assert(w.components.background.style == Background.Style.round);
+  assert(w.components.border.style == Border.Style.round);
+
+  auto flat = WidgetBuilder.make(ui);
+  applyFace(flat, FaceSpec(ColorF(0, 0, 0, 1), ColorF(1, 1, 1, 1)));
+  auto f = flat.build();
+  assert(f.components.background.style == Background.Style.rect);
+  assert(f.components.border is null);
 }

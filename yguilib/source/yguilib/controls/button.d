@@ -14,7 +14,8 @@ import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
   defaultButtonWidth, IconStyle, WidgetColors;
-import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.internal.common : FaceSpec, applyFace,
+  commandTooltipText, makeControlRoot, orDefault;
 import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
@@ -24,7 +25,7 @@ import yguilib.widgets.drawing_comp : Border, TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : HoverState, PressAction, PressRepeat,
   PressState, PressTrigger;
-import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
+import yguilib.widgets.layout_comp : Anchor, Dimension,
   FluentBuilderSizing, Insets, Size, SizingMode;
 import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.tooltip_comp : Tooltip;
@@ -307,15 +308,8 @@ private:
       Dimension(initW, SizingMode.fixed),
       Dimension(initH, SizingMode.fixed)
     );
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(
-      rect, resolvedSize
-    );
-
-    auto b = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(btnName)
-      .rect(initRect)
-      .component(resolvedSize);
+    auto b = makeControlRoot(ui, parent, btnName, rect, resolvedSize)
+      .builder;
 
     b.padding(config.padding);
     applyButtonFace(b, config);
@@ -338,13 +332,9 @@ private:
     assert(config.actionEvent.isNull,
       "a button has either a command or an action event");
     auto cmds = ui.getCommands();
-    // `label` asserts that the command is registered.
-    const string label = cmds.label(commandId);
-    const string shortcut = cmds.shortcutText(commandId);
     if (fOptions.tooltip.isNull) {
-      fOptions = fOptions.withTooltipText(shortcut.length == 0
-        ? label
-        : label ~ " (" ~ shortcut ~ ")");
+      fOptions = fOptions.withTooltipText(
+        commandTooltipText(cmds, commandId));
     }
     return cmds.getStateModel().getEnabled(commandId);
   }
@@ -371,20 +361,10 @@ private:
 /// `config` to `b`.
 void applyButtonFace(WidgetBuilder b, in ButtonConfig config) {
   assert(b !is null, "b must not be null");
-  if (config.cornerRadius > 0.0f) {
-    b.roundBg(config.normalBg).bgRadius(config.cornerRadius);
-  } else {
-    b.bg(config.normalBg);
-  }
-
-  if (config.borderWidth > 0.0f) {
-    b.border(config.borderColor)
-      .borderWidth(config.borderWidth)
-      .borderStyle(
-        config.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
-      )
-      .borderRadius(config.cornerRadius);
-  }
+  applyFace(b, FaceSpec(
+    config.normalBg, config.borderColor,
+    config.borderWidth, config.cornerRadius
+  ));
 
   b.text(config.text)
     .textColor(config.textColor)

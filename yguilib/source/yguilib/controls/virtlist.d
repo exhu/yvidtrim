@@ -8,13 +8,14 @@ import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
 import yguilib.controller : Effects, HandleResult;
-import yguilib.controls.internal.common : emitViewPayloadEvent, orDefault,
-  registerWidgetViewPair;
+import yguilib.controls.internal.common : emitViewPayloadEvent, makeControlRoot,
+  orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : bindCompositeModel,
   ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
   findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
   assignBuilderTracker, updateCompositeEntries;
-import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
+import yguilib.controls.scrollbars : makeScrollTracker,
+  ScrollbarBuilder, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
@@ -822,13 +823,10 @@ struct VirtListBuilder {
       BuilderSizeSpec.fixedOrAuto(rect.width),
       BuilderSizeSpec.fixedOrAuto(rect.height)
     );
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    const RectF initRect = rootParts.rect;
 
-    Widget root = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(initRect)
-      .component(rootSize)
+    Widget root = rootParts.builder
       .flexColumn()
       .gap(cfg.scrollbarGap)
       .justify(JustifyContent.start)
@@ -1026,15 +1024,6 @@ private:
       .border(cfg.cornerBorder)
       .borderWidth(cfg.cornerBorderWidth)
       .build();
-  }
-
-  static ModelTracker!ScrollbarModel makeScrollTracker(long step) {
-    auto m = new ScrollbarModel()
-      .withRange(0, 0)
-      .withValue(0)
-      .withVisibleSize(1)
-      .withStepSize(step);
-    return ModelTracker!ScrollbarModel(m);
   }
 
   void registerBuiltVirtList(

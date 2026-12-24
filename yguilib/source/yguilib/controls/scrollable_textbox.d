@@ -7,13 +7,14 @@ module yguilib.controls.scrollable_textbox;
 
 import std.typecons : Nullable;
 import yguilib.controller : Effects, HandleResult;
-import yguilib.controls.internal.common : EventChoice, emitViewPayloadEvent,
-  orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
+  emitViewPayloadEvent, makeControlRoot, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : assignBuilderModel,
   assignBuilderTracker, bindCompositeModel, ensureDefaultModelTracker,
   ensureViewWidgetRegistered, entryField, findEntry, findOwningView,
   resolveBuilderRegistry, updateCompositeEntries;
-import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
+import yguilib.controls.scrollbars : makeScrollTracker,
+  ScrollbarBuilder, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
@@ -25,7 +26,7 @@ import yguilib.style : ScrollableTextBoxStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.input_comp : KeyEvents, MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, BuilderSizeSpec, Dimension,
   FlexDirection, FluentBuilderSizing, JustifyContent, Size, SizingMode;
@@ -919,13 +920,10 @@ public:
       BuilderSizeSpec.fixedOrAuto(rect.width),
       BuilderSizeSpec.fixedOrAuto(rect.height)
     );
-    const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
+    auto rootParts = makeControlRoot(ui, parent, rootName, rect, rootSize);
+    const RectF initRect = rootParts.rect;
 
-    Widget root = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(initRect)
-      .component(rootSize)
+    Widget root = rootParts.builder
       .flexRow()
       .gap(cfg.scrollbarGap)
       .justify(JustifyContent.start)
@@ -1004,19 +1002,10 @@ private:
       .padding(cfg.viewportPadding)
       .scrollableArea()
       .onScrollChanged(p.ev.areaChanged);
-    if (cfg.cornerRadius > 0.0f) {
-      b.roundBg(cfg.viewportBg).bgRadius(cfg.cornerRadius);
-    } else {
-      b.bg(cfg.viewportBg);
-    }
-    if (cfg.borderWidth > 0.0f) {
-      b.border(cfg.viewportBorder)
-        .borderWidth(cfg.borderWidth)
-        .borderStyle(
-          cfg.cornerRadius > 0.0f ? Border.Style.round : Border.Style.rect
-        )
-        .borderRadius(cfg.cornerRadius);
-    }
+    applyFace(b, FaceSpec(
+      cfg.viewportBg, cfg.viewportBorder,
+      cfg.borderWidth, cfg.cornerRadius
+    ));
     return b.build();
   }
 
@@ -1088,15 +1077,6 @@ private:
     keys.worksUnfocused = true;
     keys.isActive = active;
     return keys;
-  }
-
-  static ModelTracker!ScrollbarModel makeScrollTracker(long step) {
-    auto m = new ScrollbarModel()
-      .withRange(0, 0)
-      .withValue(0)
-      .withVisibleSize(1)
-      .withStepSize(step);
-    return ModelTracker!ScrollbarModel(m);
   }
 
   Nullable!(ModelTracker!ScrollableTextBoxModel) boxTracker;
