@@ -26,7 +26,8 @@ module yguilib.controls.dialog;
 import yguilib.commands.context : dialogInputContext;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
-import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
+  orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
@@ -179,7 +180,7 @@ struct DialogCardBuilder {
       size = Size.autoSize();
       size.minWidth = cardWidth;
     }
-    return WidgetBuilder.make(ui)
+    auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(orDefault(widgetName, "dialogCard"))
       .rect(RectF(0, 0, cardWidth, cardHeight))
@@ -189,10 +190,10 @@ struct DialogCardBuilder {
       .flexColumn()
       .gap(look.cardGap)
       .justify(JustifyContent.start)
-      .alignItems(AlignItems.stretch)
-      .roundBg(bg)
-      .bgRadius(look.cardRadius)
-      .border(border)
+      .alignItems(AlignItems.stretch);
+    // The border stays square-cornered, so `applyFace` must not draw it.
+    applyFace(b, FaceSpec(bg, border, 0.0f, look.cardRadius));
+    return b.border(border)
       .borderWidth(look.cardBorderWidth)
       .boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
       .handleInput(true)
@@ -238,8 +239,7 @@ struct DialogHeaderBuilder {
   /// Sets the view event emitted by the Close button (default
   /// `DialogEvents.close`); null builds no Close button.
   ref DialogHeaderBuilder closeEvent(EventId id) return {
-    fCloseCustom = true;
-    fCloseEvent = id;
+    fClose.setId(id);
     return this;
   }
 
@@ -276,12 +276,8 @@ struct DialogHeaderBuilder {
       .textAlign(TextLabel.Alignment.left)
       .build();
 
-    const EventId closeId = fCloseCustom
-      ? fCloseEvent
-      : ui.getEvents().set!DialogEvents().close;
-    assert(
-      closeId.isNull || ui.getEvents().isRegistered(closeId),
-      "dialog closeEvent is not registered in this registry"
+    const EventId closeId = fClose.resolve(
+      ui.getEvents(), ui.getEvents().set!DialogEvents().close
     );
     if (!closeId.isNull) {
       ButtonBuilder btn;
@@ -303,8 +299,7 @@ private:
   string widgetName = null;
   string fTitle = "";
   string closeName = null;
-  bool fCloseCustom;
-  EventId fCloseEvent;
+  EventChoice fClose;
 }
 
 /// Widgets of a dialog built by `TextDialogBuilder`.
@@ -346,8 +341,7 @@ struct TextDialogBuilder {
   /// Sets the Close button view event (default `DialogEvents.close`); null
   /// builds no Close button.
   ref TextDialogBuilder closeEvent(EventId id) return {
-    fCloseCustom = true;
-    fCloseEvent = id;
+    fClose.setId(id);
     return this;
   }
 
@@ -378,10 +372,10 @@ struct TextDialogBuilder {
     DialogHeaderBuilder hb;
     hb.name(prefix ~ "Header")
       .title(fTitle)
-      .closeButtonName(prefix ~ "CloseBtn");
-    if (fCloseCustom) {
-      hb.closeEvent(fCloseEvent);
-    }
+      .closeButtonName(prefix ~ "CloseBtn")
+      .closeEvent(fClose.resolve(
+        ui.getEvents(), ui.getEvents().set!DialogEvents().close
+      ));
     dw.header = hb.build(ui, dw.card);
     const float pad = 2.0f * look.cardPadding;
     const float bodyHeight = cardHeight - pad - look.headerHeight -
@@ -401,8 +395,7 @@ struct TextDialogBuilder {
 private:
   string fPrefix = null;
   string fTitle = "";
-  bool fCloseCustom;
-  EventId fCloseEvent;
+  EventChoice fClose;
   float cardWidth = look.textCardWidth;
   float cardHeight = look.textCardHeight;
   ScrollableTextBoxBuilder textBoxBuilder;

@@ -14,9 +14,6 @@ mark, combobox, tabs and text box keys are built from generic components).
 `PopupMenuSystem` and `DialogLayerSystem` stay; the dialog Esc could move to
 `KeyEvents`.
 
-- refactor `yguilib.controls` `*Builder` structs to use composition instead of
-  `FluentBuilderSizing` mixin (`plans/controls-builder-refactor.md`)
-
 - decide on hover colours for yvidtrim buttons (`ButtonBuilder.hoverColors`).
 
 - yguilib.render should be a separate 2d graphics library at some point, but it must play nicely

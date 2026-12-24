@@ -32,7 +32,8 @@ import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
   CommandSource;
 import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
-  checkmarkFromSide, emitViewEvent, emitViewPayloadEvent, orDefault;
+  checkmarkFromSide, emitViewEvent, emitViewPayloadEvent, identityEventMap,
+  orDefault;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
@@ -683,12 +684,9 @@ enum ubyte rightMouseButton = 3;
 /// Panel rename map of an open menu: internal events pass, renamed to
 /// themselves.
 EventIdMap internalEventMap(in PopupMenuEvents ev) {
-  EventIdMap map;
-  map.set(ev.itemEnter, ev.itemEnter);
-  map.set(ev.itemLeave, ev.itemLeave);
-  map.set(ev.itemDown, ev.itemDown);
-  map.set(ev.itemUp, ev.itemUp);
-  return map;
+  return identityEventMap(
+    [ev.itemEnter, ev.itemLeave, ev.itemDown, ev.itemUp]
+  );
 }
 
 /// Panel rename map of a closed menu: internal events are suppressed.

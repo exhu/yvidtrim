@@ -87,7 +87,7 @@ the status table below. Every phase must compile and pass
 | 3 | [controls-builder-refactor-03.md](controls-builder-refactor-03.md) | `ComboBoxBuilder`, `TextInputBuilder`, `TextInputMenuLayerBuilder` (+ `ControlOptions`) | done |
 | 4 | [controls-builder-refactor-04.md](controls-builder-refactor-04.md) | `ScrollbarBuilder`, `ScrollableTextBoxBuilder`, `VirtListBuilder` (3-arg `build`, `buildAttachedScrollbar`) | done |
 | 5 | [controls-builder-refactor-05.md](controls-builder-refactor-05.md) | `TabControlBuilder`, `TabbedPanelBuilder`, delete `FluentBuilderSizing` & `BuilderSizeSpec` | done |
-| 6 | [controls-builder-refactor-06.md](controls-builder-refactor-06.md) | Layer, dialog, tooltip, popup menu builders + docs (`SKILL.md`, `ARCHITECTURE.md`, `TODO.md`) | pending |
+| 6 | [controls-builder-refactor-06.md](controls-builder-refactor-06.md) | Layer, dialog, tooltip, popup menu builders + docs (`SKILL.md`, `ARCHITECTURE.md`, `TODO.md`) | done |
 
 ## Proposed `TODO.md` Update
 

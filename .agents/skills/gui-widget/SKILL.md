@@ -99,12 +99,22 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Define a fluent `*Builder` struct with
   `build(UiSystem ui, Widget parent, RectF rect)` (no default parameter
   values; see `codestyle.md`).
-- `ButtonBuilder` and `CheckboxBuilder` take visibility, focus, anchor and
-  tooltip as `options(ControlOptions)`, and an event or command as
-  `activation(ActivationOptions)` (`yguilib.controls.options`). Each call
+- Sized control builders take `sizing(SizeOptions)`
+  (`yguilib.controls.options`). `ButtonBuilder`, `CheckboxBuilder`,
+  `ComboBoxBuilder` and `TextInputBuilder` take visibility, focus, anchor and
+  tooltip as `options(ControlOptions)`; `ButtonBuilder` and `CheckboxBuilder`
+  take an event or command as `activation(ActivationOptions)`. Each call
   replaces the whole struct.
-- Inside `yguilib`, start root widgets with `makeControlRoot` and style faces
-  with `applyFace` (`yguilib.controls.internal.common`).
+- Composite controls share `build(UiSystem ui, Widget parent, RectF rect)`;
+  one that needs a `UiRegistry` takes it as `.registry(UiRegistry)`.
+- Inside `yguilib`, share builder code by composition (structs and functions),
+  never D mixin templates:
+  - `controls.internal.common`: `ControlBase` (name, sizing, root widget),
+    `EventChoice`, `applyFace`, `identityEventMap`, `attachRenamedView`,
+    `fullWindowLayerBuilder`.
+  - `controls.internal.composite_view`: `ModelBinding!M`, `findBuilderView`.
+  - `controls.button`: `buildArrowButton`; `controls.scrollbars`:
+    `buildAttachedScrollbar`.
 - Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
   to the root widget so child `MouseEvent` triggers bubble up and get
   translated by `WidgetView`.

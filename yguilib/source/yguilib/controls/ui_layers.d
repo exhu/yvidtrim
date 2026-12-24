@@ -19,7 +19,8 @@
  */
 module yguilib.controls.ui_layers;
 
-import yguilib.controls.internal.common : EventChoice, orDefault;
+import yguilib.controls.internal.common : EventChoice,
+  fullWindowLayerBuilder, orDefault;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
 import yguilib.model : ModelTracker;
@@ -53,13 +54,13 @@ struct DialogLayerBuilder {
   /// Sets the layer widget name (default `"dialogLayer"`); it is also the
   /// focus group name.
   ref DialogLayerBuilder name(string layerName) return {
-    widgetName = layerName;
+    fSpec.setName(layerName);
     return this;
   }
 
   /// Sets the backdrop colour; a zero alpha adds no background.
   ref DialogLayerBuilder backdropColor(ColorF color) return {
-    backdrop = color;
+    fSpec.setBackdropColor(color);
     return this;
   }
 
@@ -67,7 +68,7 @@ struct DialogLayerBuilder {
   /// `UiLayerEvents.dialogBackdropDown`); null emits none but the layer
   /// still consumes the click.
   ref DialogLayerBuilder backdropMouseDownEvent(EventId id) return {
-    mouseDownEvent.setId(id);
+    fSpec.setBackdropMouseDownEvent(id);
     return this;
   }
 
@@ -76,31 +77,23 @@ struct DialogLayerBuilder {
   /// `ui`. Asserts that no other live dialog layer is registered.
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
-    const string layerName = orDefault(widgetName, "dialogLayer");
-    auto switcherModel = new SwitcherModel();
-    switcherModel.selectNone = true;
-    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
-    const clickEvent = mouseDownEvent.resolve(
-      ui.getEvents(), ui.getEvents().set!UiLayerEvents().dialogBackdropDown
-    );
-    auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
-      .flexColumn()
+    const string layerName = fSpec.resolvedName();
+    auto b = fSpec.startSwitcherLayer(
+      ui, parent, ui.getEvents().set!UiLayerEvents().dialogBackdropDown
+    ).flexColumn()
       .justify(JustifyContent.center)
       .alignItems(AlignItems.center)
       // While visible, the layer is the focus scope and its only group.
       .focusModalRoot(true)
       .focusSkip(true)
       .focusGroupName(layerName)
-      .switcher(switcherTracker)
-      .switcherHideWhenEmpty(true)
       .component(new DialogLayerComponent());
     return finishLayer!DialogLayerComponent(ui, b);
   }
 
 private:
-  string widgetName = null;
-  ColorF backdrop = DialogStyle.init.backdrop;
-  EventChoice mouseDownEvent;
+  OverlayLayerSpec fSpec =
+    OverlayLayerSpec.make("dialogLayer", DialogStyle.init.backdrop);
 }
 
 /// Fluent builder for the shared popup menu layer
@@ -108,14 +101,14 @@ private:
 struct PopupMenuLayerBuilder {
   /// Sets the layer widget name (default `"popupMenuLayer"`).
   ref PopupMenuLayerBuilder name(string layerName) return {
-    widgetName = layerName;
+    fSpec.setName(layerName);
     return this;
   }
 
   /// Sets the backdrop colour; a zero alpha (the default) adds no
   /// background.
   ref PopupMenuLayerBuilder backdropColor(ColorF color) return {
-    backdrop = color;
+    fSpec.setBackdropColor(color);
     return this;
   }
 
@@ -123,7 +116,7 @@ struct PopupMenuLayerBuilder {
   /// `UiLayerEvents.popupMenuBackdropDown`); null emits none but the layer
   /// still consumes the click.
   ref PopupMenuLayerBuilder backdropMouseDownEvent(EventId id) return {
-    mouseDownEvent.setId(id);
+    fSpec.setBackdropMouseDownEvent(id);
     return this;
   }
 
@@ -132,24 +125,16 @@ struct PopupMenuLayerBuilder {
   /// `ui`. Asserts that no other live popup menu layer is registered.
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
-    const string layerName = orDefault(widgetName, "popupMenuLayer");
-    auto switcherModel = new SwitcherModel();
-    switcherModel.selectNone = true;
-    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
-    const clickEvent = mouseDownEvent.resolve(
-      ui.getEvents(), ui.getEvents().set!UiLayerEvents().popupMenuBackdropDown
-    );
-    auto b = layerBuilder(ui, parent, layerName, backdrop, clickEvent)
-      .switcher(switcherTracker)
-      .switcherHideWhenEmpty(true)
-      .component(new PopupMenuLayerComponent());
+    auto b = fSpec.startSwitcherLayer(
+      ui, parent, ui.getEvents().set!UiLayerEvents().popupMenuBackdropDown
+    ).component(new PopupMenuLayerComponent());
     return finishLayer!PopupMenuLayerComponent(ui, b);
   }
 
 private:
-  string widgetName = null;
-  ColorF backdrop = defaultPopupMenuBackdropColor;
-  EventChoice mouseDownEvent;
+  OverlayLayerSpec fSpec = OverlayLayerSpec.make(
+    "popupMenuLayer", defaultPopupMenuBackdropColor
+  );
 }
 
 /**
@@ -184,16 +169,9 @@ struct ContentLayerBuilder {
   Widget build(UiSystem ui, Widget parent, RectF initialRect) {
     assert(ui !is null, "ui must not be null");
     const string layerName = orDefault(widgetName, "contentLayer");
-    auto b = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(layerName)
-      .rect(initialRect)
-      .visible(true)
-      .autoSize()
-      .anchorLeft(0.0f)
-      .anchorTop(0.0f)
-      .anchorRight(0.0f)
-      .anchorBottom(0.0f);
+    auto b = fullWindowLayerBuilder(
+      ui, parent, layerName, initialRect, true
+    );
     if (bg.a > 0.0f) {
       b.bg(bg);
     }
@@ -298,33 +276,69 @@ Widget createPopupMenuLayer(UiSystem ui, Widget root) {
 
 private:
 
-/// Returns a builder for a hidden, hittable, full-window layer widget.
-/// `parent` is allowed to be null; `eventId` is allowed to be null.
-WidgetBuilder layerBuilder(
-  UiSystem ui,
-  Widget parent,
-  string layerName,
-  ColorF backdrop,
-  EventId eventId
-) {
-  auto b = WidgetBuilder.make(ui)
-    .parent(parent)
-    .name(layerName)
-    .rect(RectF(0, 0, 0, 0))
-    .visible(false)
-    .autoSize()
-    .anchorLeft(0.0f)
-    .anchorTop(0.0f)
-    .anchorRight(0.0f)
-    .anchorBottom(0.0f)
-    .handleInput(true);
-  if (backdrop.a > 0.0f) {
-    b.bg(backdrop);
+/// Shared configuration and switcher-layer setup for modal/popup overlays.
+struct OverlayLayerSpec {
+  /// Returns a spec with fallback `defaultName` and `defaultBackdrop`.
+  static OverlayLayerSpec make(string defaultName, ColorF defaultBackdrop) {
+    OverlayLayerSpec s;
+    s.fDefaultName = defaultName;
+    s.fBackdrop = defaultBackdrop;
+    return s;
   }
-  if (!eventId.isNull) {
-    b.onMouseDown(eventId);
+
+  /// Sets the layer widget name (empty or null = the default name).
+  void setName(string layerName) {
+    fName = layerName;
   }
-  return b;
+
+  /// Sets the backdrop colour.
+  void setBackdropColor(ColorF color) {
+    fBackdrop = color;
+  }
+
+  /// Chooses the backdrop mouse-down event (null = none).
+  void setBackdropMouseDownEvent(EventId id) {
+    fMouseDownEvent.setId(id);
+  }
+
+  /// The set name, or the default name.
+  string resolvedName() const nothrow @safe @nogc {
+    return orDefault(fName, fDefaultName);
+  }
+
+  /// Starts a hidden, hittable, full-window switcher overlay layer.
+  /// `parent` is allowed to be null.
+  WidgetBuilder startSwitcherLayer(
+    UiSystem ui,
+    Widget parent,
+    EventId defaultBackdropEvent
+  ) const {
+    assert(ui !is null, "ui must not be null");
+    auto switcherModel = new SwitcherModel();
+    switcherModel.selectNone = true;
+    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
+    const clickEvent = fMouseDownEvent.resolve(
+      ui.getEvents(), defaultBackdropEvent
+    );
+    auto b = fullWindowLayerBuilder(
+      ui, parent, resolvedName(), RectF(0, 0, 0, 0), false
+    ).handleInput(true)
+      .switcher(switcherTracker)
+      .switcherHideWhenEmpty(true);
+    if (fBackdrop.a > 0.0f) {
+      b.bg(fBackdrop);
+    }
+    if (!clickEvent.isNull) {
+      b.onMouseDown(clickEvent);
+    }
+    return b;
+  }
+
+private:
+  string fDefaultName;
+  string fName;
+  ColorF fBackdrop;
+  EventChoice fMouseDownEvent;
 }
 
 /// Builds `b` and registers the layer with `ui` as the layer for its

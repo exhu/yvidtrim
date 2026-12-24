@@ -33,9 +33,9 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
-│   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders, opts
-│   │   │   ├── internal/             # common (arrows, view events),
-│   │   │   │                         # composite_view, control_events/models
+│   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders,
+│   │   │   │                         # Size/Control/ActivationOptions
+│   │   │   ├── internal/    # builder helpers, composite_view, control_*
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)

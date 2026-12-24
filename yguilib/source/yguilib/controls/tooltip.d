@@ -5,7 +5,8 @@
  */
 module yguilib.controls.tooltip;
 
-import yguilib.controls.internal.common : FaceSpec, applyFace, orDefault;
+import yguilib.controls.internal.common : FaceSpec, applyFace,
+  fullWindowLayerBuilder, orDefault;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -42,17 +43,9 @@ struct TooltipLayerBuilder {
     assert(ui !is null, "ui must not be null");
     const string layerName = orDefault(widgetName, "tooltipLayer");
 
-    auto layer = WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(layerName)
-      .rect(RectF(0, 0, 0, 0))
-      .visible(true)
-      .autoSize()
-      .anchorLeft(0.0f)
-      .anchorTop(0.0f)
-      .anchorRight(0.0f)
-      .anchorBottom(0.0f)
-      .build();
+    auto layer = fullWindowLayerBuilder(
+      ui, parent, layerName, RectF(0, 0, 0, 0), true
+    ).build();
 
     auto popup = buildPopupWidget(ui, layer, layerName ~ "Popup");
     auto layerComp = new TooltipLayerComponent(popup);
