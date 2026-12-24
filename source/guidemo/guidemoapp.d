@@ -110,7 +110,6 @@ import yguilib.widgets.widget : Widget;
 import guidemo.commands : registerGuidemoCommands;
 import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
-import guidemo.hover_button_system : AnimatedHoverButtonSystem;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
   CanvasPageModel, DemoModel, DemoPage, DialogsPageModel, GamepadPageModel,
   KnobPageModel,
@@ -152,6 +151,7 @@ import guidemo.pages.video_controller : VideoPageController,
 import guidemo.pages.video_page : VideoPage, VideoPageTrackers;
 import guidemo.pages.virtlist_controller : VirtListPageController;
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
+import guidemo.shimmer_system : ShimmerSystem;
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder;
@@ -164,7 +164,7 @@ void main() {
     "yguilib feature demo - guidemo", 1280, 720
   );
   // Register systems and reusable composite widget controllers.
-  app.getUi().registerWidgetSystem(new AnimatedHoverButtonSystem());
+  app.getUi().registerWidgetSystem(new ShimmerSystem());
   registerStandardControls(app.getUi());
   auto hoverBtnController = new HoverButtonController(app.getUi());
   app.getUi().pushController(hoverBtnController);

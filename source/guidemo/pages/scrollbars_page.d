@@ -5,9 +5,8 @@
 module guidemo.pages.scrollbars_page;
 
 import guidemo.common : makeSectionCard;
-import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
-  HoverAnimConfig;
 import guidemo.model : ScrollbarsPageModel;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick;
 import yguilib.events.event_id : EventId;
@@ -624,24 +623,18 @@ private:
     ColorF hoverBorder,
     EventId actionEvent
   ) {
-    HoverAnimConfig cfg;
-    cfg.hoverBg = hoverBg;
-    cfg.pressBg = ColorF(
-      hoverBg.r * 0.6f,
-      hoverBg.g * 0.6f,
-      hoverBg.b * 0.6f,
-      1.0f
+    const pressBg = ColorF(
+      hoverBg.r * 0.6f, hoverBg.g * 0.6f, hoverBg.b * 0.6f, 1.0f
     );
-    cfg.hoverBorder = hoverBorder;
-    cfg.actionEventId = actionEvent;
-
-    AnimatedHoverButtonBuilder b;
+    ButtonBuilder b;
     b.name(btnName)
       .text(caption)
       .bg(bgCol)
       .border(hoverBorder, 1.0f)
       .fixedSize(width, 34.0f)
-      .anim(cfg)
+      .hoverColors(hoverBg, hoverBorder)
+      .pressedColors(pressBg, hoverBorder)
+      .action(actionEvent)
       .build(ui, parent, RectF(0, 0, width, 34));
   }
 

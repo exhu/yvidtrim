@@ -5,13 +5,12 @@
 module guidemo.pages.virtlist_page;
 
 import guidemo.common : makeSectionCard;
-import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
-  HoverAnimConfig;
 import guidemo.model : VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,
   VerticalItemsModel;
 import guidemo.pages.virtlist_providers : HorizontalStripProvider,
   VerticalMediaProvider;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListWidgetView, virtListWidgetViewName;
 import yguilib.events.event_id : EventId;
@@ -557,23 +556,21 @@ private:
     ColorF hoverBg,
     EventId actionEvent
   ) {
-    HoverAnimConfig cfg;
-    cfg.hoverBg = hoverBg;
-    cfg.pressBg = ColorF(
+    const pressBg = ColorF(
       hoverBg.r * 0.6f, hoverBg.g * 0.6f, hoverBg.b * 0.6f, 1.0f
     );
-    cfg.hoverBorder = ColorF(
+    const hoverBorder = ColorF(
       hoverBg.r + 0.18f, hoverBg.g + 0.18f, hoverBg.b + 0.18f, 1.0f
     );
-    cfg.actionEventId = actionEvent;
-
-    AnimatedHoverButtonBuilder b;
+    ButtonBuilder b;
     b.name(btnName)
       .text(caption)
       .bg(bgCol)
-      .border(cfg.hoverBorder, 1.0f)
+      .border(hoverBorder, 1.0f)
       .fixedSize(width, 32.0f)
-      .anim(cfg)
+      .hoverColors(hoverBg, hoverBorder)
+      .pressedColors(pressBg, hoverBorder)
+      .action(actionEvent)
       .build(ui, parent, RectF(0, 0, width, 32));
   }
 

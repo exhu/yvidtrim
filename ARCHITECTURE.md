@@ -22,7 +22,7 @@ yvidtrim/
 │       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
-│       ├── hover_button_system.d # user-extension WidgetSystem showcase
+│       ├── shimmer_system.d # user-extension WidgetSystem showcase
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
 │           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)

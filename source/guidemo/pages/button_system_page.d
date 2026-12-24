@@ -1,13 +1,13 @@
 /**
- * button_system_page.d - Page 4 showcase for AnimatedHoverButtonSystem &
- * AnimatedHoverButtonComponent.
+ * button_system_page.d - Page 4 showcase for buttons with hover colours
+ * (`HoverState`, `StateLook`) and the custom `ShimmerSystem`.
  */
 module guidemo.pages.button_system_page;
 
 import guidemo.common : makeSectionCard;
-import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
-  HoverAnimConfig, HoverButtonConfig;
 import guidemo.model : ButtonSystemPageModel;
+import guidemo.shimmer_system : ShimmerComponent;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -23,8 +23,8 @@ struct ButtonSystemPageEvents {
   EventId countReset;
 }
 
-/// Page 4 widget container showcasing AnimatedHoverButtonSystem and
-/// AnimatedHoverButtonComponent.
+/// Page 4 widget container showcasing hover colours of buttons and the custom
+/// `ShimmerSystem`.
 final class ButtonSystemPage {
   @disable this();
 
@@ -116,8 +116,8 @@ private:
       .name("sysFadingDescLabel")
       .rect(RectF(16, 36, 570, 36))
       .text(
-        "AnimatedHoverButtonSystem updates button colors in preLayout phase. " ~
-          "No manual button registration or wrapper View required."
+        "ButtonBuilder.hoverColors() makes a button fade while hovered. " ~
+          "No button registration or wrapper View required."
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(13.0f)
@@ -139,46 +139,40 @@ private:
   }
 
   void buildFadingButtons(Widget btnRow) {
-    HoverAnimConfig cfg1;
-    cfg1.style = HoverAnimConfig.AnimStyle.fade;
-    cfg1.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
-    cfg1.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
-    cfg1.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
-    cfg1.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b1;
+    const border1 = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
+    ButtonBuilder b1;
     b1.name("sysFadeSlateBtn").text("Slate Button")
       .bg(ColorF(0.18f, 0.20f, 0.25f, 1.0f))
       .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f).anim(cfg1).captionTooltip()
+      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .hoverColors(ColorF(0.28f, 0.38f, 0.55f, 1.0f), border1)
+      .pressedColors(ColorF(0.12f, 0.18f, 0.30f, 1.0f), border1)
+      .action(fEvents.countAction).captionTooltip()
       .build(ui, btnRow, RectF(0, 0, 140, 38));
 
-    HoverAnimConfig cfg2;
-    cfg2.style = HoverAnimConfig.AnimStyle.fade;
-    cfg2.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
-    cfg2.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
-    cfg2.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
-    cfg2.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b2;
+    const border2 = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
+    ButtonBuilder b2;
     b2.name("sysFadeEmeraldBtn")
       .text(
         "Emerald Confirm Action With Long Truncated Caption For Tooltip"
       )
       .bg(ColorF(0.12f, 0.24f, 0.18f, 1.0f))
       .border(ColorF(0.20f, 0.45f, 0.30f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(150.0f, 38.0f).anim(cfg2).captionTooltip()
+      .radius(6.0f).fixedSize(150.0f, 38.0f)
+      .hoverColors(ColorF(0.18f, 0.55f, 0.35f, 1.0f), border2)
+      .pressedColors(ColorF(0.08f, 0.35f, 0.20f, 1.0f), border2)
+      .action(fEvents.countAction).captionTooltip()
       .build(ui, btnRow, RectF(0, 0, 150, 38));
 
-    HoverAnimConfig cfg3;
-    cfg3.style = HoverAnimConfig.AnimStyle.fade;
-    cfg3.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
-    cfg3.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
-    cfg3.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
-    cfg3.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b3;
+    const border3 = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
+    ButtonBuilder b3;
     b3.name("sysFadeCrimsonBtn").text("Crimson Delete")
       .bg(ColorF(0.26f, 0.12f, 0.14f, 1.0f))
       .border(ColorF(0.48f, 0.20f, 0.24f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f).anim(cfg3).captionTooltip()
+      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .hoverColors(ColorF(0.65f, 0.20f, 0.25f, 1.0f), border3)
+      .pressedColors(ColorF(0.40f, 0.10f, 0.15f, 1.0f), border3)
+      .action(fEvents.countAction).captionTooltip()
       .build(ui, btnRow, RectF(0, 0, 140, 38));
   }
 
@@ -208,8 +202,8 @@ private:
       .name("sysFadingNoteBody")
       .rect(RectF(12, 34, 546, 60))
       .text(
-        "- Single Widget node with AnimatedHoverButtonComponent attached\n" ~
-        "- Traversed via ctx.visibleWidgets in preLayout and postLayout\n" ~
+        "- Single Widget node built from generic components\n" ~
+        "- StateLookSystem pulls HoverState and PressState\n" ~
         "- 60 FPS transitions while active, 0% CPU when animations settle"
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
@@ -231,8 +225,8 @@ private:
       .name("sysGradientDescLabel")
       .rect(RectF(16, 36, 580, 36))
       .text(
-        "Continuous shimmer wave calculated during preLayout phase " ~
-          "using cursor normalized coordinates."
+        "The custom ShimmerSystem of guidemo moves the hover color of " ~
+          "StateLook, shifted by the cursor position."
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(13.0f)
@@ -253,47 +247,53 @@ private:
   }
 
   void buildGradientButtons(Widget btnRow) {
-    HoverAnimConfig cfg1;
-    cfg1.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    cfg1.hoverBg = ColorF(0.12f, 0.42f, 0.78f, 1.0f);
-    cfg1.gradientAccentBg = ColorF(0.15f, 0.85f, 0.90f, 1.0f);
-    cfg1.pressBg = ColorF(0.06f, 0.22f, 0.42f, 1.0f);
-    cfg1.hoverBorder = ColorF(0.40f, 0.90f, 1.0f, 1.0f);
-    cfg1.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b1;
+    auto wave1 = new ShimmerComponent(
+      ColorF(0.12f, 0.42f, 0.78f, 1.0f),
+      ColorF(0.15f, 0.85f, 0.90f, 1.0f)
+    );
+    const border1 = ColorF(0.40f, 0.90f, 1.0f, 1.0f);
+    ButtonBuilder b1;
     b1.name("sysGradCyanBtn").text("Cyan Wave")
       .bg(ColorF(0.10f, 0.20f, 0.28f, 1.0f))
       .border(ColorF(0.20f, 0.45f, 0.65f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f).anim(cfg1).captionTooltip()
-      .build(ui, btnRow, RectF(0, 0, 140, 38));
+      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .hoverColors(wave1.baseBg, border1)
+      .pressedColors(ColorF(0.06f, 0.22f, 0.42f, 1.0f), border1)
+      .action(fEvents.countAction).captionTooltip()
+      .build(ui, btnRow, RectF(0, 0, 140, 38))
+      .components.set(wave1);
 
-    HoverAnimConfig cfg2;
-    cfg2.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    cfg2.hoverBg = ColorF(0.78f, 0.35f, 0.12f, 1.0f);
-    cfg2.gradientAccentBg = ColorF(1.0f, 0.82f, 0.20f, 1.0f);
-    cfg2.pressBg = ColorF(0.45f, 0.18f, 0.06f, 1.0f);
-    cfg2.hoverBorder = ColorF(1.0f, 0.88f, 0.35f, 1.0f);
-    cfg2.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b2;
+    auto wave2 = new ShimmerComponent(
+      ColorF(0.78f, 0.35f, 0.12f, 1.0f),
+      ColorF(1.0f, 0.82f, 0.20f, 1.0f)
+    );
+    const border2 = ColorF(1.0f, 0.88f, 0.35f, 1.0f);
+    ButtonBuilder b2;
     b2.name("sysGradSunsetBtn").text("Sunset Glow")
       .bg(ColorF(0.26f, 0.20f, 0.10f, 1.0f))
       .border(ColorF(0.50f, 0.38f, 0.18f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(145.0f, 38.0f).anim(cfg2).captionTooltip()
-      .build(ui, btnRow, RectF(0, 0, 145, 38));
+      .radius(6.0f).fixedSize(145.0f, 38.0f)
+      .hoverColors(wave2.baseBg, border2)
+      .pressedColors(ColorF(0.45f, 0.18f, 0.06f, 1.0f), border2)
+      .action(fEvents.countAction).captionTooltip()
+      .build(ui, btnRow, RectF(0, 0, 145, 38))
+      .components.set(wave2);
 
-    HoverAnimConfig cfg3;
-    cfg3.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    cfg3.hoverBg = ColorF(0.45f, 0.18f, 0.75f, 1.0f);
-    cfg3.gradientAccentBg = ColorF(0.92f, 0.30f, 0.75f, 1.0f);
-    cfg3.pressBg = ColorF(0.28f, 0.10f, 0.42f, 1.0f);
-    cfg3.hoverBorder = ColorF(0.90f, 0.55f, 1.0f, 1.0f);
-    cfg3.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b3;
+    auto wave3 = new ShimmerComponent(
+      ColorF(0.45f, 0.18f, 0.75f, 1.0f),
+      ColorF(0.92f, 0.30f, 0.75f, 1.0f)
+    );
+    const border3 = ColorF(0.90f, 0.55f, 1.0f, 1.0f);
+    ButtonBuilder b3;
     b3.name("sysGradAuroraBtn").text("Purple Aurora")
       .bg(ColorF(0.22f, 0.12f, 0.28f, 1.0f))
       .border(ColorF(0.42f, 0.22f, 0.55f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(145.0f, 38.0f).anim(cfg3).captionTooltip()
-      .build(ui, btnRow, RectF(0, 0, 145, 38));
+      .radius(6.0f).fixedSize(145.0f, 38.0f)
+      .hoverColors(wave3.baseBg, border3)
+      .pressedColors(ColorF(0.28f, 0.10f, 0.42f, 1.0f), border3)
+      .action(fEvents.countAction).captionTooltip()
+      .build(ui, btnRow, RectF(0, 0, 145, 38))
+      .components.set(wave3);
   }
 
   void buildGradientNoteBox(Widget card) {
@@ -323,8 +323,8 @@ private:
       .rect(RectF(12, 34, 556, 60))
       .text(
         "- Continuous wave oscillation at 60 FPS while cursor is hovered\n" ~
-        "- System queries cursorNormX/Y directly from hit test\n" ~
-        "- Automatically suspends timeout when cursor departs"
+        "- StateLook keeps painting, fading and pressing the button\n" ~
+        "- The timer stops when the cursor departs"
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(12.0f)
@@ -367,30 +367,26 @@ private:
   }
 
   void buildActionButtons(Widget actionRow) {
-    HoverAnimConfig cfg1;
-    cfg1.style = HoverAnimConfig.AnimStyle.fade;
-    cfg1.hoverBg = ColorF(0.25f, 0.45f, 0.80f, 1.0f);
-    cfg1.pressBg = ColorF(0.10f, 0.22f, 0.45f, 1.0f);
-    cfg1.hoverBorder = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
-    cfg1.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder b1;
+    const border1 = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
+    ButtonBuilder b1;
     b1.name("sysIncrementBtn").text("+ Click Increment")
       .bg(ColorF(0.15f, 0.30f, 0.55f, 1.0f))
       .border(ColorF(0.30f, 0.55f, 0.95f, 1.0f), 1.5f)
-      .radius(8.0f).fixedSize(180.0f, 42.0f).anim(cfg1).captionTooltip()
+      .radius(8.0f).fixedSize(180.0f, 42.0f)
+      .hoverColors(ColorF(0.25f, 0.45f, 0.80f, 1.0f), border1)
+      .pressedColors(ColorF(0.10f, 0.22f, 0.45f, 1.0f), border1)
+      .action(fEvents.countAction).captionTooltip()
       .build(ui, actionRow, RectF(0, 0, 180, 42));
 
-    HoverAnimConfig cfg2;
-    cfg2.style = HoverAnimConfig.AnimStyle.fade;
-    cfg2.hoverBg = ColorF(0.30f, 0.34f, 0.40f, 1.0f);
-    cfg2.pressBg = ColorF(0.14f, 0.16f, 0.18f, 1.0f);
-    cfg2.hoverBorder = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
-    cfg2.actionEventId = fEvents.countReset;
-    AnimatedHoverButtonBuilder b2;
+    const border2 = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
+    ButtonBuilder b2;
     b2.name("sysResetCounterBtn").text("Reset Counter")
       .bg(ColorF(0.20f, 0.22f, 0.26f, 1.0f))
       .border(ColorF(0.35f, 0.38f, 0.45f, 1.0f), 1.0f)
-      .radius(8.0f).fixedSize(140.0f, 42.0f).anim(cfg2).captionTooltip()
+      .radius(8.0f).fixedSize(140.0f, 42.0f)
+      .hoverColors(ColorF(0.30f, 0.34f, 0.40f, 1.0f), border2)
+      .pressedColors(ColorF(0.14f, 0.16f, 0.18f, 1.0f), border2)
+      .action(fEvents.countReset).captionTooltip()
       .build(ui, actionRow, RectF(0, 0, 140, 42));
   }
 
@@ -420,8 +416,8 @@ private:
       .name("sysCounterHintLabel")
       .rect(RectF(16, 50, 538, 44))
       .text(
-        "AnimatedHoverButtonSystem dispatches action events on button\n" ~
-        "release, seamlessly modifying model state via DemoController."
+        "PressActionSystem sends the action event on button release or\n" ~
+        "Enter/Space, seamlessly modifying model state via DemoController."
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(12.0f)
@@ -442,10 +438,10 @@ private:
       .name("sysArchDescLabel")
       .rect(RectF(16, 36, 580, 50))
       .text(
-        "A button instance is a single Widget with " ~
-          "AnimatedHoverButtonComponent.\n" ~
-        "AnimatedHoverButtonSystem handles event, preLayout, and postLayout\n" ~
-        "phases without requiring manual registration or wrapper Views."
+        "A button is a single Widget with PressAction, PressState, " ~
+          "HoverState\n" ~
+        "and StateLook. Built-in systems handle them; an application adds\n" ~
+        "its own effects with a custom component and WidgetSystem."
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(12.0f)
@@ -467,32 +463,32 @@ private:
   }
 
   void buildPillButtons(Widget pillRow) {
-    HoverAnimConfig pillCfg1;
-    pillCfg1.style = HoverAnimConfig.AnimStyle.fade;
-    pillCfg1.hoverBg = ColorF(0.40f, 0.28f, 0.60f, 1.0f);
-    pillCfg1.pressBg = ColorF(0.18f, 0.12f, 0.26f, 1.0f);
-    pillCfg1.hoverBorder = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
-    pillCfg1.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder p1;
+    const border1 = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
+    ButtonBuilder p1;
     p1.name("sysPillFadeBtn").text("Pill Button (r=18)")
       .bg(ColorF(0.22f, 0.16f, 0.32f, 1.0f))
       .border(ColorF(0.45f, 0.32f, 0.65f, 1.5f), 1.5f)
-      .radius(18.0f).fixedSize(170.0f, 36.0f).anim(pillCfg1).captionTooltip()
+      .radius(18.0f).fixedSize(170.0f, 36.0f)
+      .hoverColors(ColorF(0.40f, 0.28f, 0.60f, 1.0f), border1)
+      .pressedColors(ColorF(0.18f, 0.12f, 0.26f, 1.0f), border1)
+      .action(fEvents.countAction).captionTooltip()
       .build(ui, pillRow, RectF(0, 0, 170, 36));
 
-    HoverAnimConfig pillCfg2;
-    pillCfg2.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    pillCfg2.hoverBg = ColorF(0.15f, 0.50f, 0.35f, 1.0f);
-    pillCfg2.gradientAccentBg = ColorF(0.25f, 0.92f, 0.65f, 1.0f);
-    pillCfg2.pressBg = ColorF(0.08f, 0.30f, 0.20f, 1.0f);
-    pillCfg2.hoverBorder = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
-    pillCfg2.actionEventId = fEvents.countAction;
-    AnimatedHoverButtonBuilder p2;
+    auto wave2 = new ShimmerComponent(
+      ColorF(0.15f, 0.50f, 0.35f, 1.0f),
+      ColorF(0.25f, 0.92f, 0.65f, 1.0f)
+    );
+    const border2 = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
+    ButtonBuilder p2;
     p2.name("sysPillWaveBtn").text("Pill Wave (r=18)")
       .bg(ColorF(0.14f, 0.26f, 0.24f, 1.0f))
       .border(ColorF(0.28f, 0.55f, 0.50f, 1.5f), 1.5f)
-      .radius(18.0f).fixedSize(170.0f, 36.0f).anim(pillCfg2).captionTooltip()
-      .build(ui, pillRow, RectF(0, 0, 170, 36));
+      .radius(18.0f).fixedSize(170.0f, 36.0f)
+      .hoverColors(wave2.baseBg, border2)
+      .pressedColors(ColorF(0.08f, 0.30f, 0.20f, 1.0f), border2)
+      .action(fEvents.countAction).captionTooltip()
+      .build(ui, pillRow, RectF(0, 0, 170, 36))
+      .components.set(wave2);
   }
 
   void buildArchBox(Widget card) {
@@ -521,9 +517,8 @@ private:
       .name("sysArchBody")
       .rect(RectF(12, 28, 556, 72))
       .text(
-        "1. AppEvent -> AnimatedHoverButtonSystem.handleEvent\n" ~
-        "2. preLayout: AnimatedHoverButtonSystem updates colors " ~
-          "(dirty=visuals)\n" ~
+        "1. AppEvent -> InputSystem sets HoverState and PressState\n" ~
+        "2. update: StateLookSystem fades colors (dirty=visuals)\n" ~
         "3. layout: LayoutSystem recalculates geometry (if layoutDirty)\n" ~
         "4. render: WidgetPainterSystem draws widgets to window"
       )
@@ -540,15 +535,20 @@ private:
 }
 
 unittest {
-  import guidemo.hover_button_system : AnimatedHoverButtonComponent;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
+  size_t waveCount;
   void checkButtons(Widget node, ref size_t count, ref bool foundLong) {
     if (node is null) {
       return;
     }
-    if (node.components.has!AnimatedHoverButtonComponent()) {
+    if (node.components.pressAction !is null) {
       count++;
+      assert(!node.components.pressAction.event.isNull);
+      assert(node.components.hoverState !is null);
+      if (node.components.has!ShimmerComponent()) {
+        waveCount++;
+      }
       assert(node.components.tooltip !is null);
       assert(node.components.textLabel !is null);
       const string resolved = node.components.tooltip.resolveText(node);
@@ -573,6 +573,6 @@ unittest {
   size_t buttonCount = 0;
   bool foundLongCaption = false;
   checkButtons(page.getRootWidget(), buttonCount, foundLongCaption);
-  assert(buttonCount >= 10);
+  assert(buttonCount == 10 && waveCount == 4);
   assert(foundLongCaption);
 }

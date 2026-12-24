@@ -5,9 +5,8 @@
 module guidemo.pages.tabcontrol_page;
 
 import guidemo.common : makeSectionCard;
-import guidemo.hover_button_system : AnimatedHoverButtonBuilder,
-  HoverAnimConfig;
 import guidemo.model : TabControlPageModel;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
@@ -397,11 +396,11 @@ private:
   }
 
   void buildTabCountButtons(Widget btnRow) {
-    HoverAnimConfig addCfg;
+    MutationButtonConfig addCfg;
     addCfg.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
     addCfg.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
     addCfg.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
-    addCfg.actionEventId = fEvents.addTab;
+    addCfg.action = fEvents.addTab;
     makeMutationButton(
       btnRow,
       "addTabBtn",
@@ -411,11 +410,11 @@ private:
       addCfg
     );
 
-    HoverAnimConfig remCfg;
+    MutationButtonConfig remCfg;
     remCfg.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
     remCfg.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
     remCfg.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
-    remCfg.actionEventId = fEvents.removeTab;
+    remCfg.action = fEvents.removeTab;
     makeMutationButton(
       btnRow,
       "removeTabBtn",
@@ -425,11 +424,11 @@ private:
       remCfg
     );
 
-    HoverAnimConfig rstCfg;
+    MutationButtonConfig rstCfg;
     rstCfg.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
     rstCfg.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
     rstCfg.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
-    rstCfg.actionEventId = fEvents.resetTabs;
+    rstCfg.action = fEvents.resetTabs;
     makeMutationButton(
       btnRow,
       "resetTabsBtn",
@@ -441,11 +440,11 @@ private:
   }
 
   void buildViewportSizeButtons(Widget btnRow) {
-    HoverAnimConfig narCfg;
+    MutationButtonConfig narCfg;
     narCfg.hoverBg = ColorF(0.55f, 0.40f, 0.18f, 1.0f);
     narCfg.pressBg = ColorF(0.35f, 0.25f, 0.08f, 1.0f);
     narCfg.hoverBorder = ColorF(0.85f, 0.65f, 0.35f, 1.0f);
-    narCfg.actionEventId = fEvents.narrowViewport;
+    narCfg.action = fEvents.narrowViewport;
     makeMutationButton(
       btnRow,
       "narrowViewportBtn",
@@ -455,11 +454,11 @@ private:
       narCfg
     );
 
-    HoverAnimConfig widCfg;
+    MutationButtonConfig widCfg;
     widCfg.hoverBg = ColorF(0.35f, 0.30f, 0.55f, 1.0f);
     widCfg.pressBg = ColorF(0.20f, 0.15f, 0.35f, 1.0f);
     widCfg.hoverBorder = ColorF(0.65f, 0.55f, 0.90f, 1.0f);
-    widCfg.actionEventId = fEvents.widenViewport;
+    widCfg.action = fEvents.widenViewport;
     makeMutationButton(
       btnRow,
       "widenViewportBtn",
@@ -470,21 +469,32 @@ private:
     );
   }
 
+  /// Hover and press colours and the event of a mutation button.
+  static struct MutationButtonConfig {
+    ColorF hoverBg;
+    ColorF pressBg;
+    /// Border while hovered or pressed.
+    ColorF hoverBorder;
+    EventId action;
+  }
+
   void makeMutationButton(
     Widget parent,
     string btnName,
     string caption,
     float width,
     ColorF bgCol,
-    in HoverAnimConfig cfg
+    in MutationButtonConfig cfg
   ) {
-    AnimatedHoverButtonBuilder b;
+    ButtonBuilder b;
     b.name(btnName)
       .text(caption)
       .bg(bgCol)
       .border(cfg.hoverBorder, 1.0f)
       .fixedSize(width, 34.0f)
-      .anim(cfg)
+      .hoverColors(cfg.hoverBg, cfg.hoverBorder)
+      .pressedColors(cfg.pressBg, cfg.hoverBorder)
+      .action(cfg.action)
       .captionTooltip()
       .build(ui, parent, RectF(0, 0, width, 34));
   }

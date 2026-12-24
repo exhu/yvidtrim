@@ -1,5 +1,5 @@
 /**
- * button_system_controller.d - Page 4 controller for AnimatedHoverButtonSystem.
+ * button_system_controller.d - Page 4 controller: action and reset events.
  */
 module guidemo.pages.button_system_controller;
 
