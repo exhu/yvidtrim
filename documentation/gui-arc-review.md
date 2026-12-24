@@ -14,7 +14,7 @@ Code marked "proposed" does not exist yet.
 | Bindings            | Can work without subscriptions, but not needed now   |
 | Keyed child lists   | Defer until a list can reorder with live row state   |
 | `Behavior`          | Worth a trial on `Checkbox`, then `TabControl`       |
-| Sink as paint offset| Do it: small, removes full layouts on every click    |
+| Sink as paint offset| Done (`Widget.contentOffset`)                        |
 | Shared frame clock  | Do it before adding more animations                  |
 | Layout boundaries   | Start with "size unchanged, so stop"                 |
 | Rect batching       | Profile first; clipping must be solved with it       |
@@ -398,6 +398,9 @@ Continue with `TabControl` if it is clearly simpler. This also answers the
 `TODO.md` question on whether `Button` and `Checkbox` should be components.
 
 ## 5. Make the sink a paint offset
+
+**Done**, in `StateLook` instead of `ButtonComponent`, which no longer exists.
+The text below describes the state before.
 
 **Today.** A pressed button's caption moves down by up to `sinkPx` (2 px).
 `ButtonComponent.applySink` does this by growing the top padding, shrinking the

@@ -52,7 +52,7 @@ yvidtrim/
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
 │   │   ├── widgets/       # widget.d (Widget, components), builder, fixture
-│   │   │   ├── *_comp.d   # components (layout, drawing, input, button, ...)
+│   │   │   ├── *_comp.d   # components (layout, drawing, input, state_look, …)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
 │   │   │                  # text_edit_state, focus*, scroll_textbox_key
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
@@ -98,23 +98,23 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
-           ├─► Button/KeyActivation/TextEdit ──► Enter/Space; text/IME, copy
+           ├─► KeyActivation/TextEdit ──► Enter/Space; text/IME, copy
            ├─► ScrollableTextBoxKeySystem ──► focused scroll keys & click-focus
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
            ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
-           ├─► ButtonSystem ──► press anim + actionEvent (passViewEvent)
+           │     └─► PressActionSystem (also from keys) ──► event/command
            ├─► DialogLayerSystem ──► Esc ──► top dialog `dialogCancelEvent`
            └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 
-**Buttons & checkboxes**: `ButtonSystem` drives `components.button`; a checkbox
-is a widget tree shown by `CheckboxWidgetView` from a `CheckboxModel`, needing
-`registerCheckbox`. `.command(def)` of both builders fires a command and mirrors
-`CommandStateModel` (`enabled`, checkable `checked`; also in `PopupMenu`).
-`ButtonRepeat` auto-repeats.
+**Buttons & checkboxes**: a button is one widget with `PressAction` (event or
+command; `PressRepeat`) and `StateLook` (colours by state, press fade; no
+layout). A checkbox is a tree shown by `CheckboxWidgetView` from a
+`CheckboxModel`, needing `registerCheckbox`. `.command(def)` of both builders
+fires it and mirrors its `CommandStateModel` state (also in `PopupMenu`).
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):

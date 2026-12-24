@@ -18,8 +18,8 @@ can check if they should handle that widget's event.
 Based on reading the code on 2026-12-24. Paths are relative to
 `yguilib/source/yguilib/`.
 
-**Short answer.** The checkbox is now built as this design asks (steps 1-6 of
-the plan are done; step 7 is open). Before, it was one widget whose behavior,
+**Short answer.** The checkbox is now built as this design asks (all steps of
+the plan are done). Before, it was one widget whose behavior,
 drawing and size were built into the library. Its `CheckboxSystem` existed
 because a plain widget tree could not express:
 
@@ -184,7 +184,7 @@ pressed, `InputSystem` drops the press without sending `mouseUp`, so a control
 that relies on events would stay in its pressed look. A key press sends no
 mouse events at all.
 
-This also lets `ButtonSystem` drop its own tracking later.
+Buttons use it too, so `ButtonSystem` and its own tracking are gone (step 7).
 
 ### 4. Model reference (done)
 
@@ -252,7 +252,7 @@ from the view root: `widget` is then the root, and outer views change only
 ```
 checkbox          ViewComponent, ViewArguments, Focus,
  |                KeyboardEvent.activate, PressState, flex row
- |- box           Background, Border, IconComponent (check mark)
+ |- box           Background, Border, IconComponent (check mark), StateLook
  |- label         TextLabel
  `- tapArea       Anchor (negative insets), handleInput,
                   MouseEvent.click = activate, Tooltip
@@ -281,8 +281,7 @@ That is fine for dialogs; rows in long lists should be measured first.
 ## Plan
 
 Input state lives on the widgets, in components written by the input systems,
-as `FocusSystem` already does with `Focus.focused`. Steps not marked "done" are
-proposals.
+as `FocusSystem` already does with `Focus.focused`.
 
 ### Step 1. `MouseEvent.click` (done)
 
@@ -359,13 +358,8 @@ final class PressState : WidgetComponent {
   systems request one when a flag changes.
 - Disable, hide and focus loss while pressed are noticed in `preLayout`. A press
   and release handled in one loop step show no pressed look.
-- `Background` knows nothing about it, so `CheckboxWidgetView` picks the color,
-  and calls `update(WidgetUpdateScope.visuals)` when it changes:
-
-```d
-box.components.background.color =
-  press.isPressed() ? style.pressedBoxBg : colorFromChecked(model.checked);
-```
+- `Background` knows nothing about it. Since step 7 the box has a `StateLook`,
+  which picks the color; before, `CheckboxWidgetView` did.
 
 Not planned:
 
@@ -393,10 +387,32 @@ Not planned:
 - The caption and the box can be 1 px lower than before: a flex row rounds a
   half pixel up, the old painter rounded it down.
 
-### Step 7. Decide on `Button`
+### Step 7. `Button` without its own system (done)
 
-It has press animation and auto-repeat, so it may keep a system even if its
-click and key handling become shared.
+`ButtonSystem` did four jobs, none specific to buttons:
+
+| Job                             | Now                                     |
+|---------------------------------|-----------------------------------------|
+| Detecting presses               | `InputSystem`, `KeyActivationSystem`    |
+| Colors by state, fade, sink     | `StateLook` + `StateLookSystem`         |
+| Press/release trigger, repeat   | `PressAction` + `PressActionSystem`     |
+| Command firing, enabled/checked | `PressAction` + `PressActionSystem`     |
+
+- A button is still one widget, made by `ButtonBuilder`. It has no `WidgetView`
+  + controller pair: there are no children to keep in sync, and every control
+  that contains buttons would have to register the pair.
+- `StateLookSystem` pulls `PressState`, `isEffectivelyEnabled` and `isChecked`.
+  It also runs in the `update` phase: a changed `PressState` requests an update,
+  and with nothing dirty that does not reach `preLayout`.
+- The input systems call `PressActionSystem` directly, so a press and release
+  handled in one loop step still fires.
+- The sink is a paint offset (`Widget.contentOffset`), so a click needs no
+  layout.
+- The checkbox box uses `StateLook` too, and so fades when pressed.
+- Changed behavior: auto-repeat stops when the pointer leaves the window, and
+  returning with the button held and releasing over it is a click.
+- Not done: hover colors. With them, guidemo's `AnimatedHoverButtonSystem` could
+  use `StateLook`.
 
 ### Effect on the code style rule
 

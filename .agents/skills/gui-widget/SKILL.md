@@ -66,9 +66,11 @@ Before writing code, select the pattern that matches the control's lifecycle:
 Use for structural sections (headers, footers, cards, panels) inside a View or
 Page class (see `source/guidemo/view.d`).
 - For plain push buttons with press animation, disabled state, and optional
-  auto-repeat, use `ButtonBuilder` (`yguilib.controls.button`; component in
-  `yguilib.widgets.button_comp`): `ButtonSystem`
-  is built into `UiSystemImpl` and needs no manual registration. Use raw
+  auto-repeat, use `ButtonBuilder` (`yguilib.controls.button`). It needs no
+  registration.
+- To give another widget the same behavior, attach the components a button is
+  made of: `PressAction` (event or command on press or release, repeat),
+  `PressState` and `StateLook` (colours by state, press animation). Use raw
   `WidgetBuilder` + `.onMouseDown(...)`/`.onMouseUp(...)` only for custom
   clickable surfaces that should not have button press behavior.
 - Size text buttons to their caption: use `.autoWidth()` + `.minWidth(w)` +
