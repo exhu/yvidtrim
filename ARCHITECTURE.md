@@ -33,9 +33,9 @@ yvidtrim/
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
-│   │   │   ├── button.d, checkbox.d, combobox.d # builders (combo: + menu)
+│   │   │   ├── button.d, checkbox*.d, combobox.d # builders; cb model, view
 │   │   │   ├── internal/             # common (arrows, view events),
-│   │   │   │                         # composite_view, control_events
+│   │   │   │                         # composite_view, control_events/models
 │   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
@@ -113,8 +113,8 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
 **Buttons & checkboxes**: `ButtonSystem`/`CheckboxSystem` drive built-in
 `components.button`/`components.checkbox` (`ButtonBuilder`, `CheckboxBuilder`);
 `.command(def)` fires a command and mirrors `CommandStateModel` (`enabled` and
-checkable `checked`); `preLayout` applies disabled/checked visuals. Checkable
-commands also sync with `PopupMenu` command items; `ButtonRepeat` auto-repeats.
+checkable `checked`, also in `PopupMenu` items); `preLayout` applies visuals.
+`ButtonRepeat` auto-repeats. `CheckboxModel`/`CheckboxWidgetView`: unused yet.
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):

@@ -20,6 +20,7 @@ import yguilib.controller : Controller, DefaultController, Effects,
   HandleResult;
 import yguilib.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.internal.control_events : registerControlEvents;
+import yguilib.controls.internal.control_models : registerControlModels;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model_registry : ModelRegistry;
@@ -100,6 +101,7 @@ class UiSystemImpl : UiSystem {
     fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
     pipeline.registerSystem(fCommandKeySystem);
     registerControlEvents(fEvents);
+    registerControlModels(fModels);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
   }

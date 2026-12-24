@@ -27,9 +27,10 @@ is one widget whose behavior, drawing and size are built into the library.
 2. a key press delivered to the focused widget as a view event;
 3. a model reference that keeps the view's children up to date.
 
-The first two now exist (steps 1 and 2 of the plan), and so does an enabled
-state inherited from ancestors (step 3). With the third,
-`CheckboxComponent` and `CheckboxSystem` can go.
+All three now exist (steps 1, 2 and 4 of the plan), and so does an enabled
+state inherited from ancestors (step 3). What remains is the pressed look
+(step 5) and the switch itself (step 6), after which `CheckboxComponent`
+and `CheckboxSystem` can go.
 
 ## The checkbox today
 
@@ -127,8 +128,8 @@ So the component mostly makes up for missing general features. The parts that
 really belong to a checkbox are its style and "show the mark when checked".
 
 `WidgetView` + controller is the existing way to add such logic, as `ComboBox`
-does, but it needs a name, startup registration and a widget-to-state map. That
-is a lot for a checkbox.
+does. It needs a name, startup registration and a widget-to-state map, but no
+second mechanism, so the new checkbox uses it (step 4).
 
 Costs of the current approach:
 
@@ -188,21 +189,24 @@ mouse events at all.
 
 This also lets `ButtonSystem` drop its own tracking later.
 
-### 4. Model reference
+### 4. Model reference (done)
 
-Add a small model and let the view pull it (proposed):
+A small model that the view pulls (`controls/checkbox_model.d`):
 
 ```d
-final class CheckboxModel : VersionedModel {
-  bool checked;
-  bool enabled = true;
+abstract class CheckboxModel : VersionedModel {
+  bool getChecked() const;
+  bool getEnabled() const;
 }
 ```
 
-Something must own the tracker and update the children. `ViewComponent` has
-only a `widgetViewName` string for this. A per-instance object is simpler; see
-`Behavior` in `gui-arc-review.md`, section 4. Commands need an adapter, since
-their state is in `CommandStateModel`, keyed by command id.
+- `CheckboxStateModel` owns its values.
+- `CommandCheckboxModel` reads one command of `CommandStateModel`.
+
+`CheckboxWidgetView` (`controls/checkbox_view.d`), named in
+`ViewComponent.widgetViewName`, owns the trackers and updates the children. A
+per-instance `Behavior` object (`gui-arc-review.md`, section 4) was not added:
+it would be a second mechanism beside `WidgetView`.
 
 ### 5. Enabled state for a whole view (done)
 
@@ -213,7 +217,7 @@ area, which still blocks the pointer.
 
 ### 6. Declared events and arguments
 
-Implemented; no composite uses them yet:
+Implemented; used by the new checkbox view (step 4):
 
 | Declared by the composite          | Passed by the user                    |
 |------------------------------------|---------------------------------------|
@@ -249,7 +253,7 @@ from the view root: `widget` is then the root, and outer views change only
 ## The checkbox after these changes (proposed)
 
 ```
-checkbox          ViewComponent (activate -> args.toggled), Focus,
+checkbox          ViewComponent, ViewArguments, Focus,
  |                KeyboardEvent.activate, PressState, flex row
  |- box           Background, Border, IconComponent (check mark)
  |- label         TextLabel
@@ -259,10 +263,15 @@ checkbox          ViewComponent (activate -> args.toggled), Focus,
 
 ```
 click on tapArea ----+
-                     +-- activate --> root renames --> args.toggled
-Enter/Space on root -+                                      |
-                                                       controller
-box, label <-- view sync <-- CheckboxModel <-- commit ------+
+                     +-- activate --> root renames --> press
+Enter/Space on root -+                                   |
+                                          CheckboxWidgetViewController
+                                                         | toggled, from root
+                                                         v
+                                          args.events --> user event
+                                                         |
+                                                   app controller
+box, label <-- CheckboxWidgetView <-- CheckboxModel <-- commit
 ```
 
 The root needs `handleInput` only if it must block the pointer without a tap
@@ -327,14 +336,16 @@ bool isEffectivelyEnabled(const Widget w);
 - Existing screens are not affected: they disable only widgets without
   children.
 
-### Step 4. Model and per-instance sync
+### Step 4. Model, view and controller (done)
 
-- Add `CheckboxModel` (4) and builder methods that fill `ViewArguments` (6).
-- Add an adapter that exposes one command of `CommandStateModel` as a
-  `CheckboxModel`, so the checkbox knows nothing about commands.
-- Add the per-instance object that owns the tracker and updates `box` and
-  `label`. It runs after input and `updateView()`, before the redraw check.
-- Send `toggled` from the checkbox root, so `widget` identifies it (7).
+- `CheckboxModel`, `CheckboxStateModel` and the command adapter
+  `CommandCheckboxModel` (4). The type is registered as `"yguilib.checkbox"`.
+- `CheckboxWidgetView` keeps one entry per checkbox root and sets the colors
+  and the check mark of `box` and `label`. `bindCheckbox` adds an entry.
+- `CheckboxWidgetViewController` answers `press` with `toggled`, sent from the
+  root, so `widget` identifies the checkbox (7). It does not change the model.
+- `registerCheckbox`, also called by `registerStandardControls`.
+- `CheckboxBuilder` does not use any of this until step 6.
 
 ### Step 5. `PressState`
 
@@ -349,8 +360,10 @@ final class PressState : WidgetComponent {
 
 - The mouse presses `tapArea`, keys act on the root. Each system sets its flag
   on the nearest ancestor-or-self with `PressState`, so both reach the root.
-- `Background` knows nothing about it, so the sync object from step 4 picks the
-  color, and calls `update(WidgetUpdateScope.visuals)` when it changes:
+- `CheckboxWidgetView.update()` runs only after an update request, which a press
+  does not make. The systems must request one when a flag changes.
+- `Background` knows nothing about it, so `CheckboxWidgetView` picks the color,
+  and calls `update(WidgetUpdateScope.visuals)` when it changes:
 
 ```d
 box.components.background.color =
@@ -369,6 +382,15 @@ Not planned:
   almost unchanged. Replace uses of `components.checkbox` in `yvidtrim`.
 - Remove `CheckboxComponent`, `CheckboxSystem`, and the checkbox branches in
   the painter and `calcContentSize`.
+- Fix late sync. The apps push the standard controls before their own
+  controllers, and `updateView()` runs oldest first. A model commit or a
+  disabled ancestor set in an app's `updateView()` is therefore shown only on
+  the next update. `MainView.update()` sets its checkboxes there today: move
+  that to `handleEvent()`/`update()`, or request another update.
+- Fire commands. `toggled` has no `CommandPayload`, so mapping it to a command
+  id is not enough; `CommandCheckboxModel` covers only the state.
+- Apps and tests that build checkboxes will need `registerCheckbox` or
+  `registerStandardControls`.
 - Update `ARCHITECTURE.md`.
 
 ### Step 7. Decide on `Button`
@@ -389,5 +411,5 @@ is simpler, clarify the rule:
 - Specific controls (checkbox, switch, radio): composites built from them,
   without their own system.
 
-The rule also assigns composites to a `Controller`. Adjust that part if model
-sync moves to a per-instance object (see 4 above).
+The rule also assigns composites to a `Controller`, which fits the
+`WidgetView` + controller pair of step 4.
