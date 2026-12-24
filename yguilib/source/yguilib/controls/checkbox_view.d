@@ -1,7 +1,8 @@
 /**
  * checkbox_view.d - View and controller of a checkbox built as a widget tree:
  *
- *     root      ViewComponent, ViewArguments, Focus, flex row
+ *     root      ViewComponent, ViewArguments, Focus, flex row; optional
+ *      |          PressState for the pressed look
  *      |- box      Background, Border; the check mark icon is set here
  *      |- label    TextLabel
  *      `- tapArea  optional, sends `CheckboxEvents.activate`
@@ -187,8 +188,8 @@ final class CheckboxEntry {
     }
   }
 
-  /// Applies the model and the enabled state of the ancestors to the widgets.
-  /// Returns true if something changed.
+  /// Applies the model, the enabled state of the ancestors and the press state
+  /// to the widgets. Returns true if something changed.
   bool sync() {
     const CheckboxModel m = fTracker.getModel();
     if (fTracker.update()) {
@@ -196,12 +197,16 @@ final class CheckboxEntry {
     }
     const bool checked = m.getChecked();
     const bool enabled = isEffectivelyEnabled(fRoot);
-    if (fApplied && checked == fChecked && enabled == fEnabled) {
+    const press = fRoot.components.pressState;
+    const bool pressed = press !is null && press.isPressed();
+    if (fApplied && checked == fChecked && enabled == fEnabled &&
+        pressed == fPressed) {
       return false;
     }
     fApplied = true;
     fChecked = checked;
     fEnabled = enabled;
+    fPressed = pressed;
     applyLook();
     return true;
   }
@@ -213,16 +218,19 @@ private:
   Widget fRoot;
   Widget fBox;
   Widget fLabel;
-  /// False until `fChecked` and `fEnabled` are shown by the widgets.
+  /// False until the state below is shown by the widgets.
   bool fApplied = false;
   bool fChecked;
   bool fEnabled;
+  bool fPressed;
 
   void applyLook() {
     if (fEnabled) {
       applyBgAndBorderColors(
         fBox,
-        fChecked ? fStyle.checkedBoxBg : fStyle.boxBg,
+        fPressed
+          ? fStyle.pressedBoxBg
+          : (fChecked ? fStyle.checkedBoxBg : fStyle.boxBg),
         fChecked ? fStyle.checkedBoxBorder : fStyle.boxBorder
       );
     } else {
@@ -267,6 +275,7 @@ version (unittest) {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.input_comp : PressState;
   import yguilib.widgets.internal.input_system : InputSystem;
   import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
   import yguilib.widgets.system : WidgetSystemContext;
@@ -312,6 +321,7 @@ version (unittest) {
         )
         .argModel(checkboxModelParam, m)
         .focus(false)
+        .component(new PressState())
         .onActivate(events.activate)
         .flexRow()
         .child((WidgetBuilder c) {
@@ -499,4 +509,26 @@ unittest {
   assert(f.view.isBound(f.root));
   otherModel.setChecked(false);
   assert(!f.view.update());
+}
+
+// The pressed look replaces the box fill only, and not while disabled.
+unittest {
+  auto f = new CheckboxFixture();
+  Widget box = f.boxOf(f.root);
+  f.model.setChecked(true);
+  f.view.update();
+
+  f.root.components.pressState.byMouse = true;
+  assert(f.view.update() && !f.view.update());
+  assert(box.components.background.color == f.style.pressedBoxBg);
+  assert(box.components.border.color == f.style.checkedBoxBorder);
+  assert(f.hasMark(f.root));
+
+  f.model.setEnabled(false);
+  assert(f.view.update());
+  assert(box.components.background.color == f.style.disabledBoxBg);
+  f.model.setEnabled(true);
+  f.root.components.pressState.byMouse = false;
+  assert(f.view.update());
+  assert(box.components.background.color == f.style.checkedBoxBg);
 }

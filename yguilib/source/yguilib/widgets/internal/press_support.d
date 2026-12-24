@@ -14,6 +14,7 @@ import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget;
+import yguilib.widgets.input_comp : PressState;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemContext,
   WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidget;
@@ -198,6 +199,47 @@ struct PressTracker {
       pressed = null;
     }
   }
+}
+
+/// Returns the `PressState` nearest at or above `w`, or null if there is none.
+/// `w` is allowed to be null.
+PressState pressStateFromWidget(Widget w) {
+  for (; w !is null; w = w.getParent()) {
+    if (w.components.pressState !is null) {
+      return w.components.pressState;
+    }
+  }
+  return null;
+}
+
+/// The one `PressState` an input system currently marks as pressed through its
+/// flag `flag` (`"byMouse"` or `"byKey"`).
+struct PressMark(string flag) {
+  /// Moves the mark to `next` (null = none). When that changes something,
+  /// requests an update through `host` (allowed to be null: no request).
+  void moveTo(PressState next, WidgetSystemHost host) {
+    if (next is fState) {
+      return;
+    }
+    if (fState !is null) {
+      __traits(getMember, fState, flag) = false;
+    }
+    fState = next;
+    if (fState !is null) {
+      __traits(getMember, fState, flag) = true;
+    }
+    if (host !is null) {
+      host.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+    }
+  }
+
+  /// True while a `PressState` is marked.
+  bool isActive() const nothrow @safe @nogc {
+    return fState !is null;
+  }
+
+private:
+  PressState fState;
 }
 
 /// Returns true for an Enter, keypad Enter or Space key without Ctrl, Alt or

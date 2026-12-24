@@ -55,6 +55,25 @@ final class KeyboardEvent : WidgetComponent {
   EventId activate;
 }
 
+/**
+ * Whether a widget or a control inside it is pressed, for a pressed look. Put
+ * it on the view root; `InputSystem` and `KeyActivationSystem` set the nearest
+ * one at or above the pressed widget and request an update when it changes.
+ * The view reads it in its `update()`.
+ */
+final class PressState : WidgetComponent {
+  /// The primary button is held and the pointer is over the pressed widget.
+  /// Written only by `InputSystem`.
+  bool byMouse;
+  /// The key of `KeyboardEvent.activate` is held. Written only by
+  /// `KeyActivationSystem`.
+  bool byKey;
+
+  bool isPressed() const nothrow @safe @nogc {
+    return byMouse || byKey;
+  }
+}
+
 import yguilib.events.app_event : AppEvent;
 
 /// Cursor capture mode applied while a button pressed on a widget is held.

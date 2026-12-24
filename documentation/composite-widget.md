@@ -28,9 +28,9 @@ is one widget whose behavior, drawing and size are built into the library.
 3. a model reference that keeps the view's children up to date.
 
 All three now exist (steps 1, 2 and 4 of the plan), and so does an enabled
-state inherited from ancestors (step 3). What remains is the pressed look
-(step 5) and the switch itself (step 6), after which `CheckboxComponent`
-and `CheckboxSystem` can go.
+state inherited from ancestors (step 3) and a shared pressed state (step 5).
+What remains is the switch itself (step 6), after which `CheckboxComponent` and
+`CheckboxSystem` can go.
 
 ## The checkbox today
 
@@ -170,7 +170,7 @@ widget, turns Enter/Space into that event. Tap area and keys can then use the
 same id, and the root renames it once. This also gives all controls one Space
 rule, the one buttons use (see step 2 of the plan).
 
-### 3. Pressed state
+### 3. Pressed state (done)
 
 Needed only for the pressed look; `click` and `activate` are enough to toggle.
 Visuals must know that the view is pressed, by mouse or key. Keep it in one
@@ -347,7 +347,7 @@ bool isEffectivelyEnabled(const Widget w);
 - `registerCheckbox`, also called by `registerStandardControls`.
 - `CheckboxBuilder` does not use any of this until step 6.
 
-### Step 5. `PressState`
+### Step 5. `PressState` (done)
 
 ```d
 /// Optional: on the view root when it needs a pressed look.
@@ -360,8 +360,10 @@ final class PressState : WidgetComponent {
 
 - The mouse presses `tapArea`, keys act on the root. Each system sets its flag
   on the nearest ancestor-or-self with `PressState`, so both reach the root.
-- `CheckboxWidgetView.update()` runs only after an update request, which a press
-  does not make. The systems must request one when a flag changes.
+- `CheckboxWidgetView.update()` runs only after an update request, so the
+  systems request one when a flag changes.
+- Disable, hide and focus loss while pressed are noticed in `preLayout`. A press
+  and release handled in one loop step show no pressed look.
 - `Background` knows nothing about it, so `CheckboxWidgetView` picks the color,
   and calls `update(WidgetUpdateScope.visuals)` when it changes:
 

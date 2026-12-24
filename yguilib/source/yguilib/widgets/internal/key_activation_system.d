@@ -6,7 +6,8 @@ module yguilib.widgets.internal.key_activation_system;
 
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.keyboard : Scancode;
-import yguilib.widgets.internal.press_support : isActivationKey, isSpaceKey;
+import yguilib.widgets.internal.press_support : isActivationKey, isSpaceKey,
+  PressMark, pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
@@ -25,13 +26,15 @@ package(yguilib):
  * - Space works only after keyboard or API focus (`getFocusVisible`), like
  *   for buttons; after mouse focus it is not consumed.
  * - A newer activation key press replaces one that is still held.
+ * - `PressState.byKey` is set while the key is held and the widget can still
+ *   be activated.
  */
 final class KeyActivationSystem : WidgetSystem {
   this() nothrow @safe {
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.capture;
+    return SystemPhase.capture | SystemPhase.preLayout;
   }
 
   override SystemEventResult handleCaptureEvent(
@@ -53,9 +56,17 @@ final class KeyActivationSystem : WidgetSystem {
     return SystemEventResult(false, false);
   }
 
+  override void preLayout(ref WidgetSystemContext ctx) {
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (pressMark.isActive() && h !is null && focusedTarget(h) !is pressed) {
+      pressMark.moveTo(null, h);
+    }
+  }
+
   override void onWidgetReleased(Widget w) {
     if (pressed is w) {
       pressed = null;
+      pressMark.moveTo(null, host);
     }
   }
 
@@ -64,6 +75,7 @@ private:
   Widget pressed;
   /// Key holding `pressed`.
   Scancode pressScancode;
+  PressMark!"byKey" pressMark;
 
   /// Returns true if the key was consumed.
   bool handleKeyDown(in AppEvent.KeyData k, WidgetSystemHost h) {
@@ -74,6 +86,7 @@ private:
     if (!k.repeat) {
       pressed = w;
       pressScancode = k.scancode;
+      pressMark.moveTo(pressStateFromWidget(w), h);
     }
     return true;
   }
@@ -86,6 +99,7 @@ private:
     }
     Widget w = pressed;
     pressed = null;
+    pressMark.moveTo(null, h);
     if (focusedTarget(h) is w) {
       passViewEvent(
         h, w,
@@ -321,4 +335,55 @@ unittest {
   parent.inputEnabled = false;
   assert(f.up(enterKey));
   assert(f.takeSent() == 0);
+}
+
+// PressState.byKey: set while the key is held, with one update request per
+// change; cleared when the widget can no longer be activated.
+unittest {
+  import yguilib.widgets.input_comp : PressState;
+
+  auto f = new ActivationFixture();
+  auto state = new PressState();
+  f.w.components.pressState = state;
+  WidgetSystemContext ctx;
+  ctx.host = f.host;
+
+  /// Number of update requests since the last call.
+  size_t takeUpdates() {
+    size_t n = 0;
+    foreach (ref ev; f.host.sentEvents) {
+      n += ev.getKind() == AppEvent.Kind.update;
+    }
+    f.host.sentEvents = null;
+    return n;
+  }
+
+  assert(f.down(enterKey) && f.down(repeated(enterKey)));
+  assert(state.byKey && state.isPressed() && !state.byMouse);
+  f.sys.preLayout(ctx);
+  assert(state.byKey && takeUpdates() == 1);
+  assert(f.up(enterKey));
+  assert(!state.byKey && takeUpdates() == 1);
+
+  // Disabled while held.
+  f.down(enterKey);
+  f.w.inputEnabled = false;
+  f.sys.preLayout(ctx);
+  assert(!state.byKey && takeUpdates() == 2);
+  f.up(enterKey);
+  f.w.inputEnabled = true;
+
+  // Focus lost while held.
+  f.down(enterKey);
+  f.host.focusWidget(new Widget(2));
+  f.sys.preLayout(ctx);
+  assert(!state.byKey);
+  f.up(enterKey);
+
+  // Released while held.
+  f.host.focusWidget(f.w);
+  f.down(enterKey);
+  assert(state.byKey);
+  f.sys.onWidgetReleased(f.w);
+  assert(!state.byKey);
 }

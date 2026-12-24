@@ -11,6 +11,8 @@ import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
+import yguilib.widgets.internal.press_support : PressMark,
+  pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
@@ -69,6 +71,7 @@ final class InputSystem : WidgetSystem {
 
   override void preLayout(ref WidgetSystemContext ctx) {
     leaveIfPersistentCaptureInactive();
+    dropStalePressMark();
   }
 
   override void postLayout(ref WidgetSystemContext ctx) {
@@ -91,6 +94,7 @@ final class InputSystem : WidgetSystem {
         pw = null;
       }
     }
+    dropStalePressMark();
     syncCursorCapture();
   }
 
@@ -100,6 +104,8 @@ final class InputSystem : WidgetSystem {
     fPersistentCapture = w;
     fPersistentWindowId = lastWindowId;
     fPersistentOrigin = hasLastMousePos ? lastMousePos : lastPressPos;
+    // The release goes to the captured widget only.
+    fPressMark.moveTo(null, host);
     syncCursorCapture();
   }
 
@@ -146,11 +152,13 @@ final class InputSystem : WidgetSystem {
       }
       if (event.getKind() == AppEvent.Kind.mouseMotion) {
         handleMouseMotion(event, widgets);
+        syncPressMark(event, widgets);
         return false;
       }
       if (event.getKind() == AppEvent.Kind.mouseButtonDown ||
           event.getKind() == AppEvent.Kind.mouseButtonUp) {
         handleMouseButton(event, widgets);
+        syncPressMark(event, widgets);
         return false;
       }
       if (event.getKind() == AppEvent.Kind.mouseWheel) {
@@ -175,6 +183,34 @@ final class InputSystem : WidgetSystem {
   }
 
 private:
+  /// Marks the `PressState` of the widget pressed by the primary button while
+  /// the pointer of mouse event `event` is over it.
+  void syncPressMark(in AppEvent event, VisibleWidgets widgets) {
+    Widget target = fPersistentCapture is null ? pressedWidgets[1] : null;
+    auto state = pressStateFromWidget(target);
+    if (state !is null) {
+      const PointF p = hasCursorLock
+        ? lockOrigin : PointF(event.getMouse().x, event.getMouse().y);
+      if (!isPressable(target) || !isTopmostHit(widgets, target, p)) {
+        state = null;
+      }
+    }
+    fPressMark.moveTo(state, host);
+  }
+
+  /// Clears the press mark if the pressed widget can no longer be pressed.
+  void dropStalePressMark() {
+    if (fPressMark.isActive() && !isPressable(pressedWidgets[1])) {
+      fPressMark.moveTo(null, host);
+    }
+  }
+
+  /// `w` is allowed to be null (returns false).
+  static bool isPressable(const Widget w) {
+    return w !is null && !w.getReleased() && isEffectivelyEnabled(w) &&
+      isEffectivelyVisible(w);
+  }
+
   void handleMouseButton(in AppEvent event, VisibleWidgets widgets) {
     const p = PointF(event.getMouse().x, event.getMouse().y);
     const ubyte btn = event.getMouse().button;
@@ -565,6 +601,7 @@ private:
 
   void handleWindowMouseLeave(VisibleWidgets widgets) {
     hasLastMousePos = false;
+    fPressMark.moveTo(null, host);
     updateHoverState(lastMousePos, widgets, false);
   }
 
@@ -670,6 +707,7 @@ private:
     hoverScratch.clear();
     pressedWidgets[] = null;
     hasLastMousePos = false;
+    fPressMark.moveTo(null, host);
     syncCursorCapture();
   }
 
@@ -679,6 +717,7 @@ private:
   ReusableArray!HoverEntry hoveredWidgets;
   ReusableArray!HoverEntry hoverScratch;
   Widget[maxMouseButtons] pressedWidgets;
+  PressMark!"byMouse" fPressMark;
   bool hasCursorCapture = false;
   bool hasCursorLock = false;
   uint lockWindowId = 0;
@@ -2343,4 +2382,105 @@ unittest {
     assert(ev.getView().id != testUi.evId("childUp"));
     assert(ev.getView().id != testUi.evId("childClick"));
   }
+}
+
+// PressState on the parent of the pressed widget: set while the pointer is
+// over it, with one update request per change.
+unittest {
+  import yguilib.widgets.input_comp : PressState;
+
+  auto fix = new WidgetFixture();
+  auto host = new MockWidgetSystemHost;
+  auto sys = new InputSystem(host);
+  const RectF r = RectF(0, 0, 50, 50);
+  auto root = fix.makeRootWithRect(RectF(0, 0, 200, 50));
+  root.components.pressState = new PressState();
+  auto area = fix.makeChildWithRect(root, r);
+  area.handleInput = true;
+  area.components.mouseEvent = new MouseEvent;
+  auto cover = fix.makeChildWithRect(root, r);
+  VisibleWidgets vis = [
+    VisibleWidget(root, root.rect, false, RectF.init),
+    VisibleWidget(area, r, false, RectF.init),
+    VisibleWidget(cover, r, false, RectF.init),
+  ];
+  auto state = root.components.pressState;
+
+  void mouse(AppEvent.Kind kind, float x, ubyte btn) {
+    sys.handleEventAndUpdateView(
+      AppEvent.mouseEvent(kind, AppEvent.MouseData(1, x, 10, 0, 0, 0, btn)),
+      vis
+    );
+  }
+  void down() {
+    mouse(AppEvent.Kind.mouseButtonDown, 10, 1);
+    assert(state.byMouse && state.isPressed() && !state.byKey);
+  }
+  /// Asserts the flag and the number of update requests since the last call.
+  void check(bool pressed, size_t updates) {
+    assert(state.byMouse == pressed);
+    assert(host.sentEvents.length == updates);
+    foreach (ref ev; host.sentEvents) {
+      assert(ev.getKind() == AppEvent.Kind.update);
+    }
+    host.sentEvents = null;
+  }
+
+  // Drag off, return, release.
+  down();
+  check(true, 1);
+  mouse(AppEvent.Kind.mouseMotion, 12, 0);
+  check(true, 0);
+  mouse(AppEvent.Kind.mouseMotion, 100, 0);
+  check(false, 1);
+  mouse(AppEvent.Kind.mouseMotion, 10, 0);
+  check(true, 1);
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 1);
+  check(false, 1);
+
+  // Another button, or a hover without a press, does nothing.
+  mouse(AppEvent.Kind.mouseButtonDown, 10, 3);
+  mouse(AppEvent.Kind.mouseMotion, 12, 0);
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 3);
+  check(false, 0);
+
+  // Covered by another widget.
+  down();
+  cover.handleInput = true;
+  mouse(AppEvent.Kind.mouseMotion, 11, 0);
+  check(false, 2);
+  cover.handleInput = false;
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 1);
+
+  // Pointer leaves the window.
+  down();
+  sys.handleEventAndUpdateView(
+    AppEvent(AppEvent.Kind.windowMouseLeave), vis
+  );
+  check(false, 2);
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 1);
+
+  // Disabled or hidden while pressed: cleared before the next layout.
+  WidgetSystemContext ctx;
+  down();
+  root.inputEnabled = false;
+  sys.preLayout(ctx);
+  check(false, 2);
+  root.inputEnabled = true;
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 1);
+  down();
+  root.visible = false;
+  sys.preLayout(ctx);
+  check(false, 2);
+  root.visible = true;
+  mouse(AppEvent.Kind.mouseButtonUp, 10, 1);
+
+  // Persistent capture takes over; release of the pressed widget.
+  down();
+  sys.setPersistentCapture(cover);
+  check(false, 2);
+  sys.clearPersistentCapture();
+  down();
+  sys.onWidgetReleased(area);
+  check(false, 2);
 }

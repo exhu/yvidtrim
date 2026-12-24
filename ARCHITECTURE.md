@@ -119,13 +119,13 @@ checkable `checked`, also in `PopupMenu` items); `preLayout` applies visuals.
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):
 disabled look, no mouse view events, drag, capture, keys or focus; a disabled
-hittable widget swallows clicks. **Focus** (`FocusSystem`): scope = last
-visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
-unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
-focus without the `FocusRingSystem` ring (render, priority 50). `UiSystem`:
-`FocusControl` focuses widgets/groups; `WidgetSystemHost.getClipboardText`.
-Enter (Space only after keyboard focus: `getFocusVisible`) presses a focused
-`ButtonBuilder` button (`.focusable(false)` opts out); scroll boxes get keys.
+hittable widget swallows clicks. `PressState`: held state for looks. **Focus**
+(`FocusSystem`): scope = last visible enabled `modalRoot`, else root; a
+`focusRoot` starts a group (a member unless `skip`). Tab/Shift+Tab cycle it,
+F6/Shift+F6 jump groups (memory); clicks focus without the `FocusRingSystem`
+ring (priority 50). `FocusControl` focuses widgets/groups. Enter (Space only
+after keyboard focus: `getFocusVisible`) presses a focused `ButtonBuilder`
+button (`.focusable(false)` opts out); scroll boxes get keys.
 **Commands & input modes**: `UiSystem` tracks `InputMode` (`normal`,
 `widgetFocus`, `modalDialog`, `capturedViewport`) and an `InputContextStack`
 (`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on
