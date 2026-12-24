@@ -6,16 +6,15 @@ module yguilib.controls.tabcontrol;
 
 import std.algorithm.comparison : clamp, max, min;
 import std.math.algebraic : abs;
-import std.typecons : Nullable, Rebindable, rebindable;
+import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
-  decArrowIcon, emitViewPayloadEvent, findArrowComposite, firstPositive,
-  incArrowIcon, orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : bindCompositeModel,
-  ensureDefaultModelTracker, ensureViewWidgetRegistered, findEntry,
-  findOwningView, entryField, resolveBuilderRegistry, assignBuilderModel,
-  assignBuilderTracker, updateCompositeEntries;
+  decArrowIcon, firstPositive, incArrowIcon, orDefault, registerWidgetViewPair;
+import yguilib.controls.internal.composite_view : ensureDefaultModelTracker,
+  ensureViewWidgetRegistered, findEntry, findOwningView, entryField,
+  resolveBuilderRegistry, assignBuilderModel, assignBuilderTracker,
+  updateCompositeEntries;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
@@ -26,7 +25,7 @@ import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : defaultTabGap, TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
-  Widget, WidgetUpdateScope;
+  ViewArguments, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : PressTrigger;
 import yguilib.widgets.state_look_comp : applyRestColors;
@@ -41,8 +40,8 @@ import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidgets;
-import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
-  WidgetViewControllerBase;
+import yguilib.widgets.widget_view : findWidgetView, passViewEvent,
+  WidgetViewBase, WidgetViewControllerBase;
 
 /// Payload emitted when a tab is selected in `TabControl`.
 struct TabIndex {
@@ -61,7 +60,8 @@ struct TabControlEvents {
   EventId scrollRight;
   /// Internal event emitted by ScrollableArea on scroll/layout changes.
   EventId scrollChanged;
-  /// Default event emitted by TabControl when none is specified.
+  /// Declared event: a tab was selected. `ViewArguments.events` maps it to
+  /// the user's event.
   ViewEventDef!TabIndex switched;
 }
 
@@ -70,6 +70,12 @@ enum tabControlWidgetViewName = "TabControlWidgetView";
 
 /// Registered name of TabControlWidgetViewController in UiRegistry.
 enum tabControlWidgetViewControllerName = "TabControlWidgetViewController";
+
+/// `ViewArguments.models` name of the `TabsModel`.
+enum tabControlTabsParam = "tabs";
+
+/// `ViewArguments.models` name of the optional linked `SwitcherModel`.
+enum tabControlSwitcherParam = "switcher";
 
 /// Versioned model holding tab button captions and the currently active tab.
 final class TabsModel : VersionedModel {
@@ -97,7 +103,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
     assert(ui !is null, "ui must not be null");
     assert(model !is null, "model must not be null");
     this.ui = ui;
-    this.model = rebindable(model);
+    this.model = model;
     this.style = style;
   }
 
@@ -147,12 +153,6 @@ final class TabButtonsProvider : WidgetArrayProvider {
     );
   }
 
-package(yguilib):
-  void bindModel(const(TabsModel) newModel) {
-    assert(newModel !is null, "newModel must not be null");
-    model = rebindable(newModel);
-  }
-
 private:
   static bool hasIndexedTabName(string name, size_t index) {
     enum prefix = "tabButton_";
@@ -170,7 +170,7 @@ private:
   }
 
   UiSystem ui;
-  Rebindable!(const(TabsModel)) model;
+  const TabsModel model;
   TabControlStyle style;
 }
 
@@ -183,12 +183,8 @@ struct TabControlRegistration {
   Widget rightBtn = null;
   TabControlStyle style;
   FlexDirection direction = FlexDirection.row;
-  /// Public tab switch event emitted on tab press; null suppresses emission.
-  EventId event;
   /// Internal button-press event id translated by `TabControlWidgetView`.
   EventId pressEvent;
-  /// Optional `SwitcherModel` tracker kept in sync with `activeTab`.
-  Nullable!(ModelTracker!SwitcherModel) switcherTracker;
   /// When true, `Ctrl+Tab` / `Ctrl+Shift+Tab` cycles this `TabControl`.
   bool ctrlTabSwitch = false;
   /// Optional ancestor widget delimiting focus affinity for `Ctrl+Tab`
@@ -231,23 +227,9 @@ struct TabControlRegistration {
     return this;
   }
 
-  /// Sets the public tab switch event emitted on tab press (null emits none).
-  ref TabControlRegistration withEvent(EventId id) return {
-    event = id;
-    return this;
-  }
-
   /// Sets the internal tab button press event id.
   ref TabControlRegistration withPressEvent(EventId id) return {
     pressEvent = id;
-    return this;
-  }
-
-  /// Sets an optional `SwitcherModel` tracker kept in sync with `activeTab`.
-  ref TabControlRegistration withSwitcherTracker(
-    ref ModelTracker!SwitcherModel tracker
-  ) return {
-    assignBuilderTracker(switcherTracker, tracker);
     return this;
   }
 
@@ -274,7 +256,6 @@ private final class TabControlEntry {
   Widget rightBtn;
   TabControlStyle style;
   FlexDirection direction;
-  EventId event;
   EventId pressEvent;
   bool ctrlTabSwitch = false;
   Widget keyScope;
@@ -303,15 +284,19 @@ private final class TabControlEntry {
 final class TabControlWidgetView : WidgetViewBase {
   /**
    * Registers a fully constructed TabControl with its arrow buttons and
-   * viewport containers.
+   * viewport containers. `viewWidget` must be built with its
+   * `ViewArguments`: the model `tabControlTabsParam` and, optionally,
+   * `tabControlSwitcherParam`.
    */
-  void registerTabControl(
-    Widget viewWidget,
-    ref ModelTracker!TabsModel tracker,
-    TabControlRegistration reg
-  ) {
+  void registerTabControl(Widget viewWidget, TabControlRegistration reg) {
     assert(viewWidget !is null, "viewWidget must not be null");
+    ViewArguments args = viewWidget.components.viewArgs;
+    assert(args !is null, "a tab control needs ViewArguments");
+    assert(tabControlTabsParam in args.models, "missing tabs model");
+    auto model = cast(TabsModel) args.models[tabControlTabsParam];
+    assert(model !is null, "model argument is not a TabsModel");
     ensureViewWidgetRegistered(this, viewWidget);
+    auto tracker = ModelTracker!TabsModel(model);
     auto entry = new TabControlEntry(tracker);
     entry.leftBtn = reg.leftBtn;
     entry.scrollViewport = reg.scrollViewport;
@@ -319,67 +304,19 @@ final class TabControlWidgetView : WidgetViewBase {
     entry.rightBtn = reg.rightBtn;
     entry.style = reg.style;
     entry.direction = reg.direction;
-    entry.event = reg.event;
     entry.pressEvent = reg.pressEvent;
     entry.ctrlTabSwitch = reg.ctrlTabSwitch;
     entry.keyScope = reg.keyScope;
-    if (!reg.switcherTracker.isNull) {
-      entry.switcherTracker =
-        ModelTracker!SwitcherModel.from(reg.switcherTracker.get);
+    if (auto arg = tabControlSwitcherParam in args.models) {
+      auto switcher = cast(SwitcherModel) *arg;
+      assert(switcher !is null, "model argument is not a SwitcherModel");
+      entry.switcherTracker = ModelTracker!SwitcherModel(switcher);
     }
     entry.lastActiveTab = entry.tracker.getModel().activeTab;
     entry.revealPending = true;
     tabEntries[viewWidget] = entry;
     syncTabsCount(entry);
     syncLinkedSwitcher(entry);
-  }
-
-  /// Registers a TabControl with a raw `TabsModel` instance.
-  void registerTabControlWithModel(
-    Widget viewWidget,
-    TabsModel model,
-    TabControlRegistration reg
-  ) {
-    auto tracker = ModelTracker!TabsModel(model);
-    registerTabControl(viewWidget, tracker, reg);
-  }
-
-  /**
-   * Associates a `ModelTracker!TabsModel` with a TabControl root `viewWidget`.
-   */
-  void bindModel(Widget viewWidget, ref ModelTracker!TabsModel tracker) {
-    assert(viewWidget !is null, "viewWidget must not be null");
-    ensureViewWidgetRegistered(this, viewWidget);
-    if (auto entry = findEntry(tabEntries, viewWidget)) {
-      entry.tracker = ModelTracker!TabsModel.from(tracker);
-      entry.lastActiveTab = entry.tracker.getModel().activeTab;
-      entry.revealPending = true;
-      syncTabsCount(entry);
-      syncLinkedSwitcher(entry);
-      return;
-    }
-
-    auto found = findArrowComposite(viewWidget);
-    TabControlRegistration reg;
-    reg.tabsContainer = viewWidget;
-    if (!found.isNull) {
-      auto parts = found.get();
-      reg.leftBtn = parts.dec;
-      reg.scrollViewport = parts.middle;
-      reg.tabsContainer = parts.inner;
-      reg.rightBtn = parts.inc;
-    }
-    if (viewWidget.components.flexContainer !is null) {
-      reg.direction = viewWidget.components.flexContainer.direction;
-    }
-    registerTabControl(viewWidget, tracker, reg);
-  }
-
-  /**
-   * Associates a `TabsModel` instance with a TabControl root `viewWidget`.
-   */
-  void bindModelWithModel(Widget viewWidget, TabsModel model) {
-    bindCompositeModel(this, viewWidget, model);
   }
 
   override void unregisterViewWidget(Widget viewWidget) {
@@ -405,12 +342,6 @@ final class TabControlWidgetView : WidgetViewBase {
   /// Returns the tabs container widget for `viewWidget`, or null.
   Widget tabsContainer(Widget viewWidget) {
     return entryField!"tabsContainer"(tabEntries, viewWidget);
-  }
-
-  /// Returns the public tab-switch event for `viewWidget`, or the null id
-  /// when public event emission is disabled.
-  EventId event(Widget viewWidget) {
-    return entryField!"event"(tabEntries, viewWidget);
   }
 
   /// Returns the number of tabs in the model bound to `viewWidget`, or 0.
@@ -643,6 +574,23 @@ private:
 
   TabControlEntry[Widget] tabEntries;
 
+  /// Sends the declared tab-switch event of the TabControl `root`.
+  static void passTabSwitched(
+    WidgetSystemHost host,
+    EventId switched,
+    Widget root,
+    size_t index
+  ) {
+    passViewEvent(
+      host, root,
+      ViewAppEventBuilder(switched)
+        .widget(root)
+        .viewWidget(root)
+        .payload(TabIndex(index))
+        .build()
+    );
+  }
+
   Widget findCtrlTabByFocus(Widget focused, Widget scopeRoot) {
     for (Widget anc = focused; anc !is null; anc = anc.getParent()) {
       foreach_reverse (w; viewWidgets) {
@@ -809,9 +757,6 @@ private:
       return false;
     }
     auto wa = entry.tabsContainer.components.widgetArray;
-    if (auto prov = cast(TabButtonsProvider) wa.provider) {
-      prov.bindModel(entry.tracker.getModel());
-    }
     wa.itemsCount = entry.tracker.getModel().tabNames.length;
     wa.modelChanged = true;
     entry.tabsContainer.update(WidgetUpdateScope.layout);
@@ -1104,8 +1049,8 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
       Widget root = ev.getView().viewWidget;
       if (tabIdx < tcv.tabsCount(root)) {
         tcv.selectTab(root, tabIdx);
-        emitViewPayloadEvent(
-          getUiSystem(), tcv.event(root), root, TabIndex(tabIdx)
+        TabControlWidgetView.passTabSwitched(
+          getUiSystem(), fEvents.switched.id, root, tabIdx
         );
       }
       return HandleResult.consumedUpdate();
@@ -1241,7 +1186,7 @@ struct TabControlBuilder {
     Size rootSize = fSizeSpec.resolve(defaultW, defaultH);
     const RectF initRect = BuilderSizeSpec.resolveInitialRect(rect, rootSize);
 
-    Widget root = WidgetBuilder.make(ui)
+    auto rootBuilder = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
       .rect(initRect)
@@ -1251,11 +1196,12 @@ struct TabControlBuilder {
       .justify(JustifyContent.start)
       .alignItems(flexAlign)
       .viewEvents(renameMap)
-      .viewName(tabControlWidgetViewName)
-      .build();
+      .viewName(tabControlWidgetViewName);
+    addViewArguments(ui, rootBuilder, ev, targetEvent);
+    Widget root = rootBuilder.build();
 
     buildAndRegisterParts(BuildPartsParams(
-      ui, registry, root, rootName, initRect, ax, targetEvent, ev
+      ui, registry, root, rootName, initRect, ax, ev
     ));
     return root;
   }
@@ -1273,7 +1219,6 @@ private:
     string rootName;
     RectF rect;
     Axis ax;
-    EventId targetEvent;
     TabControlEvents ev;
   }
 
@@ -1283,6 +1228,30 @@ private:
     float height;
     VectorIcon icon;
     EventId event;
+  }
+
+  /// Declares the events and models of the view and passes the arguments.
+  void addViewArguments(
+    UiSystem ui,
+    WidgetBuilder b,
+    in TabControlEvents ev,
+    EventId targetEvent
+  ) {
+    auto models = ui.getModels();
+    b.declareEvent(ev.switched.id)
+      .declareModel(tabControlTabsParam, models.idFromType!TabsModel())
+      .argModel(tabControlTabsParam, tabsTracker.get.getSharedModel());
+    if (!fSwitcherTracker.isNull) {
+      b.declareModel(
+          tabControlSwitcherParam, models.idFromType!SwitcherModel()
+        )
+        .argModel(
+          tabControlSwitcherParam, fSwitcherTracker.get.getSharedModel()
+        );
+    }
+    if (targetEvent != ev.switched.id) {
+      b.argEvent(ev.switched.id, targetEvent);
+    }
   }
 
   void buildAndRegisterParts(BuildPartsParams p) {
@@ -1312,13 +1281,9 @@ private:
       .withRightButton(rightBtn)
       .withStyle(btnStyle)
       .withDirection(flexDir)
-      .withEvent(p.targetEvent)
       .withPressEvent(p.ev.buttonPress)
       .withCtrlTabSwitch(fCtrlTabSwitch)
       .withKeyScope(fKeyScope);
-    if (!fSwitcherTracker.isNull) {
-      reg.withSwitcherTracker(fSwitcherTracker.get);
-    }
     registerBuiltTabControl(p.registry, p.root, reg);
   }
 
@@ -1397,7 +1362,7 @@ private:
     if (auto tcv = findWidgetView!TabControlWidgetView(
         registry, tabControlWidgetViewName
       )) {
-      tcv.registerTabControl(root, tabsTracker.get, reg);
+      tcv.registerTabControl(root, reg);
     }
   }
 
@@ -1414,22 +1379,19 @@ private:
   string widgetName = null;
 }
 
-/**
- * Built-in system synchronizing `TabControlWidgetView` in `update` and
- * `preLayout` (before `SwitcherSystem` and `DataSystem`) so external
- * `TabsModel` edits and linked `SwitcherModel` updates take effect on the
- * same frame.
- */
-package(yguilib) final class TabControlSyncSystem : WidgetSystem {
+/// Built-in system cycling tabs on `Ctrl+Tab` / `Ctrl+Shift+Tab`.
+package(yguilib) final class TabControlKeySystem : WidgetSystem {
 public:
-  /// Execution priority (before `SwitcherSystem` at -50 and `DataSystem` at 0).
-  enum int tabControlSyncSystemPriority = -60;
+  /// Execution priority among the systems taking key events.
+  enum int tabControlKeySystemPriority = -60;
 
   @disable this();
 
-  this(TabControlWidgetView view) {
+  this(TabControlWidgetView view, EventId switched) {
     assert(view !is null, "view must not be null");
+    assert(!switched.isNull, "switched must not be null");
     fView = view;
+    fSwitched = switched;
   }
 
   invariant {
@@ -1437,11 +1399,11 @@ public:
   }
 
   override int getPriority() const nothrow @safe {
-    return tabControlSyncSystemPriority;
+    return tabControlKeySystemPriority;
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.update | SystemPhase.preLayout;
+    return SystemPhase.event;
   }
 
   override SystemEventResult handleEvent(
@@ -1479,28 +1441,12 @@ public:
       return SystemEventResult(false, false);
     }
     if (h !is null) {
-      const EventId evId = fView.event(target);
-      if (!evId.isNull) {
-        auto viewEv = ViewAppEventBuilder(evId)
-          .widget(target)
-          .viewWidget(target)
-          .payload(TabIndex(nextIdx.get()))
-          .build();
-        h.sendAppEvent(viewEv);
-      }
+      TabControlWidgetView.passTabSwitched(
+        h, fSwitched, target, nextIdx.get()
+      );
       h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
     }
     return SystemEventResult(true, true);
-  }
-
-  override void update(ref WidgetSystemContext ctx) {
-    fView.update();
-  }
-
-  override void preLayout(ref WidgetSystemContext ctx) {
-    if (fView.update()) {
-      ctx.unclippedDirty = true;
-    }
   }
 
 private:
@@ -1513,12 +1459,14 @@ private:
   }
 
   TabControlWidgetView fView;
+  EventId fSwitched;
 }
 
 /**
  * Registers a shared `TabControlWidgetView`,
- * `TabControlWidgetViewController`, and `TabControlSyncSystem` into `ui` and
- * links them together.
+ * `TabControlWidgetViewController`, and `TabControlKeySystem` into `ui` and
+ * links them together. The caller pushes the returned controller
+ * (`UiSystem.pushController`), which also keeps the views in sync.
  */
 TabControlWidgetViewController registerTabControl(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
@@ -1526,24 +1474,27 @@ TabControlWidgetViewController registerTabControl(UiSystem ui) {
     TabControlWidgetView,
     TabControlWidgetViewController
   )(ui);
-  if (auto old = ui.findWidgetSystem!TabControlSyncSystem()) {
+  if (auto old = ui.findWidgetSystem!TabControlKeySystem()) {
     ui.unregisterWidgetSystem(old);
   }
   if (auto tcv = findWidgetView!TabControlWidgetView(
       ui, tabControlWidgetViewName
     )) {
-    ui.registerWidgetSystem(new TabControlSyncSystem(tcv));
+    const events = ui.getEvents().set!TabControlEvents();
+    ui.registerWidgetSystem(
+      new TabControlKeySystem(tcv, events.switched.id)
+    );
   }
   return ctrl;
 }
 
 /**
- * Returns the sync `WidgetSystem` registered by `registerTabControl` in `ui`,
+ * Returns the key `WidgetSystem` registered by `registerTabControl` in `ui`,
  * or null when none is registered.
  */
 WidgetSystem tabControlSyncSystem(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
-  return ui.findWidgetSystem!TabControlSyncSystem();
+  return ui.findWidgetSystem!TabControlKeySystem();
 }
 
 version (unittest) {
@@ -1588,8 +1539,13 @@ unittest {
     *tabRoot.components.view.renameIds.lookup(tcEv.buttonPress) ==
       tcEv.buttonPress
   );
+  const args = tabRoot.components.viewArgs;
+  assert(args.models[tabControlTabsParam] is model);
+  assert(tabControlSwitcherParam !in args.models);
+  assert(tabRoot.components.view.declaredEvents == [tcEv.switched.id]);
   assert(
-    registeredView.event(tabRoot) == ui.getEvents().find("customTabSwitch")
+    *args.events.lookup(tcEv.switched.id) ==
+      ui.getEvents().find("customTabSwitch")
   );
   assert(
     *tabRoot.components.view.renameIds.lookup(tcEv.scrollLeft) ==
@@ -1992,8 +1948,8 @@ unittest {
   ui.releaseWidget(tabRoot);
 }
 
-// Covers bindModel rebinding, unregistered vertical fallback, controller
-// super.handleEvent fallback, vertical mode, 0 tabs, and unknown child.
+// Covers model tab count changes, controller super.handleEvent fallback,
+// unknown child, 0 tabs, and vertical mode.
 unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.test_fixture : RecordingUiSystem;
@@ -2005,11 +1961,12 @@ unittest {
     ui.getWidgetViews().findByName(tabControlWidgetViewName);
   assert(view !is null);
 
-  // 1. Rebinding a model with more tabs updates TabButtonsProvider
+  // 1. A model with more tabs updates the tab buttons
   auto m1 = new TabsModel(["One", "Two"], 0);
+  auto t1 = ModelTracker!TabsModel(m1);
   TabControlBuilder b1;
   Widget root1 = b1
-    .model(m1)
+    .modelTracker(t1)
     .event(ui.getEvents().register("tabPicked"))
     .build(ui, null, RectF(0, 0, 500, 32), null);
   Widget tc1 = view.tabsContainer(root1);
@@ -2020,9 +1977,11 @@ unittest {
   }
   assert(tc1.getChildren()[0].components.textLabel.caption == "One");
 
-  auto m2 = new TabsModel(["Alpha", "Beta", "Gamma", "Delta"], 2);
-  auto t2 = ModelTracker!TabsModel(m2);
-  view.bindModel(root1, t2);
+  auto edit = t1.edit();
+  edit.tabNames = ["Alpha", "Beta", "Gamma", "Delta"];
+  edit.activeTab = 2;
+  t1.commit(edit);
+  ctrl.updateView();
   assert(tc1.components.widgetArray.itemsCount == 4);
   foreach (i; 2 .. 4) {
     prov1.addWidget(tc1);
@@ -2043,7 +2002,7 @@ unittest {
   HandleResult hrOther = ctrl.handleEvent(otherEv);
   assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
-  assert(m2.activeTab == 2);
+  assert(m1.activeTab == 2);
 
   // 3. Unknown child widget press does not translate to tab 0
   Widget stranger = ui.makeWidget();
@@ -2054,37 +2013,33 @@ unittest {
   assert(unknownChildEv.getView().id == tcEv.buttonPress);
   HandleResult hrUnknown = ctrl.handleEvent(unknownChildEv);
   assert(!hrUnknown.consume);
-  assert(m2.activeTab == 2);
+  assert(m1.activeTab == 2);
+  ui.releaseWidget(root1);
 
   // 4. Zero-tab model safety
-  auto emptyModel = new TabsModel([], 0);
-  view.bindModelWithModel(root1, emptyModel);
-  assert(tc1.components.widgetArray.itemsCount == 0);
-  assert(!view.selectTab(root1, 0));
-  assert(!view.revealActiveTab(root1));
+  TabControlBuilder eb;
+  Widget eRoot = eb
+    .model(new TabsModel([], 0))
+    .build(ui, null, RectF(0, 0, 500, 32), null);
+  assert(view.tabsContainer(eRoot).components.widgetArray.itemsCount == 0);
+  assert(!view.selectTab(eRoot, 0));
+  assert(!view.revealActiveTab(eRoot));
   view.handleScrollChanged(
-    root1,
+    eRoot,
     ScrollableArea.AppEventViewValue.pack(
       PointF(0, 28), PointF(500, 28), PointF(0, 0)
     )
   );
-  ui.releaseWidget(root1);
+  ui.releaseWidget(eRoot);
 
-  // 5. Vertical mode + unregistered fallback bindModel infers FlexDirection
+  // 5. Vertical mode
   TabControlBuilder vb;
   Widget vRoot = vb
     .direction(FlexDirection.column)
     .buttonSize(100.0f, 30.0f)
     .gap(4.0f)
-    .model(new TabsModel(["V0", "V1", "V2", "V3"], 0))
+    .model(new TabsModel(["Top", "Mid", "Bot", "End"], 3))
     .build(ui, null, RectF(0, 0, 100, 110), null);
-  view.unregisterViewWidget(vRoot);
-  assert(!view.isWidgetRegistered(vRoot));
-
-  auto vm = new TabsModel(["Top", "Mid", "Bot", "End"], 3);
-  auto vt = ModelTracker!TabsModel(vm);
-  view.bindModel(vRoot, vt);
-  assert(view.isWidgetRegistered(vRoot));
   Widget vTc = view.tabsContainer(vRoot);
   auto vProv = vTc.components.widgetArray.provider;
   foreach (i; 0 .. 4) {
@@ -2222,9 +2177,8 @@ unittest {
   assert(appCtrl.receivedIndex == 2);
   assert(model.activeTab == 2);
 
-  // Sync system updates widgetArray and button visuals reflect tab 2.
-  WidgetSystemContext ctx;
-  tabControlSyncSystem(ui).preLayout(ctx);
+  // The controller syncs the views: button visuals reflect tab 2.
+  assert(tabCtrl.updateView());
   foreach (i, child; tc.getChildren()) {
     prov.updateWidgetAt(child, i);
   }
@@ -2234,86 +2188,107 @@ unittest {
   ui.releaseWidget(tabRoot);
 }
 
-// External TabsModel edits sync in TabControlSyncSystem.preLayout before
-// SwitcherSystem, updating linked SwitcherModel on the same frame.
+// Registration declares the view arguments and syncs the linked SwitcherModel
+// at once; the key system only takes events.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.internal.switcher_system : SwitcherSystem;
-  import yguilib.widgets.switcher_comp : SwitcherComponent;
 
   auto ui = new UiSystemImpl(null);
   registerTabControl(ui);
-  auto syncSys = tabControlSyncSystem(ui);
-  assert(syncSys !is null);
+  auto keySys = tabControlSyncSystem(ui);
+  assert(keySys !is null);
   assert(
-    syncSys.getPriority() == TabControlSyncSystem.tabControlSyncSystemPriority
+    keySys.getPriority() == TabControlKeySystem.tabControlKeySystemPriority
   );
-  assert(syncSys.getPriority() < SwitcherSystem.switcherSystemPriority);
-  assert(
-    syncSys.getPhases() ==
-      (SystemPhase.event | SystemPhase.update | SystemPhase.preLayout)
-  );
+  assert(keySys.getPhases() == SystemPhase.event);
 
   auto tabsModel = new TabsModel(["One", "Two", "Three"], 1);
-  auto tabsTracker = ModelTracker!TabsModel(tabsModel);
   auto switcherModel = new SwitcherModel();
   switcherModel.selectNone = true;
   auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
 
   TabControlBuilder b;
   Widget tabRoot = b
-    .modelTracker(tabsTracker)
+    .model(tabsModel)
     .switcherTracker(switcherTracker)
     .build(ui, null, RectF(0, 0, 400, 32), null);
 
-  // Registration immediately syncs SwitcherModel to initial activeTab = 1.
   assert(!switcherModel.selectNone);
   assert(switcherModel.activeName.length == 0);
   assert(switcherModel.activeIndex == 1);
 
-  Widget switcherBox = WidgetBuilder.make(ui)
-    .name("switcherBox")
-    .rect(RectF(0, 0, 400, 200))
-    .component(new SwitcherComponent(
-      ModelTracker!SwitcherModel.from(switcherTracker)
-    ))
-    .build();
-  Widget p0 = WidgetBuilder.make(ui).parent(switcherBox).name("p0").build();
-  Widget p1 = WidgetBuilder.make(ui).parent(switcherBox).name("p1").build();
-  Widget p2 = WidgetBuilder.make(ui).parent(switcherBox).name("p2").build();
+  const args = tabRoot.components.viewArgs;
+  assert(args.models[tabControlTabsParam] is tabsModel);
+  assert(args.models[tabControlSwitcherParam] is switcherModel);
+  // The default event is not mapped.
+  assert(args.events.lookup(
+    ui.getEvents().set!TabControlEvents().switched.id) is null);
 
-  auto swSys = new SwitcherSystem();
-  WidgetSystemContext ctx;
-  ctx.root = switcherBox;
-  syncSys.preLayout(ctx);
-  swSys.preLayout(ctx);
-  assert(!p0.visible && p1.visible && !p2.visible);
-
-  // External TabsModel edit -> TabControlSyncSystem.preLayout syncs
-  // SwitcherModel and flags unclippedDirty; SwitcherSystem flips visibility
-  // on the same frame.
-  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
-  Widget tc = view.tabsContainer(tabRoot);
-  tc.components.widgetArray.modelChanged = false;
-  auto m = tabsTracker.edit();
-  m.activeTab = 2;
-  tabsTracker.commit(m);
-
-  ctx.unclippedDirty = false;
-  syncSys.preLayout(ctx);
-  assert(ctx.unclippedDirty);
-  assert(tc.components.widgetArray.modelChanged);
-  assert(switcherModel.activeIndex == 2);
-  swSys.preLayout(ctx);
-  assert(!p0.visible && !p1.visible && p2.visible);
-
-  // No-op preLayout leaves unclippedDirty false.
-  ctx.unclippedDirty = false;
-  syncSys.preLayout(ctx);
-  assert(!ctx.unclippedDirty);
-
-  ui.releaseWidget(switcherBox);
   ui.releaseWidget(tabRoot);
+}
+
+// Each tab control sends its own event, or the declared one when unmapped. An
+// outer view may rename it.
+unittest {
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.widgets.widget : ViewComponent;
+
+  auto ui = new RecordingUiSystem();
+  const tcEv = ui.getEvents().set!TabControlEvents();
+  auto ctrl = registerTabControl(ui);
+  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+  const first = ui.getEvents().register("test.tabControl.first");
+  const second = ui.getEvents().register("test.tabControl.second");
+  const outer = ui.getEvents().register("test.tabControl.outer");
+  Widget panel = ui.makeWidget();
+
+  Widget make(EventId id) {
+    TabControlBuilder b;
+    return b.model(new TabsModel(["A", "B"], 0))
+      .event(id)
+      .build(ui, panel, RectF(0, 0, 400, 32), null);
+  }
+  Widget firstRoot = make(first);
+  Widget secondRoot = make(second);
+  TabControlBuilder plainB;
+  Widget plainRoot = plainB
+    .model(new TabsModel(["A", "B"], 0))
+    .build(ui, panel, RectF(0, 0, 400, 32), null);
+
+  /// Presses tab 1 of `root` and returns the only event sent.
+  AppEvent press(Widget root) {
+    Widget tc = view.tabsContainer(root);
+    auto prov = tc.components.widgetArray.provider;
+    while (tc.getChildren().length < 2) {
+      prov.addWidget(tc);
+    }
+    AppEvent ev = ViewAppEventBuilder(tcEv.buttonPress)
+      .widget(tc.getChildren()[1])
+      .build();
+    view.translateEventForViewWidget(ev, root);
+    ui.sentEvents = null;
+    assert(ctrl.handleEvent(ev).consume);
+    assert(ui.sentEvents.length == 1);
+    assert(ui.sentEvents[0].getView().payload.get!TabIndex().index == 1);
+    return ui.sentEvents[0];
+  }
+
+  assert(press(firstRoot).getView().id == first);
+  assert(press(secondRoot).getView().id == second);
+  const plain = press(plainRoot);
+  assert(plain.getView().id == tcEv.switched.id);
+  assert(plain.getView().viewWidget is plainRoot);
+
+  panel.components.view = new ViewComponent();
+  panel.components.view.renameIds.set(first, outer);
+  panel.update(WidgetUpdateScope.parentView);
+  const renamed = press(firstRoot);
+  assert(renamed.getView().id == outer);
+  assert(renamed.getView().widget is firstRoot);
+  assert(renamed.getView().viewWidget is panel);
+
+  ui.releaseWidget(panel);
 }
 
 // event(nullEventId) suppresses public event emission while still updating
@@ -2341,7 +2316,6 @@ unittest {
     .event(nullEventId)
     .build(ui, null, RectF(0, 0, 400, 32), null);
 
-  assert(view.event(tabRoot).isNull);
   Widget tc = view.tabsContainer(tabRoot);
   auto prov = tc.components.widgetArray.provider;
   foreach (i; 0 .. 3) {
@@ -2374,10 +2348,10 @@ unittest {
   auto ui = new RecordingUiSystem();
   const customEv = ui.getEvents().register("test.tabcontrol.ctrlTab");
   registerTabControl(ui);
-  auto syncSys = tabControlSyncSystem(ui);
-  assert(syncSys !is null);
+  auto keySys = tabControlSyncSystem(ui);
+  assert(keySys !is null);
   auto host = new MockWidgetSystemHost();
-  syncSys.onRegister(host);
+  keySys.onRegister(host);
 
   AppEvent keyDown(Keycode kc, Scancode sc, ushort mod, bool rep) {
     return AppEvent.keyEvent(
@@ -2403,7 +2377,7 @@ unittest {
   ctx.host = host;
   ctx.root = root;
   assert(
-    !syncSys.handleEvent(
+    !keySys.handleEvent(
       keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
     ).consumed
   );
@@ -2423,19 +2397,19 @@ unittest {
     .build(ui, root, RectF(0, 0, 300, 32), null);
 
   // Plain Tab, Shift+Tab, Ctrl+Alt+Tab, Ctrl+Gui+Tab are ignored.
-  assert(!syncSys.handleEvent(keyDown(Keycode.tab, Scancode.tab, 0, false),
+  assert(!keySys.handleEvent(keyDown(Keycode.tab, Scancode.tab, 0, false),
     ctx).consumed);
-  assert(!syncSys.handleEvent(
+  assert(!keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lshift, false), ctx).consumed);
-  assert(!syncSys.handleEvent(
+  assert(!keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lalt, false),
     ctx).consumed);
-  assert(!syncSys.handleEvent(
+  assert(!keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lgui, false),
     ctx).consumed);
 
   // Ctrl+Tab advances 0 -> 1 -> 2 -> 0 and emits public event + update.
-  auto r1 = syncSys.handleEvent(
+  auto r1 = keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   );
   assert(r1.consumed && r1.requestUpdateView);
@@ -2449,7 +2423,7 @@ unittest {
   host.sentEvents = null;
 
   // Auto-repeat Ctrl+Tab is consumed without switching.
-  auto rRep = syncSys.handleEvent(
+  auto rRep = keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, true), ctx
   );
   assert(rRep.consumed && !rRep.requestUpdateView);
@@ -2457,24 +2431,24 @@ unittest {
   assert(host.sentEvents.length == 0);
 
   // Ctrl+Shift+Tab rewinds 1 -> 0 -> 2.
-  assert(syncSys.handleEvent(
+  assert(keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift, false),
     ctx
   ).consumed);
   assert(m1.activeTab == 0 && sw1.activeIndex == 0);
-  assert(syncSys.handleEvent(
+  assert(keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.rshift, false),
     ctx
   ).consumed);
   assert(m1.activeTab == 2 && sw1.activeIndex == 2);
-  assert(syncSys.handleEvent(
+  assert(keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   ).consumed);
   assert(m1.activeTab == 0 && sw1.activeIndex == 0);
 
   // Captured mode suppresses Ctrl+Tab switching.
   host.capturedWidget = optOut;
-  assert(!syncSys.handleEvent(
+  assert(!keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   ).consumed);
   assert(m1.activeTab == 0);
@@ -2487,7 +2461,7 @@ unittest {
     .rect(RectF(0, 0, 800, 600))
     .focusModalRoot(true)
     .build();
-  assert(!syncSys.handleEvent(
+  assert(!keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   ).consumed);
   assert(m1.activeTab == 0);
@@ -2499,7 +2473,7 @@ unittest {
     .model(mModal)
     .ctrlTabSwitch(true)
     .build(ui, modal, RectF(0, 0, 200, 32), null);
-  assert(syncSys.handleEvent(
+  assert(keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   ).consumed);
   assert(mModal.activeTab == 1);
@@ -2526,12 +2500,12 @@ unittest {
     .build(ui, innerScope, RectF(0, 0, 200, 32), null);
 
   host.focusWidget(innerChild);
-  assert(syncSys.handleEvent(
+  assert(keySys.handleEvent(
     keyDown(Keycode.tab, Scancode.tab, Keymod.lctrl, false), ctx
   ).consumed);
   assert(mInner.activeTab == 1);
   assert(mModal.activeTab == 1);
 
-  syncSys.onUnregister();
+  keySys.onUnregister();
   ui.releaseWidget(root);
 }

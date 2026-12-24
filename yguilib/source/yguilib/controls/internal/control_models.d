@@ -1,7 +1,9 @@
 module yguilib.controls.internal.control_models;
 
 import yguilib.controls.checkbox_model : CheckboxModel;
+import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.model_registry : ModelRegistry;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 
 package(yguilib):
 
@@ -11,6 +13,8 @@ package(yguilib):
 void registerControlModels(ModelRegistry registry) {
   assert(registry !is null, "registry must not be null");
   registry.register!CheckboxModel("yguilib.checkbox");
+  registry.register!SwitcherModel("yguilib.switcher");
+  registry.register!TabsModel("yguilib.tabcontrol");
 }
 
 unittest {

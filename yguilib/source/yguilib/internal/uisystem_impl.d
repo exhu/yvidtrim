@@ -3073,6 +3073,141 @@ unittest {
   assert(menu.isOpen());
 }
 
+// External TabsModel edits reach the tab buttons and the linked switcher in one
+// event loop step. An edit made by TabbedPanel.selectTab in updateView() of a
+// controller above the tab controller reaches the buttons in the next step.
+unittest {
+  import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
+  import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
+    TabControlWidgetView, tabControlWidgetViewName, TabsModel;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.style : tabActiveBg, tabInactiveBg;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
+  import yguilib.widgets.widget_view : findWidgetView;
+
+  static final class SelectingController : DefaultController {
+    Nullable!TabbedPanel panel;
+    size_t wanted = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      return Effects.withView();
+    }
+
+    override bool updateView() {
+      return panel.get.selectTab(wanted);
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(400, 400, "tabs_loop_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  ui.pushController(registerTabControl(ui));
+  auto selecting = new SelectingController(ui);
+  ui.pushController(selecting);
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 400, 400)).build();
+  window.rootWidget = root;
+
+  auto tracker = ModelTracker!TabsModel(new TabsModel(["A", "B", "C"], 1));
+  auto swTracker = ModelTracker!SwitcherModel(new SwitcherModel());
+  TabControlBuilder tb;
+  auto tabs = tb.modelTracker(tracker).switcherTracker(swTracker)
+    .build(ui, root, RectF(0, 0, 400, 32), null);
+  auto box = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("box")
+    .rect(RectF(0, 40, 400, 100))
+    .switcher(swTracker)
+    .build();
+  Widget[] pages;
+  foreach (name; ["p0", "p1", "p2"]) {
+    pages ~= WidgetBuilder.make(ui).parent(box).name(name).build();
+  }
+
+  TabbedPanelBuilder pb;
+  selecting.panel = pb.tabs(["X", "Y"])
+    .build(ui, root, RectF(0, 200, 400, 150), null);
+
+  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+  bool isActiveOnly(Widget tabControl, size_t index) {
+    foreach (i, tab; view.tabsContainer(tabControl).getChildren()) {
+      if (tab.components.background.color !=
+          (i == index ? tabActiveBg : tabInactiveBg)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  /// The event loop steps without waiting for events.
+  void step() {
+    UiSystemImpl.EventStepLists lists;
+    const batch = ui.drainMessageBus(lists);
+    ui.runPhase2Updates(lists, batch.updateRequested);
+    ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+  }
+  /// Delivers everything that earlier renders and syncs sent.
+  void settle() {
+    foreach (_; 0 .. 5) {
+      step();
+    }
+  }
+
+  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+  step();
+  assert(!pages[0].visible && pages[1].visible && !pages[2].visible);
+  assert(isActiveOnly(tabs, 1));
+  assert(isActiveOnly(selecting.panel.get.tabControl, 0));
+
+  settle();
+  auto edit = tracker.edit();
+  edit.activeTab = 2;
+  tracker.commit(edit);
+  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+  step();
+  assert(!pages[0].visible && !pages[1].visible && pages[2].visible);
+  assert(isActiveOnly(tabs, 2));
+
+  // Nothing is queued, so only selectTab itself can ask for the second step.
+  settle();
+  selecting.wanted = 1;
+  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+  step();
+  step();
+  assert(isActiveOnly(selecting.panel.get.tabControl, 1));
+
+  // Tabs added past the viewport: the new active one is scrolled into view,
+  // although its button does not exist yet when the views are synced.
+  auto more = tracker.edit();
+  more.tabNames = ["A", "B", "C", "D", "E", "F", "G"];
+  more.activeTab = 6;
+  tracker.commit(more);
+  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+  // Then the layout reports of the render and of the appearing arrows.
+  settle();
+  const viewport = view.scrollViewport(tabs);
+  const tab = view.tabsContainer(tabs).getChildren()[6];
+  const float offset = viewport.components.scrollableArea.offset.x;
+  assert(offset > 0.0f);
+  assert(tab.rect.x + tab.rect.width <=
+    offset + viewport.rect.width + 0.5f);
+}
+
 // Verifies broadcast update() (requestUpdate(), Effects.update from one
 // handleEvent, timer Effects), updateView() only for requesters, and the
 // update() assert.

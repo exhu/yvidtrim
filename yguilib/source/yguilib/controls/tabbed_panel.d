@@ -10,6 +10,7 @@ import yguilib.controls.internal.composite_view : assignBuilderModel,
   assignBuilderTracker, ensureDefaultModelTracker;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlEvents,
   TabsModel;
+import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : RectF;
@@ -41,6 +42,8 @@ struct TabbedPanel {
   /**
    * Selects tab `index` across both `tabsTracker` and `switcherTracker`, and
    * updates page visibility synchronously when `content !is null`.
+   * A changed `TabsModel` requests an update, so that the tab strip
+   * shows it even when called from `updateView()`.
    * Returns true if `activeTab` or switcher selection state changed.
    */
   bool selectTab(size_t index) {
@@ -54,6 +57,7 @@ struct TabbedPanel {
       auto editTabs = tabsTracker.edit();
       editTabs.activeTab = index;
       tabsTracker.commit(editTabs);
+      fUi.sendAppEvent(AppEvent.makeNoRepeatUpdate());
       changed = true;
     }
 
@@ -71,6 +75,9 @@ struct TabbedPanel {
     }
     return changed;
   }
+
+private:
+  UiSystem fUi;
 }
 
 /**
@@ -243,7 +250,7 @@ struct TabbedPanelBuilder {
       .build(ui, root, RectF(0, 0, 0, 0), registry);
 
     Widget content = buildContent(ui, root, rootName, swTr);
-    return TabbedPanel(root, tabControl, content, tabsTr, swTr);
+    return TabbedPanel(root, tabControl, content, tabsTr, swTr, ui);
   }
 
 private:
@@ -365,14 +372,14 @@ unittest {
 }
 
 // Verify clicking a tab button (PressActionSystem ->
-// TabControlWidgetViewController -> TabControlSyncSystem + SwitcherSystem)
+// TabControlWidgetViewController -> updateView() + SwitcherSystem)
 // updates TabsModel, SwitcherModel, page visibility, and emits the public
 // event; also verify selectTab() syncs both models and visibility
 // synchronously.
 unittest {
   import yguilib.controller : HandleResult;
   import yguilib.controls.tabcontrol : registerTabControl,
-    tabControlSyncSystem, TabControlWidgetView, tabControlWidgetViewName,
+    TabControlWidgetView, tabControlWidgetViewName,
     TabIndex;
   import yguilib.events.app_event : AppEvent;
   import yguilib.widgets.internal.press_action_system : PressFixture;
@@ -389,8 +396,6 @@ unittest {
   auto ctrl = registerTabControl(ui);
   auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
   assert(view !is null);
-  auto syncSys = tabControlSyncSystem(ui);
-  assert(syncSys !is null);
 
   TabbedPanelBuilder b;
   auto panel = b
@@ -419,7 +424,6 @@ unittest {
   auto swSys = new SwitcherSystem();
   WidgetSystemContext swCtx;
   swCtx.root = panel.root;
-  syncSys.preLayout(swCtx);
   swSys.preLayout(swCtx);
   assert(page0.visible && !page1.visible && !page2.visible);
 
@@ -453,8 +457,8 @@ unittest {
   assert(ui.sentEvents[0].getView().viewWidget is panel.tabControl);
   assert(ui.sentEvents[0].getView().payload.get!TabIndex().index == 2);
 
-  // TabControlSyncSystem + SwitcherSystem flip page visibility to page2.
-  syncSys.preLayout(swCtx);
+  // The view sync and SwitcherSystem flip page visibility to page2.
+  assert(ctrl.updateView());
   swSys.preLayout(swCtx);
   assert(!page0.visible && !page1.visible && page2.visible);
 
@@ -487,11 +491,11 @@ unittest {
 
   auto ui = new RecordingUiSystem();
   const customEv = ui.getEvents().register("test.tabbedPanel.ctrlTab");
-  registerTabControl(ui);
-  auto syncSys = tabControlSyncSystem(ui);
-  assert(syncSys !is null);
+  auto ctrl = registerTabControl(ui);
+  auto keySys = tabControlSyncSystem(ui);
+  assert(keySys !is null);
   auto host = new MockWidgetSystemHost();
-  syncSys.onRegister(host);
+  keySys.onRegister(host);
 
   TabbedPanelBuilder b;
   auto panel = b
@@ -512,7 +516,6 @@ unittest {
   WidgetSystemContext ctx;
   ctx.host = host;
   ctx.root = panel.root;
-  syncSys.preLayout(ctx);
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
 
@@ -521,7 +524,7 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, false)
   );
-  auto res = syncSys.handleEvent(ctrlTab, ctx);
+  auto res = keySys.handleEvent(ctrlTab, ctx);
   assert(res.consumed && res.requestUpdateView);
   assert(panel.tabsTracker.getModel().activeTab == 1);
   assert(panel.switcherTracker.getModel().activeIndex == 1);
@@ -529,7 +532,7 @@ unittest {
   assert(host.sentEvents[0].getView().id == customEv);
   assert(host.sentEvents[0].getView().payload.get!TabIndex().index == 1);
 
-  syncSys.preLayout(ctx);
+  ctrl.updateView();
   swSys.preLayout(ctx);
   assert(!page0.visible && page1.visible);
 
@@ -539,12 +542,12 @@ unittest {
       1, Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lshift, false
     )
   );
-  assert(syncSys.handleEvent(ctrlShiftTab, ctx).consumed);
+  assert(keySys.handleEvent(ctrlShiftTab, ctx).consumed);
   assert(panel.tabsTracker.getModel().activeTab == 0);
-  syncSys.preLayout(ctx);
+  ctrl.updateView();
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
 
-  syncSys.onUnregister();
+  keySys.onUnregister();
   ui.releaseWidget(panel.root);
 }

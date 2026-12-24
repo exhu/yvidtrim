@@ -55,6 +55,12 @@ struct ModelTracker(T : VersionedModel) {
     return m;
   }
 
+  /// Returns the tracked model to hand it on (e.g. as a view argument);
+  /// change it only between `edit()` and `commit()`.
+  T getSharedModel() {
+    return m;
+  }
+
   T edit() {
     m.edit();
     return m;
@@ -98,6 +104,7 @@ unittest {
   // Test from, edit, and commit on tracker
   auto t2 = ModelTracker!MyModel.from(t);
   assert(t2.getModel() is m);
+  assert(t2.getSharedModel() is m);
   assert(t2.update());
   assert(!t2.update());
   auto editable = t2.edit();
