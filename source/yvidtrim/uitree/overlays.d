@@ -12,7 +12,7 @@ import std.traits : EnumMembers;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
@@ -640,7 +640,7 @@ void buildCropSection(
   ow.optionsCropCheckbox = cropCb
     .name("optionsCropCheckbox")
     .text("Crop")
-    .command(cmds.crop)
+    .activation(ActivationOptions.fromCommand(cmds.crop))
     .autoSize()
     .build(ui, cropRow, RectF(0, 0, 80.0f, 28.0f));
 
@@ -683,10 +683,10 @@ void buildCropSection(
   ow.optionsCropPadCheckbox = padCb
     .name("optionsCropPadCheckbox")
     .text("Pad to even (pad filter)")
-    .command(cmds.cropPadEven)
+    .activation(ActivationOptions.fromCommand(cmds.cropPadEven))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
-    .visible(false)
+    .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
 
@@ -702,7 +702,7 @@ void buildScaleSection(
   ow.optionsScaleCheckbox = scaleCb
     .name("optionsScaleCheckbox")
     .text("Scale")
-    .command(cmds.scale)
+    .activation(ActivationOptions.fromCommand(cmds.scale))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -731,7 +731,7 @@ void buildScaleSection(
   ow.optionsScaleAspectCheckbox = aspectCb
     .name("optionsScaleAspectCheckbox")
     .text("Keep aspect")
-    .command(cmds.scaleKeepAspect)
+    .activation(ActivationOptions.fromCommand(cmds.scaleKeepAspect))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -743,10 +743,10 @@ void buildScaleSection(
   ow.optionsScalePadCheckbox = padCb
     .name("optionsScalePadCheckbox")
     .text("Pad to even (pad filter)")
-    .command(cmds.scalePadEven)
+    .activation(ActivationOptions.fromCommand(cmds.scalePadEven))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
-    .visible(false)
+    .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
 
@@ -776,7 +776,7 @@ void buildRotateSection(
   ow.optionsFlipHorizontalCheckbox = flipHCb
     .name("optionsFlipHorizontalCheckbox")
     .text("Flip horizontally (mirror)")
-    .command(cmds.flipHorizontal)
+    .activation(ActivationOptions.fromCommand(cmds.flipHorizontal))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -785,7 +785,7 @@ void buildRotateSection(
   ow.optionsFlipVerticalCheckbox = flipVCb
     .name("optionsFlipVerticalCheckbox")
     .text("Flip vertically")
-    .command(cmds.flipVertical)
+    .activation(ActivationOptions.fromCommand(cmds.flipVertical))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -795,7 +795,7 @@ void buildRotateSection(
   ow.optionsRotateCheckbox = rotateCb
     .name("optionsRotateCheckbox")
     .text("Rotate")
-    .command(cmds.rotate)
+    .activation(ActivationOptions.fromCommand(cmds.rotate))
     .autoSize()
     .build(ui, row, RectF(0, 0, 90.0f, 28.0f));
 
@@ -852,7 +852,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   ow.optionsCopyAudioCheckbox = cb
     .name("optionsCopyAudioCheckbox")
     .text("Copy original audio stream")
-    .command(cmds.copyAudio)
+    .activation(ActivationOptions.fromCommand(cmds.copyAudio))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -959,7 +959,7 @@ void buildOptionsOverlay(
   ow.optionsKeepAudioCheckbox = keepCb
     .name("optionsKeepAudioCheckbox")
     .text("Keep audio")
-    .command(cmds.keepAudio)
+    .activation(ActivationOptions.fromCommand(cmds.keepAudio))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -981,7 +981,7 @@ void buildOptionsOverlay(
   ow.optionsReencodeCheckbox = reencodeCb
     .name("optionsReencodeCheckbox")
     .text("Reencode")
-    .command(cmds.reencode)
+    .activation(ActivationOptions.fromCommand(cmds.reencode))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -990,7 +990,7 @@ void buildOptionsOverlay(
   ow.optionsExportDumpsCheckbox = dumpCb
     .name("optionsExportDumpsCheckbox")
     .text("Export button dumps plan to stdout")
-    .command(cmds.exportButtonDumps)
+    .activation(ActivationOptions.fromCommand(cmds.exportButtonDumps))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));

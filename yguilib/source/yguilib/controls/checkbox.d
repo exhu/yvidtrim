@@ -13,6 +13,7 @@ import yguilib.controls.checkbox_model : CheckboxModel, CommandCheckboxModel;
 import yguilib.controls.checkbox_view : CheckboxEvents, checkboxModelParam,
   CheckboxWidgetView, checkboxWidgetViewName;
 import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.render.render_types : RectF;
 import yguilib.style : CheckboxStyle;
@@ -28,13 +29,11 @@ import yguilib.widgets.widget_view : findWidgetView;
 
 /**
  * Fluent builder for checkbox widgets. The checked and enabled states come
- * from the model: exactly one of `command` and `model` is required.
+ * from the model: exactly one of a command activation and `model` is
+ * required.
  */
 struct CheckboxBuilder {
   CheckboxStyle checkboxStyle;
-  bool isVisible = true;
-  bool isFocusable = true;
-  EventId commandId;
 
   /// Sets the widget name (defaults to `"checkbox"` when empty).
   ref CheckboxBuilder name(string cbName) return {
@@ -69,17 +68,12 @@ struct CheckboxBuilder {
 
   mixin FluentBuilderSizing!CheckboxBuilder;
 
-  /// Sets a custom `Anchor` component (`a` must not be null).
-  ref CheckboxBuilder anchor(Anchor a) return {
-    assert(a !is null, "a must not be null");
-    customAnchor = a;
-    return this;
-  }
-
-  /// Attaches a tooltip showing `hintText`.
-  ref CheckboxBuilder tooltipText(string hintText) return {
-    hasTooltip = true;
-    tooltipHint = hintText;
+  /**
+   * Sets visibility, focus, anchor and tooltip (shown by the tap area).
+   * A command without a set tooltip shows its label and shortcut.
+   */
+  ref CheckboxBuilder options(ControlOptions o) return {
+    fOptions = o;
     return this;
   }
 
@@ -94,37 +88,14 @@ struct CheckboxBuilder {
   }
 
   /**
-   * Sets the view event id sent on activation, with a `CommandPayload` that
-   * may be ignored (mutually exclusive with `command`). Without it
-   * `CheckboxEvents.toggled` is sent.
+   * Sets what activation does. The action event is sent with a
+   * `CommandPayload` that may be ignored; without one
+   * `CheckboxEvents.toggled` is sent. A command must be checkable and
+   * excludes `model`: the checkbox mirrors its enabled and checked states
+   * and, if `text()` was not called, shows its label.
    */
-  ref CheckboxBuilder action(EventId id) return {
-    actionEvent = id;
-    return this;
-  }
-
-  /**
-   * Binds the checkbox to checkable command `def` (source `button`, press
-   * phase); mutually exclusive with `action` and `model`. Mirrors the
-   * command's enabled and checked states. If `text()` was not called, uses
-   * the command label; if `tooltipText()` was not called, composes the
-   * command label + shortcut.
-   */
-  ref CheckboxBuilder command(in CommandDef def) return {
-    assert(!def.id.isNull, "command is not registered");
-    commandId = def.id;
-    return this;
-  }
-
-  /// Sets the initial visibility (`Widget.visible`).
-  ref CheckboxBuilder visible(bool on) return {
-    isVisible = on;
-    return this;
-  }
-
-  /// Sets whether the checkbox gets a `Focus` component (default true).
-  ref CheckboxBuilder focusable(bool on) return {
-    isFocusable = on;
+  ref CheckboxBuilder activation(ActivationOptions a) return {
+    fActivation = a;
     return this;
   }
 
@@ -161,15 +132,7 @@ struct CheckboxBuilder {
       .alignItems(AlignItems.center)
       .children(box, label, buildTapArea(ui, rootName ~ "TapArea"));
     addView(ui, b);
-    if (customAnchor !is null) {
-      b.component(customAnchor);
-    }
-    if (!isVisible) {
-      b.visible(false);
-    }
-    if (isFocusable) {
-      b.focus(false);
-    }
+    fOptions.applyTo(b);
     Widget root = b.build();
     view.bindCheckbox(root, box, label, checkboxStyle);
     return root;
@@ -181,16 +144,16 @@ private:
   bool hasCaption = false;
   CheckboxModel userModel = null;
   EventId actionEvent;
-  Anchor customAnchor = null;
-  bool hasTooltip = false;
-  string tooltipHint = null;
+  ControlOptions fOptions;
+  ActivationOptions fActivation;
 
   /// Fills the model, event, caption and tooltip from the command, if any.
   void prepareCommand(UiSystem ui) {
+    actionEvent = fActivation.getAction();
+    const EventId commandId = fActivation.getCommand();
     if (commandId.isNull) {
       return;
     }
-    assert(actionEvent.isNull, "a checkbox has either a command or an action");
     assert(userModel is null, "a checkbox has either a command or a model");
     auto reg = ui.getCommands();
     assert(reg.isCheckable(commandId), "checkbox command must be checkable");
@@ -200,12 +163,11 @@ private:
     if (!hasCaption) {
       captionText = lbl;
     }
-    if (!hasTooltip) {
+    if (fOptions.tooltip.isNull) {
       const string sc = reg.shortcutText(commandId);
       const string tip = sc.length > 0 ? lbl ~ " (" ~ sc ~ ")" : lbl;
       if (tip.length > 0) {
-        hasTooltip = true;
-        tooltipHint = tip;
+        fOptions = fOptions.withTooltipText(tip);
       }
     }
   }
@@ -274,8 +236,8 @@ private:
       .anchorBottom(-pad.bottom)
       .onClick(ui.getEvents().set!CheckboxEvents().activate);
     // Tooltips are looked up on the top-most widget only.
-    if (hasTooltip && tooltipHint.length > 0) {
-      b.component(Tooltip.withText(tooltipHint));
+    if (!fOptions.tooltip.isNull && fOptions.tooltip.get.length > 0) {
+      b.component(Tooltip.withText(fOptions.tooltip.get));
     }
     return b.build();
   }
@@ -318,8 +280,8 @@ unittest {
   Widget w = cb.name("keepAudioCb")
     .text("Keep audio")
     .model(new CheckboxStateModel())
-    .action(f.userToggled)
-    .tooltipText("Hint")
+    .activation(ActivationOptions.fromAction(f.userToggled))
+    .options(ControlOptions().withTooltipText("Hint"))
     .fixedSize(140, 28)
     .build(f.ui, f.panel, RectF(0, 0, 140, 28));
   assert(w.name == "keepAudioCb" && w.components.focus !is null);
@@ -341,8 +303,8 @@ unittest {
 
   CheckboxBuilder plain;
   Widget p = plain.model(new CheckboxStateModel())
-    .focusable(false)
-    .visible(false)
+    .options(
+      ControlOptions().withFocusable(false).withVisible(false))
     .build(f.ui, null, RectF());
   assert(p.name == "checkbox" && !p.visible);
   assert(p.components.focus is null);
@@ -407,7 +369,7 @@ unittest {
 
   CheckboxBuilder cb;
   auto w = cb.name("cbKeepAudio")
-    .command(cmds.keepAudio)
+    .activation(ActivationOptions.fromCommand(cmds.keepAudio))
     .build(f.ui, f.panel, RectF(0, 0, 140, 28));
 
   assert(f.labelOf(w).components.textLabel.caption == "Keep audio");

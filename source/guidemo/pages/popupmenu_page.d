@@ -188,7 +188,7 @@ private:
 
     CheckboxBuilder wrapCb;
     wrapCb.name("popupMenuWordWrapCb")
-      .command(fCommands.wordWrap)
+      .activation(ActivationOptions.fromCommand(fCommands.wordWrap))
       .fixedSize(130.0f, 28.0f)
       .build(ui, card, RectF(204, 209, 130, 28));
 

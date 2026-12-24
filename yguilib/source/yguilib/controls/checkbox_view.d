@@ -268,6 +268,7 @@ ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
 
 version (unittest) package(yguilib) {
   import yguilib.controls.checkbox : CheckboxBuilder;
+  import yguilib.controls.options : ActivationOptions;
   import yguilib.controls.checkbox_model : CheckboxStateModel;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
@@ -312,7 +313,8 @@ version (unittest) package(yguilib) {
     /// `mapped` null leaves `toggled` unmapped.
     Widget makeCheckbox(CheckboxStateModel m, EventId mapped) {
       CheckboxBuilder b;
-      return b.name("cb").text("Caption").model(m).action(mapped)
+      return b.name("cb").text("Caption").model(m)
+        .activation(ActivationOptions.fromAction(mapped))
         .build(ui, panel, RectF(0, 0, 100, 26));
     }
 
