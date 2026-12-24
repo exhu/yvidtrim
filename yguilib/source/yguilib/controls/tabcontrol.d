@@ -9,7 +9,8 @@ import std.math.algebraic : abs;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
   decArrowIcon, firstPositive, incArrowIcon, makeControlRoot, orDefault,
   registerWidgetViewPair;
@@ -120,7 +121,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
     ButtonBuilder b;
     b.name("tabButton")
       .text("")
-      .fixedSize(bs.width, bs.height)
+      .sizing(SizeOptions.fixed(bs.width, bs.height))
       .radius(bs.cornerRadius)
       .fontSize(bs.fontSize)
       .padding(bs.padding.top, bs.padding.left)
@@ -1280,7 +1281,7 @@ private:
     ButtonBuilder b;
     return b.name(spec.name)
       .icon(spec.icon, btnStyle.arrowIcon)
-      .fixedSize(spec.width, spec.height)
+      .sizing(SizeOptions.fixed(spec.width, spec.height))
       .radius(bs.cornerRadius)
       .padding(btnStyle.arrowPadding.top, btnStyle.arrowPadding.left)
       .style(bs.pressStyleWith(bs.inactive))

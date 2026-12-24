@@ -8,7 +8,8 @@ import guidemo.common : makeSectionCard;
 import guidemo.model : ButtonSystemPageModel;
 import guidemo.shimmer_system : ShimmerComponent;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -145,7 +146,7 @@ private:
     b1.name("sysFadeSlateBtn").text("Slate Button")
       .bg(ColorF(0.18f, 0.20f, 0.25f, 1.0f))
       .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
       .hoverColors(ColorF(0.28f, 0.38f, 0.55f, 1.0f), border1)
       .pressedColors(ColorF(0.12f, 0.18f, 0.30f, 1.0f), border1)
       .activation(
@@ -161,7 +162,7 @@ private:
       )
       .bg(ColorF(0.12f, 0.24f, 0.18f, 1.0f))
       .border(ColorF(0.20f, 0.45f, 0.30f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(150.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(150.0f, 38.0f))
       .hoverColors(ColorF(0.18f, 0.55f, 0.35f, 1.0f), border2)
       .pressedColors(ColorF(0.08f, 0.35f, 0.20f, 1.0f), border2)
       .activation(
@@ -174,7 +175,7 @@ private:
     b3.name("sysFadeCrimsonBtn").text("Crimson Delete")
       .bg(ColorF(0.26f, 0.12f, 0.14f, 1.0f))
       .border(ColorF(0.48f, 0.20f, 0.24f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
       .hoverColors(ColorF(0.65f, 0.20f, 0.25f, 1.0f), border3)
       .pressedColors(ColorF(0.40f, 0.10f, 0.15f, 1.0f), border3)
       .activation(
@@ -263,7 +264,7 @@ private:
     b1.name("sysGradCyanBtn").text("Cyan Wave")
       .bg(ColorF(0.10f, 0.20f, 0.28f, 1.0f))
       .border(ColorF(0.20f, 0.45f, 0.65f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(140.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
       .hoverColors(wave1.baseBg, border1)
       .pressedColors(ColorF(0.06f, 0.22f, 0.42f, 1.0f), border1)
       .activation(
@@ -281,7 +282,7 @@ private:
     b2.name("sysGradSunsetBtn").text("Sunset Glow")
       .bg(ColorF(0.26f, 0.20f, 0.10f, 1.0f))
       .border(ColorF(0.50f, 0.38f, 0.18f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(145.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(145.0f, 38.0f))
       .hoverColors(wave2.baseBg, border2)
       .pressedColors(ColorF(0.45f, 0.18f, 0.06f, 1.0f), border2)
       .activation(
@@ -299,7 +300,7 @@ private:
     b3.name("sysGradAuroraBtn").text("Purple Aurora")
       .bg(ColorF(0.22f, 0.12f, 0.28f, 1.0f))
       .border(ColorF(0.42f, 0.22f, 0.55f, 1.0f), 1.0f)
-      .radius(6.0f).fixedSize(145.0f, 38.0f)
+      .radius(6.0f).sizing(SizeOptions.fixed(145.0f, 38.0f))
       .hoverColors(wave3.baseBg, border3)
       .pressedColors(ColorF(0.28f, 0.10f, 0.42f, 1.0f), border3)
       .activation(
@@ -385,7 +386,7 @@ private:
     b1.name("sysIncrementBtn").text("+ Click Increment")
       .bg(ColorF(0.15f, 0.30f, 0.55f, 1.0f))
       .border(ColorF(0.30f, 0.55f, 0.95f, 1.0f), 1.5f)
-      .radius(8.0f).fixedSize(180.0f, 42.0f)
+      .radius(8.0f).sizing(SizeOptions.fixed(180.0f, 42.0f))
       .hoverColors(ColorF(0.25f, 0.45f, 0.80f, 1.0f), border1)
       .pressedColors(ColorF(0.10f, 0.22f, 0.45f, 1.0f), border1)
       .activation(
@@ -398,7 +399,7 @@ private:
     b2.name("sysResetCounterBtn").text("Reset Counter")
       .bg(ColorF(0.20f, 0.22f, 0.26f, 1.0f))
       .border(ColorF(0.35f, 0.38f, 0.45f, 1.0f), 1.0f)
-      .radius(8.0f).fixedSize(140.0f, 42.0f)
+      .radius(8.0f).sizing(SizeOptions.fixed(140.0f, 42.0f))
       .hoverColors(ColorF(0.30f, 0.34f, 0.40f, 1.0f), border2)
       .pressedColors(ColorF(0.14f, 0.16f, 0.18f, 1.0f), border2)
       .activation(
@@ -485,7 +486,7 @@ private:
     p1.name("sysPillFadeBtn").text("Pill Button (r=18)")
       .bg(ColorF(0.22f, 0.16f, 0.32f, 1.0f))
       .border(ColorF(0.45f, 0.32f, 0.65f, 1.5f), 1.5f)
-      .radius(18.0f).fixedSize(170.0f, 36.0f)
+      .radius(18.0f).sizing(SizeOptions.fixed(170.0f, 36.0f))
       .hoverColors(ColorF(0.40f, 0.28f, 0.60f, 1.0f), border1)
       .pressedColors(ColorF(0.18f, 0.12f, 0.26f, 1.0f), border1)
       .activation(
@@ -502,7 +503,7 @@ private:
     p2.name("sysPillWaveBtn").text("Pill Wave (r=18)")
       .bg(ColorF(0.14f, 0.26f, 0.24f, 1.0f))
       .border(ColorF(0.28f, 0.55f, 0.50f, 1.5f), 1.5f)
-      .radius(18.0f).fixedSize(170.0f, 36.0f)
+      .radius(18.0f).sizing(SizeOptions.fixed(170.0f, 36.0f))
       .hoverColors(wave2.baseBg, border2)
       .pressedColors(ColorF(0.08f, 0.30f, 0.20f, 1.0f), border2)
       .activation(

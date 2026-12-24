@@ -25,7 +25,7 @@ module yguilib.controls.dialog;
 
 import yguilib.commands.context : dialogInputContext;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
@@ -287,7 +287,8 @@ struct DialogHeaderBuilder {
       ButtonBuilder btn;
       btn.name(orDefault(closeName, headerName ~ "CloseBtn"))
         .text("Close")
-        .fixedSize(look.closeButtonWidth, look.closeButtonHeight)
+        .sizing(SizeOptions.fixed(
+          look.closeButtonWidth, look.closeButtonHeight))
         .radius(look.closeButtonRadius)
         .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
         .fontSize(look.closeButtonFontSize)

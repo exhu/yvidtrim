@@ -1,5 +1,5 @@
 /**
- * button.d - Plain push button control: `ButtonBuilder` and `createButton`.
+ * button.d - Plain push button control: `ButtonBuilder`.
  *
  * A button is one widget without a component or system of its own. The builder
  * combines generic components: `PressAction` (event or command, trigger,
@@ -10,42 +10,23 @@
  */
 module yguilib.controls.button;
 
-import yguilib.commands.registry : CommandDef, CommandRegistry;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
   defaultButtonWidth, IconStyle, WidgetColors;
-import yguilib.controls.internal.common : FaceSpec, applyFace,
-  commandTooltipText, makeControlRoot, orDefault;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
+  applyDefaultCommandTooltip, assertEventRegistered;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : HoverState, PressAction, PressRepeat,
   PressState, PressTrigger;
-import yguilib.widgets.layout_comp : Anchor, Dimension,
-  FluentBuilderSizing, Insets, Size, SizingMode;
+import yguilib.widgets.layout_comp : Insets, Size;
 import yguilib.widgets.state_look_comp : StateLook;
-import yguilib.widgets.tooltip_comp : Tooltip;
-
-/// Widget construction styling options (caption, colours, shape, padding,
-/// action).
-struct ButtonConfig {
-  string text = "Button";
-  ColorF normalBg = ButtonStyle.init.normal.bg;
-  ColorF borderColor = ButtonStyle.init.normal.border;
-  ColorF textColor = ButtonStyle.init.normal.text;
-  /// Corner radius; 0 gives a rectangular background and border.
-  float cornerRadius = ButtonShapeStyle.init.cornerRadius;
-  /// Border width; 0 omits the border.
-  float borderWidth = ButtonShapeStyle.init.borderWidth;
-  float fontSize = ButtonShapeStyle.init.fontSize;
-  Insets padding = ButtonShapeStyle.init.padding;
-  /// View event id sent on click (null = none).
-  EventId actionEvent;
-}
 
 /// Fluent builder for push buttons.
 struct ButtonBuilder {
@@ -58,13 +39,13 @@ struct ButtonBuilder {
 
   /// Sets the widget name (a default is used when empty).
   ref ButtonBuilder name(string buttonName) return {
-    widgetName = buttonName;
+    fBase.setName(buttonName);
     return this;
   }
 
   /// Sets the caption text.
   ref ButtonBuilder text(string caption) return {
-    config.text = caption;
+    fText = caption;
     return this;
   }
 
@@ -73,7 +54,7 @@ struct ButtonBuilder {
    * button state. Use `tooltipText` or `command` to name the button.
    */
   ref ButtonBuilder icon(in VectorIcon vectorIcon, in IconStyle s) return {
-    config.text = "";
+    fText = "";
     iconGlyph = vectorIcon;
     iconStyle = s;
     hasIcon = true;
@@ -82,36 +63,40 @@ struct ButtonBuilder {
 
   /// Sets the normal background colour.
   ref ButtonBuilder bg(ColorF color) return {
-    config.normalBg = color;
+    buttonStyle.normal.bg = color;
     return this;
   }
 
   /// Sets the border colour and width.
   ref ButtonBuilder border(ColorF color, float width) return {
-    config.borderColor = color;
-    config.borderWidth = width;
+    buttonStyle.normal.border = color;
+    fShape.borderWidth = width;
     return this;
   }
 
   /// Sets the corner radius.
   ref ButtonBuilder radius(float r) return {
-    config.cornerRadius = r;
+    fShape.cornerRadius = r;
     return this;
   }
 
   /// Sets vertical and horizontal caption padding.
   ref ButtonBuilder padding(float vertical, float horizontal) return {
-    config.padding = Insets.vh(vertical, horizontal);
+    fShape.padding = Insets.vh(vertical, horizontal);
     return this;
   }
 
   /// Sets the caption font size in points.
   ref ButtonBuilder fontSize(float pt) return {
-    config.fontSize = pt;
+    fShape.fontSize = pt;
     return this;
   }
 
-  mixin FluentBuilderSizing!ButtonBuilder;
+  /// Sets the sizing; unset axes take the build rectangle's size.
+  ref ButtonBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
+    return this;
+  }
 
   /// Sets visibility, focus, anchor and tooltip. A command without a set
   /// tooltip shows its label and shortcut, for example
@@ -131,13 +116,10 @@ struct ButtonBuilder {
     return this;
   }
 
-  /// Sets the press style. Its `normal` colours become the builder's
-  /// bg/border/text; later `bg()`/`border()` calls override them.
+  /// Sets the press style, replacing its colours; later `bg()`/`border()`
+  /// calls override the `normal` ones.
   ref ButtonBuilder style(in ButtonStyle s) return {
     buttonStyle = s;
-    config.normalBg = s.normal.bg;
-    config.borderColor = s.normal.border;
-    config.textColor = s.normal.text;
     return this;
   }
 
@@ -219,7 +201,7 @@ struct ButtonBuilder {
     assert(buttonStyle.sinkPx >= 0.0f, "sinkPx must be >= 0");
     const bool commandEnabled = prepareCommand(ui);
     const bool startEnabled = isEnabled && commandEnabled;
-    auto b = makeButtonBase(ui, parent, rect, "button");
+    auto b = makeButtonBase(ui, parent, rect);
     PressAction action = makePressAction(ui);
     b.component(action).component(new PressState());
     if (hasHover) {
@@ -241,24 +223,20 @@ struct ButtonBuilder {
   }
 
 private:
-  ButtonConfig config;
+  ControlBase fBase = ControlBase.withDefaultName("button");
+  ButtonShapeStyle fShape;
+  string fText = "Button";
   ControlOptions fOptions;
   ActivationOptions fActivation;
-  string widgetName = null;
   bool hasIcon = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
 
-  /// The event of `activation`, else that of `config`.
-  EventId actionEvent() const {
-    const EventId own = fActivation.getAction();
-    return own.isNull ? config.actionEvent : own;
-  }
-
   PressAction makePressAction(UiSystem ui) {
-    const EventId event = actionEvent();
-    assert(
-      event.isNull || ui.getEvents().isRegistered(event),
+    const EventId event = fActivation.getAction();
+    assertEventRegistered(
+      ui.getEvents(),
+      event,
       "button actionEvent is not registered in this registry"
     );
     auto action = new PressAction();
@@ -278,11 +256,6 @@ private:
   StateLook makeStateLook(UiSystem ui, const PressAction action) {
     auto look = new StateLook();
     look.style = buttonStyle;
-    look.style.normal = WidgetColors(
-      config.normalBg,
-      config.borderColor,
-      config.textColor
-    );
     look.isChecked = action.isCheckable
       ? ui.getCommands().getStateModel().getChecked(action.command)
       : isChecked;
@@ -294,82 +267,127 @@ private:
    * style, optional tooltip and `handleInput` (hittable, so even a button
    * with no mouse events blocks the pointer). `parent` may be null.
    */
-  WidgetBuilder makeButtonBase(
-    UiSystem ui,
-    Widget parent,
-    RectF rect,
-    string defaultName
-  ) {
+  WidgetBuilder makeButtonBase(UiSystem ui, Widget parent, RectF rect) {
     const float initW = rect.width > 0.0f ? rect.width : defaultButtonWidth;
     const float initH = rect.height > 0.0f ? rect.height : defaultButtonHeight;
-    const string btnName = orDefault(widgetName, defaultName);
+    Size resolvedSize = fBase.sizing.resolveFixed(initW, initH);
+    auto b = fBase.startRoot(ui, parent, rect, resolvedSize).builder;
 
-    Size resolvedSize = fSizeSpec.resolve(
-      Dimension(initW, SizingMode.fixed),
-      Dimension(initH, SizingMode.fixed)
-    );
-    auto b = makeControlRoot(ui, parent, btnName, rect, resolvedSize)
-      .builder;
-
-    b.padding(config.padding);
-    applyButtonFace(b, config);
-    if (!fOptions.tooltip.isNull) {
-      b.component(Tooltip.withText(fOptions.tooltip.get));
-    }
+    b.padding(fShape.padding);
+    applyFace(b, FaceSpec(
+      buttonStyle.normal.bg, buttonStyle.normal.border,
+      fShape.borderWidth, fShape.cornerRadius
+    ));
+    b.text(fText)
+      .textColor(buttonStyle.normal.text)
+      .fontSize(fShape.fontSize)
+      .textAlign(TextLabel.Alignment.center);
+    fOptions.applyTooltipTo(b, true);
     // Hittable even without mouse events (e.g. a tooltip-only button).
     b.handleInput(true);
     return b;
   }
 
-  /// Checks the command (registered, exclusive with an action event),
-  /// derives the default tooltip and returns the command's enabled state
-  /// (true without a command).
+  /// Checks the command (registered), derives the default tooltip and returns
+  /// the command's enabled state (true without a command).
   bool prepareCommand(UiSystem ui) {
     const EventId commandId = fActivation.getCommand();
     if (commandId.isNull) {
       return true;
     }
-    assert(config.actionEvent.isNull,
-      "a button has either a command or an action event");
     auto cmds = ui.getCommands();
+    applyDefaultCommandTooltip(cmds, commandId, fOptions);
+    // A command without label and shortcut shows the caption.
     if (fOptions.tooltip.isNull) {
-      fOptions = fOptions.withTooltipText(
-        commandTooltipText(cmds, commandId));
+      fOptions = fOptions.withCaptionTooltip();
     }
     return cmds.getStateModel().getEnabled(commandId);
   }
 }
 
-/// Creates a push button; `config` colours override `style.normal`.
-/// `parent` may be null.
-Widget createButton(
-  UiSystem ui,
-  Widget parent,
-  RectF rect,
-  in ButtonConfig config,
-  in ButtonStyle style
-) {
-  ButtonBuilder b;
-  b.buttonStyle = style;
-  b.config = config;
-  return b.build(ui, parent, rect);
+package(yguilib):
+
+/// Parameters for building a non-focusable icon arrow button.
+struct ArrowButtonSpec {
+  string name;
+  float width = 0.0f;
+  float height = 0.0f;
+  VectorIcon icon;
+  IconStyle iconStyle;
+  float cornerRadius = 0.0f;
+  Insets padding;
+  ButtonStyle style;
+  float borderWidth = 0.0f;
+  PressRepeat repeat;
+  EventId event;
+  bool enabled = true;
+  bool visible = true;
 }
 
-private:
+/// Builds an icon arrow push button under `parent` (allowed to be null).
+Widget buildArrowButton(
+  UiSystem ui,
+  Widget parent,
+  in ArrowButtonSpec spec
+) {
+  ButtonBuilder b;
+  b.name(spec.name)
+    .icon(spec.icon, spec.iconStyle)
+    .sizing(SizeOptions.fixed(spec.width, spec.height))
+    .style(spec.style)
+    .border(spec.style.normal.border, spec.borderWidth)
+    .radius(spec.cornerRadius)
+    .trigger(PressTrigger.press)
+    .repeat(spec.repeat)
+    .activation(ActivationOptions.fromAction(spec.event))
+    .enabled(spec.enabled)
+    .options(
+      ControlOptions().withVisible(spec.visible).withFocusable(false));
+  b.fShape.padding = spec.padding;
+  return b.build(ui, parent, RectF(0, 0, spec.width, spec.height));
+}
 
-/// Applies background, optional border, and centered caption styling from
-/// `config` to `b`.
-void applyButtonFace(WidgetBuilder b, in ButtonConfig config) {
-  assert(b !is null, "b must not be null");
-  applyFace(b, FaceSpec(
-    config.normalBg, config.borderColor,
-    config.borderWidth, config.cornerRadius
-  ));
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  b.text(config.text)
-    .textColor(config.textColor)
-    .fontSize(config.fontSize)
-    .textAlign(TextLabel.Alignment.center);
+  auto ui = new UiSystemImpl(null);
+  auto parent = ui.makeWidget();
+  ArrowButtonSpec spec;
+  spec.name = "incBtn";
+  spec.width = 18.0f;
+  spec.height = 20.0f;
+  spec.icon = VectorIcon("M4 4H20V20Z", "");
+  spec.iconStyle = IconStyle(12, 2);
+  spec.cornerRadius = 3.0f;
+  spec.padding = Insets(1.0f, 2.0f, 3.0f, 4.0f);
+  spec.style.normal.bg = ColorF(0.1f, 0.2f, 0.3f, 1.0f);
+  spec.style.normal.border = ColorF(0.4f, 0.5f, 0.6f, 1.0f);
+  spec.style.sinkPx = 1.0f;
+  spec.borderWidth = 1.5f;
+  spec.repeat = PressRepeat(true, 300, 50);
+  spec.event = ui.getEvents().register("test.arrow");
+
+  auto btn = buildArrowButton(ui, parent, spec);
+  assert(parent.getChildren()[0] is btn && btn.name == "incBtn");
+  assert(btn.rect.width == 18.0f && btn.rect.height == 20.0f);
+  assert(btn.components.icon.getIcon() == spec.icon);
+  assert(btn.components.icon.style == spec.iconStyle);
+  assert(btn.components.textLabel.caption == "");
+  assert(btn.components.size.padding == spec.padding);
+  assert(btn.components.background.cornerRadius == 3.0f);
+  assert(btn.components.background.color == spec.style.normal.bg);
+  assert(btn.components.border.width == 1.5f);
+  assert(btn.components.border.color == spec.style.normal.border);
+  assert(btn.components.stateLook.style.sinkPx == 1.0f);
+  auto action = btn.components.pressAction;
+  assert(action.event == spec.event && action.repeat == spec.repeat);
+  assert(action.trigger == PressTrigger.press);
+  assert(btn.visible && btn.inputEnabled && btn.components.focus is null);
+
+  spec.enabled = false;
+  spec.visible = false;
+  auto off = buildArrowButton(ui, null, spec);
+  assert(!off.visible && !off.inputEnabled);
 }
 
 unittest {
@@ -390,7 +408,8 @@ unittest {
 // Unit tests for the common builder setters and the button face style
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.widgets.drawing_comp : Background;
+  import yguilib.widgets.drawing_comp : Background, Border;
+  import yguilib.widgets.layout_comp : Anchor, Dimension, SizingMode;
 
   auto testUi = new UiSystemImpl(null);
 
@@ -403,7 +422,7 @@ unittest {
     .radius(3.0f)
     .fontSize(15.0f)
     .padding(2.0f, 4.0f)
-    .fixedSize(90.0f, 30.0f)
+    .sizing(SizeOptions.fixed(90.0f, 30.0f))
     .options(ControlOptions().withTooltipText("Hint"))
     .build(testUi, null, RectF(5, 5, 90, 30));
   assert(btn.name == "button");
@@ -440,30 +459,31 @@ unittest {
   assert(named.components.size !is null);
   assert(named.components.tooltip.resolveText(named) == "Button");
 
-  // .size(), .autoSize(), .anchor()
+  // Custom size, auto size, anchor
   ButtonBuilder sb;
   auto customSz = Size.fixed(77.0f, 25.0f);
   auto customAnchor = new Anchor();
-  auto sized = sb.size(customSz)
+  auto sized = sb.sizing(SizeOptions.fromSize(customSz))
     .options(ControlOptions().withAnchor(customAnchor))
     .build(testUi, null, RectF.init);
   assert(sized.components.size is customSz);
   assert(sized.components.anchor is customAnchor);
   ButtonBuilder ab;
-  auto autoBtn = ab.autoSize().build(testUi, null, RectF.init);
+  auto autoBtn = ab.sizing(SizeOptions.autoSize())
+    .build(testUi, null, RectF.init);
   assert(autoBtn.components.size !is null);
   assert(autoBtn.components.size.width.mode == SizingMode.auto_);
   assert(autoBtn.components.size.height.mode == SizingMode.auto_);
 
   ButtonBuilder fracB;
-  auto fracBtn = fracB.fractionWidth(1.0f)
+  auto fracBtn = fracB.sizing(SizeOptions().withFractionWidth(1.0f))
     .build(testUi, null, RectF(0, 0, 0, 28));
   assert(fracBtn.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(fracBtn.components.size.height == Dimension(28.0f, SizingMode.fixed));
 }
 
 version (unittest) {
-  import yguilib.commands.registry : CommandInfo, CommandPayload,
+  import yguilib.commands.registry : CommandDef, CommandInfo, CommandPayload,
     CommandPhase, CommandSource, KeyBinding;
   import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
@@ -505,7 +525,7 @@ unittest {
   assert(action.event == ok && action.command.isNull);
   assert(action.trigger == PressTrigger.release && !action.repeat.enabled);
   assert(look.style.normal.bg == gray);
-  assert(look.style.normal.border == ButtonConfig.init.borderColor);
+  assert(look.style.normal.border == ButtonStyle.init.normal.border);
   assert(btn.components.background.color == gray);
   assert(btn.components.focus !is null);
 
@@ -543,14 +563,6 @@ unittest {
   assert(styled.components.stateLook.style.normal.bg == st.normal.bg);
   assert(styled.components.stateLook.style.pressed.bg ==
     ColorF(0.1f, 0.1f, 0.1f, 1.0f));
-
-  ButtonConfig cfg;
-  cfg.text = "Created";
-  cfg.actionEvent = f.host.evId("created");
-  auto created = createButton(f.ui, null, RectF(0, 0, 80, 30), cfg, st);
-  assert(created.components.textLabel.caption == "Created");
-  assert(created.components.pressAction.event == cfg.actionEvent);
-  assert(created.components.stateLook.style.normal.bg == cfg.normalBg);
 }
 
 // Mouse: hovering starts nothing; a click animates and sends one event; no
@@ -913,7 +925,7 @@ unittest {
   f.leaveWindow();
   f.settle();
   assert(!btn.components.hoverState.isHovered);
-  assert(btn.components.background.color == ButtonConfig.init.normalBg);
+  assert(btn.components.background.color == ButtonStyle.init.normal.bg);
 }
 
 // A sweep over three buttons before the next update shows a pulse on each.

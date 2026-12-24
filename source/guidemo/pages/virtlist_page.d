@@ -11,7 +11,7 @@ import guidemo.pages.virtlist_items : HorizontalItemsModel,
 import guidemo.pages.virtlist_providers : HorizontalStripProvider,
   VerticalMediaProvider;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListWidgetView, virtListWidgetViewName;
 import yguilib.events.event_id : EventId;
@@ -568,7 +568,7 @@ private:
       .text(caption)
       .bg(bgCol)
       .border(hoverBorder, 1.0f)
-      .fixedSize(width, 32.0f)
+      .sizing(SizeOptions.fixed(width, 32.0f))
       .hoverColors(hoverBg, hoverBorder)
       .pressedColors(pressBg, hoverBorder)
       .activation(ActivationOptions.fromAction(actionEvent))

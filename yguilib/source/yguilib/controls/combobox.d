@@ -18,7 +18,7 @@ module yguilib.controls.combobox;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.internal.common : EventChoice, emitViewPayloadEvent,
   orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : findEntry, findOwningView,
@@ -305,7 +305,7 @@ struct ComboBoxBuilder {
     Widget w = bb.name(rootName)
       .style(fStyle.button)
       .text(captionFromModel(fTracker.get.getModel()))
-      .size(sizeFor(rect))
+      .sizing(SizeOptions.fromSize(sizeFor(rect)))
       .activation(ActivationOptions.fromAction(ev.pressInternal))
       .build(ui, parent, rect);
     auto viewComp = new ViewComponent();

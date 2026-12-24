@@ -9,7 +9,8 @@ import yguilib.render.renderer : Renderer;
 import yguilib.style : ButtonStyle, ScrollbarStyle, WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
   ScrollbarModel, ScrollPos;
@@ -580,9 +581,10 @@ void buildInfoStrip(
     .fontSize(style.timecodeFontSize)
     .radius(style.buttonRadius)
     .padding(style.buttonPadding.top, style.timecodePaddingX)
-    .autoWidth()
-    .minWidth(style.timecodeMinWidth)
-    .fixedHeight(style.timecodeHeight)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(style.timecodeMinWidth)
+      .withFixedHeight(style.timecodeHeight))
     .activation(ActivationOptions.fromCommand(cmds.jumpTo))
     .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.infoStrip, RectF(0, 0, 0, style.timecodeHeight));
@@ -753,7 +755,7 @@ Widget makeTransportButton(
   return b.name(spec.name)
     .style(style.button)
     .icon(spec.icon, style.icon)
-    .fixedSize(spec.width, style.buttonHeight)
+    .sizing(SizeOptions.fixed(spec.width, style.buttonHeight))
     .radius(style.buttonRadius)
     .padding(style.buttonPadding.top, style.buttonPadding.left)
     .activation(ActivationOptions.fromCommand(spec.command))
@@ -867,9 +869,10 @@ void buildCropHintPopup(
     .name("cropApplyButton")
     .text("Apply")
     .style(applyStyle)
-    .autoWidth()
-    .minWidth(76.0f)
-    .fixedHeight(32.0f)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(76.0f)
+      .withFixedHeight(32.0f))
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(13.0f)
@@ -881,9 +884,10 @@ void buildCropHintPopup(
   widgets.cropCancelButton = cancelBtn
     .name("cropCancelButton")
     .text("Cancel")
-    .autoWidth()
-    .minWidth(76.0f)
-    .fixedHeight(32.0f)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(76.0f)
+      .withFixedHeight(32.0f))
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(13.0f)
@@ -920,9 +924,10 @@ void buildStatusBar(
     .fontSize(12.0f)
     .radius(style.buttonRadius)
     .padding(0.0f, 8.0f)
-    .autoWidth()
-    .minWidth(48.0f)
-    .fixedHeight(statusBarHeight - 2.0f)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(48.0f)
+      .withFixedHeight(statusBarHeight - 2.0f))
     .activation(ActivationOptions.fromCommand(cmds.zoomToggle))
     .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.statusBar, RectF(0, 0, 48, statusBarHeight - 2.0f));

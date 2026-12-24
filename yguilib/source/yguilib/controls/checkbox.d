@@ -12,9 +12,10 @@ import yguilib.commands.registry : CommandDef;
 import yguilib.controls.checkbox_model : CheckboxModel, CommandCheckboxModel;
 import yguilib.controls.checkbox_view : CheckboxEvents, checkboxModelParam,
   CheckboxWidgetView, checkboxWidgetViewName;
-import yguilib.controls.internal.common : commandTooltipText,
-  makeControlRoot, orDefault;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
+  applyDefaultCommandTooltip, assertEventRegistered;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.render.render_types : RectF;
 import yguilib.style : CheckboxStyle;
@@ -23,9 +24,7 @@ import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.input_comp : PressState;
-import yguilib.widgets.layout_comp : AlignItems, Dimension,
-  FluentBuilderSizing, Insets, Size, SizingMode;
-import yguilib.widgets.tooltip_comp : Tooltip;
+import yguilib.widgets.layout_comp : AlignItems, Insets, Size, SizingMode;
 import yguilib.widgets.widget_view : findWidgetView;
 
 /**
@@ -38,7 +37,7 @@ struct CheckboxBuilder {
 
   /// Sets the widget name (defaults to `"checkbox"` when empty).
   ref CheckboxBuilder name(string cbName) return {
-    widgetName = cbName;
+    fBase.setName(cbName);
     return this;
   }
 
@@ -67,7 +66,11 @@ struct CheckboxBuilder {
     return this;
   }
 
-  mixin FluentBuilderSizing!CheckboxBuilder;
+  /// Sets the sizing; unset axes are sized to content.
+  ref CheckboxBuilder sizing(SizeOptions s) return {
+    fBase.setSizing(s);
+    return this;
+  }
 
   /**
    * Sets visibility, focus, anchor and tooltip (shown by the tap area).
@@ -108,21 +111,19 @@ struct CheckboxBuilder {
     assert(view !is null, "call registerCheckbox before building a checkbox");
     prepareCommand(ui);
     assert(userModel !is null, "a checkbox needs a command or a model");
-    assert(
-      actionEvent.isNull || ui.getEvents().isRegistered(actionEvent),
+    assertEventRegistered(
+      ui.getEvents(),
+      actionEvent,
       "checkbox actionEvent is not registered in this registry"
     );
 
-    Size resolvedSize = fSizeSpec.resolve(
-      Dimension(0.0f, SizingMode.auto_),
-      Dimension(0.0f, SizingMode.auto_)
-    );
+    Size resolvedSize = fBase.sizing.resolveAuto();
     const bool autoWidth = resolvedSize.width.mode == SizingMode.auto_;
-    const string rootName = orDefault(widgetName, "checkbox");
+    const string rootName = fBase.resolvedName();
     Widget box = buildBox(ui, rootName ~ "Box");
     Widget label = buildLabel(ui, rootName ~ "Label", autoWidth);
 
-    auto b = makeControlRoot(ui, parent, rootName, rect, resolvedSize)
+    auto b = fBase.startRoot(ui, parent, rect, resolvedSize)
       .builder
       .padding(checkboxStyle.padding)
       .flexRow()
@@ -137,7 +138,7 @@ struct CheckboxBuilder {
   }
 
 private:
-  string widgetName = null;
+  ControlBase fBase = ControlBase.withDefaultName("checkbox");
   string captionText = "";
   bool hasCaption = false;
   CheckboxModel userModel = null;
@@ -157,16 +158,10 @@ private:
     assert(reg.isCheckable(commandId), "checkbox command must be checkable");
     userModel = new CommandCheckboxModel(reg, commandId);
     actionEvent = commandId;
-    const string lbl = reg.label(commandId);
     if (!hasCaption) {
-      captionText = lbl;
+      captionText = reg.label(commandId);
     }
-    if (fOptions.tooltip.isNull) {
-      const string tip = commandTooltipText(reg, commandId);
-      if (tip.length > 0) {
-        fOptions = fOptions.withTooltipText(tip);
-      }
-    }
+    applyDefaultCommandTooltip(reg, commandId, fOptions);
   }
 
   /// Adds the view, its events and model, and the keyboard input to root `b`.
@@ -192,15 +187,11 @@ private:
     auto b = WidgetBuilder.make(ui)
       .name(boxName)
       .fixedSize(checkboxStyle.boxSize, checkboxStyle.boxSize);
-    if (checkboxStyle.boxRadius > 0.0f) {
-      b.roundBg(checkboxStyle.boxBg)
-        .bgRadius(checkboxStyle.boxRadius)
-        .roundBorder(checkboxStyle.boxBorder)
-        .borderRadius(checkboxStyle.boxRadius);
-    } else {
-      b.bg(checkboxStyle.boxBg).border(checkboxStyle.boxBorder);
-    }
-    return b.borderWidth(checkboxStyle.borderWidth).build();
+    applyFace(b, FaceSpec(
+      checkboxStyle.boxBg, checkboxStyle.boxBorder,
+      checkboxStyle.borderWidth, checkboxStyle.boxRadius
+    ));
+    return b.build();
   }
 
   /// A label in a root of a set width takes the rest of it, so that a long
@@ -233,9 +224,7 @@ private:
       .anchorBottom(-pad.bottom)
       .onClick(ui.getEvents().set!CheckboxEvents().activate);
     // Tooltips are looked up on the top-most widget only.
-    if (!fOptions.tooltip.isNull && fOptions.tooltip.get.length > 0) {
-      b.component(Tooltip.withText(fOptions.tooltip.get));
-    }
+    fOptions.applyTooltipTo(b, false);
     return b.build();
   }
 }
@@ -248,6 +237,7 @@ version (unittest) {
   import yguilib.events.app_event : AppEvent;
   import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
   import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.layout_comp : Dimension;
   import yguilib.widgets.system : WidgetSystemContext;
   import yguilib.widgets.visible : VisibleWidget;
 
@@ -279,7 +269,7 @@ unittest {
     .model(new CheckboxStateModel())
     .activation(ActivationOptions.fromAction(f.userToggled))
     .options(ControlOptions().withTooltipText("Hint"))
-    .fixedSize(140, 28)
+    .sizing(SizeOptions.fixed(140, 28))
     .build(f.ui, f.panel, RectF(0, 0, 140, 28));
   assert(w.name == "keepAudioCb" && w.components.focus !is null);
   auto kids = w.getChildren();
@@ -317,7 +307,7 @@ unittest {
     .name("fracCb")
     .text("Option")
     .model(new CheckboxStateModel())
-    .fractionWidth(1.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f))
     .build(f.ui, null, RectF());
   assert(w.components.size !is null);
   assert(w.components.size.width == Dimension(1.0f, SizingMode.fraction));

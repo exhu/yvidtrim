@@ -9,7 +9,8 @@ import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.controls.internal.common : applyWidgetInputEnabled, decArrowIcon,
   emitViewPayloadEvent, findArrowComposite, firstPositive, incArrowIcon,
   makeControlRoot, orDefault, registerWidgetViewPair;
@@ -1202,7 +1203,7 @@ private:
     ButtonBuilder b;
     return b.name(spec.name)
       .icon(spec.icon, cfg.arrowIcon)
-      .fixedSize(spec.width, spec.height)
+      .sizing(SizeOptions.fixed(spec.width, spec.height))
       .radius(cfg.cornerRadius)
       .padding(cfg.arrowPadding.top, cfg.arrowPadding.left)
       .style(bs)

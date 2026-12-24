@@ -12,7 +12,8 @@ import std.traits : EnumMembers;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
@@ -641,16 +642,17 @@ void buildCropSection(
     .name("optionsCropCheckbox")
     .text("Crop")
     .activation(ActivationOptions.fromCommand(cmds.crop))
-    .autoSize()
+    .sizing(SizeOptions.autoSize())
     .build(ui, cropRow, RectF(0, 0, 80.0f, 28.0f));
 
   ButtonBuilder selectBtn;
   ow.optionsCropSelectBtn = selectBtn
     .name("optionsCropSelectBtn")
     .text("Select...")
-    .autoWidth()
-    .minWidth(84.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(84.0f)
+      .withFixedHeight(28.0f))
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
@@ -684,8 +686,7 @@ void buildCropSection(
     .name("optionsCropPadCheckbox")
     .text("Pad to even (pad filter)")
     .activation(ActivationOptions.fromCommand(cmds.cropPadEven))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
@@ -703,8 +704,7 @@ void buildScaleSection(
     .name("optionsScaleCheckbox")
     .text("Scale")
     .activation(ActivationOptions.fromCommand(cmds.scale))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   auto fieldsRow = buildOptionsRow(ui, parent, "optionsScaleFieldsRow");
@@ -732,8 +732,7 @@ void buildScaleSection(
     .name("optionsScaleAspectCheckbox")
     .text("Keep aspect")
     .activation(ActivationOptions.fromCommand(cmds.scaleKeepAspect))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   ow.optionsScaleWarnLabel =
@@ -744,8 +743,7 @@ void buildScaleSection(
     .name("optionsScalePadCheckbox")
     .text("Pad to even (pad filter)")
     .activation(ActivationOptions.fromCommand(cmds.scalePadEven))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
@@ -777,8 +775,7 @@ void buildRotateSection(
     .name("optionsFlipHorizontalCheckbox")
     .text("Flip horizontally (mirror)")
     .activation(ActivationOptions.fromCommand(cmds.flipHorizontal))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   CheckboxBuilder flipVCb;
@@ -786,8 +783,7 @@ void buildRotateSection(
     .name("optionsFlipVerticalCheckbox")
     .text("Flip vertically")
     .activation(ActivationOptions.fromCommand(cmds.flipVertical))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   auto row = buildOptionsRow(ui, parent, "optionsRotateRow");
@@ -796,7 +792,7 @@ void buildRotateSection(
     .name("optionsRotateCheckbox")
     .text("Rotate")
     .activation(ActivationOptions.fromCommand(cmds.rotate))
-    .autoSize()
+    .sizing(SizeOptions.autoSize())
     .build(ui, row, RectF(0, 0, 90.0f, 28.0f));
 
   auto model = new ComboBoxModel();
@@ -853,8 +849,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .name("optionsCopyAudioCheckbox")
     .text("Copy original audio stream")
     .activation(ActivationOptions.fromCommand(cmds.copyAudio))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
 
@@ -895,9 +890,10 @@ void buildUiScaleSection(
   ow.optionsUiScaleAdjustBtn = adjustBtn
     .name("optionsUiScaleAdjustBtn")
     .text("Adjust...")
-    .autoWidth()
-    .minWidth(84.0f)
-    .fixedHeight(numberFieldHeight)
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(84.0f)
+      .withFixedHeight(numberFieldHeight))
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
@@ -960,8 +956,7 @@ void buildOptionsOverlay(
     .name("optionsKeepAudioCheckbox")
     .text("Keep audio")
     .activation(ActivationOptions.fromCommand(cmds.keepAudio))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   WidgetBuilder.make(ui)
@@ -982,8 +977,7 @@ void buildOptionsOverlay(
     .name("optionsReencodeCheckbox")
     .text("Reencode")
     .activation(ActivationOptions.fromCommand(cmds.reencode))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   CheckboxBuilder dumpCb;
@@ -991,8 +985,7 @@ void buildOptionsOverlay(
     .name("optionsExportDumpsCheckbox")
     .text("Export button dumps plan to stdout")
     .activation(ActivationOptions.fromCommand(cmds.exportButtonDumps))
-    .fractionWidth(1.0f)
-    .fixedHeight(28.0f)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   buildUiScaleSection(ui, ow.optionsBasicPage, events, ow);
@@ -1071,7 +1064,7 @@ Widget buildUiScaleButton(
   ButtonBuilder btn;
   return btn.name(spec.name)
     .text(spec.caption)
-    .fixedSize(spec.width, spec.height)
+    .sizing(SizeOptions.fixed(spec.width, spec.height))
     .radius(4.0f)
     .padding(spec.verticalPadding, 4.0f)
     .fontSize(spec.fontSize)
@@ -1299,7 +1292,7 @@ void buildExportStatusRow(
   ow.exportActionButton = btn
     .name("exportActionBtn")
     .text("Cancel")
-    .fixedSize(84.0f, 28.0f)
+    .sizing(SizeOptions.fixed(84.0f, 28.0f))
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(12.5f)

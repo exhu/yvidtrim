@@ -7,7 +7,8 @@ module guidemo.pages.simple_button_page;
 import guidemo.common : makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.events.event_id : EventId;
@@ -155,19 +156,19 @@ private:
 
     ButtonBuilder primary;
     primaryBtn = primary.style(primaryStyle()).name("simpleBtnPrimary")
-      .text("Primary").fixedSize(130.0f, 38.0f)
+      .text("Primary").sizing(SizeOptions.fixed(130.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.primary))
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder secondary;
     secondary.style(secondaryStyle()).name("simpleBtnSecondary")
-      .text("Secondary").fixedSize(130.0f, 38.0f)
+      .text("Secondary").sizing(SizeOptions.fixed(130.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.secondary))
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder danger;
     danger.style(dangerStyle()).name("simpleBtnDanger")
-      .text("Danger").fixedSize(130.0f, 38.0f)
+      .text("Danger").sizing(SizeOptions.fixed(130.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.danger))
       .build(ui, row, RectF(0, 0, 130, 38));
 
@@ -192,14 +193,14 @@ private:
 
     ButtonBuilder target;
     targetBtn = target.style(primaryStyle()).name("simpleBtnTarget")
-      .text("Target").fixedSize(130.0f, 38.0f)
+      .text("Target").sizing(SizeOptions.fixed(130.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.target))
       .enabled(tracker.getModel().targetEnabled)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder toggle;
     toggleBtn = toggle.style(secondaryStyle()).name("simpleBtnToggle")
-      .text("Toggle enabled").fixedSize(150.0f, 38.0f)
+      .text("Toggle enabled").sizing(SizeOptions.fixed(150.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.toggle))
       .build(ui, row, RectF(0, 0, 150, 38));
 
@@ -231,13 +232,14 @@ private:
 
     ButtonBuilder fixed;
     fixed.style(secondaryStyle()).name("simpleBtnFixed")
-      .text("Fixed 160 x 44").fixedSize(160.0f, 44.0f)
+      .text("Fixed 160 x 44").sizing(SizeOptions.fixed(160.0f, 44.0f))
       .activation(ActivationOptions.fromAction(fEvents.fixed))
       .build(ui, row, RectF(0, 0, 160, 44));
 
     ButtonBuilder auto_;
     auto_.style(primaryStyle()).name("simpleBtnAuto")
-      .text("Auto-sized caption follows its text").autoSize()
+      .text("Auto-sized caption follows its text")
+      .sizing(SizeOptions.autoSize())
       .options(ControlOptions().withCaptionTooltip())
       .activation(ActivationOptions.fromAction(fEvents.autoSize))
       .build(ui, row, RectF(0, 0, 0, 0));

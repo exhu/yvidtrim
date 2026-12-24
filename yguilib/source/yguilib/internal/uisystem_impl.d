@@ -2779,7 +2779,7 @@ unittest {
 unittest {
   import std.logger : Logger, LogLevel, sharedLog;
   import yguilib.controls.button : ButtonBuilder;
-  import yguilib.controls.options : ActivationOptions;
+  import yguilib.controls.options : ActivationOptions, SizeOptions;
   import yguilib.events.event_id : EventIdMap;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -2849,7 +2849,7 @@ unittest {
   ButtonBuilder baseBtnB;
   baseBtnB.name("baseBtn")
     .text("Base")
-    .fixedSize(80, 30)
+    .sizing(SizeOptions.fixed(80, 30))
     .activation(ActivationOptions.fromAction(baseEv.baseClick))
     .build(ui, root, RectF(10, 10, 80, 30));
 
@@ -2893,7 +2893,7 @@ unittest {
   ButtonBuilder pluginBtnB;
   pluginBtnB.name("pluginBtn")
     .text("Plugin")
-    .fixedSize(100, 30)
+    .sizing(SizeOptions.fixed(100, 30))
     .activation(ActivationOptions.fromAction(pluginEv.rawClick))
     .build(ui, pluginView, RectF(0, 0, 100, 30));
 

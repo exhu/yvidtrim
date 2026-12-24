@@ -7,7 +7,8 @@ module guidemo.pages.tabcontrol_page;
 import guidemo.common : makeSectionCard;
 import guidemo.model : TabControlPageModel;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions, ControlOptions;
+import yguilib.controls.options : ActivationOptions, ControlOptions,
+  SizeOptions;
 import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
@@ -492,7 +493,7 @@ private:
       .text(caption)
       .bg(bgCol)
       .border(cfg.hoverBorder, 1.0f)
-      .fixedSize(width, 34.0f)
+      .sizing(SizeOptions.fixed(width, 34.0f))
       .hoverColors(cfg.hoverBg, cfg.hoverBorder)
       .pressedColors(cfg.pressBg, cfg.hoverBorder)
       .activation(ActivationOptions.fromAction(cfg.action))

@@ -7,7 +7,7 @@ module guidemo.pages.scrollbars_page;
 import guidemo.common : makeSectionCard;
 import guidemo.model : ScrollbarsPageModel;
 import yguilib.controls.button : ButtonBuilder;
-import yguilib.controls.options : ActivationOptions;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick;
 import yguilib.events.event_id : EventId;
@@ -632,7 +632,7 @@ private:
       .text(caption)
       .bg(bgCol)
       .border(hoverBorder, 1.0f)
-      .fixedSize(width, 34.0f)
+      .sizing(SizeOptions.fixed(width, 34.0f))
       .hoverColors(hoverBg, hoverBorder)
       .pressedColors(pressBg, hoverBorder)
       .activation(ActivationOptions.fromAction(actionEvent))
