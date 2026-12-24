@@ -1,11 +1,11 @@
 /**
- * popup_menu_comp.d - The shared popup menu layer marker component and row
- * checkmark component for `PopupMenuSystem`.
+ * popup_menu_comp.d - The shared popup menu layer marker component and input
+ * sink for `PopupMenuSystem`.
  */
 module yguilib.widgets.popup_menu_comp;
 
 import yguilib.events.app_event : AppEvent;
-import yguilib.render.render_types : ColorF, PointF;
+import yguilib.render.render_types : PointF;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.style : PopupMenuStyle;
 import yguilib.widgets.widget : WidgetComponent;
@@ -41,19 +41,4 @@ final class PopupMenuLayerComponent : WidgetComponent {
   void clearActive() {
     activeOwner = null;
   }
-}
-
-/// Built-in component on a popup menu row label reserving a leading checkmark
-/// column (when `showColumn` is true) and painting a checkmark when `checked`.
-final class PopupMenuCheckComponent : WidgetComponent {
-  /// Reserves the leading checkmark column even when unchecked so labels align.
-  bool showColumn = false;
-  /// Draws the checkmark inside the column when true.
-  bool checked = false;
-  /// Width of the checkmark column in logical pixels.
-  float columnWidth = PopupMenuStyle.init.checkColumnWidth;
-  /// Gap between the checkmark column and the label text.
-  float gap = PopupMenuStyle.init.checkGap;
-  /// Stroke colour of the checkmark.
-  ColorF color = PopupMenuStyle.init.text;
 }

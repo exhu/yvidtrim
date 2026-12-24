@@ -140,8 +140,7 @@ struct WidgetComponents {
 
   import yguilib.widgets.combobox_comp : ComboBoxComponent;
   import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
-  import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
-    PopupMenuLayerComponent;
+  import yguilib.widgets.popup_menu_comp : PopupMenuLayerComponent;
   import yguilib.widgets.switcher_comp : SwitcherComponent;
   import yguilib.widgets.text_edit_comp : TextEditComponent;
   import yguilib.widgets.tooltip_comp : Tooltip, TooltipLayerComponent;
@@ -149,7 +148,6 @@ struct WidgetComponents {
   ComboBoxComponent comboBox;
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
-  PopupMenuCheckComponent popupMenuCheck;
   SwitcherComponent switcher;
   TooltipLayerComponent tooltipLayer;
   Tooltip tooltip;

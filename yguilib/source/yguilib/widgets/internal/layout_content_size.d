@@ -100,14 +100,6 @@ PointF calcContentSize(Widget w, Renderer r) {
       max(textSz.y, combo.arrow.height)
     );
   }
-  if (auto mc = w.components.popupMenuCheck) {
-    import std.algorithm.comparison : max;
-
-    if (mc.showColumn) {
-      const float extraW = mc.columnWidth + mc.gap;
-      return PointF(extraW + textSz.x, max(mc.columnWidth, textSz.y));
-    }
-  }
   return textSz;
 }
 

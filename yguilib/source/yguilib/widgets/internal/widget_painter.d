@@ -10,7 +10,7 @@ import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, Shadow,
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.style : CheckmarkStyle, ComboBoxArrowStyle,
+import yguilib.style : ComboBoxArrowStyle,
   defaultTextLabelColor;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
@@ -128,9 +128,7 @@ private:
       }
     }
 
-    if (w.components.popupMenuCheck !is null) {
-      drawPopupMenuCheckLabel(w, absContentRect, r);
-    } else if (w.components.comboBox !is null) {
+    if (w.components.comboBox !is null) {
       drawComboBox(w, absContentRect, r);
     } else if (w.components.icon !is null) {
       drawIcon(w, absContentRect, r);
@@ -383,66 +381,6 @@ private:
     if (icon.getStrokePath() !is null) {
       c.stroke(icon.getStrokePath());
     }
-  }
-
-  /// Draws a popup menu row label with an optional leading checkmark column.
-  static void drawPopupMenuCheckLabel(
-    Widget w,
-    in RectF absContentRect,
-    Renderer r
-  ) {
-    auto mc = w.components.popupMenuCheck;
-    if (mc is null || !mc.showColumn) {
-      drawTextLabel(w, absContentRect, r);
-      return;
-    }
-    if (mc.checked && r !is null) {
-      const float sz = mc.columnWidth;
-      const float cx = floor(absContentRect.x);
-      const float cy = floor(
-        absContentRect.y + (absContentRect.height - sz) * 0.5f
-      );
-      drawCheckmark(r, RectF(cx, cy, sz, sz), mc.color);
-    }
-    if (w.components.textLabel !is null) {
-      const float shift = mc.columnWidth + mc.gap;
-      const float remW = absContentRect.width - shift;
-      if (remW > 0.0f) {
-        const RectF labelRect = RectF(
-          absContentRect.x + shift,
-          absContentRect.y,
-          remW,
-          absContentRect.height
-        );
-        drawTextLabel(w, labelRect, r);
-      }
-    }
-  }
-
-  /// Draws a crisp vector checkmark inside `boxRect` using `Canvas`.
-  static void drawCheckmark(Renderer r, in RectF boxRect, ColorF color) {
-    auto c = r.getCanvas();
-    if (c is null || boxRect.width <= 0.0f || boxRect.height <= 0.0f) {
-      return;
-    }
-    enum mark = CheckmarkStyle.init;
-    PointF inBox(in PointF p) {
-      return PointF(
-        boxRect.x + boxRect.width * p.x,
-        boxRect.y + boxRect.height * p.y
-      );
-    }
-    scope Path2d path = new Path2d();
-    path.moveTo(inBox(mark.start));
-    path.lineTo(inBox(mark.corner));
-    path.lineTo(inBox(mark.end));
-    c.save();
-    scope(exit) c.restore();
-    c.setStrokeStyle(StrokeStyle.solid(color));
-    c.setLineWidth(boxRect.width * mark.strokeWidth);
-    c.setLineCap(LineCap.round);
-    c.setLineJoin(LineJoin.round);
-    c.stroke(path);
   }
 
   /// Draws selection, text, IME preedit, and caret of `comp` inside

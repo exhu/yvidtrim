@@ -31,8 +31,8 @@ import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
   CommandSource;
 import yguilib.controller : DefaultController, HandleResult;
-import yguilib.controls.internal.common : EventChoice, emitViewEvent,
-  emitViewPayloadEvent, orDefault;
+import yguilib.controls.internal.common : checkmarkFromSide, EventChoice,
+  emitViewEvent, emitViewPayloadEvent, orDefault;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
@@ -46,14 +46,15 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
+import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.internal.switcher_system : selectSwitcherChild;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, Insets,
   JustifyContent, SizingMode;
 import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
-import yguilib.widgets.popup_menu_comp : PopupMenuCheckComponent,
-  PopupMenuInputSink, PopupMenuLayerComponent;
-import yguilib.style : PopupMenuStyle;
+import yguilib.widgets.popup_menu_comp : PopupMenuInputSink,
+  PopupMenuLayerComponent;
+import yguilib.style : CheckmarkStyle, PopupMenuStyle;
 
 /// Payload emitted when a popup menu item is activated.
 struct MenuItem {
@@ -894,10 +895,13 @@ struct RowNames {
   string label;
   string shortcut;
   string sep;
+  /// Child of the label.
+  string check;
 }
 
 /// Creates generic rows (label | shortcut | separator line) and configures
-/// them from the shared `MenuState`.
+/// them from the shared `MenuState`. The check mark is a child of the label,
+/// in its left padding.
 final class PopupMenuRowsProvider : WidgetArrayProvider {
   this(
     UiSystem ui,
@@ -912,6 +916,9 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     this.rootName = rootName;
     this.style = style;
     events = ui.getEvents().set!PopupMenuEvents();
+    mark = checkmarkFromSide(
+      style.checkColumnWidth, 0.0f, CheckmarkStyle.init
+    );
   }
 
   invariant {
@@ -976,19 +983,13 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     const ColorF shortcutColor = !it.enabled ? style.disabledText
       : (lit ? style.highlightText : style.shortcutText);
     applyText(label, it.label, labelColor);
-    applyCheck(
-      label, hasAnyCheckable(), it.checkable && it.checked, labelColor
-    );
+    applyCheck(label, it.checkable && it.checked, labelColor);
     applyText(shortcut, it.shortcut, shortcutColor);
   }
 
 private:
   void buildRowLabel(Widget row, string textName, ColorF color) {
-    auto checkComp = new PopupMenuCheckComponent();
-    checkComp.columnWidth = style.checkColumnWidth;
-    checkComp.gap = style.checkGap;
-    checkComp.color = color;
-    WidgetBuilder.make(ui)
+    Widget label = WidgetBuilder.make(ui)
       .parent(row)
       .name(textName)
       .autoSize()
@@ -997,8 +998,34 @@ private:
       .fontSize(style.fontSize)
       .textAlign(TextLabel.Alignment.left)
       .ellipsis(false)
-      .component(checkComp)
       .build();
+    buildRowCheck(label, textName ~ "Check", color);
+  }
+
+  /// Builds the hidden check mark widget of `label`. It is as tall as the
+  /// label, so that the mark is centered in it.
+  void buildRowCheck(Widget label, string checkName, ColorF color) {
+    auto icon = new IconComponent();
+    icon.style.size = style.checkColumnWidth;
+    icon.style.strokeWidth =
+      style.checkColumnWidth * CheckmarkStyle.init.strokeWidth;
+    WidgetBuilder.make(ui)
+      .parent(label)
+      .name(checkName)
+      .visible(false)
+      .fixedWidth(style.checkColumnWidth)
+      .anchorLeft(-getCheckColumnExtent())
+      .anchorTop(0.0f)
+      .anchorBottom(0.0f)
+      .text("")
+      .textColor(color)
+      .component(icon)
+      .build();
+  }
+
+  /// Width of the check column and its gap.
+  float getCheckColumnExtent() const {
+    return style.checkColumnWidth + style.checkGap;
   }
 
   void buildRowText(Widget row, string textName, ColorF color) {
@@ -1019,7 +1046,10 @@ private:
 
     while (names.length <= index) {
       const string base = format("%sRow_%d", rootName, names.length);
-      names ~= RowNames(base, base ~ "Label", base ~ "Shortcut", base ~ "Sep");
+      names ~= RowNames(
+        base, base ~ "Label", base ~ "Shortcut", base ~ "Sep",
+        base ~ "LabelCheck"
+      );
     }
     const RowNames n = names[index];
     if (row.name == n.row) {
@@ -1029,6 +1059,7 @@ private:
     row.getChildren()[0].name = n.label;
     row.getChildren()[1].name = n.shortcut;
     row.getChildren()[2].name = n.sep;
+    row.getChildren()[0].getChildren()[0].name = n.check;
   }
 
   static void applyVisible(Widget w, bool v) {
@@ -1063,27 +1094,35 @@ private:
     return false;
   }
 
-  static void applyCheck(
-    Widget w,
-    bool showColumn,
-    bool checked,
-    ColorF color
-  ) {
-    auto mc = w.components.popupMenuCheck;
-    if (mc is null) {
+  /// Reserves the check column of `label` when the menu has a checkable item,
+  /// and shows the mark in it when `checked`.
+  void applyCheck(Widget label, bool checked, ColorF color) {
+    const bool column = hasAnyCheckable();
+    applyCheckColumn(label, column);
+    Widget check = label.getChildren()[0];
+    applyVisible(check, column);
+    if (check.components.icon.setIcon(checked ? mark : VectorIcon.init)) {
+      check.update(WidgetUpdateScope.visuals);
+    }
+    TextLabel tl = check.components.textLabel;
+    if (tl.color != color) {
+      tl.color = color;
+      check.update(WidgetUpdateScope.visuals);
+    }
+  }
+
+  /// The column is left padding, so that the auto size of `label` includes
+  /// it; the minimum height keeps room for the mark.
+  void applyCheckColumn(Widget label, bool column) {
+    const float left = column ? getCheckColumnExtent() : 0.0f;
+    const float minHeight = column ? style.checkColumnWidth : 0.0f;
+    auto size = label.components.size;
+    if (size.padding.left == left && size.minHeight == minHeight) {
       return;
     }
-    const bool layoutChanged = mc.showColumn != showColumn;
-    const bool visualChanged = mc.checked != checked || mc.color != color;
-    if (!layoutChanged && !visualChanged) {
-      return;
-    }
-    mc.showColumn = showColumn;
-    mc.checked = checked;
-    mc.color = color;
-    w.update(
-      layoutChanged ? WidgetUpdateScope.layout : WidgetUpdateScope.visuals
-    );
+    size.padding.left = left;
+    size.minHeight = minHeight;
+    label.update(WidgetUpdateScope.layout);
   }
 
   static void applyText(Widget w, string caption, ColorF color) {
@@ -1103,6 +1142,7 @@ private:
   string rootName;
   PopupMenuEvents events;
   PopupMenuStyle style;
+  VectorIcon mark;
   RowNames[] names;
 }
 
@@ -1217,6 +1257,11 @@ unittest {
   assert(row0.getChildren()[0].name == "menuRow_0Label");
   assert(row0.getChildren()[1].name == "menuRow_0Shortcut");
   assert(row0.getChildren()[2].name == "menuRow_0Sep");
+  Widget check0 = row0.getChildren()[0].getChildren()[0];
+  assert(check0.name == "menuRow_0LabelCheck");
+  // No checkable item: no check column; neither widget takes the pointer.
+  assert(!check0.visible && row0.getChildren()[0].rect.width == 0.0f);
+  assert(!row0.getChildren()[0].handleInput && !check0.handleInput);
   assert(row0.getChildren()[0].components.textLabel.caption == "Cut");
   assert(row0.getChildren()[1].components.textLabel.caption == "Ctrl+X");
   assert(row0.handleInput && row0.inputEnabled);
@@ -2250,10 +2295,19 @@ unittest {
   auto lbl1 = h.panel.getChildren()[1].getChildren()[0];
   assert(lbl0.components.textLabel.caption == "Loop playback");
   assert(sh0.components.textLabel.caption == "L");
-  assert(lbl0.components.popupMenuCheck.showColumn);
-  assert(lbl0.components.popupMenuCheck.checked);
-  assert(lbl1.components.popupMenuCheck.showColumn);
-  assert(!lbl1.components.popupMenuCheck.checked);
+  auto check0 = lbl0.getChildren()[0];
+  auto check1 = lbl1.getChildren()[0];
+  const PopupMenuStyle st;
+  assert(check0.visible && check1.visible);
+  assert(check0.components.icon.getStrokePath() !is null);
+  assert(check1.components.icon.getStrokePath() is null);
+  assert(check0.components.textLabel.color == st.text);
+  // Without a renderer the text is empty: only the column is measured.
+  assert(lbl1.rect.width == st.checkColumnWidth + st.checkGap);
+  assert(lbl1.rect.height == st.checkColumnWidth);
+  assert(check0.rect == RectF(0, 0, st.checkColumnWidth, lbl0.rect.height));
+  h.motion(h.rowCenter(0));
+  assert(check0.components.textLabel.color == st.highlightText);
 
   // Activating a command item fires the command with CommandSource.menu.
   h.clearSeen();
@@ -2273,10 +2327,76 @@ unittest {
   h.open(PointF(20, 20));
   assert(!h.menu.getItemChecked(0));
   assert(!h.menu.getItemEnabled(1));
-  assert(!lbl0.components.popupMenuCheck.checked);
+  assert(check0.components.icon.getStrokePath() is null);
 
   // Standalone setItemChecked updates checkable non-command item.
   h.menu.setItemChecked(2, true);
   assert(h.menu.getItemChecked(2));
+  h.step();
+  auto check2 = h.panel.getChildren()[2].getChildren()[0].getChildren()[0];
+  assert(check2.components.icon.getStrokePath() !is null);
+
+  // A row reused for another item drops the mark, and the column goes with
+  // the last checkable item.
+  h.menu.items([
+    PopupMenuItem.checkItem("a", "Alpha", "", false),
+    PopupMenuItem.item("b", "Bravo", ""),
+    PopupMenuItem.item("c", "Charlie", ""),
+  ]);
+  h.step();
+  assert(check2.visible && check2.components.icon.getStrokePath() is null);
+  h.menu.items([PopupMenuItem.item("a", "Alpha", "")]);
+  h.step();
+  assert(!check0.visible && lbl0.rect.width == 0.0f);
   h.menu.close();
+}
+
+// With text measured, the column widens the label by its width and gap, and
+// the mark is painted in it in the colour of the label.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, readAt;
+  import yguilib.widgets.internal.widget_painter : WidgetPainterSystem;
+  import yguilib.widgets.test_fixture : calcAbsRect;
+
+  auto gw = GlTestWindow("test_popup_menu_check");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  auto r = gw.getRenderer();
+
+  auto h = new MenuHarness();
+  h.open(PointF(20, 20));
+  auto label = h.panel.getChildren()[0].getChildren()[0];
+  auto check = label.getChildren()[0];
+
+  void layoutWithText() {
+    h.layoutSys.layoutTree(
+      h.root, r,
+      h.unclipped.collectVisibleWithViewport(h.root, 400, 300, true)
+    );
+  }
+
+  layoutWithText();
+  const float textWidth = label.rect.width;
+  assert(textWidth > 0.0f);
+
+  h.menu.items([PopupMenuItem.checkItem("cut", "Cut", "", true)]);
+  h.step();
+  layoutWithText();
+  const PopupMenuStyle st;
+  assert(label.rect.width == textWidth + st.checkColumnWidth + st.checkGap);
+
+  r.clearFrame(ColorF(0, 0, 0, 1));
+  auto painter = new WidgetPainterSystem();
+  painter.drawTree(
+    h.unclipped.collectVisibleWithViewport(check, 320, 240, false), r
+  );
+  r.flush();
+  // `check` is painted at its own rect; the corner of the mark is in it.
+  enum corner = CheckmarkStyle.init.corner;
+  const int x = cast(int)(check.rect.x + corner.x * check.rect.width);
+  const int y = cast(int)(
+    check.rect.y + (check.rect.height - st.checkColumnWidth) * 0.5f +
+    corner.y * st.checkColumnWidth
+  );
+  assert(readAt(x, y)[0] > 128);
 }

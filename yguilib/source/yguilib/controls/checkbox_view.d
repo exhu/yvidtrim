@@ -19,7 +19,7 @@ import yguilib.commands.registry : CommandPayload, CommandPhase,
 import yguilib.controller : HandleResult;
 import yguilib.controls.checkbox_model : CheckboxModel;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  registerWidgetViewPair;
+  checkmarkFromSide, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findEntry, findOwningView;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
@@ -181,7 +181,9 @@ final class CheckboxEntry {
   /// Call after `setWidgets`; the next `sync()` applies the colours.
   void setStyle(in CheckboxStyle style) {
     fStyle = style;
-    fMark = checkmarkFromStyle(style);
+    fMark = checkmarkFromSide(
+      style.boxSize, style.borderWidth, CheckmarkStyle.init
+    );
     fApplied = false;
     if (fBox.components.icon is null) {
       fBox.components.icon = new IconComponent();
@@ -262,29 +264,6 @@ ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
   );
   s.sinkPx = 0.0f;
   return s;
-}
-
-/// Returns the check mark of a box with `style`. Icons are drawn inside the
-/// border from a whole logic unit, while `CheckmarkStyle` is relative to the
-/// whole box.
-VectorIcon checkmarkFromStyle(in CheckboxStyle style) {
-  import std.format : format;
-  import std.math : floor;
-  import yguilib.render.render_types : PointF;
-
-  const float inner = style.boxSize - style.borderWidth * 2.0f;
-  assert(inner > 0.0f, "checkbox border leaves no room for the mark");
-  const float inset = floor(style.borderWidth);
-  enum mark = CheckmarkStyle.init;
-  string inIcon(in PointF p) {
-    return format!"%.3f %.3f"(
-      p.x * style.boxSize - inset,
-      p.y * style.boxSize - inset
-    );
-  }
-  const string path = "M" ~ inIcon(mark.start) ~ "L" ~ inIcon(mark.corner) ~
-    "L" ~ inIcon(mark.end);
-  return VectorIcon("", path, inner);
 }
 
 version (unittest) package(yguilib) {

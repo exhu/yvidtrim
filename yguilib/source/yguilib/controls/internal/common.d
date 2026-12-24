@@ -6,7 +6,8 @@ module yguilib.controls.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.render.render_types : ColorF;
-import yguilib.style : defaultDisabledColors, WidgetColors;
+import yguilib.style : CheckmarkStyle, defaultDisabledColors,
+  WidgetColors;
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -26,6 +27,31 @@ void applyWidgetInputEnabled(Widget w, bool enabled) {
   }
   w.inputEnabled = enabled;
   w.update(WidgetUpdateScope.visuals);
+}
+
+/**
+ * Returns the check mark shaped by `mark` in a box of side `side`. Icons are
+ * drawn inside a border of width `borderWidth` from a whole logic unit, while
+ * `CheckmarkStyle` is relative to the whole box.
+ */
+VectorIcon checkmarkFromSide(
+  float side,
+  float borderWidth,
+  in CheckmarkStyle mark
+) {
+  import std.format : format;
+  import std.math : floor;
+  import yguilib.render.render_types : PointF;
+
+  const float inner = side - borderWidth * 2.0f;
+  assert(inner > 0.0f, "the border leaves no room for the mark");
+  const float inset = floor(borderWidth);
+  string inIcon(in PointF p) {
+    return format!"%.3f %.3f"(p.x * side - inset, p.y * side - inset);
+  }
+  const string path = "M" ~ inIcon(mark.start) ~ "L" ~ inIcon(mark.corner) ~
+    "L" ~ inIcon(mark.end);
+  return VectorIcon("", path, inner);
 }
 
 /**
