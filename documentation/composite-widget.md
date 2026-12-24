@@ -411,8 +411,12 @@ Not planned:
 - The checkbox box uses `StateLook` too, and so fades when pressed.
 - Changed behavior: auto-repeat stops when the pointer leaves the window, and
   returning with the button held and releasing over it is a click.
-- Not done: hover colors. With them, guidemo's `AnimatedHoverButtonSystem` could
-  use `StateLook`.
+- Hover works the same way: `InputSystem` marks the nearest `HoverState` and
+  `StateLook` fades to the hover colors. `ButtonBuilder.hoverColors()` turns it
+  on. An enter and leave within one loop step still shows as a pulse.
+- An application can add its own effect: guidemo's `ShimmerSystem` animates the
+  hover color with `applyHoverBg()`. `StateLook` stays the only writer of the
+  widget's colors.
 
 ### Effect on the code style rule
 

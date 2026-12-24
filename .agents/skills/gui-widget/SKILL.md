@@ -57,8 +57,8 @@ Before writing code, select the pattern that matches the control's lifecycle:
 | ModelTracker.   |           | model state.    |           | (60 FPS anims). |
 +-----------------+           +-----------------+           +-----------------+
 | Example:        |           | Example:        |           | Example:        |
-| DemoView.       |           | TabControl      |           | AnimatedHover-  |
-| buildHeader()   |           | (tabcontrol.d)  |           | ButtonSystem    |
+| DemoView.       |           | TabControl      |           | ShimmerSystem   |
+| buildHeader()   |           | (tabcontrol.d)  |           | (guidemo)       |
 +-----------------+           +-----------------+           +-----------------+
 ```
 
@@ -67,10 +67,11 @@ Use for structural sections (headers, footers, cards, panels) inside a View or
 Page class (see `source/guidemo/view.d`).
 - For plain push buttons with press animation, disabled state, and optional
   auto-repeat, use `ButtonBuilder` (`yguilib.controls.button`). It needs no
-  registration.
+  registration. `.hoverColors(bg, border)` adds a hover fade.
 - To give another widget the same behavior, attach the components a button is
   made of: `PressAction` (event or command on press or release, repeat),
-  `PressState` and `StateLook` (colours by state, press animation). Use raw
+  `PressState`, `HoverState` and `StateLook` (colours by state, hover and press
+  animation). Use raw
   `WidgetBuilder` + `.onMouseDown(...)`/`.onMouseUp(...)` only for custom
   clickable surfaces that should not have button press behavior.
 - Size text buttons to their caption: use `.autoWidth()` + `.minWidth(w)` +

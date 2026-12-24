@@ -12,6 +12,8 @@ a function call, e.g.
 - thoroughly review components and widgets (button and checkbox are done: they
 are built from generic components).
 
+- decide on hover colours for yvidtrim buttons (`ButtonBuilder.hoverColors`).
+
 - yguilib.render should be a separate 2d graphics library at some point, but it must play nicely
 with custom opengl code, so need to design carefully later, first it must have proper extension points
 to allow direct opengl, shaders usage, then it can be extracted into a lib.

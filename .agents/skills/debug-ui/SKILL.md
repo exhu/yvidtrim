@@ -79,7 +79,7 @@ Key collection difference (`collect_visible.d`):
 ## Symptom -> Cause Playbook
 
 ### 1. Works via mouse click, broken via keyboard shortcut
-- Clicking a button triggers `StateLookSystem` press fade timers or
+- Clicking a button triggers `StateLookSystem` hover/press fade timers or
   hover-leave updates, which schedule a **second frame (~16 ms later)** and
   mask a Frame-1-only bug.
 - Keyboard shortcuts (`CommandKeySystem`) fire a single discrete event with no

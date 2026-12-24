@@ -7,7 +7,7 @@ Goal: guidemo's hover buttons become plain `ButtonBuilder` buttons, and
 |--------------------------|----------------------------------------|---------|
 | `state-look-hover-01.md` | `HoverState`, hover in `StateLook`     | done    |
 | `state-look-hover-02.md` | guidemo moved over, old system deleted | done    |
-| `state-look-hover-03.md` | documentation                          | pending |
+| `state-look-hover-03.md` | documentation                          | done    |
 
 ## What moves where
 

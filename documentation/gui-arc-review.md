@@ -632,7 +632,7 @@ so a live dark/light or high-contrast switch is not possible.
 - Keep them in a `ThemeModel : VersionedModel`. Views and controls pull it like
   any other model, which fits the rule in section 1.
 - Resolve colors by state: normal, hover, pressed, focused, checked, disabled.
-  `ButtonStyle` has no hover colors today; guidemo builds hover buttons itself.
+  `ButtonStyle` now has all but focused (`StateLook`).
 
 ### 8.3 Built-in controls bypass the extension API
 
@@ -675,7 +675,7 @@ and simple to reason about. Change it only if profiling shows a need.
 1. `assignIfChanged`, replacing the copied `updateXxx` helpers, plus the
    missed-`update()` checker
 2. Sink as a paint offset; stable timecode width
-3. Theme model and hover colors
+3. Theme model (hover colors are done)
 4. `Behavior` trial on `Checkbox`, then decide on `TabControl`
 5. Shared frame clock
 6. Font fallback and grapheme-aware editing, then semantics

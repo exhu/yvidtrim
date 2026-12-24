@@ -111,15 +111,15 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
 ```
 
 **Buttons & checkboxes**: a button is one widget with `PressAction` (event or
-command; `PressRepeat`) and `StateLook` (colours by state, press fade; no
-layout). A checkbox is a tree shown by `CheckboxWidgetView` from a
+command; `PressRepeat`) and `StateLook` (colours by state; press and hover
+fades). A checkbox is a tree shown by `CheckboxWidgetView` from a
 `CheckboxModel`, needing `registerCheckbox`. `.command(def)` of both builders
 fires it and mirrors its `CommandStateModel` state (also in `PopupMenu`).
 **Input flags**: `Widget.handleInput` (default false) makes a widget hittable
 (hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
 `Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):
 disabled look, no mouse view events, drag, capture, keys or focus; a disabled
-hittable widget swallows clicks. `PressState`: held state for looks. **Focus**
+hittable widget swallows clicks. `PressState`/`HoverState`: for looks. **Focus**
 (`FocusSystem`): scope = last visible enabled `modalRoot`, else root; a
 `focusRoot` starts a group (a member unless `skip`). Tab/Shift+Tab cycle it,
 F6/Shift+F6 jump groups (memory); clicks focus without the `FocusRingSystem`
