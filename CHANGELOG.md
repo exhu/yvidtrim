@@ -9,6 +9,42 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- `yvidtrim` CLI options `--reset-scale`, `--fullscreen`, `--window-size`, and
+  `--keys`.
+- `yvidtrim` tracks first launch and shows the Help dialog automatically.
+- `yguilib` `StateLook` and `StateLookSystem` for state-driven colors (normal,
+  hover, checked, pressed, disabled), hover fading via `HoverState`
+  (`ButtonBuilder.hoverColors`), and press content offset animation.
+- `yguilib` `PressState`, `MouseEvent.click`, `KeyboardEvent.activate`,
+  `KeyActivationSystem`, `PressActionSystem`, and `WidgetBuilder.onClick` /
+  `onActivate`.
+- `yguilib` `ModelRegistry`/`ModelId` (`UiSystem.getModels()`), declared
+  events/models, and `ViewArguments` for composite widgets.
+
+### Changed
+
+- `yvidtrim` info strip wraps when the window is narrow.
+- `yguilib` replaces `ButtonSystem`/`ButtonComponent` with generic
+  `PressAction` and `StateLook` components. Returning to the window with the
+  button held and releasing over it counts as a click; auto-repeat stops when
+  the pointer leaves.
+- `yguilib` rebuilds the checkbox as a composite widget (`CheckboxModel`,
+  `CheckboxWidgetView`, `StateLook`) and removes `CheckboxComponent` and
+  `CheckboxSystem`. `checked()` and `enabled()` are replaced by `model()`.
+- `yguilib` inherits the disabled state from ancestors
+  (`isEffectivelyEnabled`) for pointer, keys, focus, text input, and rendering.
+- `guidemo` replaces `AnimatedHoverButtonSystem` with `StateLook` hover and a
+  `ShimmerSystem`.
+
+### Fixed
+
+- `yguilib` half-pixel offset of the checkbox check mark and `lerpColor`
+  returning its end color exactly.
+
 ## [0.17.0] - 2026-12-15
 
 ### Added
