@@ -191,15 +191,17 @@ unittest {
   import guidemo.view : createHeaderTabsModel;
   import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
     CommandSource;
-  import yguilib.controls.tabcontrol : registerTabControl,
-    tabControlSyncSystem;
+  import yguilib.controls.tabcontrol : registerTabControl;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : keyEventsSystem, makeHeadlessUiSystem,
+    runQueuedEvents;
   import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
+  import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
-  registerTabControl(ui);
+  ui.pushController(registerTabControl(ui));
   const cmds = registerGuidemoCommands(ui);
   auto demoTracker = ModelTracker!DemoModel(new DemoModel());
   auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
@@ -294,54 +296,23 @@ unittest {
     Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift).getKeyData(),
     false) is null);
 
-  import yguilib.controller : Controller;
-  import yguilib.object_registry : ObjectRegistry;
-  import yguilib.timers : invalidTimerId, TimerId, TimerMode;
-  import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
-  import yguilib.widgets.widget : Widget;
-  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
-
-  final class TabTestHost : WidgetSystemHost {
-    override void sendAppEvent(AppEvent ev) {
-      if (ev.getKind() == AppEvent.Kind.view) {
-        demoCtrl.handleEvent(ev);
-      }
-    }
-    override void setClipboardText(string text) {}
-    override string getClipboardText() { return null; }
-    override TimerId startControllerTimer(
-      Controller t, uint ms, TimerMode m
-    ) { return invalidTimerId; }
-    override TimerId startSystemTimer(
-      WidgetSystem t, uint ms, TimerMode m
-    ) { return invalidTimerId; }
-    override void stopTimer(TimerId id) {}
-    override bool isTimerActive(TimerId id) const { return false; }
-    override void enterCapturedMode(Widget t) {}
-    override void leaveCapturedMode() {}
-    override Widget getCapturedWidget() { return null; }
-    override ObjectRegistry!WidgetView getWidgetViews() {
-      return ui.getWidgetViews();
-    }
-    override ObjectRegistry!WidgetViewController getWidgetViewControllers() {
-      return ui.getWidgetViewControllers();
-    }
-    override void focusWidget(Widget w) {}
-    override bool focusGroupWithName(string name) { return false; }
-    override Widget getFocusedWidget() { return ui.getFocusedWidget(); }
-    override void clearFocus() {}
-    override bool getFocusVisible() { return false; }
-  }
-
-  auto tabSys = tabControlSyncSystem(ui);
-  assert(tabSys !is null);
+  ui.pushController(demoCtrl);
   WidgetSystemContext tabCtx;
   tabCtx.root = demoView.getRootWidget();
-  tabCtx.host = new TabTestHost();
+  tabCtx.host = ui;
+  void collect(Widget w) {
+    tabCtx.visibleWidgets ~= VisibleWidget(w, w.rect);
+    foreach (child; w.getChildren()) {
+      collect(child);
+    }
+  }
+  collect(tabCtx.root);
+  auto keySys = keyEventsSystem(ui);
   void dispatchCtrlTab(ushort mod) {
-    assert(tabSys.handleEvent(
+    assert(keySys.handleEvent(
       makeModKeyDown(Keycode.tab, Scancode.tab, mod), tabCtx
     ).consumed);
+    runQueuedEvents(ui);
   }
 
   const size_t last = getPageCount() - 1;

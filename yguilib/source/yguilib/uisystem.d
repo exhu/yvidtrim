@@ -192,6 +192,29 @@ protected:
   void registerLayerWidgetWithType(Widget w, TypeInfo_Class comp);
 }
 
+/**
+ * Returns the built-in `WidgetSystem` of `KeyEvents` components in `ui`. Lets
+ * tests drive its passes with their own `WidgetSystemContext`.
+ */
+WidgetSystem keyEventsSystem(UiSystem ui) {
+  import yguilib.widgets.internal.key_events_system : KeyEventsSystem;
+
+  assert(ui !is null, "ui must not be null");
+  return ui.findWidgetSystem!KeyEventsSystem();
+}
+
+/**
+ * Handles the queued events of a headless `ui` (from `makeHeadlessUiSystem`)
+ * with the steps of the event loop, without rendering. For unit tests.
+ */
+void runQueuedEvents(UiSystem ui) {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto impl = cast(UiSystemImpl) ui;
+  assert(impl !is null, "ui must be a UiSystemImpl");
+  impl.runQueuedSteps();
+}
+
 /// Creates a headless `UiSystem` instance (with no main window) for
 /// unit tests and offscreen use.
 UiSystem makeHeadlessUiSystem() {

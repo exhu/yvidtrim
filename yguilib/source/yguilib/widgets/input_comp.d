@@ -2,8 +2,10 @@ module yguilib.widgets.input_comp;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.events.event_id : EventId;
+import yguilib.events.keyboard : KeyChord;
+import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.model : ModelTracker;
-import yguilib.widgets.widget : WidgetComponent;
+import yguilib.widgets.widget : Widget, WidgetComponent;
 
 /**
  * participates in focus loop
@@ -56,6 +58,28 @@ final class KeyboardEvent : WidgetComponent {
   /// API focus (`FocusControl.getFocusVisible`). It can share an id with
   /// `MouseEvent.click` if its handler ignores the payload.
   EventId activate;
+}
+
+/// Turns keys into view events for a control.
+final class KeyEvents : WidgetComponent {
+  /// Key and the view event it sends, without payload.
+  static struct Binding {
+    KeyChord chord;
+    EventId event;
+    /// False: a repeated key is consumed without an event.
+    bool repeats;
+  }
+  Binding[] bindings;
+  /// Takes the keys before controllers while the focus is inside.
+  bool capturesFocused;
+  /// Gets the keys while no other control claims them.
+  bool worksUnfocused;
+  /// Preferred over other unfocused controls; kept by the view.
+  bool isPreferred;
+  /// False: ignored, keys are not consumed.
+  bool isActive = true;
+  /// Widget that sends the event (null = the owner of the component).
+  @SerIgnore Widget target;
 }
 
 /**

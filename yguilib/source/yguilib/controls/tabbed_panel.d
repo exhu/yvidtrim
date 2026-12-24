@@ -480,22 +480,19 @@ unittest {
 // Verify TabbedPanelBuilder.ctrlTabSwitch(true) cycles tabs and page
 // visibility on Ctrl+Tab / Ctrl+Shift+Tab even when focus is inside a page.
 unittest {
-  import yguilib.controls.tabcontrol : registerTabControl,
-    tabControlSyncSystem, TabIndex;
+  import yguilib.controls.tabcontrol : registerTabControl, TabIndex;
   import yguilib.events.app_event : AppEvent;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+  import yguilib.uisystem : keyEventsSystem;
   import yguilib.widgets.system : WidgetSystemContext;
-  import yguilib.widgets.test_fixture : MockWidgetSystemHost,
-    RecordingUiSystem;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = new RecordingUiSystem();
   const customEv = ui.getEvents().register("test.tabbedPanel.ctrlTab");
   auto ctrl = registerTabControl(ui);
-  auto keySys = tabControlSyncSystem(ui);
-  assert(keySys !is null);
-  auto host = new MockWidgetSystemHost();
-  keySys.onRegister(host);
+  auto keySys = keyEventsSystem(ui);
 
   TabbedPanelBuilder b;
   auto panel = b
@@ -508,46 +505,52 @@ unittest {
   Widget page0 = WidgetBuilder.make(ui)
     .parent(panel.content).name("basicPage").autoSize().build();
   Widget focusChild = WidgetBuilder.make(ui)
-    .parent(page0).name("basicChild").autoSize().build();
+    .parent(page0).name("basicChild").autoSize().focus(false).build();
   Widget page1 = WidgetBuilder.make(ui)
     .parent(panel.content).name("cropPage").autoSize().build();
 
   auto swSys = new SwitcherSystem();
   WidgetSystemContext ctx;
-  ctx.host = host;
+  ctx.host = ui;
   ctx.root = panel.root;
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
 
-  host.focusWidget(focusChild);
+  ui.focusWidget(focusChild);
   auto ctrlTab = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, false)
   );
-  auto res = keySys.handleEvent(ctrlTab, ctx);
-  assert(res.consumed && res.requestUpdateView);
+  ui.sentEvents = null;
+  assert(keySys.handleEvent(ctrlTab, ctx).consumed);
+  assert(ui.sentEvents.length == 1);
+  assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
   assert(panel.tabsTracker.getModel().activeTab == 1);
   assert(panel.switcherTracker.getModel().activeIndex == 1);
-  assert(host.sentEvents.length == 2);
-  assert(host.sentEvents[0].getView().id == customEv);
-  assert(host.sentEvents[0].getView().payload.get!TabIndex().index == 1);
+  assert(ui.sentEvents.length == 2);
+  assert(ui.sentEvents[1].getView().id == customEv);
+  assert(ui.sentEvents[1].getView().payload.get!TabIndex().index == 1);
 
   ctrl.updateView();
   swSys.preLayout(ctx);
   assert(!page0.visible && page1.visible);
 
+  // The focused page is hidden now: the panel is found without focus.
+  ui.clearFocus();
+  ctx.visibleWidgets = [VisibleWidget(panel.root, panel.root.rect)];
   auto ctrlShiftTab = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(
       1, Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lshift, false
     )
   );
+  ui.sentEvents = null;
   assert(keySys.handleEvent(ctrlShiftTab, ctx).consumed);
+  assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
   assert(panel.tabsTracker.getModel().activeTab == 0);
   ctrl.updateView();
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
 
-  keySys.onUnregister();
   ui.releaseWidget(panel.root);
 }

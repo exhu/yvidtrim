@@ -42,6 +42,7 @@ debug {
 }
 import yguilib.widgets.internal.data_system: DataSystem;
 import yguilib.widgets.internal.dialog_layer_system : DialogLayerSystem;
+import yguilib.widgets.internal.key_events_system : KeyEventsSystem;
 import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widgets.internal.press_action_system : PressActionSystem;
 import yguilib.widgets.internal.scroll_system : ScrollSystem;
@@ -86,6 +87,7 @@ class UiSystemImpl : UiSystem {
     }
     pipeline.registerSystem(new DataSystem());
     registerPressSystems();
+    pipeline.registerSystem(new KeyEventsSystem());
     pipeline.registerSystem(new SwitcherSystem());
     pipeline.registerSystem(new DialogLayerSystem(
       fEvents,
@@ -414,6 +416,21 @@ class UiSystemImpl : UiSystem {
 
     // 3. Clear w's own fields and mark released
     w.release();
+  }
+
+  /**
+   * Handles the queued events with the drain, update and render steps of the
+   * event loop, without waiting for SDL events or timers. Used by
+   * `runQueuedEvents`.
+   */
+  void runQueuedSteps() {
+    EventStepLists lists;
+    // The second batch holds the update that the first one requested.
+    foreach (_; 0 .. 2) {
+      const EventBatchResult batch = drainMessageBus(lists);
+      runPhase2Updates(lists, batch.updateRequested);
+      runPhase3Render(lists.dirtyViews, batch.needRender);
+    }
   }
 
   override void mainEventLoop() {
@@ -2994,6 +3011,93 @@ unittest {
   mouse(AppEvent.Kind.mouseMotion, 20);
   assert(looks.isAnyAnimating());
   settle();
+}
+
+// Ctrl+Tab in the event loop steps: the page switches once and one tab-switch
+// event is sent.
+unittest {
+  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
+  import yguilib.controls.tabcontrol : registerTabControl, TabIndex;
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+
+  static final class SwitchCounter : DefaultController {
+    EventId switched;
+    size_t[] indexes;
+
+    this(UiSystem ui, EventId switched) {
+      super(ui);
+      this.switched = switched;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == switched) {
+        indexes ~= ev.getView().payload.get!TabIndex().index;
+        return HandleResult.consumedUpdate();
+      }
+      return super.handleEvent(ev);
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(400, 200, "ctrl_tab_loop_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 400, 200)).build();
+  window.rootWidget = root;
+  const switched = ui.getEvents().register("test.loop.switched");
+  ui.pushController(registerTabControl(ui));
+  auto counter = new SwitchCounter(ui, switched);
+  ui.pushController(counter);
+  TabbedPanelBuilder b;
+  auto panel = b
+    .tabs(["One", "Two", "Three"])
+    .event(switched)
+    .ctrlTabSwitch(true)
+    .build(ui, root, RectF(0, 0, 400, 200), null);
+  Widget[] pages;
+  foreach (name; ["pageOne", "pageTwo", "pageThree"]) {
+    pages ~= WidgetBuilder.make(ui)
+      .parent(panel.content).name(name).autoSize().build();
+  }
+  ui.pipeline.updateAndRender(window);
+  assert(pages[0].visible && !pages[1].visible);
+
+  /// Sends a Ctrl+Tab key down and runs the loop steps.
+  void press(bool repeat) {
+    ui.sendAppEvent(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown,
+      AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, repeat)
+    ));
+    UiSystemImpl.EventStepLists lists;
+    // The second batch holds the update that the first one requested.
+    foreach (_; 0 .. 2) {
+      const batch = ui.drainMessageBus(lists);
+      ui.runPhase2Updates(lists, batch.updateRequested);
+      ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+    }
+  }
+
+  press(false);
+  assert(counter.indexes == [1]);
+  assert(panel.tabsTracker.getModel().activeTab == 1);
+  assert(!pages[0].visible && pages[1].visible && !pages[2].visible);
+
+  press(true);
+  assert(counter.indexes == [1]);
+  assert(panel.tabsTracker.getModel().activeTab == 1);
 }
 
 // A click on the combobox chevron in the event loop steps presses the box:

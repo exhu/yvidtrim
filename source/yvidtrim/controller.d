@@ -3760,54 +3760,26 @@ unittest {
 
   // Ctrl+Tab / Ctrl+Shift+Tab switch export options tabs when open, and are
   // ignored once the dialog is closed.
-  import yguilib.controller : Controller;
-  import yguilib.controls.tabcontrol : tabControlSyncSystem;
   import yguilib.events.keyboard : Keymod;
-  import yguilib.object_registry : ObjectRegistry;
-  import yguilib.timers : invalidTimerId, TimerId, TimerMode;
-  import yguilib.widgets.system : WidgetSystem, WidgetSystemContext,
-    WidgetSystemHost;
+  import yguilib.uisystem : keyEventsSystem, runQueuedEvents;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.visible : VisibleWidget;
   import yguilib.widgets.widget : Widget;
-  import yguilib.widgets.widget_view : WidgetView, WidgetViewController;
-
-  final class TabTestHost : WidgetSystemHost {
-    override void sendAppEvent(AppEvent ev) {
-      if (ev.getKind() == AppEvent.Kind.view) {
-        ctrl.handleEvent(ev);
-      }
-    }
-    override void setClipboardText(string text) {}
-    override string getClipboardText() { return null; }
-    override TimerId startControllerTimer(
-      Controller t, uint ms, TimerMode m
-    ) { return invalidTimerId; }
-    override TimerId startSystemTimer(
-      WidgetSystem t, uint ms, TimerMode m
-    ) { return invalidTimerId; }
-    override void stopTimer(TimerId id) {}
-    override bool isTimerActive(TimerId id) const { return false; }
-    override void enterCapturedMode(Widget t) {}
-    override void leaveCapturedMode() {}
-    override Widget getCapturedWidget() { return null; }
-    override ObjectRegistry!WidgetView getWidgetViews() {
-      return ui.getWidgetViews();
-    }
-    override ObjectRegistry!WidgetViewController getWidgetViewControllers() {
-      return ui.getWidgetViewControllers();
-    }
-    override void focusWidget(Widget w) {}
-    override bool focusGroupWithName(string name) { return false; }
-    override Widget getFocusedWidget() { return ui.getFocusedWidget(); }
-    override void clearFocus() {}
-    override bool getFocusVisible() { return false; }
-  }
 
   view.update();
-  auto tabSys = tabControlSyncSystem(ui);
-  assert(tabSys !is null);
+  runQueuedEvents(ui);
+  ui.pushController(ctrl);
   WidgetSystemContext tabCtx;
   tabCtx.root = view.getRootWidget();
-  tabCtx.host = new TabTestHost();
+  tabCtx.host = ui;
+  void collect(Widget w) {
+    tabCtx.visibleWidgets ~= VisibleWidget(w, w.rect);
+    foreach (child; w.getChildren()) {
+      collect(child);
+    }
+  }
+  collect(tabCtx.root);
+  auto keySys = keyEventsSystem(ui);
   const ctrlTab = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, false)
@@ -3818,17 +3790,19 @@ unittest {
       1, Keycode.tab, Scancode.tab, Keymod.lctrl | Keymod.lshift, false
     )
   );
-  assert(tabSys.handleEvent(ctrlTab, tabCtx).consumed);
+  assert(keySys.handleEvent(ctrlTab, tabCtx).consumed);
+  runQueuedEvents(ui);
   assert(mt.getModel().optionsTab == OptionsTab.crop);
   view.update();
-  assert(tabSys.handleEvent(ctrlShiftTab, tabCtx).consumed);
+  assert(keySys.handleEvent(ctrlShiftTab, tabCtx).consumed);
+  runQueuedEvents(ui);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   view.update();
 
   // Closed options dialog does not intercept Ctrl+Tab.
   ctrl.closeOverlay();
   view.update();
-  assert(!tabSys.handleEvent(ctrlTab, tabCtx).consumed);
+  assert(!keySys.handleEvent(ctrlTab, tabCtx).consumed);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   ctrl.onPop();
 }

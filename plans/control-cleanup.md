@@ -11,7 +11,7 @@ are left out on purpose, search for the names.
 | `control-cleanup-02.md`  | `ComboBoxComponent` removed            | done    |
 | `control-cleanup-03.md`  | tabs synced by their controller and    | done    |
 |                          | bound through `ViewArguments`          |         |
-| `control-cleanup-04.md`  | `KeyEvents` component and system;      | pending |
+| `control-cleanup-04.md`  | `KeyEvents` component and system;      | done    |
 |                          | `TabControlSyncSystem` removed         |         |
 | `control-cleanup-05.md`  | `ScrollableTextBoxKeySystem` removed   | pending |
 | `control-cleanup-06.md`  | documentation                          | pending |
