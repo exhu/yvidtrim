@@ -9,6 +9,27 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-24
+
+### Added
+
+- `yguilib` generic `KeyEvents` component and `KeyEventsSystem` for
+  control-level keyboard handling.
+
+### Changed
+
+- `yguilib` replaces `TabControlKeySystem` and `ScrollableTextBox`'s
+  `scroll_textbox_key_system` with `KeyEvents`, and syncs tab controls in
+  their controller via `ViewArguments`.
+- `yguilib` replaces `ComboBoxComponent` with an icon widget and
+  `sizeCaptions`, and draws popup menu check marks as icon widgets instead of
+  control-specific painter paths.
+
+### Fixed
+
+- `yguilib` focused text inputs now handle their keys before `KeyEvents`
+  controls.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added
