@@ -81,7 +81,8 @@ repeated the "box + gap + text" arithmetic that a flex row does.
 
 Existing composites are close to the design: `TabControl`, `TextInput` and
 `ComboBox` have a `ViewComponent` root, a tracked model and a registered
-`WidgetView` + controller pair. `ComboBox` still draws its arrow in the painter.
+`WidgetView` + controller pair. `TabControl` also takes its models through
+`ViewArguments`, as the checkbox does.
 
 ## What already works
 
@@ -214,7 +215,7 @@ area, which still blocks the pointer.
 
 ### 6. Declared events and arguments (done)
 
-Implemented; used by the new checkbox view (step 4):
+Implemented; used by the checkbox view (step 4) and `TabControl`:
 
 | Declared by the composite          | Passed by the user                    |
 |------------------------------------|---------------------------------------|
@@ -277,6 +278,22 @@ the `Tooltip`: tooltips look only at the topmost hit widget, not its ancestors.
 
 Costs: four widgets instead of one, and automatic size now depends on children.
 That is fine for dialogs; rows in long lists should be measured first.
+
+## Tabs, the second control with `ViewArguments`
+
+`TabControlBuilder.build()` declares and passes them itself:
+
+```
+declared event   TabControlEvents.switched --> the builder's .event(id)
+model "tabs"     TabsModel                  (required)
+model "switcher" SwitcherModel              (optional, .switcherTracker)
+```
+
+`TabControlWidgetView.registerTabControl` reads the models from the root's
+`ViewArguments`. The controller changes them and sends `switched` from the
+root, so there is no system that syncs tabs. `.ctrlTabSwitch(true)` adds
+`KeyEvents` bindings for Ctrl+Tab and Ctrl+Shift+Tab to the root, or to the
+`.keyScope(w)` widget, and `KeyEventsSystem` sends their events.
 
 ## Plan
 

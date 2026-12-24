@@ -7,6 +7,10 @@
 > handles popup-menu capture input and `showDialog` closes any open menu, and
 > `inputUnderModal = true` was removed from `WidgetViewControllerBase` and
 > `PopupMenuController`).
+>
+> Later, `ScrollableTextBoxKeySystem` was replaced by the generic
+> `KeyEventsSystem` with `KeyEvents` components. Its capture priority is
+> `keyEventsCapturePriority` (`widgets/system.d`).
 
 Status check of the `TODO.md` item regarding `inputUnderModal` on composite
 controllers and `PopupMenuController`.

@@ -77,6 +77,9 @@ Page class (see `source/guidemo/view.d`).
 - Size text buttons to their caption: use `.autoWidth()` + `.minWidth(w)` +
   `.fixedHeight(h)`, not `.fixedSize(w, h)`, which can cut the caption short
   ("Selec..."). Keep `.fixedSize` for icon buttons.
+- A label whose caption changes among known values (e.g. a combobox) lists
+  them in `TextLabel.sizeCaptions`: the auto width fits the widest, so a
+  change does not resize the widget.
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
 - Synchronize state in `View.update()` using `ModelTracker!M.update()`.
@@ -99,6 +102,13 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
   to the root widget so child `MouseEvent` triggers bubble up and get
   translated by `WidgetView`.
+- For keys of a control, set a `KeyEvents` component
+  (`yguilib.widgets.input_comp`) instead of writing a `WidgetSystem`: each
+  `Binding` sends a view event without payload from the owner or `target`.
+  `capturesFocused` takes keys before controllers while focus is inside;
+  `worksUnfocused` takes them after controllers when no focused control does
+  (`isPreferred` picks among several); `isActive = false` ignores it.
+  Examples: `tabcontrol.d`, `scrollable_textbox.d`.
 - Inside `yguilib`, reuse shared composite helpers from
   `yguilib.controls.internal.composite_view` and register the `WidgetView` +
   `WidgetViewController` pair once at startup (see `registerWidgetViewPair` in

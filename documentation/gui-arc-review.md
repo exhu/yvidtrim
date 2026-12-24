@@ -13,7 +13,7 @@ Code marked "proposed" does not exist yet.
 |                     | compare helper and a missed-`update()` checker       |
 | Bindings            | Can work without subscriptions, but not needed now   |
 | Keyed child lists   | Defer until a list can reorder with live row state   |
-| `Behavior`          | Worth a trial on `Checkbox`, then `TabControl`       |
+| `Behavior`          | Not taken up: controls are composites (section 4)    |
 | Sink as paint offset| Done (`Widget.contentOffset`)                        |
 | Shared frame clock  | Do it before adding more animations                  |
 | Layout boundaries   | Start with "size unchanged, so stop"                 |
@@ -233,7 +233,9 @@ with editable rows. Fixed tabs and an append-only log do not need it.
 
 The checkbox parts of this section describe the old, single-widget checkbox. It
 has since been rebuilt as a widget tree with a `WidgetView` + controller pair
-instead of a `Behavior` (see `composite-widget.md`).
+instead of a `Behavior` (see `composite-widget.md`). `TabControl` stayed such a
+pair too and now takes its models through `ViewArguments`, so no `Behavior`
+trial is planned.
 
 ### 4.1 The problem
 
@@ -636,9 +638,11 @@ so a live dark/light or high-contrast switch is not possible.
 
 ### 8.3 Built-in controls bypass the extension API
 
-`WidgetComponents` has 29 built-in fields, and `WidgetPainterSystem` branches
-on checkbox, menu check, combobox and icon. User controls cannot join in the
-same way. `Behavior.paint` would remove these branches.
+`WidgetComponents` has 31 built-in fields. `WidgetPainterSystem` no longer has
+branches for single controls: the checkbox, menu check mark and combobox arrow
+are child widgets with an `IconComponent`. It draws generic components
+(background, video surface, icon or text, text edit, border), and user code
+draws through `CustomDraw`.
 
 ### 8.4 Text
 
@@ -676,7 +680,7 @@ and simple to reason about. Change it only if profiling shows a need.
    missed-`update()` checker
 2. Sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
-4. `Behavior` trial on `Checkbox`, then decide on `TabControl`
+4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Shared frame clock
 6. Font fallback and grapheme-aware editing, then semantics
 7. Draw-call and layout measurements; then 7.1 A, 7.2 B, and the rest if needed

@@ -9,8 +9,10 @@ a function call, e.g.
     bindInput(inputBindingFromKey(b));
   }
 
-- thoroughly review components and widgets (button and checkbox are done: they
-are built from generic components).
+- thoroughly review components and widgets (done: button, checkbox, menu check
+mark, combobox, tabs and text box keys are built from generic components).
+`PopupMenuSystem` and `DialogLayerSystem` stay; the dialog Esc could move to
+`KeyEvents`.
 
 - decide on hover colours for yvidtrim buttons (`ButtonBuilder.hoverColors`).
 

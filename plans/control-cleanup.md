@@ -14,7 +14,7 @@ are left out on purpose, search for the names.
 | `control-cleanup-04.md`  | `KeyEvents` component and system;      | done    |
 |                          | `TabControlSyncSystem` removed         |         |
 | `control-cleanup-05.md`  | `ScrollableTextBoxKeySystem` removed   | done    |
-| `control-cleanup-06.md`  | documentation                          | pending |
+| `control-cleanup-06.md`  | documentation                          | done    |
 
 ## Order and stopping points
 
