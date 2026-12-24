@@ -8,6 +8,7 @@ import guidemo.common : makeSectionCard;
 import guidemo.model : ButtonSystemPageModel;
 import guidemo.shimmer_system : ShimmerComponent;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
@@ -147,7 +148,9 @@ private:
       .radius(6.0f).fixedSize(140.0f, 38.0f)
       .hoverColors(ColorF(0.28f, 0.38f, 0.55f, 1.0f), border1)
       .pressedColors(ColorF(0.12f, 0.18f, 0.30f, 1.0f), border1)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 140, 38));
 
     const border2 = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
@@ -161,7 +164,9 @@ private:
       .radius(6.0f).fixedSize(150.0f, 38.0f)
       .hoverColors(ColorF(0.18f, 0.55f, 0.35f, 1.0f), border2)
       .pressedColors(ColorF(0.08f, 0.35f, 0.20f, 1.0f), border2)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 150, 38));
 
     const border3 = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
@@ -172,7 +177,9 @@ private:
       .radius(6.0f).fixedSize(140.0f, 38.0f)
       .hoverColors(ColorF(0.65f, 0.20f, 0.25f, 1.0f), border3)
       .pressedColors(ColorF(0.40f, 0.10f, 0.15f, 1.0f), border3)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 140, 38));
   }
 
@@ -259,7 +266,9 @@ private:
       .radius(6.0f).fixedSize(140.0f, 38.0f)
       .hoverColors(wave1.baseBg, border1)
       .pressedColors(ColorF(0.06f, 0.22f, 0.42f, 1.0f), border1)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 140, 38))
       .components.set(wave1);
 
@@ -275,7 +284,9 @@ private:
       .radius(6.0f).fixedSize(145.0f, 38.0f)
       .hoverColors(wave2.baseBg, border2)
       .pressedColors(ColorF(0.45f, 0.18f, 0.06f, 1.0f), border2)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 145, 38))
       .components.set(wave2);
 
@@ -291,7 +302,9 @@ private:
       .radius(6.0f).fixedSize(145.0f, 38.0f)
       .hoverColors(wave3.baseBg, border3)
       .pressedColors(ColorF(0.28f, 0.10f, 0.42f, 1.0f), border3)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 145, 38))
       .components.set(wave3);
   }
@@ -375,7 +388,9 @@ private:
       .radius(8.0f).fixedSize(180.0f, 42.0f)
       .hoverColors(ColorF(0.25f, 0.45f, 0.80f, 1.0f), border1)
       .pressedColors(ColorF(0.10f, 0.22f, 0.45f, 1.0f), border1)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, actionRow, RectF(0, 0, 180, 42));
 
     const border2 = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
@@ -386,7 +401,9 @@ private:
       .radius(8.0f).fixedSize(140.0f, 42.0f)
       .hoverColors(ColorF(0.30f, 0.34f, 0.40f, 1.0f), border2)
       .pressedColors(ColorF(0.14f, 0.16f, 0.18f, 1.0f), border2)
-      .action(fEvents.countReset).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countReset))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, actionRow, RectF(0, 0, 140, 42));
   }
 
@@ -471,7 +488,9 @@ private:
       .radius(18.0f).fixedSize(170.0f, 36.0f)
       .hoverColors(ColorF(0.40f, 0.28f, 0.60f, 1.0f), border1)
       .pressedColors(ColorF(0.18f, 0.12f, 0.26f, 1.0f), border1)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, pillRow, RectF(0, 0, 170, 36));
 
     auto wave2 = new ShimmerComponent(
@@ -486,7 +505,9 @@ private:
       .radius(18.0f).fixedSize(170.0f, 36.0f)
       .hoverColors(wave2.baseBg, border2)
       .pressedColors(ColorF(0.08f, 0.30f, 0.20f, 1.0f), border2)
-      .action(fEvents.countAction).captionTooltip()
+      .activation(
+        ActivationOptions.fromAction(fEvents.countAction))
+      .options(ControlOptions().withCaptionTooltip())
       .build(ui, pillRow, RectF(0, 0, 170, 36))
       .components.set(wave2);
   }

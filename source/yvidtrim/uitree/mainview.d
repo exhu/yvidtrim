@@ -9,6 +9,7 @@ import yguilib.render.renderer : Renderer;
 import yguilib.style : ButtonStyle, ScrollbarStyle, WidgetColors;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
   ScrollbarModel, ScrollPos;
@@ -582,8 +583,8 @@ void buildInfoStrip(
     .autoWidth()
     .minWidth(style.timecodeMinWidth)
     .fixedHeight(style.timecodeHeight)
-    .command(cmds.jumpTo)
-    .focusable(false)
+    .activation(ActivationOptions.fromCommand(cmds.jumpTo))
+    .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.infoStrip, RectF(0, 0, 0, style.timecodeHeight));
 
   widgets.marksLabel = WidgetBuilder.make(ui)
@@ -755,11 +756,11 @@ Widget makeTransportButton(
     .fixedSize(spec.width, style.buttonHeight)
     .radius(style.buttonRadius)
     .padding(style.buttonPadding.top, style.buttonPadding.left)
-    .command(spec.command)
+    .activation(ActivationOptions.fromCommand(spec.command))
     .checkedColors(checked)
     // Every transport button has a keyboard shortcut, and Space/Enter
     // belong to the player, so the buttons never take keyboard focus.
-    .focusable(false)
+    .options(ControlOptions().withFocusable(false))
     .build(ui, parent, RectF(0, 0, spec.width, style.buttonHeight));
 }
 
@@ -872,8 +873,8 @@ void buildCropHintPopup(
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(13.0f)
-    .action(events.cropApply)
-    .focusable(false)
+    .activation(ActivationOptions.fromAction(events.cropApply))
+    .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.cropHintPopup, RectF(0, 0, 76.0f, 32.0f));
 
   ButtonBuilder cancelBtn;
@@ -886,8 +887,8 @@ void buildCropHintPopup(
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(13.0f)
-    .action(events.cropCancel)
-    .focusable(false)
+    .activation(ActivationOptions.fromAction(events.cropCancel))
+    .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.cropHintPopup, RectF(0, 0, 76.0f, 32.0f));
 }
 
@@ -922,8 +923,8 @@ void buildStatusBar(
     .autoWidth()
     .minWidth(48.0f)
     .fixedHeight(statusBarHeight - 2.0f)
-    .command(cmds.zoomToggle)
-    .focusable(false)
+    .activation(ActivationOptions.fromCommand(cmds.zoomToggle))
+    .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.statusBar, RectF(0, 0, 48, statusBarHeight - 2.0f));
   widgets.statusModeLabel =
     makeStatusLabel(ui, widgets.statusBar, "statusModeLabel", "Smartcut");

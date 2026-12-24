@@ -15,6 +15,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
   defaultButtonWidth, IconStyle, WidgetColors;
 import yguilib.controls.internal.common : orDefault;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -50,11 +51,8 @@ struct ButtonBuilder {
   ButtonStyle buttonStyle;
   bool isEnabled = true;
   bool isChecked = false;
-  bool isVisible = true;
-  bool isFocusable = true;
   PressTrigger buttonTrigger = PressTrigger.release;
   PressRepeat buttonRepeat;
-  EventId commandId;
   bool hasHover = false;
 
   /// Sets the widget name (a default is used when empty).
@@ -114,48 +112,21 @@ struct ButtonBuilder {
 
   mixin FluentBuilderSizing!ButtonBuilder;
 
-  /// Sets a custom `Anchor` component (`a` must not be null).
-  ref ButtonBuilder anchor(Anchor a) return {
-    assert(a !is null, "a must not be null");
-    customAnchor = a;
-    return this;
-  }
-
-  /// Attaches a tooltip whose text is taken from the caption.
-  ref ButtonBuilder captionTooltip() return {
-    hasTooltip = true;
-    tooltipHint = null;
-    return this;
-  }
-
-  /// Attaches a tooltip showing `hintText`.
-  ref ButtonBuilder tooltipText(string hintText) return {
-    hasTooltip = true;
-    tooltipHint = hintText;
-    return this;
-  }
-
-  /// Sets the view event id sent on click (registered in the build `ui`).
-  ref ButtonBuilder action(EventId id) return {
-    config.actionEvent = id;
+  /// Sets visibility, focus, anchor and tooltip. A command without a set
+  /// tooltip shows its label and shortcut, for example
+  /// `Play / Pause (Space / K)`.
+  ref ButtonBuilder options(ControlOptions o) return {
+    fOptions = o;
     return this;
   }
 
   /**
-   * Makes the button fire command `def` (source `button`, press phase)
-   * instead of sending an action event; mutually exclusive with `action`.
-   * The button is disabled while the command is, and unless `tooltipText`
-   * or `captionTooltip` is used its tooltip is the command label followed
-   * by its shortcut, for example `Play / Pause (Space / K)`.
-   *
-   * The command must be registered (`CommandRegistry.registerSet`) and its
-   * key bindings added before the button is built: the tooltip text is
-   * composed at build time. Later changes of the command's enabled state
-   * override `enabled`.
+   * Sets what a click does: send an action event or fire a command. A
+   * command button is disabled while its command is; later changes of the
+   * command's enabled state override `enabled`.
    */
-  ref ButtonBuilder command(in CommandDef def) return {
-    assert(!def.id.isNull, "command is not registered");
-    commandId = def.id;
+  ref ButtonBuilder activation(ActivationOptions a) return {
+    fActivation = a;
     return this;
   }
 
@@ -234,19 +205,6 @@ struct ButtonBuilder {
     return this;
   }
 
-  /// Sets the initial visibility (`Widget.visible`).
-  ref ButtonBuilder visible(bool on) return {
-    isVisible = on;
-    return this;
-  }
-
-  /// Sets whether the button gets a `Focus` component (default true), so
-  /// Tab can reach it and Enter/Space press it.
-  ref ButtonBuilder focusable(bool on) return {
-    isFocusable = on;
-    return this;
-  }
-
   /// Builds the button widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(
@@ -269,12 +227,7 @@ struct ButtonBuilder {
     if (!startEnabled) {
       b.inputEnabled(false);
     }
-    if (!isVisible) {
-      b.visible(false);
-    }
-    if (isFocusable) {
-      b.focus(false);
-    }
+    fOptions.applyTo(b);
     Widget w = b.build();
     if (hasIcon) {
       w.components.icon = new IconComponent();
@@ -288,24 +241,30 @@ struct ButtonBuilder {
 
 private:
   ButtonConfig config;
-  Anchor customAnchor = null;
+  ControlOptions fOptions;
+  ActivationOptions fActivation;
   string widgetName = null;
-  bool hasTooltip = false;
-  string tooltipHint = null;
   bool hasIcon = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
 
+  /// The event of `activation`, else that of `config`.
+  EventId actionEvent() const {
+    const EventId own = fActivation.getAction();
+    return own.isNull ? config.actionEvent : own;
+  }
+
   PressAction makePressAction(UiSystem ui) {
+    const EventId event = actionEvent();
     assert(
-      config.actionEvent.isNull
-        || ui.getEvents().isRegistered(config.actionEvent),
+      event.isNull || ui.getEvents().isRegistered(event),
       "button actionEvent is not registered in this registry"
     );
     auto action = new PressAction();
-    action.event = config.actionEvent;
+    action.event = event;
     action.trigger = buttonTrigger;
     action.repeat = buttonRepeat;
+    const EventId commandId = fActivation.getCommand();
     if (!commandId.isNull) {
       action.bindCommand(ui.getCommands(), commandId);
       // `build` applies the current state; syncing it again would override
@@ -324,13 +283,13 @@ private:
       config.textColor
     );
     look.isChecked = action.isCheckable
-      ? ui.getCommands().getStateModel().getChecked(commandId)
+      ? ui.getCommands().getStateModel().getChecked(action.command)
       : isChecked;
     return look;
   }
 
   /**
-   * Creates a `WidgetBuilder` with name, rect, size, anchor, padding, face
+   * Creates a `WidgetBuilder` with name, rect, size, padding, face
    * style, optional tooltip and `handleInput` (hittable, so even a button
    * with no mouse events blocks the pointer). `parent` may be null.
    */
@@ -357,14 +316,11 @@ private:
       .name(btnName)
       .rect(initRect)
       .component(resolvedSize);
-    if (customAnchor !is null) {
-      b.component(customAnchor);
-    }
 
     b.padding(config.padding);
     applyButtonFace(b, config);
-    if (hasTooltip) {
-      b.component(Tooltip.withText(tooltipHint));
+    if (!fOptions.tooltip.isNull) {
+      b.component(Tooltip.withText(fOptions.tooltip.get));
     }
     // Hittable even without mouse events (e.g. a tooltip-only button).
     b.handleInput(true);
@@ -375,6 +331,7 @@ private:
   /// derives the default tooltip and returns the command's enabled state
   /// (true without a command).
   bool prepareCommand(UiSystem ui) {
+    const EventId commandId = fActivation.getCommand();
     if (commandId.isNull) {
       return true;
     }
@@ -384,11 +341,10 @@ private:
     // `label` asserts that the command is registered.
     const string label = cmds.label(commandId);
     const string shortcut = cmds.shortcutText(commandId);
-    if (!hasTooltip) {
-      hasTooltip = true;
-      tooltipHint = shortcut.length == 0
+    if (fOptions.tooltip.isNull) {
+      fOptions = fOptions.withTooltipText(shortcut.length == 0
         ? label
-        : label ~ " (" ~ shortcut ~ ")";
+        : label ~ " (" ~ shortcut ~ ")");
     }
     return cmds.getStateModel().getEnabled(commandId);
   }
@@ -468,7 +424,7 @@ unittest {
     .fontSize(15.0f)
     .padding(2.0f, 4.0f)
     .fixedSize(90.0f, 30.0f)
-    .tooltipText("Hint")
+    .options(ControlOptions().withTooltipText("Hint"))
     .build(testUi, null, RectF(5, 5, 90, 30));
   assert(btn.name == "button");
   assert(btn.inputEnabled);
@@ -497,7 +453,8 @@ unittest {
 
   // Name override and default size fallback with caption tooltip
   ButtonBuilder nb;
-  auto named = nb.name("custom").captionTooltip()
+  auto named = nb.name("custom")
+    .options(ControlOptions().withCaptionTooltip())
     .build(testUi, null, RectF.init);
   assert(named.name == "custom");
   assert(named.components.size !is null);
@@ -507,7 +464,8 @@ unittest {
   ButtonBuilder sb;
   auto customSz = Size.fixed(77.0f, 25.0f);
   auto customAnchor = new Anchor();
-  auto sized = sb.size(customSz).anchor(customAnchor)
+  auto sized = sb.size(customSz)
+    .options(ControlOptions().withAnchor(customAnchor))
     .build(testUi, null, RectF.init);
   assert(sized.components.size is customSz);
   assert(sized.components.anchor is customAnchor);
@@ -560,7 +518,7 @@ unittest {
   const ok = f.host.evId("ok");
   const gray = ColorF(0.3f, 0.3f, 0.3f, 1.0f);
   ButtonBuilder b;
-  auto btn = b.text("OK").bg(gray).action(ok)
+  auto btn = b.text("OK").bg(gray).activation(ActivationOptions.fromAction(ok))
     .build(f.ui, null, RectF(0, 0, 100, 30));
   auto action = btn.components.pressAction;
   auto look = btn.components.stateLook;
@@ -582,8 +540,8 @@ unittest {
     .sink(1.0f)
     .disabledColors(dimmed)
     .enabled(false)
-    .visible(false)
-    .focusable(false)
+    .options(
+      ControlOptions().withVisible(false).withFocusable(false))
     .build(f.ui, null, RectF(0, 0, 80, 30));
   assert(off.components.pressAction.trigger == PressTrigger.press);
   assert(off.components.pressAction.repeat == PressRepeat(true, 300, 50));
@@ -620,8 +578,9 @@ unittest {
 unittest {
   auto f = new ButtonFixture();
   ButtonBuilder b;
-  auto btn = b.action(f.host.evId("ok")).build(f.ui, null,
-    RectF(0, 0, 100, 30));
+  auto btn = b
+    .activation(ActivationOptions.fromAction(f.host.evId("ok")))
+    .build(f.ui, null, RectF(0, 0, 100, 30));
   auto look = btn.components.stateLook;
   f.show(btn);
   btn.setLayoutDirty(false);
@@ -659,8 +618,9 @@ unittest {
   auto f = new ButtonFixture();
   auto panel = f.ui.makeWidget();
   ButtonBuilder b;
-  auto btn = b.action(f.host.evId("go")).build(f.ui, panel,
-    RectF(0, 0, 100, 30));
+  auto btn = b
+    .activation(ActivationOptions.fromAction(f.host.evId("go")))
+    .build(f.ui, panel, RectF(0, 0, 100, 30));
   const style = btn.components.stateLook.style;
   f.show(btn);
   assert(f.click(10) == 1);
@@ -696,7 +656,9 @@ unittest {
   viewRoot.components.view = new ViewComponent;
   viewRoot.components.view.renameIds.set(clicked, renamed);
   ButtonBuilder b;
-  auto below = b.action(clicked).build(f.ui, viewRoot, RectF(0, 0, 80, 30));
+  auto below = b
+    .activation(ActivationOptions.fromAction(clicked))
+    .build(f.ui, viewRoot, RectF(0, 0, 80, 30));
   ButtonBuilder tb;
   auto above = tb.enabled(false).build(f.ui, viewRoot, RectF(0, 0, 80, 30));
   viewRoot.update(WidgetUpdateScope.parentView);
@@ -717,11 +679,13 @@ unittest {
 unittest {
   auto f = new ButtonFixture();
   ButtonBuilder b1;
-  auto ok = b1.action(f.host.evId("ok")).build(f.ui, null,
-    RectF(0, 0, 80, 30));
+  auto ok = b1
+    .activation(ActivationOptions.fromAction(f.host.evId("ok")))
+    .build(f.ui, null, RectF(0, 0, 80, 30));
   ButtonBuilder b2;
-  auto other = b2.action(f.host.evId("other")).build(f.ui, null,
-    RectF(100, 0, 80, 30));
+  auto other = b2
+    .activation(ActivationOptions.fromAction(f.host.evId("other")))
+    .build(f.ui, null, RectF(100, 0, 80, 30));
   f.show(ok, other);
   auto state = ok.components.pressState;
   assert(!f.keyDown(Keycode.return_, Scancode.return_));
@@ -764,7 +728,7 @@ unittest {
 
   auto f = new ButtonFixture();
   ButtonBuilder b;
-  auto btn = b.action(f.host.evId("step"))
+  auto btn = b.activation(ActivationOptions.fromAction(f.host.evId("step")))
     .trigger(PressTrigger.press)
     .repeat(PressRepeat(true))
     .build(f.ui, null, RectF(0, 0, 80, 30));
@@ -802,12 +766,16 @@ unittest {
   ui.getCommands().bindKey(kb);
 
   ButtonBuilder pb;
-  auto play = pb.text("Play").command(cmds.play)
+  auto play = pb.text("Play")
+    .activation(ActivationOptions.fromCommand(cmds.play))
     .build(ui, null, RectF(0, 0, 80, 30));
   ButtonBuilder sb;
-  auto stop = sb.command(cmds.stop).build(ui, null, RectF(100, 0, 80, 30));
+  auto stop = sb
+    .activation(ActivationOptions.fromCommand(cmds.stop))
+    .build(ui, null, RectF(100, 0, 80, 30));
   ButtonBuilder eb;
-  auto explicit = eb.command(cmds.play).tooltipText("Custom")
+  auto explicit = eb.activation(ActivationOptions.fromCommand(cmds.play))
+    .options(ControlOptions().withTooltipText("Custom"))
     .build(ui, null, RectF(200, 0, 80, 30));
 
   // Tooltip: label and shortcuts, label only, explicit text wins.
@@ -842,7 +810,9 @@ unittest {
   // A button built while its command is disabled starts disabled.
   state.setEnabled(cmds.stop.id, false);
   ButtonBuilder lb;
-  auto late = lb.command(cmds.stop).build(ui, null, RectF(0, 0, 80, 30));
+  auto late = lb
+    .activation(ActivationOptions.fromCommand(cmds.stop))
+    .build(ui, null, RectF(0, 0, 80, 30));
   assert(!late.inputEnabled);
   assert(late.components.background.color == style.disabled.bg);
 
@@ -852,7 +822,9 @@ unittest {
   auto direct = db.build(ui, null, RectF(0, 0, 80, 30));
   direct.components.pressAction.bindCommand(ui.getCommands(), cmds.stop.id);
   ButtonBuilder ob;
-  auto off = ob.command(cmds.play).enabled(false)
+  auto off = ob
+    .activation(ActivationOptions.fromCommand(cmds.play))
+    .enabled(false)
     .build(ui, null, RectF(100, 0, 80, 30));
   f.show(direct, off);
   f.preLayout();
@@ -861,7 +833,9 @@ unittest {
   // Auto-repeat re-fires with repeat set.
   state.setEnabled(cmds.stop.id, true);
   ButtonBuilder rb;
-  auto rep = rb.command(cmds.stop).trigger(PressTrigger.press)
+  auto rep = rb
+    .activation(ActivationOptions.fromCommand(cmds.stop))
+    .trigger(PressTrigger.press)
     .repeatWithTiming(300, 50).build(ui, null, RectF(300, 0, 80, 30));
   f.show(rep);
   f.down(340, 10);
@@ -891,7 +865,9 @@ unittest {
   );
   Widget build() {
     ButtonBuilder b;
-    return b.command(cmds.loop).checkedColors(checkedCol)
+    return b
+      .activation(ActivationOptions.fromCommand(cmds.loop))
+      .checkedColors(checkedCol)
       .build(f.ui, null, RectF(0, 0, 80, 30));
   }
 

@@ -10,6 +10,7 @@ import guidemo.common : makeSectionCard;
 import guidemo.model : PopupMenuPageModel;
 import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
@@ -182,7 +183,7 @@ private:
     ButtonBuilder toggle;
     toggle.name("popupMenuClipboardBtn")
       .text("Toggle clipboard").fixedSize(170.0f, 34.0f)
-      .action(fEvents.clipboardToggle)
+      .activation(ActivationOptions.fromAction(fEvents.clipboardToggle))
       .build(ui, card, RectF(16, 206, 170, 34));
 
     CheckboxBuilder wrapCb;
@@ -194,7 +195,7 @@ private:
     ButtonBuilder wrapBtn;
     wrapBtn.name("popupMenuWordWrapBtn")
       .text("Word wrap")
-      .command(fCommands.wordWrap)
+      .activation(ActivationOptions.fromCommand(fCommands.wordWrap))
       .fixedSize(120.0f, 34.0f)
       .build(ui, card, RectF(350, 206, 120, 34));
     editCard = card;

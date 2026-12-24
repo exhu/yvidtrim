@@ -25,6 +25,7 @@ module yguilib.controls.dialog;
 
 import yguilib.commands.context : dialogInputContext;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.controls.internal.common : orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
@@ -290,7 +291,7 @@ struct DialogHeaderBuilder {
         .radius(look.closeButtonRadius)
         .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
         .fontSize(look.closeButtonFontSize)
-        .action(closeId)
+        .activation(ActivationOptions.fromAction(closeId))
         .build(ui, header,
           RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
     }

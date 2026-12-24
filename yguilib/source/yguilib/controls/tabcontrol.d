@@ -9,6 +9,7 @@ import std.math.algebraic : abs;
 import std.typecons : Nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.internal.common : EventChoice, applyWidgetInputEnabled,
   decArrowIcon, firstPositive, incArrowIcon, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureDefaultModelTracker,
@@ -125,9 +126,10 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .style(bs.pressStyleWith(bs.inactive))
       .border(bs.inactive.border, bs.borderWidth)
       .disabledColors(style.disabled)
-      .captionTooltip()
+      .options(ControlOptions().withCaptionTooltip())
       .trigger(PressTrigger.press)
-      .action(ui.getEvents().set!TabControlEvents().buttonPress)
+      .activation(ActivationOptions.fromAction(
+        ui.getEvents().set!TabControlEvents().buttonPress))
       .build(ui, parent, RectF(0, 0, bs.width, bs.height));
   }
 
@@ -1288,10 +1290,10 @@ private:
       .disabledColors(btnStyle.disabled)
       .trigger(PressTrigger.press)
       .repeat(btnStyle.arrowRepeat)
-      .action(spec.event)
+      .activation(ActivationOptions.fromAction(spec.event))
       .enabled(false)
-      .visible(false)
-      .focusable(false)
+      .options(
+        ControlOptions().withVisible(false).withFocusable(false))
       .build(ui, root, RectF(0, 0, spec.width, spec.height));
   }
 

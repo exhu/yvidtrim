@@ -9,6 +9,7 @@ import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
 import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.internal.common : applyWidgetInputEnabled,
   decArrowIcon, emitViewPayloadEvent, findArrowComposite, firstPositive,
   incArrowIcon, orDefault, registerWidgetViewPair;
@@ -1203,8 +1204,8 @@ private:
       .sink(cfg.arrowSinkPx)
       .trigger(PressTrigger.press)
       .repeat(cfg.arrowRepeat)
-      .action(spec.event)
-      .focusable(false)
+      .activation(ActivationOptions.fromAction(spec.event))
+      .options(ControlOptions().withFocusable(false))
       .build(ui, root, RectF(0, 0, spec.width, spec.height));
   }
 

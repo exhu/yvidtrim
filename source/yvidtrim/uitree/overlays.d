@@ -12,6 +12,7 @@ import std.traits : EnumMembers;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
@@ -653,7 +654,7 @@ void buildCropSection(
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
-    .command(cmds.cropSelect)
+    .activation(ActivationOptions.fromCommand(cmds.cropSelect))
     .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
 
   auto fieldsRow = buildOptionsRow(ui, parent, "optionsCropFieldsRow");
@@ -900,7 +901,7 @@ void buildUiScaleSection(
     .radius(4.0f)
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
-    .action(events.uiScaleAdjust)
+    .activation(ActivationOptions.fromAction(events.uiScaleAdjust))
     .build(ui, row, RectF(0, 0, 84.0f, numberFieldHeight));
 
   const string keys = ui.getCommands().shortcutText(cmds.reset.id);
@@ -1074,7 +1075,7 @@ Widget buildUiScaleButton(
     .radius(4.0f)
     .padding(spec.verticalPadding, 4.0f)
     .fontSize(spec.fontSize)
-    .action(spec.event)
+    .activation(ActivationOptions.fromAction(spec.event))
     .build(ui, row, RectF(0, 0, spec.width, spec.height));
 }
 
@@ -1302,7 +1303,7 @@ void buildExportStatusRow(
     .radius(4.0f)
     .padding(4.0f, 12.0f)
     .fontSize(12.5f)
-    .action(exportActionEvent)
+    .activation(ActivationOptions.fromAction(exportActionEvent))
     .build(ui, row, RectF(0, 0, 84, 28));
 }
 

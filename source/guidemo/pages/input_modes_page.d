@@ -12,6 +12,7 @@ import yguilib.commands.registry : CommandBindingsModel, CommandDef,
   CommandInfo, CommandRegistry, GamepadBinding, InputTrigger, KeyBinding,
   MouseBinding;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadButton;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
@@ -551,7 +552,7 @@ private:
       .text("Rebind")
       .fixedSize(78.0f, 26.0f)
       .fontSize(12.0f)
-      .action(fEvents.rebindAt(index))
+      .activation(ActivationOptions.fromAction(fEvents.rebindAt(index)))
       .build(ui, row, RectF(0, 0, 78, 26));
   }
 
@@ -698,7 +699,7 @@ private:
       .text(caption)
       .fixedSize(width, 28.0f)
       .fontSize(12.0f)
-      .action(evId)
+      .activation(ActivationOptions.fromAction(evId))
       .build(ui, parent, RectF(0, 0, width, 28.0f));
   }
 

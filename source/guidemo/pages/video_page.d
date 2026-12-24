@@ -9,6 +9,7 @@ module guidemo.pages.video_page;
 import guidemo.common : makeSectionCard;
 import guidemo.model : VideoPageModel;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
   ScrollbarModel, ScrollPos;
 import yguilib.events.event_id : EventId;
@@ -312,7 +313,7 @@ private:
     return b.name(btnName)
       .text(caption)
       .fixedSize(100.0f, 34.0f)
-      .action(actionEvent)
+      .activation(ActivationOptions.fromAction(actionEvent))
       .build(ui, parent, RectF(0, 0, 100, 34));
   }
 

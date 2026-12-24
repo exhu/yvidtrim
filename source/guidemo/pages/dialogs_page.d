@@ -15,6 +15,7 @@ module guidemo.pages.dialogs_page;
 import guidemo.common : makeSectionCard;
 import guidemo.model : DialogsPageModel;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -164,12 +165,12 @@ private:
     ButtonBuilder open;
     open.name("dialogsOpenExportBtn")
       .text("Export settings...").fixedSize(190.0f, 34.0f)
-      .action(fEvents.openExport)
+      .activation(ActivationOptions.fromAction(fEvents.openExport))
       .build(ui, card, RectF(16, 40, 190, 34));
     ButtonBuilder toggle;
     toggle.name("dialogsBackdropToggleBtn")
       .text("Toggle backdrop click").fixedSize(190.0f, 34.0f)
-      .action(fEvents.backdropToggle)
+      .activation(ActivationOptions.fromAction(fEvents.backdropToggle))
       .build(ui, card, RectF(222, 40, 190, 34));
     makeInfoLabel(
       card,
@@ -226,7 +227,7 @@ private:
     ButtonBuilder choose;
     choose.name("dialogsChooseFileBtn")
       .text("Choose file name...").fixedSize(190.0f, 34.0f)
-      .action(fEvents.openFile)
+      .activation(ActivationOptions.fromAction(fEvents.openFile))
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 
@@ -250,7 +251,7 @@ private:
     ButtonBuilder use;
     use.name("dialogsUseFileBtn")
       .text("Use " ~ dialogsSampleFileName).fixedSize(190.0f, 34.0f)
-      .action(fEvents.chooseFile)
+      .activation(ActivationOptions.fromAction(fEvents.chooseFile))
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 

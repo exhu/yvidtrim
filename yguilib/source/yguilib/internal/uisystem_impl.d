@@ -2779,6 +2779,7 @@ unittest {
 unittest {
   import std.logger : Logger, LogLevel, sharedLog;
   import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.options : ActivationOptions;
   import yguilib.events.event_id : EventIdMap;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -2849,7 +2850,7 @@ unittest {
   baseBtnB.name("baseBtn")
     .text("Base")
     .fixedSize(80, 30)
-    .action(baseEv.baseClick)
+    .activation(ActivationOptions.fromAction(baseEv.baseClick))
     .build(ui, root, RectF(10, 10, 80, 30));
 
   auto baseCtrl = new IdRecorderController(ui, baseEv.baseClick);
@@ -2893,7 +2894,7 @@ unittest {
   pluginBtnB.name("pluginBtn")
     .text("Plugin")
     .fixedSize(100, 30)
-    .action(pluginEv.rawClick)
+    .activation(ActivationOptions.fromAction(pluginEv.rawClick))
     .build(ui, pluginView, RectF(0, 0, 100, 30));
 
   auto pluginCtrl = new IdRecorderController(
@@ -2941,6 +2942,7 @@ unittest {
 // the animation although nothing is dirty.
 unittest {
   import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.options : ActivationOptions;
   import yguilib.render.render_types : ColorF, RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.system : WidgetSystemContext;
@@ -2963,7 +2965,9 @@ unittest {
   window.rootWidget = root;
   const clicked = ui.getEvents().register("test.loop.clicked");
   ButtonBuilder b;
-  auto btn = b.action(clicked).build(ui, root, RectF(10, 10, 80, 30));
+  auto btn = b
+    .activation(ActivationOptions.fromAction(clicked))
+    .build(ui, root, RectF(10, 10, 80, 30));
   ButtonBuilder hb;
   hb.hoverColors(ColorF(1, 0, 0, 1), ColorF(1, 1, 0, 1))
     .build(ui, root, RectF(110, 10, 80, 30));

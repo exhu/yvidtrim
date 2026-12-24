@@ -746,6 +746,7 @@ unittest {
 // only after keyboard focus; after mouse focus Space reaches the command.
 unittest {
   import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.options : ActivationOptions;
   import yguilib.widgets.internal.focus_system : FocusSystem;
   import yguilib.widgets.visible : VisibleWidget;
 
@@ -759,7 +760,9 @@ unittest {
   );
   const btnEv = h.ui.getEvents().register("test.key.btn");
   ButtonBuilder bb;
-  auto btn = bb.action(btnEv).build(h.ui, h.root, RectF(0, 0, 80, 30));
+  auto btn = bb
+    .activation(ActivationOptions.fromAction(btnEv))
+    .build(h.ui, h.root, RectF(0, 0, 80, 30));
   assert(h.ui.getFocusedWidget() is null);
 
   // Nothing focused: Space and Enter fire their commands.
