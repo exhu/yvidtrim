@@ -30,7 +30,8 @@ import yguilib.render.render_types : ColorF, PointF, RectF, lerpColor,
 import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
   TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetComponent;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget, WidgetComponent;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, Border,
   TextLabel;
@@ -485,7 +486,7 @@ private:
   /// Returns the widget of `hitVw` when it is input-enabled, else null.
   static Widget enabledHit(Nullable!VisibleWidget hitVw) {
     Widget hit = hitVw.isNull ? null : hitVw.get().widget;
-    return (hit !is null && hit.inputEnabled) ? hit : null;
+    return (hit !is null && isEffectivelyEnabled(hit)) ? hit : null;
   }
 
   SystemEventResult handleMouseMotion(
@@ -569,7 +570,7 @@ private:
     if (comp is null) {
       return SystemEventResult(false, false);
     }
-    if (!target.inputEnabled) {
+    if (!isEffectivelyEnabled(target)) {
       comp.resetToNormal(target);
       untrack(target);
       stopIfIdle();
@@ -625,7 +626,7 @@ private:
 
   /// Returns true if `w` can no longer be hovered or pressed.
   static bool isInactive(Widget w) {
-    return !isEffectivelyVisible(w) || !w.inputEnabled;
+    return !isEffectivelyVisible(w) || !isEffectivelyEnabled(w);
   }
 
   void cleanInactiveButtons() {
@@ -665,7 +666,7 @@ private:
       return false;
     }
     initColorsIfNeeded(w, comp);
-    if (!w.inputEnabled) {
+    if (!isEffectivelyEnabled(w)) {
       comp.resetToNormal(w);
       if (hoveredWidget is w) {
         hoveredWidget = null;

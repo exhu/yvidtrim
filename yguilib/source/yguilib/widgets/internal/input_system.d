@@ -8,7 +8,8 @@ import yguilib.clibs.sdl3 : yguilib_sdl3_capture_mouse,
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.widgets.widget : Widget, isEffectivelyVisible;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext, WidgetSystemHost;
@@ -201,7 +202,7 @@ private:
       if (!w.handleInput)
         continue;
 
-      if (btn == 1 && w.inputEnabled &&
+      if (btn == 1 && isEffectivelyEnabled(w) &&
           w.components.viewportCapture !is null &&
           w.components.viewportCapture.captureOnClick &&
           host !is null) {
@@ -212,7 +213,7 @@ private:
 
       // The first hittable widget is the target and always blocks; a
       // disabled one (or one without MouseEvent) swallows the press.
-      if (w.components.mouseEvent !is null && w.inputEnabled) {
+      if (w.components.mouseEvent !is null && isEffectivelyEnabled(w)) {
         if (btn < maxMouseButtons) {
           pressedWidgets[btn] = w;
           lastPressPos = p;
@@ -243,7 +244,7 @@ private:
     pressedWidgets[btn] = null;
     syncCursorCapture();
 
-    if (target.getReleased() || !target.inputEnabled ||
+    if (target.getReleased() || !isEffectivelyEnabled(target) ||
         !isEffectivelyVisible(target))
       return;
 
@@ -336,7 +337,7 @@ private:
       // bubble up `parent` to find the nearest enabled handler.
       Widget cur = w;
       while (cur !is null) {
-        if (cur.inputEnabled && !cur.getReleased() &&
+        if (isEffectivelyEnabled(cur) && !cur.getReleased() &&
             !gestureEventOf(cur, g).isNull) {
           const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, cur, p);
           sendGesture(
@@ -385,7 +386,7 @@ private:
       if (target is null) {
         continue;
       }
-      if (target.getReleased() || !target.inputEnabled ||
+      if (target.getReleased() || !isEffectivelyEnabled(target) ||
           !isEffectivelyVisible(target)) {
         target = null;
         hasStale = true;
@@ -436,7 +437,7 @@ private:
   bool isPersistentCaptureActive() const {
     return fPersistentCapture !is null &&
       !fPersistentCapture.getReleased() &&
-      fPersistentCapture.inputEnabled &&
+      isEffectivelyEnabled(fPersistentCapture) &&
       isEffectivelyVisible(fPersistentCapture);
   }
 
@@ -526,7 +527,8 @@ private:
       if (pw is null) {
         continue;
       }
-      if (pw.getReleased() || !pw.inputEnabled || !isEffectivelyVisible(pw)) {
+      if (pw.getReleased() || !isEffectivelyEnabled(pw) ||
+          !isEffectivelyVisible(pw)) {
         pw = null;
         continue;
       }
@@ -592,7 +594,7 @@ private:
       if (widgets[i].widget !is want)
         continue;
       if (want.handleInput && widgets[i].containsPoint(p)) {
-        if (want.inputEnabled && want.components.mouseEvent !is null) {
+        if (isEffectivelyEnabled(want) && want.components.mouseEvent !is null) {
           hoverScratch.push(HoverEntry(want, widgets[i].absRect));
         }
       }
@@ -605,7 +607,7 @@ private:
   void notifyDepartedWidgets(PointF p) {
     foreach (ref entry; hoveredWidgets[]) {
       if (!containsWidget(hoverScratch[], entry.widget)) {
-        if (entry.widget.inputEnabled && !entry.widget.getReleased() &&
+        if (isEffectivelyEnabled(entry.widget) && !entry.widget.getReleased() &&
             entry.widget.components.mouseEvent !is null &&
             !entry.widget.components.mouseEvent.mouseLeave.isNull) {
           const float lx = p.x - entry.absRect.x;
@@ -2266,4 +2268,79 @@ unittest {
   box.visible = false;
   mouse(AppEvent.Kind.mouseButtonUp, 10.0f, 1);
   assert(takeIds().length == 0);
+}
+
+// A disabled ancestor disables its subtree: no events reach the child, which
+// still blocks what is behind it; gestures bubble to an enabled ancestor.
+unittest {
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost;
+  auto inputSys = new InputSystem(testUi);
+
+  Widget withAllEvents(Widget w, string prefix) {
+    w.handleInput = true;
+    auto me = new MouseEvent;
+    me.mouseDown = testUi.evId(prefix ~ "Down");
+    me.mouseUp = testUi.evId(prefix ~ "Up");
+    me.click = testUi.evId(prefix ~ "Click");
+    me.mouseEnter = testUi.evId(prefix ~ "Enter");
+    me.mouseDrag = testUi.evId(prefix ~ "Drag");
+    me.mouseWheel = testUi.evId(prefix ~ "Wheel");
+    w.components.mouseEvent = me;
+    return w;
+  }
+
+  const RectF r = RectF(0, 0, 50, 50);
+  auto behind = withAllEvents(fix.makeRootWithRect(r), "behind");
+  auto outer = fix.makeRootWithRect(r);
+  outer.components.mouseEvent = new MouseEvent;
+  outer.components.mouseEvent.mouseWheel = testUi.evId("outerWheel");
+  auto panel = fix.makeChildWithRect(outer, r);
+  auto child = withAllEvents(fix.makeChildWithRect(panel, r), "child");
+  child.components.mouseEvent.cursorCapture = CursorCapture.lock;
+  VisibleWidgets vis = [
+    VisibleWidget(behind, r, false, RectF.init),
+    VisibleWidget(outer, r, false, RectF.init),
+    VisibleWidget(panel, r, false, RectF.init),
+    VisibleWidget(child, r, false, RectF.init),
+  ];
+
+  void mouse(AppEvent.Kind kind, ubyte btn) {
+    inputSys.handleEventAndUpdateView(
+      AppEvent.mouseEvent(
+        kind, AppEvent.MouseData(1, 10.0f, 10.0f, 0, 0, 0, btn)
+      ),
+      vis
+    );
+  }
+
+  panel.inputEnabled = false;
+  mouse(AppEvent.Kind.mouseMotion, 0);
+  mouse(AppEvent.Kind.mouseButtonDown, 1);
+  mouse(AppEvent.Kind.mouseButtonUp, 1);
+  assert(testUi.sentEvents.length == 0);
+
+  inputSys.handleEventAndUpdateView(
+    AppEvent.wheelEvent(
+      AppEvent.WheelData(1, 0.0f, -1.0f, 10.0f, 10.0f, 1, 0, -1)
+    ),
+    vis
+  );
+  assert(testUi.sentEvents.length == 1);
+  assert(testUi.sentEvents[0].getView().id == testUi.evId("outerWheel"));
+
+  // Disabled while the child is pressed: the press and the lock are dropped.
+  panel.inputEnabled = true;
+  mouse(AppEvent.Kind.mouseButtonDown, 1);
+  assert(inputSys.isCursorLocked);
+  panel.inputEnabled = false;
+  testUi.sentEvents = null;
+  mouse(AppEvent.Kind.mouseMotion, 0);
+  assert(!inputSys.isCursorLocked);
+  panel.inputEnabled = true;
+  mouse(AppEvent.Kind.mouseButtonUp, 1);
+  foreach (ref ev; testUi.sentEvents) {
+    assert(ev.getView().id != testUi.evId("childUp"));
+    assert(ev.getView().id != testUi.evId("childClick"));
+  }
 }

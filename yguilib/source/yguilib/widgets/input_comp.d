@@ -6,8 +6,8 @@ import yguilib.widgets.widget : WidgetComponent;
  * participates in focus loop
  *
  * A widget is focusable when it has `Focus`, `skip` is false, it is not
- * released, it and all its ancestors are visible, and its `inputEnabled` is
- * true. Only widgets inside the current focus scope (see `modalRoot`) count.
+ * released, and it and all its ancestors are visible and `inputEnabled`. Only
+ * widgets inside the current focus scope (see `modalRoot`) count.
  */
 final class Focus : WidgetComponent {
   /// currently in focus, mark one control with true to mark the first focused
@@ -22,7 +22,7 @@ final class Focus : WidgetComponent {
   /// A widget belongs to its nearest `focusRoot` ancestor-or-self inside the
   /// scope (the scope root is an implicit group). Tab/Shift+Tab cycle inside
   /// a group, F6/Shift+F6 move between non-empty groups. A hidden or
-  /// disabled group root removes its whole subtree, nested groups included.
+  /// disabled widget removes its whole subtree, nested groups included.
   /// The root itself is a member unless `skip` is set.
   bool focusRoot;
   /// disables other focus groups up the tree, e.g. when a modal popup/dialog

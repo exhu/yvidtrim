@@ -389,3 +389,49 @@ unittest {
   assert(w.components.size.width == Dimension(1.0f, SizingMode.fraction));
   assert(w.components.size.height.mode == SizingMode.auto_);
 }
+
+// A disabled ancestor disables the checkbox: look, clicks and keys.
+unittest {
+  auto ui = new UiSystemImpl(null);
+  auto panel = ui.makeWidget();
+  CheckboxBuilder cb;
+  auto w = cb.name("cb")
+    .text("Caption")
+    .action(ui.getEvents().register("test.cbToggle"))
+    .build(ui, panel, RectF(0, 0, 140, 28));
+  auto comp = w.components.checkbox;
+
+  auto host = new MockWidgetSystemHost();
+  auto sys = new CheckboxSystem();
+  sys.onRegister(host);
+  host.focused = w;
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(w, RectF(0, 0, 140, 28), false, RectF.init),
+  ];
+
+  // Disabled while pressed: the press is cancelled.
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  assert(comp.isPressed);
+  panel.inputEnabled = false;
+  sys.preLayout(ctx);
+  assert(!comp.isPressed);
+  assert(w.components.textLabel.color == comp.style.disabledTextColor);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+  assert(!sys.handleCaptureEvent(
+    cbKeyEv(AppEvent.Kind.keyDown, Keycode.return_, Scancode.return_), ctx
+  ).consumed);
+  assert(host.sentEvents.length == 0);
+
+  panel.inputEnabled = true;
+  sys.preLayout(ctx);
+  assert(w.components.textLabel.color == comp.style.textColor);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonDown, 10, 14), ctx);
+  sys.handleEvent(cbMouseEv(AppEvent.Kind.mouseButtonUp, 10, 14), ctx);
+  assert(host.sentEvents.length == 1);
+  sys.onUnregister();
+}

@@ -538,21 +538,19 @@ struct FocusTree {
   }
 
 private:
-  /// Adds `w` and its visible subtree; `groupStart` marks the scope root.
+  /// Adds `w` and its visible, enabled subtree; `groupStart` marks the scope
+  /// root.
   void visit(Widget w, size_t groupIndex, bool groupStart) {
-    if (w.getReleased() || !w.visible) {
+    if (w.getReleased() || !w.visible || !w.inputEnabled) {
       return;
     }
     Focus f = w.components.focus;
     size_t g = groupIndex;
     if (groupStart || (f !is null && f.focusRoot)) {
-      if (!w.inputEnabled) {
-        return;
-      }
       groups.push(FocusGroup(w, 0));
       g = groups.length - 1;
     }
-    if (f !is null && !f.skip && w.inputEnabled) {
+    if (f !is null && !f.skip) {
       members.push(FocusMember(w, g));
       groups[g].memberCount++;
     }
@@ -1127,4 +1125,33 @@ unittest {
   assert(tb.host.getCapturedWidget() is null);
   assert(tb.fs.getFocusedWidget() is btn);
   assert(tb.fs.getFocusVisible());
+}
+
+// A disabled plain container (no `Focus`) removes its subtree; a modal root
+// under a disabled ancestor is inactive.
+unittest {
+  auto tb = new FocusTestBed();
+  const RectF r = RectF(0, 0, 10, 10);
+  Widget a = tb.focusable(tb.root, r);
+  Widget panel = tb.fix.makeChildWithRect(tb.root, r);
+  Widget inner = tb.focusable(panel, r);
+  Widget dlg = tb.group(panel);
+  dlg.components.focus.modalRoot = true;
+  dlg.visible = false;
+  Widget d1 = tb.focusable(dlg, r);
+
+  tb.fs.focusWidget(inner);
+  assert(tb.fs.getFocusedWidget() is inner);
+  panel.inputEnabled = false;
+  tb.runPreLayout();
+  assert(tb.fs.getFocusedWidget() is null);
+  assert(tb.tab() is a);
+  assert(tb.tab() is a);
+  tb.fs.focusWidget(inner);
+  assert(tb.fs.getFocusedWidget() is a);
+
+  dlg.visible = true;
+  assert(tb.tab() is a);
+  panel.inputEnabled = true;
+  assert(tb.tab() is d1);
 }

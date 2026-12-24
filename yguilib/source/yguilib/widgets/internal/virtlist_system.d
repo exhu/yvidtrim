@@ -8,7 +8,7 @@ import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
 import yguilib.widgets.internal.layout_axis : crossSize, assignCrossSize;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 import yguilib.widgets.internal.layout_flex : updateFlexChildTextHeight;
@@ -79,7 +79,7 @@ final class VirtListSystem : WidgetSystem {
       listWidget = w;
       break;
     }
-    if (listWidget is null || !listWidget.inputEnabled) {
+    if (listWidget is null || !isEffectivelyEnabled(listWidget)) {
       return SystemEventResult(false, false);
     }
     foreach_reverse (j; listIdx + 1 .. ctx.visibleWidgets.length) {

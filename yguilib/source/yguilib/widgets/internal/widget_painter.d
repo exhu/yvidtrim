@@ -14,7 +14,7 @@ import yguilib.style : CheckmarkStyle, ComboBoxArrowStyle,
   defaultTextLabelColor;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
-import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
 import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
   VideoSurface, VideoOrientation;
@@ -320,7 +320,7 @@ private:
     );
     const RectF boxRect = RectF(boxX, boxY, boxSize, boxSize);
 
-    const bool enabled = w.inputEnabled;
+    const bool enabled = isEffectivelyEnabled(w);
     const ColorF fillCol = !enabled
       ? st.disabledBoxBg
       : (comp.isPressed

@@ -10,7 +10,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Scancode;
 import yguilib.internal.common : hitTestTopmost;
 import yguilib.render.render_types : PointF;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
 import yguilib.widgets.checkbox_comp : CheckboxComponent;
 import yguilib.widgets.internal.press_support : emitButtonAction,
   isActivationKey, PressTracker;
@@ -101,7 +101,7 @@ private:
         continue;
       }
       syncCommandState(vw.widget, comp);
-      if (comp.syncEnabled(vw.widget) && !vw.widget.inputEnabled) {
+      if (comp.syncEnabled(vw.widget) && !isEffectivelyEnabled(vw.widget)) {
         if (press.pressed is vw.widget) {
           press.end();
         }
@@ -164,7 +164,7 @@ private:
       return null;
     }
     auto comp = press.pressed.components.checkbox;
-    if (comp is null || !press.pressed.inputEnabled) {
+    if (comp is null || !isEffectivelyEnabled(press.pressed)) {
       press.end();
       return null;
     }
@@ -181,7 +181,7 @@ private:
       return null;
     }
     Widget w = h.getFocusedWidget();
-    if (w is null || w.getReleased() || !w.inputEnabled ||
+    if (w is null || w.getReleased() || !isEffectivelyEnabled(w) ||
         w.components.checkbox is null) {
       return null;
     }
@@ -243,7 +243,7 @@ private:
       return;
     }
     auto comp = hit.components.checkbox;
-    if (comp is null || !hit.inputEnabled) {
+    if (comp is null || !isEffectivelyEnabled(hit)) {
       return;
     }
     setPressedVisual(hit, comp, true);

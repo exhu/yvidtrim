@@ -39,8 +39,8 @@
  *   dirty). Hittability is
  *   the separate `Widget.handleInput` flag (set by the button builder), so
  *   a disabled button still blocks clicks to widgets behind it. The system
- *   ignores buttons with `inputEnabled == false`, and in `postLayout` syncs
- *   visible buttons whose flag changed: muted `ButtonStyle.disabled`
+ *   ignores disabled buttons (`isEffectivelyEnabled`) and in `postLayout` syncs
+ *   visible buttons whose state changed: muted `ButtonStyle.disabled`
  *   colours are applied (or normal ones restored) and any press cancelled.
  * - Repeat: a `ButtonTrigger.press` button with `ButtonComponent.repeat`
  *   enabled sends `actionEvent` on press, again after `repeat.delayMs`
@@ -71,7 +71,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Scancode;
 import yguilib.render.render_types : PointF, lerpColor;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
 import yguilib.widgets.button_comp : ButtonComponent, ButtonTrigger;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
 import yguilib.widgets.internal.press_support : ButtonAnimDriver, PressTracker,
@@ -266,7 +266,7 @@ private:
   }
 
   /// Applies disabled/normal colours to visible buttons whose
-  /// `inputEnabled` changed since their colours were last applied (a
+  /// enabled state changed since their colours were last applied (a
   /// command button first takes its command's enabled state).
   void syncEnabledStates(VisibleWidgets widgets) {
     foreach (ref vw; widgets) {
@@ -278,7 +278,7 @@ private:
         syncCommandState(vw.widget, comp);
       }
       if (comp !is null && comp.syncEnabled(vw.widget)) {
-        if (!vw.widget.inputEnabled) {
+        if (!isEffectivelyEnabled(vw.widget)) {
           if (press.pressed is vw.widget) {
             press.end();
             stopRepeat();
@@ -330,7 +330,7 @@ private:
       return null;
     }
     auto comp = press.pressed.components.button;
-    if (comp is null || !press.pressed.inputEnabled) {
+    if (comp is null || !isEffectivelyEnabled(press.pressed)) {
       press.end();
       stopRepeat();
       return null;
@@ -352,7 +352,7 @@ private:
       return;
     }
     auto comp = hit.components.button;
-    if (comp is null || !hit.inputEnabled) {
+    if (comp is null || !isEffectivelyEnabled(hit)) {
       return;
     }
     beginPress(hit, comp, ctx);
@@ -402,7 +402,7 @@ private:
       return null;
     }
     Widget w = h.getFocusedWidget();
-    if (w is null || w.getReleased() || !w.inputEnabled ||
+    if (w is null || w.getReleased() || !isEffectivelyEnabled(w) ||
         w.components.button is null) {
       return null;
     }
@@ -519,7 +519,8 @@ private:
   void stepActiveButtons(float dt) {
     anim.step(host, (Widget w) {
       auto comp = w.components.button;
-      return comp !is null && w.inputEnabled && stepComponent(w, comp, dt);
+      return comp !is null && isEffectivelyEnabled(w) &&
+        stepComponent(w, comp, dt);
     });
   }
 

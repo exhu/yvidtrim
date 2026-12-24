@@ -6,7 +6,8 @@ module yguilib.internal.common;
 
 import std.typecons : Nullable;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.widgets.widget : Widget, isEffectivelyVisible;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget;
 import yguilib.widgets.system : WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidget;
 
@@ -53,7 +54,7 @@ RectF absContentRect(Widget w) {
 /// Returns true if `w` has an active (input-enabled) modal `Focus`.
 bool isModalRoot(const Widget w) {
   return w.components.focus !is null && w.components.focus.modalRoot &&
-    w.inputEnabled;
+    isEffectivelyEnabled(w);
 }
 
 /// Returns the last active modal root in pre-order inside the visible part

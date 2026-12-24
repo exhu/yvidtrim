@@ -25,8 +25,8 @@ import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : defaultTabGap, TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.widget : isEffectivelyVisible, Widget,
-  WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.button_comp : ButtonTrigger, applyButtonRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
@@ -662,7 +662,7 @@ private:
 
   bool isCtrlTabEligible(Widget w, Widget scopeRoot) {
     if (w is null || w.getReleased() || !isEffectivelyVisible(w) ||
-        !w.inputEnabled) {
+        !isEffectivelyEnabled(w)) {
       return false;
     }
     if (scopeRoot !is null && w !is scopeRoot && !w.isChildOf(scopeRoot)) {

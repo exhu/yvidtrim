@@ -62,8 +62,9 @@ final class WidgetBuilder {
   }
 
   /// Sets the enabled state (`Widget.inputEnabled`, default true). A disabled
-  /// widget shows disabled visuals and emits no mouse view events, drag or
-  /// cursor capture; with `handleInput` it still blocks the pointer.
+  /// widget and its subtree show disabled visuals and emit no mouse view
+  /// events, drag or cursor capture; with `handleInput` they still block the
+  /// pointer.
   WidgetBuilder inputEnabled(bool enabled) {
     fWidget.inputEnabled = enabled;
     return this;

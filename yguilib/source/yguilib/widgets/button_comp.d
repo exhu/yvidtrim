@@ -12,7 +12,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
-import yguilib.widgets.widget : Widget, WidgetComponent, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
+  WidgetUpdateScope;
 import yguilib.widgets.drawing_comp : applyColors;
 import yguilib.widgets.layout_comp : Insets;
 
@@ -45,7 +46,7 @@ final class ButtonComponent : WidgetComponent {
   ButtonTrigger trigger = ButtonTrigger.release;
   /// Auto-repeat of `actionEvent` while held (press trigger only).
   ButtonRepeat repeat;
-  /// `inputEnabled` state the current colours were applied for.
+  /// Enabled state the current colours were applied for.
   bool appliedEnabled = true;
   /// True when bound to a checkable command (tracks `checked` state).
   bool isCheckable = false;
@@ -90,23 +91,23 @@ final class ButtonComponent : WidgetComponent {
   }
 
   /// Cancels the press, restores base padding and resting colours of `w`
-  /// for its current `inputEnabled` and `isChecked` state.
+  /// for its current enabled and `isChecked` state.
   void resetPress(Widget w) {
     assert(w !is null, "w must not be null");
     isPressed = false;
     pressTimer.stop();
     pressProgress = 0.0f;
     applySink(w, 0);
-    appliedEnabled = w.inputEnabled;
+    appliedEnabled = isEffectivelyEnabled(w);
     appliedChecked = isChecked;
     applyColors(w, restColors(appliedEnabled));
   }
 
   /// Applies normal/disabled colours and cancels any press when
-  /// `w.inputEnabled` differs from `appliedEnabled`. Returns true if synced.
+  /// the enabled state differs from `appliedEnabled`. Returns true if synced.
   bool syncEnabled(Widget w) {
     assert(w !is null, "w must not be null");
-    if (w.inputEnabled == appliedEnabled) {
+    if (isEffectivelyEnabled(w) == appliedEnabled) {
       return false;
     }
     resetPress(w);
@@ -121,7 +122,7 @@ final class ButtonComponent : WidgetComponent {
       return;
     }
     appliedChecked = isChecked;
-    if (!w.inputEnabled) {
+    if (!isEffectivelyEnabled(w)) {
       return;
     }
     const WidgetColors c = restColors(true);
@@ -165,7 +166,7 @@ void applyButtonRestColors(Widget w, in WidgetColors c) {
   auto comp = w.components.button;
   assert(comp !is null, "w must carry a ButtonComponent");
   comp.style.normal = c;
-  if (!w.inputEnabled) {
+  if (!isEffectivelyEnabled(w)) {
     // Disabled colours stay; `syncEnabled` restores the new normal ones.
     return;
   }

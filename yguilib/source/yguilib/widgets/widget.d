@@ -575,10 +575,11 @@ final class Widget {
   /// Visibility flag (default true). Call `update(WidgetUpdateScope.layout)`
   /// after changing on a live widget.
   bool visible = true;
-  /** Enabled state (default true). When false the widget shows disabled
-   * visuals and no mouse view events, drag or cursor capture are produced
-   * for it. A disabled widget with `handleInput` still blocks the pointer.
-   * Keyboard input (future focus system) also requires it.
+  /** Own enabled flag (default true). A widget is enabled only if this flag is
+   * set on it and on all its ancestors (`isEffectivelyEnabled`). A disabled
+   * widget shows disabled visuals, cannot be focused, and no mouse view
+   * events, drag, cursor capture or key activation are produced for it; with
+   * `handleInput` it still blocks the pointer.
    * Call `update(WidgetUpdateScope.visuals)` after changing on a live widget.
    */
   bool inputEnabled = true;
@@ -1457,6 +1458,38 @@ unittest {
     caughtAssert2 = true;
   }
   assert(caughtAssert2);
+}
+
+/// Returns true if `w` and all of its ancestors have `inputEnabled == true`,
+/// i.e. `w` may react to input and shows its normal (not disabled) look.
+/// `w` is allowed to be null (returns false).
+bool isEffectivelyEnabled(const Widget w) nothrow @safe @nogc {
+  if (w is null || !w.inputEnabled) {
+    return false;
+  }
+  return w.getParent() is null || isEffectivelyEnabled(w.getParent());
+}
+
+unittest {
+  assert(!isEffectivelyEnabled(null));
+
+  auto root = new Widget(1);
+  auto mid = new Widget(2);
+  auto leaf = new Widget(3);
+  root.addChild(mid);
+  mid.addChild(leaf);
+  assert(isEffectivelyEnabled(leaf));
+
+  leaf.inputEnabled = false;
+  assert(!isEffectivelyEnabled(leaf));
+  assert(isEffectivelyEnabled(mid));
+
+  // Any disabled ancestor disables the subtree; own flags are untouched.
+  leaf.inputEnabled = true;
+  root.inputEnabled = false;
+  assert(!isEffectivelyEnabled(mid));
+  assert(!isEffectivelyEnabled(leaf));
+  assert(leaf.inputEnabled);
 }
 
 /// Returns true if `w` and all of its ancestors have `visible == true`.

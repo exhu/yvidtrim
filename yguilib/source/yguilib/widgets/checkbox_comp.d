@@ -11,7 +11,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF;
 import yguilib.style : CheckboxStyle;
-import yguilib.widgets.widget : Widget, WidgetComponent, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
+  WidgetUpdateScope;
 
 /// Built-in component marking a widget as a checkbox handled by
 /// `CheckboxSystem` and painted by `WidgetPainterSystem`.
@@ -30,7 +31,7 @@ final class CheckboxComponent : WidgetComponent {
   CommandRegistry commandRegistry;
   /// Watches the state of `command`; null without a command.
   Nullable!(ModelTracker!CommandStateModel) commandTracker;
-  /// `inputEnabled` state the current text colour was applied for.
+  /// Enabled state the current text colour was applied for.
   bool appliedEnabled = true;
   /// True while the primary button or activation key is held over it.
   bool isPressed = false;
@@ -47,14 +48,14 @@ final class CheckboxComponent : WidgetComponent {
       ModelTracker!CommandStateModel(registry.getStateModel());
   }
 
-  /// Applies enabled or disabled text colour to `w` when `w.inputEnabled`
+  /// Applies enabled or disabled text colour to `w` when the enabled state
   /// differs from `appliedEnabled`. Returns true if synced.
   bool syncEnabled(Widget w) {
     assert(w !is null, "w must not be null");
-    if (w.inputEnabled == appliedEnabled) {
+    if (isEffectivelyEnabled(w) == appliedEnabled) {
       return false;
     }
-    appliedEnabled = w.inputEnabled;
+    appliedEnabled = isEffectivelyEnabled(w);
     if (!appliedEnabled) {
       isPressed = false;
     }
@@ -69,7 +70,7 @@ final class CheckboxComponent : WidgetComponent {
       return;
     }
     const ColorF col =
-      w.inputEnabled ? style.textColor : style.disabledTextColor;
+      isEffectivelyEnabled(w) ? style.textColor : style.disabledTextColor;
     if (w.components.textLabel.color != col) {
       w.components.textLabel.color = col;
       w.update(WidgetUpdateScope.visuals);

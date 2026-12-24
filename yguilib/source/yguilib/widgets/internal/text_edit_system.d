@@ -14,7 +14,7 @@ import yguilib.internal.common : absContentRect, hitTestTopmost,
   scopeRootFromRoot;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
 import yguilib.widgets.internal.text_edit_state : TextEditState;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -770,7 +770,7 @@ private:
 
 /// True when `w` (allowed to be null) is a live, enabled text edit.
 bool acceptsTextInput(Widget w) {
-  return w !is null && !w.getReleased() && w.inputEnabled &&
+  return w !is null && !w.getReleased() && isEffectivelyEnabled(w) &&
     w.components.textEdit !is null;
 }
 
@@ -1827,5 +1827,23 @@ unittest {
   assert(!f.sys.applyClipboardAction(null, ClipboardAction.paste));
   f.edit.inputEnabled = false;
   assert(!f.sys.applyClipboardAction(f.edit, ClipboardAction.paste));
+  f.sys.onUnregister();
+}
+
+// Disabling an ancestor ends the session like disabling the edit itself.
+unittest {
+  auto f = new EditFixture("abc");
+  auto parent = WidgetBuilder.make(f.ui)
+    .name("panel")
+    .rect(RectF(0, 0, 200, 100))
+    .build();
+  parent.addChild(f.edit);
+  f.focus();
+  f.send(textInputEv("d"));
+  parent.inputEnabled = false;
+  assert(!f.send(textInputEv("e")).consumed);
+  assert(f.onlyPayload("yguilib.textedit.edited").text == "abcd");
+  assert(!f.comp.isEditing());
+  assert(!f.press(30, 40, 1).consumed);
   f.sys.onUnregister();
 }

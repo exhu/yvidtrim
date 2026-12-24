@@ -9,7 +9,8 @@ import yguilib.events.keyboard : Scancode;
 import yguilib.widgets.internal.press_support : isActivationKey, isSpaceKey;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
-import yguilib.widgets.widget : isEffectivelyVisible, Widget;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget;
 import yguilib.widgets.widget_view : passViewEvent;
 
 package(yguilib):
@@ -107,7 +108,7 @@ private:
   /// Returns the focused widget if it can be activated, or null.
   static Widget focusedTarget(WidgetSystemHost h) {
     Widget w = h.getFocusedWidget();
-    if (w is null || w.getReleased() || !w.inputEnabled ||
+    if (w is null || w.getReleased() || !isEffectivelyEnabled(w) ||
         !isEffectivelyVisible(w) || w.components.keyboardEvent is null ||
         w.components.keyboardEvent.activate.isNull) {
       return null;
@@ -304,4 +305,20 @@ unittest {
     .build();
   assert(clickable.components.mouseEvent.click == activate);
   assert(clickable.handleInput);
+}
+
+// An ancestor disabled before the press or while the key is held.
+unittest {
+  auto f = new ActivationFixture();
+  auto parent = new Widget(2);
+  parent.addChild(f.w);
+  parent.inputEnabled = false;
+  assert(!f.down(enterKey) && !f.up(enterKey));
+  assert(f.takeSent() == 0);
+
+  parent.inputEnabled = true;
+  assert(f.down(enterKey));
+  parent.inputEnabled = false;
+  assert(f.up(enterKey));
+  assert(f.takeSent() == 0);
 }

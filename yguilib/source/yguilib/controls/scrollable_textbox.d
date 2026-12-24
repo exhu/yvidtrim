@@ -24,7 +24,8 @@ import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ScrollableTextBoxStyle;
 import yguilib.uisystem : FocusControl, UiRegistry, UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
 import yguilib.widgets.input_comp : MouseEvent;
@@ -467,7 +468,7 @@ private:
 
   bool isKeyboardEligible(Widget w, Widget scopeRoot) {
     if (w is null || w.getReleased() || !isEffectivelyVisible(w) ||
-        !w.inputEnabled) {
+        !isEffectivelyEnabled(w)) {
       return false;
     }
     if (scopeRoot !is null && w !is scopeRoot && !w.isChildOf(scopeRoot)) {

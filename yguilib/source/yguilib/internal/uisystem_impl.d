@@ -28,7 +28,8 @@ import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
   eventInLogicUnits;
 import yguilib.events.internal.touch_pinch : TouchPinch;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.widgets.widget : isEffectivelyVisible, Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
+  Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
   WidgetView;
 import yguilib.widgets.internal.focus_ring_system : FocusRingSystem;
@@ -172,7 +173,7 @@ class UiSystemImpl : UiSystem {
     auto vp = target.components.viewportCapture;
     assert(vp !is null, "captured target must have ViewportCapture");
 
-    if (!target.inputEnabled || !isEffectivelyVisible(target) ||
+    if (!isEffectivelyEnabled(target) || !isEffectivelyVisible(target) ||
         hasInputContext(dialogInputContext)) {
       import std.logger : tracef;
 

@@ -27,7 +27,8 @@ is one widget whose behavior, drawing and size are built into the library.
 2. a key press delivered to the focused widget as a view event;
 3. a model reference that keeps the view's children up to date.
 
-The first two now exist (steps 1 and 2 of the plan). With the third,
+The first two now exist (steps 1 and 2 of the plan), and so does an enabled
+state inherited from ancestors (step 3). With the third,
 `CheckboxComponent` and `CheckboxSystem` can go.
 
 ## The checkbox today
@@ -117,8 +118,8 @@ mechanism does it.
 |                           | a private field of each system.             |
 | `checked` from a command  | A view cannot name a model to watch, so     |
 |                           | the system polls `commandTracker`.          |
-| Disabled look             | `inputEnabled` is not inherited for the     |
-|                           | pointer, so children need it set too.       |
+| Disabled look             | Was: `inputEnabled` not inherited for the   |
+|                           | pointer. Now it is (step 3).                |
 | Where to keep `checked`   | Without a model it needs a field somewhere, |
 |                           | hence the component.                        |
 
@@ -203,12 +204,12 @@ only a `widgetViewName` string for this. A per-instance object is simpler; see
 `Behavior` in `gui-arc-review.md`, section 4. Commands need an adapter, since
 their state is in `CommandStateModel`, keyed by command id.
 
-### 5. Enabled state for a whole view
+### 5. Enabled state for a whole view (done)
 
-Pointer code checks only the hit widget's `inputEnabled`, while focus treats a
-disabled group root as disabling its subtree. Use one rule: a widget is enabled
-only if its ancestors are too. Otherwise a disabled checkbox still reacts
-through its tap area.
+One rule for pointer, keys, focus and look: a widget is enabled only if it and
+all its ancestors are (`isEffectivelyEnabled`). `Widget.inputEnabled` is the
+widget's own flag. Disabling the checkbox root therefore also disables its tap
+area, which still blocks the pointer.
 
 ### 6. Declared events and arguments
 
@@ -310,10 +311,21 @@ EventId activate;
 - Tests: both keys, Space after mouse focus, key repeat, focus lost while held,
   disabled widget.
 
-### Step 3. Inherited enabled state
+### Step 3. Inherited enabled state (done)
 
-Pointer and key code treat a widget as disabled if any ancestor is (5 above).
-Check existing screens for disabled containers with enabled children first.
+```d
+// widgets/widget.d
+bool isEffectivelyEnabled(const Widget w);
+```
+
+- Input, focus, key activation and text systems use it instead of the
+  widget's own `inputEnabled`; so do the button and checkbox disabled looks.
+- A disabled widget removes its whole subtree from the focus loop, not only
+  when it is a group root.
+- A wheel or pinch over a disabled child still goes to the nearest enabled
+  ancestor that handles it.
+- Existing screens are not affected: they disable only widgets without
+  children.
 
 ### Step 4. Model and per-instance sync
 

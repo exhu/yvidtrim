@@ -31,7 +31,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.combobox_comp : ComboBoxComponent;
 import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
   SizingMode;
-import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : isEffectivelyEnabled, ViewComponent, Widget,
+  WidgetUpdateScope;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -174,7 +175,7 @@ private:
       return super.handleEvent(ev);
     }
     const ComboBoxModel m = e.tracker.getModel();
-    if (!target.inputEnabled || m.items.length == 0) {
+    if (!isEffectivelyEnabled(target) || m.items.length == 0) {
       return HandleResult.consumed();
     }
     const PointF origin = absOriginOf(target);
@@ -204,7 +205,7 @@ private:
     }
     const size_t index = ev.getView().payload.get!MenuItem().index;
     const ComboBoxModel m = e.tracker.getModel();
-    if (!e.widget.inputEnabled || index >= m.items.length
+    if (!isEffectivelyEnabled(e.widget) || index >= m.items.length
         || index == m.selected) {
       return HandleResult.consumed();
     }

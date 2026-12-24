@@ -1477,3 +1477,67 @@ unittest {
   assert(btn.components.background.color == comp.style.normal.bg);
   sys.onUnregister();
 }
+
+// A disabled ancestor disables the button; the button's own flag still counts
+// after the ancestor is enabled again.
+unittest {
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.widgets.internal.button_system : ButtonSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+  import yguilib.widgets.visible : VisibleWidget;
+
+  auto ui = new UiSystemImpl(null);
+  auto host = new MockWidgetSystemHost();
+  auto sys = new ButtonSystem();
+  sys.onRegister(host);
+  auto panel = ui.makeWidget();
+  ButtonBuilder b;
+  auto btn = b.text("Go")
+    .action(host.evId("go"))
+    .build(ui, panel, RectF(0, 0, 100, 30));
+  auto comp = btn.components.button;
+  WidgetSystemContext ctx;
+  ctx.host = host;
+  ctx.visibleWidgets = [
+    VisibleWidget(btn, RectF(0, 0, 100, 30), false, RectF.init),
+  ];
+
+  /// Clicks the button; returns the number of events sent.
+  size_t click() {
+    host.sentEvents = null;
+    foreach (kind; [
+      AppEvent.Kind.mouseButtonDown, AppEvent.Kind.mouseButtonUp
+    ]) {
+      sys.handleEvent(
+        AppEvent.mouseEvent(
+          kind, AppEvent.MouseData(1, 10.0f, 10.0f, 0, 0, 0, 1)
+        ),
+        ctx
+      );
+    }
+    return host.sentEvents.length;
+  }
+
+  assert(click() == 1);
+  panel.inputEnabled = false;
+  sys.preLayout(ctx);
+  assert(btn.inputEnabled);
+  assert(btn.components.background.color == comp.style.disabled.bg);
+  assert(click() == 0);
+
+  panel.inputEnabled = true;
+  sys.preLayout(ctx);
+  assert(btn.components.background.color == comp.style.normal.bg);
+  assert(click() == 1);
+
+  btn.inputEnabled = false;
+  panel.inputEnabled = false;
+  sys.preLayout(ctx);
+  panel.inputEnabled = true;
+  sys.preLayout(ctx);
+  assert(btn.components.background.color == comp.style.disabled.bg);
+  assert(click() == 0);
+  sys.onUnregister();
+}
