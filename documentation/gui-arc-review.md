@@ -171,7 +171,8 @@ next `View.update()`, so several commits before it cause one evaluation.
 | Creation and sync sit together      | A second way to update widgets     |
 | Fewer widget fields kept in views   | One delegate per bound property    |
 | A new widget cannot miss its sync   | Harder to step through in debugger |
-| Could later back a text UI format   | Formatting getters allocate always |
+| Could later back a text UI format   | Getters that format text allocate  |
+|                                     | on every sync, even if unchanged   |
 
 Two practical traps: lambdas made in a loop can share the loop variable, and
 bindings of a released widget must be removed.
