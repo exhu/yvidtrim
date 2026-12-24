@@ -123,6 +123,7 @@ struct WidgetComponents {
   DefaultButton defaultButton;
   KeyboardEvent keyboardEvent;
   MouseEvent mouseEvent;
+  HoverState hoverState;
   PressState pressState;
   PressAction pressAction;
   ViewportCapture viewportCapture;

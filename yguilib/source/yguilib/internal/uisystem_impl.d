@@ -2920,11 +2920,11 @@ unittest {
   ui.popController();
 }
 
-// A button in the event loop steps: a press and a release each start the
-// animation although nothing is dirty.
+// Buttons in the event loop steps: a press, a release and a hover each start
+// the animation although nothing is dirty.
 unittest {
   import yguilib.controls.button : ButtonBuilder;
-  import yguilib.render.render_types : RectF;
+  import yguilib.render.render_types : ColorF, RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.system : WidgetSystemContext;
 
@@ -2947,6 +2947,9 @@ unittest {
   const clicked = ui.getEvents().register("test.loop.clicked");
   ButtonBuilder b;
   auto btn = b.action(clicked).build(ui, root, RectF(10, 10, 80, 30));
+  ButtonBuilder hb;
+  hb.hoverColors(ColorF(1, 0, 0, 1), ColorF(1, 1, 0, 1))
+    .build(ui, root, RectF(110, 10, 80, 30));
   auto looks = ui.findWidgetSystem!StateLookSystem();
   ui.pipeline.updateAndRender(window);
 
@@ -2984,6 +2987,13 @@ unittest {
   assert(looks.isAnyAnimating());
   settle();
   assert(btn.contentOffset.y == 0.0f);
+
+  mouse(AppEvent.Kind.mouseMotion, 120);
+  assert(looks.isAnyAnimating());
+  settle();
+  mouse(AppEvent.Kind.mouseMotion, 20);
+  assert(looks.isAnyAnimating());
+  settle();
 }
 
 // Verifies broadcast update() (requestUpdate(), Effects.update from one

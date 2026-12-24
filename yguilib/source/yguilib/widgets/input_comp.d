@@ -77,6 +77,22 @@ final class PressState : WidgetComponent {
   }
 }
 
+/**
+ * Whether the pointer is over a widget or a control inside it, for a hovered
+ * look. A widget without one at or above it shows no hover. `InputSystem` sets
+ * the nearest one at or above the topmost input widget under the pointer (none
+ * if that is disabled) and requests an update when it changes.
+ */
+final class HoverState : WidgetComponent {
+  /// Written only by `InputSystem`.
+  bool isHovered;
+
+package(yguilib):
+  /// Set on every enter and cleared by `StateLookSystem`, which so notices an
+  /// enter and leave within one loop step.
+  bool wasEntered;
+}
+
 /// When a `PressAction` fires.
 enum PressTrigger { release, press }
 

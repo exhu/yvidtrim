@@ -13,8 +13,8 @@ import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.internal.press_action_system : PressActionSystem,
   PressSource;
-import yguilib.widgets.internal.press_support : PressMark,
-  pressStateFromWidget;
+import yguilib.widgets.internal.press_support : HoverMark,
+  hoverStateFromWidget, PressMark, pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
@@ -104,6 +104,9 @@ final class InputSystem : WidgetSystem {
       }
     }
     dropStalePressMark();
+    if (fHoverMark.isAt(w.components.hoverState)) {
+      fHoverMark.moveTo(null, host);
+    }
     syncCursorCapture();
   }
 
@@ -656,6 +659,17 @@ private:
     notifyDepartedWidgets(p);
     notifyEnteredAndMovedWidgets(p, sendMove);
     hoveredWidgets.swapWith(hoverScratch);
+    syncHoverMark(widgets, p);
+  }
+
+  /// Marks the `HoverState` of the topmost input widget at `p`.
+  void syncHoverMark(VisibleWidgets widgets, PointF p) {
+    const topIdx = hasLastMousePos ? findHoverTargetIndex(widgets, p) : -1;
+    Widget target = topIdx >= 0 ? widgets[topIdx].widget : null;
+    if (target !is null && !isEffectivelyEnabled(target)) {
+      target = null;
+    }
+    fHoverMark.moveTo(hoverStateFromWidget(target), host);
   }
 
   void collectHovered(VisibleWidgets widgets, PointF p) {
@@ -751,6 +765,7 @@ private:
     pressedWidgets[] = null;
     hasLastMousePos = false;
     fPressMark.moveTo(null, host);
+    fHoverMark.moveTo(null, host);
     syncCursorCapture();
   }
 
@@ -761,6 +776,7 @@ private:
   ReusableArray!HoverEntry hoverScratch;
   Widget[maxMouseButtons] pressedWidgets;
   PressMark!"byMouse" fPressMark;
+  HoverMark fHoverMark;
   /// Null until `setPressActions`.
   PressActionSystem fPressActions;
   bool hasCursorCapture = false;
@@ -2528,4 +2544,62 @@ unittest {
   down();
   sys.onWidgetReleased(area);
   check(false, 2);
+}
+
+// `HoverState`: of the topmost input widget, which needs no `MouseEvent`.
+unittest {
+  import yguilib.widgets.input_comp : HoverState;
+
+  auto host = new MockWidgetSystemHost();
+  auto input = new InputSystem(host);
+  auto root = new Widget(1);
+  auto child = new Widget(2);
+  auto cover = new Widget(3);
+  root.addChild(child);
+  root.components.hoverState = new HoverState();
+  child.handleInput = true;
+  cover.handleInput = true;
+  auto state = root.components.hoverState;
+  VisibleWidgets both = [
+    VisibleWidget(child, RectF(0, 0, 50, 20), false, RectF.init),
+    VisibleWidget(cover, RectF(30, 0, 50, 20), false, RectF.init),
+  ];
+  void move(float x) {
+    input.handleEventAndUpdateView(AppEvent.mouseEvent(
+      AppEvent.Kind.mouseMotion, AppEvent.MouseData(1, x, 10)
+    ), both);
+  }
+
+  move(10);
+  assert(state.isHovered && state.wasEntered);
+  assert(host.sentEvents.length == 1);
+  move(12);
+  assert(host.sentEvents.length == 1);
+  move(40);
+  assert(!state.isHovered);
+
+  // Disabled, then enabled again below a resting pointer.
+  move(10);
+  root.inputEnabled = false;
+  input.refreshHover(both);
+  assert(!state.isHovered);
+  root.inputEnabled = true;
+  input.refreshHover(both);
+  assert(state.isHovered);
+
+  // Moved away by a layout.
+  VisibleWidgets moved = [
+    VisibleWidget(child, RectF(100, 0, 50, 20), false, RectF.init),
+  ];
+  input.refreshHover(moved);
+  assert(!state.isHovered);
+
+  move(10);
+  input.handleEventAndUpdateView(
+    AppEvent(AppEvent.Kind.windowMouseLeave), both
+  );
+  assert(!state.isHovered);
+  move(10);
+  input.onWidgetReleased(root);
+  assert(!state.isHovered);
 }

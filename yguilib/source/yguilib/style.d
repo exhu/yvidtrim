@@ -133,6 +133,13 @@ struct ButtonStyle {
     ColorF(0.55f, 0.60f, 0.75f, 1.0f),
     ColorF(0.95f, 0.95f, 0.95f, 1.0f)
   );
+  /// Fully hovered colours, shown only below a `HoverState` and while not
+  /// checked (text colour is not animated).
+  WidgetColors hovered = WidgetColors(
+    ColorF(0.28f, 0.38f, 0.55f, 1.0f),
+    ColorF(0.50f, 0.70f, 1.0f, 1.0f),
+    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
+  );
   /// Resting colours while a toggle/checkable button is checked.
   WidgetColors checked = WidgetColors(
     ColorF(0.16f, 0.44f, 0.62f, 1.0f),
@@ -147,6 +154,10 @@ struct ButtonStyle {
   float pressInSec = 0.06f;
   /// Seconds to animate from fully pressed back to normal.
   float pressOutSec = 0.15f;
+  /// Seconds to animate from normal to fully hovered.
+  float hoverInSec = 0.28f;
+  /// Seconds to animate from fully hovered back to normal.
+  float hoverOutSec = 0.28f;
 }
 
 /// Visual styling options of a `Checkbox`.

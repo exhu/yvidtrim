@@ -4,8 +4,9 @@
  * A button is one widget without a component or system of its own. The builder
  * combines generic components: `PressAction` (event or command, trigger,
  * repeat), `PressState` and `StateLook` (`ButtonStyle` colours, press
- * animation), `Focus`, and the face (`Background`, `Border`, `TextLabel` or
- * `IconComponent`). `Widget.inputEnabled` is the enabled flag.
+ * animation), `HoverState` if it has hover colours, `Focus`, and the face
+ * (`Background`, `Border`, `TextLabel` or `IconComponent`).
+ * `Widget.inputEnabled` is the enabled flag.
  */
 module yguilib.controls.button;
 
@@ -20,8 +21,8 @@ import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border, TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
-import yguilib.widgets.input_comp : PressAction, PressRepeat, PressState,
-  PressTrigger;
+import yguilib.widgets.input_comp : HoverState, PressAction, PressRepeat,
+  PressState, PressTrigger;
 import yguilib.widgets.layout_comp : Anchor, BuilderSizeSpec, Dimension,
   FluentBuilderSizing, Insets, Size, SizingMode;
 import yguilib.widgets.state_look_comp : StateLook;
@@ -54,6 +55,7 @@ struct ButtonBuilder {
   PressTrigger buttonTrigger = PressTrigger.release;
   PressRepeat buttonRepeat;
   EventId commandId;
+  bool hasHover = false;
 
   /// Sets the widget name (a default is used when empty).
   ref ButtonBuilder name(string buttonName) return {
@@ -167,6 +169,15 @@ struct ButtonBuilder {
     return this;
   }
 
+  /// Makes the button react to the pointer: it fades to these background and
+  /// border colours while hovered, except while checked.
+  ref ButtonBuilder hoverColors(ColorF bg, ColorF border) return {
+    buttonStyle.hovered.bg = bg;
+    buttonStyle.hovered.border = border;
+    hasHover = true;
+    return this;
+  }
+
   /// Sets the fully pressed background and border colours.
   ref ButtonBuilder pressedColors(ColorF bg, ColorF border) return {
     buttonStyle.pressed.bg = bg;
@@ -252,6 +263,9 @@ struct ButtonBuilder {
     auto b = makeButtonBase(ui, parent, rect, "button");
     PressAction action = makePressAction(ui);
     b.component(action).component(new PressState());
+    if (hasHover) {
+      b.component(new HoverState());
+    }
     if (!startEnabled) {
       b.inputEnabled(false);
     }
@@ -909,4 +923,72 @@ unittest {
   state.setChecked(cmds.loop.id, false);
   f.preLayout();
   assert(btn.components.background.color == look.style.normal.bg);
+}
+
+// Hover: opt-in; a press fades from the hover colours; leaving fades back.
+unittest {
+  auto f = new ButtonFixture();
+  const bg = ColorF(0.1f, 0.5f, 0.2f, 1.0f);
+  const edge = ColorF(0.2f, 0.9f, 0.4f, 1.0f);
+  const dark = ColorF(0.0f, 0.2f, 0.1f, 1.0f);
+  ButtonBuilder pb;
+  auto plain = pb.build(f.ui, null, RectF(0, 0, 50, 20));
+  ButtonBuilder hb;
+  auto btn = hb.hoverColors(bg, edge).pressedColors(dark, edge)
+    .build(f.ui, null, RectF(100, 0, 50, 20));
+  assert(plain.components.hoverState is null);
+  f.show(plain, btn);
+  f.move(10, 10);
+  assert(!f.looks.isAnyAnimating());
+
+  f.move(110, 10);
+  assert(btn.components.hoverState.isHovered && f.looks.isAnyAnimating());
+  f.settle();
+  assert(btn.components.background.color == bg);
+  assert(btn.components.border.color == edge);
+  f.down(110, 10);
+  f.settle();
+  assert(btn.components.background.color == dark);
+  assert(btn.components.border.color == edge);
+  f.up(110, 10);
+  f.settle();
+  assert(btn.components.background.color == bg);
+
+  f.leaveWindow();
+  f.settle();
+  assert(!btn.components.hoverState.isHovered);
+  assert(btn.components.background.color == ButtonConfig.init.normalBg);
+}
+
+// A sweep over three buttons before the next update shows a pulse on each.
+unittest {
+  import std.algorithm.comparison : max;
+  import yguilib.events.app_event : AppEvent;
+
+  auto f = new ButtonFixture();
+  Widget[] btns;
+  foreach (i; 0 .. 3) {
+    ButtonBuilder b;
+    btns ~= b.hoverColors(ColorF(1, 0, 0, 1), ColorF(1, 1, 0, 1))
+      .build(f.ui, null, RectF(i * 100, 0, 80, 32));
+  }
+  f.show(btns);
+  foreach (x; [40.0f, 140.0f, 240.0f, 400.0f]) {
+    f.input.handleEvent(AppEvent.mouseEvent(
+      AppEvent.Kind.mouseMotion, AppEvent.MouseData(1, x, 16)
+    ), f.ctx);
+  }
+  f.looks.update(f.ctx);
+  float[3] peak = 0.0f;
+  foreach (_; 0 .. 60) {
+    f.looks.onTimer(f.ctx, f.looks.getAnimTimerId(), 0.016f);
+    foreach (i, btn; btns) {
+      peak[i] = max(peak[i], btn.components.stateLook.getHoverProgress());
+    }
+  }
+  foreach (i, btn; btns) {
+    assert(peak[i] >= 0.75f && !btn.components.hoverState.isHovered);
+    assert(btn.components.stateLook.getHoverProgress() == 0.0f);
+  }
+  assert(!f.looks.isAnyAnimating());
 }

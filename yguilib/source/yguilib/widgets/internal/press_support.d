@@ -1,7 +1,7 @@
 /**
  * press_support.d - Helpers of the press and animation systems: active widget
- * set, 60 FPS animation-timer driver, `PressState` marking and activation
- * keys.
+ * set, 60 FPS animation-timer driver, `PressState` and `HoverState` marking,
+ * and activation keys.
  */
 module yguilib.widgets.internal.press_support;
 
@@ -10,7 +10,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget;
-import yguilib.widgets.input_comp : PressState;
+import yguilib.widgets.input_comp : HoverState, PressState;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
 
 package(yguilib):
@@ -186,6 +186,47 @@ struct PressMark(string flag) {
 
 private:
   PressState fState;
+}
+
+/// Returns the `HoverState` nearest at or above `w`, or null if there is none.
+/// `w` is allowed to be null.
+HoverState hoverStateFromWidget(Widget w) {
+  for (Widget cur = w; cur !is null; cur = cur.getParent()) {
+    if (cur.components.hoverState !is null) {
+      return cur.components.hoverState;
+    }
+  }
+  return null;
+}
+
+/// The one `HoverState` that is hovered.
+struct HoverMark {
+  /// Moves the mark to `next` (null = none). When that changes something,
+  /// requests an update through `host` (allowed to be null: no request).
+  void moveTo(HoverState next, WidgetSystemHost host) {
+    if (next is fState) {
+      return;
+    }
+    if (fState !is null) {
+      fState.isHovered = false;
+    }
+    fState = next;
+    if (fState !is null) {
+      fState.isHovered = true;
+      fState.wasEntered = true;
+    }
+    if (host !is null) {
+      host.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+    }
+  }
+
+  /// Returns true if `state` (allowed to be null) is the hovered one.
+  bool isAt(const HoverState state) const nothrow @safe @nogc {
+    return state !is null && state is fState;
+  }
+
+private:
+  HoverState fState;
 }
 
 /// Returns true for an Enter, keypad Enter or Space key without Ctrl, Alt or
