@@ -10,8 +10,7 @@ import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, Shadow,
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.style : ComboBoxArrowStyle,
-  defaultTextLabelColor;
+import yguilib.style : defaultTextLabelColor;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
@@ -128,9 +127,7 @@ private:
       }
     }
 
-    if (w.components.comboBox !is null) {
-      drawComboBox(w, absContentRect, r);
-    } else if (w.components.icon !is null) {
+    if (w.components.icon !is null) {
       drawIcon(w, absContentRect, r);
     } else if (w.components.textLabel !is null) {
       drawTextLabel(w, absContentRect, r);
@@ -299,50 +296,6 @@ private:
       const float lineY = absContentRect.y + cast(float)i * lineStep;
       r.drawTextWithFont(line.text, PointF(lineX, lineY), comp.color, font);
     }
-  }
-
-  /// Draws the combobox caption and, right of it, the drop-down chevron in
-  /// the caption colour.
-  static void drawComboBox(Widget w, in RectF absContentRect, Renderer r) {
-    auto label = w.components.textLabel;
-    if (label is null || r is null) {
-      return;
-    }
-    const arrow = w.components.comboBox.arrow;
-    RectF labelRect = absContentRect;
-    labelRect.width -= arrow.gap + arrow.width;
-    drawTextLabel(w, labelRect, r);
-    drawComboBoxArrow(r, absContentRect, arrow, label.color);
-  }
-
-  /// Strokes a downward chevron at the right edge of `area`, centered
-  /// vertically; the stroke stays inside `area`.
-  static void drawComboBoxArrow(
-    Renderer r,
-    in RectF area,
-    in ComboBoxArrowStyle arrow,
-    ColorF color
-  ) {
-    auto c = r.getCanvas();
-    if (c is null || area.width <= 0.0f || area.height <= 0.0f) {
-      return;
-    }
-    const float half = arrow.strokeWidth * 0.5f;
-    const float right = area.x + area.width - half;
-    const float left = right - (arrow.width - arrow.strokeWidth);
-    const float top = area.y + (area.height - arrow.height) * 0.5f + half;
-    const float bottom = top + arrow.height - arrow.strokeWidth;
-    scope Path2d path = new Path2d();
-    path.moveTo(PointF(left, top));
-    path.lineTo(PointF((left + right) * 0.5f, bottom));
-    path.lineTo(PointF(right, top));
-    c.save();
-    scope(exit) c.restore();
-    c.setStrokeStyle(StrokeStyle.solid(color));
-    c.setLineWidth(arrow.strokeWidth);
-    c.setLineCap(LineCap.round);
-    c.setLineJoin(LineJoin.round);
-    c.stroke(path);
   }
 
   /// Draws the icon of `w` centered in `area`, in the caption colour.
@@ -780,40 +733,6 @@ unittest {
   const int cy = cast(int)(10 + ca.y + ca.height * 0.5f);
   // Caret is drawn in green right after "Hi".
   assert(near(cx, cy, 0, 255, 0, 8));
-}
-
-// The combobox chevron is stroked in the caption colour at the right edge of
-// the content rect, pointing down.
-unittest {
-  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
-  import yguilib.render.render_types : ColorF;
-  import yguilib.widgets.combobox_comp : ComboBoxComponent;
-  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
-
-  auto gw = GlTestWindow("test_widget_painter_combo_arrow");
-  scope(exit) gw.destroy();
-  scope(exit) gw.endTargets();
-  Renderer r = gw.getRenderer();
-
-  auto w = new Widget(1);
-  w.rect = RectF(10, 20, 100, 40);
-  w.components.textLabel = new TextLabel("", ColorF(0, 1, 0, 1));
-  w.components.comboBox = new ComboBoxComponent();
-  w.components.comboBox.arrow = ComboBoxArrowStyle(20, 12, 4, 8);
-
-  r.clearFrame(ColorF(0, 0, 0, 1));
-  auto collector = new VisibleWidgetsCollector;
-  auto widgets = collector.collectVisibleWithViewport(w, 320, 240, false);
-  auto painter = new WidgetPainterSystem;
-  painter.drawTree(widgets, r);
-  r.flush();
-
-  // Chevron spans x 90..110, y 34..46.
-  assert(near(100, 43, 0, 255, 0, 8)); // tip
-  assert(near(92, 36, 0, 255, 0, 8));  // left end
-  assert(near(108, 36, 0, 255, 0, 8)); // right end
-  assert(near(100, 36, 0, 0, 0, 8));   // open top
-  assert(near(92, 44, 0, 0, 0, 8));    // below the left arm
 }
 
 // An icon replaces the caption and is filled and stroked in its colour,

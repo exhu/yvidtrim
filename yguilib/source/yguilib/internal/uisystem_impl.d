@@ -2996,6 +2996,83 @@ unittest {
   settle();
 }
 
+// A click on the combobox chevron in the event loop steps presses the box:
+// both sink together and the menu opens.
+unittest {
+  import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel,
+    ComboBoxWidgetView, comboBoxWidgetViewName, registerComboBox;
+  import yguilib.controls.ui_layers : createPopupMenuLayer;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.widget_view : findWidgetView;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(200, 100, "combobox_loop_test");
+  window.create();
+  scope (exit) window.destroy();
+  scope (exit) {
+    if (window.renderer !is null) {
+      while (window.renderer.inTarget()) {
+        window.renderer.endTarget();
+      }
+    }
+  }
+  auto ui = new UiSystemImpl(window);
+  ui.pushController(registerComboBox(ui));
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 200, 100)).build();
+  window.rootWidget = root;
+  createPopupMenuLayer(ui, root);
+  auto model = new ComboBoxModel();
+  model.items = [".mp4", ".webm"];
+  auto tracker = ModelTracker!ComboBoxModel(model);
+  ComboBoxBuilder b;
+  auto box = b.name("box").tracker(tracker)
+    .build(ui, root, RectF(10, 10, 90, 30));
+  auto chevron = box.getChildren()[0];
+  auto looks = ui.findWidgetSystem!StateLookSystem();
+  ui.pipeline.updateAndRender(window);
+  const float x = box.rect.x + chevron.rect.x + chevron.rect.width * 0.5f;
+  assert(chevron.rect.x + chevron.rect.width < box.rect.width);
+  auto menu = findWidgetView!ComboBoxWidgetView(ui, comboBoxWidgetViewName)
+    .findMenu(box);
+
+  /// Sends a primary button event at (`x`, 25) and runs the update phase.
+  void mouse(AppEvent.Kind kind) {
+    ui.sendAppEvent(AppEvent.mouseEvent(
+      kind, AppEvent.MouseData(0, x, 25, 0, 0, 0, 1)
+    ));
+    UiSystemImpl.EventStepLists lists;
+    // Later batches hold the events that the earlier ones sent.
+    foreach (_; 0 .. 3) {
+      const batch = ui.drainMessageBus(lists);
+      ui.runPhase2Updates(lists, batch.updateRequested);
+    }
+  }
+  void settle() {
+    WidgetSystemContext ctx;
+    ctx.host = ui;
+    foreach (_; 0 .. 30) {
+      looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+    }
+    ui.pipeline.updateAndRender(window);
+  }
+
+  mouse(AppEvent.Kind.mouseButtonDown);
+  settle();
+  assert(box.contentOffset.y == 2.0f);
+  assert(chevron.contentOffset.y == 2.0f);
+  assert(!menu.isOpen());
+  mouse(AppEvent.Kind.mouseButtonUp);
+  settle();
+  assert(box.contentOffset.y == 0.0f);
+  assert(chevron.contentOffset.y == 0.0f);
+  assert(menu.isOpen());
+}
+
 // Verifies broadcast update() (requestUpdate(), Effects.update from one
 // handleEvent, timer Effects), updateView() only for requesters, and the
 // update() assert.

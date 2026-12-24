@@ -8,6 +8,10 @@
  * `registerStandardControls(ui)`), build the shared popup menu layer
  * (`createPopupMenuLayer`), then build boxes with `ComboBoxBuilder`.
  * A combobox with `inputEnabled == false` does not open.
+ *
+ * The box is a `ButtonBuilder` button showing the selected item, without a
+ * component or system of its own: the drop-down chevron is an icon child in
+ * the right padding of the button.
  */
 module yguilib.controls.combobox;
 
@@ -26,11 +30,14 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.internal.common : absOriginOf;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : ComboBoxStyle, PopupMenuStyle;
+import yguilib.style : ComboBoxArrowStyle, ComboBoxStyle, IconStyle,
+  PopupMenuStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.combobox_comp : ComboBoxComponent;
+import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.layout_comp : Dimension, FluentBuilderSizing, Size,
   SizingMode;
+import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.widget : isEffectivelyEnabled, ViewComponent, Widget,
   WidgetUpdateScope;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
@@ -130,11 +137,10 @@ private:
     }
     e.menu.items(items);
     const string caption = captionFromModel(m);
-    auto combo = e.widget.components.comboBox;
-    if (e.widget.components.textLabel.caption != caption
-        || combo.captions != m.items) {
-      combo.captions = m.items.dup;
-      e.widget.components.textLabel.caption = caption;
+    auto label = e.widget.components.textLabel;
+    if (label.caption != caption || label.sizeCaptions != m.items) {
+      label.sizeCaptions = m.items.dup;
+      label.caption = caption;
       e.widget.update(WidgetUpdateScope.content);
     }
   }
@@ -305,9 +311,9 @@ struct ComboBoxBuilder {
     viewComp.widgetViewName = comboBoxWidgetViewName;
     viewComp.renameIds.set(ev.pressInternal, ev.press);
     w.components.view = viewComp;
-    w.components.comboBox = new ComboBoxComponent();
-    w.components.comboBox.captions = fTracker.get.getModel().items.dup;
-    w.components.comboBox.arrow = fStyle.arrow;
+    w.components.textLabel.sizeCaptions =
+      fTracker.get.getModel().items.dup;
+    buildArrow(ui, w);
     w.update(WidgetUpdateScope.parentView);
 
     PopupMenu menu = buildMenu(ui, rootName ~ "Menu", rect.width);
@@ -339,6 +345,42 @@ private:
       sz.minWidth = rect.width;
     }
     return sz;
+  }
+
+  /**
+   * Builds the chevron of box `w`: an icon child in its right padding, which
+   * grows for it. Its own `StateLook` with the button style shows the
+   * disabled colour and sinks it with the caption: its vertical padding, which
+   * it takes out of the padding of `w`, is the room of the sink.
+   */
+  void buildArrow(UiSystem ui, Widget w) {
+    import std.algorithm.comparison : max, min;
+
+    const ComboBoxArrowStyle arrow = fStyle.arrow;
+    const float side = max(arrow.width, arrow.height);
+    Size boxSize = w.components.size;
+    const float sinkRoom =
+      max(0.0f, min(fStyle.button.sinkPx, boxSize.padding.bottom));
+    boxSize.padding.right += arrow.gap + side;
+
+    auto icon = new IconComponent();
+    icon.style = IconStyle(side, arrow.strokeWidth);
+    icon.setIcon(chevronIcon(arrow));
+    Widget chevron = WidgetBuilder.make(ui)
+      .parent(w)
+      .name(w.name ~ "Arrow")
+      .fixedWidth(side)
+      .paddingVertical(sinkRoom)
+      .anchorRight(-(arrow.gap + side))
+      .anchorTop(-sinkRoom)
+      .anchorBottom(-sinkRoom)
+      .text("")
+      .component(icon)
+      .build();
+    auto look = new StateLook();
+    look.style = fStyle.button;
+    chevron.components.stateLook = look;
+    look.reset(chevron);
   }
 
   PopupMenu buildMenu(UiSystem ui, string menuName, float width) {
@@ -385,6 +427,23 @@ final class ComboBoxEntry {
   EventId changedEvent;
 }
 
+/// The chevron of `arrow`, pointing down, in the middle of a square view box.
+VectorIcon chevronIcon(in ComboBoxArrowStyle arrow) {
+  import std.algorithm.comparison : max;
+  import std.format : format;
+
+  const float side = max(arrow.width, arrow.height);
+  const float half = arrow.strokeWidth * 0.5f;
+  const float left = (side - arrow.width) * 0.5f + half;
+  const float right = left + arrow.width - arrow.strokeWidth;
+  const float top = (side - arrow.height) * 0.5f + half;
+  const float bottom = top + arrow.height - arrow.strokeWidth;
+  const string path = format!"M%.3f %.3fL%.3f %.3fL%.3f %.3f"(
+    left, top, (left + right) * 0.5f, bottom, right, top
+  );
+  return VectorIcon("", path, side);
+}
+
 /// Button caption: the selected item, empty when out of range.
 string captionFromModel(const ComboBoxModel m) {
   return m.selected < m.items.length ? m.items[m.selected] : "";
@@ -395,8 +454,9 @@ version (unittest) {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.window : Window;
 
-  /// Headless combobox `[".mp4", ".webm"]` with its pushed controller.
+  /// Combobox `[".mp4", ".webm"]` with its pushed controller.
   final class ComboFixture {
     UiSystemImpl ui;
     ComboBoxWidgetViewController ctrl;
@@ -405,8 +465,9 @@ version (unittest) {
     Widget box;
     PopupMenu menu;
 
-    this() {
-      ui = new UiSystemImpl(null);
+    /// `window` is allowed to be null (headless).
+    this(Window window) {
+      ui = new UiSystemImpl(window);
       ctrl = registerComboBox(ui);
       ui.pushController(ctrl);
       root = ui.makeWidget();
@@ -461,7 +522,7 @@ version (unittest) {
 
 // Build: names, caption and view wiring.
 unittest {
-  auto f = new ComboFixture();
+  auto f = new ComboFixture(null);
   assert(f.box.name == "box");
   assert(f.box.components.pressAction !is null);
   assert(f.box.components.focus !is null);
@@ -474,7 +535,7 @@ unittest {
 // Open highlights the selection; Down + Enter commits and sends `changed`;
 // reselecting and Esc send nothing.
 unittest {
-  auto f = new ComboFixture();
+  auto f = new ComboFixture(null);
   f.press();
   assert(f.menu.isOpen() && f.menu.getHighlighted().get == 0);
   f.key(Keycode.down, Scancode.down);
@@ -499,7 +560,7 @@ unittest {
 
 // Disabled does not open; external model changes update the caption.
 unittest {
-  auto f = new ComboFixture();
+  auto f = new ComboFixture(null);
   f.box.inputEnabled = false;
   f.press();
   assert(!f.menu.isOpen());
@@ -513,7 +574,7 @@ unittest {
 
 // `closeComboBoxMenu` closes; releasing the box releases its open menu.
 unittest {
-  auto f = new ComboFixture();
+  auto f = new ComboFixture(null);
   f.press();
   closeComboBoxMenu(f.ui, f.box);
   assert(!f.menu.isOpen());
@@ -527,7 +588,7 @@ unittest {
 
 // ComboBoxBuilder fluent sizing overrides
 unittest {
-  auto f = new ComboFixture();
+  auto f = new ComboFixture(null);
   ComboBoxBuilder fb;
   Widget fw = fb
     .name("fracCombo")
@@ -539,27 +600,136 @@ unittest {
   assert(fw.components.size.height == Dimension(28.0f, SizingMode.fixed));
 }
 
-// An auto-width box reserves room for the chevron beside the widest item.
+version (unittest) {
+  /// `ComboFixture` laid out in the window of a `GlTestWindow`.
+  final class ComboWindowFixture {
+    ComboFixture f;
+    Window window;
+
+    this(Window window) {
+      assert(window !is null);
+      this.window = window;
+      f = new ComboFixture(window);
+      window.rootWidget = f.root;
+      frame();
+    }
+
+    void frame() {
+      f.ui.getSystemPipeline().updateAndRender(window);
+    }
+
+    void setItems(string[] items) {
+      auto edit = f.tracker.edit();
+      edit.items = items;
+      f.tracker.commit(edit);
+      f.ctrl.updateView();
+      frame();
+    }
+
+    void select(size_t index) {
+      auto edit = f.tracker.edit();
+      edit.selected = index;
+      f.tracker.commit(edit);
+      f.ctrl.updateView();
+      frame();
+    }
+  }
+}
+
+// An auto-width box fits the widest item beside the chevron: selecting another
+// item keeps the width, new items change it.
 unittest {
   import yguilib.render.internal.gl_test_util : GlTestWindow;
-  import yguilib.widgets.internal.layout_content_size : calcContentSize,
-    widestCaption;
+  import yguilib.widgets.internal.layout_content_size : widestCaption;
 
-  auto f = new ComboFixture();
   auto gw = GlTestWindow("test_combobox_auto_width");
   scope(exit) gw.destroy();
-  auto r = gw.getRenderer();
+  scope(exit) gw.endTargets();
+  auto screen = new ComboWindowFixture(gw.getWindow());
+  auto f = screen.f;
   ComboBoxBuilder b;
   Widget w = b.name("autoBox")
     .tracker(f.tracker)
     .autoWidth()
-    .build(f.ui, null, RectF(0, 0, 20, 28));
-  const auto combo = w.components.comboBox;
-  const float text = widestCaption(
-    w.components.textLabel, r, combo.captions, 0.0f
-  );
-  const PointF size = calcContentSize(w, r);
-  assert(text > 0.0f);
-  assert(size.x == text + combo.arrow.gap + combo.arrow.width);
-  assert(size.y >= combo.arrow.height);
+    .build(f.ui, f.root, RectF(10, 100, 20, 28));
+
+  float widthFromItems(string[] items) {
+    const auto size = w.components.size;
+    const float text = widestCaption(
+      w.components.textLabel, gw.getRenderer(), items, 0.0f
+    );
+    assert(text > 0.0f);
+    // The border is 1 wide on each side.
+    return text + size.padding.left + size.padding.right + 2.0f;
+  }
+
+  const ComboBoxArrowStyle arrow;
+  assert(w.components.size.padding.right
+    == w.components.size.padding.left + arrow.gap + arrow.width);
+  screen.setItems(["a", "a much longer item"]);
+  const float width = w.rect.width;
+  assert(width == widthFromItems(["a much longer item"]));
+  screen.select(1);
+  assert(w.components.textLabel.caption == "a much longer item");
+  assert(w.rect.width == width);
+  screen.select(0);
+  assert(w.rect.width == width);
+
+  screen.setItems(["a", "an even longer item than before"]);
+  assert(w.rect.width == widthFromItems(["an even longer item than before"]));
+  assert(w.rect.width > width);
+}
+
+// The chevron is stroked in the caption colour in the right padding, pointing
+// down; it is disabled and enabled with the box or an ancestor.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.render.render_types : ColorF;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.widget_painter : WidgetPainterSystem;
+
+  auto gw = GlTestWindow("test_combobox_chevron");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  auto screen = new ComboWindowFixture(gw.getWindow());
+  auto f = screen.f;
+  ComboBoxStyle style;
+  style.arrow = ComboBoxArrowStyle(20, 12, 4, 8);
+  ComboBoxBuilder b;
+  Widget w = b.name("bigBox")
+    .tracker(f.tracker)
+    .style(style)
+    .build(f.ui, f.root, RectF(10, 100, 140, 40));
+  screen.frame();
+  Widget chevron = w.getChildren()[0];
+  assert(chevron.name == "bigBoxArrow" && !chevron.handleInput);
+
+  auto r = gw.getRenderer();
+  r.clearFrame(ColorF(0, 0, 0, 1));
+  auto collector = new VisibleWidgetsCollector;
+  auto widgets = collector.collectVisibleWithViewport(w, 320, 240, false);
+  auto painter = new WidgetPainterSystem;
+  painter.drawTree(widgets, r);
+  r.flush();
+
+  // The chevron spans x 117..133, y 116..124.
+  assert(near(125, 123, 242, 242, 242, 16)); // tip
+  assert(near(118, 117, 242, 242, 242, 16)); // left end
+  assert(near(132, 117, 242, 242, 242, 16)); // right end
+  assert(near(125, 116, 51, 56, 71, 8));     // open top
+  assert(near(117, 124, 51, 56, 71, 8));     // below the left arm
+
+  const ColorF normal = style.button.normal.text;
+  const ColorF disabled = style.button.disabled.text;
+  assert(chevron.components.textLabel.color == normal);
+  foreach (Widget off; [w, f.root]) {
+    off.inputEnabled = false;
+    off.update(WidgetUpdateScope.visuals);
+    screen.frame();
+    assert(chevron.components.textLabel.color == disabled);
+    off.inputEnabled = true;
+    off.update(WidgetUpdateScope.visuals);
+    screen.frame();
+    assert(chevron.components.textLabel.color == normal);
+  }
 }

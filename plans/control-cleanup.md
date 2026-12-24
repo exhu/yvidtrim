@@ -8,7 +8,7 @@ are left out on purpose, search for the names.
 | Phase                    | Result                                 | Status  |
 |--------------------------|----------------------------------------|---------|
 | `control-cleanup-01.md`  | `PopupMenuCheckComponent` removed      | done    |
-| `control-cleanup-02.md`  | `ComboBoxComponent` removed            | pending |
+| `control-cleanup-02.md`  | `ComboBoxComponent` removed            | done    |
 | `control-cleanup-03.md`  | tabs synced by their controller and    | pending |
 |                          | bound through `ViewArguments`          |         |
 | `control-cleanup-04.md`  | `KeyEvents` component and system;      | pending |

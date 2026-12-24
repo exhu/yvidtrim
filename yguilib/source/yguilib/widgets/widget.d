@@ -138,14 +138,12 @@ struct WidgetComponents {
   // media
   VideoSurface videoSurface;
 
-  import yguilib.widgets.combobox_comp : ComboBoxComponent;
   import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
   import yguilib.widgets.popup_menu_comp : PopupMenuLayerComponent;
   import yguilib.widgets.switcher_comp : SwitcherComponent;
   import yguilib.widgets.text_edit_comp : TextEditComponent;
   import yguilib.widgets.tooltip_comp : Tooltip, TooltipLayerComponent;
   // interactive built-in components
-  ComboBoxComponent comboBox;
   DialogLayerComponent dialogLayer;
   PopupMenuLayerComponent popupMenuLayer;
   SwitcherComponent switcher;

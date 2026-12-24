@@ -98,6 +98,9 @@ class TextLabel : WidgetComponent {
   bool overflowEllipsis = true;
   /// Horizontal alignment of text within the content area.
   Alignment alignment = Alignment.left;
+  /// Captions the label may show later, e.g. the items of a combobox: the
+  /// auto width fits the widest, so changing to one does not resize.
+  string[] sizeCaptions;
 
 package(yguilib):
   import yguilib.widgets.internal.text_label_cache :
