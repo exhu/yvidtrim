@@ -8,14 +8,14 @@ Source: `documentation/gui-arc-review.md` 8.4 and step 6 of section 9.
 
 | Phase | File                                         | Status  |
 |-------|----------------------------------------------|---------|
-| 1     | [font-fallback-01.md](font-fallback-01.md): SDL_ttf wrapper | pending |
+| 1     | [font-fallback-01.md](font-fallback-01.md): SDL_ttf wrapper | done    |
 | 2     | [font-fallback-02.md](font-fallback-02.md): fonts, runs, atlas | pending |
 | 3     | [font-fallback-03.md](font-fallback-03.md): system font lookup | pending |
 | 4     | [font-fallback-04.md](font-fallback-04.md): turn on, check, docs | pending |
 
 Run each phase in a fresh subagent given only its phase file. After each one:
-`run_verify.d --checks`, update this table. Commit only with the user's
-permission for that session; never push.
+`run_verify.d --checks`, update this table and commit to main (the user agreed
+to one commit per completed phase). Never push.
 
 ## Design
 
@@ -72,12 +72,10 @@ Primary font GoogleSansCode, fallback NotoSansCJK, 16 pt.
 - Right-to-left caret movement, system fonts on Windows and macOS, choosing
   the UI font from system fonts.
 
-## Needed from the user before phase 1
+## Test font
 
-Tests need a small font with a few characters that GoogleSansCode lacks. The
-proposal is a subset of Noto Sans CJK (OFL) of a few KB, made once with
-`pyftsubset`, which is not installed here. Ask before installing `fonttools`,
-or ask for the subset file.
+`yguilib/assets/yguilib/fonts/TestCjkSubset.otf` (4 KB, made in phase 1) has
+only 日本語, which GoogleSansCode lacks. See `fonts/README.txt` there.
 
 ## TODO.md
 

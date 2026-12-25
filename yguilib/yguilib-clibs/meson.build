@@ -41,11 +41,16 @@ yguilib_sdl3_ttf_lib = static_library(
 
 font_rel_path = 'yguilib/assets/yguilib/fonts/GoogleSansCode-Regular.ttf'
 font_path = meson.project_source_root() / font_rel_path
+cjk_font_rel_path = 'yguilib/assets/yguilib/fonts/TestCjkSubset.otf'
+cjk_font_path = meson.project_source_root() / cjk_font_rel_path
 
 yguilib_sdl3_ttf_test_exe = executable(
   'yguilib_sdl3_ttf_test',
   'yguilib_sdl3_ttf_test.c',
-  c_args : ['-DFONT_PATH="' + font_path + '"'],
+  c_args : [
+    '-DFONT_PATH="' + font_path + '"',
+    '-DCJK_FONT_PATH="' + cjk_font_path + '"',
+  ],
   dependencies : ttf_dependencies,
   link_with : yguilib_sdl3_ttf_lib,
 )

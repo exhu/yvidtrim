@@ -8,13 +8,17 @@ struct yguilib_sdl3_ttf_Surface;
 
 /// One positioned glyph copy op (matches the C struct layout).
 extern(C) struct yguilib_sdl3_ttf_GlyphQuad {
+  /// Font that has the glyph: the laid out font or one of its fallbacks;
+  /// never null after a layout.
+  yguilib_sdl3_ttf_Font* font;
   uint glyphIndex;
   int srcX, srcY, srcW, srcH;
   int dstX, dstY, dstW, dstH;
 }
 
-static assert(yguilib_sdl3_ttf_GlyphQuad.sizeof == 36);
-static assert(yguilib_sdl3_ttf_GlyphQuad.dstH.offsetof == 32);
+static assert(yguilib_sdl3_ttf_GlyphQuad.sizeof == 48);
+static assert(yguilib_sdl3_ttf_GlyphQuad.glyphIndex.offsetof == 8);
+static assert(yguilib_sdl3_ttf_GlyphQuad.dstH.offsetof == 40);
 
 extern(C) nothrow @nogc {
   /// Initializes SDL3_ttf. Returns 0 on success or -1 on failure.
@@ -30,6 +34,15 @@ extern(C) nothrow @nogc {
   /// Free with yguilib_sdl3_ttf_close_font.
   yguilib_sdl3_ttf_Font* yguilib_sdl3_ttf_open_font(
     const(char)* file,
+    float ptSize
+  );
+
+  /// Opens face `faceIndex` of a font file (0 unless it is a collection).
+  /// Returns null on failure, null file or a missing face. Free with
+  /// yguilib_sdl3_ttf_close_font.
+  yguilib_sdl3_ttf_Font* yguilib_sdl3_ttf_open_font_face(
+    const(char)* file,
+    int faceIndex,
     float ptSize
   );
 
@@ -71,6 +84,24 @@ extern(C) nothrow @nogc {
 
   /// Gets font line skip in pixels, or 0 on error; font must be non-null.
   int yguilib_sdl3_ttf_get_font_line_skip(const(yguilib_sdl3_ttf_Font)* font);
+
+  /// Adds a font for glyphs missing in `font`; see the C header for the order
+  /// of calls. `fallback` stays owned by the caller; close it after `font`.
+  /// Returns 0, or -1 on error (null or same font).
+  int yguilib_sdl3_ttf_add_fallback(
+    yguilib_sdl3_ttf_Font* font,
+    yguilib_sdl3_ttf_Font* fallback
+  );
+
+  /// Returns 1 if `font` or one of its fallbacks has a glyph for
+  /// `codePoint`, else 0 (including null font).
+  int yguilib_sdl3_ttf_has_glyph(
+    const(yguilib_sdl3_ttf_Font)* font,
+    uint codePoint
+  );
+
+  /// Returns 1 if `font` has scalable outlines, else 0 (including null font).
+  int yguilib_sdl3_ttf_is_scalable(const(yguilib_sdl3_ttf_Font)* font);
 
   /// Measures UTF-8 text; font and text must be non-null, w/h may be null.
   /// Returns 0 on success or -1 on failure.
@@ -143,4 +174,8 @@ unittest {
   assert(yguilib_sdl3_ttf_get_surface_pitch(null) == 0);
   assert(yguilib_sdl3_ttf_get_surface_pixels(null) is null);
   assert(yguilib_sdl3_ttf_get_error() !is null);
+  assert(yguilib_sdl3_ttf_open_font_face(null, 0, 16.0f) is null);
+  assert(yguilib_sdl3_ttf_add_fallback(null, null) == -1);
+  assert(yguilib_sdl3_ttf_has_glyph(null, 'a') == 0);
+  assert(yguilib_sdl3_ttf_is_scalable(null) == 0);
 }

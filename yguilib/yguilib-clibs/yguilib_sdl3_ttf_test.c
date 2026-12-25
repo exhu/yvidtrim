@@ -8,6 +8,98 @@
 #define FONT_PATH "yguilib/assets/yguilib/fonts/GoogleSansCode-Regular.ttf"
 #endif
 
+#ifndef CJK_FONT_PATH
+#define CJK_FONT_PATH "yguilib/assets/yguilib/fonts/TestCjkSubset.otf"
+#endif
+
+// "a", U+65E5 (only in the CJK test font), "b"
+#define MIXED_TEXT "a\xE6\x97\xA5" "b"
+#define CJK_CHAR "\xE6\x97\xA5"
+
+static void test_open_font_face(void) {
+  assert(yguilib_sdl3_ttf_open_font_face(NULL, 0, 16.0f) == NULL);
+  assert(yguilib_sdl3_ttf_open_font_face(FONT_PATH, 0, 0.0f) == NULL);
+  assert(yguilib_sdl3_ttf_open_font_face(FONT_PATH, -1, 16.0f) == NULL);
+  assert(yguilib_sdl3_ttf_open_font_face(FONT_PATH, 5, 16.0f) == NULL);
+  assert(yguilib_sdl3_ttf_open_font_face("missing.ttf", 0, 16.0f) == NULL);
+
+  yguilib_sdl3_ttf_Font *font = yguilib_sdl3_ttf_open_font_face(
+    FONT_PATH, 0, 16.0f
+  );
+  assert(font != NULL);
+  assert(yguilib_sdl3_ttf_is_scalable(font) == 1);
+  assert(yguilib_sdl3_ttf_is_scalable(NULL) == 0);
+  yguilib_sdl3_ttf_close_font(font);
+}
+
+// Checks that U+65E5 comes from `cjk` and sits on the baseline of `font`.
+static void check_mixed_layout(
+  yguilib_sdl3_ttf_Font *font,
+  yguilib_sdl3_ttf_Font *cjk
+) {
+  yguilib_sdl3_ttf_GlyphQuad alone;
+  assert(
+    yguilib_sdl3_ttf_layout_text(cjk, CJK_CHAR, 3, &alone, 1, NULL, NULL) == 1
+  );
+  yguilib_sdl3_ttf_GlyphQuad q[4];
+  int w = 0;
+  int h = 0;
+  assert(yguilib_sdl3_ttf_layout_text(font, MIXED_TEXT, 5, q, 4, &w, &h) == 3);
+  assert(q[0].font == font && q[1].font == cjk && q[2].font == font);
+  assert(q[1].glyph_index == alone.glyph_index);
+  assert(q[1].dst_w == alone.dst_w && q[1].dst_h == alone.dst_h);
+  assert(q[0].dst_x < q[1].dst_x && q[1].dst_x < q[2].dst_x);
+
+  const int font_ascent = yguilib_sdl3_ttf_get_font_ascent(font);
+  const int cjk_ascent = yguilib_sdl3_ttf_get_font_ascent(cjk);
+  assert(font_ascent != cjk_ascent); // else the next check proves nothing
+  assert(q[1].dst_y - font_ascent == alone.dst_y - cjk_ascent);
+
+  int tw = 0;
+  int th = 0;
+  assert(yguilib_sdl3_ttf_get_text_size(font, MIXED_TEXT, 5, &tw, &th) == 0);
+  assert(w == tw && h == th);
+
+  yguilib_sdl3_ttf_Surface *surf = yguilib_sdl3_ttf_render_glyph(
+    q[1].font, q[1].glyph_index
+  );
+  assert(surf != NULL);
+  yguilib_sdl3_ttf_destroy_surface(surf);
+}
+
+static void test_fallback(void) {
+  yguilib_sdl3_ttf_Font *font = yguilib_sdl3_ttf_open_font(FONT_PATH, 16.0f);
+  yguilib_sdl3_ttf_Font *cjk = yguilib_sdl3_ttf_open_font_face(
+    CJK_FONT_PATH, 0, 16.0f
+  );
+  assert(font != NULL && cjk != NULL);
+
+  assert(yguilib_sdl3_ttf_has_glyph(NULL, 'a') == 0);
+  assert(yguilib_sdl3_ttf_has_glyph(font, 'a') == 1);
+  assert(yguilib_sdl3_ttf_has_glyph(font, 0x65E5) == 0);
+  assert(yguilib_sdl3_ttf_has_glyph(cjk, 0x65E5) == 1);
+
+  assert(yguilib_sdl3_ttf_add_fallback(NULL, cjk) == -1);
+  assert(yguilib_sdl3_ttf_add_fallback(font, NULL) == -1);
+  assert(yguilib_sdl3_ttf_add_fallback(font, font) == -1);
+  assert(yguilib_sdl3_ttf_add_fallback(font, cjk) == 0);
+  assert(yguilib_sdl3_ttf_has_glyph(font, 0x65E5) == 1);
+  check_mixed_layout(font, cjk);
+
+  // Outline and size: set on the fallback first.
+  assert(yguilib_sdl3_ttf_set_font_outline(cjk, 2) == 0);
+  assert(yguilib_sdl3_ttf_set_font_outline(font, 2) == 0);
+  check_mixed_layout(font, cjk);
+  assert(yguilib_sdl3_ttf_set_font_outline(cjk, 0) == 0);
+  assert(yguilib_sdl3_ttf_set_font_outline(font, 0) == 0);
+  assert(yguilib_sdl3_ttf_set_font_size(cjk, 32.0f) == 0);
+  assert(yguilib_sdl3_ttf_set_font_size(font, 32.0f) == 0);
+  check_mixed_layout(font, cjk);
+
+  yguilib_sdl3_ttf_close_font(font);
+  yguilib_sdl3_ttf_close_font(cjk);
+}
+
 int main(void) {
   int init_res = yguilib_sdl3_ttf_init();
   assert(init_res == 0);
@@ -100,6 +192,7 @@ int main(void) {
   assert(lw == tw && lh == th);
   assert(yguilib_sdl3_ttf_layout_text(font, "Hi", 2, NULL, 0, NULL, NULL) == 2);
   for (int i = 0; i < 2; i++) {
+    assert(quads[i].font == font);
     assert(quads[i].dst_x >= 0 && quads[i].dst_y >= 0);
     assert(quads[i].dst_x + quads[i].dst_w <= lw);
     assert(quads[i].dst_y + quads[i].dst_h <= lh);
@@ -142,6 +235,9 @@ int main(void) {
   assert(yguilib_sdl3_ttf_render_glyph(NULL, 1) == NULL);
 
   yguilib_sdl3_ttf_close_font(font);
+
+  test_open_font_face();
+  test_fallback();
 
   // Open font from memory
   FILE *f = fopen(FONT_PATH, "rb");

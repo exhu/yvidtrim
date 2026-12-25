@@ -6,9 +6,9 @@ mixed text with correct baselines. The D side behaves as before.
 
 ## Test font
 
-- `yguilib/assets/yguilib/fonts/TestCjkSubset.ttf`: subset of Noto Sans CJK JP
-  Regular with only `U+65E5 U+672C U+8A9E` (日本語). A `.ttc` needs
-  `--font-number=0`. Ask the user first, see the overview.
+- `yguilib/assets/yguilib/fonts/TestCjkSubset.otf`: subset of Noto Sans CJK JP
+  Regular with only `U+65E5 U+672C U+8A9E` (日本語). How it was made
+  is in `fonts/README.txt`.
 - Note its origin in `fonts/README.txt`; it is OFL, like `OFL.txt` there.
 - Import it in D only inside `version (unittest)`, so binaries do not grow.
 

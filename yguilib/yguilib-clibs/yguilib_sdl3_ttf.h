@@ -43,6 +43,21 @@ yguilib_sdl3_ttf_Font *yguilib_sdl3_ttf_open_font(
 );
 
 /**
+ * Opens one face of a font file, which may be a collection (.ttc).
+ *
+ * @param file Null-terminated UTF-8 file path (NULL returns NULL).
+ * @param face_index Face within the collection; 0 for plain fonts.
+ * @param pt_size Point size of the font (must be > 0).
+ * @return Pointer to font handle, or NULL on failure (also for a face that
+ *         does not exist).
+ */
+yguilib_sdl3_ttf_Font *yguilib_sdl3_ttf_open_font_face(
+  const char *file,
+  int face_index,
+  float pt_size
+);
+
+/**
  * Opens a font from memory data.
  *
  * The caller must keep @p data alive and unmodified until
@@ -132,6 +147,46 @@ int yguilib_sdl3_ttf_get_font_descent(const yguilib_sdl3_ttf_Font *font);
 int yguilib_sdl3_ttf_get_font_line_skip(const yguilib_sdl3_ttf_Font *font);
 
 /**
+ * Adds a font that supplies the glyphs missing in @p font. Fallbacks are used
+ * in the order they were added.
+ *
+ * The size and outline of @p font are not passed on: set the same ones on the
+ * fallback, and set them there first when they change. Add a fallback before
+ * laying out or measuring text that needs it: a character seen earlier stays
+ * a missing-glyph box until the size or outline of @p font changes.
+ *
+ * @param font Font handle (NULL returns -1).
+ * @param fallback Font to add (NULL or @p font itself returns -1). It stays
+ *                 owned by the caller; close it after @p font.
+ * @return 0 on success, or -1 on error.
+ */
+int yguilib_sdl3_ttf_add_fallback(
+  yguilib_sdl3_ttf_Font *font,
+  yguilib_sdl3_ttf_Font *fallback
+);
+
+/**
+ * Checks whether a font or one of its fallbacks has a glyph.
+ *
+ * @param font Font handle (NULL returns 0).
+ * @param code_point Unicode code point.
+ * @return 1 if there is a glyph, else 0.
+ */
+int yguilib_sdl3_ttf_has_glyph(
+  const yguilib_sdl3_ttf_Font *font,
+  uint32_t code_point
+);
+
+/**
+ * Checks whether a font has scalable outlines. Bitmap fonts, such as most
+ * color emoji fonts, ignore the point size.
+ *
+ * @param font Font handle (NULL returns 0).
+ * @return 1 if the font is scalable, else 0.
+ */
+int yguilib_sdl3_ttf_is_scalable(const yguilib_sdl3_ttf_Font *font);
+
+/**
  * Measures the pixel width and height of a text string.
  *
  * @param font Font handle.
@@ -173,6 +228,9 @@ yguilib_sdl3_ttf_Surface *yguilib_sdl3_ttf_render_text_blended(
 
 /** One positioned glyph copy operation produced by layout_text. */
 typedef struct yguilib_sdl3_ttf_GlyphQuad {
+  /** Font that has the glyph: the laid out font or one of its fallbacks
+   *  (never NULL). Pass it to render_glyph. */
+  yguilib_sdl3_ttf_Font *font;
   uint32_t glyph_index;
   /** Area within the glyph image (see render_glyph) to draw. */
   int src_x;
@@ -190,7 +248,8 @@ typedef struct yguilib_sdl3_ttf_GlyphQuad {
  * Lays out (shapes) text and returns per-glyph copy operations. Only glyph
  * copies are reported (no underline/strikethrough fills). The font outline
  * set with yguilib_sdl3_ttf_set_font_outline is included in the layout and
- * in the glyph images.
+ * in the glyph images. Glyphs of fallback fonts are placed on the baseline of
+ * @p font.
  *
  * @param font Font handle.
  * @param text UTF-8 text string.
@@ -218,7 +277,7 @@ int yguilib_sdl3_ttf_layout_text(
  * Free with yguilib_sdl3_ttf_destroy_surface.
  *
  * @param font Font handle.
- * @param glyph_index Glyph index from layout_text.
+ * @param glyph_index Glyph index of that font from layout_text.
  * @return Surface handle with RGBA32 pixels, or NULL on error.
  */
 yguilib_sdl3_ttf_Surface *yguilib_sdl3_ttf_render_glyph(
