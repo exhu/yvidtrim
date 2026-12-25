@@ -309,6 +309,8 @@ struct TextEditStyle {
   ThemeColor bg = fromRole(ColorRole.fieldBg);
   ThemeColor border = fromRole(ColorRole.controlBorder);
   ThemeColor text = fromRole(ColorRole.text);
+  /// Text colour of a `TextEditComponent.readOnly` edit.
+  ThemeColor readOnlyText = fromRole(ColorRole.textMuted);
   ThemeColor selectionBg = fromRole(ColorRole.selectionBg);
   ThemeColor caret = fromRole(ColorRole.text);
   ThemeColor preeditUnderline = fromRole(ColorRole.warning);

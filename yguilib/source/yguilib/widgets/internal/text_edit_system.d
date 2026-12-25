@@ -213,7 +213,7 @@ final class TextEditSystem : WidgetSystem {
    * live, enabled text edit.
    */
   string cutSelection(Widget w) {
-    if (!acceptsTextInput(w)) {
+    if (!acceptsTextInput(w) || w.components.textEdit.readOnly) {
       return null;
     }
     syncFocusFromHost();
@@ -239,7 +239,8 @@ final class TextEditSystem : WidgetSystem {
    * enabled text edit.
    */
   void pasteText(Widget w, string text) {
-    if (text.length == 0 || !acceptsTextInput(w)) {
+    if (text.length == 0 || !acceptsTextInput(w)
+        || w.components.textEdit.readOnly) {
       return;
     }
     syncFocusFromHost();
@@ -281,7 +282,7 @@ final class TextEditSystem : WidgetSystem {
       return true;
     case ClipboardAction.paste:
       const string clip = host.getClipboardText();
-      if (clip.length == 0) {
+      if (clip.length == 0 || target.components.textEdit.readOnly) {
         return false;
       }
       pasteText(target, clip);
@@ -409,10 +410,11 @@ private:
     refresh(w, comp, ctx);
   }
 
-  /// Sends the draft as `editedEvent`, then ends the session.
+  /// Sends the draft as `editedEvent` (unless read-only), then ends the
+  /// session.
   void commit(Widget w, TextEditComponent comp, ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    if (h !is null) {
+    if (h !is null && !comp.readOnly) {
       const id = comp.editedEvent.isNull
         ? fEvents.edited.id : comp.editedEvent;
       auto ev = ViewAppEventBuilder(id)
@@ -516,6 +518,9 @@ private:
     if (!comp.editing) {
       beginSession(focused, comp, ctx);
     }
+    if (comp.readOnly && isDeleteAction(action)) {
+      return true;
+    }
     applyKeyAction(comp.draft, action, (k.mod & Keymod.shift) != 0);
     afterEdit(focused, comp, ctx);
     return true;
@@ -526,6 +531,9 @@ private:
     auto comp = getFocusedComponent();
     if (comp is null) {
       return false;
+    }
+    if (comp.readOnly) {
+      return true;
     }
     if (!comp.editing) {
       beginSession(focused, comp, ctx);
@@ -541,6 +549,9 @@ private:
     auto comp = getFocusedComponent();
     if (comp is null) {
       return false;
+    }
+    if (comp.readOnly) {
+      return true;
     }
     if (!comp.editing) {
       if (text.length == 0) {
@@ -946,6 +957,11 @@ KeyAction keyActionFromKey(in AppEvent.KeyData k, bool ctrl) {
     return KeyAction.selectAll;
   }
   return KeyAction.none;
+}
+
+/// True when `action` removes text.
+bool isDeleteAction(KeyAction action) nothrow @safe @nogc {
+  return action >= KeyAction.backspace && action <= KeyAction.wordDelete;
 }
 
 void applyKeyAction(ref TextEditState st, KeyAction action, bool extend) {
@@ -1846,4 +1862,34 @@ unittest {
   assert(!f.comp.isEditing());
   assert(!f.press(30, 40, 1).consumed);
   f.sys.onUnregister();
+}
+
+// A read-only edit can be selected and copied, but nothing changes its text
+// and no edited event is sent.
+unittest {
+  auto f = new EditFixture("abc");
+  f.comp.readOnly = true;
+  f.focus();
+  f.key(Keycode.a, Scancode.a, Keymod.lctrl);
+  f.key(Keycode.c, Scancode.c, Keymod.lctrl);
+  assert(f.host.getClipboardText() == "abc");
+
+  assert(f.send(textInputEv("z")).consumed);
+  f.send(AppEvent.textEvent(
+    AppEvent.Kind.textEditing, AppEvent.TextData(1, "ka", 2, 0)
+  ));
+  f.key(Keycode.backspace, Scancode.backspace, 0);
+  f.key(Keycode.delete_, Scancode.delete_, 0);
+  f.key(Keycode.x, Scancode.x, Keymod.lctrl);
+  f.host.setClipboardText("new");
+  f.key(Keycode.v, Scancode.v, Keymod.lctrl);
+  assert(f.sys.cutSelection(f.edit) is null);
+  f.sys.pasteText(f.edit, "new");
+  assert(f.comp.getDisplayText() == "abc" && f.comp.preedit.length == 0);
+  assert(f.host.getClipboardText() == "new");
+
+  f.key(Keycode.return_, Scancode.return_, 0);
+  f.host.clearFocus();
+  f.send(AppEvent(AppEvent.Kind.update));
+  assert(f.countNamed("yguilib.textedit.edited") == 0);
 }

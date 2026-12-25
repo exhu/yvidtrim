@@ -193,9 +193,11 @@ private:
     auto sys = getUiSystem().findWidgetSystem!TextEditSystem();
     const bool hasSel = sys !is null && sys.hasSelectionOf(target);
     const bool hasClip = getUiSystem().getClipboardText().length > 0;
-    menu.setItemEnabled(cutMenuIndex, hasSel);
+    const comp = target.components.textEdit;
+    const bool editable = comp !is null && !comp.readOnly;
+    menu.setItemEnabled(cutMenuIndex, hasSel && editable);
     menu.setItemEnabled(copyMenuIndex, hasSel);
-    menu.setItemEnabled(pasteMenuIndex, hasClip);
+    menu.setItemEnabled(pasteMenuIndex, hasClip && editable);
   }
 
   /// True when `w` (allowed to be null) is a live, enabled widget registered

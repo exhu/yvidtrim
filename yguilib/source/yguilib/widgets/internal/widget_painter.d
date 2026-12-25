@@ -453,7 +453,8 @@ private:
       );
     }
 
-    const ColorF tc = comp.style.text.resolve(palette);
+    const ColorF tc = (comp.readOnly
+      ? comp.style.readOnlyText : comp.style.text).resolve(palette);
     if (comp.preedit.length == 0) {
       r.drawTextWithFont(st.text, PointF(x0, y), tc, font);
     } else {

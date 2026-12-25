@@ -70,6 +70,12 @@ final class TextEditComponent : WidgetComponent {
    * with the renderer and the style font; set a fake one in headless tests.
    */
   @SerIgnore float delegate(string text) measurer;
+  /**
+   * When true the text can be focused, selected and copied, but not changed:
+   * typing, IME, deleting, cut and paste do nothing and no edited event is
+   * sent. Drawn with `TextEditStyle.readOnlyText`.
+   */
+  bool readOnly;
 
   this(ModelTracker!TextEditModel tracker) {
     this.tracker = tracker;
