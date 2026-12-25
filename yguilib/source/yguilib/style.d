@@ -82,6 +82,11 @@ enum defaultDisabledColors = WidgetColors.fromRoles(
   ColorRole.textDisabled
 );
 
+/// Focused colours of a `ButtonBuilder` button with default resting colours.
+enum defaultButtonFocusedColors = WidgetColors.fromRoles(
+  ColorRole.controlHoverBg, ColorRole.controlHoverBorder, ColorRole.text
+);
+
 /// Default corner radius of the `roundBg` / `roundBorder` builder methods.
 enum defaultRoundRadius = 6.0f;
 
@@ -163,7 +168,8 @@ struct ButtonStyle {
   );
   /// Resting colours while the widget has visible (keyboard or API) focus and
   /// is not checked; hover and press fade from them. Null keeps `normal`, so
-  /// that only the focus ring shows.
+  /// that only the focus ring shows; `ButtonBuilder` fills in
+  /// `defaultButtonFocusedColors` if `normal` is the default.
   Nullable!WidgetColors focused;
   /// Resting colours while a toggle/checkable button is checked.
   WidgetColors checked = WidgetColors.fromRoles(

@@ -11,8 +11,9 @@
 module yguilib.controls.button;
 
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : ButtonShapeStyle, ButtonStyle, defaultButtonHeight,
-  defaultButtonWidth, IconStyle, WidgetColors;
+import yguilib.style : ButtonShapeStyle, ButtonStyle,
+  defaultButtonFocusedColors, defaultButtonHeight, defaultButtonWidth,
+  IconStyle, WidgetColors;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   applyDefaultCommandTooltip, assertEventRegistered;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -292,6 +293,11 @@ private:
     }
     if (isFocusedTextNormal) {
       look.style.focused.get.text = buttonStyle.normal.text;
+    }
+    // Not for own resting colours: focus would replace them.
+    if (look.style.focused.isNull &&
+        buttonStyle.normal == ButtonStyle.init.normal) {
+      look.style.focused = defaultButtonFocusedColors;
     }
     look.isChecked = action.isCheckable
       ? ui.getCommands().getStateModel().getChecked(action.command)
@@ -610,6 +616,13 @@ unittest {
   const look2 = custom.components.stateLook;
   assert(look2.style.hovered.text == gray);
   assert(look2.style.pressed == ButtonStyle.init.pressed);
+
+  // Focused colours by default, unless the resting colours are own ones.
+  ButtonBuilder db;
+  auto plain = db.build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(plain.components.stateLook.style.focused.get ==
+    defaultButtonFocusedColors);
+  assert(look.style.focused.isNull);
 }
 
 // Mouse: hovering starts nothing; a click animates and sends one event; no
