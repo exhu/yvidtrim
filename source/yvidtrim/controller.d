@@ -428,6 +428,8 @@ private:
   ModelTracker!ThemeModel fThemeTracker;
   /// May be null: the theme is not saved.
   void delegate(ThemeKind) fThemeStore;
+  /// Committed text of the jump dialog field.
+  string fJumpText;
   /// UI scale to restore when the adjustment dialog is cancelled.
   int fUiScaleBeforeAdjust;
   ExportEventQueue fExportQueue;
@@ -746,6 +748,10 @@ private:
       handleJumpEdited(fEvents.jumpEdited.payload(ev).text);
       return true;
     }
+    if (id == fEvents.jumpConfirm) {
+      confirmJump();
+      return true;
+    }
     if (id == fEvents.exportAction) {
       handleExportActionButton();
       return true;
@@ -999,22 +1005,47 @@ private:
     if (isExportRunning() || !fModelTracker.getModel().hasVideo) {
       return;
     }
-    fView.presetJumpText(formatTimestampMs(fShuttle.getState().positionUs));
-    auto m = fModelTracker.edit();
-    m.jumpError = "";
-    fModelTracker.commit(m);
+    setJumpText(formatTimestampMs(fShuttle.getState().positionUs));
+    setJumpError("");
     openOverlay(OverlayKind.jumpTo);
   }
 
-  /// Applies the committed jump field text: a valid timecode or frame number
-  /// seeks (clamped to the media) and closes the dialog; otherwise the field
-  /// keeps its previous text and the dialog shows the reason.
+  /// Keeps the committed jump field text for `confirmJump`. A commit does not
+  /// jump: it also happens when the focus leaves the field, for example to
+  /// Cancel. Ignored after the dialog closed.
   void handleJumpEdited(string text) {
-    const parsed = parseJumpTimecode(text);
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.jumpTo) {
+      return;
+    }
+    setJumpText(text);
+    setJumpError("");
+  }
+
+  /// Sets the text to jump to and shows it in the field.
+  void setJumpText(string text) {
+    fJumpText = text;
+    fView.presetJumpText(text);
+  }
+
+  void setJumpError(string error) {
+    if (fModelTracker.getModel().jumpError == error) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.jumpError = error;
+    fModelTracker.commit(m);
+  }
+
+  /// OK of the jump dialog: a valid timecode or frame number seeks (clamped
+  /// to the media) and closes the dialog; otherwise the dialog stays open
+  /// with the entered text and shows the reason.
+  void confirmJump() {
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.jumpTo) {
+      return;
+    }
+    const parsed = parseJumpTimecode(fJumpText);
     if (!parsed.ok) {
-      auto m = fModelTracker.edit();
-      m.jumpError = parsed.error;
-      fModelTracker.commit(m);
+      setJumpError(parsed.error);
       return;
     }
     const long durUs = fShuttle.getDurationUs();
@@ -2541,16 +2572,36 @@ unittest {
   dispatchView(dialogCancelEv);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
 
-  // A rejected entry keeps the dialog open with the note; a valid one seeks
+  // Entering a text does not jump, so Cancel after it does not either; a
+  // commit after the dialog closed is ignored. OK with a rejected entry keeps
+  // the dialog open with the text and a note; with a valid one it seeks
   // (clamped to the duration), clears the note and closes the dialog.
   AppEvent jumpEdit(string text) {
     return events.jumpEdited.make(null, TextEditPayload(text, 0, 0, 0));
   }
+  string jumpText() {
+    return view.getOverlayWidgets().getJumpEditTracker().getModel().text;
+  }
+  const long beforeJump = shuttle.getState().positionUs;
+  dispatchCommand(cmds.jumpTo);
+  dispatch(jumpEdit("1.5"));
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
+  dispatchView(events.overlayClose);
+  dispatch(jumpEdit("1.5"));
+  dispatchView(events.jumpConfirm);
+  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(shuttle.getState().positionUs == beforeJump);
+
   dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("60:60"));
+  assert(modelTracker.getModel().jumpError.length == 0);
+  dispatchView(events.jumpConfirm);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
   assert(modelTracker.getModel().jumpError.length > 0);
+  assert(jumpText() == "60:60");
   dispatch(jumpEdit("1.5"));
+  assert(modelTracker.getModel().jumpError.length == 0);
+  dispatchView(events.jumpConfirm);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
   const long jumped = shuttle.getState().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
@@ -2558,11 +2609,13 @@ unittest {
   assert(modelTracker.getModel().jumpError.length == 0);
   // Frame 25 of the 25 fps fixture starts at 1 s.
   dispatch(jumpEdit("f25"));
+  dispatchView(events.jumpConfirm);
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
   const long framed = shuttle.getState().positionUs;
   assert(framed >= 1_000_000 && framed < 1_040_000);
   dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("99:"));
+  dispatchView(events.jumpConfirm);
   assert(shuttle.getState().positionUs > jumped
     && shuttle.getState().positionUs <= shuttle.getDurationUs());
   assert(modelTracker.getModel().activeOverlay == OverlayKind.none);

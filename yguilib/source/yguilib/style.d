@@ -87,7 +87,11 @@ enum defaultButtonFocusedColors = WidgetColors.fromRoles(
   ColorRole.controlHoverBg, ColorRole.controlHoverBorder, ColorRole.text
 );
 
-/// Default corner radius of the `roundBg` / `roundBorder` builder methods.
+/// Resting border colour of the default button of a dialog
+/// (`ButtonBuilder.defaultButton`) with default resting colours.
+enum dialogDefaultButtonBorder = fromRole(ColorRole.accentBorder);
+
+/// Default corner radius of the `roundBg`/ `roundBorder` builder methods.
 enum defaultRoundRadius = 6.0f;
 
 /// Default corner radius of a `Background` component.

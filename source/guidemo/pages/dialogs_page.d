@@ -183,7 +183,8 @@ private:
         "- Esc or Close closes the top dialog only.\n" ~
         "- A backdrop click closes the top dialog or is ignored\n" ~
         "  (\"Toggle backdrop click\"); it never reaches the page.\n" ~
-        "- Tab / Shift+Tab move focus inside the visible dialog."
+        "- Tab / Shift+Tab move focus inside the visible dialog.\n" ~
+        "- Enter presses the default button \"Use\" of dialog B."
     );
   }
 
@@ -254,6 +255,7 @@ private:
       .text("Use " ~ dialogsSampleFileName)
       .sizing(SizeOptions.fixed(190.0f, 34.0f))
       .activation(ActivationOptions.fromAction(fEvents.chooseFile))
+      .defaultButton(true)
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 

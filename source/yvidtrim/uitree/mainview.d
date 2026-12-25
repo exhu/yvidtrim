@@ -59,10 +59,14 @@ struct MainEvents {
   ViewEventDef!DragState timelineDrag;
   /// View event emitted when the dimmed dialog layer backdrop is clicked.
   EventId overlayBackdropClick;
-  /// View event emitted when a Help or Info Close button is clicked.
+  /// View event emitted when a dialog Close or the Jump Cancel button is
+  /// clicked.
   EventId overlayClose;
-  /// View event emitted when the jump-to-timecode field commits (Enter).
+  /// View event emitted when the jump-to-timecode field commits (Enter or
+  /// focus loss).
   ViewEventDef!TextEditPayload jumpEdited;
+  /// View event emitted when the jump dialog OK button is pressed.
+  EventId jumpConfirm;
   /// View event emitted when the Export Cancel/Close button is clicked.
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
@@ -210,6 +214,7 @@ MainViewWidgets makeMainViewWidgets(
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
   ovEvents.jumpEdited = events.jumpEdited.id;
+  ovEvents.jumpConfirm = events.jumpConfirm;
   ovEvents.exportAction = events.exportAction;
   ovEvents.optionsTabSwitch = events.optionsTabSwitch.id;
   ovEvents.cropXEdited = events.cropXEdited.id;

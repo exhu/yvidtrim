@@ -2777,17 +2777,25 @@ private:
   }
 
   ModalHarness makeModalHarness() {
+    return makeModalHarnessWithWindow(null);
+  }
+
+  /// `window` is allowed to be null: headless, without a window root.
+  ModalHarness makeModalHarnessWithWindow(Window window) {
     import yguilib.controls.dialog : DialogCardBuilder;
     import yguilib.controls.ui_layers : createDialogLayer;
     import yguilib.render.render_types : RectF;
     import yguilib.widgets.builder : WidgetBuilder;
 
     ModalHarness h;
-    h.ui = new UiSystemImpl(null);
+    h.ui = new UiSystemImpl(window);
     h.root = WidgetBuilder.make(h.ui)
       .name("root")
       .rect(RectF(0, 0, 640, 480))
       .build();
+    if (window !is null) {
+      window.rootWidget = h.root;
+    }
     h.layer = createDialogLayer(h.ui, h.root);
     DialogCardBuilder ca;
     h.a = ca.name("a").size(200.0f, 120.0f).build(h.ui, h.layer);
@@ -2931,6 +2939,87 @@ unittest {
   assert(drainCancelSenders(h.ui).length == 0);
   assert(ctrl.seen == [AppEvent.Kind.keyDown]);
   h.ui.popController();
+}
+
+// Enter in a text edit inside a dialog commits it on key down, then presses
+// the default button on key up; only the top dialog reacts. Without a usable
+// default button the edit consumes Enter.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.dialog : closeDialog, showDialog;
+  import yguilib.controls.options : ActivationOptions;
+  import yguilib.controls.text_input : TextInputBuilder;
+  import yguilib.events.event_id : EventId;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(640, 480, "default_button_test");
+  window.create();
+  scope (exit) window.destroy();
+
+  auto h = makeModalHarnessWithWindow(window);
+  const edited = h.ui.getEvents().register("test.default.edited");
+  const okA = h.ui.getEvents().register("test.default.okA");
+  const okB = h.ui.getEvents().register("test.default.okB");
+  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  TextInputBuilder tb;
+  auto edit = tb.tracker(tracker)
+    .editedEvent(edited)
+    .contextMenu(false)
+    .build(h.ui, h.a, RectF(10, 10, 100, 28));
+
+  Widget makeOk(Widget card, EventId id) {
+    ButtonBuilder b;
+    return b.defaultButton(true)
+      .activation(ActivationOptions.fromAction(id))
+      .build(h.ui, card, RectF(10, 50, 80, 28));
+  }
+  auto buttonA = makeOk(h.a, okA);
+  makeOk(h.b, okB);
+
+  /// Dispatches `ev`; returns the ids of `edited`, `okA`, `okB` it sent.
+  EventId[] send(AppEvent ev) {
+    h.ui.dispatchForTest(ev);
+    EventId[] ids;
+    foreach (sent; h.ui.takeQueuedForTest()) {
+      if (sent.getKind() == AppEvent.Kind.view) {
+        const EventId id = sent.getView().id;
+        if (id == edited || id == okA || id == okB) {
+          ids ~= id;
+        }
+      }
+    }
+    return ids;
+  }
+  const enter = AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0,
+    false);
+  const AppEvent down = AppEvent.keyEvent(AppEvent.Kind.keyDown, enter);
+  const AppEvent up = AppEvent.keyEvent(AppEvent.Kind.keyUp, enter);
+
+  showDialog(h.ui, h.a);
+  h.ui.focusWidget(edit);
+  send(AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")));
+  assert(edit.components.textEdit.isEditing());
+  assert(send(down) == [edited]);
+  assert(buttonA.components.pressState.byKey);
+  assert(send(up) == [okA]);
+  // Not editing any more: only the button.
+  assert(send(down).length == 0);
+  assert(send(up) == [okA]);
+
+  showDialog(h.ui, h.b);
+  send(down);
+  assert(send(up) == [okB]);
+  closeDialog(h.ui, h.b);
+
+  buttonA.inputEnabled = false;
+  h.ui.focusWidget(edit);
+  send(AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")));
+  assert(send(down) == [edited]);
+  assert(send(up).length == 0);
 }
 
 // Esc in a focused text edit inside a dialog reverts the edit session (the

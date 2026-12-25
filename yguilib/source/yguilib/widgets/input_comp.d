@@ -49,7 +49,13 @@ final class Focus : WidgetComponent {
   EventId focusOut;
 }
 
-/// this button is pressed by enter
+/**
+ * Marks the default button of a dialog: a widget with a `PressAction` that
+ * Enter presses while its dialog is shown, whatever is focused, except a
+ * focused button that takes Enter itself (see `PressAction.yieldsEnter`).
+ * Ignored while hidden or disabled, and outside of an active
+ * `Focus.modalRoot`. Processed by `KeyActivationSystem`.
+ */
 final class DefaultButton : WidgetComponent {
 }
 
@@ -95,8 +101,8 @@ final class PressState : WidgetComponent {
   /// The primary button is held and the pointer is over the pressed widget.
   /// Written only by `InputSystem`.
   bool byMouse;
-  /// The activation key of the focused widget is held. Written only by
-  /// `KeyActivationSystem`.
+  /// The activation key of the focused widget or of the default button is
+  /// held. Written only by `KeyActivationSystem`.
   bool byKey;
 
   bool isPressed() const nothrow @safe @nogc {
@@ -155,6 +161,9 @@ final class PressAction : WidgetComponent {
   PressTrigger trigger = PressTrigger.release;
   /// Needs `PressTrigger.press`.
   PressRepeat repeat;
+  /// True: Enter presses the `DefaultButton` of the dialog, if it has one,
+  /// instead of this focused widget; Space still presses this one.
+  bool yieldsEnter = false;
 
   /// Fires `id` of `registry` instead of an event.
   void bindCommand(CommandRegistry registry, EventId id) {

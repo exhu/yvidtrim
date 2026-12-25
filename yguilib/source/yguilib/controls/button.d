@@ -13,7 +13,7 @@ module yguilib.controls.button;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonShapeStyle, ButtonStyle,
   defaultButtonFocusedColors, defaultButtonHeight, defaultButtonWidth,
-  IconStyle, WidgetColors;
+  dialogDefaultButtonBorder, IconStyle, WidgetColors;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   applyDefaultCommandTooltip, assertEventRegistered;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -212,6 +212,13 @@ struct ButtonBuilder {
     return this;
   }
 
+  /// Makes this the default button of its dialog, pressed by Enter (see
+  /// `DefaultButton`). Default resting colours get an accent border.
+  ref ButtonBuilder defaultButton(bool on) return {
+    isDefault = on;
+    return this;
+  }
+
   /// Builds the button widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(
@@ -227,7 +234,7 @@ struct ButtonBuilder {
     const bool startEnabled = isEnabled && commandEnabled;
     auto b = makeButtonBase(ui, parent, rect);
     PressAction action = makePressAction(ui);
-    b.component(action).component(new PressState());
+    b.component(action).component(new PressState()).defaultButton(isDefault);
     if (hasHover) {
       b.component(new HoverState());
     }
@@ -258,6 +265,7 @@ private:
   bool isPressedTextNormal = false;
   bool isFocusedTextNormal = false;
   bool hasIcon = false;
+  bool isDefault = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
 
@@ -295,9 +303,12 @@ private:
       look.style.focused.get.text = buttonStyle.normal.text;
     }
     // Not for own resting colours: focus would replace them.
-    if (look.style.focused.isNull &&
-        buttonStyle.normal == ButtonStyle.init.normal) {
+    const bool isPlain = buttonStyle.normal == ButtonStyle.init.normal;
+    if (look.style.focused.isNull && isPlain) {
       look.style.focused = defaultButtonFocusedColors;
+    }
+    if (isDefault && isPlain) {
+      look.style.normal.border = dialogDefaultButtonBorder;
     }
     look.isChecked = action.isCheckable
       ? ui.getCommands().getStateModel().getChecked(action.command)
@@ -724,6 +735,25 @@ unittest {
   assert(sent.length == 1 && sent[0].getView().id == renamed);
   assert(sent[0].getView().widget is below);
   assert(sent[0].getView().viewWidget is viewRoot);
+}
+
+// Default button: component and accent border, but own colours stay.
+unittest {
+  auto f = new ButtonFixture();
+  ButtonBuilder plain;
+  auto other = plain.build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(other.components.defaultButton is null);
+  ButtonBuilder b;
+  auto ok = b.defaultButton(true).build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(ok.components.defaultButton !is null);
+  assert(ok.components.border.color == dialogDefaultButtonBorder);
+  assert(ok.components.stateLook.style.focused == defaultButtonFocusedColors);
+  const own = ColorF(0.1f, 0.2f, 0.3f, 1.0f);
+  ButtonBuilder c;
+  auto colored = c.border(own, 1.0f)
+    .defaultButton(true)
+    .build(f.ui, null, RectF(0, 0, 80, 30));
+  assert(colored.components.border.color == own);
 }
 
 // Keyboard: only the focused enabled button; the pointer does not affect a key

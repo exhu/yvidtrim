@@ -137,6 +137,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ "  Tab / Shift+Tab  Focus next / previous popup control\n"
     ~ "  F6 / Shift+F6    Focus next / previous popup area\n"
     ~ "  Enter / Space    Press the focused popup button\n"
+    ~ "  Enter            Press the default popup button (OK, Confirm)\n"
     ~ "\n"
     ~ "MOUSE CONTROLS\n"
     ~ "  Video wheel      Zoom at the pointer (also two-finger pinch)\n"
@@ -169,6 +170,8 @@ struct OverlayWidgets {
   Widget jumpCard;
   Widget jumpEdit;
   Widget jumpErrorLabel;
+  Widget jumpCancelBtn;
+  Widget jumpOkBtn;
 
   Widget optionsCard;
   Widget optionsTabControl;
@@ -323,6 +326,7 @@ private:
 struct OverlayEvents {
   EventId close;
   EventId jumpEdited;
+  EventId jumpConfirm;
   EventId exportAction;
   EventId cropXEdited;
   EventId cropYEdited;
@@ -355,7 +359,7 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   OverlayWidgets ow;
   buildHelpOverlay(ui, layer, events.close, ow);
   buildInfoOverlay(ui, layer, events.close, ow);
-  buildJumpOverlay(ui, layer, events.close, events.jumpEdited, ow);
+  buildJumpOverlay(ui, layer, events, ow);
   buildOptionsOverlay(ui, layer, events, ow);
   buildExportOverlay(
     ui, layer, events.exportAction, ow
@@ -426,12 +430,15 @@ enum jumpErrorColor = ThemeColor.fromRole(ColorRole.danger);
 enum float jumpHintHeight = 18.0f;
 /// Colour of the input format hint.
 enum jumpHintColor = ThemeColor.fromRole(ColorRole.textMuted);
+/// Size of the buttons of the jump card and the gap between them.
+enum float jumpButtonWidth = 84.0f;
+enum float jumpButtonHeight = 28.0f;
+enum float jumpButtonGap = 8.0f;
 
 void buildJumpOverlay(
   UiSystem ui,
   Widget layer,
-  EventId closeEvent,
-  EventId jumpEditedEvent,
+  in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
   DialogCardBuilder cb;
@@ -441,8 +448,7 @@ void buildJumpOverlay(
   DialogHeaderBuilder hb;
   hb.name("jumpHeader")
     .title("Jump to timecode")
-    .closeButtonName("jumpCloseBtn")
-    .closeEvent(closeEvent)
+    .closeEvent(nullEventId)
     .build(ui, ow.jumpCard);
 
   auto tracker = ModelTracker!TextEditModel(new TextEditModel());
@@ -450,7 +456,7 @@ void buildJumpOverlay(
   TextInputBuilder eb;
   ow.jumpEdit = eb.name("jumpEdit")
     .tracker(ow.getJumpEditTracker())
-    .editedEvent(jumpEditedEvent)
+    .editedEvent(events.jumpEdited)
     .contextMenu(false)
     .sizing(SizeOptions().withFractionWidth(1.0f))
     .build(ui, ow.jumpCard, RectF(0, 0, jumpInnerWidth, jumpEditHeight));
@@ -480,6 +486,41 @@ void buildJumpOverlay(
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
     .build();
+  buildJumpButtons(ui, events, ow);
+}
+
+/// Builds the right-aligned `[Cancel] [OK]` row of the jump card.
+void buildJumpButtons(
+  UiSystem ui,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  auto row = WidgetBuilder.make(ui)
+    .parent(ow.jumpCard)
+    .name("jumpButtonRow")
+    .rect(RectF(0, 0, jumpInnerWidth, jumpButtonHeight))
+    .fractionWidth(1.0f)
+    .fixedHeight(jumpButtonHeight)
+    .flexRow()
+    .gap(jumpButtonGap)
+    .justify(JustifyContent.end)
+    .alignItems(AlignItems.center)
+    .build();
+
+  Widget makeButton(string name, string caption, EventId id, bool isDefault) {
+    ButtonBuilder btn;
+    return btn.name(name)
+      .text(caption)
+      .sizing(SizeOptions.fixed(jumpButtonWidth, jumpButtonHeight))
+      .radius(4.0f)
+      .padding(4.0f, 10.0f)
+      .fontSize(12.5f)
+      .activation(ActivationOptions.fromAction(id))
+      .defaultButton(isDefault)
+      .build(ui, row, RectF(0, 0, jumpButtonWidth, jumpButtonHeight));
+  }
+  ow.jumpCancelBtn = makeButton("jumpCancelBtn", "Cancel", events.close, false);
+  ow.jumpOkBtn = makeButton("jumpOkBtn", "OK", events.jumpConfirm, true);
 }
 
 /// Captions of the Options tabs, in the order of `OptionsTab`.
@@ -1056,6 +1097,8 @@ struct UiScaleButtonSpec {
   float fontSize;
   /// Caption is drawn at the top of the padded area, so this centers it.
   float verticalPadding;
+  /// Pressed by Enter.
+  bool isDefault;
 }
 
 Widget buildUiScaleButton(
@@ -1071,6 +1114,7 @@ Widget buildUiScaleButton(
     .padding(spec.verticalPadding, 4.0f)
     .fontSize(spec.fontSize)
     .activation(ActivationOptions.fromAction(spec.event))
+    .defaultButton(spec.isDefault)
     .build(ui, row, RectF(0, 0, spec.width, spec.height));
 }
 
@@ -1125,7 +1169,7 @@ void buildUiScaleOverlay(
   ));
   ow.uiScaleConfirmBtn = buildUiScaleButton(ui, ends, UiScaleButtonSpec(
     "uiScaleConfirmBtn", "Confirm", events.uiScaleConfirm,
-    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f
+    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f, true
   ));
 }
 
@@ -1385,6 +1429,7 @@ unittest {
   ev.close = ui.getEvents().register("test.overlays.close");
   ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
   ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
+  ev.jumpConfirm = ui.getEvents().register("test.overlays.jumpConfirm");
   ev.cropXEdited = ui.getEvents().register("test.overlays.cropXEdited");
   ev.cropYEdited = ui.getEvents().register("test.overlays.cropYEdited");
   ev.cropWEdited = ui.getEvents().register("test.overlays.cropWEdited");
@@ -1420,6 +1465,10 @@ unittest {
     == ev.uiScaleConfirm);
   assert(ow.jumpCard.name == "jumpCard");
   assert(ow.jumpEdit.name == "jumpEdit");
+  assert(ow.jumpCancelBtn.components.pressAction.event == ev.close);
+  assert(ow.jumpOkBtn.components.pressAction.event == ev.jumpConfirm);
+  assert(ow.jumpOkBtn.components.defaultButton !is null);
+  assert(ow.uiScaleConfirmBtn.components.defaultButton !is null);
   assert(ow.optionsCard.name == "optionsCard");
   assert(ow.getOptionsTabs().root.name == "optionsTabs");
   assert(ow.optionsTabControl.name == "optionsTabsTabControl");

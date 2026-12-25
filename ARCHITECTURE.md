@@ -98,8 +98,8 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
-           ├─► KeyActivation/TextEdit ──► Enter/Space; text/IME, copy
-           ├─► KeyEventsSystem (1; bubble -60)  ──► keys of `KeyEvents` controls
+           ├─► TextEdit/TextViewSystem (0) ──► text/IME, commit, copy
+           ├─► KeyEvents (1; bubble -60), KeyActivation (2: Enter/Space)
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
@@ -143,10 +143,10 @@ overlays carry `{DialogLayer,PopupMenuLayer,TooltipLayer}Component` (registered
 by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack pushes blocking `dialog` context
-(`global` bindings still fire); Esc cancels. **Cursor & viewport capture**:
-`MouseEvent.cursorCapture` (`none`/`capture`/`lock`) applies while pressed.
-`ViewportCapture` (`enterCapturedMode`/`leaveCapturedMode`) enables persistent
-relative mouse capture & `"captured"` context; Esc/F6 exits and restores focus.
+(`global` bindings still fire); Esc cancels; Enter presses its `DefaultButton`
+unless another button has focus. **Mouse capture**: `MouseEvent.cursorCapture`
+(`none`/`capture`/`lock`) while pressed; persistent `ViewportCapture`
+(`enter`/`leaveCapturedMode`, `"captured"` context); Esc/F6 restores focus.
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```

@@ -315,6 +315,7 @@ struct ComboBoxBuilder {
       .options(fOptions)
       .activation(ActivationOptions.fromAction(ev.pressInternal))
       .build(ui, parent, rect);
+    w.components.pressAction.yieldsEnter = true;
     w.components.textLabel.sizeCaptions = tr.getModel().items.dup;
     buildArrow(ui, w);
     attachRenamedView(w, comboBoxWidgetViewName, ev.pressInternal, ev.press);
@@ -527,7 +528,7 @@ version (unittest) {
 unittest {
   auto f = new ComboFixture(null);
   assert(f.box.name == "box");
-  assert(f.box.components.pressAction !is null);
+  assert(f.box.components.pressAction.yieldsEnter);
   assert(f.box.components.focus !is null);
   assert(f.box.components.textLabel.caption == ".mp4");
   assert(f.menu !is null && !f.menu.isOpen());

@@ -15,6 +15,8 @@ import yguilib.internal.common : absContentRect, hitTestTopmost,
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
+import yguilib.widgets.internal.press_support : defaultButtonFromRoot,
+  isEnterKey;
 import yguilib.widgets.internal.text_edit_state : TextEditState;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -52,7 +54,8 @@ final class TextEditSystem : WidgetSystem {
    * IME events and every key down without Ctrl/Alt/Gui (printable keys
    * too: their text arrives as `textInput`), so 1-key app shortcuts never
    * fire while typing. F-keys, and Enter/Esc outside an editing session,
-   * pass through; Ctrl shortcuts pass unless they edit. Clipboard
+   * pass through, as does Enter after its commit in a dialog with a default
+   * button; Ctrl shortcuts pass unless they edit. Clipboard
    * shortcuts (`Ctrl+C/V/X`, `Ctrl+Insert`, `Shift+Insert`,
    * `Shift+Delete`) are consumed when the focused edit is in the focus
    * scope (the active modal root, if any).
@@ -506,9 +509,10 @@ private:
       }
       if (isEnterKey(k)) {
         commit(focused, comp, ctx);
-      } else {
-        endSession(focused, comp, ctx);
+        // `KeyActivationSystem` then presses the default button.
+        return defaultButtonFromRoot(ctx.root) is null;
       }
+      endSession(focused, comp, ctx);
       return true;
     }
     const KeyAction action = keyActionFromKey(k, ctrl);
@@ -900,11 +904,6 @@ enum KeyAction {
 
 bool isKey(in AppEvent.KeyData k, Keycode key, Scancode sc) {
   return k.key == key || k.scancode == sc;
-}
-
-bool isEnterKey(in AppEvent.KeyData k) {
-  return isKey(k, Keycode.return_, Scancode.return_) ||
-    isKey(k, Keycode.kpEnter, Scancode.kpEnter);
 }
 
 /// True for F1..F24 (by keycode or scancode).

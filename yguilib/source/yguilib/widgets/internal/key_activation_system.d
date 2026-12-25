@@ -1,7 +1,7 @@
 /**
  * key_activation_system.d - `KeyActivationSystem`: sends
  * `KeyboardEvent.activate` of the focused widget on Enter/Space, and presses
- * its `PressAction`.
+ * its `PressAction` or, on Enter, the default button of the dialog.
  */
 module yguilib.widgets.internal.key_activation_system;
 
@@ -9,8 +9,8 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.keyboard : Scancode;
 import yguilib.widgets.internal.press_action_system : PressActionSystem,
   PressSource;
-import yguilib.widgets.internal.press_support : isActivationKey, isSpaceKey,
-  PressMark, pressStateFromWidget;
+import yguilib.widgets.internal.press_support : defaultButtonFromRoot,
+  isActivationKey, isSpaceKey, PressMark, pressStateFromWidget;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
@@ -32,9 +32,16 @@ package(yguilib):
  * - A widget with a `PressAction` is pressed for as long as the key is held.
  * - `PressState.byKey` is set while the key is held and the widget can still
  *   be activated.
+ * - Enter presses the `DefaultButton` of the shown dialog instead, unless the
+ *   focused widget has a `PressAction` without `yieldsEnter`. That press ends
+ *   without firing if the button is hidden or disabled while the key is held.
  */
 final class KeyActivationSystem : WidgetSystem {
   this() nothrow @safe {
+  }
+
+  override int getCapturePriority() const nothrow @safe {
+    return keyActivationCapturePriority;
   }
 
   /// Reports key presses to `system`; without it, `PressAction` has no effect
@@ -58,9 +65,13 @@ final class KeyActivationSystem : WidgetSystem {
     }
     switch (event.getKind()) {
     case AppEvent.Kind.keyDown:
-      return SystemEventResult(handleKeyDown(event.getKeyData(), h), false);
+      return SystemEventResult(
+        handleKeyDown(event.getKeyData(), h, ctx.root), false
+      );
     case AppEvent.Kind.keyUp:
-      return SystemEventResult(handleKeyUp(event.getKeyData(), h), false);
+      return SystemEventResult(
+        handleKeyUp(event.getKeyData(), h, ctx.root), false
+      );
     default:
       break;
     }
@@ -69,7 +80,7 @@ final class KeyActivationSystem : WidgetSystem {
 
   override void preLayout(ref WidgetSystemContext ctx) {
     WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-    if (pressMark.isActive() && h !is null && focusedTarget(h) !is pressed) {
+    if (pressMark.isActive() && h !is null && !canActivatePressed(h)) {
       pressMark.moveTo(null, h);
     }
   }
@@ -82,8 +93,18 @@ final class KeyActivationSystem : WidgetSystem {
   }
 
 private:
+  /// Widget that a key activates.
+  static struct Target {
+    /// Null if there is none.
+    Widget widget;
+    /// `widget` is pressed as the default button, not as the focused widget.
+    bool isDefault;
+  }
+
   /// Widget whose activation key is held, or null.
   Widget pressed;
+  /// `pressed` was pressed as the default button; the focus does not matter.
+  bool isDefaultPress;
   /// Key holding `pressed`.
   Scancode pressScancode;
   PressMark!"byKey" pressMark;
@@ -97,15 +118,17 @@ private:
     }
   }
 
-  /// Returns true if the key was consumed.
-  bool handleKeyDown(in AppEvent.KeyData k, WidgetSystemHost h) {
-    Widget w = targetFromKey(k, h);
+  /// Returns true if the key was consumed. `root` is allowed to be null.
+  bool handleKeyDown(in AppEvent.KeyData k, WidgetSystemHost h, Widget root) {
+    Target target = targetFromKey(k, h, root);
+    Widget w = target.widget;
     if (w is null) {
       return false;
     }
     if (!k.repeat) {
       endPress(pressed, false);
       pressed = w;
+      isDefaultPress = target.isDefault;
       pressScancode = k.scancode;
       pressMark.moveTo(pressStateFromWidget(w), h);
       if (pressActions !is null) {
@@ -115,17 +138,17 @@ private:
     return true;
   }
 
-  /// Returns true if the key was consumed.
-  bool handleKeyUp(in AppEvent.KeyData k, WidgetSystemHost h) {
+  /// Returns true if the key was consumed. `root` is allowed to be null.
+  bool handleKeyUp(in AppEvent.KeyData k, WidgetSystemHost h, Widget root) {
     // Modifiers may have changed while the key was held: match it by scancode.
     if (pressed is null || k.scancode != pressScancode) {
-      return targetFromKey(k, h) !is null;
+      return targetFromKey(k, h, root).widget !is null;
     }
     Widget w = pressed;
+    const bool activated = canActivatePressed(h);
     pressed = null;
     pressMark.moveTo(null, h);
-    const bool activated = focusedTarget(h) is w;
-    if (activated && hasActivateEvent(w)) {
+    if (activated && !isDefaultPress && hasActivateEvent(w)) {
       passViewEvent(
         h, w,
         ViewAppEventBuilder(w.components.keyboardEvent.activate)
@@ -137,23 +160,46 @@ private:
     return true;
   }
 
-  /// Returns the focused widget that key `k` activates, or null.
-  static Widget targetFromKey(in AppEvent.KeyData k, WidgetSystemHost h) {
-    if (!isActivationKey(k) || (isSpaceKey(k) && !h.getFocusVisible())) {
-      return null;
+  /// Returns true if releasing the key now activates `pressed`.
+  bool canActivatePressed(WidgetSystemHost h) {
+    if (pressed is null) {
+      return false;
     }
-    return focusedTarget(h);
+    return isDefaultPress
+      ? isUsable(pressed) : focusedTarget(h) is pressed;
+  }
+
+  /// Returns the widget that key `k` activates. `root` is allowed to be null.
+  static Target targetFromKey(
+    in AppEvent.KeyData k,
+    WidgetSystemHost h,
+    Widget root
+  ) {
+    if (!isActivationKey(k) || (isSpaceKey(k) && !h.getFocusVisible())) {
+      return Target.init;
+    }
+    Widget w = focusedTarget(h);
+    if (isSpaceKey(k) || (w !is null && w.components.pressAction !is null &&
+        !w.components.pressAction.yieldsEnter)) {
+      return Target(w, false);
+    }
+    Widget button = defaultButtonFromRoot(root);
+    return button !is null ? Target(button, true) : Target(w, false);
   }
 
   /// Returns the focused widget if it can be activated, or null.
   static Widget focusedTarget(WidgetSystemHost h) {
     Widget w = h.getFocusedWidget();
-    if (w is null || w.getReleased() || !isEffectivelyEnabled(w) ||
-        !isEffectivelyVisible(w) ||
+    if (w is null || !isUsable(w) ||
         (!hasActivateEvent(w) && w.components.pressAction is null)) {
       return null;
     }
     return w;
+  }
+
+  static bool isUsable(Widget w) {
+    return !w.getReleased() && isEffectivelyEnabled(w) &&
+      isEffectivelyVisible(w);
   }
 
   static bool hasActivateEvent(const Widget w) {
@@ -165,11 +211,12 @@ private:
 version (unittest) {
   import yguilib.events.event_id : EventId;
   import yguilib.events.keyboard : Keycode, Keymod;
-  import yguilib.widgets.input_comp : KeyboardEvent;
+  import yguilib.widgets.input_comp : DefaultButton, Focus, KeyboardEvent,
+    PressAction;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost;
 
   /// A focused widget with `activate`, driven by key events.
-  final class ActivationFixture {
+  class ActivationFixture {
     static final class Host : MockWidgetSystemHost {
       bool visibleFocus = true;
 
@@ -180,6 +227,8 @@ version (unittest) {
 
     Host host;
     KeyActivationSystem sys;
+    /// Window root; null here.
+    Widget root;
     Widget w;
     EventId activate;
 
@@ -198,6 +247,7 @@ version (unittest) {
     bool key(AppEvent.Kind kind, in AppEvent.KeyData k) {
       WidgetSystemContext ctx;
       ctx.host = host;
+      ctx.root = root;
       return sys.handleCaptureEvent(
         AppEvent.keyEvent(kind, k), ctx
       ).consumed;
@@ -220,6 +270,51 @@ version (unittest) {
       const size_t n = host.sentEvents.length;
       host.sentEvents = null;
       return n;
+    }
+  }
+
+  /// A modal root with the checkbox-like `w`, a Cancel button and the default
+  /// button `ok`; nothing is focused.
+  final class DefaultButtonFixture : ActivationFixture {
+    Widget cancel;
+    Widget ok;
+    EventId cancelEvent;
+    EventId okEvent;
+
+    this() {
+      auto actions = new PressActionSystem();
+      actions.onRegister(host);
+      sys.setPressActions(actions);
+      root = new Widget(10);
+      root.components.focus = new Focus();
+      root.components.focus.modalRoot = true;
+      root.addChild(w);
+      cancelEvent = host.evId("cancel");
+      cancel = makeButton(11, cancelEvent);
+      okEvent = host.evId("ok");
+      ok = makeButton(12, okEvent);
+      ok.components.defaultButton = new DefaultButton();
+      host.focusWidget(null);
+    }
+
+    /// Ids of the view events sent since the last call.
+    EventId[] takeIds() {
+      EventId[] ids;
+      foreach (ref ev; host.sentEvents) {
+        if (ev.getKind() == AppEvent.Kind.view) {
+          ids ~= ev.getView().id;
+        }
+      }
+      host.sentEvents = null;
+      return ids;
+    }
+
+    private Widget makeButton(uint id, EventId event) {
+      auto button = new Widget(id);
+      button.components.pressAction = new PressAction();
+      button.components.pressAction.event = event;
+      root.addChild(button);
+      return button;
     }
   }
 
@@ -417,4 +512,73 @@ unittest {
   assert(state.byKey);
   f.sys.onWidgetReleased(f.w);
   assert(!state.byKey);
+}
+
+// Enter presses the default button of the modal root, unless a focused button
+// takes Enter itself; Space never does.
+unittest {
+  auto f = new DefaultButtonFixture();
+  const ok = f.okEvent;
+
+  /// Presses and releases `k` with `w` focused (null = nothing).
+  EventId[] tap(Widget w, in AppEvent.KeyData k) {
+    f.host.focusWidget(w);
+    f.down(k);
+    f.down(repeated(k));
+    f.up(k);
+    return f.takeIds();
+  }
+
+  assert(tap(null, enterKey) == [ok]);
+  assert(tap(f.w, enterKey) == [ok], "a checkbox yields Enter");
+  assert(tap(f.w, spaceKey) == [f.activate]);
+  assert(tap(f.cancel, enterKey) == [f.cancelEvent]);
+  assert(tap(f.cancel, spaceKey) == [f.cancelEvent]);
+  f.cancel.components.pressAction.yieldsEnter = true;
+  assert(tap(f.cancel, enterKey) == [ok], "a combobox yields Enter");
+  assert(tap(f.cancel, spaceKey) == [f.cancelEvent]);
+  assert(tap(null, spaceKey).length == 0);
+  assert(tap(null, withCtrl(enterKey)).length == 0);
+
+  // Without a usable default button Enter goes to the focused widget.
+  f.ok.inputEnabled = false;
+  assert(tap(f.w, enterKey) == [f.activate]);
+  assert(tap(f.cancel, enterKey) == [f.cancelEvent]);
+  f.host.focusWidget(null);
+  assert(!f.down(enterKey) && !f.up(enterKey));
+  f.ok.inputEnabled = true;
+  f.ok.visible = false;
+  assert(tap(f.w, enterKey) == [f.activate]);
+  f.ok.visible = true;
+  f.root.components.focus.modalRoot = false;
+  assert(tap(f.w, enterKey) == [f.activate]);
+}
+
+// The default button is hidden, disabled or released while Enter is held; a
+// focus change does not matter.
+unittest {
+  auto f = new DefaultButtonFixture();
+  assert(f.down(enterKey));
+  f.host.focusWidget(f.cancel);
+  assert(f.up(enterKey));
+  assert(f.takeIds() == [f.okEvent]);
+  f.host.focusWidget(null);
+
+  f.down(enterKey);
+  f.ok.visible = false;
+  assert(f.up(enterKey));
+  assert(f.takeIds().length == 0);
+  f.ok.visible = true;
+
+  f.down(enterKey);
+  f.ok.inputEnabled = false;
+  assert(f.up(enterKey));
+  assert(f.takeIds().length == 0);
+  f.ok.inputEnabled = true;
+
+  f.down(enterKey);
+  f.sys.onWidgetReleased(f.ok);
+  f.ok.release();
+  f.up(enterKey);
+  assert(f.takeIds().length == 0);
 }

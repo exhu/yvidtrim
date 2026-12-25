@@ -9,6 +9,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `yguilib` default dialog button (`ButtonBuilder.defaultButton`): `Enter`
+  presses it whatever is focused, except another push button. A focused text
+  field commits first.
+- `Enter` confirms the UI scale dialog.
+
+### Changed
+
+- The Jump to timecode dialog has `OK` (`Enter`) and `Cancel` buttons instead of
+  `Close`. A rejected entry stays in the field.
+
+### Fixed
+
+- Closing the Jump to timecode dialog after typing no longer jumps.
+
 ## [0.23.0] - 2026-12-25
 
 ### Added

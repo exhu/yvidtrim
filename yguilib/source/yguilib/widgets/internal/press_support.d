@@ -1,10 +1,12 @@
 /**
  * press_support.d - Helpers of the press and animation systems: active widget
- * set, `PressState` and `HoverState` marking, and activation keys.
+ * set, `PressState` and `HoverState` marking, activation keys, and the default
+ * button of a dialog.
  */
 module yguilib.widgets.internal.press_support;
 
 import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.internal.common : isModalRoot, scopeRootFromRoot;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget;
@@ -178,14 +180,47 @@ bool isActivationKey(in AppEvent.KeyData k) {
   if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
     return false;
   }
+  return isEnterKey(k) || isSpaceKey(k);
+}
+
+/// Returns true for the Enter and keypad Enter keys, with any modifiers.
+bool isEnterKey(in AppEvent.KeyData k) {
   return k.key == Keycode.return_ || k.scancode == Scancode.return_ ||
-    k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter ||
-    isSpaceKey(k);
+    k.key == Keycode.kpEnter || k.scancode == Scancode.kpEnter;
 }
 
 /// Returns true for the Space key, with any modifiers.
 bool isSpaceKey(in AppEvent.KeyData k) {
   return k.key == Keycode.space || k.scancode == Scancode.space;
+}
+
+/// Returns the visible, enabled `DefaultButton` with a `PressAction` inside the
+/// active modal root of the window root `root` (allowed to be null), or null
+/// if there is no such button or no modal root.
+Widget defaultButtonFromRoot(Widget root) {
+  Widget scopeRoot = scopeRootFromRoot(root);
+  if (scopeRoot is null || !isModalRoot(scopeRoot)) {
+    return null;
+  }
+  return defaultButtonIn(scopeRoot);
+}
+
+/// Returns the first usable default button in the subtree of `w`, or null.
+Widget defaultButtonIn(Widget w) {
+  if (w.getReleased() || !w.visible || !w.inputEnabled) {
+    return null;
+  }
+  if (w.components.defaultButton !is null &&
+      w.components.pressAction !is null) {
+    return w;
+  }
+  foreach (child; w.getChildren()) {
+    Widget found = defaultButtonIn(child);
+    if (found !is null) {
+      return found;
+    }
+  }
+  return null;
 }
 
 // Unit tests for ActiveWidgets
