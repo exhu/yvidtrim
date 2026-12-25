@@ -501,7 +501,7 @@ struct DialogStyle {
   float cardPadding = 16.0f;
   /// Gap between the children of a dialog card (header, body, ...).
   float cardGap = 10.0f;
-  /// Corner radius of a dialog card background.
+  /// Corner radius of a dialog card.
   float cardRadius = 8.0f;
   /// Default dialog card background colour.
   ThemeColor cardBg = fromRole(ColorRole.surfaceRaised);

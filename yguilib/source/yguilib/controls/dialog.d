@@ -127,8 +127,8 @@ bool isDialogOpen(UiSystem ui, const Widget dialog) {
 /**
  * Fluent builder for a dialog card: a fixed-size column flex container
  * (padding `DialogStyle.cardPadding`, gap `DialogStyle.cardGap`, children
- * stretched) with a rounded background (radius `DialogStyle.cardRadius`) and
- * a border (width `DialogStyle.cardBorderWidth`).
+ * stretched) with a background and a border (width
+ * `DialogStyle.cardBorderWidth`), both rounded by `DialogStyle.cardRadius`.
  * It consumes clicks (`handleInput`) so they do not reach the layer
  * backdrop, and it is hidden until shown with `showDialog`.
  */
@@ -192,11 +192,8 @@ struct DialogCardBuilder {
       .gap(look.cardGap)
       .justify(JustifyContent.start)
       .alignItems(AlignItems.stretch);
-    // The border stays square-cornered, so `applyFace` must not draw it.
-    applyFace(b, FaceSpec(bg, border, 0.0f, look.cardRadius));
-    return b.border(border)
-      .borderWidth(look.cardBorderWidth)
-      .boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
+    applyFace(b, FaceSpec(bg, border, look.cardBorderWidth, look.cardRadius));
+    return b.boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
       .handleInput(true)
       .build();
   }
@@ -579,6 +576,7 @@ unittest {
 
 // DialogCardBuilder: fixed size, padding, gap, rounded bg, border, hidden.
 unittest {
+  import yguilib.widgets.drawing_comp : Border;
   import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
     SizingMode;
 
@@ -609,6 +607,8 @@ unittest {
   assert(card.components.background.cornerRadius == look.cardRadius);
   assert(card.components.border.color == border);
   assert(card.components.border.width == 1.0f);
+  assert(card.components.border.style == Border.Style.round);
+  assert(card.components.border.cornerRadius == look.cardRadius);
 
   DialogCardBuilder defaults;
   auto plain = defaults.build(h.ui, h.layer);
