@@ -41,6 +41,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_sync : assignIfChanged, updateCaption,
@@ -965,13 +966,13 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
 
     const bool lit = !it.isSeparator && !state.highlighted.isNull &&
       state.highlighted.get == index;
-    applyRowBg(w, lit ? style.highlightBg : ColorF(0, 0, 0, 0));
+    applyRowBg(w, lit ? style.highlightBg : ThemeColor(ColorF(0, 0, 0, 0)));
     if (it.isSeparator) {
       return;
     }
-    const ColorF labelColor = !it.enabled ? style.disabledText
+    const ThemeColor labelColor = !it.enabled ? style.disabledText
       : (lit ? style.highlightText : style.text);
-    const ColorF shortcutColor = !it.enabled ? style.disabledText
+    const ThemeColor shortcutColor = !it.enabled ? style.disabledText
       : (lit ? style.highlightText : style.shortcutText);
     applyText(label, it.label, labelColor);
     applyCheck(label, it.checkable && it.checked, labelColor);
@@ -979,7 +980,7 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
   }
 
 private:
-  void buildRowLabel(Widget row, string textName, ColorF color) {
+  void buildRowLabel(Widget row, string textName, ThemeColor color) {
     Widget label = WidgetBuilder.make(ui)
       .parent(row)
       .name(textName)
@@ -995,7 +996,7 @@ private:
 
   /// Builds the hidden check mark widget of `label`. It is as tall as the
   /// label, so that the mark is centered in it.
-  void buildRowCheck(Widget label, string checkName, ColorF color) {
+  void buildRowCheck(Widget label, string checkName, ThemeColor color) {
     auto icon = new IconComponent();
     icon.style.size = style.checkColumnWidth;
     icon.style.strokeWidth =
@@ -1019,7 +1020,7 @@ private:
     return style.checkColumnWidth + style.checkGap;
   }
 
-  void buildRowText(Widget row, string textName, ColorF color) {
+  void buildRowText(Widget row, string textName, ThemeColor color) {
     WidgetBuilder.make(ui)
       .parent(row)
       .name(textName)
@@ -1062,7 +1063,7 @@ private:
     }
   }
 
-  static void applyRowBg(Widget w, ColorF c) {
+  static void applyRowBg(Widget w, ThemeColor c) {
     if (w.components.background.color != c) {
       w.components.background.color = c;
       w.update(WidgetUpdateScope.visuals);
@@ -1080,7 +1081,7 @@ private:
 
   /// Reserves the check column of `label` when the menu has a checkable item,
   /// and shows the mark in it when `checked`.
-  void applyCheck(Widget label, bool checked, ColorF color) {
+  void applyCheck(Widget label, bool checked, ThemeColor color) {
     const bool column = hasAnyCheckable();
     applyCheckColumn(label, column);
     Widget check = label.getChildren()[0];
@@ -1109,7 +1110,7 @@ private:
     label.update(WidgetUpdateScope.layout);
   }
 
-  static void applyText(Widget w, string caption, ColorF color) {
+  static void applyText(Widget w, string caption, ThemeColor color) {
     updateCaption(w, caption);
     if (assignIfChanged(w.components.textLabel.color, color)) {
       w.update(WidgetUpdateScope.visuals);

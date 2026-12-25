@@ -35,6 +35,7 @@
       "targetType": "library",
       "targetPath": "../_build",
       "excludedSourceFiles": [
+        "source/yguilib/internal/theme_test.d",
         "source/yguilib/render/canvas_test.d",
         "source/yguilib/render/renderer_test.d",
         "source/yguilib/render/video_test.d",

@@ -18,6 +18,7 @@ import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.events.event_id : EventId;
+import yguilib.theme : isThemeColorArg;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -62,13 +63,14 @@ struct ButtonBuilder {
   }
 
   /// Sets the normal background colour.
-  ref ButtonBuilder bg(ColorF color) return {
+  ref ButtonBuilder bg(C)(C color) return if (isThemeColorArg!C) {
     buttonStyle.normal.bg = color;
     return this;
   }
 
   /// Sets the border colour and width.
-  ref ButtonBuilder border(ColorF color, float width) return {
+  ref ButtonBuilder border(C)(C color, float width) return
+  if (isThemeColorArg!C) {
     buttonStyle.normal.border = color;
     fShape.borderWidth = width;
     return this;
@@ -125,7 +127,8 @@ struct ButtonBuilder {
 
   /// Makes the button react to the pointer: it fades to these background and
   /// border colours while hovered, except while checked.
-  ref ButtonBuilder hoverColors(ColorF bg, ColorF border) return {
+  ref ButtonBuilder hoverColors(B, R)(B bg, R border) return
+  if (isThemeColorArg!B && isThemeColorArg!R) {
     buttonStyle.hovered.bg = bg;
     buttonStyle.hovered.border = border;
     hasHover = true;
@@ -133,7 +136,8 @@ struct ButtonBuilder {
   }
 
   /// Sets the fully pressed background and border colours.
-  ref ButtonBuilder pressedColors(ColorF bg, ColorF border) return {
+  ref ButtonBuilder pressedColors(B, R)(B bg, R border) return
+  if (isThemeColorArg!B && isThemeColorArg!R) {
     buttonStyle.pressed.bg = bg;
     buttonStyle.pressed.border = border;
     return this;

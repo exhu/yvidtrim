@@ -18,6 +18,7 @@ import yguilib.render.render_types : black, brightWhite, ColorF, PointF,
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.style : defaultVideoLetterbox;
+import yguilib.theme : ThemeColor;
 import yguilib.timers : TimerId, invalidTimerId;
 import yguilib.video.clock : MediaClock;
 import yguilib.video.frame : VideoFrame;
@@ -313,9 +314,9 @@ final class VideoSurface : WidgetComponent {
   /// a visuals update after changing it.
   VideoTransform transform;
   /// Color of the content rect around the fitted frame.
-  ColorF letterbox = defaultVideoLetterbox;
+  ThemeColor letterbox = defaultVideoLetterbox;
   /// Color multiplied into the video, e.g. to dim or tint one view.
-  ColorF tint = brightWhite;
+  ThemeColor tint = brightWhite;
   /**
    * View event sent for each frame about to be shown, with a
    * `VideoPresented` payload (pts in microseconds, frame generation).

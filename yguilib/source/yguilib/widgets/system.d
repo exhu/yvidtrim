@@ -3,6 +3,8 @@ module yguilib.widgets.system;
 import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
+import yguilib.style : darkPalette;
+import yguilib.theme : ThemeModel, ThemePalette;
 import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : FocusControl, UiRegistry;
 import yguilib.widgets.widget : Widget;
@@ -11,10 +13,14 @@ import yguilib.window : Window;
 
 /// Narrow host interface providing UI-system services needed by WidgetSystems:
 /// `sendAppEvent`, main-thread timers, the text clipboard, view registries
-/// (`UiRegistry`), and explicit focus (`FocusControl`).
+/// (`UiRegistry`), explicit focus (`FocusControl`) and the theme.
 interface WidgetSystemHost : UiRegistry, FocusControl {
   /// Posts `ev` to the event queue (callable from any thread).
   void sendAppEvent(AppEvent ev);
+
+  /// Returns the current theme (never null). `getTheme().colorFrom(c)` gives
+  /// the color to draw; `setKind` switches the theme. Main-thread only.
+  ThemeModel getTheme();
 
   /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
   /// Headless (no main window) systems use an in-process clipboard.
@@ -144,11 +150,22 @@ struct WidgetSystemContext {
   /// `unclippedWidgets` before running remaining `preLayout` systems.
   bool unclippedDirty;
 
+  /// Returns the palette of the current theme; the dark one without a host.
+  ref const(ThemePalette) getPalette() {
+    return paletteFromHost(host);
+  }
+
   /// Returns `unclippedWidgets` when populated, falling back to
   /// `visibleWidgets` for isolated unit tests that only set `visibleWidgets`.
   VisibleWidgets getPreLayoutWidgets() nothrow @safe {
     return unclippedWidgets.length > 0 ? unclippedWidgets : visibleWidgets;
   }
+}
+
+/// Returns the palette of the current theme of `host`, or the dark palette if
+/// `host` is null (isolated unit tests).
+ref const(ThemePalette) paletteFromHost(WidgetSystemHost host) {
+  return host is null ? darkPalette : host.getTheme().getPalette();
 }
 
 /// Base class for all internal and user-defined systems that process
@@ -271,6 +288,13 @@ abstract class WidgetSystem {
   /// Phase 2b: a frame requested with `requestFrame`. Step the animations by
   /// `time.dtSec` and request again while some are running.
   void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {}
+
+  /**
+   * Phase 3, before layout: the theme changed. Painting looks up the new colors
+   * itself and the whole tree is repainted; override this only to refresh
+   * colors the system has computed. `ctx.renderer` may be null.
+   */
+  void onThemeChanged(ref WidgetSystemContext ctx) {}
 
   /// Phase 3a: Pre-layout update (bindings, data array sync).
   void preLayout(ref WidgetSystemContext ctx) {}
@@ -418,6 +442,7 @@ unittest {
   customSys.update(ctx);
   customSys.onTimer(ctx, 1, 0.016f);
   customSys.onFrame(ctx, FrameTime(0, 0.016f));
+  customSys.onThemeChanged(ctx);
   customSys.preLayout(ctx);
   customSys.layout(ctx);
   customSys.postLayout(ctx);

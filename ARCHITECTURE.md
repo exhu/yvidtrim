@@ -29,7 +29,7 @@ yvidtrim/
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
-│   │   ├── uisystem.d, model.d, model_registry.d, timers.d, style.d # (look)
+│   │   ├── uisystem.d, model.d, model_registry.d, timers.d, style.d, theme.d
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
@@ -228,15 +228,15 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
 - Zero-CPU Idle Sleep: `requestFrame` for short animations, timers for slow.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
-  user extensions; shared internal helpers go in `internal.common`).
-- Widget Release: `releaseWidget` disposes bottom-up.
+  user extensions; shared code: `internal.common`). `releaseWidget`: bottom-up.
 - Event ids & payloads: `UiSystem.getEvents()` = `EventRegistry` (`event_id.d`,
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
   `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned): `.matches`
   / `.payload(ev)`. Views apply `renameIds`, then `ViewArguments.events`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
-- `WidgetUpdateScope` limits relayout; `assets/<pkg>/` is `import()`ed.
+- `WidgetUpdateScope` limits relayout. `ThemeColor`s resolve when painted, so a
+  theme switch (`ThemeModel`) only repaints. `assets/<pkg>/` is `import()`ed.
 ## Extension Recipes
 ### Adding a Private C Wrapper Library
 `<proj>-clibs/<proj>_<libname>.[h|c]` (opaque handles, `<proj>_<libname>_`

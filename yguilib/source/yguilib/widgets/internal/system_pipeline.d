@@ -149,6 +149,15 @@ final class WidgetSystemPipeline {
     return aggregate;
   }
 
+  /// Phase 3, before layout: calls `onThemeChanged(ctx)` on all systems.
+  /// Note: `window` is allowed to be null in headless tests.
+  void notifyThemeChanged(Window window) {
+    WidgetSystemContext ctx = makeContext(window);
+    foreach (s; systems[].dup) {
+      s.onThemeChanged(ctx);
+    }
+  }
+
   /// Phase 2a: Runs `update(ctx)` on all `SystemPhase.update` systems.
   /// Note: `window` is allowed to be null in headless tests.
   void runUpdatePhase(Window window) {

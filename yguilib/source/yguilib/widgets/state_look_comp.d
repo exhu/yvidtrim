@@ -7,8 +7,9 @@
 module yguilib.widgets.state_look_comp;
 
 import std.math : round;
-import yguilib.render.render_types : ColorF, lerpColor, PointF;
+import yguilib.render.render_types : lerpColor, PointF;
 import yguilib.style : ButtonStyle, WidgetColors;
+import yguilib.theme : isThemeColorArg, ThemeColor, ThemePalette;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
@@ -133,8 +134,8 @@ package(yguilib):
   }
 
   /// Advances the animations of `w` by `dt` seconds; returns true while one
-  /// is still running.
-  bool step(Widget w, float dt) {
+  /// is still running. Fades mix the colors of `palette`.
+  bool step(Widget w, float dt, const ref ThemePalette palette) {
     assert(w !is null, "w must not be null");
     if (!isAnimating()) {
       return false;
@@ -152,27 +153,29 @@ package(yguilib):
     if (hoverProgress >= hoverPulsePeak) {
       isPulsePending = false;
     }
-    showAnimatedColors(w);
+    showAnimatedColors(w, palette);
     applySink(w, cast(int) round(pressProgress * style.sinkPx));
     return isAnimating();
   }
 
   /// Applies background and border of an enabled `w` for the current progress
-  /// of the animations.
-  void showAnimatedColors(Widget w) {
+  /// of the animations. Fades mix the colors of `palette`.
+  void showAnimatedColors(Widget w, const ref ThemePalette palette) {
     assert(w !is null, "w must not be null");
     const WidgetColors rest = restColors(true);
     applyBgAndBorderColors(
       w,
-      lerpColor(
-        lerpColor(rest.bg, style.hovered.bg, hoverProgress),
+      mixColors(
+        mixColors(rest.bg, style.hovered.bg, hoverProgress, palette),
         style.pressed.bg,
-        pressProgress
+        pressProgress,
+        palette
       ),
-      lerpColor(
-        lerpColor(rest.border, style.hovered.border, hoverProgress),
+      mixColors(
+        mixColors(rest.border, style.hovered.border, hoverProgress, palette),
         style.pressed.border,
-        pressProgress
+        pressProgress,
+        palette
       )
     );
   }
@@ -205,6 +208,20 @@ private:
     timer.stepTowards(sec > 0.0f ? dt / sec : 1.0f, forward);
   }
 
+  /// Mixes `a` and `b`. At both ends the color itself is returned, so that it
+  /// follows a theme switch; in between a fixed color of `palette`.
+  static ThemeColor mixColors(
+    in ThemeColor a, in ThemeColor b, float t, const ref ThemePalette palette
+  ) nothrow @safe @nogc {
+    if (t <= 0.0f) {
+      return a;
+    }
+    if (t >= 1.0f) {
+      return b;
+    }
+    return ThemeColor(lerpColor(a.resolve(palette), b.resolve(palette), t));
+  }
+
   /// Moves the contents of `w` down by `sink` whole pixels, at most by its
   /// bottom padding.
   static void applySink(Widget w, int sink) {
@@ -232,12 +249,14 @@ void applyRestColors(Widget w, in WidgetColors c) {
 
 /// Sets the hovered background of `w` (must carry a `StateLook`) and shows it
 /// at once as far as `w` is hovered. For effects that animate the colour.
-void applyHoverBg(Widget w, ColorF color) {
+/// `palette` is the current one (`WidgetSystemContext.getPalette`).
+void applyHoverBg(C)(Widget w, C color, const ref ThemePalette palette)
+if (isThemeColorArg!C) {
   assert(w !is null, "w must not be null");
   auto look = w.components.stateLook;
   assert(look !is null, "w must carry a StateLook");
   look.style.hovered.bg = color;
   if (look.getHoverProgress() > 0.0f && isEffectivelyEnabled(w)) {
-    look.showAnimatedColors(w);
+    look.showAnimatedColors(w, palette);
   }
 }

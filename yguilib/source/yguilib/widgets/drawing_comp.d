@@ -4,6 +4,7 @@ import yguilib.render.render_types : ColorF, PointF;
 import yguilib.style : BoxShadow, defaultBackgroundRadius,
   defaultBorderDashGap, defaultBorderDashLen, defaultBorderRadius,
   defaultBorderWidth, defaultTextLabelColor, WidgetColors;
+import yguilib.theme : isThemeColorArg, ThemeColor, themeColorFrom;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -20,8 +21,8 @@ class Background : WidgetComponent {
     none,
   }
 
-  this(ColorF color, Style style, float cornerRadius) {
-    this.color = color;
+  this(C)(C color, Style style, float cornerRadius) if (isThemeColorArg!C) {
+    this.color = themeColorFrom(color);
     this.style = style;
     this.cornerRadius = cornerRadius;
   }
@@ -31,15 +32,16 @@ class Background : WidgetComponent {
     return this;
   }
 
-  static Background rect(ColorF color) {
+  static Background rect(C)(C color) if (isThemeColorArg!C) {
     return new Background(color, Style.rect, defaultBackgroundRadius);
   }
 
-  static Background round(ColorF color, float cornerRadius) {
+  static Background round(C)(C color, float cornerRadius)
+  if (isThemeColorArg!C) {
     return new Background(color, Style.round, cornerRadius);
   }
 
-  ColorF color;
+  ThemeColor color;
   Style style;
   float cornerRadius = defaultBackgroundRadius;
   /// Optional drop shadow drawn under the background shape.
@@ -50,9 +52,9 @@ class TextLabel : WidgetComponent {
   // TODO RTL support
   alias Alignment = TextAlignment;
 
-  this(string caption, ColorF color) {
+  this(C)(string caption, C color) if (isThemeColorArg!C) {
     this.caption = caption;
-    this.color = color;
+    this.color = themeColorFrom(color);
   }
 
   TextLabel withFontSize(float pt) {
@@ -90,7 +92,7 @@ class TextLabel : WidgetComponent {
   // 0 or infinity must fallback to defaultFontPtSize
   float fontSize = defaultFontPtSize;
   string caption = "TextLabel";
-  ColorF color = defaultTextLabelColor;
+  ThemeColor color = defaultTextLabelColor;
   /// When true, enables line wrapping and preserves explicit line breaks.
   /// When false, newlines ('\r\n', '\n', '\r') are replaced with spaces.
   bool multiline;
@@ -120,8 +122,8 @@ class Border : WidgetComponent {
     none,
   }
 
-  this(ColorF color, float width, Style style) {
-    this.color = color;
+  this(C)(C color, float width, Style style) if (isThemeColorArg!C) {
+    this.color = themeColorFrom(color);
     this.width = width;
     this.style = style;
   }
@@ -137,35 +139,37 @@ class Border : WidgetComponent {
     return this;
   }
 
-  static Border rect(ColorF color, float width) {
+  static Border rect(C)(C color, float width) if (isThemeColorArg!C) {
     return new Border(color, width, Style.rect);
   }
 
-  static Border round(ColorF color, float cornerRadius, float width) {
+  static Border round(C)(C color, float cornerRadius, float width)
+  if (isThemeColorArg!C) {
     auto b = new Border(color, width, Style.round);
     b.cornerRadius = cornerRadius;
     return b;
   }
 
-  static Border dashed(
-    ColorF color,
+  static Border dashed(C)(
+    C color,
     float width,
     float dashLen,
     float gap
-  ) {
+  ) if (isThemeColorArg!C) {
     auto b = new Border(color, width, Style.dashed);
     b.dashLen = dashLen;
     b.gap = gap;
     return b;
   }
 
-  static Border roundDashed(ColorF color, float cornerRadius, float width) {
+  static Border roundDashed(C)(C color, float cornerRadius, float width)
+  if (isThemeColorArg!C) {
     auto b = new Border(color, width, Style.roundDashed);
     b.cornerRadius = cornerRadius;
     return b;
   }
 
-  ColorF color;
+  ThemeColor color;
   Style style;
   /// logical points
   float width = defaultBorderWidth;
@@ -468,7 +472,8 @@ void applyColors(Widget w, in WidgetColors c) {
 
 /// Applies background and border colors to `w`.
 /// `w` is allowed to be null (no-op).
-void applyBgAndBorderColors(Widget w, ColorF bg, ColorF border) {
+void applyBgAndBorderColors(B, R)(Widget w, B bg, R border)
+if (isThemeColorArg!B && isThemeColorArg!R) {
   if (w is null || w.getReleased()) {
     return;
   }

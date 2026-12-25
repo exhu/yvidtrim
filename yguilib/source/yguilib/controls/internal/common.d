@@ -13,6 +13,7 @@ import yguilib.style : CheckmarkStyle, defaultDisabledColors,
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
+import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -200,8 +201,8 @@ void attachRenamedView(
 
 /// Background and border of a widget.
 struct FaceSpec {
-  ColorF bg;
-  ColorF border;
+  ThemeColor bg;
+  ThemeColor border;
   /// Border width; 0 omits the border.
   float borderWidth = 0.0f;
   /// Corner radius; 0 gives a rectangular background and border.
@@ -529,7 +530,8 @@ unittest {
   );
   assert(root.rect == RectF(1, 2, 40, 20));
   applyFace(root.builder, FaceSpec(
-    ColorF(0.1f, 0.1f, 0.1f, 1.0f), ColorF(1, 1, 1, 1), 1.0f, 3.0f
+    ThemeColor(ColorF(0.1f, 0.1f, 0.1f, 1.0f)),
+    ThemeColor(ColorF(1, 1, 1, 1)), 1.0f, 3.0f
   ));
   auto w = root.builder.build();
   assert(w.name == "root" && w.rect == root.rect);
@@ -538,7 +540,9 @@ unittest {
   assert(w.components.border.style == Border.Style.round);
 
   auto flat = WidgetBuilder.make(ui);
-  applyFace(flat, FaceSpec(ColorF(0, 0, 0, 1), ColorF(1, 1, 1, 1)));
+  applyFace(flat, FaceSpec(
+    ThemeColor(ColorF(0, 0, 0, 1)), ThemeColor(ColorF(1, 1, 1, 1))
+  ));
   auto f = flat.build();
   assert(f.components.background.style == Background.Style.rect);
   assert(f.components.border is null);

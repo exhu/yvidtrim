@@ -65,7 +65,7 @@ final class StateLookSystem : WidgetSystem {
     anim.step((Widget w) {
       auto look = w.components.stateLook;
       const bool running = look !is null && isEffectivelyEnabled(w) &&
-        look.step(w, time.dtSec);
+        look.step(w, time.dtSec, ctx.getPalette());
       if (!running && (look is null || look.isAtRest())) {
         lit.remove(w);
       }
@@ -206,7 +206,7 @@ version (unittest) {
     }
 
     ColorF bg() {
-      return w.components.background.color;
+      return host.getTheme().colorFrom(w.components.background.color);
     }
   }
 }
@@ -393,15 +393,43 @@ unittest {
 
 // applyHoverBg: shown at once only as far as the widget is hovered.
 unittest {
+  import yguilib.style : darkPalette;
   import yguilib.widgets.state_look_comp : applyHoverBg;
 
   const red = ColorF(1, 0, 0, 1);
   auto f = new LookFixture();
-  applyHoverBg(f.w, red);
+  applyHoverBg(f.w, red, darkPalette);
   assert(f.bg() == f.look.style.normal.bg);
   f.setHovered(true);
   f.settle();
   assert(f.bg() == red);
-  applyHoverBg(f.w, ColorF(0, 0, 1, 1));
+  applyHoverBg(f.w, ColorF(0, 0, 1, 1), darkPalette);
   assert(f.bg() == ColorF(0, 0, 1, 1));
+}
+
+// Fades mix resolved colors; a settled look keeps the reference, so that it
+// follows a theme switch.
+unittest {
+  import yguilib.theme : ColorRole, ThemeColor, ThemeKind;
+
+  const rest = ThemeColor.fromPair(ColorF(0, 0, 0, 1), ColorF(1, 1, 1, 1));
+  const hovered = ThemeColor.fromRole(ColorRole.accent);
+  auto f = new LookFixture();
+  f.look.style.normal.bg = rest;
+  f.look.style.hovered.bg = hovered;
+  f.look.reset(f.w);
+  auto bg = f.w.components.background;
+  assert(bg.color == rest);
+
+  f.host.getTheme().setKind(ThemeKind.light);
+  f.setHovered(true);
+  f.tick();
+  assert(bg.color.isFixed());
+  // Close to white: the fade starts from the light half of the pair.
+  assert(f.bg().r > 0.5f && f.bg().r < 1.0f);
+  f.settle();
+  assert(bg.color == hovered);
+  f.setHovered(false);
+  f.settle();
+  assert(bg.color == rest);
 }

@@ -11,12 +11,13 @@ import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.style : defaultTextLabelColor;
+import yguilib.theme : ThemePalette;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
 import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
   VideoSurface, VideoOrientation;
-import yguilib.widgets.system : SystemPhase, WidgetSystem,
+import yguilib.widgets.system : paletteFromHost, SystemPhase, WidgetSystem,
   WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidgets;
 import yguilib.widgets.internal.layout_text : lineStepFromFont;
@@ -49,14 +50,14 @@ final class WidgetPainterSystem : WidgetSystem {
     if (ctx.renderer is null || ctx.visibleWidgets.length == 0) {
       return;
     }
-    setDrawWidgets(ctx.visibleWidgets, ctx.renderer);
+    setDrawWidgets(ctx.visibleWidgets, ctx.renderer, ctx.getPalette());
   }
 
   void drawTree(VisibleWidgets widgets, Renderer r) {
     assert(widgets !is null);
     assert(r !is null);
 
-    setDrawWidgets(widgets, r);
+    setDrawWidgets(widgets, r, paletteFromHost(host));
     r.flush();
     foreach (ref vw; widgets) {
       vw.widget.setDirty(false);
@@ -64,7 +65,9 @@ final class WidgetPainterSystem : WidgetSystem {
   }
 
 private:
-  void setDrawWidgets(VisibleWidgets widgets, Renderer r) {
+  void setDrawWidgets(
+    VisibleWidgets widgets, Renderer r, const ref ThemePalette palette
+  ) {
     bool activeClip = false;
     RectF activeClipRect;
     scope(exit) {
@@ -86,13 +89,15 @@ private:
         activeClip = true;
         activeClipRect = vw.clipRect;
       }
-      drawWidget(vw.widget, vw.absRect, r);
+      drawWidget(vw.widget, vw.absRect, r, palette);
     }
   }
 
-  static void drawWidget(Widget w, in RectF absRect, Renderer r) {
+  static void drawWidget(
+    Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
+  ) {
     if (w.components.background !is null) {
-      drawBackground(w, absRect, r);
+      drawBackground(w, absRect, r, palette);
     }
 
     const RectF contentArea = w.getContentArea();
@@ -104,20 +109,23 @@ private:
     );
 
     if (w.components.videoSurface !is null) {
-      drawVideoSurface(w, absContentRect, r);
+      drawVideoSurface(w, absContentRect, r, palette);
     }
 
-    drawContents(w, absContentRect, r);
+    drawContents(w, absContentRect, r, palette);
 
     // The border outlines the outer box: drawn outside the content clip.
     if (w.components.border !is null) {
-      drawBorder(w, absRect, r);
+      drawBorder(w, absRect, r, palette);
     }
   }
 
   /// Draws the text label, text edit, and custom drawing of `w`, clipped to
   /// `absContentRect` when `w.clipContents` is set.
-  static void drawContents(Widget w, in RectF absContentRect, Renderer r) {
+  static void drawContents(
+    Widget w, in RectF absContentRect, Renderer r,
+    const ref ThemePalette palette
+  ) {
     if (w.clipContents) {
       r.pushClipRect(absContentRect);
     }
@@ -128,12 +136,12 @@ private:
     }
 
     if (w.components.icon !is null) {
-      drawIcon(w, absContentRect, r);
+      drawIcon(w, absContentRect, r, palette);
     } else if (w.components.textLabel !is null) {
-      drawTextLabel(w, absContentRect, r);
+      drawTextLabel(w, absContentRect, r, palette);
     }
     if (w.components.textEdit !is null) {
-      drawTextEdit(w.components.textEdit, absContentRect, r);
+      drawTextEdit(w.components.textEdit, absContentRect, r, palette);
     }
     drawCustom(w, absContentRect, r);
   }
@@ -163,14 +171,15 @@ private:
   /// stream's fitted frame, multiplied by the view's tint, clipped to
   /// it; nothing before the first upload.
   static void drawVideoSurface(
-    Widget w, in RectF absContentRect, Renderer r
+    Widget w, in RectF absContentRect, Renderer r,
+    const ref ThemePalette palette
   ) {
     VideoSurface vs = w.components.videoSurface;
     VideoTexture tex = vs.getStream().tex;
     if (tex is null || !tex.hasFrame()) {
       return;
     }
-    r.drawFillRect(absContentRect, vs.letterbox);
+    r.drawFillRect(absContentRect, vs.letterbox.resolve(palette));
     const int vw = tex.getWidth();
     const int vh = tex.getHeight();
     const VideoOrientation o = vs.getStream().orientation;
@@ -187,7 +196,8 @@ private:
     r.pushClipRect(absContentRect);
     scope(exit) r.popClipRect();
     r.drawTurnedVideo(
-      tex, fitted, vs.transform.sourceRectFromFrameSize(o, vw, vh), vs.tint,
+      tex, fitted, vs.transform.sourceRectFromFrameSize(o, vw, vh),
+      vs.tint.resolve(palette),
       vs.transform.quarterTurnsFromOrientation(o)
     );
   }
@@ -197,7 +207,8 @@ private:
 
   /// Draws only the drop shadow of the background shape of `absRect`.
   static void drawBackgroundShadow(
-    in Background comp, in RectF absRect, Renderer r
+    in Background comp, in RectF absRect, Renderer r,
+    const ref ThemePalette palette
   ) {
     auto c = r.getCanvas();
     if (c is null || comp.style == Background.Style.none) {
@@ -217,53 +228,64 @@ private:
     Shadow s;
     s.offset = comp.shadow.offset;
     s.blur = comp.shadow.blur;
-    s.color = comp.shadow.color;
+    s.color = comp.shadow.color.resolve(palette);
     c.setShadow(s);
     c.fillShadowOnly(shadowPath);
   }
 
-  static void drawBackground(Widget w, in RectF absRect, Renderer r) {
+  static void drawBackground(
+    Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
+  ) {
     auto comp = w.components.background;
     if (comp.shadow.isVisible()) {
-      drawBackgroundShadow(comp, absRect, r);
+      drawBackgroundShadow(comp, absRect, r, palette);
     }
     final switch(comp.style) {
       case Background.Style.rect:
-        r.drawFillRect(absRect, comp.color);
+        r.drawFillRect(absRect, comp.color.resolve(palette));
         break;
       case Background.Style.round:
-        r.drawFillRoundRect(absRect, comp.cornerRadius, comp.color);
+        r.drawFillRoundRect(
+          absRect, comp.cornerRadius, comp.color.resolve(palette)
+        );
         break;
       case Background.Style.none:{}
     }
   }
 
-  static void drawBorder(Widget w, in RectF absRect, Renderer r) {
+  static void drawBorder(
+    Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
+  ) {
     auto comp = w.components.border;
     final switch(comp.style) {
       case Border.Style.rect:
-        r.drawRectWithWidth(absRect, comp.width, comp.color);
+        r.drawRectWithWidth(absRect, comp.width, comp.color.resolve(palette));
         break;
       case Border.Style.dashed:
         r.drawRectDashed(
           absRect, comp.width, DashPattern(comp.dashLen, comp.gap),
-          comp.color
+          comp.color.resolve(palette)
         );
         break;
       case Border.Style.round:
-        r.drawRoundRect(absRect, comp.cornerRadius, comp.width, comp.color);
+        r.drawRoundRect(
+          absRect, comp.cornerRadius, comp.width, comp.color.resolve(palette)
+        );
         break;
       case Border.Style.roundDashed:
         r.drawRoundRectDashed(
           absRect, comp.cornerRadius, comp.width,
-          DashPattern(comp.dashLen, comp.gap), comp.color
+          DashPattern(comp.dashLen, comp.gap), comp.color.resolve(palette)
         );
         break;
       case Border.Style.none:{}
     }
   }
 
-  static void drawTextLabel(Widget w, in RectF absContentRect, Renderer r) {
+  static void drawTextLabel(
+    Widget w, in RectF absContentRect, Renderer r,
+    const ref ThemePalette palette
+  ) {
     auto comp = w.components.textLabel;
     if (comp is null || comp.caption.length == 0 || r is null) {
       return;
@@ -287,6 +309,7 @@ private:
     auto lines = layoutLines(comp.layoutCache, r, font, key);
 
     const float lineStep = lineStepFromFont(r, font);
+    const ColorF color = comp.color.resolve(palette);
 
     foreach (size_t i, const ref line; lines) {
       if (line.text.length == 0) {
@@ -294,12 +317,14 @@ private:
       }
       const float lineX = absContentRect.x + line.xOffset;
       const float lineY = absContentRect.y + cast(float)i * lineStep;
-      r.drawTextWithFont(line.text, PointF(lineX, lineY), comp.color, font);
+      r.drawTextWithFont(line.text, PointF(lineX, lineY), color, font);
     }
   }
 
   /// Draws the icon of `w` centered in `area`, in the caption colour.
-  static void drawIcon(Widget w, in RectF area, Renderer r) {
+  static void drawIcon(
+    Widget w, in RectF area, Renderer r, const ref ThemePalette palette
+  ) {
     import std.algorithm.comparison : min;
 
     auto icon = w.components.icon;
@@ -310,7 +335,7 @@ private:
     const float side = min(icon.style.size, area.width, area.height);
     const float factor = side / icon.getIcon().viewBox;
     const ColorF color = w.components.textLabel !is null
-      ? w.components.textLabel.color : defaultTextLabelColor;
+      ? w.components.textLabel.color.resolve(palette) : defaultTextLabelColor;
     c.save();
     scope(exit) c.restore();
     // Whole logic units keep the straight edges of the glyphs sharp.
@@ -341,7 +366,8 @@ private:
   static void drawTextEdit(
     TextEditComponent comp,
     in RectF absContentRect,
-    Renderer r
+    Renderer r,
+    const ref ThemePalette palette
   ) {
     if (absContentRect.width <= 0.0f || absContentRect.height <= 0.0f) {
       return;
@@ -362,10 +388,13 @@ private:
       const sel = st.getSelection();
       const float sx = comp.offsets.xFromIndex(sel.start);
       const float ex = comp.offsets.xFromIndex(sel.end);
-      r.drawFillRect(RectF(x0 + sx, y, ex - sx, textH), comp.style.selectionBg);
+      r.drawFillRect(
+        RectF(x0 + sx, y, ex - sx, textH),
+        comp.style.selectionBg.resolve(palette)
+      );
     }
 
-    const ColorF tc = comp.style.text;
+    const ColorF tc = comp.style.text.resolve(palette);
     if (comp.preedit.length == 0) {
       r.drawTextWithFont(st.text, PointF(x0, y), tc, font);
     } else {
@@ -379,7 +408,7 @@ private:
       const float lineH = comp.style.preeditUnderlineWidth;
       r.drawFillRect(
         RectF(x0 + cx, y + textH - lineH, pw, lineH),
-        comp.style.preeditUnderline
+        comp.style.preeditUnderline.resolve(palette)
       );
     }
 
@@ -387,7 +416,7 @@ private:
       const float caretX = floor(absContentRect.x + comp.caretViewX(r));
       r.drawFillRect(
         RectF(caretX, y, comp.style.caretWidth, textH),
-        comp.style.caret
+        comp.style.caret.resolve(palette)
       );
     }
   }

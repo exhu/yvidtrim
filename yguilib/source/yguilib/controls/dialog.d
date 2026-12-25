@@ -35,6 +35,7 @@ import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : BoxShadow, DialogStyle;
+import yguilib.theme : isThemeColorArg, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -154,13 +155,13 @@ struct DialogCardBuilder {
   }
 
   /// Sets the background colour.
-  ref DialogCardBuilder bgColor(ColorF color) return {
+  ref DialogCardBuilder bgColor(C)(C color) return if (isThemeColorArg!C) {
     bg = color;
     return this;
   }
 
   /// Sets the border colour.
-  ref DialogCardBuilder borderColor(ColorF color) return {
+  ref DialogCardBuilder borderColor(C)(C color) return if (isThemeColorArg!C) {
     border = color;
     return this;
   }
@@ -207,8 +208,8 @@ private:
   float cardWidth = look.cardWidth;
   float cardHeight = look.cardHeight;
   bool fAutoSize;
-  ColorF bg = look.cardBg;
-  ColorF border = look.cardBorder;
+  ThemeColor bg = look.cardBg;
+  ThemeColor border = look.cardBorder;
   BoxShadow cardShadow = look.cardShadow;
 }
 

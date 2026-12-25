@@ -104,7 +104,7 @@ final class ShimmerSystem : WidgetSystem {
     active = active.remove!(w => !isHoverShown(w));
     foreach (w; active) {
       if (auto shimmer = w.components.get!ShimmerComponent()) {
-        applyHoverBg(w, shimmer.step(time.dtSec));
+        applyHoverBg(w, shimmer.step(time.dtSec), ctx.getPalette());
       }
     }
     requestFrameIfActive();
@@ -185,7 +185,9 @@ unittest {
   float highest = 0.0f;
   foreach (_; 0 .. 20) {
     tick();
-    const float r = btn.components.stateLook.style.hovered.bg.r;
+    const float r = ui.getTheme().colorFrom(
+      btn.components.stateLook.style.hovered.bg
+    ).r;
     assert(r >= base.r && r <= accent.r);
     lowest = r < lowest ? r : lowest;
     highest = r > highest ? r : highest;

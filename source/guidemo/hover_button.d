@@ -355,12 +355,16 @@ final class HoverButtonController : DefaultController {
     auto visual = buttonView.getChildren()[0];
     ColorF normalBg = ColorF(0.2f, 0.2f, 0.2f, 1.0f);
     if (visual.components.background !is null) {
-      normalBg = visual.components.background.color;
+      normalBg = getUiSystem().getTheme().colorFrom(
+        visual.components.background.color
+      );
     }
 
     ColorF normalBorder = ColorF(0.4f, 0.4f, 0.4f, 1.0f);
     if (visual.components.border !is null) {
-      normalBorder = visual.components.border.color;
+      normalBorder = getUiSystem().getTheme().colorFrom(
+        visual.components.border.color
+      );
     }
 
     ButtonEntry entry;
@@ -646,6 +650,8 @@ unittest {
   import yguilib.commands.context : InputContext, InputMode;
   import yguilib.model_registry : ModelRegistry;
   import yguilib.object_registry : ObjectRegistry;
+  import yguilib.style : makeThemeModel;
+  import yguilib.theme : ThemeModel;
   import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
@@ -653,6 +659,15 @@ unittest {
 
   class TestUiSystem : UiSystem {
     AppEvent[] sentEvents;
+    ThemeModel theme;
+
+    this() {
+      theme = makeThemeModel();
+    }
+
+    override ThemeModel getTheme() {
+      return theme;
+    }
     bool[TimerId] activeTimers;
     TimerId nextTimerId = 1;
 

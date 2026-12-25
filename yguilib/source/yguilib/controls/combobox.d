@@ -755,8 +755,8 @@ unittest {
   assert(near(125, 116, 51, 56, 71, 8));     // open top
   assert(near(117, 124, 51, 56, 71, 8));     // below the left arm
 
-  const ColorF normal = style.button.normal.text;
-  const ColorF disabled = style.button.disabled.text;
+  const normal = style.button.normal.text;
+  const disabled = style.button.disabled.text;
   assert(chevron.components.textLabel.color == normal);
   foreach (Widget off; [w, f.root]) {
     off.inputEnabled = false;

@@ -56,10 +56,14 @@ final class LayoutPainterPage {
 
     const auto m = tracker.getModel();
     // 1. Update animated alpha chip (only visual dirty, no flex re-layout!)
-    if (alphaChip !is null && alphaChip.components.background !is null &&
-        alphaChip.components.background.color.a != m.alphaValue) {
-      alphaChip.components.background.color.a = m.alphaValue;
-      alphaChip.update(WidgetUpdateScope.visuals);
+    if (alphaChip !is null && alphaChip.components.background !is null) {
+      Background chipBg = alphaChip.components.background;
+      ColorF color = ui.getTheme().colorFrom(chipBg.color);
+      if (color.a != m.alphaValue) {
+        color.a = m.alphaValue;
+        chipBg.color = color;
+        alphaChip.update(WidgetUpdateScope.visuals);
+      }
     }
 
     // 2. Update auto-sized label text sample

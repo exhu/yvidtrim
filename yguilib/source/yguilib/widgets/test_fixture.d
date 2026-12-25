@@ -10,6 +10,8 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : makeThemeModel;
+import yguilib.theme : isThemeColorArg, ThemeModel;
 import yguilib.timers : TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : ViewComponent, Widget, WidgetComponent;
@@ -81,11 +83,14 @@ class MockWidgetSystemHost : WidgetSystemHost {
   ObjectRegistry!WidgetView views;
   /// Registry of the ids made by `evId`.
   EventRegistry registry;
+  /// Theme returned by `getTheme`; starts dark.
+  ThemeModel theme;
 
   this() {
     controllers = new ObjectRegistry!WidgetViewController();
     views = new ObjectRegistry!WidgetView();
     registry = new EventRegistry();
+    theme = makeThemeModel();
   }
 
   /// Returns the id of the test event `name`, registering it on first use.
@@ -96,10 +101,15 @@ class MockWidgetSystemHost : WidgetSystemHost {
   invariant {
     assert(controllers !is null);
     assert(views !is null);
+    assert(theme !is null);
   }
 
   override void sendAppEvent(AppEvent ev) {
     sentEvents ~= ev;
+  }
+
+  override ThemeModel getTheme() {
+    return theme;
   }
 
   override void setClipboardText(string text) {
@@ -339,26 +349,27 @@ class WidgetFixture {
   }
 
   /// Attaches a background component to widget and returns the widget.
-  Widget withBackground(
+  Widget withBackground(C)(
     Widget w,
-    ColorF color,
+    C color,
     Background.Style style,
     float cornerRadius
-  ) {
+  ) if (isThemeColorArg!C) {
     assert(w !is null);
     w.components.background = new Background(color, style, cornerRadius);
     return w;
   }
 
   /// Attaches a solid border component to widget and returns the widget.
-  Widget withBorder(Widget w, ColorF color, float width) {
+  Widget withBorder(C)(Widget w, C color, float width)
+  if (isThemeColorArg!C) {
     assert(w !is null);
     w.components.border = new Border(color, width, Border.Style.rect);
     return w;
   }
 
   /// Attaches a TextLabel component to widget and returns the widget.
-  Widget withText(Widget w, string text, ColorF color) {
+  Widget withText(C)(Widget w, string text, C color) if (isThemeColorArg!C) {
     assert(w !is null);
     w.components.textLabel = new TextLabel(text, color);
     return w;

@@ -197,6 +197,7 @@ version (unittest) {
   import yguilib.model_registry : ModelRegistry;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timers : TimerId;
+  import yguilib.theme : ThemeModel;
   import yguilib.timers : TimerMode;
   import yguilib.commands.context : InputContext, InputMode;
   import yguilib.uisystem : UiSystem;
@@ -256,6 +257,10 @@ version (unittest) {
 
     override void sendAppEvent(AppEvent ev) {
       queue ~= ev;
+    }
+
+    override ThemeModel getTheme() {
+      return inner.getTheme();
     }
 
     override TimerId startControllerTimer(

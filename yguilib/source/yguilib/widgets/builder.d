@@ -7,6 +7,7 @@ import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : BoxShadow, defaultBuilderBorderColor,
   defaultBuilderBorderWidth, defaultRoundRadius, defaultTextLabelColor;
+import yguilib.theme : isThemeColorArg;
 import yguilib.widgets.internal.view_args : checkViewArguments;
 import yguilib.widgets.widget : ViewArguments, ViewComponent, Widget,
   WidgetComponent, WidgetComponents, WidgetUpdateScope;
@@ -397,13 +398,13 @@ final class WidgetBuilder {
   }
 
   /// Sets the background color (creating a rect Background if absent).
-  WidgetBuilder bg(ColorF color) {
+  WidgetBuilder bg(C)(C color) if (isThemeColorArg!C) {
     ensureBg(Background.Style.rect, 0.0f).color = color;
     return this;
   }
 
   /// Sets a rounded background color (creating a round Background if absent).
-  WidgetBuilder roundBg(ColorF color) {
+  WidgetBuilder roundBg(C)(C color) if (isThemeColorArg!C) {
     Background b = ensureBg(Background.Style.round, defaultRoundRadius);
     b.color = color;
     b.style = Background.Style.round;
@@ -425,7 +426,8 @@ final class WidgetBuilder {
 
   /// Sets the background drop shadow (creating a rect Background if
   /// absent); a colour with alpha 0 disables it.
-  WidgetBuilder boxShadow(PointF offset, float blur, ColorF color) {
+  WidgetBuilder boxShadow(C)(PointF offset, float blur, C color)
+  if (isThemeColorArg!C) {
     ensureBg(Background.Style.rect, 0.0f).shadow = BoxShadow(
       offset, blur, color
     );
@@ -440,13 +442,13 @@ final class WidgetBuilder {
   }
 
   /// Sets the border color (creating a rect Border if absent).
-  WidgetBuilder border(ColorF color) {
+  WidgetBuilder border(C)(C color) if (isThemeColorArg!C) {
     ensureBorder(Border.Style.rect, 0.0f).color = color;
     return this;
   }
 
   /// Sets a rounded border color (creating a round Border if absent).
-  WidgetBuilder roundBorder(ColorF color) {
+  WidgetBuilder roundBorder(C)(C color) if (isThemeColorArg!C) {
     Border b = ensureBorder(Border.Style.round, defaultRoundRadius);
     b.color = color;
     b.style = Border.Style.round;
@@ -529,7 +531,7 @@ final class WidgetBuilder {
   }
 
   /// Sets the TextLabel text color.
-  WidgetBuilder textColor(ColorF color) {
+  WidgetBuilder textColor(C)(C color) if (isThemeColorArg!C) {
     ensureText().color = color;
     return this;
   }
@@ -842,7 +844,7 @@ final class WidgetBuilder {
 
   /// Sets the VideoSurface tint multiplied into the video; call
   /// `videoSurface` first.
-  WidgetBuilder videoTint(ColorF tint) {
+  WidgetBuilder videoTint(C)(C tint) if (isThemeColorArg!C) {
     assert(fWidget.components.videoSurface !is null,
       "call videoSurface first");
     fWidget.components.videoSurface.tint = tint;

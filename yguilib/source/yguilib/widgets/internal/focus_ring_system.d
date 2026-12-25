@@ -3,8 +3,8 @@ module yguilib.widgets.internal.focus_ring_system;
 package(yguilib):
 
 import yguilib.render.renderer : Renderer;
-import yguilib.render.render_types : RectF;
-import yguilib.style : FocusRingStyle;
+import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : darkPalette, FocusRingStyle;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.internal.focus_system : FocusSystem;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
@@ -50,7 +50,10 @@ final class FocusRingSystem : WidgetSystem {
     if (idx < 0) {
       return;
     }
-    drawRing(ctx.visibleWidgets[idx], ctx.renderer);
+    drawRing(
+      ctx.visibleWidgets[idx], ctx.renderer,
+      style.color.resolve(ctx.getPalette())
+    );
   }
 
   /// Returns the index in `widgets` of the widget to outline, or -1 when
@@ -87,7 +90,7 @@ final class FocusRingSystem : WidgetSystem {
   FocusRingStyle style;
 
 private:
-  void drawRing(in VisibleWidget vw, Renderer r) {
+  void drawRing(in VisibleWidget vw, Renderer r, ColorF color) {
     const RectF ring = ringRectFromAbsRect(vw.absRect);
     if (ring.width <= 0.0f || ring.height <= 0.0f ||
         style.lineWidth <= 0.0f) {
@@ -102,9 +105,9 @@ private:
       }
     }
     if (style.cornerRadius > 0.0f) {
-      r.drawRoundRect(ring, style.cornerRadius, style.lineWidth, style.color);
+      r.drawRoundRect(ring, style.cornerRadius, style.lineWidth, color);
     } else {
-      r.drawRectWithWidth(ring, style.lineWidth, style.color);
+      r.drawRectWithWidth(ring, style.lineWidth, color);
     }
   }
 
@@ -179,7 +182,8 @@ unittest {
   assert(ring.getPriority() > WidgetSystem.painterSystemPriority);
   assert(ring.getPriority() < WidgetSystem.debugDrawSystemPriority);
   assert(ring.getPhases() == SystemPhase.render);
-  assert(ring.style.lineWidth > 0.0f && ring.style.color.a == 1.0f);
+  assert(ring.style.lineWidth > 0.0f);
+  assert(ring.style.color.resolve(darkPalette).a == 1.0f);
   assert(ring.ringRectFromAbsRect(RectF(10, 20, 40, 30)) ==
     RectF(11, 21, 38, 28));
   ring.style.inset = -2.0f;

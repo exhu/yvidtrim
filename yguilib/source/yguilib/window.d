@@ -9,7 +9,6 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.render.internal.system_fonts : systemFontFromCodePoint;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : defaultClearColor;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 
 // TODO support minimum width and height based on view's Size component.
@@ -145,6 +144,21 @@ package(yguilib):
     return path;
   }
 
+  /// Sets the color a new window shows until the first frame, normally the
+  /// window background of the theme. Frames are not cleared: the widgets must
+  /// cover the window.
+  void setClearColor(ColorF color) {
+    fClearColor = color;
+    if (renderer !is null) {
+      renderer.clearColor(color);
+    }
+  }
+
+  /// Returns the color set by `setClearColor`.
+  ColorF getClearColor() const {
+    return fClearColor;
+  }
+
   void swapBuffers() {
     if (renderer !is null) {
       renderer.flush();
@@ -198,10 +212,7 @@ package(yguilib):
         "Failed to load OpenGL ES functions via glad for window: " ~ getTitle()
       );
     }
-    clearWithColor(
-      defaultClearColor.r, defaultClearColor.g, defaultClearColor.b,
-      defaultClearColor.a
-    );
+    clearWithColor(fClearColor);
     swapBuffers();
 
     int pw = width;
@@ -338,14 +349,14 @@ package(yguilib):
   int height;
 
 private:
-  void clearWithColor(float r, float g, float b, float a) {
+  void clearWithColor(ColorF color) {
     if (handle !is null && glContext !is null) {
       if (renderer !is null) {
         renderer.flush();
         // the renderer tracks the clear color (see Renderer.clearColor)
-        renderer.clearColor(ColorF(r, g, b, a));
+        renderer.clearColor(color);
       } else {
-        glClearColor(r, g, b, a);
+        glClearColor(color.r, color.g, color.b, color.a);
       }
       glClear(GL_COLOR_BUFFER_BIT);
     }
@@ -412,6 +423,7 @@ private:
   float fUnitsScaling = 1.0f;
   bool fFullscreen = false;
   bool fVsyncOn = false;
+  ColorF fClearColor;
   string fTitle;
   string fPendingScreenshotPath;
 

@@ -5,7 +5,7 @@
  */
 module yguilib.widgets.internal.tooltip_system;
 
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : PointF, RectF;
 import yguilib.events.app_event : AppEvent;
 import yguilib.style : BoxShadow, TooltipStyle, WidgetColors;
 import yguilib.timers : displayFps, FrameTime, invalidTimerId, TimerId,
@@ -613,16 +613,16 @@ private:
     applyPopupColors(
       popup,
       WidgetColors(
-        scaleAlpha(style.colors.bg, a),
-        scaleAlpha(style.colors.border, a),
-        scaleAlpha(style.colors.text, a)
+        style.colors.bg.withAlphaFactor(a),
+        style.colors.border.withAlphaFactor(a),
+        style.colors.text.withAlphaFactor(a)
       )
     );
     // The shadow fades with the popup.
     if (popup !is null && !popup.getReleased()
         && popup.components.background !is null) {
       auto bg = popup.components.background;
-      const ColorF sc = scaleAlpha(style.shadow.color, a);
+      const sc = style.shadow.color.withAlphaFactor(a);
       if (bg.shadow.color != sc) {
         bg.shadow = BoxShadow(style.shadow.offset, style.shadow.blur, sc);
         popup.update(WidgetUpdateScope.visuals);
@@ -653,10 +653,6 @@ private:
     if (changed) {
       popup.update(WidgetUpdateScope.visuals);
     }
-  }
-
-  static ColorF scaleAlpha(ColorF c, float factor) nothrow @safe @nogc {
-    return ColorF(c.r, c.g, c.b, c.a * factor);
   }
 
   TooltipTiming fTiming;
@@ -749,8 +745,8 @@ unittest {
   TooltipSystem.applyPopupAlpha(popup, style, 1.0f);
   assert(popup.components.background.shadow == style.shadow);
   TooltipSystem.applyPopupAlpha(popup, style, 0.5f);
-  assert(popup.components.background.shadow.color.a ==
-    style.shadow.color.a * 0.5f);
+  assert(popup.components.background.shadow.color ==
+    style.shadow.color.withAlphaFactor(0.5f));
   TooltipSystem.applyPopupAlpha(popup, style, 0.0f);
   assert(!popup.components.background.shadow.isVisible());
 }

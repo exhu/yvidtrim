@@ -27,6 +27,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : defaultContentBgColor, defaultPopupMenuBackdropColor,
   DialogStyle;
+import yguilib.theme : isThemeColorArg, ThemeColor, themeColorFrom;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -59,8 +60,9 @@ struct DialogLayerBuilder {
   }
 
   /// Sets the backdrop colour; a zero alpha adds no background.
-  ref DialogLayerBuilder backdropColor(ColorF color) return {
-    fSpec.setBackdropColor(color);
+  ref DialogLayerBuilder backdropColor(C)(C color) return
+  if (isThemeColorArg!C) {
+    fSpec.setBackdropColor(themeColorFrom(color));
     return this;
   }
 
@@ -107,8 +109,9 @@ struct PopupMenuLayerBuilder {
 
   /// Sets the backdrop colour; a zero alpha (the default) adds no
   /// background.
-  ref PopupMenuLayerBuilder backdropColor(ColorF color) return {
-    fSpec.setBackdropColor(color);
+  ref PopupMenuLayerBuilder backdropColor(C)(C color) return
+  if (isThemeColorArg!C) {
+    fSpec.setBackdropColor(themeColorFrom(color));
     return this;
   }
 
@@ -151,7 +154,7 @@ struct ContentLayerBuilder {
 
   /// Sets the background colour; a zero alpha (the default) adds no
   /// background.
-  ref ContentLayerBuilder bgColor(ColorF color) return {
+  ref ContentLayerBuilder bgColor(C)(C color) return if (isThemeColorArg!C) {
     bg = color;
     return this;
   }
@@ -172,7 +175,7 @@ struct ContentLayerBuilder {
     auto b = fullWindowLayerBuilder(
       ui, parent, layerName, initialRect, true
     );
-    if (bg.a > 0.0f) {
+    if (bg.isVisible()) {
       b.bg(bg);
     }
     if (configureFn !is null) {
@@ -183,7 +186,7 @@ struct ContentLayerBuilder {
 
 private:
   string widgetName = null;
-  ColorF bg = defaultContentBgColor;
+  ThemeColor bg = defaultContentBgColor;
   void delegate(WidgetBuilder) configureFn = null;
 }
 
@@ -279,7 +282,7 @@ private:
 /// Shared configuration and switcher-layer setup for modal/popup overlays.
 struct OverlayLayerSpec {
   /// Returns a spec with fallback `defaultName` and `defaultBackdrop`.
-  static OverlayLayerSpec make(string defaultName, ColorF defaultBackdrop) {
+  static OverlayLayerSpec make(string defaultName, ThemeColor defaultBackdrop) {
     OverlayLayerSpec s;
     s.fDefaultName = defaultName;
     s.fBackdrop = defaultBackdrop;
@@ -292,7 +295,7 @@ struct OverlayLayerSpec {
   }
 
   /// Sets the backdrop colour.
-  void setBackdropColor(ColorF color) {
+  void setBackdropColor(ThemeColor color) {
     fBackdrop = color;
   }
 
@@ -325,7 +328,7 @@ struct OverlayLayerSpec {
     ).handleInput(true)
       .switcher(switcherTracker)
       .switcherHideWhenEmpty(true);
-    if (fBackdrop.a > 0.0f) {
+    if (fBackdrop.isVisible()) {
       b.bg(fBackdrop);
     }
     if (!clickEvent.isNull) {
@@ -337,7 +340,7 @@ struct OverlayLayerSpec {
 private:
   string fDefaultName;
   string fName;
-  ColorF fBackdrop;
+  ThemeColor fBackdrop;
   EventChoice fMouseDownEvent;
 }
 

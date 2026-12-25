@@ -27,6 +27,9 @@ import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
   eventInLogicUnits;
 import yguilib.events.internal.touch_pinch : TouchPinch;
 import yguilib.object_registry : ObjectRegistry;
+import yguilib.model : ModelTracker;
+import yguilib.style : makeThemeModel;
+import yguilib.theme : ColorRole, ThemeModel;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
@@ -62,6 +65,8 @@ class UiSystemImpl : UiSystem {
   /// Constructs UiSystemImpl. Window w is allowed to be null in headless tests.
   this(Window w) {
     fMainWindow = w;
+    fThemeTracker = ModelTracker!ThemeModel(makeThemeModel());
+    fThemeTracker.update();
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
     fModels = new ModelRegistry();
@@ -105,6 +110,7 @@ class UiSystemImpl : UiSystem {
     registerControlModels(fModels);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
     fWidgetViews = new ObjectRegistry!WidgetView();
+    applyClearColor();
   }
 
   invariant {
@@ -118,6 +124,10 @@ class UiSystemImpl : UiSystem {
     assert(inputSystem !is null);
     assert(fWidgetViewControllers !is null);
     assert(fWidgetViews !is null);
+  }
+
+  override ThemeModel getTheme() {
+    return fThemeTracker.getSharedModel();
   }
 
   override EventRegistry getEvents() {
@@ -458,6 +468,8 @@ class UiSystemImpl : UiSystem {
     }
     scope (exit) yguilib_sdl3_quit();
 
+    // A theme set before the loop must show from the first frame.
+    syncTheme();
     if (fMainWindow !is null) {
       fMainWindow.create();
     }
@@ -1027,6 +1039,7 @@ private:
       }
     }
 
+    syncTheme();
     const bool treeNeedsRender = fMainWindow !is null &&
       fMainWindow.rootWidget !is null &&
       (fMainWindow.rootWidget.isTreeDirty() ||
@@ -1036,6 +1049,26 @@ private:
     }
     pipeline.checkMissedUpdates(fMainWindow);
     return false;
+  }
+
+  /// Prepares a repaint of the whole tree if the theme changed; no layout.
+  void syncTheme() {
+    if (!fThemeTracker.update()) {
+      return;
+    }
+    applyClearColor();
+    pipeline.notifyThemeChanged(fMainWindow);
+    if (fMainWindow !is null && fMainWindow.rootWidget !is null) {
+      fMainWindow.rootWidget.update(WidgetUpdateScope.visuals);
+    }
+  }
+
+  void applyClearColor() {
+    if (fMainWindow !is null) {
+      fMainWindow.setClearColor(
+        getTheme().getPalette().colorFromRole(ColorRole.windowBg)
+      );
+    }
   }
 
   bool runEventLoopStep() {
@@ -1060,6 +1093,7 @@ private:
     return messageBus.get();
   }
 
+  ModelTracker!ThemeModel fThemeTracker;
   EventRegistry fEvents;
   ModelRegistry fModels;
   CommandRegistry fCommands;
