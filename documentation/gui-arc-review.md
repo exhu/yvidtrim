@@ -603,7 +603,8 @@ stale flags. A useful test lays out random trees both ways and compares rects.
 Even in the short video layouts take about 0.8 ms of each second, and renders
 about 21 ms. None of these layouts changed a rect: the scrollbar controller had
 already set the rect of the thumb. In guidemo a layout of up to 140 widgets
-takes 0.02-0.3 ms, mostly when a page is opened.
+takes 0.02-0.3 ms, mostly when a page is opened. Renders have since dropped to
+27 per second, see 7.2.
 
 **Recommendation:** the stable timecode width and the whole-pixel thumb are
 done. Neither A nor B is worth its risk for speed now; return to them if a
@@ -682,13 +683,14 @@ and at most a quarter to a third on most guidemo pages. A would remove the
 rounded rects, but not the icons. Drawing icons as textures from the glyph
 atlas would save more than either.
 
-The larger saving is elsewhere: playback renders **twice per video frame** (52
-renders per second at 25 fps). `VideoSystem` announces a frame while rendering
-it; the controller then moves the timecode and the thumb, which needs a second
-render. Announcing the frame before the layout phase would halve the work.
+The larger saving was elsewhere: playback rendered **twice per video frame**.
+`VideoSystem` announced a frame while rendering it; the controller then moved
+the timecode and the thumb, which needed a second render. It now announces the
+frame when it takes it from the queue and shows it after the controller has
+reacted: 27 renders per second at 25 fps instead of 52.
 
-**Recommendation:** render once per video frame first. Then icons in the atlas,
-if weak GPUs matter. B and A only for dense lists.
+**Recommendation:** one render per video frame is done. Next icons in the
+atlas, if weak GPUs matter. B and A only for dense lists.
 
 ## 8. Other points from the review
 
@@ -758,8 +760,8 @@ and simple to reason about. Change it only if profiling shows a need.
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Done: shared frame clock
 6. Grapheme-aware editing and font fallback are done; next semantics
-7. Draw-call and layout measurements are done (7.1, 7.2); next one render per
-   video frame, then icons in the atlas if needed
+7. Draw-call and layout measurements (7.1, 7.2) and one render per video frame
+   are done; next icons in the atlas if needed
 8. Keyed lists, bindings and multiple windows only when a feature needs them
 
 Steps 1 and 2 are small and independent. Decide step 4 before designing the

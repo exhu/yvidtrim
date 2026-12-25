@@ -3271,6 +3271,133 @@ unittest {
   assert(panel.tabsTracker.getModel().activeTab == 1);
 }
 
+// In the event loop a controller that changes a widget for each video frame
+// gets one render per frame, not one for the video and one for its change.
+unittest {
+  import core.time : Duration;
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+  import yguilib.controller : DefaultController;
+  import yguilib.render.render_types : RectF;
+  import yguilib.video.clock : MediaClock;
+  import yguilib.video.frame : VideoFrame, VideoPixelFormat;
+  import yguilib.video.frame_queue : VideoFrameQueue;
+  import yguilib.widgets.internal.video_system : VideoSystem;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.video_comp : VideoStream, VideoSurface;
+  import yguilib.widgets.widget : WidgetUpdateScope;
+
+  static final class PlayingClock : MediaClock {
+    long nowUs;
+    override long getNowUs() { return nowUs; }
+    override bool getPaused() { return false; }
+    override float getRate() { return 1.0f; }
+  }
+
+  static final class LabelMover : DefaultController {
+    Widget label;
+    int moves;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (ev.getKind() != AppEvent.Kind.view) {
+        return HandleResult.nothing();
+      }
+      ++moves;
+      return HandleResult.consumedUpdate();
+    }
+
+    override Effects update() {
+      return Effects(false, true);
+    }
+
+    override bool updateView() {
+      label.update(WidgetUpdateScope.visuals);
+      return true;
+    }
+  }
+
+  static final class RenderCounter : WidgetSystem {
+    int renders;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.render;
+    }
+
+    override void render(ref WidgetSystemContext ctx) {
+      ++renders;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto win = new Window(320, 240, "test_video_one_render");
+  win.create();
+  scope (exit) win.destroy();
+
+  auto ui = new UiSystemImpl(win);
+  auto clock = new PlayingClock();
+  ui.timerClock(() => 1_000_000_000L + clock.nowUs * 1000);
+  auto queue = new VideoFrameQueue(8);
+  auto root = new Widget(ui.nextWidgetId());
+  root.rect = RectF(0, 0, 320, 240);
+  auto video = new Widget(ui.nextWidgetId());
+  video.rect = RectF(0, 0, 160, 90);
+  auto surface = new VideoSurface(new VideoStream(queue, clock));
+  surface.presentedEvent = ui.getEvents().register("test.loop.presented");
+  video.components.videoSurface = surface;
+  root.addChild(video);
+  auto mover = new LabelMover(ui);
+  mover.label = new Widget(ui.nextWidgetId());
+  root.addChild(mover.label);
+  win.rootWidget = root;
+  auto counter = new RenderCounter();
+  ui.registerWidgetSystem(counter);
+  ui.pushController(mover);
+  ui.pipeline.updateAndRender(win);
+  scope (exit) ui.pipeline.findSystem!VideoSystem().onWindowClosed(win);
+
+  void runSteps() {
+    foreach (_; 0 .. 4) {
+      UiSystemImpl.EventStepLists lists;
+      const batch = ui.drainMessageBus(lists);
+      ui.runPhase2Updates(lists, batch.updateRequested);
+      ui.runPhase3Render(lists, batch.needRender);
+    }
+  }
+
+  /// Pushes a frame, then lets its time come: a timer shows it.
+  void showFrame(long ptsUs) {
+    ubyte[64] pixels = 128;
+    VideoFrame f;
+    f.ptsUs = ptsUs;
+    f.generation = queue.getGeneration();
+    f.format = VideoPixelFormat.i420;
+    f.width = 4;
+    f.height = 4;
+    foreach (ref p; f.planes) {
+      p.data = pixels.ptr;
+      p.pitch = 4;
+    }
+    f.release = (void* ctx) nothrow {};
+    counter.renders = 0;
+    assert(queue.push(f, Duration.zero) ==
+      VideoFrameQueue.PushResult.accepted);
+    runSteps();
+    clock.nowUs = ptsUs;
+    runSteps();
+    assert(surface.getStream().getShownPtsUs() == ptsUs);
+  }
+
+  foreach (i; 1 .. 5) {
+    showFrame(i * 40_000);
+    assert(mover.moves == i);
+    assert(counter.renders == 1);
+  }
+}
+
 // Scroll keys of a text box in the event loop steps: a focused box takes them
 // before the controllers, an unfocused one only what they leave, and a held
 // key scrolls once per repeat.

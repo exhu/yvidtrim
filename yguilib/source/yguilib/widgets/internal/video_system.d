@@ -10,11 +10,18 @@
  * queue's `onWake` callback, which posts a `Kind.widgetSystem` event
  * routed directly to this system (see `WidgetSystem.postSystemEvent`);
  * the event names the stream's first view.
+ *
+ * A frame is announced (`VideoSurface.presentedEvent`) when it is taken
+ * from the queue, and its views are marked for update only by a system
+ * event posted after the announcement. Controllers have then moved their
+ * timecode and the like, and one render shows both.
  */
 module yguilib.widgets.internal.video_system;
 
 package(yguilib):
 
+import std.algorithm.mutation : remove;
+import std.algorithm.searching : canFind;
 import std.typecons : Nullable;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : nullEventId;
@@ -69,6 +76,14 @@ final class VideoSystem : WidgetSystem {
     in AppEvent.SystemData data,
     ref WidgetSystemContext ctx
   ) {
+    if (data.code == showCode) {
+      foreach (ref k; fKnown) {
+        if (k.stream.hasPending) {
+          markViews(k);
+        }
+      }
+      return SystemEventResult(true, false);
+    }
     if (data.code != wakeCode) {
       return SystemEventResult(false, false);
     }
@@ -112,19 +127,21 @@ final class VideoSystem : WidgetSystem {
   override void render(ref WidgetSystemContext ctx) {
     pruneDetached();
     discover(ctx.visibleWidgets);
-    ++fRenderPass;
+    foreach (ref k; fKnown) {
+      clearKeepingMemory(k.shown);
+    }
     foreach (ref vw; ctx.visibleWidgets) {
       const ViewPos p = indexOfView(vw.widget);
       if (p.found()) {
-        fKnown[p.stream].renderPass = fRenderPass;
+        fKnown[p.stream].shown ~= vw.widget;
       }
     }
     foreach (ref k; fKnown) {
       if (!k.stream.hasPending) {
         continue;
       }
-      if (k.renderPass == fRenderPass) {
-        presentPending(k, ctx.renderer, ctx.visibleWidgets);
+      if (k.shown.length > 0) {
+        presentPending(k, ctx.renderer);
       } else {
         dropPending(k.stream);
       }
@@ -135,14 +152,20 @@ private:
   /// System event code of the queue wake; consumed by
   /// `handleSystemEvent`.
   enum uint wakeCode = 1;
+  /// System event code sent after the announcement of a frame: marks the
+  /// views of every pending frame for update. Names no widget, so that it
+  /// outlives released views.
+  enum uint showCode = 2;
 
   /// A tracked stream and the view widgets that show it.
   static struct KnownStream {
     VideoStream stream;
     /// Known views; never empty. `views[0]` is named in the wake event.
     Widget[] views;
-    /// `fRenderPass` of the last render that saw any view visible.
-    uint renderPass;
+    /// Views visible in the last render.
+    Widget[] shown;
+    /// Views already told about the pending frame.
+    Widget[] announced;
   }
 
   /// Position of a view in `fKnown`; both -1 when not found.
@@ -159,14 +182,46 @@ private:
    * Takes the next frame into `pending` and re-arms the timer:
    * a new queue generation takes its first frame at once; otherwise a
    * running clock takes the newest due frame (older ones are dropped).
+   *
+   * The frame is announced to the views visible in the last render. The
+   * views are marked for update after that event was handled, or at once
+   * when nobody listens.
    */
   void schedule(ref KnownStream k) {
     if (takeFrame(k.stream)) {
-      foreach (v; k.views) {
-        v.update(WidgetUpdateScope.visuals);
+      clearKeepingMemory(k.announced);
+      if (announcePending(k)) {
+        postSystemEvent(null, showCode);
+      } else {
+        markViews(k);
       }
     }
     rearmTimer(k.stream);
+  }
+
+  static void markViews(ref KnownStream k) {
+    foreach (v; k.views) {
+      v.update(WidgetUpdateScope.visuals);
+    }
+  }
+
+  /// Announces the pending frame to every view in `k.shown` that was not
+  /// told yet. Returns true if it sent an event.
+  bool announcePending(ref KnownStream k) {
+    bool sent = false;
+    foreach (w; k.shown) {
+      VideoSurface s = w.components.videoSurface;
+      // A surface that was replaced meanwhile is pruned in the next pass.
+      if (s is null || s.getStream() !is k.stream ||
+          k.announced.canFind!((a, b) => a is b)(w)) {
+        continue;
+      }
+      if (sendPresented(w, s, k.stream.pending)) {
+        k.announced ~= w;
+        sent = true;
+      }
+    }
+    return sent;
   }
 
   static bool takeFrame(VideoStream s) {
@@ -216,11 +271,10 @@ private:
     return ms > uint.max ? uint.max : cast(uint) ms;
   }
 
-  /// Uploads the pending frame once and announces it to every visible
-  /// view of `k` among `visible`.
-  void presentPending(
-    ref KnownStream k, Renderer r, VisibleWidgets visible
-  ) {
+  /// Uploads the pending frame once and announces it to the visible views
+  /// that `schedule` did not know to be visible.
+  void presentPending(ref KnownStream k, Renderer r) {
+    announcePending(k);
     VideoStream s = k.stream;
     VideoFrame f = s.pending;
     s.pending = VideoFrame.init;
@@ -238,32 +292,24 @@ private:
     } else {
       releaseFrame(f);
     }
-    foreach (ref vw; visible) {
-      if (isViewOf(k, vw.widget)) {
-        sendPresented(vw.widget, vw.widget.components.videoSurface, f);
-      }
-    }
   }
 
-  /// True when `w` is a known view of `k` (null `w` allowed).
-  static bool isViewOf(ref KnownStream k, Widget w) {
-    foreach (v; k.views) {
-      if (v is w) {
-        return true;
-      }
-    }
-    return false;
+  static void clearKeepingMemory(ref Widget[] list) {
+    list.length = 0;
+    list.assumeSafeAppend();
   }
 
-  void sendPresented(Widget w, VideoSurface s, in VideoFrame f) {
+  /// Returns false when `s` has no event or there is no host.
+  bool sendPresented(Widget w, VideoSurface s, in VideoFrame f) {
     if (s.presentedEvent.isNull || host is null) {
-      return;
+      return false;
     }
     auto ev = ViewAppEventBuilder(s.presentedEvent)
       .widget(w)
       .payload(VideoPresented(f.ptsUs, f.generation))
       .build();
     passViewEvent(host, w, ev);
+    return true;
   }
 
   static void dropPending(VideoStream s) {
@@ -291,7 +337,7 @@ private:
         continue;
       }
       debug assertQueueUnshared(s.getStream());
-      fKnown ~= KnownStream(s.getStream(), [w], 0);
+      fKnown ~= KnownStream(s.getStream(), [w]);
       s.getStream().getQueue().onWake(wakeCallback(w));
       schedule(fKnown[$ - 1]);
     }
@@ -335,7 +381,10 @@ private:
       forgetStreamAt(si);
       return true;
     }
+    Widget removed = views[vi];
     fKnown[si].views = views[0 .. vi] ~ views[vi + 1 .. $];
+    fKnown[si].shown = fKnown[si].shown.remove!(v => v is removed);
+    fKnown[si].announced = fKnown[si].announced.remove!(v => v is removed);
     if (vi == 0) {
       VideoStream s = fKnown[si].stream;
       s.getQueue().onWake(wakeCallback(fKnown[si].views[0]));
@@ -425,7 +474,6 @@ private:
   }
 
   KnownStream[] fKnown;
-  uint fRenderPass;
 }
 
 version (unittest) {
@@ -587,6 +635,17 @@ version (unittest) {
       auto ctx = getContext();
       assert(sys.handleSystemEvent(ev.getSystem(), ctx).consumed);
     }
+
+    /// Dispatches the last sent event, which must follow an announcement.
+    void deliverShow() {
+      assert(host.sentEvents.length > 1);
+      const AppEvent ev = host.sentEvents[$ - 1];
+      assert(ev.getKind() == AppEvent.Kind.widgetSystem);
+      assert(ev.getSystem().code == VideoSystem.showCode);
+      host.sentEvents = host.sentEvents[0 .. $ - 1];
+      auto ctx = getContext();
+      assert(sys.handleSystemEvent(ev.getSystem(), ctx).consumed);
+    }
   }
 }
 
@@ -697,7 +756,7 @@ unittest {
   // Other system event codes pass through.
   auto ctx = rig.getContext();
   const auto other = AppEvent.SystemData(
-    rig.sys, rig.w, VideoSystem.wakeCode + 1
+    rig.sys, rig.w, VideoSystem.showCode + 1
   );
   assert(!rig.sys.handleSystemEvent(other, ctx).consumed);
 }
@@ -926,6 +985,7 @@ unittest {
   const uint gen = rig.queue.flush();
   pushFrame(rig.queue, 200);
   rig.deliverWake();
+  rig.deliverShow();
   rig.render();
   assert(rig.host.sentEvents.length == 1);
   assert(rig.host.sentEvents[0].getView().widget is rig.w);
@@ -938,12 +998,78 @@ unittest {
   // A hidden view gets no event.
   rig.getMirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
   rig.visible = false;
+  rig.render();
   rig.queue.flush();
   pushFrame(rig.queue, 300);
   rig.deliverWake();
+  rig.deliverShow();
   rig.render();
   assert(rig.host.sentEvents.length == 1);
   assert(rig.host.sentEvents[0].getView().widget is rig.mirror);
+}
+
+// A frame is announced when it is taken; its view is marked for update only
+// by the event posted after the announcement, and rendering announces
+// nothing again.
+unittest {
+  auto rig = new VideoRig();
+  rig.getSurface().presentedEvent = rig.host.evId("framePresented");
+  rig.preLayout();
+  pushFrame(rig.queue, 100);
+  rig.deliverWake();
+  // Not rendered yet, so not known to be visible: marked at once.
+  assert(rig.host.sentEvents.length == 0 && rig.w.getDirty());
+  rig.render();
+  assert(rig.host.sentEvents.length == 1);
+  rig.host.sentEvents = null;
+
+  rig.clock.frozen = false;
+  rig.clock.now = 200;
+  rig.w.setDirty(false);
+  pushFrame(rig.queue, 200);
+  rig.deliverWake();
+  assert(!rig.w.getDirty());
+  assert(rig.host.sentEvents.length == 2);
+  const p = rig.host.sentEvents[0].getView().payload.get!VideoPresented();
+  assert(p.ptsUs == 200);
+  rig.deliverShow();
+  assert(rig.w.getDirty());
+  rig.render();
+  assert(rig.host.sentEvents.length == 1);
+  assert(rig.getStream().getShownPtsUs() == 200);
+}
+
+// A view shown after the frame was announced gets its event from the render;
+// a view released before the frame is shown does not hold the others up.
+unittest {
+  auto rig = new VideoRig();
+  rig.addMirror();
+  rig.getSurface().presentedEvent = rig.host.evId("framePresented");
+  rig.getMirrorSurface().presentedEvent = rig.host.evId("mirrorPresented");
+  rig.preLayout();
+  rig.mirrorVisible = false;
+  rig.render();
+  pushFrame(rig.queue, 100);
+  rig.deliverWake();
+  rig.deliverShow();
+  assert(rig.host.sentEvents.length == 1);
+  rig.mirrorVisible = true;
+  rig.render();
+  assert(rig.host.sentEvents.length == 2);
+  assert(rig.host.sentEvents[1].getView().widget is rig.mirror);
+  rig.host.sentEvents = null;
+
+  rig.queue.flush();
+  pushFrame(rig.queue, 200);
+  rig.deliverWake();
+  rig.mirror.setDirty(false);
+  rig.sys.onWidgetReleased(rig.w);
+  rig.visible = false;
+  assert(rig.sys.fKnown[0].shown == [rig.mirror]);
+  rig.deliverShow();
+  assert(rig.mirror.getDirty());
+  rig.render();
+  assert(rig.getStream().getShownPtsUs() == 200);
 }
 
 // One view hidden, the other visible: the frame is still presented.

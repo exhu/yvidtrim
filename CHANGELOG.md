@@ -28,6 +28,9 @@ and this project adheres to
   longer split them either when wrapping a long word or adding an ellipsis.
 - `yguilib` button and tooltip fades follow the display refresh rate; windows
   ask for vsync explicitly.
+- Video playback renders once per video frame instead of twice, and the
+  timecode changes together with its frame. `VideoSurface.presentedEvent` is now
+  sent before the frame is drawn.
 - `yvidtrim` busy spinner redraws 20 times per second instead of about 60, at
   the same rotation speed.
 

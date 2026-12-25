@@ -169,7 +169,8 @@ time but may differ in size, placement, fit, letterbox and tint.
 6. Render: presenting the frame sets `seenGeneration = f.generation`;
    from then on normal pts scheduling applies.
 7. The presented event (`ViewEventDef!VideoPresented`) carries
-   `VideoPresented(ptsUs, generation)` in `ViewData.payload`.
+   `VideoPresented(ptsUs, generation)` in `ViewData.payload`. It is sent
+   before step 6, see "One render per frame".
    Presented events already in the message bus from before the seek
    still carry the old generation; the controller ignores any with
    `generation < pendingGeneration`, so the position does not jump back.
@@ -227,9 +228,22 @@ visible view that drops its pending frame also updates `seenGeneration`.
   scales Y by 255/219 and chroma by 255/224. Cached per `ProgramTracker`
   epoch. Blending is straight alpha (as `TexturePipeline`).
 - Render: a stream with a pending frame and at least one visible view
-  uploads it once into its `VideoTexture`; every visible view with a
-  non-null `presentedEvent` then gets its own presented event (in visible
-  widget order).
+  uploads it once into its `VideoTexture`.
+- One render per frame: taking a frame sends the presented event to every
+  view with a non-null `presentedEvent` that was visible in the last render
+  (in visible widget order), then a system event (`showCode`) to
+  `VideoSystem`, which marks the views for update. Events keep their order,
+  so the controller has already moved its timecode when the views get dirty,
+  and one render shows both:
+
+  ```
+  timer: take frame -> [presented] [showCode]   nothing dirty, no render
+  next step: presented -> controller updates; showCode -> views dirty
+             -> one render
+  ```
+
+  Without an event the views are marked at once. A view that was not visible
+  in the last render gets its event while it is drawn, and so a second render.
 - Painter hook (`WidgetPainterSystem.drawWidget`): after the background
   and before the text label, `drawVideoSurface` draws the stream's
   texture for each view with that view's settings: it fills the content
@@ -366,7 +380,8 @@ All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
   seek, timers, empty-queue wake, late and hidden frames, presented
   event, release); two views of one stream (one pop, one timer, seek
   updates both, view release re-points the wake, per-view presented
-  events, one hidden view); the debug shared-queue assert; one GL test of
+  events, one hidden view, announcing before showing); the debug
+  shared-queue assert; one GL test of
   a pillarboxed main view plus a tinted stretch view of the same upload.
 - `widget/video_comp.d`, `widget/builder.d`, `widget_painter.d`
   (`fitRect`), `controls/scrollbars.d` (drag events).

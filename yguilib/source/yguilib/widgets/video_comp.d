@@ -24,7 +24,7 @@ import yguilib.video.frame : VideoFrame;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.widgets.widget : Widget, WidgetComponent, WidgetUpdateScope;
 
-/// Payload sent by `VideoSystem` when a video frame is presented.
+/// Payload sent by `VideoSystem` when a video frame is about to be shown.
 struct VideoPresented {
   long ptsUs;
   uint generation;
@@ -317,14 +317,21 @@ final class VideoSurface : WidgetComponent {
   /// Color multiplied into the video, e.g. to dim or tint one view.
   ColorF tint = brightWhite;
   /**
-   * View event sent after each presented frame with `value[0]` = pts in
-   * microseconds (`cast(ulong)`) and `value[1]` = frame generation.
+   * View event sent for each frame about to be shown, with a
+   * `VideoPresented` payload (pts in microseconds, frame generation).
    * Null means no event.
    *
-   * It is a controller-visible view event rather than a callback
-   * because it is sent from the render phase
-   * (`VideoSystem.presentPending` -> `sendPresented`), where mutating
-   * the model or widget tree is unsafe. As a queued view event it
+   * It is sent when the frame is taken from the queue, and the frame is
+   * drawn only after the event was handled: what the controller changes
+   * in response is rendered together with the frame. The status fields of
+   * the stream (`getShownPtsUs` etc.) still describe the previous frame.
+   * A frame may be announced and then replaced by a newer one before it is
+   * drawn. A view that was not visible in the last render gets the event
+   * while its first frame is drawn.
+   *
+   * It is a controller-visible view event rather than a callback, since
+   * it may be sent from the render phase, where mutating the model or
+   * widget tree is unsafe. As a queued view event it
    * reaches the controller's `handleEvent` on the next loop step, so
    * the controller can update its model (timecode label, scrubber
    * position, frame-step state, ignoring stale generations after a
@@ -334,7 +341,7 @@ final class VideoSurface : WidgetComponent {
    * `VideoSystem`.
    *
    * Each visible view of a stream with a non-null event id gets its own
-   * event for a presented frame.
+   * event for a frame.
    */
   EventId presentedEvent;
 
