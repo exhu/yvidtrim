@@ -9,6 +9,25 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-25
+
+### Changed
+
+- `yguilib` control builders (`ButtonBuilder`, `CheckboxBuilder`,
+  `ComboBoxBuilder`, `TextInputBuilder`, scrollbars, tab controls, dialogs,
+  popup menus, tooltips, and `VirtList`) are composed from shared option
+  structs and common control code, instead of separate per-control code.
+- `yguilib` `ButtonBuilder` and `CheckboxBuilder` take their options and
+  activation as structs.
+- `yguilib` `ScrollableTextBox` and `VirtList` share the control root, face,
+  tooltip, and scroll tracker code.
+- `guidemo` pages use the composed control builders.
+- `yvidtrim` overlays and main view use the composed control builders.
+
+### Removed
+
+- `yguilib` `widgets/layout_comp` module.
+
 ## [0.19.0] - 2026-12-24
 
 ### Added
