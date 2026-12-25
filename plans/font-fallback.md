@@ -9,7 +9,7 @@ Source: `documentation/gui-arc-review.md` 8.4 and step 6 of section 9.
 | Phase | File                                         | Status  |
 |-------|----------------------------------------------|---------|
 | 1     | [font-fallback-01.md](font-fallback-01.md): SDL_ttf wrapper | done    |
-| 2     | [font-fallback-02.md](font-fallback-02.md): fonts, runs, atlas | pending |
+| 2     | [font-fallback-02.md](font-fallback-02.md): fonts, runs, atlas | done    |
 | 3     | [font-fallback-03.md](font-fallback-03.md): system font lookup | pending |
 | 4     | [font-fallback-04.md](font-fallback-04.md): turn on, check, docs | pending |
 

@@ -1310,3 +1310,58 @@ unittest {
 
   assert(glGetError() == GL_NO_ERROR);
 }
+
+// Text of a fallback font is drawn by the renderer and by Canvas.
+unittest {
+  import yguilib.render.canvas_types : FillStyle, FontSpec;
+  import yguilib.render.internal.gl_test_util : TestFallbackFonts;
+
+  auto w = GlTestWindow("test_renderer_font_fallback");
+  auto fonts = new TestFallbackFonts();
+  scope(exit) fonts.destroy();
+  scope(exit) w.destroy();
+  scope(exit) w.endTargets();
+  auto r = w.getRenderer();
+  const ColorF white = ColorF(1, 1, 1, 1);
+
+  // Pixels lit by `draw` in the top left of a cleared frame.
+  int litBy(scope void delegate() draw) {
+    r.clearFrame(ColorF(0, 0, 0, 1));
+    draw();
+    r.flush();
+    Image img = r.readPixels(0, 0, 100, 80);
+    assert(img !is null);
+    int lit = 0;
+    for (size_t i = 0; i < img.pixels.length; i += 4) {
+      lit += img.pixels[i] > 100 ? 1 : 0;
+    }
+    return lit;
+  }
+
+  r.setFallbackFinder(&fonts.find);
+  Font f = r.font(32.0f, null);
+  // The missing-glyph box has far fewer pixels than this character.
+  const int box = litBy(
+    () => r.drawTextWithFont("\uD55C", PointF(10, 10), white, f)
+  );
+  const int glyph = litBy(
+    () => r.drawTextWithFont("\u8A9E", PointF(10, 10), white, f)
+  );
+  assert(glyph > box && glyph > 100);
+
+  auto cv = w.getCanvas();
+  foreach (stroke; [false, true]) {
+    const int lit = litBy(() {
+      cv.setFontSpec(FontSpec(32.0f, null));
+      cv.setFillStyle(FillStyle.solid(white));
+      cv.setStrokeStyle(FillStyle.solid(white));
+      if (stroke) {
+        cv.strokeText("\u8A9E", PointF(10, 50));
+      } else {
+        cv.fillText("\u8A9E", PointF(10, 50));
+      }
+    });
+    assert(lit > 100);
+  }
+  assert(glGetError() == GL_NO_ERROR);
+}

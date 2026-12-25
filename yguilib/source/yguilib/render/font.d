@@ -9,8 +9,21 @@
 module yguilib.render.font;
 
 import std.math.traits : isFinite;
+import std.typecons : Nullable;
 import yguilib.clibs.sdl3_ttf;
 import yguilib.render.render_types : PointF;
+
+/// A font file and the face in it (0 unless it is a collection, `.ttc`).
+struct FontFile {
+  string path;
+  int faceIndex;
+}
+
+/**
+ * Finds a font that has `codePoint`; a null result means there is none.
+ * Called on the main thread while text is measured or drawn.
+ */
+alias FallbackFinder = Nullable!FontFile delegate(dchar codePoint);
 
 final class Font {
   /**
@@ -72,20 +85,28 @@ final class Font {
     float scale
   ) {
     assert(filePath.length > 0, "filePath must not be empty");
+    return fromFontFile(FontFile(filePath, 0), ptSize, scale);
+  }
+
+  /// Like `fromFile`, for a face of a font collection.
+  static Font fromFontFile(in FontFile file, float ptSize, float scale) {
+    import std.string : toStringz;
+
+    assert(file.path.length > 0, "file.path must not be empty");
     assert(
       isFinite(ptSize) && ptSize > 0.0f,
       "ptSize must be finite and positive"
     );
     const float effectiveScale =
       (isFinite(scale) && scale > 0.0f) ? scale : 1.0f;
-    import std.string : toStringz;
-    auto h = yguilib_sdl3_ttf_open_font(
-      filePath.toStringz(),
+    auto h = yguilib_sdl3_ttf_open_font_face(
+      file.path.toStringz(),
+      file.faceIndex,
       ptSize * effectiveScale
     );
     if (!h) {
       throw new Exception(
-        "Failed to load font from file: " ~ filePath ~ ": " ~ getLastError()
+        "Failed to load font from file: " ~ file.path ~ ": " ~ getLastError()
       );
     }
     return new Font(h, ptSize, effectiveScale);
@@ -101,6 +122,12 @@ final class Font {
       yguilib_sdl3_ttf_close_font(fHandle);
       fHandle = null;
     }
+    foreach (f; fFallbacks) {
+      f.destroy();
+    }
+    fFallbacks = null;
+    fFallbackFinder = null;
+    fCheckedChars = null;
     fMemoryData = null;
     fId = invalidFontId;
   }
@@ -139,11 +166,13 @@ final class Font {
     return fHandle ? yguilib_sdl3_ttf_get_font_line_skip(fHandle) : 0;
   }
 
-  /// Measures `text` in raster pixels at `scaledSize`.
-  PointF measureText(string text) const {
+  /// Measures `text` in raster pixels at `scaledSize`. May add fallback fonts
+  /// for characters that this font lacks.
+  PointF measureText(string text) {
     if (!fHandle || text.length == 0) {
       return PointF(0.0f, 0.0f);
     }
+    ensureCoverage(text);
     int w = 0;
     int h = 0;
     if (yguilib_sdl3_ttf_get_text_size(
@@ -168,6 +197,64 @@ package(yguilib):
   }
 
   /**
+   * Sets where fonts for missing characters come from; null (the default)
+   * for nowhere. Set it before any text is measured or drawn: characters
+   * already found missing can stay missing.
+   */
+  void setFallbackFinder(FallbackFinder finder) {
+    fFallbackFinder = finder;
+    fCheckedChars = null;
+  }
+
+  /**
+   * Adds fallback fonts for the characters of `text` that this font lacks.
+   * Must run before `text` is measured or laid out with the font handle,
+   * since SDL_ttf remembers a missing glyph.
+   */
+  void ensureCoverage(string text) {
+    import std.typecons : Yes;
+    import std.utf : decode;
+
+    if (fFallbackFinder is null || fHandle is null) {
+      return;
+    }
+    size_t i = 0;
+    while (i < text.length) {
+      if (text[i] < 0x80) {
+        i++;
+        continue;
+      }
+      const dchar c = decode!(Yes.useReplacementDchar)(text, i);
+      if (c !in fCheckedChars) {
+        fCheckedChars[c] = true;
+        if (needsGlyph(c) && !yguilib_sdl3_ttf_has_glyph(fHandle, c)) {
+          addFallbackFor(c);
+        }
+      }
+    }
+  }
+
+  /// Fonts added by `ensureCoverage`, owned by this font.
+  inout(Font)[] getFallbacks() inout nothrow @safe @nogc pure {
+    return fFallbacks;
+  }
+
+  /// Sets the outline width in pixels, on the fallbacks too. Returns false
+  /// on failure.
+  bool setOutline(int outlinePx) {
+    if (fHandle is null) {
+      return false;
+    }
+    // Fallbacks first: changing this font drops its remembered glyphs.
+    foreach (f; fFallbacks) {
+      if (yguilib_sdl3_ttf_set_font_outline(f.fHandle, outlinePx) != 0) {
+        return false;
+      }
+    }
+    return yguilib_sdl3_ttf_set_font_outline(fHandle, outlinePx) == 0;
+  }
+
+  /**
    * Dynamically updates the rendering scaling factor of the font.
    *
    * Kept as an internal renderer detail so the font rasterizer matches
@@ -188,13 +275,14 @@ package(yguilib):
     }
     const float effectiveScale =
       (isFinite(newScale) && newScale > 0.0f) ? newScale : 1.0f;
-    const float targetSize = logicalPtSize * effectiveScale;
-    if (yguilib_sdl3_ttf_set_font_size(fHandle, targetSize) != 0) {
-      errorf(
-        "Font.scale(%s) failed: %s",
-        targetSize,
-        getLastError()
-      );
+    // Fallbacks first: changing this font drops its remembered glyphs.
+    foreach (f; fFallbacks) {
+      f.setScale(effectiveScale);
+    }
+    if (!setHandleSize(logicalPtSize * effectiveScale)) {
+      foreach (f; fFallbacks) {
+        f.setScale(currentScale);
+      }
       return;
     }
     currentScale = effectiveScale;
@@ -207,6 +295,64 @@ package(yguilib):
   }
 
 private:
+  enum size_t maxFallbacks = 32;
+
+  /// False for characters that are invisible or have no standard glyph.
+  static bool needsGlyph(dchar c) nothrow @safe @nogc pure {
+    return !(c < 0xA0
+      || (c >= 0x200B && c <= 0x200F) // zero width, joiners, marks
+      || (c >= 0x2028 && c <= 0x202E) // separators, embeddings
+      || (c >= 0x2060 && c <= 0x206F) // invisible operators, isolates
+      || (c >= 0xE000 && c <= 0xF8FF) // private use
+      || (c >= 0xFE00 && c <= 0xFE0F) // variation selectors
+      || c == 0xFEFF
+      || c >= 0xE0000); // tags, more selectors, private use planes
+  }
+
+  /// Opens the font the finder names for `c` and adds it as a fallback.
+  void addFallbackFor(dchar c) {
+    import std.logger : warningf;
+
+    if (fFallbacks.length >= maxFallbacks) {
+      return;
+    }
+    const Nullable!FontFile found = fFallbackFinder(c);
+    if (found.isNull || found.get.path in unusableFallbacks) {
+      return;
+    }
+    const FontFile file = found.get;
+    Font f;
+    try {
+      f = fromFontFile(file, logicalPtSize, currentScale);
+    } catch (Exception e) {
+      unusableFallbacks[file.path] = true;
+      warningf("Fallback font not used: %s", e.msg);
+      return;
+    }
+    if (!yguilib_sdl3_ttf_is_scalable(f.fHandle)) {
+      unusableFallbacks[file.path] = true;
+      warningf("Fallback font not used, it is not scalable: %s", file.path);
+      f.destroy();
+      return;
+    }
+    if (!yguilib_sdl3_ttf_has_glyph(f.fHandle, c) ||
+        yguilib_sdl3_ttf_add_fallback(fHandle, f.fHandle) != 0) {
+      f.destroy();
+      return;
+    }
+    fFallbacks ~= f;
+  }
+
+  bool setHandleSize(float targetSize) {
+    import std.logger : errorf;
+
+    if (yguilib_sdl3_ttf_set_font_size(fHandle, targetSize) != 0) {
+      errorf("Font.scale(%s) failed: %s", targetSize, getLastError());
+      return false;
+    }
+    return true;
+  }
+
   static string getLastError() {
     import std.string : fromStringz;
 
@@ -234,6 +380,10 @@ private:
   ulong fId = invalidFontId;
   float logicalPtSize;
   float currentScale = 1.0f;
+  FallbackFinder fFallbackFinder;
+  /// Non-ASCII characters `ensureCoverage` has seen.
+  bool[dchar] fCheckedChars;
+  Font[] fFallbacks;
 }
 
 package(yguilib):
@@ -242,6 +392,8 @@ enum ulong invalidFontId = 0;
 
 private:
 ulong nextFontId = invalidFontId;
+/// Paths of fallback fonts that did not open or are not scalable.
+bool[string] unusableFallbacks;
 
 unittest {
   import std.file : remove, tempDir, write;
@@ -324,4 +476,76 @@ unittest {
   assert(f2.getDescent() == 0);
   assert(f2.getLineSkip() == 0);
   assert(f2.measureText("Hello") == PointF(0.0f, 0.0f));
+}
+
+// Fallback fonts: added once when needed, before the text is measured.
+unittest {
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+  import yguilib.internal.assets : defaultTtfFontData;
+  import yguilib.render.internal.gl_test_util : TestFallbackFonts;
+
+  yguilib_sdl3_init();
+  scope(exit) yguilib_sdl3_quit();
+  auto fonts = new TestFallbackFonts();
+  scope(exit) fonts.destroy();
+
+  Font newFont() {
+    return Font.fromMemory(
+      cast(const(void)[])defaultTtfFontData, 16.0f, 1.0f
+    );
+  }
+
+  Font plain = newFont();
+  scope(exit) plain.destroy();
+  Font f = newFont();
+  scope(exit) f.destroy();
+  f.setFallbackFinder(&fonts.find);
+
+  // Nothing is looked up for characters the font has or that are invisible.
+  assert(f.measureText("ab\u00E9") == plain.measureText("ab\u00E9"));
+  f.ensureCoverage("a\u200D\uFE0F\u2028\uE000\U000E0061");
+  assert(fonts.getLookups() == 0 && f.getFallbacks().length == 0);
+
+  // One lookup serves all characters of the font it finds.
+  const PointF mixed = f.measureText("a\u65E5\u672Cb");
+  assert(fonts.getLookups() == 1 && f.getFallbacks().length == 1);
+  assert(mixed.x > plain.measureText("a\u65E5\u672Cb").x);
+  assert(mixed.y == plain.measureText("a").y);
+
+  // Not found: asked once, measured as without a finder.
+  foreach (_; 0 .. 2) {
+    assert(f.measureText("\uD55C") == plain.measureText("\uD55C"));
+  }
+  assert(fonts.getLookups() == 2 && f.getFallbacks().length == 1);
+
+  // The scale applies to the fallback too.
+  f.setScale(2.0f);
+  assert(f.getFallbacks()[0].getScaledSize() == 32.0f);
+  const float wide = f.measureText("\u65E5").x;
+  assert(wide >= 30.0f && wide <= 34.0f);
+
+  // Malformed UTF-8 does not throw.
+  f.measureText("a\xFF\xFEb\xE6\x97");
+
+  Font fallback = f.getFallbacks()[0];
+  f.destroy();
+  assert(fallback.getId() == invalidFontId && f.getFallbacks().length == 0);
+}
+
+// A fallback file that cannot be opened is ignored.
+unittest {
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+  import yguilib.internal.assets : defaultTtfFontData;
+
+  yguilib_sdl3_init();
+  scope(exit) yguilib_sdl3_quit();
+  Font f = Font.fromMemory(
+    cast(const(void)[])defaultTtfFontData, 16.0f, 1.0f
+  );
+  scope(exit) f.destroy();
+  f.setFallbackFinder(
+    (dchar c) => Nullable!FontFile(FontFile("/nonexistent/x.ttf", 0))
+  );
+  assert(f.measureText("\u65E5\u672C").x > 0);
+  assert(f.getFallbacks().length == 0);
 }

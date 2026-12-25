@@ -201,3 +201,51 @@ LitSpan litSpan(const(ubyte)[] buf, int c) {
   }
   return s;
 }
+
+/**
+ * A fallback finder over a test font that has only U+65E5, U+672C and
+ * U+8A9E, written to a temporary file. Counts how often it is asked. Destroy
+ * it after the fonts that use it.
+ */
+final class TestFallbackFonts {
+  import std.typecons : Nullable;
+  import yguilib.render.font : FontFile;
+
+  this() {
+    import std.conv : to;
+    import std.file : tempDir, write;
+    import std.path : buildPath;
+    import std.process : thisProcessID;
+
+    fPath = buildPath(
+      tempDir(), "yguilib-cjk-test-" ~ thisProcessID().to!string ~ ".otf"
+    );
+    write(fPath, import("yguilib/fonts/TestCjkSubset.otf"));
+  }
+
+  /// Removes the temporary file.
+  void destroy() {
+    import std.file : remove;
+
+    remove(fPath);
+  }
+
+  Nullable!FontFile find(dchar codePoint) {
+    fLookups++;
+    switch (codePoint) {
+      case '\u65E5', '\u672C', '\u8A9E':
+        return Nullable!FontFile(FontFile(fPath, 0));
+      default:
+        return Nullable!FontFile.init;
+    }
+  }
+
+  /// Number of `find` calls.
+  int getLookups() const {
+    return fLookups;
+  }
+
+private:
+  string fPath;
+  int fLookups;
+}

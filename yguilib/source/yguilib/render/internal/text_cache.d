@@ -26,6 +26,8 @@ struct RunGlyph {
   short dw;
   short dh;
   uint glyph;
+  /// Font that has the glyph: 0 the font of the run, `i + 1` its fallback `i`.
+  ubyte fontSlot;
   GlyphSlot slot;
   short srcX;
   short srcY;
@@ -250,6 +252,7 @@ final class TextRunCache {
       return &p.run;
     }
 
+    font.ensureCoverage(text);
     if (!applyOutline(font, outlinePx)) {
       return null;
     }
@@ -285,21 +288,22 @@ private:
       n > 0 ? unresolvedGen : fAtlas.getGeneration()
     );
     if (n > 0) {
-      fillRunGlyphs(run.glyphs, outlinePx);
+      fillRunGlyphs(font, run.glyphs, outlinePx);
       resolveSlots(font, outlinePx, run);
     }
     fLiveGlyphs += n;
     cache[key] = TextCacheEntry(run, offset, ++fTick);
     return &(key in cache).run;
   }
+
   static bool applyOutline(Font font, int outlinePx) {
     return outlinePx == 0
-      || yguilib_sdl3_ttf_set_font_outline(font.getHandle(), outlinePx) == 0;
+      || font.setOutline(outlinePx);
   }
 
   static void resetOutline(Font font, int outlinePx) {
     if (outlinePx > 0) {
-      yguilib_sdl3_ttf_set_font_outline(font.getHandle(), 0);
+      font.setOutline(0);
     }
   }
 
@@ -335,7 +339,11 @@ private:
    * `outlinePx` right and below the top-left of the rendered surface,
    * so `dx`/`dy` are shifted back by `outlinePx`.
    */
-  void fillRunGlyphs(RunGlyph[] glyphs, int outlinePx) const {
+  void fillRunGlyphs(
+    const Font font,
+    RunGlyph[] glyphs,
+    int outlinePx
+  ) const {
     foreach (i, ref g; glyphs) {
       const q = fQuads[i];
       g.dx = q.dstX - outlinePx;
@@ -343,12 +351,29 @@ private:
       g.dw = cast(short)q.dstW;
       g.dh = cast(short)q.dstH;
       g.glyph = q.glyphIndex;
+      g.fontSlot = fontSlotFromHandle(font, q.font);
       g.slot = GlyphSlot.init;
       g.srcX = cast(short)q.srcX;
       g.srcY = cast(short)q.srcY;
       g.srcW = cast(short)q.srcW;
       g.srcH = cast(short)q.srcH;
     }
+  }
+
+  /// `RunGlyph.fontSlot` of the font with `handle`.
+  static ubyte fontSlotFromHandle(
+    const Font font,
+    const(yguilib_sdl3_ttf_Font)* handle
+  ) {
+    if (handle is font.getHandle()) {
+      return 0;
+    }
+    foreach (i, f; font.getFallbacks()) {
+      if (handle is f.getHandle()) {
+        return cast(ubyte)(i + 1);
+      }
+    }
+    assert(false, "glyph of an unknown font");
   }
 
   size_t getInitialPoolCap() const {
@@ -443,7 +468,9 @@ private:
       const int sizeBefore = fAtlas.getSize();
       size_t changedAt = run.glyphs.length;
       foreach (i, ref g; run.glyphs) {
-        const GlyphLookup l = fAtlas.slotFor(font, outlinePx, g.glyph);
+        Font glyphFont =
+          g.fontSlot == 0 ? font : font.getFallbacks()[g.fontSlot - 1];
+        const GlyphLookup l = fAtlas.slotFor(glyphFont, outlinePx, g.glyph);
         if (fAtlas.getGeneration() != gen) {
           changedAt = i;
           break;
@@ -984,4 +1011,47 @@ unittest {
   const wsRun = poolTc.runFor(smallFont, "   ", 0);
   assert(wsRun !is null);
   assert(poolTc.contains(smallFont, "   ", 0));
+}
+
+// Glyphs of fallback fonts: slots, outline, scale and removal.
+unittest {
+  import yguilib.internal.assets : defaultTtfFontData;
+  import yguilib.render.internal.gl_test_util : GlTestWindow,
+    TestFallbackFonts;
+
+  auto w = GlTestWindow("test_text_cache_fallback");
+  scope(exit) w.destroy();
+  scope(exit) w.endTargets();
+  auto fonts = new TestFallbackFonts();
+  scope(exit) fonts.destroy();
+  Font font = Font.fromMemory(
+    cast(const(void)[])defaultTtfFontData, 16.0f, 1.0f
+  );
+  scope(exit) font.destroy();
+  font.setFallbackFinder(&fonts.find);
+  auto tc = new TextRunCache(8, 512, 2048);
+  scope(exit) tc.clear();
+
+  assert(tc.runFor(font, "ab", 0).glyphs.length == 2);
+  const RunGlyph[] fill = tc.runFor(font, "a\u65E5b", 0).glyphs.dup;
+  assert(fill.length == 3);
+  assert(fill[0].fontSlot == 0 && fill[1].fontSlot == 1);
+  assert(fill[2].fontSlot == 0 && fill[1].slot.w > 0);
+  assert(tc.getAtlas().length == 3);
+
+  const RunGlyph ring = tc.runFor(font, "a\u65E5b", 2).glyphs[1];
+  assert(ring.fontSlot == 1 && ring.dw > fill[1].dw && ring.slot.w > 0);
+  Font fallback = font.getFallbacks()[0];
+  assert(yguilib_sdl3_ttf_get_font_outline(font.getHandle()) == 0);
+  assert(yguilib_sdl3_ttf_get_font_outline(fallback.getHandle()) == 0);
+  // The outline is off again for the next text.
+  assert(tc.runFor(font, "\u65E5", 0).glyphs[0].dw == fill[1].dw);
+
+  font.setScale(2.0f);
+  const RunGlyph big = tc.runFor(font, "a\u65E5b", 0).glyphs[1];
+  assert(big.dw >= 2 * fill[1].dw - 2 && big.dw <= 2 * fill[1].dw + 2);
+
+  tc.removeFont(font.getId());
+  tc.removeFont(fallback.getId());
+  assert(tc.length == 0 && tc.getAtlas().length == 0);
 }

@@ -13,7 +13,7 @@ module yguilib.render.renderer;
 import glad2.gles2;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.internal.clip_stack : ClipStack;
-import yguilib.render.font : Font, defaultFontPtSize;
+import yguilib.render.font : defaultFontPtSize, FallbackFinder, Font;
 import yguilib.render.internal.font_manager : FontManager;
 import yguilib.render.image : Image;
 import yguilib.render.internal.offscreen : OffscreenTarget,
@@ -577,6 +577,17 @@ final class Renderer {
    */
   void setDefaultFont(Font font) {
     fDefaultFont = font;
+  }
+
+  /**
+   * Sets where characters missing in a font come from; null (the default)
+   * for nowhere. Applies to all fonts of this renderer except one given to
+   * `setDefaultFont`. Set it before any text is measured or drawn.
+   */
+  void setFallbackFinder(FallbackFinder finder) {
+    if (fontManager !is null) {
+      fontManager.setFallbackFinder(finder);
+    }
   }
 
   /**

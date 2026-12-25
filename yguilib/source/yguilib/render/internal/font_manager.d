@@ -10,8 +10,10 @@
 module yguilib.render.internal.font_manager;
 
 import std.math.traits : isFinite;
+import std.typecons : Nullable;
 import yguilib.internal.assets : defaultTtfFontData;
-import yguilib.render.font : Font, defaultFontPtSize, invalidFontId;
+import yguilib.render.font : defaultFontPtSize, FallbackFinder, Font,
+  FontFile, invalidFontId;
 
 private:
 
@@ -80,6 +82,23 @@ final class FontManager {
    */
   void onFontDestroyed(void delegate(ulong fontId) callback) {
     fOnFontDestroyed = callback;
+  }
+
+  /**
+   * Sets where characters missing in a font come from, for all fonts of this
+   * manager; null (the default) for nowhere. Answers are remembered, so each
+   * character is looked up once. Set it before any text is drawn (see
+   * `Font.setFallbackFinder`).
+   */
+  void setFallbackFinder(FallbackFinder finder) {
+    fFallbackFinder = finder;
+    fFallbackFiles = null;
+    foreach (entry; cache) {
+      attachFinder(entry.font);
+    }
+    foreach (entry; scaledCache) {
+      attachFinder(entry.font);
+    }
   }
 
   /**
@@ -179,6 +198,7 @@ final class FontManager {
     }
 
     Font font = openFont(face.source, size, totalScale);
+    attachFinder(font);
     cache[key] = CachedFont(font, ++fTick);
     return font;
   }
@@ -211,6 +231,7 @@ final class FontManager {
     }
 
     Font font = openFont(face.source, size, eighths / 8.0f);
+    attachFinder(font);
     scaledCache[key] = CachedFont(font, ++fTick);
     return font;
   }
@@ -319,13 +340,33 @@ private:
     return Font.fromFile(source.filePath, size, scale);
   }
 
-  /// Notifies `fOnFontDestroyed` with the font's id, then destroys it.
+  void attachFinder(Font font) {
+    font.setFallbackFinder(
+      fFallbackFinder is null ? null : &fallbackFromChar
+    );
+  }
+
+  /// `fFallbackFinder` with remembered answers.
+  Nullable!FontFile fallbackFromChar(dchar codePoint) {
+    if (auto known = codePoint in fFallbackFiles) {
+      return *known;
+    }
+    auto file = fFallbackFinder(codePoint);
+    fFallbackFiles[codePoint] = file;
+    return file;
+  }
+
+  /// Notifies `fOnFontDestroyed` with the ids of the font and its fallbacks,
+  /// then destroys them.
   void destroyFont(Font font) {
     if (font is null) {
       return;
     }
     if (fOnFontDestroyed !is null && font.getId() != invalidFontId) {
       fOnFontDestroyed(font.getId());
+      foreach (f; font.getFallbacks()) {
+        fOnFontDestroyed(f.getId());
+      }
     }
     font.destroy();
   }
@@ -387,6 +428,8 @@ private:
   CachedFont[ScaledFontKey] scaledCache;
   ulong fTick;
   void delegate(ulong fontId) fOnFontDestroyed;
+  FallbackFinder fFallbackFinder;
+  Nullable!FontFile[dchar] fFallbackFiles;
 }
 
 unittest {
@@ -542,4 +585,41 @@ unittest {
   assert(destroyed.length == 3);
   assert(destroyed.canFind(beforeId) && destroyed.canFind(idB));
   assert(destroyed.canFind(idScaledBefore));
+}
+
+// Fallback answers are shared by all sizes; ids of fallbacks are reported.
+unittest {
+  import std.algorithm.searching : canFind;
+  import yguilib.clibs.sdl3;
+  import yguilib.render.internal.gl_test_util : TestFallbackFonts;
+
+  yguilib_sdl3_init();
+  scope(exit) yguilib_sdl3_quit();
+  auto fonts = new TestFallbackFonts();
+  scope(exit) fonts.destroy();
+  auto fm = new FontManager();
+  scope(exit) fm.destroy();
+  ulong[] destroyed;
+  fm.onFontDestroyed((ulong id) { destroyed ~= id; });
+
+  Font early = fm.fontWithSize(10.0f, null, 1.0f);
+  fm.setFallbackFinder(&fonts.find);
+  Font late = fm.fontWithSize(20.0f, null, 1.0f);
+  Font scaled = fm.fontAtScale(20.0f, null, 2.0f);
+  foreach (f; [early, late, scaled]) {
+    f.ensureCoverage("\u65E5\uD55C");
+    assert(f.getFallbacks().length == 1);
+    assert(f.getFallbacks()[0].getScaledSize() == f.getScaledSize());
+  }
+  assert(fonts.getLookups() == 2);
+
+  const ulong[] ids = [
+    early.getId(), early.getFallbacks()[0].getId(),
+    scaled.getId(), scaled.getFallbacks()[0].getId(),
+  ];
+  fm.destroy();
+  assert(destroyed.length == 6);
+  foreach (id; ids) {
+    assert(destroyed.canFind(id));
+  }
 }
