@@ -524,10 +524,16 @@ cached, which removes the most expensive part, but the passes still run.
 
 The clearest case is playback. The timecode button used `autoWidth()`, so a new
 caption meant a layout of the whole tree, although its width rarely changed. It
-now has a fixed width. Playback still runs one layout per frame, because the
-thumb of the timeline scrollbar moves through its `Anchor`: `yvidtrim` with a
-25 fps video made 100 layouts in 4 s before and after the timecode change, all
-requested by the thumb afterwards.
+now has a fixed width. The thumb of the timeline scrollbar also needed a layout
+per frame, as it moves through its `Anchor`. It is now shown at whole logical
+pixels unless dragged. Layouts in 4 s of playback at 25 fps:
+
+| Video  | Before | After |
+|--------|--------|-------|
+| 10 min | 100    | 8     |
+| 20 s   | 100    | 100   |
+
+In a short video the thumb still moves by more than a pixel per frame.
 
 There are two independent ways to stop early.
 
@@ -574,9 +580,8 @@ Risks to test: wrapped text and wrapping flex rows, where width decides height;
 `sizeToLargest` switchers, which measure hidden pages; hidden subtrees keeping
 stale flags. A useful test lays out random trees both ways and compares rects.
 
-**Recommendation:** the stable timecode width is done. Next, let the scrollbar
-thumb move without a layout, or only when it moves by a whole pixel. Then do A,
-and B only if profiling still shows layout.
+**Recommendation:** the stable timecode width and the whole-pixel thumb are
+done. Do A next, and B only if profiling still shows layout.
 
 ### 7.2 Rect batching
 

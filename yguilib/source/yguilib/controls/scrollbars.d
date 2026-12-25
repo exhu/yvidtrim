@@ -569,7 +569,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     entry.pendingValue = computedVal;
 
     if (m.reportOnReleaseOnly) {
-      applyThumbGeometry(entry, tm.thumbLen, draggedOffset);
+      applyThumbGeometry(entry, tm, draggedOffset);
       entry.viewDirty = true;
       return Nullable!long.init;
     }
@@ -738,7 +738,7 @@ private:
       );
     }
 
-    applyThumbGeometry(entry, tm.thumbLen, thumbOffset);
+    applyThumbGeometry(entry, tm, thumbOffset);
     updateThumbColors(entry, tm.range == 0);
     updateArrowStates(entry, val, tm.effMin, tm.effMax);
   }
@@ -783,16 +783,31 @@ private:
     return thumbLen;
   }
 
+  /**
+   * Offset at which to show a thumb that is at `exactOffset`: a whole logical
+   * pixel, so that slow movement, e.g. of a playback position, needs a layout
+   * only once per pixel. The end stays exact, so that the thumb touches it.
+   */
+  static float shownThumbOffset(float exactOffset, float maxTravel) {
+    return exactOffset >= maxTravel
+      ? maxTravel : min(round(exactOffset), maxTravel);
+  }
+
   static void applyThumbGeometry(
     ScrollbarEntry entry,
-    float thumbLen,
-    float thumbOffset
+    in ThumbMetrics tm,
+    float exactOffset
   ) {
+    const float thumbLen = tm.thumbLen;
     entry.currentThumbLen = thumbLen;
-    entry.currentThumbOffset = thumbOffset;
+    // Exact: a drag starts from it, and must not change the value by itself.
+    entry.currentThumbOffset = exactOffset;
     if (entry.thumb is null) {
       return;
     }
+    // A dragged thumb follows the pointer.
+    const float thumbOffset = entry.isDragging
+      ? exactOffset : shownThumbOffset(exactOffset, tm.maxTravel);
     const Axis ax = Axis.of(entry.direction);
     const bool changed = applyThumbSizeAndAnchor(
       entry, ax, thumbLen, thumbOffset
@@ -2111,4 +2126,75 @@ unittest {
     .build(ui, null, RectF(0, 0, 248, 22));
   assert(sized.rect == RectF(0, 0, 100, 12));
   assert(view.isWidgetRegistered(sized));
+}
+
+// Outside of a drag the thumb is shown at whole pixels: a smaller movement
+// requests no layout. The exact offset is kept, so pressing the thumb and
+// dragging by 0 px keeps the value.
+unittest {
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.widgets.update_checker : UpdateChecker;
+
+  auto ui = new RecordingUiSystem();
+  const sbEv = ui.getEvents().set!ScrollbarEvents();
+  auto ctrl = registerScrollbars(ui);
+  auto sbView = cast(ScrollbarWidgetView)
+    ui.getWidgetViews().findByName(scrollbarWidgetViewName);
+
+  // Track 200, thumb 20.5: the thumb travels 179.5 px, 1000 units per pixel.
+  auto model = new ScrollbarModel()
+    .withRange(0, 179_500)
+    .withVisibleSize(20_500);
+  auto tracker = ModelTracker!ScrollbarModel(model);
+  ScrollbarBuilder b;
+  Widget sb = b
+    .name("pixelScroll")
+    .modelTracker(tracker)
+    .build(ui, null, RectF(0, 0, 248, 22));
+  Widget thumb = sbView.thumb(sb);
+
+  void send(AppEvent ev) {
+    sbView.translateEventForViewWidget(ev, sb);
+    ctrl.handleEvent(ev);
+  }
+  void sendMouse(EventId id) {
+    send(ViewAppEventBuilder(id).widget(thumb)
+      .payload(MouseEvent.AppEventViewValue.pack(
+        MouseEvent.PackParams(5, 5, 1, true, 0, 0, 50.0f, 10.0f)
+      )).build());
+  }
+  send(ViewAppEventBuilder(sbEv.trackChanged)
+    .widget(sbView.track(sb))
+    .payload(ScrollableArea.AppEventViewValue.pack(
+      PointF(0, 0), PointF(200, 16), PointF(0, 0)
+    ))
+    .build());
+
+  auto checker = new UpdateChecker();
+  float shownAt(long value) {
+    checker.settle(sb);
+    auto m = tracker.edit();
+    m.value = value;
+    tracker.commit(m);
+    sbView.update();
+    checker.assertNoneMissed(sb);
+    return thumb.components.anchor.left.get;
+  }
+
+  assert(shownAt(50_100) == 50.0f);
+  assert(sb.isTreeLayoutDirty());
+  assert(shownAt(50_300) == 50.0f);
+  assert(!sb.isTreeLayoutDirty());
+  assert(shownAt(50_600) == 51.0f);
+  assert(sb.isTreeLayoutDirty());
+  assert(shownAt(179_400) == 179.0f);
+  assert(shownAt(179_500) == 179.5f);
+
+  shownAt(50_300);
+  sendMouse(sbEv.thumbDown);
+  sendMouse(sbEv.thumbDrag);
+  sendMouse(sbEv.thumbUp);
+  assert(model.value == 50_300);
+  assert(thumb.components.anchor.left.get == 50.0f);
 }
