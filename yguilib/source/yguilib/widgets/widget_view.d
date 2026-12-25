@@ -250,8 +250,8 @@ void translateRenamed(
     if (WidgetView wv = host.getWidgetViews().findByName(view.widgetViewName)) {
       wv.translateEventForViewWidget(event, viewWidget);
     } else {
-      import std.logger : error;
-      error("WidgetView not registered: %s", view.widgetViewName);
+      import std.logger : errorf;
+      errorf("WidgetView not registered: %s", view.widgetViewName);
     }
   } else {
     renameViewWidgetEvent(event, newId, viewWidget);
