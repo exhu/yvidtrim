@@ -16,6 +16,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
+import yguilib.theme : ThemeKind, ThemeModel;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : stepUiScalePercent, UiScaleController;
@@ -92,6 +93,8 @@ struct MainControllerParams {
   /// UI scale controller behind the Options field (`@nullable` for headless
   /// unit tests).
   UiScaleController uiScale;
+  /// Saves the theme chosen in the options (`@nullable`: not saved).
+  void delegate(ThemeKind) themeStore;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel getModelTracker() return {
@@ -138,6 +141,14 @@ struct MainControllerParams {
   /// Sets the UI scale controller (`@nullable`).
   ref MainControllerParams withUiScale(UiScaleController v) return {
     uiScale = v;
+    return this;
+  }
+
+  /// Sets the callback saving the chosen theme (`@nullable`).
+  ref MainControllerParams withThemeStore(
+    void delegate(ThemeKind) v
+  ) return {
+    themeStore = v;
     return this;
   }
 
@@ -243,6 +254,8 @@ public:
     fOutputDir = params.outputDir;
     fOverwrite = params.overwrite;
     fUiScale = params.uiScale;
+    fThemeTracker = ModelTracker!ThemeModel(params.ui.getTheme());
+    fThemeStore = params.themeStore;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     ensureInfoTextPopulated();
@@ -275,10 +288,12 @@ public:
   override Effects update() {
     const bool mainDirty = fModelTracker.update();
     const bool optDirty = fOptionsTracker.update();
+    const bool themeDirty = fThemeTracker.update();
     if (optDirty) {
       syncOptionsCommandState();
     }
-    return (mainDirty || optDirty) ? Effects.withView() : Effects();
+    return (mainDirty || optDirty || themeDirty)
+      ? Effects.withView() : Effects();
   }
 
   override bool updateView() {
@@ -394,6 +409,10 @@ private:
   string fOutputDir;
   bool fOverwrite;
   UiScaleController fUiScale;
+  /// The view shows the theme, so its changes need a view update.
+  ModelTracker!ThemeModel fThemeTracker;
+  /// May be null: the theme is not saved.
+  void delegate(ThemeKind) fThemeStore;
   /// UI scale to restore when the adjustment dialog is cancelled.
   int fUiScaleBeforeAdjust;
   ExportEventQueue fExportQueue;
@@ -684,6 +703,10 @@ private:
     }
     if (fEvents.rotateAngleChanged.matches(ev)) {
       setRotateAngle(fEvents.rotateAngleChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.themeChanged.matches(ev)) {
+      setTheme(cast(ThemeKind) fEvents.themeChanged.payload(ev).index);
       return true;
     }
     // The container combobox is the only one with the default event.
@@ -1279,6 +1302,18 @@ private:
     opt.rotateAngle = angle;
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
+  }
+
+  /// Applies and saves the theme chosen in the options.
+  void setTheme(ThemeKind kind) {
+    auto theme = fThemeTracker.getSharedModel();
+    if (theme.getKind() == kind) {
+      return;
+    }
+    theme.setKind(kind);
+    if (fThemeStore !is null) {
+      fThemeStore(kind);
+    }
   }
 
   /// Applies the committed text of a scale field; non-positive or
@@ -4395,5 +4430,135 @@ unittest {
   ctrl.handleEvent(events.cropMouseMove.make(null, pointer(740, 200, 1)));
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
   assert(mt.getModel().viewportUiMode == moved);
+  ctrl.onPop();
+}
+
+// The theme combobox applies and saves the theme at once; the UI scale dialog
+// returns to its tab.
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, rmdirRecurse, tempDir;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.user_config : loadTheme, loadUiScalePercent, saveTheme,
+    saveUiScalePercent;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/sample.mp4";
+  info.durationUs = 10_000_000;
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost())
+    .withKeyframes(KeyframeIndex.init)
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(40_000)
+    .withLastPositionUs(9_960_000)
+    .withHasVideo(false);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+
+  const string dir = buildPath(
+    tempDir(), "yvidtrim_theme_ctrl_" ~ thisProcessID.to!string
+  );
+  const string path = buildPath(dir, "config.json");
+  scope (exit) {
+    if (exists(dir)) {
+      rmdirRecurse(dir);
+    }
+  }
+  saveUiScalePercent(path, 150);
+  int stores = 0;
+  void storeTheme(ThemeKind kind) {
+    ++stores;
+    saveTheme(path, kind);
+  }
+
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events).withView(view)
+    .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
+    .withKeyframes(KeyframeIndex.init).withThemeStore(&storeTheme);
+  auto ctrl = new MainController(cp);
+  ui.pushController(ctrl);
+  auto ow = view.getOverlayWidgets();
+
+  void press(Keycode kc, Scancode sc) {
+    foreach (kind; [AppEvent.Kind.keyDown, AppEvent.Kind.keyUp]) {
+      ui.sendAppEvent(AppEvent.keyEvent(
+        kind, AppEvent.KeyData(1, kc, sc, Keymod.none, false)
+      ));
+    }
+    runQueuedEvents(ui);
+  }
+
+  // Opens the menu of the focused combobox, moves with `kc` and chooses.
+  void choose(Keycode kc, Scancode sc) {
+    press(Keycode.return_, Scancode.return_);
+    press(kc, sc);
+    press(Keycode.return_, Scancode.return_);
+  }
+
+  void click(EventId id) {
+    ui.sendAppEvent(ViewAppEventBuilder(id).build());
+    runQueuedEvents(ui);
+  }
+
+  void checkShown(ThemeKind kind, string caption) {
+    assert(ui.getTheme().getKind() == kind);
+    assert(ow.optionsThemeCombo.components.textLabel.caption == caption);
+  }
+
+  ui.sendAppEvent(fireForTest(cmds.options));
+  ui.sendAppEvent(events.optionsTabSwitch.make(
+    null, TabIndex(OptionsTab.appearance)
+  ));
+  runQueuedEvents(ui);
+  ui.focusWidget(ow.optionsThemeCombo);
+  checkShown(ThemeKind.dark, "Dark");
+
+  choose(Keycode.down, Scancode.down);
+  checkShown(ThemeKind.light, "Light");
+  assert(stores == 1 && loadTheme(path) == ThemeKind.light);
+  assert(loadUiScalePercent(path) == 150);
+
+  // The same choice again stores nothing.
+  press(Keycode.return_, Scancode.return_);
+  press(Keycode.return_, Scancode.return_);
+  ctrl.handleEvent(events.themeChanged.make(null, ComboBoxSelection(1)));
+  assert(stores == 1);
+
+  choose(Keycode.up, Scancode.up);
+  checkShown(ThemeKind.dark, "Dark");
+  assert(stores == 2);
+  assert(parseJSON(readText(path))["theme"].str == "dark");
+
+  // A theme changed elsewhere shows up too, without being stored.
+  ui.getTheme().setKind(ThemeKind.light);
+  click(events.exportLogChanged);
+  checkShown(ThemeKind.light, "Light");
+  assert(stores == 2);
+
+  foreach (closeEv; [events.uiScaleConfirm, events.uiScaleCancel]) {
+    click(events.uiScaleAdjust);
+    assert(mt.getModel().activeOverlay == OverlayKind.uiScale);
+    click(closeEv);
+    assert(mt.getModel().activeOverlay == OverlayKind.options);
+    assert(mt.getModel().optionsTab == OptionsTab.appearance);
+    assert(ow.optionsAppearancePage.visible && ow.optionsCard.visible);
+    assert(ui.getFocusedWidget() is ow.optionsThemeCombo);
+  }
   ctrl.onPop();
 }

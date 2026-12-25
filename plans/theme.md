@@ -79,7 +79,7 @@ Each phase runs in a fresh subagent given its phase file. Commit to
 | [02](theme-02.md) | Palettes and built-in controls (yguilib) | done |
 | [03](theme-03.md) | guidemo | done |
 | [04](theme-04.md) | yvidtrim colors | done |
-| [05](theme-05.md) | yvidtrim Appearance tab and saved setting | todo |
+| [05](theme-05.md) | yvidtrim Appearance tab and saved setting | done |
 
 ## Verification
 

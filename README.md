@@ -77,21 +77,23 @@ Player keyboard shortcuts (also listed in-app via `?`):
   both then open the Crop tab of export options)
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
-### UI scale
-The Basic tab of the export options shows the UI scale (50 to 400 percent,
-on top of the display scaling) and has an `Adjust...` button. The button opens
+### Theme and UI scale
+The Appearance tab of the export options sets the theme (Dark, the default, or
+Light) and shows the UI scale (50 to 400 percent, on top of the display
+scaling), which has an `Adjust...` button. The button opens
 a small dialog in the top-left corner, with `-` and `+` to step the scale, a
 field to type it (applied on `Enter`) and `Cancel`/`Confirm` (Cancel, `Esc`
 or a tap outside restores the old value).
-The value applies at once and is saved in `config.json`, in the same folder as
-the key bindings below:
+Both apply at once and are saved in `config.json`, in the same folder as the
+key bindings below; `theme` is `"dark"` or `"light"`:
 
 ```json
-{"uiScalePercent": 200}
+{"theme": "light", "uiScalePercent": 200}
 ```
 
-`Ctrl+-` and `Ctrl+=` (or `Ctrl++`) step it from anywhere, dialogs included.
-`Ctrl+0` sets it back to 100%, also if a large scale pushes dialogs off screen.
+`Ctrl+-` and `Ctrl+=` (or `Ctrl++`) step the UI scale from anywhere, dialogs
+included. `Ctrl+0` sets it back to 100%, also if a large scale pushes dialogs
+off screen.
 
 ### Custom key bindings
 The keys above are defaults, defined in

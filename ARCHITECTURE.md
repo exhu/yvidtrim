@@ -235,8 +235,8 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
   / `.payload(ev)`. Views apply `renameIds`, then `ViewArguments.events`.
 - guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
   `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
-- `WidgetUpdateScope` limits relayout. `ThemeColor`s resolve when painted, so a
-  theme switch (`ThemeModel`) only repaints. `assets/<pkg>/` is `import()`ed.
+- `WidgetUpdateScope` limits relayout. A `ThemeModel` switch only repaints, as
+  `ThemeColor`s resolve at paint. `user_config`: saved theme and UI scale.
 ## Extension Recipes
 ### Adding a Private C Wrapper Library
 `<proj>-clibs/<proj>_<libname>.[h|c]` (opaque handles, `<proj>_<libname>_`

@@ -29,8 +29,8 @@ import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : RectF;
-import yguilib.style : DialogStyle, VirtListStyle;
-import yguilib.theme : ColorRole, ThemeColor, ThemeModel;
+import yguilib.style : DialogStyle, TabbedPanelStyle, VirtListStyle;
+import yguilib.theme : ColorRole, ThemeColor, ThemeKind, ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : UiScaleCommands;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -275,6 +275,8 @@ struct OverlayWidgets {
   Widget optionsRotateCombo;
   Widget optionsEncodePage;
   Widget optionsCopyAudioCheckbox;
+  Widget optionsAppearancePage;
+  Widget optionsThemeCombo;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -325,6 +327,12 @@ struct OverlayWidgets {
     return fRotateTracker.get;
   }
 
+  /// Tracked theme combobox model (initialized by `buildOverlays`);
+  /// items follow the `ThemeKind` members.
+  ref ModelTracker!ComboBoxModel getThemeTracker() return {
+    return fThemeTracker.get;
+  }
+
   /// Tracked crop X edit model (initialized by `buildOverlays`).
   ref ModelTracker!TextEditModel getCropLeftTracker() return {
     return fCropXEditTracker.get;
@@ -369,6 +377,7 @@ private:
   Nullable!TabbedPanel fOptionsTabs;
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fThemeTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
@@ -402,6 +411,7 @@ struct OverlayEvents {
   EventId uiScaleConfirm;
   EventId optionsTabSwitch;
   EventId rotateAngleChanged;
+  EventId themeChanged;
 }
 
 /**
@@ -542,8 +552,17 @@ void buildJumpOverlay(
     .build();
 }
 
-/// Minimum width of the Options dialog card; wider content grows it.
-enum float optionsCardMinWidth = 630.0f;
+/// Captions of the Options tabs, in the order of `OptionsTab`.
+immutable string[] optionsTabNames = [
+  "Basic", "Crop", "Scale", "Flip/Rotate", "Encode", "Appearance",
+];
+/// Width of an Options tab button; fits the longest caption.
+enum float optionsTabWidth = 106.0f;
+/// Minimum width of the Options dialog card, which holds all tab buttons (and
+/// must fit in a window 800 wide); wider content grows it.
+enum float optionsCardMinWidth = optionsTabNames.length * optionsTabWidth
+  + (optionsTabNames.length - 1) * TabbedPanelStyle.init.tabGap
+  + 2.0f * (DialogStyle.init.cardPadding + DialogStyle.init.cardBorderWidth);
 /// Initial width of the Options dialog rows, before layout.
 enum float optionsInnerWidth = optionsCardMinWidth -
   2.0f * DialogStyle.init.cardPadding;
@@ -603,6 +622,14 @@ Widget buildOptionsRow(UiSystem ui, Widget parent, string name) {
     .gap(optionsRowGap)
     .alignItems(AlignItems.center)
     .build();
+}
+
+/// Reduces the vertical padding of an Options combobox: the default one cuts
+/// off descenders at the height of an Options row control.
+void applyComboPadding(Widget combo) {
+  combo.components.size.padding.top = 4.0f;
+  combo.components.size.padding.bottom = 4.0f;
+  combo.update(WidgetUpdateScope.layout);
 }
 
 /// Builds the hidden odd-size warning label of an Options page.
@@ -803,6 +830,7 @@ void buildRotateSection(
     .changedEvent(events.rotateAngleChanged)
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsRotateCombo);
   ow.optionsRotateCombo.inputEnabled = false;
   ow.optionsRotateCombo.update(WidgetUpdateScope.visuals);
 }
@@ -836,6 +864,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .tracker(ow.getContainerTracker())
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsContainerCombo);
   ow.optionsContainerCombo.inputEnabled = false;
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
 
@@ -859,6 +888,51 @@ Widget buildOptionsPage(UiSystem ui, Widget switcher, string name) {
     .gap(DialogStyle.init.cardGap)
     .alignItems(AlignItems.stretch)
     .build();
+}
+
+/// Caption of `kind` in the theme combobox.
+string captionFromThemeKind(ThemeKind kind) {
+  final switch (kind) {
+    case ThemeKind.dark:
+      return "Dark";
+    case ThemeKind.light:
+      return "Light";
+  }
+}
+
+/// Builds the "Theme:" label and combobox.
+void buildThemeSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  auto row = buildOptionsRow(ui, parent, "optionsThemeRow");
+  WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsThemeLabel")
+    .rect(RectF(0, 0, 60.0f, 20.0f))
+    .autoSize()
+    .text("Theme:")
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  auto model = new ComboBoxModel();
+  foreach (kind; EnumMembers!ThemeKind) {
+    model.items ~= captionFromThemeKind(kind);
+  }
+  auto tracker = ModelTracker!ComboBoxModel(model);
+  ow.fThemeTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ComboBoxBuilder combo;
+  ow.optionsThemeCombo = combo
+    .name("optionsThemeCombo")
+    .tracker(ow.getThemeTracker())
+    .changedEvent(events.themeChanged)
+    .sizing(SizeOptions().withAutoWidth())
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsThemeCombo);
 }
 
 /// Builds the UI scale label, its "Adjust..." button and the reset hint.
@@ -933,10 +1007,10 @@ void buildOptionsOverlay(
   TabbedPanelBuilder tb;
   auto panel = tb
     .name("optionsTabs")
-    .tabs(["Basic", "Crop", "Scale", "Flip/Rotate", "Encode"])
+    .tabs(optionsTabNames.dup)
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
-    .buttonSize(116.0f, 28.0f)
+    .buttonSize(optionsTabWidth, 28.0f)
     .sizeToLargestPage(true)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
   ow.fOptionsTabs = panel;
@@ -983,8 +1057,6 @@ void buildOptionsOverlay(
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
-  buildUiScaleSection(ui, ow.optionsBasicPage, events, ow);
-
   ow.optionsCropPage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsCropPage");
   buildCropSection(ui, ow.optionsCropPage, events, ow);
@@ -1000,6 +1072,11 @@ void buildOptionsOverlay(
   ow.optionsEncodePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsEncodePage");
   buildEncodeSection(ui, ow.optionsEncodePage, ow);
+
+  ow.optionsAppearancePage =
+    buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsAppearancePage");
+  buildThemeSection(ui, ow.optionsAppearancePage, events, ow);
+  buildUiScaleSection(ui, ow.optionsAppearancePage, events, ow);
 }
 
 // The UI scale dialog is compact: at 400% an 800x480 window is only 200x120.
@@ -1410,6 +1487,7 @@ unittest {
   ev.rotateAngleChanged = ui.getEvents().register(
     "test.overlays.rotateAngleChanged"
   );
+  ev.themeChanged = ui.getEvents().register("test.overlays.themeChanged");
   auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 6);
   assert(layer.getChildren()[0] is ow.helpCard);
@@ -1474,7 +1552,11 @@ unittest {
   assert(ow.uiScaleEdit.getParent().getParent() is ow.uiScaleCard);
   assert(ow.optionsUiScaleLabel.name == "optionsUiScaleLabel");
   assert(ow.optionsUiScaleLabel.getParent().getParent()
-    is ow.optionsBasicPage);
+    is ow.optionsAppearancePage);
+  assert(ow.optionsAppearancePage.name == "optionsAppearancePage");
+  assert(ow.optionsThemeCombo.getParent().getParent()
+    is ow.optionsAppearancePage);
+  assert(ow.getThemeTracker().getModel().items == ["Dark", "Light"]);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
   assert(ow.optionsUiScaleAdjustBtn.components.pressAction.event
     == ev.uiScaleAdjust);
@@ -1546,4 +1628,25 @@ unittest {
     }
   }
   verifyAllNamed(root);
+}
+
+// Each caption of the Options tabs fits in its button without an ellipsis.
+unittest {
+  import std.format : format;
+  import yguilib.render.font : Font;
+  import yguilib.style : TabButtonStyle;
+  import yvidtrim.model : OptionsTab;
+
+  enum fontData = import("yguilib/fonts/GoogleSansCode-Regular.ttf");
+  const TabButtonStyle style;
+  Font font = Font.fromMemory(
+    cast(const(void)[]) fontData, style.fontSize, 1.0f
+  );
+  scope(exit) font.destroy();
+  assert(optionsTabNames.length == OptionsTab.max + 1);
+  foreach (name; optionsTabNames) {
+    const float needed = font.measureText(name).x + style.padding.left
+      + style.padding.right + 2.0f * style.borderWidth;
+    assert(needed <= optionsTabWidth, format("%s needs %s", name, needed));
+  }
 }

@@ -43,7 +43,12 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   packages goes in `yguilib.common` (public API) or `yguilib.internal.common`
   (internal-only) rather than being duplicated. The exception is built-in
   widget look (colors, sizes, radii, paddings, `*Style` structs): it lives
-  in `yguilib.style`, not in `yguilib.common` or per module.
+  in `yguilib.style`, not in `yguilib.common` or per module. Colors are
+  `ThemeColor`s (`yguilib.theme`) looked up when painted: use a `ColorRole`,
+  `fromPair(dark, light)` for a one-off color, and a plain `ColorF` only for
+  what must look the same in both themes (e.g. over the video). `CustomDraw`
+  resolves with `ui.getTheme().colorFrom(...)`; never copy a resolved color
+  into a widget.
 - **Observed UI state**: changing UI-related state that others monitor by
   pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
   a `ModelTracker`; no hand-rolled revision counters. Setters skip

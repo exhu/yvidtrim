@@ -9,6 +9,7 @@ import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
+import yguilib.theme : ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : maxUiScalePercent, minUiScalePercent;
 import yguilib.widgets.icon_comp : VectorIcon;
@@ -114,12 +115,15 @@ public:
     auto sbTracker = ModelTracker!ScrollbarModel.from(
       params.getScrollbarTracker()
     );
+    fThemeTracker = ModelTracker!ThemeModel(fUi.getTheme());
     fIcons = params.transportStyle.icons;
     fWidgets = makeMainViewWidgets(
       fUi, params.stream, sbTracker, params.events, params.transportStyle
     );
     syncWidgets();
+    syncThemeCombo();
     fTracker.update();
+    fThemeTracker.update();
   }
 
   invariant {
@@ -184,6 +188,8 @@ public:
     assert(fWidgets.overlays.optionsRotateCombo !is null);
     assert(fWidgets.overlays.optionsEncodePage !is null);
     assert(fWidgets.overlays.optionsCopyAudioCheckbox !is null);
+    assert(fWidgets.overlays.optionsAppearancePage !is null);
+    assert(fWidgets.overlays.optionsThemeCombo !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -192,10 +198,14 @@ public:
     assert(fWidgets.overlays.exportProgressState !is null);
   }
 
-  /// Syncs widget state from `MainModel` and clamps overlay card sizes.
+  /// Syncs widget state from `MainModel` and `ThemeModel` and clamps overlay
+  /// card sizes.
   void update() {
     if (fTracker.update()) {
       syncWidgets();
+    }
+    if (fThemeTracker.update()) {
+      syncThemeCombo();
     }
     syncOverlaySizes();
   }
@@ -222,12 +232,19 @@ public:
   }
 
   version (unittest) {
+    import yvidtrim.uitree.overlays : OverlayWidgets;
+
     /// Zoom label, mode label and audio icon of the status bar.
     Widget[3] getStatusWidgets() {
       return [
         fWidgets.statusZoomLabel, fWidgets.statusModeLabel,
         fWidgets.statusAudioIcon
       ];
+    }
+
+    /// Widgets and models of the dialogs.
+    ref OverlayWidgets getOverlayWidgets() return {
+      return fWidgets.overlays;
     }
   }
 
@@ -331,6 +348,7 @@ public:
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
+  ModelTracker!ThemeModel fThemeTracker;
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
@@ -395,6 +413,9 @@ private:
     if (tab != OptionsTab.rotate) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
     }
+    if (tab != OptionsTab.appearance) {
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
+    }
     fWidgets.overlays.getOptionsTabs().selectTab(idx);
   }
 
@@ -406,6 +427,7 @@ private:
     if (kind != OverlayKind.options) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
@@ -438,6 +460,8 @@ private:
       case OptionsTab.encode:
         // Stays unfocused while disabled.
         return fWidgets.overlays.optionsCopyAudioCheckbox;
+      case OptionsTab.appearance:
+        return fWidgets.overlays.optionsThemeCombo;
     }
   }
 
@@ -638,6 +662,17 @@ private:
     );
     const size_t index = cast(size_t) opt.rotateAngle;
     auto tracker = &fWidgets.overlays.getRotateAngleTracker();
+    if (tracker.getModel().selected == index) {
+      return;
+    }
+    auto ed = tracker.edit();
+    ed.selected = index;
+    tracker.commit(ed);
+  }
+
+  void syncThemeCombo() {
+    const size_t index = cast(size_t) fThemeTracker.getModel().getKind();
+    auto tracker = &fWidgets.overlays.getThemeTracker();
     if (tracker.getModel().selected == index) {
       return;
     }
@@ -1618,7 +1653,8 @@ unittest {
   assert(ui.getFocusedWidget() is ow.optionsScaleCheckbox);
 }
 
-// Live App layout & DataSystem test for tabbed Options dialog.
+// Live App layout & DataSystem test for tabbed Options dialog, in the smallest
+// supported window.
 unittest {
   import yguilib.app : App;
   import yguilib.render.render_types : RectF;
@@ -1629,7 +1665,7 @@ unittest {
   import yguilib.timers : invalidTimerId, TimerId, TimerMode;
   import yvidtrim.commands : registerYvidtrimCommands;
 
-  auto app = App.makeAppWithTitleWh("opt_layout_test", 1280, 720);
+  auto app = App.makeAppWithTitleWh("opt_layout_test", 800, 480);
   auto ui = app.getUi();
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
@@ -1674,7 +1710,7 @@ unittest {
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
         auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-        tabsReadyOnFirstFrame = (tabs.getChildren().length == 5);
+        tabsReadyOnFirstFrame = (tabs.getChildren().length == 6);
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
         basicCardWidth = ow.optionsCard.rect.width;
@@ -1739,22 +1775,26 @@ unittest {
   import yguilib.style : tabActiveBg, tabInactiveBg;
 
   assert(probe.observed);
-  assert(probe.firstFrameTabCount == 5);
+  assert(probe.firstFrameTabCount == 6);
   assert(checkCtrl.tabsReadyOnFirstFrame);
   assert(checkCtrl.basicVisibleBeforeSwitch);
+  const card = checkCtrl.basicCardRect;
   assert(checkCtrl.basicCardWidth >= 630.0f);
+  assert(card.x >= 0.0f && card.x + card.width <= 800.0f);
+  assert(card.y >= 0.0f && card.y + card.height <= 480.0f);
   assert(checkCtrl.encodeComboFits);
   assert(checkCtrl.tabButtonsFit);
   assert(checkCtrl.sizeKeptAcrossTabs);
   auto ow = view.fWidgets.overlays;
   auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
-  assert(tabs.getChildren().length == 5);
+  assert(tabs.getChildren().length == 6);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
   assert(tabs.getChildren()[2].components.textLabel.caption == "Scale");
   assert(tabs.getChildren()[3].components.textLabel.caption
     == "Flip/Rotate");
   assert(tabs.getChildren()[4].components.textLabel.caption == "Encode");
+  assert(tabs.getChildren()[5].components.textLabel.caption == "Appearance");
   assert(tabs.getChildren()[0].components.stateLook.style.normal.bg
     == tabInactiveBg);
   assert(tabs.getChildren()[4].components.stateLook.style.normal.bg
@@ -1762,6 +1802,77 @@ unittest {
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);
   assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);
+}
+
+// The theme combobox follows the ThemeModel; its menu closes with its tab and
+// with the dialog.
+unittest {
+  import yguilib.controls.combobox : ComboBoxWidgetView,
+    comboBoxWidgetViewName;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.render.render_types : PointF;
+  import yguilib.theme : ThemeKind;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.widget_view : findWidgetView;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  // The theme loaded at startup.
+  ui.getTheme().setKind(ThemeKind.light);
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(ui.getEvents().registerSet!MainEvents("yvidtrim.main"));
+  auto view = new MainView(vp);
+  auto ow = view.fWidgets.overlays;
+  auto comboView = findWidgetView!ComboBoxWidgetView(
+    ui, comboBoxWidgetViewName
+  );
+
+  string shown() {
+    comboView.update();
+    return ow.optionsThemeCombo.components.textLabel.caption;
+  }
+
+  assert(shown() == "Light");
+  ui.getTheme().setKind(ThemeKind.dark);
+  view.update();
+  assert(shown() == "Dark");
+
+  void show(OverlayKind overlay, OptionsTab tab) {
+    auto m = modelTracker.edit();
+    m.activeOverlay = overlay;
+    m.optionsTab = tab;
+    modelTracker.commit(m);
+    view.update();
+  }
+
+  auto menu = comboView.findMenu(ow.optionsThemeCombo);
+  void openMenu() {
+    show(OverlayKind.options, OptionsTab.appearance);
+    menu.open(PointF(10.0f, 10.0f));
+    assert(menu.isOpen());
+    // Other changes keep it open.
+    show(OverlayKind.options, OptionsTab.appearance);
+    assert(menu.isOpen());
+  }
+
+  openMenu();
+  assert(ow.optionsAppearancePage.visible);
+  assert(ui.getFocusedWidget() is ow.optionsThemeCombo);
+  show(OverlayKind.options, OptionsTab.basic);
+  assert(!menu.isOpen() && !ow.optionsAppearancePage.visible);
+  openMenu();
+  show(OverlayKind.none, OptionsTab.appearance);
+  assert(!menu.isOpen());
+  openMenu();
+  show(OverlayKind.uiScale, OptionsTab.appearance);
+  assert(!menu.isOpen());
 }
 
 // The jump card is sized by its content, so nothing is cut off.

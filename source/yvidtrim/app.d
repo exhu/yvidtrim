@@ -8,6 +8,7 @@ import yguilib.app : App;
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
+import yguilib.theme : ThemeKind;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
 import yguilib.utils.uiscale : defaultUiScalePercent,
@@ -23,9 +24,9 @@ import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : isFirstLaunch, loadUiScalePercent,
-  loadUserKeyBindings, markFirstLaunchDone, saveUiScalePercent, userConfigPath,
-  userKeyBindingsPath;
+import yvidtrim.user_config : isFirstLaunch, loadTheme, loadUiScalePercent,
+  loadUserKeyBindings, markFirstLaunchDone, saveTheme, saveUiScalePercent,
+  userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -110,6 +111,14 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     }
   }
 
+  void storeTheme(ThemeKind kind) {
+    if (configPath.length > 0) {
+      saveTheme(configPath, kind);
+    }
+  }
+
+  // Before the view is built, so that the first frame has the saved theme.
+  app.getUi().getTheme().setKind(loadTheme(configPath));
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
   // Building these registers their commands, so that the user's key bindings
@@ -167,7 +176,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withExplicitOutput(opts.explicitOutput)
     .withOutputDir(opts.outputDir)
     .withOverwrite(opts.overwrite)
-    .withUiScale(uiScale);
+    .withUiScale(uiScale)
+    .withThemeStore(&storeTheme);
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
   // UI scale keys, F12 screenshots and Alt+F12 debug draw; pushed last to see

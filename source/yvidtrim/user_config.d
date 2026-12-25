@@ -7,6 +7,7 @@ module yvidtrim.user_config;
 import yguilib.commands.bindings_json : BindingImportResult,
   importBindingOverridesJson;
 import yguilib.commands.registry : CommandRegistry;
+import yguilib.theme : ThemeKind;
 import yguilib.utils.uiscale : clampUiScalePercent, defaultUiScalePercent;
 
 /// Returns the value of an environment variable, or null when unset.
@@ -51,6 +52,40 @@ int loadUiScalePercent(string path) {
     warningf("cannot load config %s: %s", path, e.msg);
   }
   return defaultUiScalePercent;
+}
+
+/**
+ * Returns the theme stored in the file `path`. A missing file or key (or an
+ * empty `path`) gives the dark theme; an unreadable or invalid file or value
+ * does so with a warning.
+ */
+ThemeKind loadTheme(string path) {
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+  import std.traits : EnumMembers;
+
+  if (path.length == 0 || !exists(path)) {
+    return ThemeKind.dark;
+  }
+  try {
+    const json = readConfigObject(path);
+    const entry = themeKey in json.object;
+    if (entry is null) {
+      return ThemeKind.dark;
+    }
+    if (entry.type == JSONType.string) {
+      foreach (kind; EnumMembers!ThemeKind) {
+        if (entry.str == configValueFromTheme(kind)) {
+          return kind;
+        }
+      }
+    }
+    warningf("config %s: %s must be \"dark\" or \"light\"", path, themeKey);
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return ThemeKind.dark;
 }
 
 /**
@@ -112,6 +147,19 @@ void saveUiScalePercent(string path, int percent) {
 }
 
 /**
+ * Stores the theme in the file `path`, keeping its other keys and creating its
+ * directory. An existing file that cannot be read as a JSON object is left
+ * alone. Failures log a warning.
+ */
+void saveTheme(string path, ThemeKind kind) {
+  import std.json : JSONValue;
+
+  updateConfigJson(path, (ref json) {
+    json[themeKey] = JSONValue(configValueFromTheme(kind));
+  });
+}
+
+/**
  * Returns the path of the user's key binding overrides, or an empty string
  * when the environment names no home directory:
  * `$XDG_CONFIG_HOME/yvidtrim/key_bindings.json` or
@@ -161,7 +209,18 @@ private:
 import std.json : JSONValue;
 
 enum string uiScaleKey = "uiScalePercent";
+enum string themeKey = "theme";
 enum string firstLaunchDoneKey = "firstLaunchDone";
+
+/// Returns the value of `themeKey` for `kind`.
+string configValueFromTheme(ThemeKind kind) {
+  final switch (kind) {
+    case ThemeKind.dark:
+      return "dark";
+    case ThemeKind.light:
+      return "light";
+  }
+}
 
 /// Reads `path` as a JSON object; throws when it is not one.
 auto readConfigObject(string path) {
@@ -345,4 +404,53 @@ unittest {
   assert(!isFirstLaunch(path));
   markFirstLaunchDone(path);
   assert(readText(path) == "{broken");
+}
+
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, rmdirRecurse, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string dir = buildPath(
+    tempDir(), "yvidtrim_theme_" ~ thisProcessID.to!string
+  );
+  const string path = buildPath(dir, "yvidtrim", "config.json");
+  assert(loadTheme("") == ThemeKind.dark);
+  assert(loadTheme(path) == ThemeKind.dark && !exists(path));
+  saveTheme(path, ThemeKind.light);
+  scope (exit) rmdirRecurse(dir);
+  assert(parseJSON(readText(path))["theme"].str == "light");
+  assert(loadTheme(path) == ThemeKind.light);
+
+  // Other keys survive a save, and the theme survives other saves.
+  write(path,
+    `{"other": "x", "uiScalePercent": 150, "firstLaunchDone": true}`);
+  assert(loadTheme(path) == ThemeKind.dark);
+  saveTheme(path, ThemeKind.light);
+  assert(parseJSON(readText(path))["other"].str == "x");
+  assert(loadUiScalePercent(path) == 150 && !isFirstLaunch(path));
+  saveUiScalePercent(path, 200);
+  assert(loadTheme(path) == ThemeKind.light);
+  saveTheme(path, ThemeKind.dark);
+  assert(parseJSON(readText(path))["theme"].str == "dark");
+  assert(loadTheme(path) == ThemeKind.dark);
+
+  // Invalid values give the dark theme; saving repairs the value.
+  foreach (value; [`"blue"`, `"Light"`, `""`, `1`, `null`, `["light"]`]) {
+    write(path, `{"other": "x", "theme": ` ~ value ~ `}`);
+    assert(loadTheme(path) == ThemeKind.dark, value);
+  }
+  saveTheme(path, ThemeKind.light);
+  assert(loadTheme(path) == ThemeKind.light);
+  assert(parseJSON(readText(path))["other"].str == "x");
+
+  // A broken file is not overwritten.
+  foreach (text; ["{broken", `["light"]`]) {
+    write(path, text);
+    assert(loadTheme(path) == ThemeKind.dark);
+    saveTheme(path, ThemeKind.light);
+    assert(readText(path) == text);
+  }
 }

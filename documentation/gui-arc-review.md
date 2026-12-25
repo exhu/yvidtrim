@@ -18,6 +18,7 @@ Code marked "proposed" does not exist yet.
 | Shared frame clock  | Done (`requestFrame(maxFps)`, `onFrame`)             |
 | Layout boundaries   | Start with "size unchanged, so stop"                 |
 | Rect batching       | Profile first; clipping must be solved with it       |
+| Theming             | Done: dark and light, switched live (section 8.2)    |
 
 Sections 1-7 answer the questions. Section 8 lists the remaining points and
 section 9 gives an order of work.
@@ -703,14 +704,22 @@ the private-wrapper rule. The same data gives tests stable selectors.
 
 ### 8.2 Theming
 
-`style.d` holds literal colors that are copied into components at build time,
-so a live dark/light or high-contrast switch is not possible.
+Done, except for a high-contrast theme. `style.d` used to hold literal colors
+that were copied into components at build time, so a live switch was not
+possible. Now both apps switch between a dark and a light theme while running.
 
-- Name colors by purpose: `surface`, `accent`, `textMuted`, `danger`.
-- Keep them in a `ThemeModel : VersionedModel`. Views and controls pull it like
-  any other model, which fits the rule in section 1.
-- Resolve colors by state: normal, hover, pressed, focused, checked, disabled.
-  `ButtonStyle` now has all but focused (`StateLook`).
+- Colors are named by purpose (`ColorRole`: `surface`, `accent`, `textMuted`,
+  `danger`, ...). `style.d` holds one palette per theme.
+- `UiSystem.getTheme()` is a `ThemeModel : VersionedModel` with the current
+  theme.
+- Components store a `ThemeColor`: a role, or a pair of literal colors. The
+  painter looks it up in the current palette. The first idea was that views pull
+  the model and assign their colors again; with references no view takes part,
+  and recycled list rows, closed menus and hidden pages cannot keep old colors.
+- A switch is one repaint without layout.
+- A plain `ColorF` is still accepted and looks the same in both themes.
+- `ButtonStyle` has colors by state: normal, hover, pressed, checked, disabled
+  (`StateLook`). A focused state is still missing.
 
 ### 8.3 Built-in controls bypass the extension API
 
@@ -756,7 +765,7 @@ and simple to reason about. Change it only if profiling shows a need.
 1. Done: `assignIfChanged`, the shared `updateCaption`, `updateVisibility` and
    `updateInputEnabled`, and the missed-`update()` checker
 2. Done: sink as a paint offset; stable timecode width
-3. Theme model (hover colors are done)
+3. Done: theme model with a dark and a light theme; hover colors
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Done: shared frame clock
 6. Grapheme-aware editing and font fallback are done; next semantics

@@ -15,6 +15,7 @@ enum OptionsTab {
   scale,
   rotate,
   encode,
+  appearance,
 }
 
 /// Active modal overlay shown over the main player window.

@@ -92,6 +92,8 @@ struct MainEvents {
   EventId uiScaleDown, uiScaleUp, uiScaleCancel, uiScaleConfirm;
   /// View event emitted when the Options rotation combobox changes.
   ViewEventDef!ComboBoxSelection rotateAngleChanged;
+  /// View event emitted when the Options theme combobox changes.
+  ViewEventDef!ComboBoxSelection themeChanged;
   /// View event emitted when the pointer is pressed on the crop overlay.
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseDown;
   /// View event emitted when the pointer moves on the crop overlay.
@@ -222,6 +224,7 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.uiScaleCancel = events.uiScaleCancel;
   ovEvents.uiScaleConfirm = events.uiScaleConfirm;
   ovEvents.rotateAngleChanged = events.rotateAngleChanged.id;
+  ovEvents.themeChanged = events.themeChanged.id;
   widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;
 }
