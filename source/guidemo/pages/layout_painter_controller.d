@@ -11,8 +11,7 @@ import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
-  TimerId, TimerIntervalMs, TimerMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, FrameTime;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
   JustifyContent;
 
@@ -43,7 +42,7 @@ final class LayoutPainterPageController : DefaultController {
     );
     alphaTimer.setPaused(!onPage);
     wasOnPage1 = onPage;
-    syncAlphaTimer();
+    syncAlphaPulse();
     syncPageStatus(
       this.demoTracker,
       DemoPage.layoutPainter,
@@ -55,10 +54,6 @@ final class LayoutPainterPageController : DefaultController {
     assert(page !is null);
   }
 
-  override void onPop() {
-    stopTimer(alphaTimerId);
-  }
-
   override bool updateView() {
     page.update();
     return true;
@@ -67,7 +62,7 @@ final class LayoutPainterPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
-    syncAlphaTimer();
+    syncAlphaPulse();
     const bool statusChanged = syncPageStatus(
       demoTracker,
       DemoPage.layoutPainter,
@@ -82,17 +77,14 @@ final class LayoutPainterPageController : DefaultController {
       : Effects();
   }
 
-  override Effects onTimer(TimerId id, float dt) {
-    if (id == invalidTimerId || id != alphaTimerId) {
-      return Effects();
-    }
-    syncAlphaTimer();
+  override Effects onFrame(in FrameTime time) {
+    syncAlphaPulse();
     if (!isPageActive(demoTracker.getModel(), DemoPage.layoutPainter) ||
         alphaTimer.getPaused()) {
       return Effects();
     }
 
-    alphaTimer.update(dt);
+    alphaTimer.update(time.dtSec);
     auto model = tracker.edit();
     model.alphaValue = alphaTimer.map(0.2f, 1.0f);
     tracker.commit(model);
@@ -147,7 +139,7 @@ private:
     return handled;
   }
 
-  void syncAlphaTimer() {
+  void syncAlphaPulse() {
     const bool onPage1 = isPageActive(
       demoTracker.getModel(),
       DemoPage.layoutPainter
@@ -157,22 +149,17 @@ private:
       wasOnPage1 = onPage1;
     }
     if (onPage1 && !alphaTimer.getPaused()) {
-      if (alphaTimerId == invalidTimerId) {
-        alphaTimerId = startTimer(
-          TimerIntervalMs.fps60,
-          TimerMode.repeat
-        );
-      }
-    } else {
-      stopTimer(alphaTimerId);
+      requestFrame(alphaPulseMaxFps);
     }
   }
+
+  /// The pulse never ends, so it does not redraw at the full display rate.
+  enum uint alphaPulseMaxFps = 30;
 
   ModelTracker!DemoModel demoTracker;
   ModelTracker!LayoutPainterPageModel tracker;
   LayoutPainterPage page;
   AnimationTimer alphaTimer;
-  TimerId alphaTimerId = invalidTimerId;
   bool wasOnPage1 = true;
 }
 
@@ -202,7 +189,7 @@ unittest {
     );
   }
 
-  assert(ui.isTimerActive(ctrl.alphaTimerId));
+  assert(ui.isFrameRequested(ctrl));
 
   // Page 1 active: [D] toggles FlexDirection and consumes event
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
@@ -219,30 +206,26 @@ unittest {
   assert(hrM == HandleResult.nothing());
   assert(!hrM.consume);
 
-  // Page 1 alpha pulse animates on onTimer(id, dt)
+  // Page 1 alpha pulse animates in onFrame
   const float alphaBefore = pageTracker.getModel().alphaValue;
-  assert(ctrl.onTimer(ctrl.alphaTimerId, 0.016f).view);
+  assert(ctrl.onFrame(FrameTime(0, 0.016f)).view);
   assert(pageTracker.getModel().alphaValue != alphaBefore);
 
-  // Switch away from Page 1: shortcuts ignored and timer stopped
+  // Switch away from Page 1: shortcuts ignored and pulse stopped
   auto dm = demoTracker.edit();
   dm.activePage = 1;
   demoTracker.commit(dm);
-  assert(ctrl.onTimer(ctrl.alphaTimerId, 0.016f) == Effects());
-  assert(!ui.isTimerActive(ctrl.alphaTimerId));
+  assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
 
   auto hrD2 = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
   assert(hrD2 == HandleResult.nothing());
   assert(!hrD2.consume);
   assert(pageTracker.getModel().direction == FlexDirection.column);
 
-  // Switch back to Page 1: update() restarts timer
+  // Switch back to Page 1: update() restarts the pulse
   dm = demoTracker.edit();
   dm.activePage = 0;
   demoTracker.commit(dm);
   assert(ctrl.update() == Effects.withView());
-  assert(ui.isTimerActive(ctrl.alphaTimerId));
-
-  ctrl.onPop();
-  assert(!ui.isTimerActive(ctrl.alphaTimerId));
+  assert(ctrl.onFrame(FrameTime(0, 0.016f)).view);
 }

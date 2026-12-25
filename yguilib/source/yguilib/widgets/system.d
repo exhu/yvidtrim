@@ -3,7 +3,7 @@ module yguilib.widgets.system;
 import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
-import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : FocusControl, UiRegistry;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
@@ -67,6 +67,29 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
 
   /// Returns `true` if `id` refers to a currently active timer.
   bool isTimerActive(TimerId id) const;
+
+  /**
+   * Requests one call of `target.onFrame(time)` (`target` must not be null)
+   * before the next displayed frame, in Phase 2b after the due timers.
+   *
+   * For smooth, short animations: all requested frames share one time and one
+   * render. Request again from `onFrame` to continue; without a request the
+   * event loop sleeps. Repeated requests for one frame are merged. `maxFps`
+   * limits the rate; `displayFps` follows the display.
+   *
+   * Slow or long-running changes (spinner, caret blink) and real deadlines
+   * should use a timer, as every frame redraws the window.
+   * Cancelled when `target` is popped (`UiSystem.popController`).
+   */
+  void requestControllerFrame(Controller target, uint maxFps);
+
+  /// Same as `requestControllerFrame` for `target.onFrame(ctx, time)`.
+  /// Cancelled when `target` is unregistered (`unregisterWidgetSystem`).
+  void requestSystemFrame(WidgetSystem target, uint maxFps);
+
+  /// Returns true while `owner` (a controller or widget system) waits for a
+  /// requested frame.
+  bool isFrameRequested(const Object owner) const;
 
   /// Enters persistent viewport capture mode for `target` (must be non-null,
   /// not released, and carry a `ViewportCapture` component). Main-thread only.
@@ -245,6 +268,10 @@ abstract class WidgetSystem {
   /// Phase 2b: Timer handler called independently for each due timer.
   void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {}
 
+  /// Phase 2b: a frame requested with `requestFrame`. Step the animations by
+  /// `time.dtSec` and request again while some are running.
+  void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {}
+
   /// Phase 3a: Pre-layout update (bindings, data array sync).
   void preLayout(ref WidgetSystemContext ctx) {}
 
@@ -272,6 +299,14 @@ protected:
       host.stopTimer(id);
     }
     id = invalidTimerId;
+  }
+
+  /// Requests one `onFrame` call, at most `maxFps` per second (`displayFps` =
+  /// every displayed frame); see `WidgetSystemHost.requestControllerFrame`.
+  void requestFrame(uint maxFps) {
+    if (host !is null) {
+      host.requestSystemFrame(this, maxFps);
+    }
   }
 
   /**
@@ -382,6 +417,7 @@ unittest {
   assert(!res.consumed && !res.requestUpdateView);
   customSys.update(ctx);
   customSys.onTimer(ctx, 1, 0.016f);
+  customSys.onFrame(ctx, FrameTime(0, 0.016f));
   customSys.preLayout(ctx);
   customSys.layout(ctx);
   customSys.postLayout(ctx);

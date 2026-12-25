@@ -15,7 +15,7 @@ Code marked "proposed" does not exist yet.
 | Keyed child lists   | Defer until a list can reorder with live row state   |
 | `Behavior`          | Not taken up: controls are composites (section 4)    |
 | Sink as paint offset| Done (`Widget.contentOffset`)                        |
-| Shared frame clock  | Do it before adding more animations                  |
+| Shared frame clock  | Done (`requestFrame(maxFps)`, `onFrame`)             |
 | Layout boundaries   | Start with "size unchanged, so stop"                 |
 | Rect batching       | Profile first; clipping must be solved with it       |
 
@@ -450,6 +450,19 @@ Flutter's `Transform` exist for the same reason.
 
 ## 6. Shared frame clock
 
+**Done** in `yguilib.internal.frame_clock`, for controllers and widget systems,
+with these differences from the proposal below:
+
+- `requestFrame` takes a `maxFps`; `displayFps` means no limit.
+- The first frame of an animation gets one frame interval as `dtSec`, not 0.
+- A swap that should wait for vsync but returns at once is detected, and the
+  timed wait is used until the animations end.
+- While the window is hidden, frames run at 10 per second, so animations end.
+- Slow or long-running changes stay on timers: the busy spinner (now 50 ms
+  instead of 16) and the caret blink.
+
+The text below describes the state before.
+
 **Today.** Each animation owns a repeating timer of `TimerIntervalMs.fps60`,
 which is 16 ms: button presses, tooltip fades and guidemo hover buttons. The
 app's busy spinner uses its own 16 ms constant.
@@ -697,7 +710,7 @@ and simple to reason about. Change it only if profiling shows a need.
 2. Done: sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
-5. Shared frame clock
+5. Done: shared frame clock
 6. Font fallback and grapheme-aware editing, then semantics
 7. Draw-call and layout measurements; then 7.1 A, 7.2 B, and the rest if needed
 8. Keyed lists, bindings and multiple windows only when a feature needs them

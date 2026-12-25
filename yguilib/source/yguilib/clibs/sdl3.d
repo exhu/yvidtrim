@@ -871,6 +871,20 @@ extern(C) nothrow @nogc {
   /// Swaps window buffers; window must be non-null. Returns 0 or -1.
   int yguilib_sdl3_gl_swap_window(yguilib_sdl3_Window* window);
 
+  /// Sets whether swaps of the current GL context wait for the display
+  /// (1 or 0). Returns 0, or -1 if unsupported or without a context.
+  int yguilib_sdl3_gl_set_swap_interval(int interval);
+
+  /// Returns the refresh rate in Hz of the display showing window, or 0.0f if
+  /// window is null or the rate is unknown.
+  float yguilib_sdl3_get_window_refresh_rate(
+    const(yguilib_sdl3_Window)* window
+  );
+
+  /// Returns 1 if window is not hidden, minimized or fully covered, 0
+  /// otherwise (null returns 0).
+  int yguilib_sdl3_is_window_shown(const(yguilib_sdl3_Window)* window);
+
   /// Looks up an OpenGL ES function; proc must be non-null.
   /// Returns null if unavailable.
   yguilib_sdl3_GLProc yguilib_sdl3_gl_get_proc_address(const(char)* proc);
@@ -951,6 +965,8 @@ unittest {
   assert(yguilib_sdl3_get_window_pixel_density(null) == 0.0f);
   assert(yguilib_sdl3_set_window_fullscreen(null, 1) == -1);
   assert(yguilib_sdl3_is_window_fullscreen(null) == 0);
+  assert(yguilib_sdl3_get_window_refresh_rate(null) == 0.0f);
+  assert(yguilib_sdl3_is_window_shown(null) == 0);
   assert(yguilib_sdl3_get_key_from_name(null) == 0);
   assert(yguilib_sdl3_GamepadButton.invalid == -1);
   assert(yguilib_sdl3_GamepadButton.south == 0);

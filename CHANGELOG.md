@@ -9,6 +9,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `yguilib` frame clock: `requestFrame(maxFps)` and `onFrame` for controllers
+  and widget systems. Animations share one time and one render per displayed
+  frame instead of running a 16 ms timer each.
+
+### Changed
+
+- `yguilib` button and tooltip fades follow the display refresh rate; windows
+  ask for vsync explicitly.
+- `yvidtrim` busy spinner redraws 20 times per second instead of about 60, at
+  the same rotation speed.
+
 ## [0.21.0] - 2026-12-25
 
 ### Changed

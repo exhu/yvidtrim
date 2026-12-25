@@ -57,7 +57,7 @@ yvidtrim/
 │   │   │                  # text_edit_state, focus*, key_events
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
-│   │                          # common, controller_stack, alloc/serhelpers
+│   │                          # common, controller_stack, frame_clock, …
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
@@ -154,9 +154,9 @@ Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
   ├─► Phase 2a (if any update requested; pull model, broadcast):
   │     ├─► Controller.update() on ALL active (view|quit; !update)
   │     └─► SystemPhase.update: WidgetSystem.update(ctx)
-  ├─► Phase 2b (due timers in TimerService):
-  │     ├─► Controller.onTimer(id, dt) ──► Effects { update, view, quit }
-  │     └─► WidgetSystem.onTimer(ctx, id, dt)
+  ├─► Phase 2b (due timers in TimerService, then frames in FrameClock):
+  │     ├─► Controller.onTimer(id, dt), onFrame(time) ──► Effects
+  │     └─► WidgetSystem.onTimer(ctx, id, dt), onFrame(ctx, time)
   ▼
 Phase 3: dirty Controller.updateView() (oldest first) ──► View.update()
   └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
@@ -225,7 +225,7 @@ N views per `VideoStream.orientation`; `guidemo`'s `VideoTransport` runs
 play/seek/EOS. See documentation/video_playback_architecture.md.
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
-- Zero-CPU Idle Sleep: timers run only while animating; idle wait-event blocks.
+- Zero-CPU Idle Sleep: `requestFrame` for short animations, timers for slow.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared internal helpers go in `internal.common`).

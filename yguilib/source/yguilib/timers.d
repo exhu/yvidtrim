@@ -17,6 +17,18 @@ enum TimerIntervalMs : uint {
 alias TimerId = uint;
 enum TimerId invalidTimerId = 0;
 
+/// Time of one animation frame, the same for everything animated in it.
+struct FrameTime {
+  /// Monotonic time of the frame in nanoseconds.
+  long nowNs = 0;
+  /// Seconds since the previous frame of this animation, limited after a
+  /// stall; one frame interval for the first.
+  float dtSec = 0;
+}
+
+/// Value of `maxFps` in frame requests: every frame the display shows.
+enum uint displayFps = 0;
+
 /// Controls how AnimationTimer behaves when elapsed reaches duration.
 enum AnimationWrapMode {
   once,          /// Clamps at 1.0 and pauses.

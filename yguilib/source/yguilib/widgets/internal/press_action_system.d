@@ -7,7 +7,7 @@ module yguilib.widgets.internal.press_action_system;
 import yguilib.commands.registry : CommandPayload, CommandPhase,
   CommandSource;
 import yguilib.events.app_event : ViewAppEventBuilder;
-import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.input_comp : PressAction, PressState, PressTrigger;
 import yguilib.widgets.internal.press_support : pressStateFromWidget;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
@@ -299,10 +299,9 @@ version (unittest) {
     /// Runs the press animations to their end.
     void settle() {
       foreach (_; 0 .. 30) {
-        looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+        looks.onFrame(ctx, FrameTime(0, 0.016f));
       }
       assert(!looks.isAnyAnimating());
-      assert(looks.getAnimTimerId() == invalidTimerId);
     }
 
     /// Lets the running repeat timer fire once.

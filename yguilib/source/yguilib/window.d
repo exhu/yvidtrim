@@ -152,6 +152,21 @@ package(yguilib):
     }
   }
 
+  /// Refresh rate in Hz of the display showing the window; 0 if unknown.
+  float getRefreshHz() const {
+    return yguilib_sdl3_get_window_refresh_rate(handle);
+  }
+
+  /// True if the user can see the window (not minimized or fully covered).
+  bool isShown() const {
+    return yguilib_sdl3_is_window_shown(handle) != 0;
+  }
+
+  /// True if `swapBuffers` waits for the display.
+  bool isVsyncOn() const {
+    return fVsyncOn;
+  }
+
   void create() {
     if (handle !is null) {
       return;
@@ -175,6 +190,7 @@ package(yguilib):
       yguilib_sdl3_set_window_fullscreen(handle, 1);
     }
     makeCurrent();
+    enableVsync();
     if (!gladLoadGLES2(&yguilib_sdl3_gl_get_proc_address)) {
       throw new Exception(
         "Failed to load OpenGL ES functions via glad for window: " ~ getTitle()
@@ -357,6 +373,14 @@ private:
     updateViewRect();
   }
 
+  void enableVsync() {
+    import std.logger : tracef;
+
+    fVsyncOn = yguilib_sdl3_gl_set_swap_interval(1) == 0;
+    tracef("Window: vsync %s, display %s Hz", fVsyncOn ? "on" : "off",
+      getRefreshHz());
+  }
+
   void makeCurrent() {
     if (handle !is null && glContext !is null) {
       yguilib_sdl3_gl_make_current(handle, glContext);
@@ -380,6 +404,7 @@ private:
   int pixelHeight;
   float fUnitsScaling = 1.0f;
   bool fFullscreen = false;
+  bool fVsyncOn = false;
   string fTitle;
   string fPendingScreenshotPath;
 

@@ -134,6 +134,33 @@ class MockWidgetSystemHost : WidgetSystemHost {
     return (id in activeTimers) !is null;
   }
 
+  override void requestControllerFrame(Controller target, uint maxFps) {
+    addFrameRequest(cast(Object) target);
+  }
+
+  override void requestSystemFrame(WidgetSystem target, uint maxFps) {
+    addFrameRequest(target);
+  }
+
+  override bool isFrameRequested(const Object owner) const {
+    foreach (o; frameRequests) {
+      if (o is owner) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Consumes the frame request of `owner`, as the event loop does before
+  /// `onFrame`. Returns false if there was none.
+  bool takeFrameRequest(const Object owner) {
+    import std.algorithm.mutation : remove;
+
+    const bool requested = isFrameRequested(owner);
+    frameRequests = frameRequests.remove!(o => o is owner);
+    return requested;
+  }
+
   override
   ObjectRegistry!WidgetViewController getWidgetViewControllers() {
     return controllers;
@@ -190,8 +217,16 @@ class MockWidgetSystemHost : WidgetSystemHost {
   TimerRecord[TimerId] timerMeta;
   /// Id the next started timer gets.
   TimerId nextTimerId = 1;
+  /// Owners waiting for a requested frame.
+  Object[] frameRequests;
 
 private:
+  void addFrameRequest(Object owner) {
+    if (!isFrameRequested(owner)) {
+      frameRequests ~= owner;
+    }
+  }
+
   TimerId nextActiveTimer(uint intervalMs, TimerMode mode) {
     const TimerId id = nextTimerId++;
     activeTimers[id] = true;

@@ -336,6 +336,7 @@ unittest {
 unittest {
   import yguilib.controller : Controller, Effects, HandleResult;
   import yguilib.events.app_event : AppEvent;
+  import yguilib.timers : FrameTime;
   import yguilib.widgets.widget : Widget;
   import yguilib.widgets.system : WidgetSystem;
 
@@ -346,6 +347,7 @@ unittest {
     override bool updateView() { return false; }
     override Effects update() { return Effects(); }
     override Effects onTimer(TimerId id, float dt) { return Effects(); }
+    override Effects onFrame(in FrameTime time) { return Effects(); }
     override void onPush() {}
     override void onPop() {}
     override void onWidgetReleased(Widget w) {}

@@ -60,8 +60,9 @@ enum uint audioUiRefreshIntervalMs = 33;
 /// Delay in milliseconds before showing the seek busy indicator.
 enum uint busyShowDelayMs = 120;
 
-/// Interval in milliseconds for the busy indicator spinner animation (~60 FPS).
-enum uint busyAnimIntervalMs = 16;
+/// Interval in milliseconds of the busy spinner animation. Slow, as it can run
+/// for long and each step redraws the window.
+enum uint busyAnimIntervalMs = 50;
 
 /// Largest pointer travel in pixels for a video press to still count as a tap.
 enum float tapMaxMovePx = 6.0f;

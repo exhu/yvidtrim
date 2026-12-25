@@ -12,7 +12,7 @@ import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.memstats : logMemStats, telemetrySampleHeap;
 import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
-import yguilib.timers : TimerId, TimerIntervalMs, TimerMode;
+import yguilib.timers : FrameTime, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
 import yguilib.controller : Controller, DefaultController, Effects,
   HandleResult;
@@ -55,6 +55,7 @@ import yguilib.widgets.internal.virtlist_system : VirtListSystem;
 import yguilib.widgets.internal.video_system : VideoSystem;
 import yguilib.widgets.system : SystemEventResult, WidgetSystem;
 import yguilib.window : Window;
+import yguilib.internal.frame_clock : fallbackRefreshHz, FrameClock;
 import yguilib.internal.timer_service : TimerEntry, TimerService;
 
 class UiSystemImpl : UiSystem {
@@ -284,6 +285,19 @@ class UiSystemImpl : UiSystem {
     return timerService.isTimerActive(id);
   }
 
+  override void requestControllerFrame(Controller target, uint maxFps) {
+    assert(target !is null);
+    frameClock.request(cast(Object) target, maxFps, timerService.getNowNs());
+  }
+
+  override void requestSystemFrame(WidgetSystem target, uint maxFps) {
+    frameClock.request(target, maxFps, timerService.getNowNs());
+  }
+
+  override bool isFrameRequested(const Object owner) const {
+    return frameClock.isRequested(owner);
+  }
+
   override float getPixelScaling() const {
     return fMainWindow !is null ? fMainWindow.getPixelScaling() : 1.0f;
   }
@@ -343,6 +357,7 @@ class UiSystemImpl : UiSystem {
     assert(system !is null);
     timerService.stopTimersForOwner(system);
     pipeline.unregisterSystem(system);
+    frameClock.cancel(system);
   }
 
   override void pushController(Controller c) {
@@ -355,6 +370,9 @@ class UiSystemImpl : UiSystem {
       timerService.stopTimersForOwner(cast(Object) active);
     }
     controllers.pop();
+    if (active !is null) {
+      frameClock.cancel(cast(Object) active);
+    }
   }
 
   override void focusWidget(Widget w) {
@@ -429,7 +447,8 @@ class UiSystemImpl : UiSystem {
     foreach (_; 0 .. 2) {
       const EventBatchResult batch = drainMessageBus(lists);
       runPhase2Updates(lists, batch.updateRequested);
-      runPhase3Render(lists.dirtyViews, batch.needRender);
+      runPhase3Render(lists, batch.needRender);
+      lists.frameRan = false;
     }
   }
 
@@ -565,7 +584,15 @@ package(yguilib):
   }
 
   int getNextWaitTimeoutMs() const {
-    return timerService.nextWaitTimeoutMs(timerService.getNowNs());
+    import std.algorithm.comparison : min;
+
+    const long nowNs = timerService.getNowNs();
+    const int timerMs = timerService.nextWaitTimeoutMs(nowNs);
+    const int frameMs = frameClock.nextWaitTimeoutMs(nowNs);
+    if (timerMs < 0 || frameMs < 0) {
+      return timerMs < 0 ? frameMs : timerMs;
+    }
+    return min(timerMs, frameMs);
   }
 
   /// Returns the top (newest) controller, or null when the stack is empty.
@@ -661,6 +688,8 @@ private:
 
   struct EventStepLists {
     ControllerDirtyList dirtyViews;
+    /// Requested frames ran in this step.
+    bool frameRan;
   }
 
   struct EventBatchResult {
@@ -689,7 +718,7 @@ private:
     if (!messageBus.prepareToWait()) {
       return;
     }
-    const int waitMs = timerService.nextWaitTimeoutMs(timerService.getNowNs());
+    const int waitMs = getNextWaitTimeoutMs();
     if (waitMs == 0) {
       return;
     }
@@ -917,23 +946,72 @@ private:
     timerService.fireDueTimers(tickNowNs, (TimerEntry entry, float dt) {
       if (auto ctrl = cast(Controller) entry.owner) {
         const Effects eff = ctrl.onTimer(entry.id, dt);
-        if (eff.update) {
-          sendAppEvent(AppEvent.makeNoRepeatUpdate());
-        }
-        if (eff.view) {
-          lists.dirtyViews.addUnique(ctrl);
-        }
-        if (eff.quit) {
-          keepRunning = false;
-        }
+        keepRunning &= applyTimedEffects(ctrl, eff, lists);
       } else if (auto sys = cast(WidgetSystem) entry.owner) {
         pipeline.runSystemTimer(sys, fMainWindow, entry.id, dt);
       }
     });
+    return runRequestedFrames(lists) && keepRunning;
+  }
+
+  /// Runs the due `onFrame` calls. Returns false if one of them quits.
+  bool runRequestedFrames(ref EventStepLists lists) {
+    const long nowNs = timerService.getNowNs();
+    if (frameClock.nextWaitTimeoutMs(nowNs) < 0) {
+      return true;
+    }
+    bool keepRunning = true;
+    frameClock.setRefreshHz(getFrameRateHz());
+    lists.frameRan = frameClock.runDueFrames(
+      nowNs,
+      (Object owner, in FrameTime time) {
+        if (auto ctrl = cast(Controller) owner) {
+          keepRunning &= applyTimedEffects(ctrl, ctrl.onFrame(time), lists);
+        } else if (auto sys = cast(WidgetSystem) owner) {
+          pipeline.runSystemFrame(sys, fMainWindow, time);
+        }
+      }
+    );
     return keepRunning;
   }
 
-  void runPhase3Render(
+  /// Display refresh rate, or a low rate while the window cannot be seen: just
+  /// enough to let the animations end.
+  float getFrameRateHz() const {
+    enum float hiddenHz = 10.0f;
+    if (fMainWindow is null) {
+      return fallbackRefreshHz;
+    }
+    return fMainWindow.isShown() ? fMainWindow.getRefreshHz() : hiddenHz;
+  }
+
+  /// Applies the effects of `onTimer` or `onFrame` of `ctrl`. Returns false on
+  /// quit.
+  bool applyTimedEffects(
+    Controller ctrl,
+    in Effects eff,
+    ref EventStepLists lists
+  ) {
+    if (eff.update) {
+      sendAppEvent(AppEvent.makeNoRepeatUpdate());
+    }
+    if (eff.view) {
+      lists.dirtyViews.addUnique(ctrl);
+    }
+    return !eff.quit;
+  }
+
+  void runPhase3Render(ref const EventStepLists lists, bool needRender) {
+    const bool swapped = renderIfNeeded(lists.dirtyViews, needRender);
+    if (lists.frameRan) {
+      frameClock.endFrame(
+        swapped && fMainWindow.isVsyncOn() && fMainWindow.isShown()
+      );
+    }
+  }
+
+  /// Updates the dirty views and renders. Returns true if it swapped buffers.
+  bool renderIfNeeded(
     ref const ControllerDirtyList dirtyViews,
     bool needRender
   ) {
@@ -954,10 +1032,10 @@ private:
       (fMainWindow.rootWidget.isTreeDirty() ||
         fMainWindow.rootWidget.isTreeLayoutDirty());
     if (needRender || treeNeedsRender) {
-      pipeline.updateAndRender(fMainWindow);
-    } else {
-      pipeline.checkMissedUpdates(fMainWindow);
+      return pipeline.updateAndRender(fMainWindow);
     }
+    pipeline.checkMissedUpdates(fMainWindow);
+    return false;
   }
 
   bool runEventLoopStep() {
@@ -973,7 +1051,7 @@ private:
     if (!runPhase2Updates(lists, batch.updateRequested)) {
       return false;
     }
-    runPhase3Render(lists.dirtyViews, batch.needRender);
+    runPhase3Render(lists, batch.needRender);
     telemetrySampleHeap();
     return true;
   }
@@ -991,6 +1069,7 @@ private:
   MessageBus messageBus;
   TouchPinch fTouchPinch;
   TimerService timerService;
+  FrameClock frameClock;
   Window fMainWindow;
   WidgetSystemPipeline pipeline;
   FocusSystem focusSystem;
@@ -1669,6 +1748,92 @@ unittest {
   assert(!ui.isTimerActive(cTimer));
   ui.unregisterWidgetSystem(sys);
   assert(!ui.isTimerActive(sTimer));
+  assert(ui.getNextWaitTimeoutMs() == -1);
+}
+
+// A controller and a system animate in the same frames, with one render each;
+// frames end with the requests, a pop or an unregister.
+unittest {
+  import yguilib.render.render_types : RectF;
+  import yguilib.timers : displayFps;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  final class FrameController : DefaultController {
+    long[] times;
+    size_t framesLeft = 3;
+
+    this(UiSystem ui) {
+      assert(ui !is null);
+      super(ui);
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      times ~= time.nowNs;
+      framesLeft--;
+      if (framesLeft > 0) {
+        requestFrame(displayFps);
+      }
+      return Effects.withView();
+    }
+  }
+
+  final class FrameSystem : WidgetSystem {
+    long[] times;
+    int renderCount = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.render;
+    }
+
+    override void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {
+      times ~= time.nowNs;
+      ctx.root.update(WidgetUpdateScope.visuals);
+      requestFrame(displayFps);
+    }
+
+    override void render(ref WidgetSystemContext ctx) {
+      renderCount++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto win = new Window(200, 200, "test_frame_clock");
+  win.create();
+  scope (exit) win.destroy();
+  auto ui = new UiSystemImpl(win);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  auto root = new Widget(ui.nextWidgetId());
+  root.rect = RectF(0, 0, 200, 200);
+  win.rootWidget = root;
+  auto sys = new FrameSystem();
+  ui.registerWidgetSystem(sys);
+  auto ctrl = new FrameController(ui);
+  ui.pushController(ctrl);
+  ui.getSystemPipeline().updateAndRender(win);
+  sys.renderCount = 0;
+  yguilib_sdl3_Event discardEv;
+  while (yguilib_sdl3_poll_event(&discardEv) > 0) {}
+
+  assert(ui.getNextWaitTimeoutMs() == -1);
+  ui.requestControllerFrame(ctrl, displayFps);
+  ui.requestSystemFrame(sys, displayFps);
+  assert(ui.isFrameRequested(ctrl) && ui.isFrameRequested(sys));
+  assert(ui.getNextWaitTimeoutMs() == 0);
+  foreach (_; 0 .. 3) {
+    assert(ui.runEventLoopStep());
+    fakeNowNs += 20_000_000L;
+  }
+  assert(ctrl.times.length == 3 && ctrl.times == sys.times);
+  assert(sys.renderCount == 3);
+  assert(!ui.isFrameRequested(ctrl) && ui.isFrameRequested(sys));
+
+  ui.requestControllerFrame(ctrl, displayFps);
+  ui.popController();
+  assert(!ui.isFrameRequested(ctrl));
+  ui.unregisterWidgetSystem(sys);
+  assert(!ui.isFrameRequested(sys));
   assert(ui.getNextWaitTimeoutMs() == -1);
 }
 
@@ -2992,7 +3157,7 @@ unittest {
     WidgetSystemContext ctx;
     ctx.host = ui;
     foreach (_; 0 .. 30) {
-      looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+      looks.onFrame(ctx, FrameTime(0, 0.016f));
     }
     assert(!looks.isAnyAnimating());
     ui.pipeline.updateAndRender(window);
@@ -3092,7 +3257,7 @@ unittest {
     foreach (_; 0 .. 2) {
       const batch = ui.drainMessageBus(lists);
       ui.runPhase2Updates(lists, batch.updateRequested);
-      ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+      ui.runPhase3Render(lists, batch.needRender);
     }
   }
 
@@ -3191,7 +3356,7 @@ unittest {
     foreach (_; 0 .. 2) {
       const batch = ui.drainMessageBus(lists);
       ui.runPhase2Updates(lists, batch.updateRequested);
-      ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+      ui.runPhase3Render(lists, batch.needRender);
     }
   }
 
@@ -3298,7 +3463,7 @@ unittest {
     WidgetSystemContext ctx;
     ctx.host = ui;
     foreach (_; 0 .. 30) {
-      looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+      looks.onFrame(ctx, FrameTime(0, 0.016f));
     }
     ui.pipeline.updateAndRender(window);
   }
@@ -3401,7 +3566,7 @@ unittest {
     UiSystemImpl.EventStepLists lists;
     const batch = ui.drainMessageBus(lists);
     ui.runPhase2Updates(lists, batch.updateRequested);
-    ui.runPhase3Render(lists.dirtyViews, batch.needRender);
+    ui.runPhase3Render(lists, batch.needRender);
   }
   /// Delivers everything that earlier renders and syncs sent.
   void settle() {
@@ -4129,7 +4294,7 @@ unittest {
 
   void step() {
     UiSystemImpl.EventStepLists lists;
-    ui.runPhase3Render(lists.dirtyViews, false);
+    ui.runPhase3Render(lists, false);
   }
   step();
   assert(!root.isTreeDirty());

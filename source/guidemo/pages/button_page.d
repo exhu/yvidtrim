@@ -349,7 +349,7 @@ private:
       .name("gradientNoteBody")
       .rect(RectF(12, 34, 556, 60))
       .text(
-        "- Continuous wave oscillation at 60 FPS while cursor is hovered\n" ~
+        "- Continuous wave oscillation at display rate while hovered\n" ~
         "- Responsive highlight position tracking mouse cursor X coordinate\n" ~
         "- Reverts cleanly to idle (0% CPU) when cursor leaves"
       )

@@ -49,8 +49,9 @@ Phase 2a: Model updates (if any controller/event requested Effects.update)
   |-- Controller.update() on all controllers (may mark view dirty)
   +-- pipeline.runUpdatePhase() -> SystemPhase.update
 
-Phase 2b: Timers
-  +-- due controller timers (onTimer) & system timers (WidgetSystem.onTimer)
+Phase 2b: Timers, then requested frames
+  |-- due controller timers (onTimer) & system timers (WidgetSystem.onTimer)
+  +-- requested frames (Controller.onFrame, WidgetSystem.onFrame)
 
 Phase 3: View sync & render (WidgetSystemPipeline.updateAndRenderTree)
   |-- Controller.updateView() on dirty controllers (may set needRender)
@@ -83,11 +84,11 @@ Key collection difference (`collect_visible.d`):
 ## Symptom -> Cause Playbook
 
 ### 1. Works via mouse click, broken via keyboard shortcut
-- Clicking a button triggers `StateLookSystem` hover/press fade timers or
-  hover-leave updates, which schedule a **second frame (~16 ms later)** and
+- Clicking a button triggers `StateLookSystem` hover/press fades or
+  hover-leave updates, which schedule a **second frame** and
   mask a Frame-1-only bug.
 - Keyboard shortcuts (`CommandKeySystem`) fire a single discrete event with no
-  button animation timer. Check what state is still missing or unpopulated at
+  button animation. Check what state is still missing or unpopulated at
   the **end of Frame 1** when all dirty flags are cleared.
 
 ### 2. Missing children or stale state on first open (works on 2nd open)

@@ -8,7 +8,8 @@ module yguilib.widgets.internal.tooltip_system;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.events.app_event : AppEvent;
 import yguilib.style : BoxShadow, TooltipStyle, WidgetColors;
-import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
+import yguilib.timers : displayFps, FrameTime, invalidTimerId, TimerId,
+  TimerMode;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope, isEffectivelyVisible;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -111,11 +112,6 @@ final class TooltipSystem : WidgetSystem {
     return fDelayTimerId;
   }
 
-  /// Current 60 FPS fade animation timer ID (or `invalidTimerId`).
-  TimerId getAnimTimerId() const nothrow @safe {
-    return fAnimTimerId;
-  }
-
   override SystemPhase getPhases() const nothrow @safe {
     return SystemPhase.event |
       SystemPhase.preLayout |
@@ -176,10 +172,22 @@ final class TooltipSystem : WidgetSystem {
   override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
     if (id != invalidTimerId && id == fDelayTimerId) {
       handleDelayTimer(ctx);
+    }
+  }
+
+  /// Steps the fade.
+  override void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {
+    if (fCachedPopup is null || fCachedPopup.getReleased()) {
+      resetToIdle();
       return;
     }
-    if (id != invalidTimerId && id == fAnimTimerId) {
-      handleAnimTimer(ctx, dt);
+    if (fState == State.showing) {
+      stepShowing(time.dtSec);
+    } else if (fState == State.hiding) {
+      stepHiding(time.dtSec);
+    }
+    if (fState == State.showing || fState == State.hiding) {
+      requestFrame(displayFps);
     }
   }
 
@@ -300,7 +308,7 @@ private:
       if (hit is fActiveTarget && fActiveTarget !is null) {
         fPendingTarget = null;
         fState = State.showing;
-        ensureAnimTimer();
+        requestFrame(displayFps);
       } else {
         fPendingTarget = hit;
         fPendingCursorPos = p;
@@ -366,7 +374,6 @@ private:
       fCachedPopup.visible = true;
       fCachedPopup.update(WidgetUpdateScope.layout);
       fState = State.visible;
-      stopAnimTimer();
       return;
     }
     fAlpha = 0.0f;
@@ -375,21 +382,7 @@ private:
     fCachedPopup.update(WidgetUpdateScope.layout);
 
     fState = State.showing;
-    ensureAnimTimer();
-  }
-
-  void handleAnimTimer(ref WidgetSystemContext ctx, float dt) {
-    if (fCachedPopup is null || fCachedPopup.getReleased()) {
-      resetToIdle();
-      return;
-    }
-    if (fState == State.showing) {
-      stepShowing(dt);
-    } else if (fState == State.hiding) {
-      stepHiding(dt);
-    } else {
-      stopAnimTimer();
-    }
+    requestFrame(displayFps);
   }
 
   void stepShowing(float dt) {
@@ -402,7 +395,6 @@ private:
       fAlpha = 1.0f;
       applyPopupAlpha(fCachedPopup, fCachedStyle, fAlpha);
       fState = State.visible;
-      stopAnimTimer();
     } else {
       applyPopupAlpha(fCachedPopup, fCachedStyle, fAlpha);
     }
@@ -428,7 +420,6 @@ private:
       fCachedPopup.visible = false;
       fCachedPopup.update(WidgetUpdateScope.layout);
     }
-    stopAnimTimer();
     fActiveTarget = null;
 
     if (fPendingTarget !is null && !fPendingTarget.getReleased()) {
@@ -463,7 +454,7 @@ private:
       return;
     }
     fState = State.hiding;
-    ensureAnimTimer();
+    requestFrame(displayFps);
   }
 
   void cancelOrHideActive() {
@@ -488,30 +479,15 @@ private:
   }
 
   void resetToIdle() {
-    stopAllTimers();
+    stopDelayTimer();
     fActiveTarget = null;
     fPendingTarget = null;
     fAlpha = 0.0f;
     fState = State.idle;
   }
 
-  void ensureAnimTimer() {
-    if (fAnimTimerId == invalidTimerId && host !is null) {
-      fAnimTimerId = startTimer(TimerIntervalMs.fps60, TimerMode.repeat);
-    }
-  }
-
   void stopDelayTimer() {
     stopTimer(fDelayTimerId);
-  }
-
-  void stopAnimTimer() {
-    stopTimer(fAnimTimerId);
-  }
-
-  void stopAllTimers() {
-    stopDelayTimer();
-    stopAnimTimer();
   }
 
   bool isTargetStillValid(ref WidgetSystemContext ctx) {
@@ -698,7 +674,6 @@ private:
   TooltipStyle fCachedStyle;
   bool fLayerMissing = false;
   TimerId fDelayTimerId = invalidTimerId;
-  TimerId fAnimTimerId = invalidTimerId;
 }
 
 ////// TESTS /////
@@ -897,6 +872,11 @@ unittest {
     VisibleWidget(layer, RectF(0, 0, 400, 300), false, RectF.init),
   ];
 
+  void stepFrame(float dtSec) {
+    assert(host.takeFrameRequest(sys));
+    sys.onFrame(ctx, FrameTime(0, dtSec));
+  }
+
   // Hover -> waitingDelay
   auto ev = AppEvent(AppEvent.Kind.mouseMotion);
   ev.getMouse().x = 50.0f;
@@ -916,39 +896,38 @@ unittest {
   assert(!host.isTimerActive(firstDelayId));
   assert(host.isTimerActive(sys.getDelayTimerId()));
 
-  // Delay fires -> showing, popup visible, 60 FPS timer active
+  // Delay fires -> showing, popup visible, frames requested
   sys.onTimer(ctx, sys.getDelayTimerId(), 0.4f);
   assert(sys.getState() == TooltipSystem.State.showing);
   assert(popup.visible);
   assert(popup.components.textLabel.caption == "Start playback");
-  assert(host.isTimerActive(sys.getAnimTimerId()));
+  assert(host.isFrameRequested(sys));
 
-  // Step fade-in to 1.0 -> visible, 60 FPS timer stopped (0% CPU)
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.05f);
+  // Step fade-in to 1.0 -> visible, no more frames (0% CPU)
+  stepFrame(0.05f);
   assert(sys.getCurrentAlpha() > 0.4f && sys.getCurrentAlpha() < 0.6f);
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.06f);
+  stepFrame(0.06f);
   assert(sys.getState() == TooltipSystem.State.visible);
   assert(sys.getCurrentAlpha() == 1.0f);
-  assert(sys.getAnimTimerId() == invalidTimerId);
 
-  // Mouse leaves -> hiding, 60 FPS timer active
+  // Mouse leaves -> hiding, frames requested
   ev.getMouse().x = 200.0f;
   ev.getMouse().y = 200.0f;
   sys.handleEvent(ev, ctx);
   assert(sys.getState() == TooltipSystem.State.hiding);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
+  assert(host.isFrameRequested(sys));
 
   // Step partway through fade-out, then re-enter -> reverses to showing
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.10f);
+  stepFrame(0.10f);
   assert(sys.getCurrentAlpha() > 0.4f && sys.getCurrentAlpha() < 0.6f);
   ev.getMouse().x = 50.0f;
   ev.getMouse().y = 35.0f;
   sys.handleEvent(ev, ctx);
   assert(sys.getState() == TooltipSystem.State.showing);
-  assert(host.isTimerActive(sys.getAnimTimerId()));
+  assert(host.isFrameRequested(sys));
 
   // Reach visible again, then click dismisses to hiding
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.10f);
+  stepFrame(0.10f);
   assert(sys.getState() == TooltipSystem.State.visible);
   auto downEv = AppEvent(AppEvent.Kind.mouseButtonDown);
   downEv.getMouse().x = 50.0f;
@@ -957,10 +936,9 @@ unittest {
   assert(sys.getState() == TooltipSystem.State.hiding);
 
   // Finish fade-out -> popup hidden, timer stopped, idle
-  sys.onTimer(ctx, sys.getAnimTimerId(), 0.25f);
+  stepFrame(0.25f);
   assert(sys.getState() == TooltipSystem.State.idle);
   assert(!popup.visible);
-  assert(sys.getAnimTimerId() == invalidTimerId);
   assert(sys.getDelayTimerId() == invalidTimerId);
 
   // Hover then windowMouseLeave cancels waitingDelay
@@ -1093,7 +1071,6 @@ unittest {
   assert(sys.getActiveTarget() is null);
   assert(sys.getState() == TooltipSystem.State.idle);
   assert(!popup.visible);
-  assert(sys.getAnimTimerId() == invalidTimerId);
   assert(sys.getDelayTimerId() == invalidTimerId);
 
   // Release layer -> cached layer cleared cleanly
@@ -1166,7 +1143,6 @@ unittest {
   sys.handleEvent(motion(30, 20), ctx);
   sys.onTimer(ctx, sys.getDelayTimerId(), 0.1f);
   assert(sys.getState() == TooltipSystem.State.visible);
-  assert(sys.getAnimTimerId() == invalidTimerId);
   assert(popup.visible);
 
   // Target-A -> Target-B handoff with 0-duration fadeOut

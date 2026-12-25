@@ -387,6 +387,31 @@ int yguilib_sdl3_gl_make_current(
  */
 int yguilib_sdl3_gl_swap_window(yguilib_sdl3_Window *window);
 
+/**
+ * Sets whether buffer swaps of the current OpenGL context wait for the display.
+ *
+ * @param interval 1 to wait for the vertical retrace, 0 not to wait.
+ * @return 0 on success, or -1 if unsupported or without a current context.
+ */
+int yguilib_sdl3_gl_set_swap_interval(int interval);
+
+/**
+ * Gets the refresh rate of the display that shows the given window.
+ *
+ * @param window Pointer to the window handle (NULL returns 0.0f).
+ * @return Refresh rate in Hz, or 0.0f if unknown.
+ */
+float yguilib_sdl3_get_window_refresh_rate(const yguilib_sdl3_Window *window);
+
+/**
+ * Checks whether the user can see the window: it is not hidden, minimized or
+ * reported as fully covered.
+ *
+ * @param window Pointer to the window handle (NULL returns 0).
+ * @return 1 if shown, 0 otherwise.
+ */
+int yguilib_sdl3_is_window_shown(const yguilib_sdl3_Window *window);
+
 typedef void (*yguilib_sdl3_GLProc)(void);
 
 /**

@@ -282,6 +282,18 @@ version (unittest) {
       return inner.isTimerActive(id);
     }
 
+    override void requestControllerFrame(Controller target, uint maxFps) {
+      inner.requestControllerFrame(target, maxFps);
+    }
+
+    override void requestSystemFrame(WidgetSystem target, uint maxFps) {
+      inner.requestSystemFrame(target, maxFps);
+    }
+
+    override bool isFrameRequested(const Object owner) const {
+      return inner.isFrameRequested(owner);
+    }
+
     override
     ObjectRegistry!WidgetViewController getWidgetViewControllers() {
       return inner.getWidgetViewControllers();

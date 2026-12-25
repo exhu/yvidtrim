@@ -1,13 +1,13 @@
 module yguilib.controller;
 import yguilib.events.app_event : AppEvent;
-import yguilib.timers : invalidTimerId, TimerId, TimerMode;
+import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 
 alias HandleResult = Controller.HandleResult;
 
 /// Side-effect flags returned by `Controller.handleEvent`,
-/// `Controller.update`, and `Controller.onTimer`.
+/// `Controller.update`, `Controller.onTimer`, and `Controller.onFrame`.
 struct Effects {
   /// Request Phase 2a `update()` on all active controllers.
   bool update = false;
@@ -140,6 +140,12 @@ interface Controller {
    */
   Effects onTimer(TimerId id, float dt);
 
+  /// Called in Phase 2b, after the due timers, for a frame requested with
+  /// `WidgetSystemHost.requestControllerFrame`. Step the animations by
+  /// `time.dtSec` and request again while some are running. Return as in
+  /// `onTimer`.
+  Effects onFrame(in FrameTime time);
+
   void onPush();
   void onPop();
 
@@ -164,6 +170,10 @@ class DefaultController : Controller {
   }
 
   override Effects onTimer(TimerId id, float dt) {
+    return Effects();
+  }
+
+  override Effects onFrame(in FrameTime time) {
     return Effects();
   }
 
@@ -220,6 +230,12 @@ protected:
       fUiSystem.stopTimer(id);
       id = invalidTimerId;
     }
+  }
+
+  /// Requests one `onFrame` call, at most `maxFps` per second (`displayFps` =
+  /// every displayed frame); see `WidgetSystemHost.requestControllerFrame`.
+  void requestFrame(uint maxFps) {
+    fUiSystem.requestControllerFrame(this, maxFps);
   }
 
 private:
@@ -279,6 +295,7 @@ unittest {
   assert(ctrl.getHost() is ui);
   assert(ctrl.update() == Effects());
   assert(ctrl.onTimer(invalidTimerId, 0.016f) == Effects());
+  assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
   assert(ctrl.updateView());
 
   // Quit is the dispatcher's default, not the controller's.

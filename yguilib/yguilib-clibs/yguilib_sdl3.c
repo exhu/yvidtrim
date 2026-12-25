@@ -686,6 +686,29 @@ int yguilib_sdl3_gl_swap_window(yguilib_sdl3_Window *window) {
   return SDL_GL_SwapWindow(window->handle) ? 0 : -1;
 }
 
+int yguilib_sdl3_gl_set_swap_interval(int interval) {
+  return SDL_GL_SetSwapInterval(interval) ? 0 : -1;
+}
+
+float yguilib_sdl3_get_window_refresh_rate(const yguilib_sdl3_Window *window) {
+  if (!window || !window->handle) {
+    return 0.0f;
+  }
+  const SDL_DisplayID display = SDL_GetDisplayForWindow(window->handle);
+  const SDL_DisplayMode *mode =
+    display ? SDL_GetCurrentDisplayMode(display) : NULL;
+  return mode ? mode->refresh_rate : 0.0f;
+}
+
+int yguilib_sdl3_is_window_shown(const yguilib_sdl3_Window *window) {
+  if (!window || !window->handle) {
+    return 0;
+  }
+  const SDL_WindowFlags unseen =
+    SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED;
+  return (SDL_GetWindowFlags(window->handle) & unseen) ? 0 : 1;
+}
+
 yguilib_sdl3_GLProc yguilib_sdl3_gl_get_proc_address(const char *proc) {
   return (yguilib_sdl3_GLProc)SDL_GL_GetProcAddress(proc);
 }

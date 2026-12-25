@@ -37,13 +37,13 @@
  * 7. HoverButtonController matches event.view.viewWidget against its managed
  *    button list and drives smooth visual animations.
  *
- * NON-MODAL CONTROLLER TIMER LIFECYCLE
- * ------------------------------------
+ * NON-MODAL CONTROLLER ANIMATION LIFECYCLE
+ * ----------------------------------------
  * HoverButtonController is a non-modal controller that can service one or
  * multiple buttons concurrently. During active transitions (e.g. fading or
- * gradient play), it runs a 16 ms controller timer via `startTimer` to
- * step animations in `onTimer(id, dt)`. Once all buttons reach their resting
- * (idle or fully hovered/pressed), it stops the timer, allowing the
+ * gradient play), it requests display frames via `requestFrame` and
+ * steps the animations in `onFrame`. Once all buttons reach their resting
+ * state (idle or fully hovered/pressed), it stops requesting, allowing the
  * application to sleep at 0% idle CPU.
  */
 module guidemo.hover_button;
@@ -56,8 +56,8 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
-  TimerId, TimerIntervalMs, TimerMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, displayFps,
+  FrameTime;
 import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
 import yguilib.widgets.widget : ViewComponent, Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -404,13 +404,6 @@ final class HoverButtonController : DefaultController {
     entries = entries.remove!(
       e => e.viewWidget is button || e.visualWidget is button
     );
-    if (!isAnyAnimating()) {
-      stopTimer(animTimerId);
-    }
-  }
-
-  override void onPop() {
-    stopTimer(animTimerId);
   }
 
   override void onWidgetReleased(Widget w) {
@@ -427,13 +420,10 @@ final class HoverButtonController : DefaultController {
     return super.handleEvent(ev);
   }
 
-  override Effects onTimer(TimerId id, float dt) {
-    if (id == invalidTimerId || id != animTimerId) {
-      return Effects();
-    }
-    const bool anyChanged = stepAnimation(dt);
-    if (!isAnyAnimating()) {
-      stopTimer(animTimerId);
+  override Effects onFrame(in FrameTime time) {
+    const bool anyChanged = stepAnimation(time.dtSec);
+    if (isAnyAnimating()) {
+      requestFrame(displayFps);
     }
     return anyChanged ? Effects.withView() : Effects();
   }
@@ -451,11 +441,6 @@ final class HoverButtonController : DefaultController {
   }
 
 private:
-  void ensureAnimTimer() {
-    if (animTimerId == invalidTimerId && isAnyAnimating()) {
-      animTimerId = startTimer(TimerIntervalMs.fps60, TimerMode.repeat);
-    }
-  }
   ptrdiff_t findEntryIndex(Widget viewWidget) const {
     if (viewWidget is null) {
       return -1;
@@ -534,7 +519,9 @@ private:
     }
 
     if (consumed) {
-      ensureAnimTimer();
+      if (isAnyAnimating()) {
+        requestFrame(displayFps);
+      }
       return entry.visualDirty
         ? HandleResult.consumedView()
         : HandleResult.consumed();
@@ -650,7 +637,6 @@ private:
 
   const HoverButtonEvents fEvents;
   ButtonEntry[] entries;
-  TimerId animTimerId = invalidTimerId;
 }
 
 // Unit tests verifying HoverButtonBuilder, View event renaming, and controller.
@@ -660,6 +646,7 @@ unittest {
   import yguilib.commands.context : InputContext, InputMode;
   import yguilib.model_registry : ModelRegistry;
   import yguilib.object_registry : ObjectRegistry;
+  import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
   import yguilib.window : Window;
@@ -695,6 +682,21 @@ unittest {
     }
     override bool isTimerActive(TimerId id) const {
       return (id in activeTimers) !is null;
+    }
+    const(Object)[] frameRequests;
+    override void requestControllerFrame(Controller target, uint maxFps) {
+      frameRequests ~= cast(Object) target;
+    }
+    override void requestSystemFrame(WidgetSystem target, uint maxFps) {
+      frameRequests ~= target;
+    }
+    override bool isFrameRequested(const Object owner) const {
+      foreach (o; frameRequests) {
+        if (o is owner) {
+          return true;
+        }
+      }
+      return false;
     }
     override
     ObjectRegistry!WidgetViewController getWidgetViewControllers() {
@@ -870,10 +872,10 @@ unittest {
   assert(!res.effects.update && !res.effects.view && !res.effects.quit);
   assert(res.consume);
   assert(controller.entries[0].isHovered);
-  assert(testUi.isTimerActive(controller.animTimerId));
+  assert(testUi.isFrameRequested(controller));
 
   // Advance animation step and sync view
-  assert(controller.onTimer(controller.animTimerId, 0.016f).view);
+  assert(controller.onFrame(FrameTime(0, 0.016f)).view);
   assert(controller.entries[0].hoverProgress > 0.0f);
   assert(controller.updateView());
 
@@ -918,7 +920,7 @@ unittest {
 
   gradController.handleEvent(enterEv);
   assert(gradController.isAnyAnimating());
-  assert(gradController.onTimer(gradController.animTimerId, 0.016f).view);
+  assert(gradController.onFrame(FrameTime(0, 0.016f)).view);
   assert(gradController.updateView());
   assert(gradController.entries[0].animPhase > 0.0f);
 
@@ -957,10 +959,10 @@ unittest {
       .viewWidget(btn)
       .build());
   }
-  assert(testUi.isTimerActive(sweepCtrl.animTimerId));
+  assert(testUi.isFrameRequested(sweepCtrl));
   float[3] maxProgress = [0.0f, 0.0f, 0.0f];
   foreach (_; 0 .. 60) {
-    sweepCtrl.onTimer(sweepCtrl.animTimerId, 0.016f);
+    sweepCtrl.onFrame(FrameTime(0, 0.016f));
     sweepCtrl.updateView();
     foreach (i; 0 .. 3) {
       if (sweepCtrl.entries[i].hoverProgress > maxProgress[i]) {
@@ -972,12 +974,12 @@ unittest {
     assert(maxProgress[i] >= HoverButtonController.hoverPulsePeak);
     assert(sweepCtrl.entries[i].hoverProgress == 0.0f);
   }
-  assert(!testUi.isTimerActive(sweepCtrl.animTimerId));
+  assert(!sweepCtrl.isAnyAnimating());
 
   // Test onWidgetReleased removes button from controller
   gradController.onWidgetReleased(btnRoot);
   assert(gradController.entries.length == 0);
-  assert(!testUi.isTimerActive(gradController.animTimerId));
+  assert(!gradController.isAnyAnimating());
 
   // Test 6: .captionTooltip() attaches Tooltip to visual child widget
   HoverButtonBuilder tb;

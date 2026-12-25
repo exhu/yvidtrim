@@ -90,7 +90,7 @@ unittest {
   import std.exception : assertThrown;
   import yguilib.events.app_event : AppEvent;
   import yguilib.controller : Effects, HandleResult;
-  import yguilib.timers : TimerId;
+  import yguilib.timers : FrameTime, TimerId;
   import yguilib.widgets.widget : Widget;
 
   class TrackController : Controller {
@@ -118,6 +118,10 @@ unittest {
     }
 
     override Effects onTimer(TimerId id, float dt) {
+      return Effects();
+    }
+
+    override Effects onFrame(in FrameTime time) {
       return Effects();
     }
 

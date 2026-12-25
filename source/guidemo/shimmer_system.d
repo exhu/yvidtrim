@@ -6,8 +6,8 @@
  *
  * - `ShimmerComponent` is attached with `WidgetComponents.set`, next to the
  *   built-in components of a normal button.
- * - `ShimmerSystem` finds such widgets among the visible ones and runs a 60 FPS
- *   timer only while one is hovered.
+ * - `ShimmerSystem` finds such widgets among the visible ones and requests
+ *   display frames only while one is hovered.
  * - It moves the hover colour of the built-in `StateLook` and leaves painting,
  *   fades and presses to it, so the two never write the same colours.
  */
@@ -18,8 +18,8 @@ import std.algorithm.searching : canFind;
 import std.math : PI, sin;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.render_types : ColorF, lerpColor, normalizedIn, PointF;
-import yguilib.timers : AnimationTimer, AnimationWrapMode, invalidTimerId,
-  TimerId, TimerIntervalMs, TimerMode;
+import yguilib.timers : AnimationTimer, AnimationWrapMode, displayFps,
+  FrameTime;
 import yguilib.widgets.state_look_comp : applyHoverBg;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
   WidgetSystemContext;
@@ -67,7 +67,6 @@ final class ShimmerSystem : WidgetSystem {
 
   override void onUnregister() {
     active = null;
-    stopTimerIfIdle();
     super.onUnregister();
   }
 
@@ -98,34 +97,25 @@ final class ShimmerSystem : WidgetSystem {
         active ~= w;
       }
     }
-    if (active.length > 0 && timerId == invalidTimerId && host !is null) {
-      timerId = host.startSystemTimer(
-        this, TimerIntervalMs.fps60, TimerMode.repeat
-      );
-    }
+    requestFrameIfActive();
   }
 
-  override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
-    if (id == invalidTimerId || id != timerId) {
-      return;
-    }
+  override void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {
     active = active.remove!(w => !isHoverShown(w));
     foreach (w; active) {
       if (auto shimmer = w.components.get!ShimmerComponent()) {
-        applyHoverBg(w, shimmer.step(dt));
+        applyHoverBg(w, shimmer.step(time.dtSec));
       }
     }
-    stopTimerIfIdle();
+    requestFrameIfActive();
   }
 
   override void onWidgetReleased(Widget w) {
     active = active.remove!(a => a is w);
-    stopTimerIfIdle();
   }
 
 private:
   Widget[] active;
-  TimerId timerId = invalidTimerId;
 
   /// Returns true while `w` is hovered or still fading back.
   static bool isHoverShown(Widget w) {
@@ -135,12 +125,9 @@ private:
       (c.hoverState.isHovered || c.stateLook.getHoverProgress() > 0.0f);
   }
 
-  void stopTimerIfIdle() {
-    if (active.length == 0 && timerId != invalidTimerId) {
-      if (host !is null) {
-        host.stopTimer(timerId);
-      }
-      timerId = invalidTimerId;
+  void requestFrameIfActive() {
+    if (active.length > 0) {
+      requestFrame(displayFps);
     }
   }
 }
@@ -168,7 +155,7 @@ unittest {
   ];
 
   void tick() {
-    sys.onTimer(ctx, sys.timerId, 0.1f);
+    sys.onFrame(ctx, FrameTime(0, 0.1f));
   }
 
   void setHovered(bool on) {
@@ -177,11 +164,11 @@ unittest {
   }
 
   bool isRunning() {
-    return sys.timerId != invalidTimerId;
+    return sys.active.length > 0;
   }
 
   sys.preLayout(ctx);
-  assert(!isRunning());
+  assert(!isRunning() && !ui.isFrameRequested(sys));
 
   // The pointer position shifts the wave.
   const move = AppEvent.mouseEvent(
@@ -193,7 +180,7 @@ unittest {
   // Over one wave the hover colour gets close to both ends, not past them.
   setHovered(true);
   setHovered(true);
-  assert(isRunning() && sys.active.length == 1);
+  assert(sys.active.length == 1 && ui.isFrameRequested(sys));
   float lowest = 1.0f;
   float highest = 0.0f;
   foreach (_; 0 .. 20) {

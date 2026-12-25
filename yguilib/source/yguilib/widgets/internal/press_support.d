@@ -1,17 +1,15 @@
 /**
  * press_support.d - Helpers of the press and animation systems: active widget
- * set, 60 FPS animation-timer driver, `PressState` and `HoverState` marking,
- * and activation keys.
+ * set, `PressState` and `HoverState` marking, and activation keys.
  */
 module yguilib.widgets.internal.press_support;
 
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
-import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.widgets.widget : isEffectivelyVisible, Widget;
 import yguilib.widgets.input_comp : HoverState, PressState;
-import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
+import yguilib.widgets.system : WidgetSystemHost;
 
 package(yguilib):
 
@@ -66,85 +64,19 @@ struct ActiveWidgets {
     }
   }
 
-private:
-  ReusableArray!Widget items;
-}
-
-/// Shared 60 FPS animation-timer lifecycle and active-widget stepping driver.
-struct WidgetAnimDriver {
-  ActiveWidgets activeWidgets;
-  TimerId animTimerId = invalidTimerId;
-
-  /// Returns true when no widget is animating.
-  bool empty() const nothrow @safe {
-    return activeWidgets.empty;
-  }
-
-  /// Adds `w` to the active set without starting the timer.
-  void track(Widget w) {
-    activeWidgets.track(w);
-  }
-
-  /// Adds `w` and ensures the 60 FPS timer is running when `host` is non-null.
-  void trackAndStart(Widget w, WidgetSystem sys, WidgetSystemHost host) {
-    activeWidgets.track(w);
-    ensureTimer(sys, host);
-  }
-
-  /// Removes `w` and stops the animation timer if no widgets remain active.
-  void remove(Widget w, WidgetSystemHost host) {
-    activeWidgets.remove(w);
-    stopIfIdle(host);
-  }
-
-  /// Starts the 60 FPS repeat timer if widgets are active and not yet timed.
-  void ensureTimer(WidgetSystem sys, WidgetSystemHost host) {
-    assert(sys !is null, "sys must not be null");
-    if (animTimerId == invalidTimerId &&
-        !activeWidgets.empty &&
-        host !is null) {
-      animTimerId = host.startSystemTimer(
-        sys, TimerIntervalMs.fps60, TimerMode.repeat
-      );
-    }
-  }
-
-  /// Stops the animation timer if running and resets `animTimerId`.
-  void stopTimer(WidgetSystemHost host) {
-    if (animTimerId != invalidTimerId && host !is null) {
-      host.stopTimer(animTimerId);
-    }
-    animTimerId = invalidTimerId;
-  }
-
-  /// Stops the animation timer when no active widgets remain.
-  void stopIfIdle(WidgetSystemHost host) {
-    if (activeWidgets.empty) {
-      stopTimer(host);
-    }
-  }
-
-  /// Drops invisible active widgets, invokes `onRemoved`, and stops if idle.
-  void removeInvisible(
-    WidgetSystemHost host,
-    scope void delegate(Widget) onRemoved
-  ) {
-    activeWidgets.removeInvisible(onRemoved);
-    stopIfIdle(host);
-  }
-
-  /// Steps active widgets in reverse order; removes settled ones and stops
-  /// the timer when idle.
-  void step(WidgetSystemHost host, scope bool delegate(Widget) stepWidget) {
+  /// Calls `stepWidget` for each tracked widget (iterates backwards) and drops
+  /// those for which it returns false.
+  void step(scope bool delegate(Widget) stepWidget) {
     assert(stepWidget !is null, "stepWidget must not be null");
-    for (ptrdiff_t i = cast(ptrdiff_t) activeWidgets.length - 1; i >= 0; --i) {
-      Widget w = activeWidgets[i];
-      if (!stepWidget(w)) {
-        activeWidgets.removeAt(cast(size_t) i);
+    for (ptrdiff_t i = cast(ptrdiff_t) items.length - 1; i >= 0; --i) {
+      if (!stepWidget(items[i])) {
+        items.removeAt(cast(size_t) i);
       }
     }
-    stopIfIdle(host);
   }
+
+private:
+  ReusableArray!Widget items;
 }
 
 /// Returns the `PressState` nearest at or above `w`, or null if there is none.

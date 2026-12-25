@@ -222,6 +222,14 @@ int main(void) {
   int swap_res = yguilib_sdl3_gl_swap_window(win);
   assert(swap_res == 0);
 
+  /* Support depends on the driver; only the result range is fixed. */
+  const int interval_res = yguilib_sdl3_gl_set_swap_interval(1);
+  assert(interval_res == 0 || interval_res == -1);
+  assert(yguilib_sdl3_get_window_refresh_rate(win) >= 0.0f);
+  assert(yguilib_sdl3_get_window_refresh_rate(NULL) == 0.0f);
+  assert(yguilib_sdl3_is_window_shown(win) == 1);
+  assert(yguilib_sdl3_is_window_shown(NULL) == 0);
+
   int set_size_res = yguilib_sdl3_set_window_size(win, 640, 480);
   assert(set_size_res == 0);
 

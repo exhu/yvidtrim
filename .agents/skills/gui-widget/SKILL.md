@@ -176,12 +176,10 @@ Use for generic per-widget behavior or animation that any widget can have
   (plus `SystemPhase.update` for non-timed Phase 2a `update(ctx)` work).
   In `preLayout` iterate `ctx.getPreLayoutWidgets()`, not
   `ctx.visibleWidgets`, which lacks clipped and zero-sized widgets.
-- For 60 FPS animations, register an owner-bound timer via `startTimer(16,
-  TimerMode.repeat)` (or
-  `host.startSystemTimer(this, 16, TimerMode.repeat)`), step animations
-  in `onTimer(ctx, id, dt)`, stop it with `stopTimer` when idle, and never
-  request inline per-`mouseMotion` renders (latch sub-frame hover pulses if
-  hover-animated).
+- For smooth animations, call `requestFrame(displayFps)`, step them by
+  `time.dtSec` in `onFrame(ctx, time)` and request again only while some are
+  running. Never request inline per-`mouseMotion` renders (latch sub-frame
+  hover pulses if hover-animated).
 
 ---
 
@@ -204,11 +202,15 @@ Use for generic per-widget behavior or animation that any widget can have
   (`SystemPhase.update`).
   Any `Effects.update` or `requestUpdate()` broadcasts to all active
   controllers (pull model): shared models need no targeted wakeups.
-- Phase 2b, due timers: `Controller.onTimer` and `WidgetSystem.onTimer`.
+- Phase 2b, due timers, then requested frames: `onTimer` and `onFrame` of
+  `Controller` and `WidgetSystem`.
 
-### Timers
-- Animate with timers (`DefaultController.startTimer`/`stopTimer`,
-  `WidgetSystem.startTimer`/`stopTimer`; both use `WidgetSystemHost`).
+### Frames & Timers
+- Short, smooth animations (press, hover, fade) use `requestFrame(maxFps)`
+  and `onFrame`. A request lasts one frame, so there is nothing to stop.
+  `displayFps` follows the display; a number limits the rate.
+- Slow or long-running changes (busy spinner, caret blink) and real deadlines
+  use `startTimer`/`stopTimer`: every frame redraws the whole window.
 - Stop each timer when idle, so `SDL_WaitEvent` sleeps at 0% CPU.
 
 ---

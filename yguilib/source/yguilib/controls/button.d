@@ -932,6 +932,7 @@ unittest {
 unittest {
   import std.algorithm.comparison : max;
   import yguilib.events.app_event : AppEvent;
+  import yguilib.timers : FrameTime;
 
   auto f = new ButtonFixture();
   Widget[] btns;
@@ -949,7 +950,7 @@ unittest {
   f.looks.update(f.ctx);
   float[3] peak = 0.0f;
   foreach (_; 0 .. 60) {
-    f.looks.onTimer(f.ctx, f.looks.getAnimTimerId(), 0.016f);
+    f.looks.onFrame(f.ctx, FrameTime(0, 0.016f));
     foreach (i, btn; btns) {
       peak[i] = max(peak[i], btn.components.stateLook.getHoverProgress());
     }

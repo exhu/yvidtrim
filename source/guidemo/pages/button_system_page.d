@@ -207,7 +207,7 @@ private:
       .text(
         "- Single Widget node built from generic components\n" ~
         "- StateLookSystem pulls HoverState and PressState\n" ~
-        "- 60 FPS transitions while active, 0% CPU when animations settle"
+        "- Display-rate transitions, 0% CPU when animations settle"
       )
       .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
       .fontSize(12.0f)
@@ -331,7 +331,7 @@ private:
       .name("sysGradientNoteBody")
       .rect(RectF(12, 34, 556, 60))
       .text(
-        "- Continuous wave oscillation at 60 FPS while cursor is hovered\n" ~
+        "- Continuous wave oscillation at display rate while hovered\n" ~
         "- StateLook keeps painting, fading and pressing the button\n" ~
         "- The timer stops when the cursor departs"
       )

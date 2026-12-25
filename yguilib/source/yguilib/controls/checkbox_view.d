@@ -274,6 +274,7 @@ version (unittest) package(yguilib) {
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.render.render_types : RectF;
+  import yguilib.timers : FrameTime;
   import yguilib.widgets.internal.input_system : InputSystem;
   import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
   import yguilib.widgets.internal.state_look_system : StateLookSystem;
@@ -341,7 +342,7 @@ version (unittest) package(yguilib) {
       }
       looks.preLayout(ctx);
       foreach (_; 0 .. 30) {
-        looks.onTimer(ctx, looks.getAnimTimerId(), 0.016f);
+        looks.onFrame(ctx, FrameTime(0, 0.016f));
       }
       assert(!looks.isAnyAnimating());
       return changed;

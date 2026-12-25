@@ -8,7 +8,7 @@ import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : RectF;
-import yguilib.timers : TimerId;
+import yguilib.timers : FrameTime, TimerId;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
@@ -169,6 +169,14 @@ final class WidgetSystemPipeline {
     system.onTimer(ctx, id, dt);
   }
 
+  /// Phase 2b: calls `system.onFrame` for a frame it requested, before Phase 3
+  /// layout and rendering. `window` is allowed to be null in headless tests.
+  void runSystemFrame(WidgetSystem system, Window window, in FrameTime time) {
+    assert(system !is null);
+    WidgetSystemContext ctx = makeContext(window);
+    system.onFrame(ctx, time);
+  }
+
   /**
    * Delivers a `Kind.widgetSystem` event to its target system only.
    * A target that is no longer registered (a stale event posted before
@@ -214,11 +222,11 @@ final class WidgetSystemPipeline {
   /// Runs preLayout, layout (if tree layout is dirty), postLayout, and render
   /// (if tree is dirty) for `window`, followed by `window.swapBuffers()` when
   /// a frame was rendered. A pending `Window.requestScreenshot` is saved
-  /// after the render and before the swap.
-  void updateAndRender(Window window) {
+  /// after the render and before the swap. Returns true if it swapped.
+  bool updateAndRender(Window window) {
     if (window is null || window.rootWidget is null ||
         window.renderer is null) {
-      return;
+      return false;
     }
     checkMissedUpdates(window);
     if (!updateAndRenderTree(window)) {
@@ -227,7 +235,7 @@ final class WidgetSystemPipeline {
 
         tracef("Screenshot pending, but no frame rendered; waiting");
       }
-      return;
+      return false;
     }
     if (window.hasPendingScreenshot()) {
       import std.logger : tracef;
@@ -236,6 +244,7 @@ final class WidgetSystemPipeline {
       saveScreenshot(window.renderer, window.takePendingScreenshotPath());
     }
     window.swapBuffers();
+    return true;
   }
 
 private:

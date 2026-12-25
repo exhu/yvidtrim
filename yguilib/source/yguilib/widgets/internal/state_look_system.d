@@ -4,10 +4,10 @@
  */
 module yguilib.widgets.internal.state_look_system;
 
-import yguilib.timers : invalidTimerId, TimerId;
+import yguilib.timers : displayFps, FrameTime;
 import yguilib.widgets.input_comp : HoverState, PressState;
 import yguilib.widgets.internal.press_support : ActiveWidgets,
-  hoverStateFromWidget, pressStateFromWidget, WidgetAnimDriver;
+  hoverStateFromWidget, pressStateFromWidget;
 import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -25,7 +25,7 @@ package(yguilib):
  *   dirty.
  * - `preLayout` and `postLayout` notice the other changes, and widgets that
  *   have just appeared.
- * - One 60 FPS timer runs while some widget animates (0% CPU when idle).
+ * - Frames are requested while some widget animates (0% CPU when idle).
  */
 final class StateLookSystem : WidgetSystem {
   this() nothrow @safe {
@@ -37,16 +37,10 @@ final class StateLookSystem : WidgetSystem {
   }
 
   override void onRegister(WidgetSystemHost newHost) {
-    if (host !is null && host !is newHost) {
-      anim.stopTimer(host);
-    }
     super.onRegister(newHost);
-    anim.ensureTimer(this, newHost);
-  }
-
-  override void onUnregister() {
-    anim.stopTimer(host);
-    super.onUnregister();
+    if (!anim.empty) {
+      requestFrame(displayFps);
+    }
   }
 
   override void update(ref WidgetSystemContext ctx) {
@@ -59,7 +53,7 @@ final class StateLookSystem : WidgetSystem {
 
   override void postLayout(ref WidgetSystemContext ctx) {
     syncLooks(ctx.visibleWidgets);
-    anim.removeInvisible(host, (Widget w) {});
+    anim.removeInvisible((Widget w) {});
     lit.removeInvisible((Widget w) {
       if (w.components.stateLook !is null) {
         w.components.stateLook.reset(w);
@@ -67,23 +61,23 @@ final class StateLookSystem : WidgetSystem {
     });
   }
 
-  override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
-    if (id == invalidTimerId || id != anim.animTimerId) {
-      return;
-    }
-    anim.step(host, (Widget w) {
+  override void onFrame(ref WidgetSystemContext ctx, in FrameTime time) {
+    anim.step((Widget w) {
       auto look = w.components.stateLook;
       const bool running = look !is null && isEffectivelyEnabled(w) &&
-        look.step(w, dt);
+        look.step(w, time.dtSec);
       if (!running && (look is null || look.isAtRest())) {
         lit.remove(w);
       }
       return running;
     });
+    if (!anim.empty) {
+      requestFrame(displayFps);
+    }
   }
 
   override void onWidgetReleased(Widget w) {
-    anim.remove(w, host);
+    anim.remove(w);
     lit.remove(w);
   }
 
@@ -92,13 +86,9 @@ final class StateLookSystem : WidgetSystem {
     return !anim.empty;
   }
 
-  /// Current 60 FPS animation timer id (or `invalidTimerId`).
-  TimerId getAnimTimerId() const nothrow @safe {
-    return anim.animTimerId;
-  }
-
 private:
-  WidgetAnimDriver anim;
+  /// Widgets with a running hover or press animation.
+  ActiveWidgets anim;
   /// Widgets that show a hover or press, animating or not; reset when hidden.
   ActiveWidgets lit;
 
@@ -120,7 +110,7 @@ private:
 
   void syncLook(Widget w, StateLook look) {
     if (look.syncEnabled(w)) {
-      anim.remove(w, host);
+      anim.remove(w);
       lit.remove(w);
     }
     look.syncChecked(w);
@@ -137,7 +127,8 @@ private:
       look.isHovered = hovered;
       look.isPulsePending = look.isPulsePending || entered;
       lit.track(w);
-      anim.trackAndStart(w, this, host);
+      anim.track(w);
+      requestFrame(displayFps);
     }
   }
 }
@@ -200,16 +191,18 @@ version (unittest) {
     }
 
     void tick() {
-      sys.onTimer(ctx, sys.getAnimTimerId(), 0.016f);
+      if (host.takeFrameRequest(sys)) {
+        sys.onFrame(ctx, FrameTime(0, 0.016f));
+      }
     }
 
-    /// Runs the animation to its end; the timer must stop by then.
+    /// Runs the animation to its end; no frame may be requested after it.
     void settle() {
       foreach (_; 0 .. 30) {
         tick();
       }
       assert(!sys.isAnyAnimating());
-      assert(sys.getAnimTimerId() == invalidTimerId);
+      assert(!host.isFrameRequested(sys));
     }
 
     ColorF bg() {
@@ -218,15 +211,15 @@ version (unittest) {
   }
 }
 
-// A press fades in and out without a layout; the timer runs only meanwhile.
+// A press fades without a layout; frames are requested only meanwhile.
 unittest {
   auto f = new LookFixture();
   assert(f.bg() == f.look.style.normal.bg);
   f.sys.update(f.ctx);
-  assert(f.sys.getAnimTimerId() == invalidTimerId);
+  assert(!f.sys.isAnyAnimating());
 
   f.setPressed(true);
-  assert(f.host.isTimerActive(f.sys.getAnimTimerId()));
+  assert(f.host.isFrameRequested(f.sys));
   f.tick();
   assert(f.look.getPressProgress() > 0.0f);
   assert(f.look.getPressProgress() < 1.0f);
@@ -277,7 +270,7 @@ unittest {
   assert(f.bg() == f.look.style.normal.bg);
 }
 
-// Hidden or released during the animation; unregistering stops the timer.
+// Hidden or released during the animation; a new host continues it.
 unittest {
   auto f = new LookFixture();
   f.setPressed(true);
@@ -287,21 +280,20 @@ unittest {
   f.ctx.visibleWidgets = null;
   f.sys.postLayout(f.ctx);
   assert(!f.sys.isAnyAnimating());
-  assert(f.sys.getAnimTimerId() == invalidTimerId);
+  assert(!f.sys.isAnyAnimating());
   assert(f.bg() == f.look.style.normal.bg);
   assert(f.w.contentOffset.y == 0.0f);
 
   f = new LookFixture();
   f.setPressed(true);
   f.sys.onWidgetReleased(f.w);
-  assert(f.sys.getAnimTimerId() == invalidTimerId);
+  assert(!f.sys.isAnyAnimating());
 
   f = new LookFixture();
   f.setPressed(true);
-  const TimerId id = f.sys.getAnimTimerId();
-  assert(f.host.isTimerActive(id));
-  f.sys.onUnregister();
-  assert(!f.host.isTimerActive(id));
+  auto newHost = new MockWidgetSystemHost();
+  f.sys.onRegister(newHost);
+  assert(newHost.isFrameRequested(f.sys));
 }
 
 // applyRestColors: at once when idle, with the animation when pressed, and
@@ -364,9 +356,9 @@ unittest {
   auto f = new LookFixture();
   f.root.components.hoverState.wasEntered = true;
   f.sys.update(f.ctx);
-  f.sys.onTimer(f.ctx, f.sys.getAnimTimerId(), 1.0f);
+  f.sys.onFrame(f.ctx, FrameTime(0, 1.0f));
   assert(f.look.getHoverProgress() == 1.0f && f.sys.isAnyAnimating());
-  f.sys.onTimer(f.ctx, f.sys.getAnimTimerId(), 1.0f);
+  f.sys.onFrame(f.ctx, FrameTime(0, 1.0f));
   assert(f.look.getHoverProgress() == 0.0f && !f.sys.isAnyAnimating());
 }
 
