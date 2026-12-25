@@ -6,12 +6,12 @@ Source: `documentation/gui-arc-review.md` 8.4 and step 6 of section 9.
 
 ## Status
 
-| Phase | File                                         | Status  |
-|-------|----------------------------------------------|---------|
-| 1     | [font-fallback-01.md](font-fallback-01.md): SDL_ttf wrapper | done    |
-| 2     | [font-fallback-02.md](font-fallback-02.md): fonts, runs, atlas | done    |
-| 3     | [font-fallback-03.md](font-fallback-03.md): system font lookup | pending |
-| 4     | [font-fallback-04.md](font-fallback-04.md): turn on, check, docs | pending |
+| Phase | Content | Status |
+|-------|---------|--------|
+| [1](font-fallback-01.md) | SDL_ttf wrapper | done |
+| [2](font-fallback-02.md) | fonts, runs, atlas | done |
+| [3](font-fallback-03.md) | system font lookup | done |
+| [4](font-fallback-04.md) | turn on, check, docs | pending |
 
 Run each phase in a fresh subagent given only its phase file. After each one:
 `run_verify.d --checks`, update this table and commit to main (the user agreed

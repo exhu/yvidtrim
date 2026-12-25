@@ -48,9 +48,9 @@ yvidtrim/
 │   │   │   ├── canvas.d, canvas_types.d, path2d.d # Canvas; *_test.d (GL)
 │   │   │   ├── image.d, texture.d, render_target.d # Image/Texture/RenderTarget
 │   │   │   ├── video_texture.d # VideoTexture (plane textures); video_test.d
-│   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
-│   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
-│   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
+│   │   │   └── internal/  # *pipeline*, path_*, svg_path_parser, gl_*util,
+│   │   │                  # stencil_ops, offscreen, clip_stack, glyph_atlas,
+│   │   │                  # text_{batch,cache}, font_manager, system_fonts
 │   │   ├── widgets/       # widget (+components), widget_sync, builder, fixture
 │   │   │   ├── *_comp.d   # components (layout, drawing, input, state_look, …)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
@@ -58,7 +58,7 @@ yvidtrim/
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
 │   │                          # common, controller_stack, frame_clock, …
-│   ├── yguilib-clibs/     # Private C wrappers: SDL3, SDL3_ttf, SDL3_image
+│   ├── yguilib-clibs/     # Private C wrappers: SDL3{,_ttf,_image}, fontconfig
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
 └── subprojects/           # glad2gles31 (C/Meson), glad2gles31d (D/DUB)

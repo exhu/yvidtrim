@@ -1,0 +1,6 @@
+option(
+  'fontconfig',
+  type : 'feature',
+  value : 'auto',
+  description : 'Find system fonts for characters missing in the UI font',
+)

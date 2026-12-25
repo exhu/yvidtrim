@@ -17,6 +17,24 @@ dub build --compiler=ldc2
 dub build :guidemo --compiler=ldc2
 ```
 
+### Build dependencies
+Tools: `ldc2` with `dub` and `rdmd`, a C compiler, Meson (1.3 or newer), Ninja
+and `pkg-config`.
+
+Libraries, with their development files, by `pkg-config` name:
+
+* `sdl3`, `sdl3-ttf`, `sdl3-image`: window, text and images
+* `libavformat`, `libavcodec`, `libavutil`, `libswresample`, `libswscale`:
+  video decoding (FFmpeg)
+* `egl`: OpenGL ES
+* `fontconfig` (optional): finding system fonts
+
+`fontconfig` (`libfontconfig-dev` on Debian and Ubuntu) lets `yguilib` find
+installed fonts for characters that its built-in font lacks, such as Chinese or
+Arabic. The build works without it, but then no system fonts are found. If you
+install it after the first build, run
+`rdmd tools/build_clibs.d --reconfigure` once.
+
 ## Usage & Shortcuts
 Run `yvidtrim` on a media file:
 ```

@@ -150,7 +150,8 @@ int writeAllResponseFiles(string clibsDir) {
     buildPath(yguilibClibs, "libyguilib_sdl3.a"),
     buildPath(yguilibClibs, "libyguilib_sdl3_ttf.a"),
     buildPath(yguilibClibs, "libyguilib_sdl3_image.a"),
-  ] ~ yguilibSys;
+    buildPath(yguilibClibs, "libyguilib_fontconfig.a"),
+  ] ~ yguilibSys ~ pkgConfigLibs(["fontconfig"], true);
   writeIfChanged(
     buildPath(clibsDir, "yguilib_clibs.rsp"), formatRsp(yguilibFlags)
   );

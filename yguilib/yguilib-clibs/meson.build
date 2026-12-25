@@ -87,3 +87,33 @@ yguilib_sdl3_image_dep = declare_dependency(
   include_directories : include_directories('.'),
   dependencies : image_dependencies,
 )
+
+# Optional: without it the library is a stub that finds no fonts.
+dep_fontconfig = dependency('fontconfig', required : get_option('fontconfig'))
+fontconfig_args = []
+if dep_fontconfig.found()
+  fontconfig_args += '-DYGUILIB_HAVE_FONTCONFIG'
+endif
+
+yguilib_fontconfig_lib = static_library(
+  'yguilib_fontconfig',
+  ['yguilib_fontconfig.c'],
+  install : false,
+  c_args : fontconfig_args,
+  gnu_symbol_visibility : 'hidden',
+  dependencies : dep_fontconfig,
+)
+
+yguilib_fontconfig_test_exe = executable(
+  'yguilib_fontconfig_test',
+  'yguilib_fontconfig_test.c',
+  dependencies : dep_fontconfig,
+  link_with : yguilib_fontconfig_lib,
+)
+test('yguilib_fontconfig', yguilib_fontconfig_test_exe)
+
+yguilib_fontconfig_dep = declare_dependency(
+  link_with : yguilib_fontconfig_lib,
+  include_directories : include_directories('.'),
+  dependencies : dep_fontconfig,
+)
