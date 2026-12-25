@@ -126,6 +126,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.exportCut, "Dump commands to stdout and run the export")
     ~ line(c.saveFrame, "Save the displayed frame as PNG (crop, scale)")
     ~ line(c.options, "Open Export Options popup")
+    ~ line(c.scaleOptions, "Enable Scale and edit the output width")
     ~ line(c.cropSelect, "Select crop area on the video")
     ~ line(c.info, "Open Media Information popup")
     ~ line(c.help, "Open Keyboard Shortcuts Help popup")

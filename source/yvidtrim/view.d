@@ -326,6 +326,12 @@ public:
     fWidgets.overlays.getJumpEditTracker().commit(ed);
   }
 
+  /// Makes the next opening of Options focus the Scale width field, with
+  /// its text selected, instead of the first control of the tab.
+  void requestScaleWidthFocus() {
+    fScaleWidthFocusRequested = true;
+  }
+
 private:
   UiSystem fUi;
   ModelTracker!MainModel fTracker;
@@ -333,6 +339,7 @@ private:
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
+  bool fScaleWidthFocusRequested;
   /// Video transform of the full preview for the current export options.
   VideoTransform fPreview;
 
@@ -422,9 +429,27 @@ private:
       if (kind == OverlayKind.jumpTo) {
         fUi.focusWidget(fWidgets.overlays.jumpEdit);
       } else if (kind == OverlayKind.options) {
-        fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
+        if (fScaleWidthFocusRequested) {
+          fScaleWidthFocusRequested = false;
+          focusScaleWidth();
+        } else {
+          fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
+        }
       }
     }
+  }
+
+  /// Focuses the Scale width field with all of it selected, so that typing
+  /// replaces the width.
+  void focusScaleWidth() {
+    Widget field = fWidgets.overlays.optionsScaleWEdit;
+    auto tracker = &field.components.textEdit.tracker;
+    auto ed = tracker.edit();
+    ed.selStart = 0;
+    ed.selEnd = ed.text.length;
+    ed.cursor = ed.text.length;
+    tracker.commit(ed);
+    fUi.focusWidget(field);
   }
 
   /// The control focused when the Options dialog opens on `tab`.

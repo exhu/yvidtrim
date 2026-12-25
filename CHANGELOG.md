@@ -11,9 +11,11 @@ and this project adheres to
 
 ### Added
 
-- `S` or the camera button saves the displayed frame as a PNG in the export
-  directory, with crop, rotation, flips and scale applied. The status bar
-  reports the result.
+- `Ctrl+S` or the camera button saves the displayed frame as a PNG in the
+  export directory, with crop, rotation, flips and scale applied. The status
+  bar reports the result.
+- `S` switches scaling on and opens the Scale options with the width field
+  focused.
 - `R` or the reset button sets Mark In and Out back to the start and end.
 - `yguilib` text edits can be read-only: selectable and copyable only.
 

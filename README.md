@@ -61,7 +61,9 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `Home` / `End`: Jump to start / end
 * `i` / `o`, `Shift+I` / `O`, `Shift+L`: Set/jump Mark In/Out and toggle loop
 * `R`: Reset Mark In/Out to the start and end of the video
-* `S`: Save the displayed frame as `<name>-<time>.png` in the export
+* `S`: Enable scaling and open the Scale tab of export options with the width
+  field focused (type the width, `Enter` applies it)
+* `Ctrl+S`: Save the displayed frame as `<name>-<time>.png` in the export
   directory, with crop, rotation, flips and scale applied
 * `M`: Toggle audio mute (`Mute` button, `MUTED` HUD badge)
 * `F`: Toggle fullscreen (`Full` button; `Esc` exits when no popup is open)

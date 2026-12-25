@@ -47,7 +47,8 @@
     "yvidtrim.cmd.help": ["?", "Shift+/"],
     "yvidtrim.cmd.jumpTo": ["G"],
     "yvidtrim.cmd.resetMarks": ["R"],
-    "yvidtrim.cmd.saveFrame": ["S"],
+    "yvidtrim.cmd.saveFrame": ["Ctrl+S"],
+    "yvidtrim.cmd.scaleOptions": ["S"],
     "yvidtrim.cmd.escape": ["Escape"]
   }
 }

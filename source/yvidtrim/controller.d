@@ -658,6 +658,8 @@ private:
       startCropSelection();
     } else if (id == fCommands.scale.id) {
       toggleScale();
+    } else if (id == fCommands.scaleOptions.id) {
+      openScaleOptions();
     } else if (id == fCommands.scaleKeepAspect.id) {
       toggleScaleKeepAspect();
     } else if (id == fCommands.scalePadEven.id) {
@@ -1318,6 +1320,22 @@ private:
     }
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
+  }
+
+  /// Enables scaling and opens Options on the Scale tab, ready for typing
+  /// the width.
+  void openScaleOptions() {
+    const m = fModelTracker.getModel();
+    if (!hasSizedVideo() || isExportRunning() || m.cropSelectionActive
+        || m.activeOverlay != OverlayKind.none) {
+      return;
+    }
+    if (!fOptionsTracker.getModel().scaleEnabled) {
+      toggleScale();
+    }
+    setOptionsTab(OptionsTab.scale);
+    fView.requestScaleWidthFocus();
+    openOverlay(OverlayKind.options);
   }
 
   void toggleScaleKeepAspect() {
@@ -4687,6 +4705,8 @@ unittest {
   info.primaryVideoIndex = 0;
   StreamInfo vst;
   vst.kind = StreamKind.video;
+  vst.width = 640;
+  vst.height = 360;
   info.streams = [vst];
 
   ShuttleParams sp;
@@ -4727,7 +4747,10 @@ unittest {
   assert(mt.getModel().markInUs == 0);
 
   // The input does not exist, so ffmpeg (or starting it) fails.
-  press(Keycode.s, Scancode.s);
+  dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.s, Scancode.s, Keymod.ctrl, false)
+  ));
   ctrl.fScreenshotRunner.waitForCompletion();
   ctrl.handleEvent(ViewAppEventBuilder(events.screenshotDone).build());
   assert(mt.getModel().statusMessage.startsWith("Screenshot failed: "));
@@ -4739,5 +4762,19 @@ unittest {
   assert(mt.getModel().statusMessage.length == 0);
   view.update();
   assert(!label.visible);
+
+  // S enables scaling and opens Options on the focused width field; with
+  // scaling already on it stays on.
+  auto ow = view.getOverlayWidgets();
+  foreach (_; 0 .. 2) {
+    press(Keycode.s, Scancode.s);
+    view.update();
+    assert(ctrl.fOptionsTracker.getModel().scaleEnabled);
+    assert(mt.getModel().activeOverlay == OverlayKind.options);
+    assert(mt.getModel().optionsTab == OptionsTab.scale);
+    assert(ui.getFocusedWidget() is ow.optionsScaleWEdit);
+    ctrl.closeOverlay();
+    view.update();
+  }
   ctrl.onPop();
 }
