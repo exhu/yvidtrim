@@ -1910,3 +1910,61 @@ unittest {
     assert(btn.rect.y >= 0 && btn.rect.y + btn.rect.height <= card.height);
   }
 }
+
+// Every widget change made by update() is marked with Widget.update.
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.update_checker : UpdateChecker;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  view.update();
+
+  auto checker = new UpdateChecker();
+  void checkEdit(void delegate(MainModel) change) {
+    checker.settle(view.getRootWidget());
+    auto m = modelTracker.edit();
+    change(m);
+    modelTracker.commit(m);
+    view.update();
+    checker.assertNoneMissed(view.getRootWidget());
+  }
+
+  checkEdit((MainModel m) {
+    m.hasVideo = true;
+    m.filename = "clip.mp4";
+    m.durationUs = 10_000_000;
+    m.frameDurationUs = 40_000;
+  });
+  checkEdit((MainModel m) {
+    m.playing = true;
+    m.speed = 2.0;
+    m.loopEnabled = true;
+    m.muted = true;
+    m.fullscreen = true;
+    m.positionUs = 1_040_000;
+    m.markInUs = 1_000_000;
+    m.markOutUs = 6_000_000;
+  });
+  checkEdit((MainModel m) {
+    m.seekBusy = true;
+  });
+  foreach (mode; [ViewportUiMode.videoOnly, ViewportUiMode.videoTimeTopLeft,
+      ViewportUiMode.videoTimeBottomRight, ViewportUiMode.full]) {
+    checkEdit((MainModel m) {
+      m.viewportUiMode = mode;
+    });
+  }
+}

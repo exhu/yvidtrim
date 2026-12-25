@@ -9,8 +9,8 @@ Code marked "proposed" does not exist yet.
 
 | Topic               | Recommendation                                       |
 |---------------------|------------------------------------------------------|
-| Setters             | Dropped. Keep "assign, then one `update()`"; add a   |
-|                     | compare helper and a missed-`update()` checker       |
+| Setters             | Dropped. Keep "assign, then one `update()`"; the      |
+|                     | compare helper and missed-`update()` checker are done|
 | Bindings            | Can work without subscriptions, but not needed now   |
 | Keyed child lists   | Defer until a list can reorder with live row state   |
 | `Behavior`          | Not taken up: controls are composites (section 4)    |
@@ -88,7 +88,10 @@ You are right that this error can be found. Today, though, it is easy to miss:
 - A scope that is too narrow (`visuals` where `layout` was needed) fails only
   until the next layout.
 
-*Proposed:* a checker for debug builds and `WidgetFixture`:
+**Done** in `yguilib.widgets.update_checker`. Debug builds run it on every loop
+step and log an error; yguilib's own tests assert. A view test can call
+`settle(root)`, change the model, update the view and call
+`assertNoneMissed(root)`. It works like this:
 
 ```
 end of render      store two hashes per visible widget:
@@ -103,6 +106,8 @@ start of Phase 3   after the updateView() calls, hash again:
 - It must run on every loop step, even when nothing is dirty, because that is
   exactly the failing case.
 - Exclude `rect`, dirty flags and the caches inside `TextLabel`.
+- State read by `CustomDraw` delegates and state kept by systems and models
+  (text edit, press, hover) is not covered.
 - A caption on a fixed-size widget counts as a paint input only.
 - It must compare before `preLayout`, since systems may adjust fields there.
   `TooltipSystem` sets `maxWidth` and `maxHeight` this way.
@@ -677,8 +682,8 @@ and simple to reason about. Change it only if profiling shows a need.
 
 ## 9. Suggested order
 
-1. The missed-`update()` checker (`assignIfChanged` and the shared
-   `updateCaption`, `updateVisibility` and `updateInputEnabled` are done)
+1. Done: `assignIfChanged`, the shared `updateCaption`, `updateVisibility` and
+   `updateInputEnabled`, and the missed-`update()` checker
 2. Sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites

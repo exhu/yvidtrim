@@ -955,6 +955,8 @@ private:
         fMainWindow.rootWidget.isTreeLayoutDirty());
     if (needRender || treeNeedsRender) {
       pipeline.updateAndRender(fMainWindow);
+    } else {
+      pipeline.checkMissedUpdates(fMainWindow);
     }
   }
 
@@ -4103,4 +4105,41 @@ unittest {
   assert(ui.getCapturedWidget() is null);
   assert(!ui.hasInputContext(capturedInputContext));
   assert(!ui.inputSystem.isCursorLocked());
+}
+
+// A change without Widget.update is reported on a loop step that renders
+// nothing, once; the marked change is not reported.
+unittest {
+  import core.exception : AssertError;
+  import std.exception : assertThrown;
+  import yguilib.widgets.widget : WidgetUpdateScope;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto window = new Window(100, 100, "missed_update_test");
+  window.create();
+  scope (exit) window.destroy();
+
+  auto ui = new UiSystemImpl(window);
+  auto root = ui.makeWidget();
+  root.name = "root";
+  root.rect = RectF(0, 0, 100, 100);
+  window.rootWidget = root;
+
+  void step() {
+    UiSystemImpl.EventStepLists lists;
+    ui.runPhase3Render(lists.dirtyViews, false);
+  }
+  step();
+  assert(!root.isTreeDirty());
+
+  root.inputEnabled = false;
+  assertThrown!AssertError(step());
+  step();
+
+  root.inputEnabled = true;
+  root.update(WidgetUpdateScope.visuals);
+  step();
+  assert(!root.isTreeDirty());
 }

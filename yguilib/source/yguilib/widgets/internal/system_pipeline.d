@@ -23,6 +23,9 @@ final class WidgetSystemPipeline {
     assert(host !is null);
     this.host = host;
     this.collector = new VisibleWidgetsCollector;
+    debug {
+      fUpdateChecker = new UpdateChecker();
+    }
   }
 
   invariant {
@@ -91,6 +94,9 @@ final class WidgetSystemPipeline {
     collector.clearBuffer();
     foreach (s; systems[].dup) {
       s.onWidgetReleased(w);
+    }
+    debug {
+      fUpdateChecker.removeWidget(w);
     }
   }
 
@@ -181,6 +187,30 @@ final class WidgetSystemPipeline {
     return SystemEventResult(false, false);
   }
 
+  /**
+   * In debug builds, reports widgets of `window` (allowed to be null) that
+   * changed since the last render without a matching `Widget.update`: an
+   * assert in yguilib unit tests, an error in the log otherwise.
+   * `updateAndRender` calls it first; call it on loop steps that skip
+   * rendering, since a missed update is the reason why nothing is dirty.
+   */
+  void checkMissedUpdates(Window window) {
+    debug {
+      if (window is null || window.rootWidget is null) {
+        return;
+      }
+      foreach (ref m; fUpdateChecker.takeMissed(window.rootWidget)) {
+        version (unittest) {
+          assert(false, m.describe());
+        } else {
+          import std.logger : errorf;
+
+          errorf("Missed update: %s", m.describe());
+        }
+      }
+    }
+  }
+
   /// Runs preLayout, layout (if tree layout is dirty), postLayout, and render
   /// (if tree is dirty) for `window`, followed by `window.swapBuffers()` when
   /// a frame was rendered. A pending `Window.requestScreenshot` is saved
@@ -190,6 +220,7 @@ final class WidgetSystemPipeline {
         window.renderer is null) {
       return;
     }
+    checkMissedUpdates(window);
     if (!updateAndRenderTree(window)) {
       if (window.hasPendingScreenshot()) {
         import std.logger : tracef;
@@ -263,7 +294,11 @@ private:
     }
     runPreLayoutPhase(ctx);
     runLayoutAndPostLayoutPhases(ctx);
-    return runRenderPhase(ctx);
+    const bool rendered = runRenderPhase(ctx);
+    debug {
+      fUpdateChecker.takeSnapshot(ctx.root);
+    }
+    return rendered;
   }
 
   void runPreLayoutPhase(ref WidgetSystemContext ctx) {
@@ -416,6 +451,10 @@ private:
   VisibleWidgets fLastVisibleWidgets;
   VisibleWidgets fLastUnclippedWidgets;
   Appender!(RectF[]) oldRectBuf;
+  debug {
+    import yguilib.widgets.update_checker : UpdateChecker;
+    UpdateChecker fUpdateChecker;
+  }
 
   ReusableArray!WidgetSystem systems;
   // references to systems

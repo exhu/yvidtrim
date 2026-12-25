@@ -260,6 +260,10 @@ follow these rules:
        `WidgetUpdateScope.visuals` after mutating `rect`: `visuals` does not
        set `layoutDirty`, leaving cached `VisibleWidget.absRect` stale in
        `WidgetSystemPipeline` until an unrelated layout pass (e.g. scrolling).
+   - Debug builds log `Missed update: ...` when a field changed without a wide
+     enough `update()`. In view tests use `UpdateChecker`
+     (`yguilib.widgets.update_checker`): `settle(root)`, change the model,
+     `view.update()`, `assertNoneMissed(root)`.
 
 5. **Threading & Null Safety**:
    - Never construct or mutate widgets outside the main thread.

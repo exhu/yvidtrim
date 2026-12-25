@@ -159,7 +159,7 @@ Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
   │     └─► WidgetSystem.onTimer(ctx, id, dt)
   ▼
 Phase 3: dirty Controller.updateView() (oldest first) ──► View.update()
-  └─► tracker.update() / view mutates widgets ──► widget.update(scope)
+  └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
 ```
 
 ### 3. Layout & Render Pipeline Pass
