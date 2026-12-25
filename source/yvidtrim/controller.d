@@ -36,8 +36,11 @@ import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest, RotateAngle;
 import yvidtrim.preview : previewTransformFromOptions;
+import yvidtrim.screenshot : buildScreenshotArgv, ScreenshotRequest,
+  ScreenshotRunner;
 import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
-  OutputPathRequest, resolveOutputPath, SmartCutPlan, SmartCutRequest;
+  OutputPathRequest, resolveFramePath, resolveOutputPath, SmartCutPlan,
+  SmartCutRequest;
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
@@ -51,6 +54,7 @@ import yvidtrim.zoom : effectiveScale, makeZoomGeometry, nextZoomStep,
 version (unittest) {
   import yguilib.events.keyboard : Keymod, Scancode;
   import yguilib.commands.registry : CommandDef;
+  import std.algorithm : startsWith;
   import yvidtrim.commands : dispatchKeyForTest, fireForTest,
     registerYvidtrimCommands;
 }
@@ -64,6 +68,9 @@ enum uint busyShowDelayMs = 120;
 /// Interval in milliseconds of the busy spinner animation. Slow, as it can run
 /// for long and each step redraws the window.
 enum uint busyAnimIntervalMs = 50;
+
+/// How long a status bar message stays.
+enum uint statusMessageMs = 4_000;
 
 /// Largest pointer travel in pixels for a video press to still count as a tap.
 enum float tapMaxMovePx = 6.0f;
@@ -258,6 +265,7 @@ public:
     fThemeStore = params.themeStore;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
+    fScreenshotRunner = new ScreenshotRunner(&postScreenshotWakeEvent);
     ensureInfoTextPopulated();
     initCropOptionsFromMedia();
     syncPixelScaling();
@@ -272,6 +280,7 @@ public:
     assert(fShuttle !is null);
     assert(fExportQueue !is null);
     assert(fExportRunner !is null);
+    assert(fScreenshotRunner !is null);
   }
 
   override void onPop() {
@@ -280,6 +289,7 @@ public:
       fExportRunner.requestCancel();
     }
     fExportRunner.waitForCompletion();
+    fScreenshotRunner.waitForCompletion();
     if (fSession !is null) {
       fSession.close();
     }
@@ -329,6 +339,11 @@ public:
     }
     if (id == fBusyAnimTimerId) {
       return handleBusyAnimTimer(dt);
+    }
+    if (id == fStatusTimerId) {
+      fStatusTimerId = invalidTimerId;
+      setStatusMessage("");
+      return Effects.withUpdate() | Effects.withView();
     }
     return Effects();
   }
@@ -417,12 +432,14 @@ private:
   int fUiScaleBeforeAdjust;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
+  ScreenshotRunner fScreenshotRunner;
 
   TimerId fShuttleTimerId = invalidTimerId;
   TimerId fDwellTimerId = invalidTimerId;
   TimerId fAudioUiTimerId = invalidTimerId;
   TimerId fBusyDelayTimerId = invalidTimerId;
   TimerId fBusyAnimTimerId = invalidTimerId;
+  TimerId fStatusTimerId = invalidTimerId;
   bool fBusyVisible;
   uint fLastPresentedSeq;
   bool fCropSnapEnabled;
@@ -597,6 +614,8 @@ private:
       fShuttle.jumpToMarkIn();
     } else if (id == fCommands.jumpMarkOut.id) {
       fShuttle.jumpToMarkOut();
+    } else if (id == fCommands.resetMarks.id) {
+      fShuttle.resetMarks();
     } else {
       return false;
     }
@@ -610,6 +629,8 @@ private:
       cycleViewportUiMode();
     } else if (id == fCommands.preview.id) {
       togglePreview();
+    } else if (id == fCommands.saveFrame.id) {
+      saveDisplayedFrame();
     } else {
       return false;
     }
@@ -684,6 +705,10 @@ private:
   bool handleOverlayViewEvent(AppEvent ev, EventId id) {
     if (id == fEvents.exportUpdate) {
       handleExportUpdate();
+      return true;
+    }
+    if (id == fEvents.screenshotDone) {
+      handleScreenshotDone();
       return true;
     }
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
@@ -1087,6 +1112,76 @@ private:
     }
   }
 
+  /// Time of the frame on screen; the playhead before any frame was shown.
+  long displayedPtsUs() {
+    if (fSession !is null && fSession.getStream().hasFrame()) {
+      return fSession.getStream().getShownPtsUs();
+    }
+    return fShuttle.getState().positionUs;
+  }
+
+  /// Starts saving the displayed frame; ignored while one is being saved.
+  void saveDisplayedFrame() {
+    import std.file : exists;
+
+    if (!fMediaInfo.hasVideo()) {
+      return;
+    }
+    const long ptsUs = displayedPtsUs();
+    const string path = resolveFramePath(
+      OutputPathRequest()
+        .withInputPath(fMediaInfo.path)
+        .withExplicitOutput(fExplicitOutput)
+        .withOutputDir(fOutputDir)
+        .withOverwrite(fOverwrite),
+      ptsUs,
+      (string p) => exists(p)
+    );
+    auto req = ScreenshotRequest(
+      cloneMediaInfo(fMediaInfo), fMediaInfo.path, path, ptsUs, fOverwrite
+    );
+    fScreenshotRunner.start(
+      buildScreenshotArgv(req, fOptionsTracker.getModel()), path
+    );
+  }
+
+  void handleScreenshotDone() {
+    import std.logger : error, info;
+
+    const result = fScreenshotRunner.takeResult();
+    if (result.error.length == 0) {
+      info("Saved frame: ", result.outputPath);
+      showStatusMessage("Saved " ~ baseName(result.outputPath));
+    } else {
+      error("Screenshot failed: ", result.outputPath, ": ", result.error);
+      showStatusMessage("Screenshot failed: " ~ result.error);
+    }
+  }
+
+  /// Shows `text` in the status bar for `statusMessageMs`.
+  void showStatusMessage(string text) {
+    stopTimer(fStatusTimerId);
+    fStatusTimerId = startTimer(statusMessageMs, TimerMode.oneShot);
+    setStatusMessage(text);
+  }
+
+  void setStatusMessage(string text) {
+    if (fModelTracker.getModel().statusMessage == text) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.statusMessage = text;
+    fModelTracker.commit(m);
+  }
+
+  void postScreenshotWakeEvent() nothrow {
+    try {
+      getUiSystem().sendAppEvent(ViewAppEventBuilder(
+        fEvents.screenshotDone).build());
+    } catch (Exception) {
+    }
+  }
+
   void toggleFullscreen() {
     applyFullscreen(!getUiSystem().isFullscreen());
   }
@@ -1190,7 +1285,7 @@ private:
   }
 
   void handleCropFieldEdited(CropAxis axis, string text) {
-    if (!hasSizedVideo()) {
+    if (!hasSizedVideo() || !fOptionsTracker.getModel().cropEnabled) {
       return;
     }
     const auto parsed = parseCropInt(text);
@@ -1208,9 +1303,6 @@ private:
     next = next.clampToVideo(cur.sourceWidth, cur.sourceHeight);
     auto opt = fOptionsTracker.edit();
     opt.cropRect = next;
-    if (next.isFullFrame(cur.sourceWidth, cur.sourceHeight)) {
-      opt.cropEnabled = false;
-    }
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
@@ -1314,7 +1406,7 @@ private:
   /// Applies the committed text of a scale field; non-positive or
   /// non-numeric text is ignored, so the field reverts.
   void handleScaleFieldEdited(ScaleAxis axis, string text) {
-    if (!hasSizedVideo()) {
+    if (!hasSizedVideo() || !fOptionsTracker.getModel().scaleEnabled) {
       return;
     }
     const auto parsed = parseCropInt(text);
@@ -1910,6 +2002,7 @@ private:
     stopTimer(fAudioUiTimerId);
     stopTimer(fBusyDelayTimerId);
     stopTimer(fBusyAnimTimerId);
+    stopTimer(fStatusTimerId);
   }
 }
 
@@ -3593,7 +3686,12 @@ unittest {
   assert(!opt.getModel().cropEnabled);
   assert(!isShownChecked("optionsCropCheckbox"));
 
-  // Field editing: invalid ignored, valid clamped, full-frame resets Crop.
+  // Field editing: ignored while Crop is off; then invalid ignored and valid
+  // clamped, keeping Crop on at full frame.
+  ctrl.handleEvent(events.cropXEdited.make(
+    null, TextEditPayload("50", true)
+  ));
+  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
   ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(events.cropXEdited.make(
     null, TextEditPayload("bad", true)
@@ -3611,7 +3709,8 @@ unittest {
     null, TextEditPayload("9999", true)
   ));
   assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
-  assert(!opt.getModel().cropEnabled);
+  assert(opt.getModel().cropEnabled);
+  ctrl.handleEvent(fireForTest(cmds.crop));
 
   // Interactive selection: Esc restores snapshot and reopens Options.
   ctrl.openOverlay(OverlayKind.options);
@@ -3723,6 +3822,10 @@ unittest {
   // Scale: enabling re-encodes; a typed width keeps the crop's aspect.
   assert(cmdState.getEnabled(cmds.scale.id));
   ctrl.handleEvent(fireForTest(cmds.reencode));
+  ctrl.handleEvent(events.scaleWEdited.make(
+    null, TextEditPayload("200", true)
+  ));
+  assert(opt.getModel().scaleW == 0 && !opt.getModel().scaleEnabled);
   ctrl.handleEvent(fireForTest(cmds.scale));
   assert(opt.getModel().scaleEnabled && opt.getModel().reencode);
   ctrl.handleEvent(events.scaleWEdited.make(
@@ -3995,6 +4098,7 @@ unittest {
 
   // Crop selection at 100%: the video rect is (-408, -233, 1600, 900).
   view.getCropOverlay().rect = RectF(0, 0, 784, 434);
+  ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.update();
   const center = mt.getModel().zoom.center;
@@ -4403,6 +4507,7 @@ unittest {
   // A tap outside the crop frame cycles the viewport UI like the video.
   ctrl.handleEvent(fireForTest(cmds.zoomActual));
   view.getCropOverlay().rect = RectF(0, 0, 784, 434);
+  ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.update();
   ctrl.handleEvent(events.cropWEdited.make(
@@ -4559,5 +4664,80 @@ unittest {
     assert(ow.optionsAppearancePage.visible && ow.optionsCard.visible);
     assert(ui.getFocusedWidget() is ow.optionsThemeCombo);
   }
+  ctrl.onPop();
+}
+
+// R resets the marks; S saves a frame and reports in the status bar, which
+// clears itself.
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+
+  MediaInfo info;
+  info.path = "/nonexistent/clip.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.kind = StreamKind.video;
+  info.streams = [vst];
+
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost())
+    .withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events).withView(view).withShuttle(shuttle)
+    .withMediaInfo(info).withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+
+  void press(Keycode key, Scancode sc) {
+    dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, key, sc, 0, false)
+    ));
+  }
+
+  shuttle.jumpToEnd();
+  shuttle.markInAtCurrent();
+  assert(shuttle.getState().markInUs == 9_960_000);
+  press(Keycode.r, Scancode.r);
+  assert(shuttle.getState().markInUs == 0);
+  assert(shuttle.getState().markOutUs == 9_960_000);
+  assert(mt.getModel().markInUs == 0);
+
+  // The input does not exist, so ffmpeg (or starting it) fails.
+  press(Keycode.s, Scancode.s);
+  ctrl.fScreenshotRunner.waitForCompletion();
+  ctrl.handleEvent(ViewAppEventBuilder(events.screenshotDone).build());
+  assert(mt.getModel().statusMessage.startsWith("Screenshot failed: "));
+  view.update();
+  auto label = view.getRootWidget().findByName("statusMessageLabel");
+  assert(label.visible);
+
+  assert(ctrl.onTimer(ctrl.fStatusTimerId, 4.0f).view);
+  assert(mt.getModel().statusMessage.length == 0);
+  view.update();
+  assert(!label.visible);
   ctrl.onPop();
 }

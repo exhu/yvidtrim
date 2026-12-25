@@ -95,6 +95,10 @@ struct YvidtrimCommands {
   CommandDef help;
   /// Leaves fullscreen (Esc without a dialog).
   CommandDef escape;
+  /// Sets Mark In / Mark Out back to the start / end of the media.
+  CommandDef resetMarks;
+  /// Saves the displayed frame, cropped and scaled, as a PNG.
+  CommandDef saveFrame;
 }
 
 /// Registers the yvidtrim commands and binds their default keys
@@ -151,6 +155,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("rotate", "Rotate video", true),
     CommandInfo("help", "Keyboard Shortcuts"),
     CommandInfo("escape", "Leave fullscreen"),
+    CommandInfo("resetMarks", "Reset In and Out"),
+    CommandInfo("saveFrame", "Save frame as PNG"),
   ]);
   const bound = bindDefaultBindingsJson(reg, defaultKeyBindingsJson);
   assert(bound.skipped == 0, "invalid default key bindings");
@@ -246,6 +252,8 @@ unittest {
   assert(!reg.isCheckable(cmds.cropSelect.id));
   assert(reg.shortcutText(cmds.cropSelect.id) == "C");
   assert(reg.shortcutText(cmds.jumpTo.id) == "G");
+  assert(reg.shortcutText(cmds.resetMarks.id) == "R");
+  assert(reg.shortcutText(cmds.saveFrame.id) == "S");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");
   assert(isYvidtrimCommand(cmds, cmds.help.id));

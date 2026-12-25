@@ -203,6 +203,47 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
   return plan;
 }
 
+package(yvidtrim):
+
+/// Appends `-vf` with crop, rotate, flips, scale and even-dimension pad, in
+/// that order, for video. ffmpeg autorotates the input before the filters.
+void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
+  if (!req.mediaInfo.hasVideo()) {
+    return;
+  }
+  import std.array : join;
+  import std.format : format;
+
+  string[] filters;
+  if (req.cropEnabled) {
+    filters ~= format!"crop=%d:%d:%d:%d"(
+      req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
+    );
+  }
+  if (req.rotateEnabled) {
+    filters ~= rotateFilter(req.rotateAngle);
+  }
+  if (req.flipHorizontal) {
+    filters ~= "hflip";
+  }
+  if (req.flipVertical) {
+    filters ~= "vflip";
+  }
+  if (req.scaleEnabled) {
+    // setsar: scale alone would keep the old display aspect through the SAR.
+    filters ~= format!"scale=%d:%d,setsar=1"(req.scaleSize.w, req.scaleSize.h);
+  }
+  const bool pad = req.scaleEnabled
+    ? req.scalePadEven
+    : req.cropEnabled && req.cropPadEven;
+  if (pad) {
+    filters ~= "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+  }
+  if (filters.length > 0) {
+    argv ~= ["-vf", filters.join(",")];
+  }
+}
+
 private:
 
 /// How the kept audio of a video export reaches the output.
@@ -295,45 +336,6 @@ string rotateFilter(RotateAngle angle) nothrow @safe @nogc {
       return "hflip,vflip";
     case RotateAngle.ccw90:
       return "transpose=2";
-  }
-}
-
-/// Appends `-vf` with crop, rotate, flips, scale and even-dimension pad, in
-/// that order, for video. ffmpeg autorotates the input before the filters.
-void appendVideoFilters(ref string[] argv, in ReencodeRequest req) {
-  if (!req.mediaInfo.hasVideo()) {
-    return;
-  }
-  import std.array : join;
-  import std.format : format;
-
-  string[] filters;
-  if (req.cropEnabled) {
-    filters ~= format!"crop=%d:%d:%d:%d"(
-      req.cropRect.w, req.cropRect.h, req.cropRect.x, req.cropRect.y
-    );
-  }
-  if (req.rotateEnabled) {
-    filters ~= rotateFilter(req.rotateAngle);
-  }
-  if (req.flipHorizontal) {
-    filters ~= "hflip";
-  }
-  if (req.flipVertical) {
-    filters ~= "vflip";
-  }
-  if (req.scaleEnabled) {
-    // setsar: scale alone would keep the old display aspect through the SAR.
-    filters ~= format!"scale=%d:%d,setsar=1"(req.scaleSize.w, req.scaleSize.h);
-  }
-  const bool pad = req.scaleEnabled
-    ? req.scalePadEven
-    : req.cropEnabled && req.cropPadEven;
-  if (pad) {
-    filters ~= "pad=ceil(iw/2)*2:ceil(ih/2)*2";
-  }
-  if (filters.length > 0) {
-    argv ~= ["-vf", filters.join(",")];
   }
 }
 

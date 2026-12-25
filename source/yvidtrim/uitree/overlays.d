@@ -106,6 +106,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.jumpMarkIn, "Jump playhead to Mark In")
     ~ line(c.jumpMarkOut, "Jump playhead to Mark Out")
     ~ line(c.toggleLoop, "Toggle Loop between Mark In and Mark Out")
+    ~ line(c.resetMarks, "Reset Mark In and Out to the start and end")
     ~ "\n"
     ~ "VIEW, AUDIO & WINDOW\n"
     ~ line(c.mute, "Toggle audio mute")
@@ -123,6 +124,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
     ~ line(c.exportCut, "Dump commands to stdout and run the export")
+    ~ line(c.saveFrame, "Save the displayed frame as PNG (crop, scale)")
     ~ line(c.options, "Open Export Options popup")
     ~ line(c.cropSelect, "Select crop area on the video")
     ~ line(c.info, "Open Media Information popup")

@@ -222,6 +222,28 @@ string resolveOutputPath(in OutputPathRequest req) {
   return resolveOutputPathWithCheck(req, (string p) => exists(p));
 }
 
+/**
+ * Path of the PNG of the frame at `ptsUs`: `<dir>/<stem>-<hhmmss_sss>.png`,
+ * numbered like `resolveOutputPathWithCheck` to avoid collisions unless
+ * `req.overwrite`. `<dir>` is that of `req.explicitOutput`, else
+ * `req.outputDir`, else the input's. `existsFn` must not be null.
+ */
+string resolveFramePath(
+  in OutputPathRequest req, long ptsUs, bool delegate(string) existsFn
+) {
+  import std.path : baseName, buildPath, dirName, stripExtension;
+
+  assert(existsFn !is null, "existsFn must not be null");
+  const string dir = req.explicitOutput.length > 0
+    ? dirName(req.explicitOutput)
+    : (req.outputDir.length > 0 ? req.outputDir : dirName(req.inputPath));
+  const string stem = stripExtension(baseName(req.inputPath))
+    ~ "-" ~ formatFilenameTimestamp(ptsUs);
+  return firstFreePath(
+    buildPath(dir, stem), ".png", req.overwrite, existsFn
+  );
+}
+
 /// Builds a frame-accurate smart-cut `SmartCutPlan` for `req`.
 SmartCutPlan buildSmartCutPlan(in SmartCutRequest req) {
   import std.algorithm : max;
@@ -1692,4 +1714,19 @@ unittest {
     assert(!argvHasPair(st.argv, "-map", "0:a?"));
     assert(!canFind(st.argv, "-c:a"));
   }
+}
+
+// Frame PNGs go beside the export and never replace a file unless asked.
+unittest {
+  auto req = OutputPathRequest().withInputPath("/v/clip.mp4");
+  const first = "/v/clip-000001_500.png";
+  assert(resolveFramePath(req, 1_500_000, (string p) => false) == first);
+  assert(resolveFramePath(req, 1_500_000, (string p) => p == first)
+    == "/v/clip-000001_500_2.png");
+  req.withOutputDir("/out");
+  assert(resolveFramePath(req, 0, (string p) => false)
+    == "/out/clip-000000_000.png");
+  req.withExplicitOutput("/x/y.webm").withOverwrite(true);
+  assert(resolveFramePath(req, 0, (string p) => true)
+    == "/x/clip-000000_000.png");
 }

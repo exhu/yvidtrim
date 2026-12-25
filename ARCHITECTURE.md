@@ -13,7 +13,7 @@ yvidtrim/
 ├── source/
 │   ├── yvidtrim/          # Video trimmer app, media, smartcut, UI
 │   │   ├── app, commands, controller, crop_selection, model, preview, view (.d)
-│   │   ├── zoom, assets, cli, user_config, version_info, timecode_parse (.d)
+│   │   ├── zoom, assets, cli, user_config, version_info, screenshot, timecode_*
 │   │   ├── media/         # probe, geometry (turn/SAR), audio_clock, player, …
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
 │   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays

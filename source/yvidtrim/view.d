@@ -587,6 +587,10 @@ private:
     );
     updateCaption(fWidgets.marksLabel, marksText);
     updateCaption(fWidgets.filenameLabel, m.filename);
+    updateVisibility(
+      fWidgets.statusMessageLabel, m.statusMessage.length > 0
+    );
+    updateCaption(fWidgets.statusMessageLabel, m.statusMessage);
   }
 
   // The loop button keeps one icon: its checked colours show the state.
@@ -661,6 +665,14 @@ private:
     ]) {
       updateInputEnabled(w, hasVideo);
     }
+    foreach (w; [
+      fWidgets.overlays.optionsCropXEdit,
+      fWidgets.overlays.optionsCropYEdit,
+      fWidgets.overlays.optionsCropWEdit,
+      fWidgets.overlays.optionsCropHEdit,
+    ]) {
+      updateReadOnly(w, !opt.cropEnabled);
+    }
 
     updateTextEditInt(fWidgets.overlays.getCropLeftTracker(), opt.cropRect.x);
     updateTextEditInt(fWidgets.overlays.getCropTopTracker(), opt.cropRect.y);
@@ -684,6 +696,16 @@ private:
     syncCropOverlayState(opt);
   }
 
+  /// Locks the text edit `w` while its filter is off; it stays selectable.
+  static void updateReadOnly(Widget w, bool readOnly) {
+    auto edit = w.components.textEdit;
+    if (edit.readOnly == readOnly) {
+      return;
+    }
+    edit.readOnly = readOnly;
+    w.update(WidgetUpdateScope.visuals);
+  }
+
   void syncScaleOptions(const OptionsModel opt) {
     const bool hasVideo = opt.sourceWidth > 0 && opt.sourceHeight > 0;
     foreach (w; [
@@ -691,6 +713,7 @@ private:
       fWidgets.overlays.optionsScaleHEdit,
     ]) {
       updateInputEnabled(w, hasVideo);
+      updateReadOnly(w, !opt.scaleEnabled);
     }
 
     const ScaleSize size = opt.outputScaleSize();
@@ -1490,6 +1513,10 @@ unittest {
   assert(!view.fWidgets.overlays.optionsCropWarnLabel.visible);
   assert(!view.fWidgets.overlays.optionsCropPadCheckbox.visible);
 
+  // The fields are read-only while Crop is off.
+  auto cropX = view.fWidgets.overlays.optionsCropXEdit;
+  assert(cropX.components.textEdit.readOnly);
+
   // Odd or tiny dimensions show the warning and pad checkbox.
   opt.cropEnabled = true;
   opt.cropRect = CropRect(10, 20, 641, 480);
@@ -1600,9 +1627,14 @@ unittest {
     == "Source: 1920x1080");
   assert(!ow.optionsScalePadCheckbox.visible);
 
+  assert(ow.optionsScaleWEdit.components.textEdit.readOnly);
+
   scaleOpt.scaleEnabled = true;
   scaleOpt.cropEnabled = true;
   scaleOpt.cropRect = CropRect(0, 0, 301, 151);
+  view.syncExportOptions(scaleOpt);
+  assert(!ow.optionsScaleWEdit.components.textEdit.readOnly);
+  assert(!cropX.components.textEdit.readOnly);
   scaleOpt.setScaleDimension(ScaleAxis.w, 301);
   view.syncExportOptions(scaleOpt);
   assert(ow.optionsScaleSourceLabel.components.textLabel.caption

@@ -1,10 +1,3 @@
-- yvidtrim: switch on scale if it's off when user changes values in scale size
-  input text fields
-- yvidtrim: screenshot support: write png file to export directory of the
-  displayed frame, scaling and crop applied. Add visual button to transport
-  toolbar, 'S' key as shortcut.
-- yvidtrim: reset in/out to start/end of source video by 'R' shortcut key, add
-visual button to transport toolbar to do the same.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - codec selection

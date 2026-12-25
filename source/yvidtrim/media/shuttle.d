@@ -331,6 +331,13 @@ public:
     updateMarkTracking();
   }
 
+  /// Sets the marks back to the first and last frame of the media.
+  void resetMarks() {
+    fState.markInUs = 0;
+    fState.markOutUs = fLastPositionUs;
+    updateMarkTracking();
+  }
+
   /// Toggles loop playback between `markInUs` and `markOutUs`.
   void toggleLoop() {
     fState.loopEnabled = !fState.loopEnabled;
@@ -1187,6 +1194,16 @@ unittest {
   longSh.markOutAtCurrent();
   longSh.jumpToStart();
   longSh.markInAtCurrent();
+  assert(!ls.marksDifferFromInitial && !longSh.shouldDumpOnExit());
+
+  // resetMarks restores the initial bounds wherever the playhead is.
+  longSh.jumpToStart();
+  longSh.stepSeconds(3);
+  longSh.markInAtCurrent();
+  longSh.markOutAtCurrent();
+  longSh.resetMarks();
+  assert(ls.markInUs == 0 && ls.markOutUs == 29_960_000);
+  assert(ls.positionUs == 3_000_000);
   assert(!ls.marksDifferFromInitial && !longSh.shouldDumpOnExit());
 
   // toggleMute and muted update ShuttleState and forward to TransportHost.

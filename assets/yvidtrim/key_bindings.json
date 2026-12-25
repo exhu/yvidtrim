@@ -46,6 +46,8 @@
     "yvidtrim.cmd.cropSelect": ["C"],
     "yvidtrim.cmd.help": ["?", "Shift+/"],
     "yvidtrim.cmd.jumpTo": ["G"],
+    "yvidtrim.cmd.resetMarks": ["R"],
+    "yvidtrim.cmd.saveFrame": ["S"],
     "yvidtrim.cmd.escape": ["Escape"]
   }
 }

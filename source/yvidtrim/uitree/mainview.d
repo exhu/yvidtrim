@@ -67,6 +67,8 @@ struct MainEvents {
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
   EventId exportUpdate;
+  /// View event posted from the screenshot worker when it is done.
+  EventId screenshotDone;
   /// View event emitted when the Options dialog tab is switched.
   ViewEventDef!TabIndex optionsTabSwitch;
   /// View event emitted when the Options crop X field commits (Enter).
@@ -162,6 +164,8 @@ struct MainViewWidgets {
   Widget statusZoomLabel;
   Widget statusModeLabel;
   Widget statusAudioIcon;
+  /// Passing message such as a saved screenshot; hidden while empty.
+  Widget statusMessageLabel;
   Widget cropHintPopup;
   Widget cropApplyButton;
   Widget cropCancelButton;
@@ -689,7 +693,7 @@ void addMarkButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[5] specs = [
+  const TransportBtnSpec[6] specs = [
     TransportBtnSpec("btnMarkIn", icons.markIn, w, cmds.markIn),
     TransportBtnSpec(
       "btnJumpMarkIn", icons.jumpMarkIn, w, cmds.jumpMarkIn
@@ -699,6 +703,7 @@ void addMarkButtons(
     ),
     TransportBtnSpec("btnMarkOut", icons.markOut, w, cmds.markOut),
     TransportBtnSpec("btnLoop", icons.loop, w, cmds.toggleLoop),
+    TransportBtnSpec("btnResetMarks", icons.resetMarks, w, cmds.resetMarks),
   ];
   foreach (ref const spec; specs) {
     Widget btn = makeTransportButton(ui, bar, spec, style, style.loopOn);
@@ -717,7 +722,8 @@ void addUtilityButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[7] specs = [
+  const TransportBtnSpec[8] specs = [
+    TransportBtnSpec("btnSaveFrame", icons.saveFrame, w, cmds.saveFrame),
     TransportBtnSpec("btnMute", icons.volume, w, cmds.mute),
     TransportBtnSpec("btnPreview", icons.preview, w, cmds.preview),
     TransportBtnSpec(
@@ -948,6 +954,9 @@ void buildStatusBar(
     .component(icon)
     .component(Tooltip.withText(""))
     .build();
+  widgets.statusMessageLabel =
+    makeStatusLabel(ui, widgets.statusBar, "statusMessageLabel", "");
+  widgets.statusMessageLabel.visible = false;
 }
 
 Widget makeStatusLabel(

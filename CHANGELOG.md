@@ -9,6 +9,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `S` or the camera button saves the displayed frame as a PNG in the export
+  directory, with crop, rotation, flips and scale applied. The status bar
+  reports the result.
+- `R` or the reset button sets Mark In and Out back to the start and end.
+- `yguilib` text edits can be read-only: selectable and copyable only.
+
+### Changed
+
+- The crop and scale fields are read-only until their filter is switched on.
+  Typing a full-frame crop no longer switches Crop off.
+
 ## [0.22.0] - 2026-12-25
 
 ### Added

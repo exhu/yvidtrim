@@ -40,6 +40,16 @@ struct TransportIcons {
   VectorIcon jumpMarkOut = VectorIcon(
     "M4 7L12 12L4 17Z", "M14 4H18V20H14"
   );
+  /// Both brackets with arrows out to them: the marks at the ends.
+  VectorIcon resetMarks = VectorIcon(
+    "M7 12L11 8V16Z M17 12L13 8V16Z", "M6 4H3V20H6 M18 4H21V20H18"
+  );
+  /// A camera.
+  VectorIcon saveFrame = VectorIcon(
+    "",
+    "M3 8H7L9 5H15L17 8H21V19H3Z M8.5 13A3.5 3.5 0 1 0 15.5 13"
+    ~ "A3.5 3.5 0 1 0 8.5 13Z"
+  );
   /// Step mode: one frame (a film frame).
   VectorIcon stepModeFrame = VectorIcon("", "M5 7H19V17H5Z M9 7V17 M15 7V17");
   /// Step mode: half speed (a slow arrow).
