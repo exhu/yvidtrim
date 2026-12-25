@@ -109,3 +109,13 @@ each options tab, help, export) in both themes, checked by eye, including 800x48
 
 Manual, by the user: in yvidtrim choose Light, restart, and check it is kept; in
 guidemo switch with Ctrl+T while the video plays and with a dialog open.
+
+## Notes from earlier phases
+- All widgets already follow `ui.getTheme()` (`ThemeModel.setKind/getKind`);
+  `fixedColorWidgets` allowlist test is in `source/yvidtrim/view.d`.
+- Screenshot driver (outside the repo):
+  `/tmp/claude-1000/s/011680395817/scratchpad/yvt/` (`build.sh`,
+  `run.sh OUTDIR [args]`, `src/shooter.d`, `sheet.sh`). Its `sed` hooks into
+  the `view.update();` line of `app.d`; the UI scale scene uses `tab(0)` and
+  must move to the new tab.
+- `ARCHITECTURE.md` is at its line limit: replace lines, do not add.

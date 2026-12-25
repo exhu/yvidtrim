@@ -28,8 +28,9 @@ import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
 import yguilib.style : DialogStyle, VirtListStyle;
+import yguilib.theme : ColorRole, ThemeColor, ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : UiScaleCommands;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -192,7 +193,7 @@ public:
       .fixedHeight(20.0f)
       .paddingVh(2.0f, 6.0f)
       .text("")
-      .textColor(ColorF(0.86f, 0.90f, 0.95f, 1.0f))
+      .textColor(ThemeColor.fromRole(ColorRole.text))
       .fontSize(12.0f)
       .textAlign(TextLabel.Alignment.left)
       .ellipsis(false)
@@ -480,11 +481,11 @@ enum float jumpInnerWidth = jumpCardWidth -
 /// Height of the red rejection note under the jump field.
 enum float jumpErrorHeight = 18.0f;
 /// Colour of the rejection note under the jump field.
-enum jumpErrorColor = ColorF(1.0f, 0.35f, 0.35f, 1.0f);
+enum jumpErrorColor = ThemeColor.fromRole(ColorRole.danger);
 /// Initial height of the input format hint, before layout.
 enum float jumpHintHeight = 18.0f;
 /// Colour of the input format hint.
-enum jumpHintColor = ColorF(0.78f, 0.82f, 0.88f, 1.0f);
+enum jumpHintColor = ThemeColor.fromRole(ColorRole.textMuted);
 
 void buildJumpOverlay(
   UiSystem ui,
@@ -558,7 +559,7 @@ enum float numberFieldHeight = 28.0f;
 /// Width of each crop or scale input field.
 enum float numberFieldWidth = 60.0f;
 /// Colour of the odd/tiny dimensions warning labels.
-enum sizeWarnColor = ColorF(1.0f, 0.72f, 0.28f, 1.0f);
+enum sizeWarnColor = ThemeColor.fromRole(ColorRole.warning);
 
 /// Builds a captioned numeric input; `namePrefix` starts its widget names.
 Widget buildNumberField(
@@ -575,7 +576,7 @@ Widget buildNumberField(
     .rect(RectF(0, 0, 14, 20))
     .autoSize()
     .text(labelText)
-    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
     .build();
@@ -716,7 +717,7 @@ void buildScaleSection(
     .rect(RectF(0, 0, 100.0f, 20.0f))
     .autoSize()
     .text("")
-    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.left)
     .build();
@@ -818,7 +819,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .rect(RectF(0, 0, 200.0f, 20.0f))
     .autoSize()
     .text("ffmpeg defaults for container:")
-    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
     .build();
@@ -875,7 +876,7 @@ void buildUiScaleSection(
     .rect(RectF(0, 0, 100, 20))
     .autoSize()
     .text("UI scale")
-    .textColor(ColorF(0.78f, 0.82f, 0.88f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
     .build();
@@ -903,7 +904,7 @@ void buildUiScaleSection(
     .autoHeight()
     .visible(keys.length > 0)
     .text(keys ~ " resets the UI scale to 100%.")
-    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.left)
     .multiline(true)
@@ -960,7 +961,7 @@ void buildOptionsOverlay(
     .autoSize()
     .minHeight(20.0f)
     .text("When off, exported video omits audio tracks (-an).")
-    .textColor(ColorF(0.68f, 0.72f, 0.80f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
@@ -1157,7 +1158,7 @@ void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
     .fractionWidth(1.0f)
     .fixedHeight(22.0f)
     .text("Export")
-    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.text))
     .fontSize(15.0f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
@@ -1170,7 +1171,7 @@ void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
     .fractionWidth(1.0f)
     .fixedHeight(18.0f)
     .text("Idle")
-    .textColor(ColorF(0.70f, 0.80f, 0.94f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
@@ -1231,6 +1232,7 @@ void buildExportFooter(
 
   auto pState = new ExportProgressState();
   auto drawPath = new Path2d();
+  auto theme = ui.getTheme();
   ow.exportProgressState = pState;
 
   ow.exportProgressBar = WidgetBuilder.make(ui)
@@ -1239,12 +1241,12 @@ void buildExportFooter(
     .rect(RectF(0, 0, 1056, 12))
     .fractionWidth(1.0f)
     .fixedHeight(12.0f)
-    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 1.0f))
+    .roundBg(ThemeColor.fromRole(ColorRole.surfaceSunken))
     .bgRadius(4.0f)
-    .border(ColorF(0.24f, 0.29f, 0.38f, 1.0f))
+    .border(ThemeColor.fromRole(ColorRole.border))
     .borderWidth(1.0f)
     .onDraw((Renderer r, in Widget w) {
-      drawExportProgressBar(r, w, pState, drawPath);
+      drawExportProgressBar(r, w, pState, drawPath, theme);
     })
     .build();
 
@@ -1277,7 +1279,7 @@ void buildExportStatusRow(
     .minWidth(1.0f)
     .autoHeight()
     .text("0%")
-    .textColor(ColorF(0.86f, 0.90f, 0.96f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.text))
     .fontSize(12.5f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
@@ -1299,7 +1301,8 @@ void drawExportProgressBar(
   Renderer r,
   in Widget w,
   const ExportProgressState state,
-  Path2d drawPath
+  Path2d drawPath,
+  const ThemeModel theme
 ) {
   import std.algorithm.comparison : clamp;
 
@@ -1321,21 +1324,21 @@ void drawExportProgressBar(
   }
   drawPath.clear();
   drawPath.rect(RectF(area.x, area.y, fillW, area.height));
-  c.setFillStyle(FillStyle.solid(progressFillColor(state)));
+  c.setFillStyle(FillStyle.solid(theme.colorFrom(progressFillColor(state))));
   c.fill(drawPath);
 }
 
-ColorF progressFillColor(const ExportProgressState state) {
+ThemeColor progressFillColor(const ExportProgressState state) {
   if (state.failed) {
-    return ColorF(0.84f, 0.28f, 0.28f, 1.0f);
+    return ThemeColor.fromRole(ColorRole.danger);
   }
   if (state.cancelled) {
-    return ColorF(0.86f, 0.62f, 0.22f, 1.0f);
+    return ThemeColor.fromRole(ColorRole.warning);
   }
   if (!state.active && state.progress >= 1.0) {
-    return ColorF(0.24f, 0.78f, 0.46f, 1.0f);
+    return ThemeColor.fromRole(ColorRole.success);
   }
-  return ColorF(0.24f, 0.68f, 0.92f, 1.0f);
+  return ThemeColor.fromRole(ColorRole.accent);
 }
 
 unittest {
@@ -1348,6 +1351,7 @@ unittest {
   import yguilib.controls.ui_layers : createDialogLayer,
     createPopupMenuLayer;
   import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.test_fixture : fixedColorWidgets;
   import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.version_info : yvidtrimRepoUrl, yvidtrimVersionBanner;
 
@@ -1528,6 +1532,9 @@ unittest {
   assert(ow.exportLogProvider.getCount() == 2);
   auto item = ow.exportLogProvider.createItem(null);
   ow.exportLogProvider.bindItem(item, 1);
+  // The list creates its rows during layout, so the test of the whole main
+  // view does not see them.
+  assert(fixedColorWidgets(item).length == 0);
   assert(item.components.textLabel.caption == "line 2");
   ow.exportLogProvider.clear();
   assert(ow.exportLogProvider.getCount() == 0);

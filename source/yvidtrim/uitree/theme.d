@@ -1,11 +1,13 @@
 /**
  * The look of the transport bar: glyphs, sizes and colours. A theme is
- * another `TransportStyle` value, passed to `MainViewParams`.
+ * another `TransportStyle` value, passed to `MainViewParams`. Also the colours
+ * of what is drawn over the video, which stays dark in the light theme.
  */
 module yvidtrim.uitree.theme;
 
 import yguilib.render.render_types : ColorF;
-import yguilib.style : ButtonStyle, IconStyle, WidgetColors;
+import yguilib.style : ButtonStyle, darkPalette, IconStyle, WidgetColors;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.layout_comp : Insets;
 
@@ -116,19 +118,17 @@ struct TransportStyle {
   /// Colours of the engaged toggle buttons.
   WidgetColors loopOn = ButtonStyle.init.checked;
   WidgetColors fullscreenOn = ButtonStyle.init.checked;
-  WidgetColors muteOn = WidgetColors(
-    ColorF(0.58f, 0.20f, 0.20f, 1.0f),
-    ColorF(0.88f, 0.36f, 0.36f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  WidgetColors muteOn = WidgetColors.fromRoles(
+    ColorRole.dangerBg, ColorRole.dangerBorder, ColorRole.onAccent
   );
 
-  ColorF barBg = ColorF(0.08f, 0.09f, 0.12f, 1.0f);
+  ThemeColor barBg = ThemeColor.fromRole(ColorRole.surface);
   float barHeight = 38.0f;
   /// Symmetric padding of the bar.
   Insets barPadding = Insets.vh(4.0f, 10.0f);
   float gap = 6.0f;
 
-  ColorF separator = ColorF(0.24f, 0.27f, 0.34f, 1.0f);
+  ThemeColor separator = ThemeColor.fromRole(ColorRole.borderMuted);
   float separatorHeight = 22.0f;
   float separatorMargin = 4.0f;
 
@@ -143,6 +143,43 @@ struct TransportStyle {
   float timecodeWidth = 410.0f;
   float timecodeHeight = 30.0f;
   float timecodeFontSize = 14.0f;
+}
+
+/// Area around the video, and behind "No video".
+enum letterboxColor = ColorF(0.03f, 0.03f, 0.04f, 1.0f);
+/// Background and border of the small badges over the video.
+enum videoBadgeBg = ColorF(0.08f, 0.10f, 0.14f, 0.84f);
+/// ditto
+enum videoBadgeBorder = ColorF(0.32f, 0.42f, 0.56f, 0.90f);
+/// Text over the video.
+enum videoOverlayText = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
+
+/// Returns `style` with its dark theme colours in both themes, for buttons
+/// over the video.
+ButtonStyle alwaysDarkButtonStyle(in ButtonStyle style) {
+  ButtonStyle dark = style;
+  foreach (ref part; dark.tupleof) {
+    static if (is(typeof(part) == WidgetColors)) {
+      foreach (ref color; part.tupleof) {
+        color = color.resolve(darkPalette);
+      }
+    }
+  }
+  return dark;
+}
+
+// No state of an always dark button follows the theme.
+unittest {
+  const ButtonStyle themed;
+  const dark = alwaysDarkButtonStyle(themed);
+  foreach (i, ref part; dark.tupleof) {
+    static if (is(immutable typeof(part) == immutable WidgetColors)) {
+      foreach (j, ref color; part.tupleof) {
+        assert(color.isFixed());
+        assert(color == themed.tupleof[i].tupleof[j].resolve(darkPalette));
+      }
+    }
+  }
 }
 
 // Every glyph has valid path data.

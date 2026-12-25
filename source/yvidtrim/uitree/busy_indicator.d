@@ -13,6 +13,7 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
+import yvidtrim.uitree.theme : videoBadgeBg, videoBadgeBorder;
 
 /// Angular velocity of the busy spinner arc in radians per second (1.25 rev/s).
 enum float busyAngularSpeedRad = cast(float)(2.5 * PI);
@@ -53,9 +54,9 @@ BusyIndicatorWidgets buildBusyIndicator(UiSystem ui, Widget parent) {
     .fixedSize(26.0f, 26.0f)
     .anchorRight(12.0f)
     .anchorTop(12.0f)
-    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.84f))
+    .roundBg(videoBadgeBg)
     .bgRadius(5.0f)
-    .border(ColorF(0.32f, 0.42f, 0.56f, 0.90f))
+    .border(videoBadgeBorder)
     .borderWidth(1.0f)
     .visible(false)
     .onDraw((Renderer r, in Widget w) {

@@ -5,7 +5,8 @@
 module yvidtrim.uitree.timeline;
 
 import yguilib.render.render_types : ColorF, PointF, RectF;
-import yguilib.style : ScrollbarStyle, WidgetColors;
+import yguilib.style : ScrollbarStyle;
+import yguilib.theme : ColorRole, ThemeColor, ThemeModel;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick, ScrollbarWidgetView, scrollbarWidgetViewName;
@@ -59,7 +60,7 @@ TimelineWidgets buildTimelineBar(
     .rect(RectF(0, 0, 1280, 28))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)
-    .bg(ColorF(0.08f, 0.09f, 0.12f, 1.0f))
+    .bg(ThemeColor.fromRole(ColorRole.surface))
     .build();
 
   ScrollbarBuilder sb;
@@ -78,6 +79,11 @@ TimelineWidgets buildTimelineBar(
   Widget track = findScrollbarTrack(ui, scrollbar);
   Widget thumb = findScrollbarThumb(ui, scrollbar);
   auto state = new TimelineState();
+  TimelineMarkerSources sources;
+  sources.track = track;
+  sources.thumb = thumb;
+  sources.state = state;
+  sources.theme = ui.getTheme();
   auto drawPath = new Path2d();
 
   auto markerOverlay = WidgetBuilder.make(ui)
@@ -90,7 +96,7 @@ TimelineWidgets buildTimelineBar(
     .anchorRight(0.0f)
     .anchorBottom(0.0f)
     .onDraw((Renderer r, in Widget w) {
-      drawTimelineMarkers(r, w, track, thumb, state, drawPath);
+      drawTimelineMarkers(r, w, sources, drawPath);
     })
     .build();
 
@@ -119,6 +125,31 @@ ScrollbarModel makeTimelineScrollbarModel(
 
 private:
 
+/// Colours of the `[In, Out]` range, its ticks and the playhead arrow.
+enum markRangeColor = ThemeColor.fromPair(
+  ColorF(0.22f, 0.65f, 0.85f, 0.28f), ColorF(0.06f, 0.48f, 0.76f, 0.28f)
+);
+/// ditto
+enum markInColor = ThemeColor.fromPair(
+  ColorF(0.18f, 0.90f, 0.72f, 0.95f), ColorF(0.00f, 0.50f, 0.38f, 1.0f)
+);
+/// ditto
+enum markOutColor = ThemeColor.fromPair(
+  ColorF(0.98f, 0.65f, 0.20f, 0.95f), ColorF(0.78f, 0.38f, 0.00f, 1.0f)
+);
+/// ditto
+enum playheadColor = ThemeColor.fromPair(
+  ColorF(1.0f, 0.32f, 0.38f, 1.0f), ColorF(0.84f, 0.08f, 0.16f, 1.0f)
+);
+
+/// What the marker overlay reads when it draws.
+struct TimelineMarkerSources {
+  /// Track and thumb of the scrollbar; the track may be null.
+  Widget track, thumb;
+  TimelineState state;
+  ThemeModel theme;
+}
+
 ScrollbarStyle makeTimelineScrollbarStyle() {
   ScrollbarStyle style;
   style.thickness = 28.0f;
@@ -128,18 +159,6 @@ ScrollbarStyle makeTimelineScrollbarStyle() {
   style.minThumbSize = 14.0f;
   style.cornerRadius = 3.0f;
   style.thumbCornerRadius = 2.0f;
-  style.trackBg = ColorF(0.10f, 0.12f, 0.16f, 1.0f);
-  style.trackBorder = ColorF(0.22f, 0.25f, 0.32f, 1.0f);
-  style.thumb = WidgetColors(
-    ColorF(0.36f, 0.54f, 0.80f, 0.85f),
-    ColorF(0.55f, 0.72f, 0.96f, 0.95f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-  );
-  style.thumbDrag = WidgetColors(
-    ColorF(0.46f, 0.68f, 0.96f, 0.95f),
-    ColorF(0.70f, 0.86f, 1.0f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
-  );
   return style;
 }
 
@@ -205,13 +224,12 @@ RectF resolveTrackRect(in Widget overlay, const Widget track) {
 void drawTimelineMarkers(
   Renderer r,
   in Widget overlay,
-  const Widget track,
-  const Widget thumb,
-  const TimelineState state,
+  in TimelineMarkerSources sources,
   Path2d drawPath
 ) {
   import std.algorithm.comparison : clamp;
 
+  const TimelineState state = sources.state;
   if (r is null || state is null || drawPath is null || state.durationUs <= 0) {
     return;
   }
@@ -219,38 +237,43 @@ void drawTimelineMarkers(
   if (c is null) {
     return;
   }
-  const RectF area = resolveTrackRect(overlay, track);
+  const RectF area = resolveTrackRect(overlay, sources.track);
   if (area.width < 2.0f || area.height <= 0.0f) {
     return;
   }
 
   float pixelFromUs(long us) {
-    return timelinePixelFromUs(us, state.durationUs, area, thumb.rect.width);
+    return timelinePixelFromUs(
+      us, state.durationUs, area, sources.thumb.rect.width
+    );
   }
 
+  const ThemeModel theme = sources.theme;
   const float xIn = pixelFromUs(state.markInUs);
   const float xOut = pixelFromUs(state.markOutUs);
 
   if (xOut > xIn) {
     drawPath.clear();
     drawPath.rect(RectF(xIn, area.y, xOut - xIn, area.height));
-    c.setFillStyle(FillStyle.solid(ColorF(0.22f, 0.65f, 0.85f, 0.28f)));
+    c.setFillStyle(FillStyle.solid(theme.colorFrom(markRangeColor)));
     c.fill(drawPath);
   }
 
   const float maxTickX = area.x + area.width - 2.0f;
   const float inX = clamp(xIn - 1.0f, area.x, maxTickX);
   drawMarkerTick(c, drawPath, inX, area.y, area.height,
-    ColorF(0.18f, 0.90f, 0.72f, 0.95f));
+    theme.colorFrom(markInColor));
 
   const float outX = clamp(xOut - 1.0f, area.x, maxTickX);
   drawMarkerTick(c, drawPath, outX, area.y, area.height,
-    ColorF(0.98f, 0.65f, 0.20f, 0.95f));
+    theme.colorFrom(markOutColor));
 
+  c.setFillStyle(FillStyle.solid(theme.colorFrom(playheadColor)));
   drawPlayheadArrow(c, drawPath, pixelFromUs(state.posUs), area.y, area.height);
 }
 
-/// Downward arrow over the full track height, centred on `x`.
+/// Downward arrow over the full track height, centred on `x`, in the current
+/// fill style.
 void drawPlayheadArrow(
   Canvas c,
   Path2d drawPath,
@@ -267,7 +290,6 @@ void drawPlayheadArrow(
   drawPath.lineTo(PointF(x, y + headHeight));
   drawPath.closePath();
   drawPath.rect(RectF(x - 1.0f, y, 2.0f, h));
-  c.setFillStyle(FillStyle.solid(ColorF(1.0f, 0.32f, 0.38f, 1.0f)));
   c.fill(drawPath);
 }
 

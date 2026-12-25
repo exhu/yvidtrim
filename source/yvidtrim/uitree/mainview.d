@@ -7,6 +7,7 @@ import yguilib.render.canvas : Canvas;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.render.renderer : Renderer;
 import yguilib.style : ButtonStyle, ScrollbarStyle, WidgetColors;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -41,7 +42,8 @@ import yvidtrim.uitree.busy_indicator : buildBusyIndicator,
   BusyIndicatorWidgets;
 import yvidtrim.uitree.overlays : buildOverlays, OverlayEvents,
   OverlayWidgets;
-import yvidtrim.uitree.theme : TransportStyle;
+import yvidtrim.uitree.theme : alwaysDarkButtonStyle, letterboxColor,
+  TransportStyle, videoBadgeBg, videoBadgeBorder, videoOverlayText;
 import yvidtrim.uitree.timeline : buildTimelineBar, TimelineWidgets;
 import yvidtrim.zoom : zoomBarSize;
 
@@ -286,7 +288,7 @@ CropOverlayGeometry computeCropOverlayGeometry(
 
 private:
 
-enum statusTextColor = ColorF(0.76f, 0.79f, 0.85f, 1.0f);
+enum statusTextColor = ThemeColor.fromRole(ColorRole.textMuted);
 enum cropDimColor = ColorF(0.0f, 0.0f, 0.0f, 0.40f);
 enum cropFrameColor = ColorF(1.0f, 1.0f, 1.0f, 0.95f);
 enum cropHandleColor = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
@@ -311,7 +313,7 @@ void buildRootLayers(
     .rootRect(RectF(0, 0, 1280, 720));
   layersBuilder.content
     .name("mainContent")
-    .bgColor(ColorF(0.06f, 0.07f, 0.09f, 1.0f))
+    .bgColor(ThemeColor.fromRole(ColorRole.windowBg))
     .configure((WidgetBuilder b) {
       b.flexColumn()
         .gap(0.0f)
@@ -351,7 +353,7 @@ void buildViewport(
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
     .clipChildren(true)
-    .bg(ColorF(0.03f, 0.03f, 0.04f, 1.0f))
+    .bg(letterboxColor)
     .onMouseDown(events.videoMouseDown.id)
     .onMouseDrag(events.videoMouseDrag.id, CursorCapture.capture)
     .onMouseUp(events.videoMouseUp.id)
@@ -438,12 +440,12 @@ void buildViewport(
     .anchorLeft(12.0f)
     .anchorTop(12.0f)
     .paddingVh(4.0f, 10.0f)
-    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.84f))
+    .roundBg(videoBadgeBg)
     .bgRadius(5.0f)
-    .border(ColorF(0.32f, 0.42f, 0.56f, 0.90f))
+    .border(videoBadgeBorder)
     .borderWidth(1.0f)
     .text("")
-    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+    .textColor(videoOverlayText)
     .fontSize(13.0f)
     .visible(false)
     .build();
@@ -569,7 +571,7 @@ void buildInfoStrip(
     .crossGap(4.0f)
     .justify(JustifyContent.spaceBetween)
     .alignItems(AlignItems.center)
-    .bg(ColorF(0.10f, 0.11f, 0.14f, 1.0f))
+    .bg(ThemeColor.fromRole(ColorRole.surfaceSunken))
     .build();
 
   // A button, so it looks clickable; it runs the same command as `G`.
@@ -592,7 +594,7 @@ void buildInfoStrip(
     .rect(RectF(0, 0, 340, 18))
     .autoSize()
     .text("In 00:00:00:00  Out 00:00:00:00  (Dur 00:00:00:00)")
-    .textColor(ColorF(0.74f, 0.84f, 0.95f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.text))
     .fontSize(12.0f)
     .ellipsis(false)
     .build();
@@ -605,7 +607,7 @@ void buildInfoStrip(
     .minWidth(160.0f)
     .autoHeight()
     .text("")
-    .textColor(ColorF(0.76f, 0.79f, 0.85f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
     .fontSize(12.0f)
     .textAlign(TextLabel.Alignment.right)
     .ellipsis(true)
@@ -828,7 +830,8 @@ void buildCropHintPopup(
     .flexRow()
     .gap(8.0f)
     .alignItems(AlignItems.center)
-    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 0.94f))
+    // Opaque: a light transport bar must not show through.
+    .roundBg(ColorF(0.08f, 0.10f, 0.14f, 1.0f))
     .bgRadius(6.0f)
     .border(ColorF(0.34f, 0.60f, 0.88f, 0.95f))
     .borderWidth(1.5f)
@@ -847,7 +850,7 @@ void buildCropHintPopup(
       "Crop selection: drag frame sides/corners • "
       ~ "Enter: Apply • Esc: Cancel"
     )
-    .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+    .textColor(videoOverlayText)
     .fontSize(13.5f)
     .textAlign(TextLabel.Alignment.left)
     .ellipsis(true)
@@ -865,7 +868,7 @@ void buildCropHintPopup(
   widgets.cropApplyButton = applyBtn
     .name("cropApplyButton")
     .text("Apply")
-    .style(applyStyle)
+    .style(alwaysDarkButtonStyle(applyStyle))
     .sizing(SizeOptions()
       .withAutoWidth()
       .withMinWidth(76.0f)
@@ -881,6 +884,7 @@ void buildCropHintPopup(
   widgets.cropCancelButton = cancelBtn
     .name("cropCancelButton")
     .text("Cancel")
+    .style(alwaysDarkButtonStyle(ButtonStyle.init))
     .sizing(SizeOptions()
       .withAutoWidth()
       .withMinWidth(76.0f)

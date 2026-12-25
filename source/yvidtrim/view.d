@@ -1970,3 +1970,54 @@ unittest {
     });
   }
 }
+
+// Every widget of the main window follows the theme, except those over the
+// video, which stay dark. (Export log rows: see the test in overlays.d.)
+unittest {
+  import std.algorithm.iteration : map;
+  import std.algorithm.sorting : sort;
+  import std.array : array, join;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.test_fixture : fixedColorWidgets;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  static immutable string[] allowed = [
+    "busyIndicator", "cropApplyButton", "cropCancelButton", "cropHintLabel",
+    "cropHintPopup", "hudBadge", "noVideoLabel", "videoTimecodeOverlay",
+    "videoViewport",
+  ];
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto modelTracker = ModelTracker!MainModel(new MainModel());
+  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(modelTracker)
+    .withScrollbarTracker(sbTracker)
+    .withEvents(events);
+  auto view = new MainView(vp);
+
+  void check() {
+    view.update();
+    auto names = fixedColorWidgets(view.getRootWidget())
+      .map!(w => w.name).array;
+    names.sort();
+    assert(names == allowed, names.join(", "));
+  }
+
+  check();
+  // The states in which the view changes the look of its widgets.
+  auto m = modelTracker.edit();
+  m.hasVideo = true;
+  m.playing = true;
+  m.muted = true;
+  m.loopEnabled = true;
+  m.seekBusy = true;
+  m.cropSelectionActive = true;
+  m.jumpError = "bad";
+  modelTracker.commit(m);
+  check();
+}
