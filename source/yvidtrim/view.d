@@ -1823,7 +1823,7 @@ unittest {
   assert(checkCtrl.contentFits);
 }
 
-// The timecode button's minimum width holds its widest usual text.
+// The timecode button's fixed width holds its widest usual texts.
 unittest {
   import std.array : replace;
   import std.format : format;
@@ -1837,16 +1837,18 @@ unittest {
   );
   scope(exit) font.destroy();
 
-  // Six-digit frame number at full reverse speed; the font is monospaced.
-  const string widest =
-    formatTimecodeLine(0, 0, 33_333, 0, -32.0)
-    .replace("frame 0 ", "frame 000000 ");
-  const float needed =
-    font.measureText(widest).x + 2.0f * style.timecodePaddingX;
-  assert(
-    style.timecodeMinWidth >= needed,
-    format("'%s' needs %s px", widest, needed)
-  );
+  void checkFits(string frame, double speed) {
+    const string text = formatTimecodeLine(0, 0, 33_333, 0, speed)
+      .replace("frame 0 ", "frame " ~ frame ~ " ");
+    const float needed =
+      font.measureText(text).x + 2.0f * style.timecodePaddingX;
+    assert(
+      style.timecodeWidth >= needed,
+      format("'%s' needs %s px", text, needed)
+    );
+  }
+  checkFits("000000", -0.5);
+  checkFits("0000000", -32.0);
 }
 
 // The UI scale dialog sits in the top-left corner and fits an 800x480 window

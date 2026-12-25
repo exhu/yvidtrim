@@ -522,8 +522,12 @@ An `animateTo(...)` helper could follow, but the clock is the useful part.
 marked, `LayoutSystem` processes every visible widget. Text measurement is
 cached, which removes the most expensive part, but the passes still run.
 
-The clearest case is playback. The timecode button uses `autoWidth()`, so a new
-caption means a layout of the whole tree, although its width rarely changes.
+The clearest case is playback. The timecode button used `autoWidth()`, so a new
+caption meant a layout of the whole tree, although its width rarely changed. It
+now has a fixed width. Playback still runs one layout per frame, because the
+thumb of the timeline scrollbar moves through its `Anchor`: `yvidtrim` with a
+25 fps video made 100 layouts in 4 s before and after the timecode change, all
+requested by the thumb afterwards.
 
 There are two independent ways to stop early.
 
@@ -570,8 +574,9 @@ Risks to test: wrapped text and wrapping flex rows, where width decides height;
 `sizeToLargest` switchers, which measure hidden pages; hidden subtrees keeping
 stale flags. A useful test lays out random trees both ways and compares rects.
 
-**Recommendation:** try a stable width for the timecode first, which is a local
-app change. Then do A, and B only if profiling still shows layout.
+**Recommendation:** the stable timecode width is done. Next, let the scrollbar
+thumb move without a layout, or only when it moves by a whole pixel. Then do A,
+and B only if profiling still shows layout.
 
 ### 7.2 Rect batching
 
@@ -684,7 +689,7 @@ and simple to reason about. Change it only if profiling shows a need.
 
 1. Done: `assignIfChanged`, the shared `updateCaption`, `updateVisibility` and
    `updateInputEnabled`, and the missed-`update()` checker
-2. Sink as a paint offset; stable timecode width
+2. Done: sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Shared frame clock

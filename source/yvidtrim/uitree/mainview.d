@@ -581,10 +581,7 @@ void buildInfoStrip(
     .fontSize(style.timecodeFontSize)
     .radius(style.buttonRadius)
     .padding(style.buttonPadding.top, style.timecodePaddingX)
-    .sizing(SizeOptions()
-      .withAutoWidth()
-      .withMinWidth(style.timecodeMinWidth)
-      .withFixedHeight(style.timecodeHeight))
+    .sizing(SizeOptions.fixed(style.timecodeWidth, style.timecodeHeight))
     .activation(ActivationOptions.fromCommand(cmds.jumpTo))
     .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.infoStrip, RectF(0, 0, 0, style.timecodeHeight));
@@ -1027,8 +1024,11 @@ unittest {
   assert(
     widgets.timecodeLabel.components.pressAction.command == cmds.jumpTo.id
   );
+  // A fixed size: its text changes on every frame and must not need a layout.
   assert(widgets.timecodeLabel.components.size.width.mode ==
-    SizingMode.auto_);
+    SizingMode.fixed);
+  assert(widgets.timecodeLabel.components.size.height.mode ==
+    SizingMode.fixed);
   assert(widgets.videoContentSwitcher !is null);
   assert(widgets.videoContentSwitcher.components.switcher !is null);
   assert(
