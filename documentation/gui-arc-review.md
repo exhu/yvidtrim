@@ -676,8 +676,7 @@ draws through `CustomDraw`.
 ### 8.4 Text
 
 - Done: the caret, selection and deletion move by grapheme, so emoji and
-  combining characters stay whole. Breaking an overlong word in wrapped labels
-  still works by code point.
+  combining characters stay whole. Label wrapping and ellipsis do the same.
 - The font wrapper exposes no fallback fonts, so glyphs missing from the
   current font cannot be drawn. For a video tool this shows in filenames.
 - Text direction is not exposed, and caret movement assumes left-to-right.

@@ -18,7 +18,8 @@ and this project adheres to
 ### Changed
 
 - `yguilib` text edits move the caret, select and delete by whole graphemes, so
-  emoji sequences, flags and combining characters are never split.
+  emoji sequences, flags and combining characters are never split. Labels no
+  longer split them either when wrapping a long word or adding an ellipsis.
 - `yguilib` button and tooltip fades follow the display refresh rate; windows
   ask for vsync explicitly.
 - `yvidtrim` busy spinner redraws 20 times per second instead of about 60, at

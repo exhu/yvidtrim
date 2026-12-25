@@ -3,11 +3,11 @@ module yguilib.widgets.internal.layout_text;
 package(yguilib):
 import std.array : replace;
 import std.string : indexOfAny, splitLines, stripRight;
-import std.utf : stride;
 
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : PointF;
+import yguilib.widgets.internal.graphemes : boundaryFromIndex, graphemeEndFrom;
 
 /// A formatted single line of text with measured width and horizontal offset.
 struct FormattedTextLine {
@@ -122,8 +122,7 @@ string[] wrapLine(
   string[] words;
   size_t start = indentEnd;
   bool inWord = false;
-  for (size_t i = indentEnd; i < line.length;) {
-    const size_t charLen = stride(line, i);
+  for (size_t i = indentEnd; i < line.length; i++) {
     const char ch = line[i];
     if (ch == ' ' || ch == '\t') {
       if (inWord) {
@@ -134,7 +133,6 @@ string[] wrapLine(
       start = i;
       inWord = true;
     }
-    i += charLen;
   }
   if (inWord) {
     words ~= line[start .. $];
@@ -151,43 +149,19 @@ string[] wrapLine(
   string curLine = "";
 
   void breakLongWord(string word) {
-    size_t wIdx = 0;
-    while (wIdx < word.length) {
-      const size_t nextStart = wIdx;
-      size_t low = nextStart;
-      size_t high = word.length;
-      size_t lastFit = nextStart;
-
-      while (low < high) {
-        size_t mid = low + (high - low + 1) / 2;
-        while (mid > low && (word[mid] & 0xC0) == 0x80) {
-          mid--;
-        }
-        if (mid == low) {
-          mid = high;
-        }
-        if (r.measureTextWithFont(word[nextStart .. mid], font).x <=
-            availableWidth) {
-          lastFit = mid;
-          low = mid;
-        } else {
-          high = mid - 1;
-          while (high > low && (word[high] & 0xC0) == 0x80) {
-            high--;
-          }
-        }
+    string rest = word;
+    while (true) {
+      size_t fit = longestFitFromText(rest, (size_t end) =>
+        r.measureTextWithFont(rest[0 .. end], font).x <= availableWidth);
+      if (fit == 0) {
+        fit = graphemeEndFrom(rest, 0);
       }
-
-      if (lastFit == nextStart) {
-        lastFit = nextStart + stride(word, nextStart);
+      if (fit == rest.length) {
+        curLine = rest;
+        return;
       }
-      wIdx = lastFit;
-      const string linePart = word[nextStart .. lastFit];
-      if (wIdx < word.length) {
-        lines ~= linePart;
-      } else {
-        curLine = linePart;
-      }
+      lines ~= rest[0 .. fit];
+      rest = rest[fit .. $];
     }
   }
 
@@ -369,35 +343,39 @@ string truncateWithEllipsisImpl(
     ).x <= availableWidth;
   }
 
-  size_t low = 0;
-  size_t high = text.length;
-  size_t bestIdx = 0;
-
-  while (low < high) {
-    size_t mid = low + (high - low + 1) / 2;
-    while (mid > low && (text[mid] & 0xC0) == 0x80) {
-      mid--;
-    }
-    if (mid == low) {
-      mid = high;
-    }
-    if (fitsWithEllipsis(mid)) {
-      bestIdx = mid;
-      low = mid;
-    } else {
-      high = mid - 1;
-      while (high > low && (text[high] & 0xC0) == 0x80) {
-        high--;
-      }
-    }
-  }
-
+  const size_t bestIdx = longestFitFromText(text, &fitsWithEllipsis);
   if (bestIdx == 0) {
     return "...";
   }
 
   const string prefix = stripRight(text[0 .. bestIdx]);
   return prefix ~ "...";
+}
+
+/**
+ * Returns the end of the longest prefix of `text` for which `fits(end)` is
+ * true, found by bisection, or 0 if there is none. Only whole graphemes are
+ * tried, so none is ever split.
+ */
+size_t longestFitFromText(
+  string text,
+  scope bool delegate(size_t end) fits
+) {
+  assert(fits !is null);
+  size_t low = 0; // `low` and `high` are always grapheme boundaries
+  size_t high = text.length;
+  while (low < high) {
+    size_t mid = boundaryFromIndex(text, low + (high - low + 1) / 2);
+    if (mid == low) {
+      mid = graphemeEndFrom(text, low);
+    }
+    if (fits(mid)) {
+      low = mid;
+    } else {
+      high = boundaryFromIndex(text, mid - 1);
+    }
+  }
+  return low;
 }
 
 struct RawLinesResult {
@@ -674,6 +652,33 @@ unittest {
   assert(utf8Broken.length >= 2);
   foreach (part; utf8Broken) {
     validate(part);
+  }
+
+  // Wrapping and truncation keep graphemes whole at every width.
+  foreach (g; ["e\u0301", "\U0001F1E9\U0001F1EA"]) {
+    import std.array : join, replicate;
+
+    const string word = g.replicate(12);
+    const float wordW = r.measureTextWithFont(word, font).x;
+    foreach (i; 1 .. 40) {
+      const float w = wordW * i / 40;
+      const parts = wrapLine(r, font, word, w);
+      assert(parts.length > 1 && parts.join == word);
+      foreach (part; parts) {
+        assert(part.length > 0 && part.length % g.length == 0);
+      }
+      const string cut = truncateWithEllipsis(r, font, word, w);
+      if (cut.length > 3) {
+        assert((cut.length - 3) % g.length == 0);
+      }
+    }
+  }
+
+  // Malformed UTF-8, as in some file names, does not throw.
+  foreach (bad; ["clip\xFF\xFEname.mp4", "abcdefgh\xF0\x9F"]) {
+    const float w = r.measureTextWithFont("clip", font).x;
+    wrapLine(r, font, bad, w);
+    truncateWithEllipsis(r, font, bad, w);
   }
 
   // measureTextContentSize tests

@@ -6,6 +6,7 @@
 module yguilib.widgets.internal.text_edit_state;
 
 import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.widgets.internal.graphemes;
 
 package(yguilib):
 
@@ -381,56 +382,6 @@ size_t wordRightFromIndex(string text, size_t index) {
   return i;
 }
 
-/// Clamps `index` to `text` and snaps it back to a grapheme boundary.
-size_t boundaryFromIndex(string text, size_t index) {
-  return index >= text.length
-    ? text.length
-    : graphemeStartBefore(text, index + 1);
-}
-
-/// Clamps `index` to `text` and moves it on to the next grapheme boundary
-/// unless it is on one already.
-size_t nextBoundaryFromIndex(string text, size_t index) {
-  const start = boundaryFromIndex(text, index);
-  return start >= index ? start : graphemeEndFrom(text, start);
-}
-
-/// Returns the end of the grapheme that starts at `index`, which must be a
-/// grapheme boundary before the end of `text`.
-size_t graphemeEndFrom(string text, size_t index) {
-  import std.uni : graphemeStride;
-
-  assert(index < text.length);
-  const next = index + 1;
-  if (text[index] < 0x80 && text[index] != '\r' &&
-      (next == text.length || text[next] < 0x80)) {
-    return next; // plain ASCII, the common case
-  }
-  return index + graphemeStride(text, index);
-}
-
-/**
- * Returns the start of the grapheme that contains the byte before `index`
- * (`0 < index <= text.length`). Graphemes can only be found going forward
- * (flags are pairs, for example), so this scans from the closest earlier
- * place that is always a boundary: between two ASCII characters.
- */
-size_t graphemeStartBefore(string text, size_t index) {
-  assert(index > 0 && index <= text.length);
-  size_t start = index - 1;
-  while (start > 0 && (text[start] >= 0x80 || text[start - 1] >= 0x80 ||
-      text[start] == '\n')) {
-    start--;
-  }
-  while (true) {
-    const end = graphemeEndFrom(text, start);
-    if (end >= index) {
-      return start;
-    }
-    start = end;
-  }
-}
-
 /// Returns `s` with `\r\n`, `\r` and `\n` each replaced by one space.
 string singleLineFromText(string s) {
   import std.algorithm.searching : any;
@@ -766,7 +717,7 @@ unittest {
 }
 
 unittest {
-  // Caret stops exist only between graphemes; CR LF is one grapheme.
+  // Caret stops exist only between graphemes.
   float measure(string p) {
     return p.length;
   }
@@ -775,7 +726,4 @@ unittest {
   co.rebuild("a" ~ family ~ "b", &measure);
   assert(co.indexFromX(9) == 1 && co.indexFromX(11) == 19);
   assert(co.xFromIndex(8) == 1 && co.xFromIndex(19) == 19);
-
-  assert(boundaryFromIndex("a\r\nb", 2) == 1);
-  assert(graphemeStartBefore("a\r\nb", 3) == 1);
 }

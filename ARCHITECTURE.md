@@ -54,7 +54,7 @@ yvidtrim/
 │   │   ├── widgets/       # widget (+components), widget_sync, builder, fixture
 │   │   │   ├── *_comp.d   # components (layout, drawing, input, state_look, …)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
-│   │   │                  # text_edit_state, focus*, key_events
+│   │   │                  # text_edit_state, graphemes, focus*, key_events
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
 │   │                          # common, controller_stack, frame_clock, …
