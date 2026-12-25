@@ -31,6 +31,22 @@ void updateCaption(Widget w, string caption) {
   }
 }
 
+/// Shows or hides `w` and requests a layout when that changed. Does nothing
+/// if `w` is null.
+void updateVisibility(Widget w, bool visible) {
+  if (w !is null && assignIfChanged(w.visible, visible)) {
+    w.update(WidgetUpdateScope.layout);
+  }
+}
+
+/// Enables or disables input of `w` and requests a redraw when that changed.
+/// Does nothing if `w` is null.
+void updateInputEnabled(Widget w, bool enabled) {
+  if (w !is null && assignIfChanged(w.inputEnabled, enabled)) {
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
 // Verifies assignIfChanged reports only real changes.
 unittest {
   int number = 1;
@@ -65,4 +81,38 @@ unittest {
   updateCaption(w, "new");
   assert(w.components.textLabel.caption == "new");
   assert(w.isTreeDirty());
+}
+
+// Verifies updateVisibility requests a layout only on a change.
+unittest {
+  updateVisibility(null, false);
+
+  auto w = new Widget(1);
+  w.setDirty(false);
+  w.setLayoutDirty(false);
+  updateVisibility(w, true);
+  assert(!w.getLayoutDirty());
+
+  updateVisibility(w, false);
+  assert(!w.visible && w.getLayoutDirty());
+}
+
+// Verifies updateInputEnabled requests a redraw, but no layout, only on a
+// change, and leaves a released widget unmarked.
+unittest {
+  updateInputEnabled(null, false);
+
+  auto w = new Widget(1);
+  w.setDirty(false);
+  w.setLayoutDirty(false);
+  updateInputEnabled(w, true);
+  assert(!w.getDirty());
+
+  updateInputEnabled(w, false);
+  assert(!w.inputEnabled && w.getDirty() && !w.getLayoutDirty());
+
+  w.setDirty(false);
+  w.release();
+  updateInputEnabled(w, true);
+  assert(!w.getDirty());
 }

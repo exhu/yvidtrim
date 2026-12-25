@@ -43,6 +43,7 @@ import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
@@ -956,9 +957,9 @@ final class PopupMenuRowsProvider : WidgetArrayProvider {
     Widget label = w.getChildren()[0];
     Widget shortcut = w.getChildren()[1];
     Widget sep = w.getChildren()[2];
-    applyVisible(label, !it.isSeparator);
-    applyVisible(shortcut, !it.isSeparator && it.shortcut.length > 0);
-    applyVisible(sep, it.isSeparator);
+    updateVisibility(label, !it.isSeparator);
+    updateVisibility(shortcut, !it.isSeparator && it.shortcut.length > 0);
+    updateVisibility(sep, it.isSeparator);
     applyHeight(w, it.isSeparator ? style.separatorHeight : style.rowHeight);
 
     const bool lit = !it.isSeparator && !state.highlighted.isNull &&
@@ -1051,13 +1052,6 @@ private:
     row.getChildren()[0].getChildren()[0].name = n.check;
   }
 
-  static void applyVisible(Widget w, bool v) {
-    if (w.visible != v) {
-      w.visible = v;
-      w.update(WidgetUpdateScope.layout);
-    }
-  }
-
   static void applyHeight(Widget w, float h) {
     if (w.components.size.height.value != h ||
         w.components.size.height.mode != SizingMode.fixed) {
@@ -1089,7 +1083,7 @@ private:
     const bool column = hasAnyCheckable();
     applyCheckColumn(label, column);
     Widget check = label.getChildren()[0];
-    applyVisible(check, column);
+    updateVisibility(check, column);
     if (check.components.icon.setIcon(checked ? mark : VectorIcon.init)) {
       check.update(WidgetUpdateScope.visuals);
     }

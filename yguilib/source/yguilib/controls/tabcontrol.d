@@ -13,8 +13,8 @@ import yguilib.controls.button : ArrowButtonSpec, buildArrowButton,
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.controls.internal.common : ControlBase, EventChoice,
-  applyWidgetInputEnabled, decArrowIcon, firstPositive, identityEventMap,
-  incArrowIcon, registerWidgetViewPair;
+  decArrowIcon, firstPositive, identityEventMap, incArrowIcon,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ModelBinding,
   ensureViewWidgetRegistered, findBuilderView, findEntry, findOwningView,
   entryField, updateCompositeEntries;
@@ -39,6 +39,7 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.system : WidgetSystemHost;
+import yguilib.widgets.widget_sync : updateInputEnabled;
 import yguilib.widgets.widget_view : findWidgetView, passViewEvent,
   WidgetViewBase, WidgetViewControllerBase;
 
@@ -931,8 +932,8 @@ private:
     const bool canScrollLeft = (currentOffset > 0.5f);
     const bool canScrollRight = (currentOffset < maxScroll - 0.5f);
     // StateLookSystem applies normal/disabled colours in postLayout.
-    applyWidgetInputEnabled(entry.leftBtn, canScrollLeft);
-    applyWidgetInputEnabled(entry.rightBtn, canScrollRight);
+    updateInputEnabled(entry.leftBtn, canScrollLeft);
+    updateInputEnabled(entry.rightBtn, canScrollRight);
   }
 
   static void updateScrollOffset(Widget viewport, PointF offset) {

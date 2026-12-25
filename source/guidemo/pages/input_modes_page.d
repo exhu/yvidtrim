@@ -29,7 +29,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
-import yguilib.widgets.widget_sync : updateCaption;
+import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
 
 /// Blocking context name pushed while the Inventory panel is open.
 enum string inventoryInputContext = "inventory";
@@ -767,9 +767,9 @@ private:
     const auto m = tracker.getModel();
     const bool showInv = m.activeOverlay == InputModesOverlay.inventory;
     const bool showSpells = m.activeOverlay == InputModesOverlay.spells;
-    setWidgetVisible(overlayIdleLabel, !showInv && !showSpells);
-    setWidgetVisible(inventoryPanel, showInv);
-    setWidgetVisible(spellsPanel, showSpells);
+    updateVisibility(overlayIdleLabel, !showInv && !showSpells);
+    updateVisibility(inventoryPanel, showInv);
+    updateVisibility(spellsPanel, showSpells);
 
     if (showInv) {
       const string invText = format(
@@ -790,13 +790,6 @@ private:
         pageDesc[m.spellPage % spellbookPageCount] ~
           "\nPress [Tab]/[Right]/[Left] to flip pages; [K]/[Esc] to close."
       );
-    }
-  }
-
-  static void setWidgetVisible(Widget w, bool vis) {
-    if (w.visible != vis) {
-      w.visible = vis;
-      w.update(WidgetUpdateScope.layout);
     }
   }
 

@@ -11,9 +11,9 @@ import yguilib.controller : HandleResult;
 import yguilib.controls.button : ArrowButtonSpec, buildArrowButton;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
-  applyWidgetInputEnabled, assertEventRegistered, decArrowIcon,
-  emitViewPayloadEvent, findArrowComposite, firstPositive, identityEventMap,
-  incArrowIcon, registerWidgetViewPair;
+  assertEventRegistered, decArrowIcon, emitViewPayloadEvent,
+  findArrowComposite, firstPositive, identityEventMap, incArrowIcon,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ModelBinding,
   bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
   findEntry, findOwningView, updateCompositeEntries;
@@ -34,6 +34,7 @@ import yguilib.widgets.internal.layout_axis : Axis;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   Insets, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
+import yguilib.widgets.widget_sync : updateInputEnabled;
 import yguilib.widgets.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -885,8 +886,8 @@ private:
     const bool canDec = (effMax > effMin && val > effMin);
     const bool canInc = (effMax > effMin && val < effMax);
     // StateLookSystem applies normal/disabled colours in postLayout.
-    applyWidgetInputEnabled(entry.decBtn, canDec);
-    applyWidgetInputEnabled(entry.incBtn, canInc);
+    updateInputEnabled(entry.decBtn, canDec);
+    updateInputEnabled(entry.incBtn, canInc);
   }
 }
 

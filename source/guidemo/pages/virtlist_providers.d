@@ -12,7 +12,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
-import yguilib.widgets.widget_sync : updateCaption;
+import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, Dimension,
   JustifyContent, SizingMode;
@@ -74,10 +74,10 @@ final class VerticalMediaProvider : VirtListProvider {
     const ItemDimensions dims = computeItemDimensions(item);
     applyRowDimensions(w, dims.width, dims.height);
 
-    updateVisible(refs.headerSubtree, item.kind == VerticalItemKind.header);
-    updateVisible(refs.videoSubtree, item.kind == VerticalItemKind.video);
-    updateVisible(refs.imageSubtree, item.kind == VerticalItemKind.image);
-    updateVisible(refs.fileSubtree, item.kind == VerticalItemKind.file);
+    updateVisibility(refs.headerSubtree, item.kind == VerticalItemKind.header);
+    updateVisibility(refs.videoSubtree, item.kind == VerticalItemKind.video);
+    updateVisibility(refs.imageSubtree, item.kind == VerticalItemKind.image);
+    updateVisibility(refs.fileSubtree, item.kind == VerticalItemKind.file);
 
     final switch (item.kind) {
     case VerticalItemKind.header:
@@ -653,12 +653,18 @@ final class HorizontalStripProvider : VirtListProvider {
     const ItemDimensions dims = computeCardDimensions(item);
     applyCardDimensions(w, dims.width, dims.height);
 
-    updateVisible(
+    updateVisibility(
       refs.keyframeSubtree,
       item.kind == HorizontalItemKind.keyframe
     );
-    updateVisible(refs.segmentSubtree, item.kind == HorizontalItemKind.segment);
-    updateVisible(refs.markerSubtree, item.kind == HorizontalItemKind.marker);
+    updateVisibility(
+      refs.segmentSubtree,
+      item.kind == HorizontalItemKind.segment
+    );
+    updateVisibility(
+      refs.markerSubtree,
+      item.kind == HorizontalItemKind.marker
+    );
 
     final switch (item.kind) {
     case HorizontalItemKind.keyframe:
@@ -943,13 +949,6 @@ private:
 }
 
 private:
-
-void updateVisible(Widget w, bool visible) {
-  if (w !is null && w.visible != visible) {
-    w.visible = visible;
-    w.update(WidgetUpdateScope.layout);
-  }
-}
 
 struct ItemDimensions {
   float width;

@@ -678,7 +678,7 @@ and simple to reason about. Change it only if profiling shows a need.
 ## 9. Suggested order
 
 1. The missed-`update()` checker (`assignIfChanged` and the shared
-   `updateCaption` are done)
+   `updateCaption`, `updateVisibility` and `updateInputEnabled` are done)
 2. Sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites

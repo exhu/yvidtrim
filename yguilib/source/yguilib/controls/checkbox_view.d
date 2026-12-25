@@ -18,8 +18,8 @@ import yguilib.commands.registry : CommandPayload, CommandPhase,
   CommandSource;
 import yguilib.controller : HandleResult;
 import yguilib.controls.checkbox_model : CheckboxModel;
-import yguilib.controls.internal.common : applyWidgetInputEnabled,
-  checkmarkFromSide, registerWidgetViewPair;
+import yguilib.controls.internal.common : checkmarkFromSide,
+  registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
   findEntry, findOwningView;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
@@ -34,6 +34,7 @@ import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.widget : isEffectivelyEnabled, ViewArguments, Widget,
   WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateInputEnabled;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -208,7 +209,7 @@ final class CheckboxEntry {
   bool sync() {
     const CheckboxModel m = fTracker.getModel();
     if (fTracker.update()) {
-      applyWidgetInputEnabled(fRoot, m.getEnabled());
+      updateInputEnabled(fRoot, m.getEnabled());
     }
     const bool checked = m.getChecked();
     const bool enabled = isEffectivelyEnabled(fRoot);

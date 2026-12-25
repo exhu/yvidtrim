@@ -24,16 +24,6 @@ import yguilib.widgets.layout_comp : Size;
 
 package(yguilib):
 
-/// Updates `w.inputEnabled` to `enabled` and requests a visual update
-/// when the state changed. `w` is allowed to be null (no-op).
-void applyWidgetInputEnabled(Widget w, bool enabled) {
-  if (w is null || w.getReleased() || w.inputEnabled == enabled) {
-    return;
-  }
-  w.inputEnabled = enabled;
-  w.update(WidgetUpdateScope.visuals);
-}
-
 /**
  * Returns the check mark shaped by `mark` in a box of side `side`. Icons are
  * drawn inside a border of width `borderWidth` from a whole logic unit, while
@@ -421,15 +411,8 @@ unittest {
   assert(btn.components.border.color == onColors.border);
   assert(btn.components.textLabel.color == onColors.text);
 
-  applyWidgetInputEnabled(null, false);
-  applyWidgetInputEnabled(btn, false);
-  assert(!btn.inputEnabled);
-  applyWidgetInputEnabled(btn, true);
-  assert(btn.inputEnabled);
-
   btn.release();
   applyColors(btn, offColors);
-  applyWidgetInputEnabled(btn, false);
 }
 
 unittest {
