@@ -2,8 +2,9 @@
 /**
  * Pipeline inspector for yguilib, yvidtrim, and guidemo WidgetSystems.
  * Extracts SystemPhase memberships, execution priorities, capture priorities,
- * and context reads (ctx.visibleWidgets, ctx.unclippedWidgets, ctx.root)
- * directly from D source files so phase ordering stays up to date.
+ * and context reads (ctx.visibleWidgets, ctx.unclippedWidgets,
+ * ctx.getPreLayoutWidgets, ctx.root) directly from D source files so phase
+ * ordering stays up to date.
  */
 module inspect_pipeline;
 
@@ -392,6 +393,7 @@ void collectCtxTokens(string code, ref string[] reads) {
   static immutable string[] tokens = [
     "ctx.visibleWidgets",
     "ctx.unclippedWidgets",
+    "ctx.getPreLayoutWidgets",
     "ctx.root",
   ];
   foreach (tok; tokens) {

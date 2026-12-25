@@ -1,5 +1,6 @@
 /**
- * Scaffolds new GUI widget builders (inline, view, or system tier).
+ * Scaffolds new GUI modules: a widget builder (inline tier), a composite
+ * control (view tier), or a generic component and system (system tier).
  */
 module widget_scaffold;
 
@@ -105,7 +106,8 @@ string generateScaffold(string widgetName, string modName, string tier) {
   const string camelName = toCamelCase(widgetName);
   if (tier == "view") {
     return applyPlaceholders(
-      viewTemplatePart1() ~ viewTemplatePart2(),
+      viewTemplatePart1() ~ viewTemplatePart2() ~ viewTemplatePart3()
+        ~ viewTemplateTest(),
       widgetName,
       camelName,
       modName
@@ -140,6 +142,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.input_comp : PressAction;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
 /// Visual styling and sizing configuration for __NAME__.
@@ -170,6 +173,7 @@ struct __NAME__Builder {
     return this;
   }
 
+  /// Event sent by a click, Enter or Space (null = not clickable).
   ref __NAME__Builder event(EventId customEventId) return {
     actionEvent = customEventId;
     return this;
@@ -183,7 +187,8 @@ string inlineTemplatePart2() {
   /// Builds the __NAME__ widget tree. parent may be null in isolated tests.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
+    const string rootName =
+      (widgetName.length > 0) ? widgetName : "__CAMEL__";
 
     auto b = WidgetBuilder.make(ui)
       .parent(parent)
@@ -200,7 +205,9 @@ string inlineTemplatePart2() {
       .border(cfg.border)
       .borderWidth(1.0f);
     if (!actionEvent.isNull) {
-      b.onMouseDown(actionEvent);
+      auto action = new PressAction();
+      action.event = actionEvent;
+      b.handleInput(true).focus(false).component(action);
     }
     auto root = b.build();
 
@@ -242,6 +249,8 @@ unittest {
   assert(root.getChildren().length == 1);
   assert(root.components.size !is null);
   assert(root.components.size.width.mode == SizingMode.fixed);
+  assert(root.handleInput && root.components.focus !is null);
+  assert(root.components.pressAction.event == actionEv);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
@@ -257,34 +266,66 @@ unittest {
 string viewTemplatePart1() {
   return
 `/**
- * __SNAKE__.d - Composite __NAME__ widget, WidgetView, and Controller.
+ * __SNAKE__.d - Composite __NAME__ control:
+ * model, view, controller and builder.
+ *
+ * The button sends "press" to the controller, which answers with the declared
+ * event "activated"; ViewArguments maps that to the event of the user. The
+ * user's controller then changes the model, and the view shows it.
  */
 module __MOD__;
 
 import yguilib.controller : HandleResult;
-import yguilib.events.app_event : AppEvent;
+import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
+import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap;
+import yguilib.events.payload : ViewEventDef;
+import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget : isEffectivelyEnabled, Widget,
+  WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
-import yguilib.widgets.widget_view : WidgetView, WidgetViewBase,
-  WidgetViewControllerBase;
+import yguilib.widgets.layout_comp : AlignItems;
+import yguilib.widgets.widget_view : findWidgetView, passViewEvent,
+  WidgetViewBase, WidgetViewControllerBase;
+
+/// State shown by __NAME__.
+final class __NAME__Model : VersionedModel {
+  string getCaption() const {
+    return fCaption;
+  }
+
+  void setCaption(string caption) {
+    if (caption == fCaption) {
+      return;
+    }
+    edit();
+    fCaption = caption;
+    commit();
+  }
+
+private:
+  string fCaption;
+}
 
 /// Event ids of __NAME__.
 struct __NAME__Events {
-  EventId childClick;
-  EventId action;
+  /// Internal: the button was pressed.
+  EventId press;
+  /// Declared event sent from the root to user code.
+  ViewEventDef!void activated;
 }
 
 enum __CAMEL__WidgetViewName = "__NAME__WidgetView";
-enum __CAMEL__WidgetViewControllerName = "__NAME__WidgetViewController";
+
+/// Name of the __NAME__Model in ViewArguments.models.
+enum __CAMEL__ModelParam = "model";
 
 /// Visual styling for __NAME__.
 struct __NAME__Style {
-  float width = 180.0f;
+  float width = 220.0f;
   float height = 36.0f;
   float cornerRadius = 6.0f;
   float fontSize = 13.0f;
@@ -293,47 +334,65 @@ struct __NAME__Style {
   ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
 }
 
-/// WidgetView managing registered __NAME__ root widgets and event translation.
+/// Shows the __NAME__Model of each bound __NAME__ root.
 final class __NAME__WidgetView : WidgetViewBase {
-  override void translateEventForViewWidget(
-    ref AppEvent sourceEvent,
-    Widget viewWidget
-  ) {
-    assert(viewWidget !is null, "viewWidget must not be null");
-    super.translateEventForViewWidget(sourceEvent, viewWidget);
+  /// Binds a root built with a __NAME__Model argument to its label.
+  void bind__NAME__(Widget root, Widget label) {
+    assert(root !is null, "root must not be null");
+    assert(label !is null, "label must not be null");
+    auto model = cast(__NAME__Model)
+      root.components.viewArgs.models[__CAMEL__ModelParam];
+    assert(model !is null, "model argument is not a __NAME__Model");
+    registerViewWidget(root);
+    entries[root] = new __NAME__Entry(model, label);
   }
+
+  override void unregisterViewWidget(Widget viewWidget) {
+    entries.remove(viewWidget);
+    super.unregisterViewWidget(viewWidget);
+  }
+
+  override bool update() {
+    bool changed = false;
+    foreach (e; entries) {
+      changed = e.sync() || changed;
+    }
+    return changed;
+  }
+
+private:
+  __NAME__Entry[Widget] entries;
 }
 
-/// WidgetViewController servicing translated __NAME__ view events.
+/// Turns "press" of bound roots into "activated".
 final class __NAME__WidgetViewController : WidgetViewControllerBase {
   this(UiSystem uiSystem) {
     assert(uiSystem !is null, "uiSystem must not be null");
     super(uiSystem);
+    fEvents = uiSystem.getEvents().set!__NAME__Events();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.getKind() == AppEvent.Kind.view
-        && ev.getView().viewWidget !is null) {
-      foreach (v; views) {
-        if (v.isWidgetRegistered(ev.getView().viewWidget)) {
-          return HandleResult.view();
-        }
-      }
+    if (ev.getKind() != AppEvent.Kind.view ||
+        ev.getView().id != fEvents.press) {
+      return super.handleEvent(ev);
     }
-    return super.handleEvent(ev);
+    // It may have been disabled after the event was queued.
+    Widget root = ev.getView().viewWidget;
+    if (root !is null && isEffectivelyEnabled(root)) {
+      passViewEvent(
+        getUiSystem(), root,
+        ViewAppEventBuilder(fEvents.activated.id)
+          .widget(root)
+          .viewWidget(root)
+          .build()
+      );
+    }
+    return HandleResult.consumed();
   }
-}
 
-/// Registers __NAME__WidgetView and __NAME__WidgetViewController in ui.
-__NAME__WidgetViewController register__NAME__(UiSystem ui) {
-  assert(ui !is null, "ui must not be null");
-  ui.getEvents().registerSet!__NAME__Events("__CAMEL__");
-  auto view = new __NAME__WidgetView();
-  auto ctrl = new __NAME__WidgetViewController(ui);
-  ctrl.registerWidgetView(view);
-  ui.widgetViews.register(view.widgetViewName(), view);
-  ui.widgetViewControllers.register(ctrl.controllerName(), ctrl);
-  return ctrl;
+private:
+  const __NAME__Events fEvents;
 }
 `;
 }
@@ -341,6 +400,20 @@ __NAME__WidgetViewController register__NAME__(UiSystem ui) {
 string viewTemplatePart2() {
   return
 `
+/// Registers the events, model type, view and controller of __NAME__ in ui,
+/// once at startup. The caller pushes the result (UiSystem.pushController).
+__NAME__WidgetViewController register__NAME__(UiSystem ui) {
+  assert(ui !is null, "ui must not be null");
+  ui.getEvents().registerSet!__NAME__Events("__CAMEL__");
+  ui.getModels().register!__NAME__Model("__CAMEL__.model");
+  auto view = new __NAME__WidgetView();
+  auto ctrl = new __NAME__WidgetViewController(ui);
+  ctrl.registerWidgetView(view);
+  ui.getWidgetViews().register(view.getWidgetViewName(), view);
+  ui.getWidgetViewControllers().register(ctrl.getControllerName(), ctrl);
+  return ctrl;
+}
+
 /// Fluent builder constructing a composite __NAME__ widget tree.
 struct __NAME__Builder {
   ref __NAME__Builder name(string controlName) return {
@@ -348,6 +421,14 @@ struct __NAME__Builder {
     return this;
   }
 
+  /// Model to show (required, not null).
+  ref __NAME__Builder model(__NAME__Model m) return {
+    assert(m !is null, "m must not be null");
+    userModel = m;
+    return this;
+  }
+
+  /// Event sent instead of __NAME__Events.activated.
   ref __NAME__Builder event(EventId customEventId) return {
     actionEvent = customEventId;
     return this;
@@ -361,70 +442,154 @@ struct __NAME__Builder {
   /// Builds the composite widget. parent may be null in isolated tests.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
-    const ev = ui.getEvents().set!__NAME__Events();
-    const EventId targetEv = (!actionEvent.isNull) ? actionEvent : ev.action;
+    assert(userModel !is null, "__NAME__ needs a model");
+    auto view = findWidgetView!__NAME__WidgetView(
+      ui, __CAMEL__WidgetViewName
+    );
+    assert(view !is null, "call register__NAME__ first");
+    const string rootName =
+      (widgetName.length > 0) ? widgetName : "__CAMEL__";
 
-    EventIdMap renameMap;
-    renameMap.set(ev.childClick, targetEv);
-
-    auto root = WidgetBuilder.make(ui)
+    auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(rootName)
       .rect(rect)
       .fixedSize(cfg.width, cfg.height)
+      .paddingVh(4, 10)
       .flexRow()
       .gap(8.0f)
-      .justify(JustifyContent.center)
       .alignItems(AlignItems.center)
       .roundBg(cfg.bg)
       .bgRadius(cfg.cornerRadius)
       .border(cfg.border)
-      .borderWidth(1.0f)
-      .viewEvents(renameMap)
-      .viewName(__CAMEL__WidgetViewName)
-      .build();
-
-    WidgetBuilder.make(ui)
-      .parent(root)
-      .name(rootName ~ "Btn")
-      .size(cfg.width, cfg.height)
-      .autoSize()
-      .text(rootName)
-      .textColor(cfg.text)
-      .fontSize(cfg.fontSize)
-      .textAlign(TextLabel.Alignment.center)
-      .onMouseDown(ev.childClick)
-      .build();
-
+      .borderWidth(1.0f);
+    addView(ui, b);
+    Widget root = b.build();
+    Widget label = buildParts(ui, root, rootName);
+    view.bind__NAME__(root, label);
     return root;
   }
+`;
+}
 
+string viewTemplatePart3() {
+  return
+`
 private:
   __NAME__Style cfg;
   string widgetName = null;
+  __NAME__Model userModel;
   EventId actionEvent;
+
+  /// Adds the view with its declared event and model to root builder "b".
+  void addView(UiSystem ui, WidgetBuilder b) {
+    const ev = ui.getEvents().set!__NAME__Events();
+    // Mapped to itself, so that the event gets the root as its view widget.
+    EventIdMap renames;
+    renames.set(ev.press, ev.press);
+    b.viewEvents(renames)
+      .viewName(__CAMEL__WidgetViewName)
+      .declareEvent(ev.activated.id)
+      .declareModel(
+        __CAMEL__ModelParam, ui.getModels().idFromType!__NAME__Model()
+      )
+      .argModel(__CAMEL__ModelParam, userModel);
+    if (!actionEvent.isNull) {
+      b.argEvent(ev.activated.id, actionEvent);
+    }
+  }
+
+  /// Builds the children of the root and returns the label.
+  Widget buildParts(UiSystem ui, Widget root, string rootName) {
+    Widget label = WidgetBuilder.make(ui)
+      .parent(root)
+      .name(rootName ~ "Label")
+      .autoSize()
+      .fractionWidth(1.0f)
+      .text(userModel.getCaption())
+      .textColor(cfg.text)
+      .fontSize(cfg.fontSize)
+      .build();
+
+    ButtonBuilder btn;
+    btn.name(rootName ~ "Btn")
+      .text("OK")
+      .sizing(SizeOptions().withAutoWidth().withFixedHeight(24.0f))
+      .activation(ActivationOptions.fromAction(
+        ui.getEvents().set!__NAME__Events().press
+      ))
+      .build(ui, root, RectF(0, 0, 0, 24));
+    return label;
+  }
 }
 
+private:
+
+/// State of one bound __NAME__.
+final class __NAME__Entry {
+  this(__NAME__Model model, Widget label) {
+    assert(model !is null, "model must not be null");
+    assert(label !is null, "label must not be null");
+    fTracker = ModelTracker!__NAME__Model(model);
+    fLabel = label;
+  }
+
+  /// Shows the model if it changed; returns true if it did.
+  bool sync() {
+    if (!fTracker.update()) {
+      return false;
+    }
+    fLabel.components.textLabel.caption = fTracker.getModel().getCaption();
+    fLabel.update(WidgetUpdateScope.content);
+    return true;
+  }
+
+private:
+  ModelTracker!__NAME__Model fTracker;
+  Widget fLabel;
+}
+`;
+}
+
+string viewTemplateTest() {
+  return
+`
 unittest {
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
   auto ctrl = register__NAME__(ui);
-  assert(ctrl !is null);
+  const ev = ui.getEvents().set!__NAME__Events();
   const customEv = ui.getEvents().register("test.customEv");
+  auto model = new __NAME__Model();
+  model.setCaption("First");
 
   __NAME__Builder b;
   auto root = b
     .name("test__NAME__")
+    .model(model)
     .event(customEv)
-    .build(ui, null, RectF(0, 0, 180, 36));
+    .build(ui, null, RectF(0, 0, 220, 36));
+  assert(root.getChildren().length == 2);
+  auto label = root.getChildren()[0].components.textLabel;
+  assert(label.caption == "First");
+  const user = root.components.viewArgs.events.lookup(ev.activated.id);
+  assert(user !is null && *user == customEv);
 
-  assert(root !is null);
-  assert(root.components.view !is null);
-  const ev = ui.getEvents().set!__NAME__Events();
-  const mapped = root.components.view.renameIds.lookup(ev.childClick);
-  assert(mapped !is null && *mapped == customEv);
+  // A model change reaches the label, once.
+  ctrl.updateView();
+  model.setCaption("Second");
+  assert(ctrl.updateView());
+  assert(label.caption == "Second");
+  assert(!ctrl.updateView());
+
+  // The internal event is consumed, others are not.
+  const press = ViewAppEventBuilder(ev.press)
+    .widget(root).viewWidget(root).build();
+  assert(ctrl.handleEvent(press).consume);
+  const other = ViewAppEventBuilder(customEv)
+    .widget(root).viewWidget(root).build();
+  assert(!ctrl.handleEvent(other).consume);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
@@ -440,131 +605,143 @@ unittest {
 string systemTemplatePart1() {
   return
 `/**
- * __SNAKE__.d - ECS-style __NAME__ component, builder, and WidgetSystem.
+ * __SNAKE__.d - __NAME__ behavior:
+ * a component any widget can have and the
+ * WidgetSystem that animates such widgets.
  */
 module __MOD__;
 
-import yguilib.events.app_event : AppEvent;
-import yguilib.events.event_id : EventId;
-import yguilib.render.render_types : ColorF, RectF;
-import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetComponent;
-import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
+import std.algorithm.mutation : remove;
+import std.algorithm.searching : canFind;
+import yguilib.timers : invalidTimerId, TimerId, TimerIntervalMs, TimerMode;
+import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
+import yguilib.widgets.widget : isEffectivelyVisible, Widget,
+  WidgetComponent, WidgetUpdateScope;
 
-/// Visual styling for __NAME__.
-struct __NAME__Style {
-  float width = 140.0f;
-  float height = 34.0f;
-  float cornerRadius = 6.0f;
-  float fontSize = 13.0f;
-  ColorF bg = ColorF(0.16f, 0.18f, 0.24f, 1.0f);
-  ColorF border = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
-  ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-}
-
-/// ECS WidgetComponent attached to __NAME__ widgets.
+/// Enables the __NAME__ behavior of a widget. After setting isActive call
+/// Widget.update with WidgetUpdateScope.visuals, so that a frame follows.
 final class __NAME__Component : WidgetComponent {
-  EventId actionEvent;
+  bool isActive;
 
-  this(EventId actionEvent) {
-    this.actionEvent = actionEvent;
+  /// Seconds since the behavior became active.
+  float getElapsedSec() const {
+    return fElapsedSec;
   }
+
+private:
+  float fElapsedSec = 0.0f;
 }
-
-/// Fluent builder constructing a single-node __NAME__ widget.
-struct __NAME__Builder {
-  ref __NAME__Builder name(string controlName) return {
-    widgetName = controlName;
-    return this;
-  }
-
-  ref __NAME__Builder caption(string text) return {
-    labelText = text;
-    return this;
-  }
-
-  ref __NAME__Builder style(in __NAME__Style s) return {
-    cfg = s;
-    return this;
-  }
-
-  ref __NAME__Builder action(EventId eventId) return {
-    actionEvent = eventId;
-    return this;
-  }
 `;
 }
 
 string systemTemplatePart2() {
   return
 `
-  /// Builds the widget. parent is allowed to be null in isolated tests.
-  Widget build(UiSystem ui, Widget parent, RectF rect) {
-    assert(ui !is null, "ui must not be null");
-    const string rootName = (widgetName.length > 0) ? widgetName : "__CAMEL__";
-
-    return WidgetBuilder.make(ui)
-      .parent(parent)
-      .name(rootName)
-      .rect(rect)
-      .fixedSize(cfg.width, cfg.height)
-      .paddingVh(6, 12)
-      .roundBg(cfg.bg)
-      .bgRadius(cfg.cornerRadius)
-      .border(cfg.border)
-      .borderWidth(1.0f)
-      .text(labelText)
-      .textColor(cfg.text)
-      .fontSize(cfg.fontSize)
-      .textAlign(TextLabel.Alignment.center)
-      .handleInput(true)
-      .component(new __NAME__Component(actionEvent))
-      .build();
-  }
-
-private:
-  __NAME__Style cfg;
-  string widgetName = null;
-  string labelText = "__NAME__";
-  EventId actionEvent;
-}
-
-/// WidgetSystem processing visible widgets with __NAME__Component.
+/// Animates widgets with an active __NAME__Component. Register it with
+/// UiSystem.registerWidgetSystem.
 final class __NAME__System : WidgetSystem {
   this() nothrow @safe {
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.event | SystemPhase.preLayout;
+    return SystemPhase.preLayout;
   }
 
-  override SystemEventResult handleEvent(
-    in AppEvent event,
-    ref WidgetSystemContext ctx
-  ) {
-    return SystemEventResult(false, false);
+  override void onUnregister() {
+    active = null;
+    stopTimer(timerId);
+    super.onUnregister();
+  }
+
+  /// Notices widgets that have become active.
+  override void preLayout(ref WidgetSystemContext ctx) {
+    foreach (ref vw; ctx.getPreLayoutWidgets()) {
+      Widget w = vw.widget;
+      if (isAnimated(w) && !active.canFind!((a, b) => a is b)(w)) {
+        w.components.get!__NAME__Component().fElapsedSec = 0.0f;
+        active ~= w;
+      }
+    }
+    if (active.length > 0 && timerId == invalidTimerId) {
+      timerId = startTimer(TimerIntervalMs.fps60, TimerMode.repeat);
+    }
+  }
+
+  override void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {
+    if (id == invalidTimerId || id != timerId) {
+      return;
+    }
+    active = active.remove!(w => !isAnimated(w));
+    foreach (w; active) {
+      // TODO change the look of the widget here.
+      w.components.get!__NAME__Component().fElapsedSec += dt;
+      w.update(WidgetUpdateScope.visuals);
+    }
+    stopTimerIfIdle();
+  }
+
+  override void onWidgetReleased(Widget w) {
+    active = active.remove!(a => a is w);
+    stopTimerIfIdle();
+  }
+
+private:
+  Widget[] active;
+  TimerId timerId = invalidTimerId;
+
+  static bool isAnimated(Widget w) {
+    auto c = w.components.get!__NAME__Component();
+    return c !is null && c.isActive && isEffectivelyVisible(w);
+  }
+
+  /// An idle system must not keep a timer: the event loop sleeps then.
+  void stopTimerIfIdle() {
+    if (active.length == 0) {
+      stopTimer(timerId);
+    }
   }
 }
 
 unittest {
+  import yguilib.render.render_types : RectF;
   import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.visible : VisibleWidget;
 
   auto ui = makeHeadlessUiSystem();
-  const onRunEv = ui.getEvents().register("test.onRun");
-  __NAME__Builder b;
-  auto w = b
-    .name("test__NAME__")
-    .caption("Run")
-    .action(onRunEv)
-    .build(ui, null, RectF(0, 0, 140, 34));
+  auto sys = new __NAME__System();
+  sys.onRegister(ui);
+  auto comp = new __NAME__Component();
+  auto w = WidgetBuilder.make(ui)
+    .name("animated")
+    .fixedSize(100, 30)
+    .component(comp)
+    .build();
+  WidgetSystemContext ctx;
+  ctx.host = ui;
+  ctx.unclippedWidgets = [
+    VisibleWidget(w, RectF(0, 0, 100, 30), false, RectF.init),
+  ];
 
-  assert(w !is null);
-  assert(w.name == "test__NAME__");
-  assert(w.components.has!__NAME__Component());
-  assert(w.components.get!__NAME__Component().actionEvent == onRunEv);
+  // No timer while idle.
+  sys.preLayout(ctx);
+  assert(sys.timerId == invalidTimerId);
+
+  comp.isActive = true;
+  sys.preLayout(ctx);
+  assert(sys.timerId != invalidTimerId);
+  sys.onTimer(ctx, sys.timerId, 0.5f);
+  assert(comp.getElapsedSec() == 0.5f);
+
+  comp.isActive = false;
+  sys.onTimer(ctx, sys.timerId, 0.5f);
+  assert(sys.timerId == invalidTimerId);
+
+  comp.isActive = true;
+  sys.preLayout(ctx);
+  sys.onWidgetReleased(w);
+  assert(sys.timerId == invalidTimerId);
 }
 `;
 }

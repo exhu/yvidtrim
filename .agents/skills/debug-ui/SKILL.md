@@ -18,7 +18,7 @@ bugs across `yguilib`, `yvidtrim`, and `guidemo`. Use it alongside `gui-widget`
 
 Inspect every `WidgetSystem` subclass in source order by pipeline phase,
 priority, and context collection reads (`ctx.visibleWidgets`,
-`ctx.unclippedWidgets`, `ctx.root`):
+`ctx.unclippedWidgets`, `ctx.getPreLayoutWidgets`, `ctx.root`):
 
 ```bash
 rdmd .agents/skills/debug-ui/scripts/inspect_pipeline.d
@@ -55,9 +55,13 @@ Phase 2b: Timers
 Phase 3: View sync & render (WidgetSystemPipeline.updateAndRenderTree)
   |-- Controller.updateView() on dirty controllers (may set needRender)
   |-- if needRender || root.isTreeDirty() || root.isTreeLayoutDirty():
-  |     1. if preLayoutSystems && (no cached visible || treeLayoutDirty):
-  |          fLastVisibleWidgets = collectVisible(..., ignoreClip=false)
-  |     2. SystemPhase.preLayout  (sees ctx.visibleWidgets from step 1)
+  |     1. if preLayoutSystems, for each list that is empty or when
+  |        treeLayoutDirty:
+  |          ctx.unclippedWidgets = collectVisible(..., ignoreClip=true)
+  |          ctx.visibleWidgets   = collectVisible(..., ignoreClip=false)
+  |     2. SystemPhase.preLayout  (reads ctx.getPreLayoutWidgets(), i.e. the
+  |          unclipped list; recollected after each system that sets
+  |          ctx.unclippedDirty)
   |     3. if treeLayoutDirty || no cached visible:
   |          ctx.unclippedWidgets = collectVisible(..., ignoreClip=true)
   |          SystemPhase.layout   (LayoutSystem, VirtListSystem, ScrollSystem)
@@ -90,12 +94,17 @@ Key collection difference (`collect_visible.d`):
 - Hidden layers (`dialogLayer`, `popupMenuLayer` in `ui_layers.d`) and
   `autoSize()` containers often start with `RectF(0, 0, 0, 0)` until their
   first `LayoutSystem` pass.
-- If a `preLayout`-only system (`DataSystem`, `TextEditSystem`) reads
-  `ctx.visibleWidgets`, a `0x0` or off-screen ancestor culls the subtree before
-  `preLayout` runs.
-- Also check `SwitcherSystem.preLayout` (priority `-50`): if it reveals a
-  hidden child during `preLayout`, a pre-collected `ctx.visibleWidgets` will
-  not include that child until after `LayoutSystem`.
+- Built-in `preLayout` systems iterate `ctx.getPreLayoutWidgets()`, which
+  includes `0x0` and off-screen subtrees. A new or custom system that reads
+  `ctx.visibleWidgets` in `preLayout` misses them: look for it with
+  `inspect_pipeline.d --phase preLayout`.
+- A `preLayout` system that shows, hides or adds widgets must set
+  `ctx.unclippedDirty = true` (as `SwitcherSystem` and `DataSystem` do),
+  otherwise later `preLayout` systems do not see the change in this frame.
+  A system with a lower priority value has already run: it sees the new
+  widgets only in the next frame.
+- `ctx.visibleWidgets` is not refreshed during `preLayout`; it includes the
+  revealed widgets from `postLayout` on.
 
 ### 3. Passes in unit tests, fails in the real app
 - **`ModelTracker` initial version trap**: `ModelTracker` starts with
@@ -104,7 +113,8 @@ Key collection difference (`collect_visible.d`):
   returns `true` (`0 != 1`) and forces an extra Frame 2 that never happens in
   the real app after startup.
 - **Non-zero test rects**: Tests that assign an explicit `RectF(0, 0, w, h)` to
-  a hidden container bypass `0x0` culling that happens with `createDialogLayer`.
+  a hidden container hide bugs of code that reads `ctx.visibleWidgets` before
+  layout: with `createDialogLayer` the container is `0x0` and culled there.
 - **Window startup events**: Offscreen/live SDL windows emit `windowExposed` /
   `windowResized` shortly after creation, which can trigger an extra frame if
   the test uses a delay timer instead of checking immediately after Frame 1.

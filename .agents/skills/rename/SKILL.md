@@ -95,9 +95,9 @@ rdmd .agents/skills/rename/scripts/rename.d symbol \
 
 ## `module` Mode
 
-Reports the `.d` file move (`<src>.d` -> `<dst>.d`, or `package.d`) and all
-`module`, `import`, and qualified references (DUB discovers `.d` files by
-directory). It takes no path arguments.
+Reports the `.d` file move (`<src>.d` -> `<dst>.d`) and all `module`,
+`import`, and qualified references (DUB discovers `.d` files by directory). It
+takes no path arguments.
 
 ```bash
 rdmd .agents/skills/rename/scripts/rename.d module \
@@ -109,8 +109,9 @@ rdmd .agents/skills/rename/scripts/rename.d module \
 
 - **Encapsulation**: Moving a module into `internal` or across packages may
   affect `package` visibility or `yguilib` independence.
-- **No `package.d` re-exports**: Never add `public import` re-exports; update
-  consumers to import the moved module directly.
+- **No re-exports**: `package.d` files and `public import` re-exports are not
+  allowed (`codestyle.md` section 5); update consumers to import the moved
+  module directly.
 
 ## Options
 
@@ -137,5 +138,4 @@ All modes:
 `module` only:
 - `--no-move`: Update code only; do not move the file.
 - `--exact`: Rename only the module itself, leaving its submodules and
-  `package(...)` attributes; a `package.d` source moves to `<new>.d`.
-- `--as-package`: Map `NewModule` to `<path>/package.d`.
+  `package(...)` attributes.

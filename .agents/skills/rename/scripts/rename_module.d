@@ -16,7 +16,6 @@ import rename_common;
 struct Options {
   bool apply = false;
   bool noMove = false;
-  bool asPackage = false;
   bool exact = false;
   bool includeDocs = false;
   bool includeSkills = false;
@@ -31,9 +30,7 @@ struct MovePlan {
   string dstFile;
   string srcRel;
   string dstRel;
-  string mesonDir;
   string dstRoot;
-  bool isPackage = false;
   bool collision = false;
 }
 
@@ -74,9 +71,7 @@ bool hasUpperCase(string s) {
 MovePlan resolveMovePlan(
   string oldMod,
   string newMod,
-  const string[] tracked,
-  bool asPackage,
-  bool exact
+  const string[] tracked
 ) {
   MovePlan plan;
   string oldSlash = oldMod.replace(".", "/");
@@ -85,17 +80,12 @@ MovePlan resolveMovePlan(
 
   foreach (r; roots) {
     string candMod = r ~ "source/" ~ oldSlash ~ ".d";
-    string candPkg = r ~ "source/" ~ oldSlash ~ "/package.d";
     foreach (f; tracked) {
-      if (f == candMod || f == candPkg) {
+      if (f == candMod) {
         plan.found = true;
         plan.srcFile = f;
-        plan.isPackage = asPackage || (f == candPkg && !exact);
-        plan.mesonDir = r;
         plan.srcRel = f[r.length .. $];
-        string tail = plan.isPackage
-          ? "source/" ~ newSlash ~ "/package.d"
-          : "source/" ~ newSlash ~ ".d";
+        string tail = "source/" ~ newSlash ~ ".d";
         string dstRoot = (newMod == "yguilib"
           || newMod.startsWith("yguilib."))
           ? "yguilib/"
@@ -288,9 +278,7 @@ int runModuleRename(string[] args) {
       args,
       "apply|a", "Apply edits and move file (default is dry-run)", &opts.apply,
       "no-move", "Update code only; do not move .d file", &opts.noMove,
-      "exact", "Skip submodules and package(...); package.d moves to <new>.d",
-        &opts.exact,
-      "as-package", "Map NewModule to <path>/package.d", &opts.asPackage,
+      "exact", "Skip submodules and package(...) attributes", &opts.exact,
       "include-docs", "Also scan and rename in .md files", &opts.includeDocs,
       "include-skills", "Also scan .agents/skills/ files", &opts.includeSkills,
       "skip-comments", "Do not replace inside comments", &opts.skipComments,
@@ -327,8 +315,7 @@ int runModuleRename(string[] args) {
 
   string[] tracked = gitTrackedFiles();
   ScanSummary summary;
-  summary.movePlan = resolveMovePlan(
-    oldMod, newMod, tracked, opts.asPackage, opts.exact);
+  summary.movePlan = resolveMovePlan(oldMod, newMod, tracked);
 
   if (opts.apply && summary.movePlan.found && !opts.noMove &&
       summary.movePlan.collision) {

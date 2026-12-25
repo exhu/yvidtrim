@@ -153,11 +153,12 @@ CallSite[] scanWidgetCallSites(string[] files) {
  */
 ComponentUsage[] scanComponentUsages(string[] files) {
   ComponentUsage[] usages;
+  const bool[string] known = readComponentFields();
   foreach (file; files) {
     if (!exists(file) || !isFile(file)) {
       continue;
     }
-    scanFileComponentUsages(file, readText(file).splitLines(), usages);
+    scanFileComponentUsages(file, readText(file).splitLines(), known, usages);
   }
   return usages;
 }
@@ -306,30 +307,58 @@ BuilderChain[] scanBuilderChains(string[] files) {
 
 private:
 
+/// Returns the built-in component fields of `WidgetComponents`, read from its
+/// source so that new components are included.
+bool[string] readComponentFields() {
+  import std.exception : enforce;
+  import std.regex : ctRegex, matchFirst;
+
+  enum widgetFile = "yguilib/source/yguilib/widgets/widget.d";
+  auto fieldRe = ctRegex!(r"^  [A-Z][A-Za-z0-9]* ([a-z][A-Za-z0-9]*);");
+  bool[string] fields;
+  bool inStruct = false;
+  foreach (line; readText(widgetFile).splitLines()) {
+    if (!inStruct) {
+      inStruct = line.startsWith("struct WidgetComponents {");
+      continue;
+    }
+    // The fields come before the first member template.
+    if (line == "}" || line.startsWith("  template ")) {
+      break;
+    }
+    auto m = matchFirst(line, fieldRe);
+    if (!m.empty) {
+      fields[m[1]] = true;
+    }
+  }
+  enforce(fields.length > 0, "no WidgetComponents fields in " ~ widgetFile);
+  return fields;
+}
+
 void scanFileComponentUsages(
   string file,
   const string[] lines,
+  const bool[string] known,
   ref ComponentUsage[] usages
 ) {
   import std.algorithm : canFind;
+  import std.regex : ctRegex, matchAll;
 
-  static immutable string[] knownComponents = [
-    "background", "border", "textLabel", "customDraw",
-    "flexContainer", "size", "anchor",
-    "scrollableArea", "view", "focus", "defaultButton",
-    "keyboardEvent", "mouseEvent", "widgetArray",
-    "virtList", "debugDraw"
-  ];
+  auto accessRe = ctRegex!(r"\.components\.([a-z][A-Za-z0-9]*)");
 
   foreach (size_t idx, string line; lines) {
     string trimmed = line.strip();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
       continue;
     }
-    foreach (comp; knownComponents) {
-      if (trimmed.canFind(".components." ~ comp)) {
-        usages ~= ComponentUsage(file, idx + 1, comp, trimmed, false);
+    string[] seen;
+    foreach (m; matchAll(trimmed, accessRe)) {
+      const string comp = m[1];
+      if (comp !in known || seen.canFind(comp)) {
+        continue;
       }
+      seen ~= comp;
+      usages ~= ComponentUsage(file, idx + 1, comp, trimmed, false);
     }
     if (trimmed.canFind(".components.set") ||
         trimmed.canFind(".components.get") ||

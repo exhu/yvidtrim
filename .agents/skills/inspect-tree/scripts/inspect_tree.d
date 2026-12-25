@@ -2,7 +2,7 @@
 /**
  * Project tree and file classifier for yvidtrim and yguilib.
  * Helps identify:
- *  - D modules (with declared module names and role: facade, internal, test)
+ *  - D modules (with declared module names and role: internal, test)
  *  - C/C++ files (headers, sources, wrapper tests)
  *  - Build configuration files (Meson, Dub, wrap subprojects)
  *  - Documentation files (Markdown, text guides)
@@ -226,9 +226,7 @@ void inspectDlangModule(ref FileEntry entry) {
   entry.category = FileCategory.dModule;
   string base = baseName(entry.relPath);
 
-  if (base == "package.d") {
-    entry.subCategory = "package facade";
-  } else if (containsStr(entry.relPath, "/internal/")
+  if (containsStr(entry.relPath, "/internal/")
     || hasPrefix(entry.relPath, "internal/")) {
     entry.subCategory = "internal";
   } else if (hasSuffix(base, "_test.d") || containsStr(entry.relPath, "/test/")
@@ -320,19 +318,26 @@ size_t countLines(string content) {
 
 string extractModuleName(string content, string relPath) {
   string[] lines = content.splitLines();
+  bool inComment = false;
   foreach (string line; lines) {
     string trimmed = line.strip();
+    if (inComment) {
+      inComment = !containsStr(trimmed, "*/");
+      continue;
+    }
     if (trimmed.length == 0 || hasPrefix(trimmed, "//")
-      || hasPrefix(trimmed, "/*") || hasPrefix(trimmed, "*")
       || hasPrefix(trimmed, "#!")) {
+      continue;
+    }
+    if (hasPrefix(trimmed, "/*")) {
+      // Lines inside a block comment may start with anything.
+      inComment = !containsStr(trimmed[2 .. $], "*/");
       continue;
     }
     if (hasPrefix(trimmed, "module ") && hasSuffix(trimmed, ";")) {
       return trimmed[7 .. $ - 1].strip();
     }
-    if (!hasPrefix(trimmed, "/") && !hasPrefix(trimmed, "*")) {
-      break;
-    }
+    break;
   }
   return defaultModuleName(relPath);
 }

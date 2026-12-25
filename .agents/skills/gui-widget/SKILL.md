@@ -50,11 +50,11 @@ Before writing code, select the pattern that matches the control's lifecycle:
 | Tier 1: Inline  |           | Tier 2: View &  |           | Tier 3: ECS     |
 | View Hierarchy  |           | Controller      |           | WidgetSystem    |
 +-----------------+           +-----------------+           +-----------------+
-| One-off header, |           | Reusable multi- |           | Single-node     |
-| status bar, or  |           | node control    |           | visual/input    |
-| page section    |           | with internal   |           | behavior across |
-| bound to page   |           | child events &  |           | many instances  |
-| ModelTracker.   |           | model state.    |           | (60 FPS anims). |
+| One-off header, |           | A specific,     |           | Generic visual/ |
+| status bar, or  |           | reusable multi- |           | input behavior  |
+| page section    |           | node control    |           | that any widget |
+| bound to page   |           | with a model &  |           | can have; never |
+| ModelTracker.   |           | declared events |           | one control.    |
 +-----------------+           +-----------------+           +-----------------+
 | Example:        |           | Example:        |           | Example:        |
 | DemoView.       |           | TabControl      |           | ShimmerSystem   |
@@ -74,9 +74,11 @@ Page class (see `source/guidemo/view.d`).
   animation). Use raw
   `WidgetBuilder` + `.onMouseDown(...)`/`.onMouseUp(...)` only for custom
   clickable surfaces that should not have button press behavior.
-- Size text buttons to their caption: use `.autoWidth()` + `.minWidth(w)` +
-  `.fixedHeight(h)`, not `.fixedSize(w, h)`, which can cut the caption short
-  ("Selec..."). Keep `.fixedSize` for icon buttons.
+- Size text buttons to their caption: use `.sizing(SizeOptions()
+  .withAutoWidth().withMinWidth(w).withFixedHeight(h))`
+  (`yguilib.controls.options`), not `SizeOptions.fixed(w, h)`, which can cut
+  the caption short ("Selec..."). Keep `SizeOptions.fixed` for icon buttons.
+  Raw `WidgetBuilder` labels use `.autoWidth()`, `.minWidth(w)` and so on.
 - A label whose caption changes among known values (e.g. a combobox) lists
   them in `TextLabel.sizeCaptions`: the auto width fits the widest, so a
   change does not resize the widget.
@@ -118,6 +120,22 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
 - Attach `.viewEvents(renameMap)` (`EventIdMap`) and `.viewName(widgetViewName)`
   to the root widget so child `MouseEvent` triggers bubble up and get
   translated by `WidgetView`.
+- Pass user data through `ViewArguments` (examples: `checkbox.d` with
+  `checkbox_view.d`, `tabcontrol.d`; `--tier view` scaffolds this pattern):
+  - `.declareModel(param, ui.getModels().idFromType!M())` and
+    `.argModel(param, model)`: the model the control needs and its instance.
+    The type is registered once at startup (`ui.getModels().register!M(name)`).
+    `WidgetBuilder.build()` asserts that every declared model is passed and
+    has the declared type.
+  - `.declareEvent(id)` and `.argEvent(id, userEvent)`: the event the control
+    sends and the user event it becomes. An unmapped event keeps its declared
+    id, a null user event suppresses it. Declare typed events as
+    `ViewEventDef!Payload` fields of the event set.
+  - The view controller handles the internal event (identity-mapped or renamed
+    at the root by `viewEvents`), then sends the declared one from the root
+    with `passViewEvent`. It does not change the model: the user's controller
+    does, and the view shows the change in its `update()`.
+  - Use plain `renameIds` when renaming a child event is all that is needed.
 - For keys of a control, set a `KeyEvents` component
   (`yguilib.widgets.input_comp`) instead of writing a `WidgetSystem`: each
   `Binding` sends a view event without payload from the owner or `target`.
@@ -131,9 +149,12 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
   `yguilib.controls.internal.common`; both are `package(yguilib)`). Look up a
   registered view with `findWidgetView` from `yguilib.widgets.widget_view`.
 
-### Tier 3: ECS-Style Widget (`*Component` + `WidgetSystem`)
-Use when behavior or animation applies to single-node widgets automatically
-without manual controller registration.
+### Tier 3: Generic Behavior (`*Component` + `WidgetSystem`)
+Use for generic per-widget behavior or animation that any widget can have
+(focus, hover, press, state colours).
+- **Never for one control**: a checkbox, switch or radio is a widget tree of
+  generic components with a `WidgetView`, controller and model (Tier 2),
+  without its own component or system (`codestyle.md` section 5).
 - **Built-in `yguilib` components & systems**: put the component in
   `yguilib/source/yguilib/widgets/` as a dedicated field on `WidgetComponents`
   (set via `WidgetBuilder.component(comp)`, which writes built-in fields, or
@@ -153,6 +174,8 @@ without manual controller registration.
 - Process visible widgets with the component in a `WidgetSystem` across
   `SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout`
   (plus `SystemPhase.update` for non-timed Phase 2a `update(ctx)` work).
+  In `preLayout` iterate `ctx.getPreLayoutWidgets()`, not
+  `ctx.visibleWidgets`, which lacks clipped and zero-sized widgets.
 - For 60 FPS animations, register an owner-bound timer via `startTimer(16,
   TimerMode.repeat)` (or
   `host.startSystemTimer(this, 16, TimerMode.repeat)`), step animations
@@ -288,6 +311,8 @@ void buildHeader(UiRegistry registry) {
 ```
 
 ### Pattern 2: Fluent Custom Widget Builder (`*Builder`)
+`PressAction` (`yguilib.widgets.input_comp`) makes the widget react to clicks
+and, when focused, to Enter/Space. For a plain push button use `ButtonBuilder`.
 ```d
 struct MyWidgetStyle {
   float width = 120.0f;
@@ -318,6 +343,8 @@ struct MyWidgetBuilder {
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
     const string rootName = widgetName.length > 0 ? widgetName : "myWidget";
+    auto action = new PressAction();
+    action.event = actionEvent;
 
     return WidgetBuilder.make(ui)
       .parent(parent)
@@ -332,7 +359,9 @@ struct MyWidgetBuilder {
       .textColor(cfg.text)
       .fontSize(13.0f)
       .textAlign(TextLabel.Alignment.center)
-      .onMouseDown(actionEvent)
+      .handleInput(true)
+      .focus(false)
+      .component(action)
       .build();
   }
 
@@ -365,7 +394,7 @@ unittest {
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");
-    foreach (child; w.children) {
+    foreach (child; w.getChildren()) {
       verifyAllNamed(child);
     }
   }
@@ -464,15 +493,21 @@ With no query flag, runs `--summary --audit`. Scans `yguilib/source`,
 - `-l, --list`: List custom `*Builder` structs and count builder chains.
 - `-s, --summary`: Summary table of widgets and components.
 - `-w, --widgets`: List `Widget` and `WidgetBuilder` call sites.
-- `-c, --components`: List direct `WidgetComponents` accesses.
+- `-c, --components`: List direct `WidgetComponents` accesses (the built-in
+  fields are read from `widget.d`).
 - `-k, --constructors`: List types with multiple constructors.
 - `-t, --tests`: List unit tests that call `new Widget(...)` directly.
 - `-j, --json`: Print summary counts as JSON (ignores other query flags).
 - `-f, --filter <substr>`: Filter scanned files by path substring.
-- `--scaffold <WidgetName>`: Generate a widget module with a `*Style` struct,
-  fluent `*Builder`, and headless `unittest`. Add the new file to
-  `meson.build`.
+- `--scaffold <WidgetName>`: Generate a module with a headless `unittest`. DUB
+  finds the new file by itself. Inside `yguilib`, move the generated `*Style`
+  to `yguilib.style`.
 - `--tier <inline|view|system>`: Scaffold template (default: `inline`).
+  - `inline`: `*Style` and fluent `*Builder`.
+  - `view`: composite control with a model, events, `WidgetView`, controller,
+    registration function, `*Style` and `*Builder`.
+  - `system`: generic component and an animating `WidgetSystem`, without a
+    builder.
 - `-m, --module <pkg.mod>`: D module name for scaffolding.
 - `-o, --output <path>`: Output path (derived from the module if omitted).
 - `-d, --dry-run`: Print generated code without writing to disk.

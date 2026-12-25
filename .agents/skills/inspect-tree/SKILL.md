@@ -11,9 +11,9 @@ description: >-
 
 This skill provides fast, structured file and directory inspection
 tailored for the `yvidtrim` and `yguilib` codebase. It categorizes files and
-extracts metadata (e.g., declared D module names, package facades, internal
-modules, C wrapper headers/tests, Meson build configs, and documentation
-titles) to replace ad-hoc `find` and `ls` shell commands.
+extracts metadata (e.g., declared D module names, internal modules, C wrapper
+headers/tests, Meson build configs, and documentation titles) to replace
+ad-hoc `find` and `ls` shell commands.
 
 ## Core Script
 
@@ -27,7 +27,6 @@ rdmd .agents/skills/inspect-tree/scripts/inspect_tree.d [options] [path...]
 
 - **D Module Detection**: Locates `.d` files and extracts their declared
   `module <name>;` statement. Identifies module roles:
-  - `[package facade]`: Subsystem entry points (`package.d`).
   - `[internal]`: Hidden implementation modules (`internal/...`).
   - `[test]`: Unit test files (`*_test.d` or in `test/`).
   - `[module]`: Standard D modules.
