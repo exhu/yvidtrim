@@ -42,10 +42,11 @@ A model version says that *something* changed. `MainModel` holds both
 If `syncWidgets()` assigned and marked without comparing, each position change
 would redraw and re-lay out everything.
 
-That is why `updateCaption` exists. It is really a setter with marking inside,
-and it is written six times: in `yvidtrim/view.d` and in five guidemo files.
+That is why `updateCaption` exists. It is really a setter with marking inside.
 
-*Proposed:* one helper that compares and assigns but never marks:
+**Done** in `yguilib.widgets.widget_sync`: one shared `updateCaption` replaced
+the copies in the app and guidemo, and it is built on a helper that compares and
+assigns but never marks:
 
 ```d
 /// Assigns `value` to `field`; returns true if it differed.
@@ -676,8 +677,8 @@ and simple to reason about. Change it only if profiling shows a need.
 
 ## 9. Suggested order
 
-1. `assignIfChanged`, replacing the copied `updateXxx` helpers, plus the
-   missed-`update()` checker
+1. The missed-`update()` checker (`assignIfChanged` and the shared
+   `updateCaption` are done)
 2. Sink as a paint offset; stable timecode width
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites

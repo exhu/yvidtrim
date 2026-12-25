@@ -51,7 +51,7 @@ yvidtrim/
 │   │   │   └── internal/  # pipelines, yuv_pipeline, path_*, svg_path_parser,
 │   │   │                  # stencil_ops, offscreen, clip_stack, text_batch,
 │   │   │                  # text_cache, glyph_atlas, font_manager, gl_*util
-│   │   ├── widgets/       # widget.d (Widget, components), builder, fixture
+│   │   ├── widgets/       # widget (+components), widget_sync, builder, fixture
 │   │   │   ├── *_comp.d   # components (layout, drawing, input, state_look, …)
 │   │   │   └── internal/  # layout_axis (Axis), *_system, virtlist, video,
 │   │   │                  # text_edit_state, focus*, key_events

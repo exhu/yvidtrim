@@ -21,7 +21,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
@@ -77,8 +78,8 @@ final class DialogsPage {
     if (!tracker.update()) {
       return;
     }
-    syncCaption(logLabel, getLogText());
-    syncCaption(exportFileLabel, getExportFileText());
+    updateCaption(logLabel, getLogText());
+    updateCaption(exportFileLabel, getExportFileText());
   }
 
   /// Returns the log text: last event, backdrop mode, chosen file name.
@@ -302,15 +303,6 @@ private:
       .fontSize(13.0f)
       .multiline(true)
       .build();
-  }
-
-  /// Sets the caption of `label` (with a text label) when it differs.
-  static void syncCaption(Widget label, string caption) {
-    auto tl = label.components.textLabel;
-    if (tl !is null && tl.caption != caption) {
-      tl.caption = caption;
-      label.update(WidgetUpdateScope.content);
-    }
   }
 
   UiSystem ui;

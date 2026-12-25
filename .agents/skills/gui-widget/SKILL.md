@@ -246,9 +246,10 @@ follow these rules:
    - `WidgetBuilder.build()` automatically calls
      `widget.update(WidgetUpdateScope.parentView)`.
    - In `View.update()` or `onTimer` animations, assign fields directly and call
-     `widget.update(scope)` (guarding with `!=` in hot paths or every-frame
-     syncs):
-     - `components.textLabel.caption = v` -> `WidgetUpdateScope.content`
+     `widget.update(scope)` (guarding with `assignIfChanged` from
+     `yguilib.widgets.widget_sync` in hot paths or every-frame syncs):
+     - `components.textLabel.caption = v` -> `WidgetUpdateScope.content`, or
+       call `updateCaption(widget, v)` from the same module
      - `components.background.color = v`, `components.border.color = v`,
        `components.textLabel.color = v`, `inputEnabled = v` ->
        `WidgetUpdateScope.visuals`

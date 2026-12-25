@@ -13,7 +13,8 @@ import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 
 /// Event ids emitted by the Page 13 text edits.
@@ -139,11 +140,11 @@ final class TextEditPage {
     if (!changed) {
       return;
     }
-    setCaption(anyValue, formatValue(trackers.any.getModel()));
-    setCaption(timecodeValue, formatValue(trackers.timecode.getModel()));
-    setCaption(fileNameValue, formatValue(trackers.fileName.getModel()));
-    setCaption(clipboardValue, formatValue(trackers.clipboard.getModel()));
-    setCaption(logLabel, formatLog());
+    updateCaption(anyValue, formatValue(trackers.any.getModel()));
+    updateCaption(timecodeValue, formatValue(trackers.timecode.getModel()));
+    updateCaption(fileNameValue, formatValue(trackers.fileName.getModel()));
+    updateCaption(clipboardValue, formatValue(trackers.clipboard.getModel()));
+    updateCaption(logLabel, formatLog());
   }
 
   /// Returns the log text: last event and accepted/rejected counts.
@@ -324,14 +325,6 @@ private:
       .fontSize(13.0f)
       .multiline(true)
       .build();
-  }
-
-  static void setCaption(Widget label, string caption) {
-    if (label.components.textLabel !is null &&
-        label.components.textLabel.caption != caption) {
-      label.components.textLabel.caption = caption;
-      label.update(WidgetUpdateScope.content);
-    }
   }
 
   UiSystem ui;

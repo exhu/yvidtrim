@@ -16,6 +16,7 @@ import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : ScrollbarStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
@@ -190,14 +191,6 @@ final class ScrollbarsPage {
   }
 
 private:
-  static void updateCaption(Widget w, string text) {
-    if (w !is null && w.components.textLabel !is null &&
-        w.components.textLabel.caption != text) {
-      w.components.textLabel.caption = text;
-      w.update(WidgetUpdateScope.content);
-    }
-  }
-
   void updateViewport(long hScroll, long vScroll) {
     import std.format : format;
 

@@ -21,6 +21,7 @@ import yguilib.video.clock : frameFromPts, SystemClock;
 import yguilib.video.frame : VideoEos;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent;
@@ -236,14 +237,6 @@ private:
       mirror.update(WidgetUpdateScope.visuals);
     }
     updateCaption(mirrorLabel, mirrorCaption(m.mirrorFit));
-  }
-
-  static void updateCaption(Widget w, string text) {
-    if (w.components.textLabel !is null &&
-        w.components.textLabel.caption != text) {
-      w.components.textLabel.caption = text;
-      w.update(WidgetUpdateScope.content);
-    }
   }
 
   void buildPlayerSection(ref VideoPageTrackers trackers) {

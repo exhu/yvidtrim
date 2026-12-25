@@ -18,6 +18,7 @@ import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.video_comp : VideoPlacement, VideoStream,
   VideoTransform;
 import yguilib.widgets.virtlist_comp : VirtListComponent;
+import yguilib.widgets.widget_sync : updateCaption;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
 import yvidtrim.media.probe : formatTimecodeUs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
@@ -965,14 +966,6 @@ string formatScaleSource(const OptionsModel opt) {
     source ~= format!", rotated %dx%d"(turned.w, turned.h);
   }
   return source;
-}
-
-void updateCaption(Widget w, string caption) {
-  if (w.components.textLabel !is null
-      && w.components.textLabel.caption != caption) {
-    w.components.textLabel.caption = caption;
-    w.update(WidgetUpdateScope.content);
-  }
 }
 
 /// `w` must carry an `IconComponent`.

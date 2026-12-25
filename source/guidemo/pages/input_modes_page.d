@@ -29,6 +29,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption;
 
 /// Blocking context name pushed while the Inventory panel is open.
 enum string inventoryInputContext = "inventory";
@@ -709,18 +710,18 @@ private:
     foreach (i; 0 .. rebindableCommandCount) {
       const string sc = reg.shortcutText(fCommands.rebindableAt(i).id);
       const string shown = sc.length > 0 ? sc : "(unbound)";
-      setLabelCaption(shortcutLabels[i], shown);
+      updateCaption(shortcutLabels[i], shown);
       const string btnText = (m.rebindTargetIndex == cast(int) i)
         ? "Press..."
         : "Rebind";
-      setLabelCaption(rebindButtons[i], btnText);
+      updateCaption(rebindButtons[i], btnText);
     }
   }
 
   void syncRebindStatusDisplay() {
     const auto m = tracker.getModel();
-    setLabelCaption(rebindStatusLabel, m.rebindStatus);
-    setLabelCaption(jsonStatusLabel, m.jsonStatus);
+    updateCaption(rebindStatusLabel, m.rebindStatus);
+    updateCaption(jsonStatusLabel, m.jsonStatus);
   }
 
   void syncHudDisplay() {
@@ -732,24 +733,24 @@ private:
       inputModeName(ui.getInputMode()),
       formatContextChain(ui.getInputContexts())
     );
-    setLabelCaption(modeLabel, modeLine);
+    updateCaption(modeLabel, modeLine);
 
     const string cmdLine = format(
       "Last Command: %s   |   Source: %s   |   Phase: %s",
       m.lastCommandName, m.lastCommandSource, m.lastCommandPhase
     );
-    setLabelCaption(lastCmdLabel, cmdLine);
+    updateCaption(lastCmdLabel, cmdLine);
 
     const string padLine = format(
       "Gamepad L:(%.2f, %.2f)  R:(%.2f, %.2f)   |   Player:(%.0f, %.0f)",
       m.padLeftX, m.padLeftY, m.padRightX, m.padRightY, m.playerX, m.playerY
     );
-    setLabelCaption(gamepadLabel, padLine);
+    updateCaption(gamepadLabel, padLine);
 
     const string badge = m.captured
       ? "CAPTURED — Esc or F6 to release cursor"
       : "CLICK OR PRESS ENTER TO CAPTURE";
-    setLabelCaption(arenaBadge, badge);
+    updateCaption(arenaBadge, badge);
     const ColorF borderCol = m.captured
       ? ColorF(0.25f, 0.90f, 0.78f, 1.0f)
       : ColorF(0.28f, 0.34f, 0.46f, 1.0f);
@@ -776,7 +777,7 @@ private:
           "Press [Enter] or [Space] to consume one; [I] or [Esc] to close.",
         m.potionCount
       );
-      setLabelCaption(inventoryItemLabel, invText);
+      updateCaption(inventoryItemLabel, invText);
     }
     if (showSpells) {
       static immutable string[spellbookPageCount] pageDesc = [
@@ -784,19 +785,11 @@ private:
         "Page 2/3 — Frost School: Frost Nova (2), Ice Shield",
         "Page 3/3 — Arcane School: Arcane Dash (3), Blink",
       ];
-      setLabelCaption(
+      updateCaption(
         spellsPageLabel,
         pageDesc[m.spellPage % spellbookPageCount] ~
           "\nPress [Tab]/[Right]/[Left] to flip pages; [K]/[Esc] to close."
       );
-    }
-  }
-
-  static void setLabelCaption(Widget w, string text) {
-    if (w.components.textLabel !is null &&
-        w.components.textLabel.caption != text) {
-      w.components.textLabel.caption = text;
-      w.update(WidgetUpdateScope.content);
     }
   }
 

@@ -19,6 +19,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
@@ -227,14 +228,6 @@ final class VirtListPage {
   }
 
 private:
-  static void updateCaption(Widget w, string text) {
-    if (w !is null && w.components.textLabel !is null &&
-        w.components.textLabel.caption != text) {
-      w.components.textLabel.caption = text;
-      w.update(WidgetUpdateScope.content);
-    }
-  }
-
   void applyHorizontalViewportWidth(float width) {
     if (hListRoot is null || hListRoot.rect.width == width) {
       return;
