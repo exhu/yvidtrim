@@ -76,7 +76,7 @@ Each phase runs in a fresh subagent given its phase file. Commit to
 | Phase | Content | Status |
 |-------|---------|--------|
 | [01](theme-01.md) | Theme types and paint-time lookup (yguilib) | done |
-| [02](theme-02.md) | Palettes and built-in controls (yguilib) | todo |
+| [02](theme-02.md) | Palettes and built-in controls (yguilib) | done |
 | [03](theme-03.md) | guidemo | todo |
 | [04](theme-04.md) | yvidtrim colors | todo |
 | [05](theme-05.md) | yvidtrim Appearance tab and saved setting | todo |

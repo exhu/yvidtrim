@@ -26,8 +26,10 @@ enum ColorRole {
   surface,
   /// Dialogs, menus and tooltips.
   surfaceRaised,
-  /// Text fields, lists and scrollbar tracks.
+  /// Scrollbar tracks and other grooves.
   surfaceSunken,
+  /// Text fields and checkbox boxes.
+  fieldBg,
   border,
   /// Separators and other faint lines.
   borderMuted,
@@ -77,9 +79,9 @@ struct ThemePalette {
   }
 
   /// Builds a palette from one entry for every role except `none`.
-  static ThemePalette fromEntries(ThemeKind kind, in Entry[] entries) pure
-    nothrow @safe
-  {
+  static ThemePalette fromEntries(
+    ThemeKind kind, in Entry[] entries
+  ) pure nothrow @safe {
     ThemePalette p;
     p.kind = kind;
     bool[ColorRole.max + 1] seen;

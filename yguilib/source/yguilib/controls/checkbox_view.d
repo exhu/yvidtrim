@@ -238,7 +238,7 @@ private:
   void applyLook() {
     auto look = fBox.components.stateLook;
     look.isChecked = fChecked;
-    // A press changes the fill only.
+    // A press changes the fill and the mark, not the border.
     look.style.pressed.border =
       fChecked ? fStyle.checkedBoxBorder : fStyle.boxBorder;
     fBox.components.icon.setIcon(fChecked ? fMark : VectorIcon.init);
@@ -258,7 +258,7 @@ ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
     style.checkedBoxBg, style.checkedBoxBorder, style.checkColor
   );
   s.pressed = WidgetColors(
-    style.pressedBoxBg, style.boxBorder, style.checkColor
+    style.pressedBoxBg, style.boxBorder, style.pressedCheckColor
   );
   s.disabled = WidgetColors(
     style.disabledBoxBg, style.disabledBoxBorder, style.disabledCheckColor
@@ -519,7 +519,7 @@ unittest {
   assert(!f.view.update());
 }
 
-// The pressed look replaces the box fill only, and not while disabled.
+// The pressed look keeps the border; it does not show while disabled.
 unittest {
   auto f = new CheckboxFixture();
   Widget box = f.boxOf(f.root);

@@ -118,28 +118,34 @@ struct ButtonBuilder {
     return this;
   }
 
-  /// Sets the press style, replacing its colours; later `bg()`/`border()`
+  /// Sets the press style, replacing all state colours; later `bg()`/`border()`
   /// calls override the `normal` ones.
   ref ButtonBuilder style(in ButtonStyle s) return {
     buttonStyle = s;
+    isHoverTextNormal = false;
+    isPressedTextNormal = false;
     return this;
   }
 
   /// Makes the button react to the pointer: it fades to these background and
-  /// border colours while hovered, except while checked.
+  /// border colours while hovered, except while checked. The text keeps its
+  /// `normal` colour.
   ref ButtonBuilder hoverColors(B, R)(B bg, R border) return
   if (isThemeColorArg!B && isThemeColorArg!R) {
     buttonStyle.hovered.bg = bg;
     buttonStyle.hovered.border = border;
+    isHoverTextNormal = true;
     hasHover = true;
     return this;
   }
 
-  /// Sets the fully pressed background and border colours.
+  /// Sets the fully pressed background and border colours. The text keeps its
+  /// `normal` colour.
   ref ButtonBuilder pressedColors(B, R)(B bg, R border) return
   if (isThemeColorArg!B && isThemeColorArg!R) {
     buttonStyle.pressed.bg = bg;
     buttonStyle.pressed.border = border;
+    isPressedTextNormal = true;
     return this;
   }
 
@@ -232,6 +238,9 @@ private:
   string fText = "Button";
   ControlOptions fOptions;
   ActivationOptions fActivation;
+  /// Set by `hoverColors` / `pressedColors`, which take no text colour.
+  bool isHoverTextNormal = false;
+  bool isPressedTextNormal = false;
   bool hasIcon = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
@@ -260,6 +269,12 @@ private:
   StateLook makeStateLook(UiSystem ui, const PressAction action) {
     auto look = new StateLook();
     look.style = buttonStyle;
+    if (isHoverTextNormal) {
+      look.style.hovered.text = buttonStyle.normal.text;
+    }
+    if (isPressedTextNormal) {
+      look.style.pressed.text = buttonStyle.normal.text;
+    }
     look.isChecked = action.isCheckable
       ? ui.getCommands().getStateModel().getChecked(action.command)
       : isChecked;
@@ -567,6 +582,16 @@ unittest {
   assert(styled.components.stateLook.style.normal.bg == st.normal.bg);
   assert(styled.components.stateLook.style.pressed.bg ==
     ColorF(0.1f, 0.1f, 0.1f, 1.0f));
+  // The color setters without a text color keep the normal one.
+  const normal = styled.components.stateLook.style.normal;
+  assert(styled.components.stateLook.style.pressed.text == normal.text);
+  st.normal.text = gray;
+  ButtonBuilder tb;
+  auto custom = tb.hoverColors(gray, gray).style(st).hoverColors(gray, gray)
+    .build(f.ui, null, RectF(0, 0, 80, 30));
+  const look2 = custom.components.stateLook;
+  assert(look2.style.hovered.text == gray);
+  assert(look2.style.pressed == ButtonStyle.init.pressed);
 }
 
 // Mouse: hovering starts nothing; a click animates and sends one event; no

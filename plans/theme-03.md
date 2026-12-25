@@ -101,3 +101,17 @@ each options tab, help, export) in both themes, checked by eye, including 800x48
 
 Manual, by the user: in yvidtrim choose Light, restart, and check it is kept; in
 guidemo switch with Ctrl+T while the video plays and with a dialog open.
+
+## Notes from phases 1 and 2
+- Roles and palettes: `yguilib/source/yguilib/{theme,style}.d`. Controls and
+  text without explicit colors already follow the theme.
+- `WidgetColors.fromRoles(bg, border, text)`; `fixedColorWidgets(root)` in
+  `yguilib.widgets.test_fixture` lists widgets with leftover literals
+  (`CustomDraw`, video and custom components are not checked).
+- Frames are not cleared: the content layer background must cover the window;
+  give it `windowBg`.
+- `.bg(literal)` on a button leaves its text on role `text`, dark in the light
+  theme: use a pair, a role or a full `ButtonStyle`.
+- Set the text color of a widget with a `StateLook` through the look.
+- `HoverButtonController` stores resolved `ColorF`s when a button is added, and
+  the alpha chip in `layout_painter_page.d` writes back a fixed color.

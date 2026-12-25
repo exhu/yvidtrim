@@ -24,6 +24,17 @@ struct WidgetColors {
     }
   }
 
+  /// Returns the triplet of three palette roles.
+  static WidgetColors fromRoles(
+    ColorRole bg, ColorRole border, ColorRole text
+  ) pure nothrow @safe @nogc {
+    WidgetColors c;
+    c.bg = fromRole(bg);
+    c.border = fromRole(border);
+    c.text = fromRole(text);
+    return c;
+  }
+
   ThemeColor bg;
   ThemeColor border;
   ThemeColor text;
@@ -64,10 +75,10 @@ unittest {
 }
 
 /// Shared disabled state palette for composite control buttons.
-enum defaultDisabledColors = WidgetColors(
-  ColorF(0.11f, 0.12f, 0.15f, 1.0f),
-  ColorF(0.19f, 0.21f, 0.25f, 1.0f),
-  ColorF(0.39f, 0.42f, 0.48f, 1.0f)
+enum defaultDisabledColors = WidgetColors.fromRoles(
+  ColorRole.controlDisabledBg,
+  ColorRole.controlDisabledBorder,
+  ColorRole.textDisabled
 );
 
 /// Default corner radius of the `roundBg` / `roundBorder` builder methods.
@@ -83,11 +94,11 @@ enum defaultBorderRadius = 10.0f;
 enum defaultBorderWidth = 2.0f;
 
 /// Colour and width of a border created by `WidgetBuilder`.
-enum defaultBuilderBorderColor = ColorF(1, 1, 1, 1);
+enum defaultBuilderBorderColor = fromRole(ColorRole.text);
 enum defaultBuilderBorderWidth = 1.0f;
 
 /// Default text colour of a `TextLabel` component.
-enum defaultTextLabelColor = ColorF(1, 1, 1, 1);
+enum defaultTextLabelColor = fromRole(ColorRole.text);
 
 /// Default dash and gap lengths of a dashed `Border`.
 enum defaultBorderDashLen = 5.0f;
@@ -123,9 +134,8 @@ struct IconStyle {
 
 /// Visual style of the focus ring.
 struct FocusRingStyle {
-  /// Ring colour: a saturated mid-blue that reads on dark and light
-  /// backgrounds.
-  ThemeColor color = ColorF(0.25f, 0.62f, 1.0f, 1.0f);
+  /// Ring colour: reads on the surfaces and on accent backgrounds.
+  ThemeColor color = fromRole(ColorRole.focusRing);
   /// Ring thickness in logic points (grows inwards from the ring rect).
   float lineWidth = 2.0f;
   /// Distance from the widget edge to the ring's outer edge (positive =
@@ -138,29 +148,21 @@ struct FocusRingStyle {
 /// Press animation and state colours of a `StateLook`, e.g. of a button.
 struct ButtonStyle {
   /// Resting colours; the builder's bg/border/text settings override them.
-  WidgetColors normal = WidgetColors(
-    ColorF(0.20f, 0.22f, 0.28f, 1.0f),
-    ColorF(0.35f, 0.38f, 0.48f, 1.0f),
-    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
+  WidgetColors normal = WidgetColors.fromRoles(
+    ColorRole.controlBg, ColorRole.controlBorder, ColorRole.text
   );
-  /// Fully pressed colours (text colour is not animated).
-  WidgetColors pressed = WidgetColors(
-    ColorF(0.12f, 0.13f, 0.17f, 1.0f),
-    ColorF(0.55f, 0.60f, 0.75f, 1.0f),
-    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
+  /// Fully pressed colours.
+  WidgetColors pressed = WidgetColors.fromRoles(
+    ColorRole.controlPressedBg, ColorRole.controlPressedBorder, ColorRole.text
   );
   /// Fully hovered colours, shown only below a `HoverState` and while not
-  /// checked (text colour is not animated).
-  WidgetColors hovered = WidgetColors(
-    ColorF(0.28f, 0.38f, 0.55f, 1.0f),
-    ColorF(0.50f, 0.70f, 1.0f, 1.0f),
-    ColorF(0.95f, 0.95f, 0.95f, 1.0f)
+  /// checked.
+  WidgetColors hovered = WidgetColors.fromRoles(
+    ColorRole.controlHoverBg, ColorRole.controlHoverBorder, ColorRole.text
   );
   /// Resting colours while a toggle/checkable button is checked.
-  WidgetColors checked = WidgetColors(
-    ColorF(0.16f, 0.44f, 0.62f, 1.0f),
-    ColorF(0.34f, 0.76f, 0.96f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  WidgetColors checked = WidgetColors.fromRoles(
+    ColorRole.toggleBg, ColorRole.toggleBorder, ColorRole.onAccent
   );
   /// Muted colours shown while the button is disabled.
   WidgetColors disabled = defaultDisabledColors;
@@ -192,19 +194,21 @@ struct CheckboxStyle {
   Insets padding = Insets(4.0f, 4.0f, 4.0f, 4.0f);
 
   /// Box fill colour when unchecked.
-  ThemeColor boxBg = ColorF(0.14f, 0.16f, 0.21f, 1.0f);
+  ThemeColor boxBg = fromRole(ColorRole.fieldBg);
   /// Box border colour when unchecked.
-  ThemeColor boxBorder = ColorF(0.42f, 0.46f, 0.56f, 1.0f);
+  ThemeColor boxBorder = fromRole(ColorRole.controlBorder);
   /// Box fill colour while pressed.
-  ThemeColor pressedBoxBg = ColorF(0.10f, 0.12f, 0.16f, 1.0f);
+  ThemeColor pressedBoxBg = fromRole(ColorRole.controlPressedBg);
+  /// Checkmark stroke colour while pressed.
+  ThemeColor pressedCheckColor = fromRole(ColorRole.text);
   /// Box fill colour when checked.
-  ThemeColor checkedBoxBg = ColorF(0.16f, 0.44f, 0.62f, 1.0f);
+  ThemeColor checkedBoxBg = fromRole(ColorRole.toggleBg);
   /// Box border colour when checked.
-  ThemeColor checkedBoxBorder = ColorF(0.34f, 0.76f, 0.96f, 1.0f);
+  ThemeColor checkedBoxBorder = fromRole(ColorRole.toggleBorder);
   /// Checkmark stroke colour when checked.
-  ThemeColor checkColor = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+  ThemeColor checkColor = fromRole(ColorRole.onAccent);
   /// Caption text colour when enabled.
-  ThemeColor textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ThemeColor textColor = fromRole(ColorRole.text);
 
   /// Muted box fill colour when disabled.
   ThemeColor disabledBoxBg = defaultDisabledColors.bg;
@@ -218,10 +222,8 @@ struct CheckboxStyle {
 
 /// Visual styling and positioning options for a tooltip popup layer.
 struct TooltipStyle {
-  WidgetColors colors = WidgetColors(
-    ColorF(0.10f, 0.12f, 0.16f, 0.94f),
-    ColorF(0.36f, 0.42f, 0.54f, 0.96f),
-    ColorF(0.95f, 0.96f, 0.98f, 1.0f)
+  WidgetColors colors = WidgetColors.fromRoles(
+    ColorRole.surfaceRaised, ColorRole.border, ColorRole.text
   );
   float cornerRadius = 5.0f;
   float borderWidth = 1.0f;
@@ -234,20 +236,20 @@ struct TooltipStyle {
   PointF cursorOffset = PointF(12.0f, 18.0f);
   /// Drop shadow at full opacity (fades with the popup; alpha 0 disables).
   BoxShadow shadow = BoxShadow(
-    PointF(2.0f, 3.0f), 6.0f, ColorF(0, 0, 0, 0.4f)
+    PointF(2.0f, 3.0f), 6.0f, fromRole(ColorRole.shadow)
   );
 }
 
 /// Visual styling and placement options of a popup menu.
 struct PopupMenuStyle {
-  ThemeColor bg = ColorF(0.12f, 0.14f, 0.18f, 0.98f);
-  ThemeColor border = ColorF(0.32f, 0.37f, 0.47f, 1.0f);
-  ThemeColor text = ColorF(0.92f, 0.94f, 0.98f, 1.0f);
-  ThemeColor disabledText = ColorF(0.45f, 0.48f, 0.55f, 1.0f);
-  ThemeColor shortcutText = ColorF(0.62f, 0.67f, 0.76f, 1.0f);
-  ThemeColor highlightBg = ColorF(0.20f, 0.45f, 0.85f, 1.0f);
-  ThemeColor highlightText = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
-  ThemeColor separator = ColorF(0.28f, 0.32f, 0.40f, 1.0f);
+  ThemeColor bg = fromRole(ColorRole.surfaceRaised);
+  ThemeColor border = fromRole(ColorRole.border);
+  ThemeColor text = fromRole(ColorRole.text);
+  ThemeColor disabledText = fromRole(ColorRole.textDisabled);
+  ThemeColor shortcutText = fromRole(ColorRole.textMuted);
+  ThemeColor highlightBg = fromRole(ColorRole.accent);
+  ThemeColor highlightText = fromRole(ColorRole.onAccent);
+  ThemeColor separator = fromRole(ColorRole.borderMuted);
   float fontSize = 13.0f;
   float rowHeight = 26.0f;
   Insets panelPadding = Insets.vh(4.0f, 4.0f);
@@ -270,7 +272,7 @@ struct PopupMenuStyle {
   PointF cursorOffset = PointF(1.0f, 1.0f);
   /// Drop shadow of the panel (alpha 0 disables it).
   BoxShadow shadow = BoxShadow(
-    PointF(3.0f, 4.0f), 8.0f, ColorF(0, 0, 0, 0.45f)
+    PointF(3.0f, 4.0f), 8.0f, fromRole(ColorRole.shadow)
   );
 }
 
@@ -293,12 +295,12 @@ struct ComboBoxStyle {
 
 /// Visual style of a text edit.
 struct TextEditStyle {
-  ThemeColor bg = ColorF(0.10f, 0.11f, 0.14f, 1.0f);
-  ThemeColor border = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
-  ThemeColor text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-  ThemeColor selectionBg = ColorF(0.22f, 0.40f, 0.70f, 1.0f);
-  ThemeColor caret = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
-  ThemeColor preeditUnderline = ColorF(0.95f, 0.80f, 0.30f, 1.0f);
+  ThemeColor bg = fromRole(ColorRole.fieldBg);
+  ThemeColor border = fromRole(ColorRole.controlBorder);
+  ThemeColor text = fromRole(ColorRole.text);
+  ThemeColor selectionBg = fromRole(ColorRole.selectionBg);
+  ThemeColor caret = fromRole(ColorRole.text);
+  ThemeColor preeditUnderline = fromRole(ColorRole.warning);
   /// Thickness of the IME preedit underline in logical pixels.
   float preeditUnderlineWidth = 1.0f;
   /// Font point size.
@@ -344,23 +346,17 @@ struct ScrollbarStyle {
   float trackBorderWidth = 1.0f;
   float thumbBorderWidth = 1.0f;
 
-  ThemeColor trackBg = ColorF(0.10f, 0.12f, 0.15f, 1.0f);
-  ThemeColor trackBorder = ColorF(0.20f, 0.23f, 0.29f, 1.0f);
+  ThemeColor trackBg = fromRole(ColorRole.surfaceSunken);
+  ThemeColor trackBorder = fromRole(ColorRole.borderMuted);
 
-  WidgetColors arrow = WidgetColors(
-    ColorF(0.16f, 0.19f, 0.25f, 1.0f),
-    ColorF(0.28f, 0.33f, 0.42f, 1.0f),
-    ColorF(0.88f, 0.92f, 0.98f, 1.0f)
+  WidgetColors arrow = WidgetColors.fromRoles(
+    ColorRole.controlBg, ColorRole.controlBorder, ColorRole.text
   );
-  WidgetColors thumb = WidgetColors(
-    ColorF(0.32f, 0.46f, 0.68f, 1.0f),
-    ColorF(0.45f, 0.62f, 0.88f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  WidgetColors thumb = WidgetColors.fromRoles(
+    ColorRole.thumb, ColorRole.thumbBorder, ColorRole.text
   );
-  WidgetColors thumbDrag = WidgetColors(
-    ColorF(0.42f, 0.62f, 0.92f, 1.0f),
-    ColorF(0.62f, 0.80f, 1.0f, 1.0f),
-    ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+  WidgetColors thumbDrag = WidgetColors.fromRoles(
+    ColorRole.thumbActive, ColorRole.thumbActiveBorder, ColorRole.text
   );
   WidgetColors disabled = defaultDisabledColors;
   /// Auto-repeat of the dec/inc arrow buttons while held.
@@ -374,13 +370,13 @@ enum defaultTabButtonRadius = 4.0f;
 enum defaultTabButtonFontSize = 13.0f;
 
 /// Visual colors for active and inactive tab buttons.
-enum tabActiveBg = ColorF(0.20f, 0.45f, 0.85f, 1.0f);
-enum tabActiveBorder = ColorF(0.40f, 0.70f, 1.0f, 1.0f);
-enum tabActiveText = ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+enum tabActiveBg = fromRole(ColorRole.accent);
+enum tabActiveBorder = fromRole(ColorRole.accentBorder);
+enum tabActiveText = fromRole(ColorRole.onAccent);
 
-enum tabInactiveBg = ColorF(0.16f, 0.18f, 0.23f, 1.0f);
-enum tabInactiveBorder = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
-enum tabInactiveText = ColorF(0.80f, 0.85f, 0.95f, 1.0f);
+enum tabInactiveBg = fromRole(ColorRole.controlBg);
+enum tabInactiveBorder = fromRole(ColorRole.controlBorder);
+enum tabInactiveText = fromRole(ColorRole.text);
 
 /// Color triplets for active and inactive tab button states.
 enum tabActiveColors = WidgetColors(
@@ -439,8 +435,8 @@ struct TabbedPanelStyle {
   TabControlStyle tabs;
   float tabGap = 4.0f;
   float panelGap = 0.0f;
-  ThemeColor contentBg = ColorF(0.08f, 0.10f, 0.14f, 1.0f);
-  ThemeColor contentBorder = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
+  ThemeColor contentBg = fromRole(ColorRole.surface);
+  ThemeColor contentBorder = fromRole(ColorRole.border);
   float contentRadius = 6.0f;
   float contentBorderWidth = 1.0f;
   Insets contentPadding = Insets.all(12.0f);
@@ -457,10 +453,10 @@ struct VirtListStyle {
   float defaultItemMainSize = defaultVirtListItemMainSize;
   float cornerRadius = 6.0f;
   Insets viewportPadding = Insets.all(4.0f);
-  ThemeColor viewportBg = ColorF(0.08f, 0.10f, 0.13f, 1.0f);
-  ThemeColor viewportBorder = ColorF(0.24f, 0.30f, 0.40f, 1.0f);
-  ThemeColor cornerBg = ColorF(0.10f, 0.12f, 0.15f, 1.0f);
-  ThemeColor cornerBorder = ColorF(0.20f, 0.23f, 0.29f, 1.0f);
+  ThemeColor viewportBg = fromRole(ColorRole.surface);
+  ThemeColor viewportBorder = fromRole(ColorRole.border);
+  ThemeColor cornerBg = fromRole(ColorRole.surfaceSunken);
+  ThemeColor cornerBorder = fromRole(ColorRole.borderMuted);
   float viewportBorderWidth = 1.0f;
   float cornerBorderWidth = 1.0f;
   ScrollbarStyle scrollbarStyle;
@@ -482,9 +478,9 @@ struct ScrollableTextBoxStyle {
   float borderWidth = 1.0f;
   float fontSize = 13.0f;
   Insets viewportPadding = Insets.all(10.0f);
-  ThemeColor viewportBg = ColorF(0.07f, 0.09f, 0.12f, 1.0f);
-  ThemeColor viewportBorder = ColorF(0.22f, 0.26f, 0.34f, 1.0f);
-  ThemeColor textColor = ColorF(0.88f, 0.91f, 0.96f, 1.0f);
+  ThemeColor viewportBg = fromRole(ColorRole.surface);
+  ThemeColor viewportBorder = fromRole(ColorRole.border);
+  ThemeColor textColor = fromRole(ColorRole.text);
   TextLabel.Alignment textAlign = TextLabel.Alignment.left;
   ScrollbarStyle scrollbarStyle;
 }
@@ -492,7 +488,7 @@ struct ScrollableTextBoxStyle {
 /// Visual styling and sizing of the built-in dialog parts.
 struct DialogStyle {
   /// Backdrop colour of the dialog layer: a semitransparent dim.
-  ThemeColor backdrop = ColorF(0.02f, 0.03f, 0.05f, 0.72f);
+  ThemeColor backdrop = fromRole(ColorRole.backdrop);
   /// Default dialog card width.
   float cardWidth = 480.0f;
   /// Default dialog card height.
@@ -508,14 +504,14 @@ struct DialogStyle {
   /// Corner radius of a dialog card background.
   float cardRadius = 8.0f;
   /// Default dialog card background colour.
-  ThemeColor cardBg = ColorF(0.11f, 0.13f, 0.17f, 0.98f);
+  ThemeColor cardBg = fromRole(ColorRole.surfaceRaised);
   /// Default dialog card border colour.
-  ThemeColor cardBorder = ColorF(0.32f, 0.38f, 0.48f, 1.0f);
+  ThemeColor cardBorder = fromRole(ColorRole.border);
   /// Border width of a dialog card.
   float cardBorderWidth = 1.0f;
   /// Default dialog card drop shadow (right-bottom).
   BoxShadow cardShadow = BoxShadow(
-    PointF(4.0f, 6.0f), 16.0f, ColorF(0, 0, 0, 0.5f)
+    PointF(4.0f, 6.0f), 16.0f, fromRole(ColorRole.shadow)
   );
   /// Height of a dialog header row.
   float headerHeight = 30.0f;
@@ -524,7 +520,7 @@ struct DialogStyle {
   /// Initial height of the dialog header title label.
   float titleHeight = 24.0f;
   /// Default dialog header title colour.
-  ThemeColor titleColor = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
+  ThemeColor titleColor = fromRole(ColorRole.text);
   /// Dialog header title font size in points.
   float titleFontSize = 16.0f;
   /// Width of the header Close button.
@@ -552,8 +548,9 @@ immutable ThemePalette darkPalette = ThemePalette.fromEntries(
     PaletteEntry(ColorRole.surface, ColorF(0.08f, 0.10f, 0.14f)),
     PaletteEntry(ColorRole.surfaceRaised, ColorF(0.12f, 0.14f, 0.18f)),
     PaletteEntry(ColorRole.surfaceSunken, ColorF(0.10f, 0.12f, 0.15f)),
+    PaletteEntry(ColorRole.fieldBg, ColorF(0.10f, 0.11f, 0.14f)),
     PaletteEntry(ColorRole.border, ColorF(0.30f, 0.35f, 0.45f)),
-    PaletteEntry(ColorRole.borderMuted, ColorF(0.20f, 0.23f, 0.29f)),
+    PaletteEntry(ColorRole.borderMuted, ColorF(0.24f, 0.27f, 0.34f)),
     PaletteEntry(ColorRole.controlBg, ColorF(0.20f, 0.22f, 0.28f)),
     PaletteEntry(ColorRole.controlBorder, ColorF(0.35f, 0.38f, 0.48f)),
     PaletteEntry(ColorRole.controlHoverBg, ColorF(0.28f, 0.38f, 0.55f)),
@@ -564,7 +561,7 @@ immutable ThemePalette darkPalette = ThemePalette.fromEntries(
     PaletteEntry(ColorRole.controlDisabledBorder, ColorF(0.19f, 0.21f, 0.25f)),
     PaletteEntry(ColorRole.text, ColorF(0.95f, 0.95f, 0.95f)),
     PaletteEntry(ColorRole.textMuted, ColorF(0.62f, 0.67f, 0.76f)),
-    PaletteEntry(ColorRole.textDisabled, ColorF(0.39f, 0.42f, 0.48f)),
+    PaletteEntry(ColorRole.textDisabled, ColorF(0.42f, 0.45f, 0.52f)),
     PaletteEntry(ColorRole.accent, ColorF(0.20f, 0.45f, 0.85f)),
     PaletteEntry(ColorRole.accentBorder, ColorF(0.40f, 0.70f, 1.0f)),
     PaletteEntry(ColorRole.toggleBg, ColorF(0.16f, 0.44f, 0.62f)),
@@ -593,10 +590,11 @@ immutable ThemePalette lightPalette = ThemePalette.fromEntries(
     PaletteEntry(ColorRole.surface, ColorF(0.96f, 0.965f, 0.975f)),
     PaletteEntry(ColorRole.surfaceRaised, ColorF(1.0f, 1.0f, 1.0f)),
     PaletteEntry(ColorRole.surfaceSunken, ColorF(0.92f, 0.93f, 0.95f)),
+    PaletteEntry(ColorRole.fieldBg, ColorF(1.0f, 1.0f, 1.0f)),
     PaletteEntry(ColorRole.border, ColorF(0.72f, 0.75f, 0.80f)),
     PaletteEntry(ColorRole.borderMuted, ColorF(0.82f, 0.84f, 0.88f)),
     PaletteEntry(ColorRole.controlBg, ColorF(0.98f, 0.985f, 0.99f)),
-    PaletteEntry(ColorRole.controlBorder, ColorF(0.66f, 0.70f, 0.76f)),
+    PaletteEntry(ColorRole.controlBorder, ColorF(0.56f, 0.60f, 0.67f)),
     PaletteEntry(ColorRole.controlHoverBg, ColorF(0.86f, 0.92f, 1.0f)),
     PaletteEntry(ColorRole.controlHoverBorder, ColorF(0.25f, 0.52f, 0.90f)),
     PaletteEntry(ColorRole.controlPressedBg, ColorF(0.80f, 0.84f, 0.90f)),
@@ -616,7 +614,7 @@ immutable ThemePalette lightPalette = ThemePalette.fromEntries(
     PaletteEntry(ColorRole.thumbActive, ColorF(0.42f, 0.56f, 0.78f)),
     PaletteEntry(ColorRole.thumbActiveBorder, ColorF(0.30f, 0.45f, 0.70f)),
     PaletteEntry(ColorRole.selectionBg, ColorF(0.68f, 0.82f, 1.0f)),
-    PaletteEntry(ColorRole.focusRing, ColorF(0.10f, 0.45f, 0.90f)),
+    PaletteEntry(ColorRole.focusRing, ColorF(0.04f, 0.18f, 0.48f)),
     PaletteEntry(ColorRole.danger, ColorF(0.78f, 0.15f, 0.15f)),
     PaletteEntry(ColorRole.dangerBg, ColorF(0.78f, 0.20f, 0.20f)),
     PaletteEntry(ColorRole.dangerBorder, ColorF(0.62f, 0.14f, 0.14f)),
@@ -635,9 +633,11 @@ ThemeModel makeThemeModel() {
 
 private:
 
+alias fromRole = ThemeColor.fromRole;
 alias PaletteEntry = ThemePalette.Entry;
 
-// Text contrast (WCAG) in both palettes; disabled text is exempt.
+// Contrast (WCAG) of the pairs used by the built-in controls in both palettes;
+// disabled text is exempt.
 unittest {
   import std.algorithm.comparison : max, min;
   import std.format : format;
@@ -663,21 +663,27 @@ unittest {
 
   with (ColorRole) {
     foreach (p; [&darkPalette, &lightPalette]) {
-      foreach (bg; [windowBg, surface, surfaceRaised, surfaceSunken]) {
+      foreach (bg; [
+        windowBg, surface, surfaceRaised, surfaceSunken, fieldBg, controlBg
+      ]) {
         check(*p, text, bg, 4.5);
         check(*p, textMuted, bg, 3.0);
+        check(*p, focusRing, bg, 3.0);
+      }
+      foreach (bg; [windowBg, surface, surfaceRaised, surfaceSunken]) {
         foreach (fg; [danger, warning, success]) {
           check(*p, fg, bg, 4.5);
         }
       }
-      foreach (bg; [
-        controlBg, controlHoverBg, controlPressedBg, selectionBg
-      ]) {
+      foreach (bg; [controlHoverBg, controlPressedBg, selectionBg]) {
         check(*p, text, bg, 4.5);
       }
       foreach (bg; [accent, toggleBg, dangerBg]) {
         check(*p, onAccent, bg, 4.5);
       }
+      check(*p, focusRing, accent, 1.5);
+      check(*p, thumb, surfaceSunken, 1.5);
+      check(*p, controlBorder, fieldBg, 1.5);
     }
   }
 }

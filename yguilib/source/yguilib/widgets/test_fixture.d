@@ -1,5 +1,87 @@
 module yguilib.widgets.test_fixture;
 
+import yguilib.widgets.widget : Widget;
+
+// Outside `version (unittest)`: the tests of an application link a library
+// built without its own unit tests.
+
+/**
+ * Returns the widgets in the tree of `root`, hidden ones included, with a color
+ * that is the same in both themes: a literal `ColorF` that was not replaced by
+ * a role or a pair. Checks background, shadow, border, text label, text edit
+ * and all states of a `StateLook`.
+ *
+ * Fully transparent colors and black shadows are not reported. What
+ * `CustomDraw`, video surfaces and custom components draw is not checked.
+ */
+Widget[] fixedColorWidgets(Widget root) {
+  assert(root !is null, "root must not be null");
+  Widget[] found;
+  if (hasFixedColor(root)) {
+    found ~= root;
+  }
+  foreach (child; root.getChildren()) {
+    found ~= fixedColorWidgets(child);
+  }
+  return found;
+}
+
+private:
+
+bool hasFixedColor(const Widget w) {
+  import yguilib.render.render_types : ColorF;
+  import yguilib.style : BoxShadow, darkPalette;
+  import yguilib.theme : ThemeColor;
+  import yguilib.widgets.drawing_comp : Background, Border;
+
+  static bool isLiteral(in ThemeColor c) {
+    return c.isFixed() && c.isVisible();
+  }
+
+  static bool isLiteralShadow(in BoxShadow s) {
+    const ColorF c = s.color.resolve(darkPalette);
+    return s.isVisible() && isLiteral(s.color) &&
+      (c.r > 0.0f || c.g > 0.0f || c.b > 0.0f);
+  }
+
+  const c = &w.components;
+  const bool hasBg = c.background !is null &&
+    c.background.style != Background.Style.none;
+  const bool hasBorder = c.border !is null &&
+    c.border.style != Border.Style.none && c.border.width > 0.0f;
+  const bool hasText = c.textLabel !is null;
+
+  if (hasBg && isLiteralShadow(c.background.shadow)) {
+    return true;
+  }
+  if (c.textEdit !is null) {
+    foreach (ref field; c.textEdit.style.tupleof) {
+      static if (is(immutable typeof(field) == immutable ThemeColor)) {
+        if (isLiteral(field)) {
+          return true;
+        }
+      }
+    }
+  }
+  if (c.stateLook is null) {
+    return hasBg && isLiteral(c.background.color) ||
+      hasBorder && isLiteral(c.border.color) ||
+      hasText && isLiteral(c.textLabel.color);
+  }
+  // The look sets the component colors; during a fade they are literals.
+  const s = &c.stateLook.style;
+  foreach (ref state; [
+    s.normal, s.hovered, s.pressed, s.checked, s.disabled
+  ]) {
+    if (hasBg && isLiteral(state.bg) ||
+        hasBorder && isLiteral(state.border) ||
+        hasText && isLiteral(state.text)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 version (unittest):
 package(yguilib):
 
@@ -14,7 +96,7 @@ import yguilib.style : makeThemeModel;
 import yguilib.theme : isThemeColorArg, ThemeModel;
 import yguilib.timers : TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : ViewComponent, Widget, WidgetComponent;
+import yguilib.widgets.widget : ViewComponent, WidgetComponent;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.input_comp : MouseEvent;
@@ -694,4 +776,74 @@ unittest {
   assert(host.timerMeta[tid].mode == TimerMode.repeat);
   host.stopTimer(tid);
   assert(!host.isTimerActive(tid));
+}
+
+// fixedColorWidgets: literals are found in every checked component, also in
+// hidden subtrees; roles, pairs, transparent colors and black shadows are not.
+unittest {
+  import yguilib.render.render_types : PointF;
+  import yguilib.style : BoxShadow;
+  import yguilib.theme : ColorRole, ThemeColor;
+  import yguilib.model : ModelTracker;
+  import yguilib.widgets.state_look_comp : StateLook;
+  import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
+
+  const red = ColorF(1, 0, 0, 1);
+  const role = ThemeColor.fromRole(ColorRole.accent);
+  auto fix = new WidgetFixture();
+  auto root = fix.makeRootWithSize(200, 100);
+  auto hidden = fix.makeChildWithSize(root, 50, 50);
+  hidden.visible = false;
+  auto w = fix.makeChildWithSize(hidden, 20, 20);
+
+  void check(bool isFound) {
+    assert(fixedColorWidgets(root) == (isFound ? [w] : []));
+  }
+
+  check(false);
+  fix.withBackground(w, red, Background.Style.none, 0);
+  check(false);
+  auto bg = new Background(role, Background.Style.rect, 0);
+  w.components.background = bg;
+  check(false);
+  bg.color = red;
+  check(true);
+  bg.color = ThemeColor.fromPair(red, ColorF(0, 1, 0, 1));
+  check(false);
+  bg.color = ColorF(1, 1, 1, 0);
+  check(false);
+  bg.shadow = BoxShadow(PointF(1, 1), 2, ColorF(0, 0, 0, 0.3f));
+  check(false);
+  bg.shadow.color = red;
+  check(true);
+  bg.shadow.color = role;
+
+  fix.withBorder(w, red, 0);
+  check(false);
+  w.components.border.width = 1;
+  check(true);
+  w.components.border.color = role;
+  fix.withText(w, "", red);
+  check(true);
+  w.components.textLabel.color = role;
+  check(false);
+
+  auto edit = new TextEditComponent(
+    ModelTracker!TextEditModel(new TextEditModel())
+  );
+  w.components.textEdit = edit;
+  check(false);
+  edit.style.caret = red;
+  check(true);
+  edit.style.caret = role;
+
+  // The states of a look count, not the color shown during a fade.
+  auto look = new StateLook();
+  w.components.stateLook = look;
+  bg.color = red;
+  check(false);
+  look.style.pressed.text = red;
+  check(true);
+  w.components.textLabel = null;
+  check(false);
 }

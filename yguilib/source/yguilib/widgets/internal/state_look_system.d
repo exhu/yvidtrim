@@ -76,6 +76,18 @@ final class StateLookSystem : WidgetSystem {
     }
   }
 
+  /// Mixes running fades from the colors of the new theme. Settled looks keep
+  /// color references and need nothing.
+  override void onThemeChanged(ref WidgetSystemContext ctx) {
+    foreach (i; 0 .. lit.length) {
+      Widget w = lit[i];
+      auto look = w.components.stateLook;
+      if (look !is null && isEffectivelyEnabled(w)) {
+        look.showAnimatedColors(w, ctx.getPalette());
+      }
+    }
+  }
+
   override void onWidgetReleased(Widget w) {
     anim.remove(w);
     lit.remove(w);
@@ -135,6 +147,7 @@ private:
 
 version (unittest) {
   import yguilib.render.render_types : ColorF, RectF;
+  import yguilib.theme : ThemeColor;
   import yguilib.widgets.drawing_comp : Background;
   import yguilib.widgets.layout_comp : Insets, Size;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost;
@@ -205,8 +218,8 @@ version (unittest) {
       assert(!host.isFrameRequested(sys));
     }
 
-    ColorF bg() {
-      return host.getTheme().colorFrom(w.components.background.color);
+    ThemeColor bg() {
+      return w.components.background.color;
     }
   }
 }
@@ -410,7 +423,7 @@ unittest {
 // Fades mix resolved colors; a settled look keeps the reference, so that it
 // follows a theme switch.
 unittest {
-  import yguilib.theme : ColorRole, ThemeColor, ThemeKind;
+  import yguilib.theme : ColorRole, ThemeKind;
 
   const rest = ThemeColor.fromPair(ColorF(0, 0, 0, 1), ColorF(1, 1, 1, 1));
   const hovered = ThemeColor.fromRole(ColorRole.accent);
@@ -426,10 +439,89 @@ unittest {
   f.tick();
   assert(bg.color.isFixed());
   // Close to white: the fade starts from the light half of the pair.
-  assert(f.bg().r > 0.5f && f.bg().r < 1.0f);
+  const float r = f.host.getTheme().colorFrom(f.bg()).r;
+  assert(r > 0.5f && r < 1.0f);
   f.settle();
   assert(bg.color == hovered);
   f.setHovered(false);
   f.settle();
   assert(bg.color == rest);
+}
+
+// A theme switch during a fade, while hovered and while pressed: the fade
+// goes on between the new colors, settled looks need no change.
+unittest {
+  import yguilib.render.render_types : lerpColor;
+  import yguilib.theme : ThemeKind, ThemeModel;
+
+  void check(LookFixture f, void delegate(bool) setLit) {
+    ThemeModel theme = f.host.getTheme();
+    void switchTheme(ThemeKind kind) {
+      f.clearDirty();
+      theme.setKind(kind);
+      f.sys.onThemeChanged(f.ctx);
+    }
+
+    void checkFade(float t, in ThemeColor target) {
+      assert(t > 0.0f && t < 1.0f);
+      assert(f.bg() == lerpColor(
+        theme.colorFrom(f.look.style.normal.bg), theme.colorFrom(target), t
+      ));
+    }
+
+    const bool isPress = f.root.components.hoverState is null;
+    const target = isPress ? f.look.style.pressed.bg : f.look.style.hovered.bg;
+    float progress() {
+      return isPress ? f.look.getPressProgress() : f.look.getHoverProgress();
+    }
+
+    setLit(true);
+    f.tick();
+    checkFade(progress(), target);
+    switchTheme(ThemeKind.light);
+    checkFade(progress(), target);
+    assert(f.w.getDirty() && !f.w.getLayoutDirty());
+
+    f.settle();
+    assert(f.bg() == target);
+    switchTheme(ThemeKind.dark);
+    assert(f.bg() == target && !f.w.getDirty());
+
+    setLit(false);
+    f.tick();
+    switchTheme(ThemeKind.light);
+    checkFade(progress(), target);
+    f.settle();
+    assert(f.bg() == f.look.style.normal.bg);
+  }
+
+  auto hover = new LookFixture();
+  check(hover, &hover.setHovered);
+  auto press = new LookFixture();
+  press.root.components.hoverState = null;
+  check(press, &press.setPressed);
+}
+
+// The text fades with the face: white on a checked button, dark on the light
+// pressed one.
+unittest {
+  import yguilib.widgets.drawing_comp : TextLabel;
+
+  auto f = new LookFixture();
+  f.w.components.textLabel = new TextLabel("a", ColorF(1, 0, 0, 1));
+  ThemeColor text() {
+    return f.w.components.textLabel.color;
+  }
+
+  f.look.isChecked = true;
+  f.look.reset(f.w);
+  assert(text() == f.look.style.checked.text);
+  f.setPressed(true);
+  f.tick();
+  assert(text() != f.look.style.checked.text);
+  f.settle();
+  assert(text() == f.look.style.pressed.text);
+  f.setPressed(false);
+  f.settle();
+  assert(text() == f.look.style.checked.text);
 }

@@ -14,6 +14,7 @@ import yguilib.render.internal.gl_test_util : GlTestWindow, near;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : darkPalette, lightPalette;
 import yguilib.theme : ColorRole, ThemeColor, ThemeKind;
+import yguilib.timers : FrameTime;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext;
@@ -230,4 +231,243 @@ unittest {
   ui.getTheme().setKind(ThemeKind.light);
   ui.runQueuedSteps();
   assert(counter.themeChanges == 1);
+}
+
+// A switch while a button is hovered, pressed or in between.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.render.render_types : lerpColor;
+  import yguilib.style : ButtonStyle;
+  import yguilib.widgets.internal.state_look_system : StateLookSystem;
+
+  auto t = ThemeTestBed("test_theme_button_states");
+  scope (exit) t.destroy();
+  const style = ButtonStyle.init;
+  ButtonBuilder b;
+  Widget btn = b.text("")
+    .hoverColors(style.hovered.bg, style.hovered.border)
+    .build(t.ui, t.root, RectF(20, 20, 80, 40));
+  auto looks = t.ui.findWidgetSystem!StateLookSystem();
+  auto look = btn.components.stateLook;
+
+  void setState(bool isHovered, bool isPressed) {
+    btn.components.hoverState.isHovered = isHovered;
+    btn.components.pressState.byMouse = isPressed;
+    btn.update(WidgetUpdateScope.visuals);
+    t.step();
+  }
+
+  void frame() {
+    WidgetSystemContext ctx;
+    ctx.host = t.ui;
+    looks.onFrame(ctx, FrameTime(0, 0.02f));
+    t.step();
+  }
+
+  void settle() {
+    foreach (_; 0 .. 30) {
+      frame();
+    }
+    assert(!looks.isAnyAnimating());
+  }
+
+  // Shows `color` in both themes; ends in the dark one.
+  void checkBoth(ColorF delegate() color) {
+    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+      t.switchTo(kind);
+      assert(isColorAt(60, 40, color()));
+    }
+  }
+
+  ColorF paletteColor(in ThemeColor c) {
+    return t.ui.getTheme().colorFrom(c);
+  }
+
+  t.step();
+  checkBoth(() => paletteColor(style.normal.bg));
+  setState(true, false);
+  frame();
+  // The progress is read after the switch: a step can run a frame of the fade.
+  checkBoth(() => lerpColor(
+    paletteColor(style.normal.bg), paletteColor(style.hovered.bg),
+    look.getHoverProgress()
+  ));
+  settle();
+  checkBoth(() => paletteColor(style.hovered.bg));
+
+  setState(true, true);
+  frame();
+  checkBoth(() => lerpColor(
+    paletteColor(style.hovered.bg), paletteColor(style.pressed.bg),
+    look.getPressProgress()
+  ));
+  settle();
+  checkBoth(() => paletteColor(style.pressed.bg));
+
+  setState(false, false);
+  settle();
+  t.switchTo(ThemeKind.light);
+  assert(isColorAt(60, 40, paletteColor(style.normal.bg)));
+}
+
+// A switch while a popup menu is open, also of its highlighted row.
+unittest {
+  import std.typecons : nullable;
+  import yguilib.controls.popup_menu : PopupMenuBuilder;
+  import yguilib.controls.ui_layers : createPopupMenuLayer;
+  import yguilib.widgets.test_fixture : calcAbsRect;
+
+  auto t = ThemeTestBed("test_theme_menu");
+  scope (exit) t.destroy();
+  createPopupMenuLayer(t.ui, t.root);
+  PopupMenuBuilder mb;
+  auto menu = mb.name("menu").item("a", "A", "").item("b", "B", "")
+    .build(t.ui);
+  menu.open(PointF(40, 40));
+  t.step();
+  menu.setHighlighted(nullable(size_t(1)));
+  t.step();
+
+  foreach (kind; [ThemeKind.light, ThemeKind.dark, ThemeKind.light]) {
+    t.switchTo(kind);
+    const palette = t.ui.getTheme().getPalette();
+    assert(menu.isOpen());
+    foreach (i, role; [ColorRole.surfaceRaised, ColorRole.accent]) {
+      // Between the caption at the left and the right end of the row.
+      const r = calcAbsRect(menu.getRootWidget().getChildren()[i]);
+      const x = cast(int) (r.x + r.width - 8);
+      const y = cast(int) (r.y + r.height / 2);
+      assert(isColorAt(x, y, palette.colorFromRole(role)));
+    }
+  }
+}
+
+// A switch while a tooltip shows and while it fades.
+unittest {
+  import yguilib.controls.tooltip : TooltipLayerBuilder;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.render.render_types : lerpColor;
+  import yguilib.widgets.internal.tooltip_system : TooltipSystem;
+  import yguilib.widgets.tooltip_comp : Tooltip;
+
+  auto t = ThemeTestBed("test_theme_tooltip");
+  scope (exit) t.destroy();
+  WidgetBuilder.make(t.ui)
+    .parent(t.root)
+    .name("target")
+    .rect(RectF(20, 20, 40, 20))
+    .fixedSize(40, 20)
+    .component(Tooltip.withText("A hint"))
+    .build();
+  TooltipLayerBuilder lb;
+  Widget layer = lb.build(t.ui, t.root);
+  Widget popup = layer.getChildren()[0];
+  auto tips = t.ui.findWidgetSystem!TooltipSystem();
+  t.step();
+
+  WidgetSystemContext ctx;
+  ctx.host = t.ui;
+  ctx.root = t.root;
+  t.ui.sendAppEvent(AppEvent.mouseEvent(
+    AppEvent.Kind.mouseMotion, AppEvent.MouseData(0, 30, 30, 0, 0, 0, 0)
+  ));
+  t.step();
+  assert(tips.getState() == TooltipSystem.State.waitingDelay);
+  tips.onTimer(ctx, tips.getDelayTimerId(), 0);
+  t.step();
+
+  // The popup is `alpha` opaque over the `surface` root.
+  void checkBoth() {
+    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+      t.switchTo(kind);
+      const palette = t.ui.getTheme().getPalette();
+      assert(popup.visible);
+      // Read here: a step can run a frame of the fade.
+      const float alpha = tips.getCurrentAlpha();
+      // The left padding; the shadow is drawn under the popup, too.
+      const ColorF under = palette.colorFromRole(ColorRole.surface);
+      const ColorF shadow = palette.colorFromRole(ColorRole.shadow);
+      const ColorF dimmed = lerpColor(
+        under, ColorF(0, 0, 0, 1), shadow.a * alpha
+      );
+      const ColorF expected = lerpColor(
+        dimmed, palette.colorFromRole(ColorRole.surfaceRaised), alpha
+      );
+      assert(isColorAt(
+        cast(int) popup.rect.x + 6,
+        cast(int) (popup.rect.y + popup.rect.height / 2),
+        expected
+      ));
+    }
+  }
+
+  tips.onFrame(ctx, FrameTime(0, 0.06f));
+  t.step();
+  checkBoth();
+  foreach (_; 0 .. 20) {
+    tips.onFrame(ctx, FrameTime(0, 0.06f));
+  }
+  t.step();
+  assert(tips.getState() == TooltipSystem.State.visible);
+  assert(tips.getCurrentAlpha() == 1.0f);
+  checkBoth();
+}
+
+// No built-in control has a color that ignores the theme.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.checkbox : CheckboxBuilder;
+  import yguilib.controls.checkbox_model : CheckboxStateModel;
+  import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
+  import yguilib.controls.dialog : TextDialogBuilder;
+  import yguilib.controls.popup_menu : PopupMenuBuilder;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder;
+  import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel;
+  import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
+  import yguilib.controls.text_input : TextInputBuilder;
+  import yguilib.controls.ui_layers : UiLayersBuilder;
+  import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
+  import yguilib.model : ModelTracker;
+  import yguilib.widgets.test_fixture : fixedColorWidgets, WidgetFixture;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
+
+  auto ui = new UiSystemImpl(null);
+  registerStandardControls(ui);
+  UiLayersBuilder lb;
+  auto layers = lb.rootRect(RectF(0, 0, 640, 480)).build(ui);
+  Widget root = layers.root;
+  const rect = RectF(0, 0, 200, 100);
+
+  ButtonBuilder button;
+  button.build(ui, layers.content, rect);
+  CheckboxBuilder checkbox;
+  checkbox.model(new CheckboxStateModel()).build(ui, layers.content, rect);
+  auto comboTracker = ModelTracker!ComboBoxModel(new ComboBoxModel());
+  ComboBoxBuilder combo;
+  combo.tracker(comboTracker).build(ui, layers.content, rect);
+  ScrollbarBuilder scrollbar;
+  scrollbar.model(new ScrollbarModel()).build(ui, layers.content, rect);
+  ScrollableTextBoxBuilder textBox;
+  textBox.text("a").build(ui, layers.content, rect);
+  TabbedPanelBuilder tabs;
+  tabs.tabs(["a", "b"]).build(ui, layers.content, rect);
+  auto textTracker = ModelTracker!TextEditModel(new TextEditModel());
+  TextInputBuilder input;
+  input.tracker(textTracker).build(ui, layers.content, rect);
+  VirtListBuilder list;
+  list.model(new VirtListModel()).build(ui, layers.content, rect);
+  WidgetBuilder.make(ui).parent(layers.content).text("a")
+    .borderWidth(1.0f).build();
+  PopupMenuBuilder menu;
+  menu.checkItem("a", "A", "", true).separator().build(ui)
+    .open(PointF(0, 0));
+  TextDialogBuilder dialog;
+  dialog.build(ui, layers.dialogLayer);
+  ui.runQueuedSteps();
+
+  assert(WidgetFixture.countNodes(root) > 40);
+  foreach (w; fixedColorWidgets(root)) {
+    assert(false, w.name);
+  }
 }

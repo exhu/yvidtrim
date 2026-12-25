@@ -11,7 +11,7 @@ import yguilib.render.render_types : lerpColor, PointF;
 import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.theme : isThemeColorArg, ThemeColor, ThemePalette;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyColors;
+import yguilib.widgets.drawing_comp : applyColors;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
   WidgetUpdateScope;
 
@@ -24,8 +24,9 @@ import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
  *   shown while checked, because it would hide that state;
  * - checked: `isChecked`, set by the widget's owner.
  *
- * Hover fades background and border to `ButtonStyle.hovered`.
- * A press fades background and border to `ButtonStyle.pressed` and sinks the
+ * Hover fades the colours to `ButtonStyle.hovered`, a press to
+ * `ButtonStyle.pressed`. The text fades, too, so that it stays readable when a
+ * coloured button turns into a neutral one. A press also sinks the
  * contents (`Widget.contentOffset`); neither needs a layout.
  */
 final class StateLook : WidgetComponent {
@@ -111,20 +112,11 @@ package(yguilib):
   }
 
   /// Applies the resting colours of an enabled `w`. During a press or hover
-  /// only the text changes at once: background and border follow with the
-  /// animation.
+  /// they follow with the animation.
   void showRestColors(Widget w) {
     assert(w !is null, "w must not be null");
-    if (!isEffectivelyEnabled(w)) {
-      return;
-    }
-    const WidgetColors c = restColors(true);
-    if (isAtRest()) {
-      applyColors(w, c);
-    } else if (w.components.textLabel !is null &&
-        w.components.textLabel.color != c.text) {
-      w.components.textLabel.color = c.text;
-      w.update(WidgetUpdateScope.visuals);
+    if (isAtRest() && isEffectivelyEnabled(w)) {
+      applyColors(w, restColors(true));
     }
   }
 
@@ -158,26 +150,23 @@ package(yguilib):
     return isAnimating();
   }
 
-  /// Applies background and border of an enabled `w` for the current progress
-  /// of the animations. Fades mix the colors of `palette`.
+  /// Applies the colours of an enabled `w` for the current progress of the
+  /// animations. Fades mix the colors of `palette`.
   void showAnimatedColors(Widget w, const ref ThemePalette palette) {
     assert(w !is null, "w must not be null");
     const WidgetColors rest = restColors(true);
-    applyBgAndBorderColors(
-      w,
-      mixColors(
-        mixColors(rest.bg, style.hovered.bg, hoverProgress, palette),
-        style.pressed.bg,
+    WidgetColors c;
+    static foreach (i; 0 .. WidgetColors.tupleof.length) {
+      c.tupleof[i] = mixColors(
+        mixColors(
+          rest.tupleof[i], style.hovered.tupleof[i], hoverProgress, palette
+        ),
+        style.pressed.tupleof[i],
         pressProgress,
         palette
-      ),
-      mixColors(
-        mixColors(rest.border, style.hovered.border, hoverProgress, palette),
-        style.pressed.border,
-        pressProgress,
-        palette
-      )
-    );
+      );
+    }
+    applyColors(w, c);
   }
 
 private:

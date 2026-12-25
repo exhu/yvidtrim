@@ -335,7 +335,8 @@ private:
     const float side = min(icon.style.size, area.width, area.height);
     const float factor = side / icon.getIcon().viewBox;
     const ColorF color = w.components.textLabel !is null
-      ? w.components.textLabel.color.resolve(palette) : defaultTextLabelColor;
+      ? w.components.textLabel.color.resolve(palette)
+      : defaultTextLabelColor.resolve(palette);
     c.save();
     scope(exit) c.restore();
     // Whole logic units keep the straight edges of the glyphs sharp.

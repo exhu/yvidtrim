@@ -433,3 +433,32 @@ unittest {
   import std.algorithm.searching : canFind;
   assert(m.describe().canFind("'child'", "size", "WidgetUpdateScope.layout"));
 }
+
+// Theme colors: a changed role, alpha factor or half of a pair is noticed.
+unittest {
+  import yguilib.theme : ColorRole, ThemeColor;
+
+  auto t = CheckedTree.make();
+  const red = ColorF(1, 0, 0, 1);
+  const role = ThemeColor.fromRole(ColorRole.accent);
+  auto bg = new Background(
+    ThemeColor.fromRole(ColorRole.surface), Background.Style.rect, 0
+  );
+  t.child.components.background = bg;
+  t.checker.settle(t.root);
+  foreach (color; [
+    role, role.withAlphaFactor(0.5f), ThemeColor(red),
+    ThemeColor.fromPair(red, ColorF(0, 0, 1, 1)),
+    ThemeColor.fromPair(red, ColorF(0, 1, 0, 1)),
+    ThemeColor.fromPair(ColorF(0, 0, 1, 1), ColorF(0, 1, 0, 1))
+  ]) {
+    bg.color = color;
+    t.expectMissed("background", WidgetUpdateScope.visuals);
+    bg.color = color;
+    t.checker.assertNoneMissed(t.root);
+  }
+  bg.shadow.color = role;
+  t.expectMissed("background", WidgetUpdateScope.visuals);
+  t.child.components.textLabel.color = role;
+  t.expectMissed("text", WidgetUpdateScope.visuals);
+}
