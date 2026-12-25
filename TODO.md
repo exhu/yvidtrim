@@ -1,3 +1,12 @@
+- tutorial overlay: add animation, and multiple pages that present different
+functionality by groups, point that scale, crop, encode features are behind
+settings button, should mention scaling and appearance options/themes, allow
+switch tutorial pages (display "1/3" and arrow buttons to continue), --tutorial
+cli switch to open with tutorial overlay, also display tutorial on first
+successful run (store that fact along other settings in json).
+- file open dialog (and a button on the main screen, CTRL+O key?), present file
+  selection dialog when launched without a file, save recently open directory in
+  settings, allow file filter on common video container suffixes.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - codec selection
