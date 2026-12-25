@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-25
+
 ### Added
 
 - `Ctrl+S` or the camera button saves the displayed frame as a PNG in the
@@ -18,6 +20,8 @@ and this project adheres to
   focused.
 - `R` or the reset button sets Mark In and Out back to the start and end.
 - `yguilib` text edits can be read-only: selectable and copyable only.
+- `yguilib` `ScrollableTextBox` is selectable; the export log uses it, so log
+  lines can be selected and copied.
 
 ### Changed
 
