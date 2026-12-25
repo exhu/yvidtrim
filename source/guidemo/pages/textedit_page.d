@@ -41,7 +41,9 @@ struct TextEditPageTrackers {
   static TextEditPageTrackers make() {
     return TextEditPageTrackers(
       ModelTracker!TextEditPageModel(new TextEditPageModel()),
-      ModelTracker!TextEditModel(editModelWithText("Hello, world")),
+      ModelTracker!TextEditModel(
+        editModelWithText("Hello, 日本語 한국어 Ελληνικά 😀")
+      ),
       ModelTracker!TextEditModel(editModelWithText("00:01:23.500")),
       ModelTracker!TextEditModel(editModelWithText("clip-001.mp4")),
       ModelTracker!TextEditModel(

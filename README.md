@@ -35,6 +35,9 @@ Arabic. The build works without it, but then no system fonts are found. If you
 install it after the first build, run
 `rdmd tools/build_clibs.d --reconfigure` once.
 
+Arabic, Hindi and other scripts whose letters join or change places need an
+SDL3_ttf built with HarfBuzz. Without it their letters are drawn one by one.
+
 ## Usage & Shortcuts
 Run `yvidtrim` on a media file:
 ```

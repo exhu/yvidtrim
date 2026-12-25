@@ -11,7 +11,7 @@ Source: `documentation/gui-arc-review.md` 8.4 and step 6 of section 9.
 | [1](font-fallback-01.md) | SDL_ttf wrapper | done |
 | [2](font-fallback-02.md) | fonts, runs, atlas | done |
 | [3](font-fallback-03.md) | system font lookup | done |
-| [4](font-fallback-04.md) | turn on, check, docs | pending |
+| [4](font-fallback-04.md) | turn on, check, docs | done |
 
 Run each phase in a fresh subagent given only its phase file. After each one:
 `run_verify.d --checks`, update this table and commit to main (the user agreed
@@ -64,6 +64,13 @@ Primary font GoogleSansCode, fallback NotoSansCJK, 16 pt.
 9. fontconfig: 6 ms to initialize, about 0.5 ms per lookup, 1 ms to open the
    CJK font. It always returns some font, even for code points that none has,
    and `color=false` is only a preference: check both in the result.
+
+10. The text gets a few pixels higher with some fallbacks (Arabic, Hindi), so
+    nothing was cut off in a clip rect of the measured size.
+11. SDL_ttf without HarfBuzz (`TTF_GetHarfBuzzVersion` gives 0.0.0) does not
+    join Arabic letters or place combining marks. The one in `~/.local` here is
+    built that way.
+12. First text with new scripts: 2 to 6 ms, then about 0.1 ms to measure.
 
 ## Out of scope
 

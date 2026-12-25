@@ -11,6 +11,9 @@ and this project adheres to
 
 ### Added
 
+- Characters missing in the UI font, such as Chinese, Japanese, Korean or Greek
+  in file names, are drawn with fonts installed on the system. Needs a build
+  with `fontconfig`; color emoji fonts are not used.
 - `yguilib` frame clock: `requestFrame(maxFps)` and `onFrame` for controllers
   and widget systems. Animations share one time and one render per displayed
   frame instead of running a 16 ms timer each.

@@ -29,5 +29,6 @@ to allow direct opengl, shaders usage, then it can be extracted into a lib.
 
 - assets management (transparent mapping to embedded import string and file stream data)
 - extended font management (proper name, styles)
+- color emoji: scale bitmap font images, draw them without the text colour
 
 - invent a text format to construct widget trees to allow for visual editing

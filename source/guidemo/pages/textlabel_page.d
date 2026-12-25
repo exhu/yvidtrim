@@ -79,11 +79,12 @@ final class TextLabelPage {
     const string alignStr = alignmentToString(m.labelAlignment);
     return format(
       "[M] Multiline: %s | [E] Ellipsis: %s | [L] Align: %s | " ~
-      "[T] Sample: %d/3",
+      "[T] Sample: %d/%d",
       m.labelMultiline ? "ON" : "OFF",
       m.labelEllipsis ? "ON" : "OFF",
       alignStr,
-      m.labelSampleIndex + 1
+      m.labelSampleIndex + 1,
+      labelInteractiveSamples.length
     );
   }
 
@@ -111,6 +112,8 @@ final class TextLabelPage {
       "• Line 2: Testing text scissoring & ellipsis\n" ~
       "• Line 3: Supercalifragilisticexpialidocious extra line\n" ~
       "• Line 4: Additional content exceeding height boundary",
+    "Characters from system fonts: clip 日本語 한국어 العربية हिन्दी 😀☂.mp4\n" ~
+      "They share one baseline: Ag日Ag한Ag",
   ];
 
   /// Returns the lowercase name of `alignment`.
@@ -130,11 +133,13 @@ final class TextLabelPage {
     import std.format : format;
 
     return format(
-      "[M] Multiline: %s | [E] Ellipsis: %s | [L] Align: %s | [T] Sample: %d/3",
+      "[M] Multiline: %s | [E] Ellipsis: %s | [L] Align: %s | " ~
+      "[T] Sample: %d/%d",
       m.labelMultiline ? "ON" : "OFF",
       m.labelEllipsis ? "ON" : "OFF",
       alignmentToString(m.labelAlignment),
-      m.labelSampleIndex + 1
+      m.labelSampleIndex + 1,
+      labelInteractiveSamples.length
     );
   }
 

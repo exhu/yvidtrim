@@ -1,10 +1,12 @@
 module yguilib.window;
 
+import std.functional : toDelegate;
 import std.math : isFinite;
 
 import glad2.gles2;
 import yguilib.clibs.sdl3;
 import yguilib.events.app_event : AppEvent;
+import yguilib.render.internal.system_fonts : systemFontFromCodePoint;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : defaultClearColor;
@@ -210,6 +212,11 @@ package(yguilib):
 
     float defaultScale = getDefaultScaling();
     renderer = new Renderer(pw, ph, defaultScale);
+    version (unittest) {
+      // Tests must not depend on the installed fonts.
+    } else {
+      renderer.setFallbackFinder(toDelegate(&systemFontFromCodePoint));
+    }
     if (fUnitsScaling != 1.0f) {
       renderer.setUnitsScaling(fUnitsScaling);
     }
