@@ -24,8 +24,8 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
-import yguilib.widgets.layout_comp : AlignItems, Anchor, FlexDirection,
-  FlexWrap, JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, Anchor, AttachId,
+  FlexDirection, FlexWrap, JustifyContent;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.text_edit_comp : TextEditPayload;
@@ -62,6 +62,8 @@ struct MainEvents {
   /// View event emitted when a dialog Close or the Jump Cancel button is
   /// clicked.
   EventId overlayClose;
+  /// View event emitted by the "Show tutorial" button of the Help dialog.
+  EventId tutorialStart;
   /// View event emitted when the jump-to-timecode field commits (Enter or
   /// focus loss).
   ViewEventDef!TextEditPayload jumpEdited;
@@ -215,6 +217,7 @@ MainViewWidgets makeMainViewWidgets(
   buildCropHintPopup(ui, widgets, events);
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
+  ovEvents.tutorialStart = events.tutorialStart;
   ovEvents.jumpEdited = events.jumpEdited.id;
   ovEvents.jumpConfirm = events.jumpConfirm;
   ovEvents.exportAction = events.exportAction;
@@ -357,6 +360,7 @@ void buildViewport(
   widgets.videoViewport = WidgetBuilder.make(ui)
     .parent(widgets.content)
     .name("videoViewport")
+    .attachId("videoViewport")
     .rect(RectF(0, 0, 1280, 630))
     .fractionWidth(1.0f)
     .fractionHeight(1.0f)
@@ -599,6 +603,7 @@ void buildInfoStrip(
     .activation(ActivationOptions.fromCommand(cmds.jumpTo))
     .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.infoStrip, RectF(0, 0, 0, style.timecodeHeight));
+  setAttachId(widgets.timecodeLabel);
 
   widgets.marksLabel = WidgetBuilder.make(ui)
     .parent(widgets.infoStrip)
@@ -765,7 +770,7 @@ Widget makeTransportButton(
   in WidgetColors checked
 ) {
   ButtonBuilder b;
-  return b.name(spec.name)
+  Widget btn = b.name(spec.name)
     .style(style.button)
     .icon(spec.icon, style.icon)
     .sizing(SizeOptions.fixed(spec.width, style.buttonHeight))
@@ -777,6 +782,13 @@ Widget makeTransportButton(
     // belong to the player, so the buttons never take keyboard focus.
     .options(ControlOptions().withFocusable(false))
     .build(ui, parent, RectF(0, 0, spec.width, style.buttonHeight));
+  setAttachId(btn);
+  return btn;
+}
+
+/// Makes `w` a target of the tutorial overlay, under its own name.
+void setAttachId(Widget w) {
+  w.components.attachId = new AttachId(w.name);
 }
 
 void drawCropOverlay(
@@ -946,6 +958,7 @@ void buildStatusBar(
     .activation(ActivationOptions.fromCommand(cmds.zoomToggle))
     .options(ControlOptions().withFocusable(false))
     .build(ui, widgets.statusBar, RectF(0, 0, 48, statusBarHeight - 2.0f));
+  setAttachId(widgets.statusZoomLabel);
   widgets.statusModeLabel =
     makeStatusLabel(ui, widgets.statusBar, "statusModeLabel", "Smartcut");
 

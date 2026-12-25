@@ -16,7 +16,7 @@ yvidtrim/
 │   │   ├── zoom, assets, cli, user_config, version_info, screenshot, timecode_*
 │   │   ├── media/         # probe, geometry (turn/SAR), audio_clock, player, …
 │   │   ├── smartcut/, reencode.d # planner (GOP), runner; full re-encode
-│   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays
+│   │   ├── uitree/        # mainview, theme, timeline, overlays, tutorial, …
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
 │       ├── guidemoapp.d, demo_ui.d, controller.d # entry; builds UI; keys
@@ -99,7 +99,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
            ├─► TextEdit/TextViewSystem (0) ──► text/IME, commit, copy
-           ├─► KeyEvents (1; bubble -60), KeyActivation (2: Enter/Space)
+           ├─► KeyEvents (1; bubble -60; anyKey), KeyActivation (2: Enter)
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
@@ -169,7 +169,7 @@ Phase 3 (if dirty): UiSystemImpl ──► WidgetSystemPipeline.updateAndRender(
   ├─► 2. Layout Phase (if rootWidget.isTreeLayoutDirty()):
   │     ├─► VisibleWidgetsCollector collects unclipped visible widgets
   │     ├─► LayoutSystem resolves flexbox, axes, auto text size, anchors
-  │     ├─► ScrollSystem offsets & clamps child rect in ScrollableArea
+  │     ├─► ScrollSystem (scroll offset); AttachSystem (AttachedTo@AttachId)
   │     ├─► VisibleWidgetsCollector collects clipped visible widgets
   │     └─► postLayoutSystems.postLayout(ctx) (ScrollSystem feedback)
   ├─► 3. Render Phase (if rootWidget.isTreeDirty()):

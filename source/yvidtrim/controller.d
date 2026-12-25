@@ -520,8 +520,8 @@ private:
     return HandleResult.nothing();
   }
 
-  /// Dialog cancel (Esc while an overlay is shown): closes Help/Info, and
-  /// the Export overlay only once the export finished.
+  /// Dialog cancel (Esc while an overlay is shown): closes the overlay, the
+  /// Export one only once the export finished.
   void handleOverlayCancel() {
     const auto m = fModelTracker.getModel();
     if (m.activeOverlay == OverlayKind.uiScale) {
@@ -530,6 +530,7 @@ private:
         || m.activeOverlay == OverlayKind.info
         || m.activeOverlay == OverlayKind.jumpTo
         || m.activeOverlay == OverlayKind.options
+        || m.activeOverlay == OverlayKind.tutorial
         || (m.activeOverlay == OverlayKind.exportLog && m.exportFinished)) {
       closeOverlay();
     }
@@ -733,13 +734,18 @@ private:
       if (ov == OverlayKind.uiScale) {
         cancelUiScaleAdjust();
       } else if (ov == OverlayKind.help || ov == OverlayKind.info
-          || ov == OverlayKind.jumpTo || ov == OverlayKind.options) {
+          || ov == OverlayKind.jumpTo || ov == OverlayKind.options
+          || ov == OverlayKind.tutorial) {
         closeOverlay();
       }
       return true;
     }
     if (id == fDialogEvents.cancel) {
       handleOverlayCancel();
+      return true;
+    }
+    if (id == fEvents.tutorialStart) {
+      openOverlay(OverlayKind.tutorial);
       return true;
     }
     if (fEvents.rotateAngleChanged.matches(ev)) {

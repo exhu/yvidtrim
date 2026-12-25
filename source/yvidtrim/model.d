@@ -27,6 +27,8 @@ enum OverlayKind {
   options,
   exportLog,
   uiScale,
+  /// Arrows and labels over the controls of the main window.
+  tutorial,
 }
 
 /// Viewport UI chrome and overlay timecode visibility mode.

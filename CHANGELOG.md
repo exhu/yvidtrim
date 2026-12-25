@@ -9,6 +9,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- A tutorial that labels the main controls of the window with arrows, short
+  descriptions and their shortcuts. Open it with `Show tutorial` in the Help
+  dialog; any key or a click closes it.
+- `yguilib` `AttachId` and `AttachedTo`: place a widget over a widget of another
+  hierarchy, with a pivot and a target point. `WidgetBuilder` has the shortcuts
+  `attachId` and `attachedTo`.
+- `yguilib` `KeyEvents.anyKey`: an event for every key without its own binding.
+- `yguilib` `DialogHeaderBuilder.extraButton` and
+  `TextDialogBuilder.headerButton`: a button next to the Close button.
+
 ## [0.25.0] - 2026-12-25
 
 ### Added

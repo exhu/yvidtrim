@@ -1,13 +1,3 @@
-- AttachId (with a string, e.g. name = "PlayButton") and AttachedTo (target =
-  "PlayButton", pivot: PointF (0.0 = left/top, 1.0 = right/bottom edge) widget
-  components so that layout system can keep a widget from a different hierarchy positioned at exact point over
-  a different widget; this may be necessary to implement tutorial layer to display hints over gui controls as
-  introduction. The widget with AttachedTo is placed at coordinates relative to its parent so that the absolute coordinates will make its pivot point (declared in AttachedTo component as a 0..1, 0..1) to be at the center of the widget with AttachId component. Example: pivot point (0.5, 0.5) means that center point of the AttachedTo widget is to be at the center point of the AttachId widget. Is "pivot" a proper term here, may be origin is more appropriate?
-- yvidtrim: Compose and display a tutorial layer at request (add button to help
-dialog, that closes the dialog and displays modal tutorial fullscreen overlay
-(removed by click/touch/any key) using AttachId on actual gui controls and
-AttachedTo on overlay widgets that label the on-screen controls. The layer
-displays arrows pointing at controls and text labels describing them.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - codec selection

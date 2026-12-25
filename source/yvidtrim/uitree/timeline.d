@@ -57,6 +57,7 @@ TimelineWidgets buildTimelineBar(
   auto root = WidgetBuilder.make(ui)
     .parent(parent)
     .name("timelineBar")
+    .attachId("timelineBar")
     .rect(RectF(0, 0, 1280, 28))
     .fractionWidth(1.0f)
     .fixedHeight(28.0f)

@@ -195,6 +195,8 @@ public:
     assert(fWidgets.overlays.exportLogBox !is null);
     assert(fWidgets.overlays.exportActionButton !is null);
     assert(fWidgets.overlays.exportProgressState !is null);
+    assert(fWidgets.overlays.tutorial.card !is null);
+    assert(fWidgets.overlays.tutorial.closeHint !is null);
   }
 
   /// Syncs widget state from `MainModel` and `ThemeModel` and clamps overlay
@@ -422,7 +424,8 @@ private:
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
-        fWidgets.overlays.exportCard, fWidgets.overlays.uiScaleCard]) {
+        fWidgets.overlays.exportCard, fWidgets.overlays.uiScaleCard,
+        fWidgets.overlays.tutorial.card]) {
       if (card !is target) {
         closeDialog(fUi, card);
       }
@@ -438,6 +441,8 @@ private:
         } else {
           fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
         }
+      } else if (kind == OverlayKind.tutorial) {
+        fUi.focusWidget(fWidgets.overlays.tutorial.closeHint);
       }
     }
   }
@@ -491,6 +496,8 @@ private:
         return fWidgets.overlays.exportCard;
       case OverlayKind.uiScale:
         return fWidgets.overlays.uiScaleCard;
+      case OverlayKind.tutorial:
+        return fWidgets.overlays.tutorial.card;
     }
   }
 
@@ -564,14 +571,18 @@ private:
   }
 
   void syncViewportUiMode(const MainModel m) {
-    const bool showChrome = (m.viewportUiMode == ViewportUiMode.full);
+    // The tutorial labels the bars, so it shows them in every mode.
+    const bool isTutorial = m.activeOverlay == OverlayKind.tutorial;
+    const bool showChrome =
+      m.viewportUiMode == ViewportUiMode.full || isTutorial;
     updateVisibility(fWidgets.timeline.root, showChrome);
     updateVisibility(fWidgets.infoStrip, showChrome);
     updateVisibility(fWidgets.transportBar, showChrome);
     updateVisibility(fWidgets.statusBar, showChrome);
 
-    const bool showTc = m.viewportUiMode == ViewportUiMode.videoTimeTopLeft
-      || m.viewportUiMode == ViewportUiMode.videoTimeBottomRight;
+    const bool showTc = !isTutorial
+      && (m.viewportUiMode == ViewportUiMode.videoTimeTopLeft
+      || m.viewportUiMode == ViewportUiMode.videoTimeBottomRight);
     updateVisibility(fWidgets.videoTimecodeOverlay, showTc);
     if (!showTc) {
       return;
@@ -2161,6 +2172,12 @@ unittest {
       ViewportUiMode.videoTimeBottomRight, ViewportUiMode.full]) {
     checkEdit((MainModel m) {
       m.viewportUiMode = mode;
+    });
+  }
+  foreach (kind; [OverlayKind.tutorial, OverlayKind.none]) {
+    checkEdit((MainModel m) {
+      m.viewportUiMode = ViewportUiMode.videoOnly;
+      m.activeOverlay = kind;
     });
   }
 }

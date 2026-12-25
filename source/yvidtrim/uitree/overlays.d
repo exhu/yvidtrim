@@ -45,6 +45,7 @@ import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
   RotateAngle;
+import yvidtrim.uitree.tutorial : buildTutorial, TutorialWidgets;
 import yvidtrim.version_info : yvidtrimAboutText;
 
 /**
@@ -133,6 +134,10 @@ string helpShortcutsText(UiSystem ui) {
     ~ line(c.help, "Open Keyboard Shortcuts Help popup")
     ~ line(c.escape, "Close popup, or exit fullscreen when none is open")
     ~ line(c.quit, "Quit (dumps unexported changed marks on exit)")
+    ~ "\n"
+    ~ "TUTORIAL\n"
+    ~ "  Show tutorial    Button above: labels the controls of the window\n"
+    ~ "  Any key / click  Close the tutorial\n"
     ~ "\n"
     ~ "KEYBOARD FOCUS (popups only)\n"
     ~ "  Tab / Shift+Tab  Focus next / previous popup control\n"
@@ -227,6 +232,8 @@ struct OverlayWidgets {
   Widget uiScaleEdit;
   Widget uiScaleCancelBtn;
   Widget uiScaleConfirmBtn;
+
+  TutorialWidgets tutorial;
 
   /// Tracked Help text box model (initialized by `buildOverlays`).
   ref ModelTracker!ScrollableTextBoxModel getHelpTextBoxTracker() return {
@@ -334,6 +341,7 @@ private:
 /// Event ids wired into the modal overlay cards.
 struct OverlayEvents {
   EventId close;
+  EventId tutorialStart;
   EventId jumpEdited;
   EventId jumpConfirm;
   EventId exportAction;
@@ -357,8 +365,8 @@ struct OverlayEvents {
 
 /**
  * Builds the hidden modal dialog cards (`helpCard`, `infoCard`,
- * `jumpCard`, `optionsCard`, `exportCard`, `uiScaleCard`) under the shared
- * dialog layer `ui.getDialogLayer()`, which must exist (see
+ * `jumpCard`, `optionsCard`, `exportCard`, `uiScaleCard`, `tutorial.card`)
+ * under the shared dialog layer `ui.getDialogLayer()`, which must exist (see
  * `yguilib.controls.ui_layers`). Show them with `showDialog`.
  */
 OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
@@ -367,7 +375,7 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   assert(layer !is null, "dialog layer must exist before the overlays");
 
   OverlayWidgets ow;
-  buildHelpOverlay(ui, layer, events.close, ow);
+  buildHelpOverlay(ui, layer, events, ow);
   buildInfoOverlay(ui, layer, events.close, ow);
   buildJumpOverlay(ui, layer, events, ow);
   buildOptionsOverlay(ui, layer, events, ow);
@@ -378,6 +386,7 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
     ScrollableTextBoxMenuLayerBuilder().build(ui);
   }
   buildUiScaleOverlay(ui, layer, events, ow);
+  ow.tutorial = buildTutorial(ui, layer, events.close);
   return ow;
 }
 
@@ -386,7 +395,7 @@ private:
 void buildHelpOverlay(
   UiSystem ui,
   Widget layer,
-  EventId closeEvent,
+  in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
   auto tracker = ModelTracker!ScrollableTextBoxModel(
@@ -397,7 +406,8 @@ void buildHelpOverlay(
   TextDialogWidgets dw = tdb.namePrefix("help")
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
-    .closeEvent(closeEvent)
+    .closeEvent(events.close)
+    .headerButton("Show tutorial", events.tutorialStart)
     .modelTracker(ow.getHelpTextBoxTracker())
     .build(ui, layer);
   ow.helpCard = dw.card;
@@ -1485,6 +1495,7 @@ unittest {
 
   OverlayEvents ev;
   ev.close = ui.getEvents().register("test.overlays.close");
+  ev.tutorialStart = ui.getEvents().register("test.overlays.tutorial");
   ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
   ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
   ev.jumpConfirm = ui.getEvents().register("test.overlays.jumpConfirm");
@@ -1511,13 +1522,14 @@ unittest {
     "test.overlays.controlLookChanged"
   );
   auto ow = buildOverlays(ui, ev);
-  assert(layer.getChildren().length == 6);
+  assert(layer.getChildren().length == 7);
   assert(layer.getChildren()[0] is ow.helpCard);
   assert(layer.getChildren()[1] is ow.infoCard);
   assert(layer.getChildren()[2] is ow.jumpCard);
   assert(layer.getChildren()[3] is ow.optionsCard);
   assert(layer.getChildren()[4] is ow.exportCard);
   assert(layer.getChildren()[5] is ow.uiScaleCard);
+  assert(layer.getChildren()[6] is ow.tutorial.card);
   assert(ow.uiScaleDownBtn.components.pressAction.event == ev.uiScaleDown);
   assert(ow.uiScaleUpBtn.components.pressAction.event == ev.uiScaleUp);
   assert(ow.uiScaleCancelBtn.components.pressAction.event
@@ -1544,13 +1556,16 @@ unittest {
   assert(ow.helpTextBox.name == "helpTextBox");
   assert(ow.infoTextBox.name == "infoTextBox");
   foreach (card; [ow.helpCard, ow.infoCard, ow.jumpCard, ow.optionsCard,
-      ow.exportCard, ow.uiScaleCard]) {
+      ow.exportCard, ow.uiScaleCard, ow.tutorial.card]) {
     assert(!card.visible);
     assert(card.handleInput);
   }
   Widget helpCloseBtn = ow.helpCard.getChildren()[0].getChildren()[$ - 1];
   assert(helpCloseBtn.name == "helpCloseBtn");
   assert(helpCloseBtn.components.pressAction.event == ev.close);
+  Widget tutorialBtn = ow.helpCard.getChildren()[0].getChildren()[$ - 2];
+  assert(tutorialBtn.name == "helpHeaderExtraBtn");
+  assert(tutorialBtn.components.pressAction.event == ev.tutorialStart);
   assert(ow.optionsCropCheckbox.name == "optionsCropCheckbox");
   assert(ow.optionsCropSelectBtn.name == "optionsCropSelectBtn");
   assert(ow.optionsCropXEdit.name == "optionsCropXEdit");
