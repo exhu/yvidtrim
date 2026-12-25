@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-25
+
 ### Added
 
 - A light theme with high contrast: black text, darker labels and stronger
