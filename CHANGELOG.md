@@ -9,6 +9,25 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
+### Changed
+
+- `yvidtrim` timecode button has a fixed width, so changing timecode text no
+  longer relayouts the whole window, and it fits values such as `-0.5x` and
+  seven-digit frame numbers.
+- `yguilib` scrollbar thumbs that are not dragged are drawn at whole pixels,
+  so playback relayouts about once per pixel instead of on every change.
+- `yguilib` reports widget layout and paint changes without `Widget.update`;
+  the update checker detects them after each render.
+- `yguilib` shares `updateCaption`, `updateVisibility`,
+  `updateInputEnabled`, and `assignIfChanged` in `yguilib.widgets.widget_sync`,
+  replacing per-view and per-page copies.
+
+### Fixed
+
+- `yguilib` unregistered `WidgetView` error message formats the widget name.
+
 ## [0.20.0] - 2026-12-25
 
 ### Changed
