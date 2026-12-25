@@ -11,6 +11,7 @@
  *  - Controllers never import App/Window or create their View
  *  - Every module with unittest blocks lives under a DUB-tested package root
  *  - No version (unittest) main() in any D module (DUB supplies -main)
+ *  - yguilib.widgets never imports yguilib.controls
  */
 module check_boundaries;
 
@@ -33,7 +34,8 @@ enum BoundaryViolationType {
   glesImport,
   controllerIsolation,
   testTargetCoverage,
-  unittestMain
+  unittestMain,
+  widgetsImportControls
 }
 
 struct BoundaryViolation {
@@ -731,6 +733,51 @@ void checkNoUnittestMain(
   }
 }
 
+/**
+ * Checks that yguilib.widgets modules, their unittests included, do not
+ * import yguilib.controls, which is built on top of them.
+ */
+void checkWidgetsImports(
+  string filePath,
+  string content,
+  ref BoundaryViolation[] violations
+) {
+  if (!filePath.startsWith("yguilib/source/yguilib/widgets/")) {
+    return;
+  }
+  foreach (size_t idx, string line; content.splitLines()) {
+    const Nullable!string mod = importedModule(line);
+    if (mod.isNull || !(mod.get ~ ".").startsWith("yguilib.controls.")) {
+      continue;
+    }
+    violations ~= BoundaryViolation(
+      filePath,
+      idx + 1,
+      BoundaryViolationType.widgetsImportControls,
+      "yguilib.widgets must not import yguilib.controls: " ~ line.strip()
+    );
+  }
+}
+
+unittest {
+  enum string dir = "yguilib/source/yguilib/";
+  enum string bad = "module m;\n  import yguilib.controls.button : B;\n";
+  BoundaryViolation[] found;
+  checkWidgetsImports(dir ~ "widgets/internal/a.d", bad, found);
+  assert(found.length == 1 && found[0].line == 2);
+
+  // Other packages may import controls; comments and other names are fine.
+  found = null;
+  checkWidgetsImports(dir ~ "internal/a.d", bad, found);
+  checkWidgetsImports(
+    dir ~ "widgets/a.d",
+    "// import yguilib.controls.button;\nimport yguilib.controlsx;\n"
+    ~ "import yguilib.controller : Controller;\n",
+    found
+  );
+  assert(found.length == 0);
+}
+
 int main(string[] args) {
   GetoptResult helpInfo;
   try {
@@ -754,7 +801,8 @@ int main(string[] args) {
       ~ "  7 GLES only via glad2.gles2\n"
       ~ "  8 controllers never import App/Window or create their View\n"
       ~ "  9 unittest modules live under a DUB-tested source root\n"
-      ~ "  10 no version (unittest) main() in any D module\n\n"
+      ~ "  10 no version (unittest) main() in any D module\n"
+      ~ "  11 yguilib.widgets never imports yguilib.controls\n\n"
       ~ "Options:",
       helpInfo.options
     );
@@ -787,6 +835,7 @@ int main(string[] args) {
             checkGlesImports(entry.name, content, clibDirs, violations);
             checkControllerIsolation(entry.name, content, violations);
             checkNoUnittestMain(entry.name, content, violations);
+            checkWidgetsImports(entry.name, content, violations);
           }
         }
       }

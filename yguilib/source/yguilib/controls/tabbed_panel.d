@@ -296,7 +296,8 @@ private:
 ////// TESTS //////
 
 version (unittest) {
-  private void verifyAllNamed(Widget w) {
+private:
+  void verifyAllNamed(Widget w) {
     assert(w !is null);
     assert(w.name.length > 0, "Widget missing name");
     foreach (child; w.getChildren()) {

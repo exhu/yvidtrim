@@ -311,6 +311,10 @@ rdmd .agents/skills/check/scripts/check_boundaries.d [options]
    A `version (unittest)` block (braced or single-line, spacing optional) must
    not declare or call `main(` in any `.d` file (DUB supplies `-main`).
    Comments and string literals are ignored.
+11. **`yguilib.widgets` Below `yguilib.controls`**:
+   Files under `yguilib/source/yguilib/widgets/` must not import
+   `yguilib.controls` modules, not even in `unittest` blocks. Shared code goes
+   in `yguilib.common` or `yguilib.internal.common`.
 
 ### CLI Usage
 
