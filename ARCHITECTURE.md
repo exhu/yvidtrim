@@ -113,19 +113,19 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
 **Controls**: a button is one widget with `PressAction` (event or command;
 `PressRepeat`) and `StateLook` (state colours and fades). Checkboxes and tabs
 are trees shown by a `WidgetView` from `ViewArguments` models (`CheckboxModel`;
-`TabsModel`, optional `SwitcherModel`). `ActivationOptions.fromCommand` makes a
-button or checkbox fire and mirror a command (`CommandStateModel`; `PopupMenu`).
-**Input flags**: `Widget.handleInput` (default false) makes a widget hittable
-(hit-tests; blocks click/hover-through; `onMouse*`/`cursorCapture` set it).
-`Widget.inputEnabled` = false disables a subtree (`isEffectivelyEnabled`):
-disabled look, no mouse view events, drag, capture, keys or focus; a disabled
-hittable widget swallows clicks. `PressState`/`HoverState`: for looks. **Focus**
-(`FocusSystem`): scope = last visible enabled `modalRoot`, else root; a
-`focusRoot` starts a group (a member unless `skip`). Tab/Shift+Tab cycle it,
-F6/Shift+F6 jump groups (memory); clicks focus without the `FocusRingSystem`
-ring (priority 50). `FocusControl` focuses widgets/groups. Enter (Space only
-after keyboard focus: `getFocusVisible`) presses a focused `ButtonBuilder`
-button (`ControlOptions.focusable` opts out); scroll boxes get keys.
+`TabsModel`, optional `SwitcherModel`). A framed `TabbedPanel` joins the active
+tab to its page. `ActivationOptions.fromCommand` makes a button or checkbox fire
+and mirror a command (`CommandStateModel`; `PopupMenu`). **Input flags**:
+`Widget.handleInput` (default false) makes a widget hittable (hit-tests; blocks
+click/hover-through; `onMouse*`/`cursorCapture` set it). `Widget.inputEnabled` =
+false disables a subtree (`isEffectivelyEnabled`): disabled look, no mouse view
+events, drag, capture, keys or focus; hittable widgets in it swallow clicks.
+`PressState`/`HoverState`: for looks. **Focus** (`FocusSystem`): scope = last
+visible enabled `modalRoot`, else root; a `focusRoot` starts a group (a member
+unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
+focus without the `FocusRingSystem` ring (priority 50). `FocusControl` focuses
+widgets/groups. Enter (Space only after keyboard focus: `getFocusVisible`)
+presses a focused `ButtonBuilder` (if `focusable`); scroll boxes get keys.
 **Commands & input modes**: `UiSystem` tracks `InputMode` (`normal`,
 `widgetFocus`, `modalDialog`, `capturedViewport`) and an `InputContextStack`
 (`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on

@@ -9,6 +9,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `yguilib` `Background.openSide` and `Border.openSide`: a side without a line
+  and with square corners, to join a neighbour.
+
+### Changed
+
+- The Options dialog looks like a tabbed notebook: the active tab continues
+  into the page below it. This is the look of every framed `yguilib`
+  `TabbedPanel` without a `panelGap`; other tabs keep the button look.
+
 ## [0.24.0] - 2026-12-25
 
 ### Added

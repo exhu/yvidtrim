@@ -251,8 +251,6 @@ private:
       .event(fEvents.pageTabSwitch)
       .buttonSize(160.0f, 30.0f)
       .tabGap(10.0f)
-      .panelGap(10.0f)
-      .framed(false)
       .build(ui, card, RectF(16, 62, 573, 172));
 
     buildSubPanels(panel.content);
@@ -313,7 +311,7 @@ private:
     auto box = WidgetBuilder.make(ui)
       .parent(parent)
       .name(panelName)
-      .rect(RectF(0, 0, 573, 130))
+      .rect(RectF(0, 0, 547, 116))
       .roundBg(bgCol)
       .bgRadius(6.0f)
       .border(borderCol)
@@ -324,7 +322,7 @@ private:
     WidgetBuilder.make(ui)
       .parent(box)
       .name(panelName ~ "Title")
-      .rect(RectF(14, 10, 540, 22))
+      .rect(RectF(14, 10, 518, 22))
       .text(title)
       .textColor(bodyTextColor)
       .fontSize(14.0f)
@@ -333,7 +331,7 @@ private:
     WidgetBuilder.make(ui)
       .parent(box)
       .name(panelName ~ "Body")
-      .rect(RectF(14, 38, 540, 78))
+      .rect(RectF(14, 38, 518, 66))
       .text(bodyText)
       .textColor(hintTextColor)
       .fontSize(12.0f)

@@ -12,7 +12,7 @@ import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
 import yguilib.render.video_texture : VideoTexture;
 import yguilib.style : defaultTextLabelColor;
 import yguilib.theme : ThemePalette;
-import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
+import yguilib.widgets.drawing_comp : Background, Border, OpenSide, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
 import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
@@ -291,6 +291,56 @@ private:
     c.fillShadowOnly(shadowPath);
   }
 
+  /// `rect` extended by `extent` past its open side `side`.
+  static RectF extendedRectFromSide(
+    in RectF rect, OpenSide side, float extent
+  ) {
+    final switch (side) {
+    case OpenSide.none:
+      return rect;
+    case OpenSide.top:
+      return RectF(
+        rect.x, rect.y - extent, rect.width, rect.height + extent
+      );
+    case OpenSide.right:
+      return RectF(rect.x, rect.y, rect.width + extent, rect.height);
+    case OpenSide.bottom:
+      return RectF(rect.x, rect.y, rect.width, rect.height + extent);
+    case OpenSide.left:
+      return RectF(
+        rect.x - extent, rect.y, rect.width + extent, rect.height
+      );
+    }
+  }
+
+  /**
+   * Clip rect cutting a shape extended past `side` back to `rect`. The open
+   * edge is rounded to whole pixels at `scale`, like the edge of a filled
+   * rect: the scissor alone would snap it outward over the neighbour.
+   */
+  static RectF openClipFromSide(in RectF rect, OpenSide side, float scale) {
+    // Keeps the outward snapping of the scissor on the rounded pixel.
+    enum float margin = 0.01f;
+    const float right = rect.x + rect.width;
+    const float bottom = rect.y + rect.height;
+    final switch (side) {
+    case OpenSide.none:
+      return rect;
+    case OpenSide.top:
+      const float top = (round(rect.y * scale) + margin) / scale;
+      return RectF(rect.x, top, rect.width, bottom - top);
+    case OpenSide.right:
+      const float endX = (round(right * scale) - margin) / scale;
+      return RectF(rect.x, rect.y, endX - rect.x, rect.height);
+    case OpenSide.bottom:
+      const float endY = (round(bottom * scale) - margin) / scale;
+      return RectF(rect.x, rect.y, rect.width, endY - rect.y);
+    case OpenSide.left:
+      const float left = (round(rect.x * scale) + margin) / scale;
+      return RectF(left, rect.y, right - left, rect.height);
+    }
+  }
+
   static void drawBackground(
     Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
   ) {
@@ -298,6 +348,25 @@ private:
     if (comp.shadow.isVisible()) {
       drawBackgroundShadow(comp, absRect, r, palette);
     }
+    if (comp.openSide == OpenSide.none) {
+      drawBackgroundShape(comp, absRect, r, palette);
+      return;
+    }
+    r.pushClipRect(
+      openClipFromSide(absRect, comp.openSide, r.getTotalScaling())
+    );
+    scope(exit) r.popClipRect();
+    // One more unit moves the anti-aliased edge fully behind the clip.
+    const float extent = comp.cornerRadius + 1.0f;
+    drawBackgroundShape(
+      comp, extendedRectFromSide(absRect, comp.openSide, extent), r, palette
+    );
+  }
+
+  static void drawBackgroundShape(
+    in Background comp, in RectF absRect, Renderer r,
+    const ref ThemePalette palette
+  ) {
     final switch(comp.style) {
       case Background.Style.rect:
         r.drawFillRect(absRect, comp.color.resolve(palette));
@@ -315,6 +384,24 @@ private:
     Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
   ) {
     auto comp = w.components.border;
+    if (comp.openSide == OpenSide.none) {
+      drawBorderShape(comp, absRect, r, palette);
+      return;
+    }
+    r.pushClipRect(
+      openClipFromSide(absRect, comp.openSide, r.getTotalScaling())
+    );
+    scope(exit) r.popClipRect();
+    const float extent = comp.cornerRadius + comp.width + 1.0f;
+    drawBorderShape(
+      comp, extendedRectFromSide(absRect, comp.openSide, extent), r, palette
+    );
+  }
+
+  static void drawBorderShape(
+    in Border comp, in RectF absRect, Renderer r,
+    const ref ThemePalette palette
+  ) {
     final switch(comp.style) {
       case Border.Style.rect:
         r.drawRectWithWidth(absRect, comp.width, comp.color.resolve(palette));
@@ -767,6 +854,75 @@ unittest {
   assert(near(60, 60, 0, 255, 0, 8));
   // Nothing outside the widget.
   assert(near(5, 60, 0, 0, 0, 8));
+}
+
+// The open side of a rounded widget has no border line and square corners, and
+// nothing is drawn past it; the other sides keep their line.
+unittest {
+  import yguilib.render.internal.gl_test_util : GlTestWindow, near;
+  import yguilib.widgets.drawing_comp : applyOpenSide;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+
+  auto gw = GlTestWindow("test_widget_painter_open_side");
+  scope(exit) gw.destroy();
+  scope(exit) gw.endTargets();
+  Renderer r = gw.getRenderer();
+
+  auto w = new Widget(1);
+  w.rect = RectF(10, 20, 100, 80);
+  w.components.background = Background.round(ColorF(0, 0, 1, 1), 8.0f);
+  w.components.border = Border.round(ColorF(1, 0, 0, 1), 8.0f, 2.0f);
+  auto collector = new VisibleWidgetsCollector;
+  auto painter = new WidgetPainterSystem;
+
+  /// Middle of each side line, in the order of `OpenSide` from `top`.
+  static immutable int[2][4] lines = [[60, 20], [109, 60], [60, 99], [10, 60]];
+  /// The pixels next to them outside the widget.
+  static immutable int[2][4] outside = [
+    [60, 19], [110, 60], [60, 100], [9, 60]
+  ];
+  /// A corner pixel on each open side, and the opposite rounded corner.
+  static immutable int[2][4] square = [
+    [10, 20], [109, 20], [109, 99], [10, 99]
+  ];
+  static immutable int[2][4] rounded = [
+    [109, 99], [10, 99], [10, 20], [109, 20]
+  ];
+  foreach (side; OpenSide.top .. OpenSide.max + 1) {
+    applyOpenSide(w, cast(OpenSide) side);
+    r.clearFrame(ColorF(0, 0, 0, 1));
+    painter.drawTree(
+      collector.collectVisibleWithViewport(w, 320, 240, false), r
+    );
+    r.flush();
+    foreach (i; 0 .. 4) {
+      const bool isOpen = i + 1 == side;
+      const int red = isOpen ? 0 : 255;
+      // The line is anti-aliased; the open edge is not.
+      const int tol = isOpen ? 8 : 60;
+      assert(near(lines[i][0], lines[i][1], red, 0, 255 - red, tol));
+      assert(near(outside[i][0], outside[i][1], 0, 0, 0, 8));
+    }
+    // The side line runs straight into the open side.
+    assert(near(square[side - 1][0], square[side - 1][1], 255, 0, 0, 60));
+    assert(near(rounded[side - 1][0], rounded[side - 1][1], 0, 0, 0, 8));
+  }
+}
+
+// At a fractional scale the open edge is rounded, not snapped outward.
+unittest {
+  const RectF rect = RectF(0, 10, 50, 21);
+  const RectF clip = WidgetPainterSystem.openClipFromSide(
+    rect, OpenSide.bottom, 1.25f
+  );
+  // 31 * 1.25 = 38.75 -> 39; 33 * 1.25 = 41.25 -> 41.
+  const float end = (clip.y + clip.height) * 1.25f;
+  assert(end > 38.0f && end <= 39.0f);
+  const RectF low = WidgetPainterSystem.openClipFromSide(
+    RectF(0, 10, 50, 23), OpenSide.bottom, 1.25f
+  );
+  const float lowEnd = (low.y + low.height) * 1.25f;
+  assert(lowEnd > 40.0f && lowEnd <= 41.0f);
 }
 
 // WidgetPainterSystem draws TextEditComponent selection, preedit and caret

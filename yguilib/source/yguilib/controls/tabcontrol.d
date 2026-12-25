@@ -30,7 +30,8 @@ import yguilib.widgets.widget : ViewArguments, Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : KeyEvents, PressTrigger;
 import yguilib.widgets.state_look_comp : applyRestColors;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyOpenSide,
+  OpenSide;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
@@ -117,6 +118,12 @@ final class TabButtonsProvider : WidgetArrayProvider {
     assert(ui !is null);
   }
 
+  /// Sets the direction of the tab strip (default `row`).
+  TabButtonsProvider withDirection(FlexDirection dir) {
+    direction = dir;
+    return this;
+  }
+
   override void addWidget(Widget parent) {
     assert(parent !is null, "parent must not be null");
     const TabButtonStyle bs = style.button;
@@ -148,6 +155,9 @@ final class TabButtonsProvider : WidgetArrayProvider {
       w.name = format("tabButton_%d", index);
     }
     updateCaption(w, model.tabNames[index]);
+    if (style.joined) {
+      applyJoinedShape(w, isActive);
+    }
     applyRestColors(
       w,
       isActive ? style.button.active : style.button.inactive
@@ -155,6 +165,46 @@ final class TabButtonsProvider : WidgetArrayProvider {
   }
 
 private:
+  /**
+   * Shapes a tab of a joined strip. The active one covers the baseline and has
+   * no pressed colours, which would show a seam. An inactive one is shorter:
+   * its margins leave the baseline free and fill up the strip, and its padding
+   * is smaller by them, so that the caption keeps its place and room.
+   */
+  void applyJoinedShape(Widget w, bool isActive) {
+    const bool isRow = direction == FlexDirection.row;
+    w.components.stateLook.style.pressed = isActive
+      ? style.button.active : style.button.press.pressed;
+    applyOpenSide(w, isRow ? OpenSide.bottom : OpenSide.right);
+
+    const float outer = isActive ? 0.0f : style.inactiveInset;
+    const float inner = isActive ? 0.0f : style.button.borderWidth;
+    const Insets margin = isRow
+      ? Insets(outer, 0.0f, inner, 0.0f)
+      : Insets(0.0f, inner, 0.0f, outer);
+    const float cross = isRow ? style.button.height : style.button.width;
+    const dim = Dimension(cross - outer - inner, SizingMode.fixed);
+    Size size = w.ensureSize();
+    const Dimension oldDim = isRow ? size.height : size.width;
+    const float padV = style.button.padding.top;
+    const float padH = style.button.padding.left;
+    const Insets padding = Insets(
+      max(0.0f, padV - margin.top), max(0.0f, padH - margin.right),
+      max(0.0f, padV - margin.bottom), max(0.0f, padH - margin.left)
+    );
+    if (size.margin == margin && size.padding == padding && oldDim == dim) {
+      return;
+    }
+    size.margin = margin;
+    size.padding = padding;
+    if (isRow) {
+      size.height = dim;
+    } else {
+      size.width = dim;
+    }
+    w.update(WidgetUpdateScope.layout);
+  }
+
   static bool hasIndexedTabName(string name, size_t index) {
     enum prefix = "tabButton_";
     if (name.length <= prefix.length || name[0 .. prefix.length] != prefix) {
@@ -173,6 +223,7 @@ private:
   UiSystem ui;
   const TabsModel model;
   TabControlStyle style;
+  FlexDirection direction = FlexDirection.row;
 }
 
 /// Parameters for registering a constructed TabControl with
@@ -1231,12 +1282,19 @@ private:
   }
 
   void buildAndRegisterParts(BuildPartsParams p) {
+    // The arrows of a joined strip stay clear of the baseline.
+    const float arrowInset = btnStyle.joined
+      ? 2.0f * (btnStyle.inactiveInset + btnStyle.button.borderWidth)
+      : 0.0f;
     const float arrowW = p.ax.isRow
       ? btnStyle.arrowButtonSize
-      : btnStyle.button.width;
+      : btnStyle.button.width - arrowInset;
     const float arrowH = p.ax.isRow
-      ? btnStyle.button.height
+      ? btnStyle.button.height - arrowInset
       : btnStyle.arrowButtonSize;
+    if (btnStyle.joined) {
+      buildBaseline(p);
+    }
     auto leftBtn = buildArrowButton(p.ui, p.root, makeArrowSpec(
       p.rootName ~ "LeftBtn", PointF(arrowW, arrowH),
       p.ax.decArrowIcon(), p.ev.scrollLeft
@@ -1264,6 +1322,30 @@ private:
       )) {
       tcv.registerTabControl(p.root, reg);
     }
+  }
+
+  /// Builds the line along the panel side of a joined strip. As the first
+  /// child of the root it is painted below the tabs.
+  void buildBaseline(BuildPartsParams p) {
+    const float width = btnStyle.button.borderWidth;
+    auto b = WidgetBuilder.make(p.ui)
+      .parent(p.root)
+      .name(p.rootName ~ "Baseline")
+      .bg(btnStyle.baseline);
+    if (p.ax.isRow) {
+      b.rect(RectF(0, 0, p.rect.width, width))
+        .fixedHeight(width)
+        .anchorLeft(0.0f)
+        .anchorRight(0.0f)
+        .anchorBottom(0.0f);
+    } else {
+      b.rect(RectF(0, 0, width, p.rect.height))
+        .fixedWidth(width)
+        .anchorTop(0.0f)
+        .anchorBottom(0.0f)
+        .anchorRight(0.0f);
+    }
+    b.build();
   }
 
   /// Spec of a scroll arrow button of `size`, initially disabled and hidden.
@@ -1319,7 +1401,8 @@ private:
       .build();
 
     const tabsModel = fTabs.require("tabs model not bound").getModel();
-    auto provider = new TabButtonsProvider(ui, tabsModel, btnStyle);
+    auto provider = new TabButtonsProvider(ui, tabsModel, btnStyle)
+      .withDirection(flexDir);
     auto tabsContainer = WidgetBuilder.make(ui)
       .parent(scrollViewport)
       .name(rootName ~ "Tabs")

@@ -3741,7 +3741,7 @@ unittest {
     TabControlWidgetView, tabControlWidgetViewName, TabsModel;
   import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
-  import yguilib.style : tabActiveBg, tabInactiveBg;
+  import yguilib.style : tabActiveBg, TabbedPanelStyle, tabInactiveBg;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.widget_view : findWidgetView;
@@ -3805,9 +3805,13 @@ unittest {
 
   auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
   bool isActiveOnly(Widget tabControl, size_t index) {
+    const TabbedPanelStyle joined;
+    const bool inPanel = tabControl is selecting.panel.get.tabControl;
+    const activeBg = inPanel ? joined.contentBg : tabActiveBg;
+    const inactiveBg = inPanel ? joined.joinedInactive.bg : tabInactiveBg;
     foreach (i, tab; view.tabsContainer(tabControl).getChildren()) {
       if (tab.components.background.color !=
-          (i == index ? tabActiveBg : tabInactiveBg)) {
+          (i == index ? activeBg : inactiveBg)) {
         return false;
       }
     }

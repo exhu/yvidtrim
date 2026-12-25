@@ -445,18 +445,56 @@ struct TabControlStyle {
   Insets arrowPadding = Insets.vh(2.0f, 4.0f);
   /// Auto-repeat of the scroll arrows while held (tab buttons never repeat).
   PressRepeat arrowRepeat = PressRepeat(true);
+  /// Notebook look, for a strip touching the panel of its pages: the tabs are
+  /// open towards the panel, and only the active one covers the baseline.
+  bool joined = false;
+  /// Line between the strip and the panel, `button.borderWidth` thick; only
+  /// with `joined`.
+  ThemeColor baseline = fromRole(ColorRole.border);
+  /// How much shorter than the active tab the inactive ones are on the side
+  /// away from the panel; only with `joined`.
+  float inactiveInset = 2.0f;
 }
 
-/// Visual styling and layout configuration for a `TabbedPanel`.
+/// Colors of the inactive tabs of a `TabbedPanel` with joined tabs; differ
+/// from the panel (`surface`) and from a dialog card (`surfaceRaised`).
+enum tabJoinedInactiveColors = WidgetColors(
+  ThemeColor.fromPair(
+    ColorF(0.17f, 0.19f, 0.24f), ColorF(0.89f, 0.905f, 0.93f)
+  ),
+  fromRole(ColorRole.border),
+  fromRole(ColorRole.textMuted)
+);
+
+/// Visual styling and layout configuration for a `TabbedPanel`. With a frame
+/// and no `panelGap` the tabs are joined to the panel: the active one has the
+/// panel's background and border, and `tabs.button.active` / `inactive` are
+/// not used.
 struct TabbedPanelStyle {
   TabControlStyle tabs;
   float tabGap = 4.0f;
   float panelGap = 0.0f;
   ThemeColor contentBg = fromRole(ColorRole.surface);
   ThemeColor contentBorder = fromRole(ColorRole.border);
-  float contentRadius = 6.0f;
+  /// Radius of the panel background; the border is square.
+  float contentRadius = 0.0f;
   float contentBorderWidth = 1.0f;
   Insets contentPadding = Insets.all(12.0f);
+  /// Caption color of the active joined tab.
+  ThemeColor joinedActiveText = fromRole(ColorRole.text);
+  /// Colors of the inactive joined tabs.
+  WidgetColors joinedInactive = tabJoinedInactiveColors;
+
+  /// Returns `tabs` with the look joined to the panel.
+  TabControlStyle joinedTabs() const {
+    TabControlStyle s = tabs;
+    s.joined = true;
+    s.baseline = contentBorder;
+    s.button.borderWidth = contentBorderWidth;
+    s.button.active = WidgetColors(contentBg, contentBorder, joinedActiveText);
+    s.button.inactive = joinedInactive;
+    return s;
+  }
 }
 
 /// Default main-axis size in logical points for unmeasured `VirtList` items.

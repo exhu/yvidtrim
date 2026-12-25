@@ -1687,6 +1687,23 @@ unittest {
   assert(ui.getFocusedWidget() is ow.optionsScaleCheckbox);
 }
 
+version (unittest) {
+  import yvidtrim.uitree.overlays : OverlayWidgets;
+
+  /// The parent of the tab buttons of the Options dialog.
+  Widget optionsTabsContainer(UiSystem ui, ref OverlayWidgets ow) {
+    import yguilib.controls.tabcontrol : TabControlWidgetView,
+      tabControlWidgetViewName;
+    import yguilib.widgets.widget_view : findWidgetView;
+
+    auto tcv = findWidgetView!TabControlWidgetView(
+      ui, tabControlWidgetViewName
+    );
+    assert(tcv !is null);
+    return tcv.tabsContainer(ow.optionsTabControl);
+  }
+}
+
 // Live App layout & DataSystem test for tabbed Options dialog, in the smallest
 // supported window.
 unittest {
@@ -1743,7 +1760,7 @@ unittest {
         switchTid = startTimer(25, TimerMode.oneShot);
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
-        auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+        auto tabs = optionsTabsContainer(ui, ow);
         tabsReadyOnFirstFrame = (tabs.getChildren().length == 6);
         basicVisibleBeforeSwitch =
           ow.optionsBasicPage.visible && !ow.optionsCropPage.visible;
@@ -1764,7 +1781,7 @@ unittest {
         encodeComboFits = ow.optionsContainerCombo.rect.x
           + ow.optionsContainerCombo.rect.width - row.rect.x
           <= ow.optionsEncodePage.rect.width + 0.5f;
-        auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+        auto tabs = optionsTabsContainer(ui, ow);
         const last = tabs.getChildren()[$ - 1];
         tabButtonsFit = last.rect.x + last.rect.width - tabs.rect.x
           <= ow.optionsTabControl.rect.width + 0.5f;
@@ -1798,15 +1815,14 @@ unittest {
 
   auto probe = new FirstOpenFrameProbe();
   probe.layer = view.fWidgets.dialogLayer;
-  probe.tabs = view.fWidgets.overlays.optionsTabControl
-    .getChildren()[1].getChildren()[0];
+  probe.tabs = optionsTabsContainer(ui, view.fWidgets.overlays);
   ui.registerWidgetSystem(probe);
 
   auto checkCtrl = new CheckCtrl(ui);
   ui.pushController(checkCtrl);
   app.run();
 
-  import yguilib.style : tabActiveBg, tabInactiveBg;
+  import yguilib.style : TabbedPanelStyle;
 
   assert(probe.observed);
   assert(probe.firstFrameTabCount == 6);
@@ -1820,7 +1836,7 @@ unittest {
   assert(checkCtrl.tabButtonsFit);
   assert(checkCtrl.sizeKeptAcrossTabs);
   auto ow = view.fWidgets.overlays;
-  auto tabs = ow.optionsTabControl.getChildren()[1].getChildren()[0];
+  auto tabs = optionsTabsContainer(ui, ow);
   assert(tabs.getChildren().length == 6);
   assert(tabs.getChildren()[0].components.textLabel.caption == "Basic");
   assert(tabs.getChildren()[1].components.textLabel.caption == "Crop");
@@ -1830,9 +1846,9 @@ unittest {
   assert(tabs.getChildren()[4].components.textLabel.caption == "Encode");
   assert(tabs.getChildren()[5].components.textLabel.caption == "Appearance");
   assert(tabs.getChildren()[0].components.stateLook.style.normal.bg
-    == tabInactiveBg);
+    == TabbedPanelStyle.init.joinedInactive.bg);
   assert(tabs.getChildren()[4].components.stateLook.style.normal.bg
-    == tabActiveBg);
+    == TabbedPanelStyle.init.contentBg);
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);
   assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);

@@ -14,6 +14,16 @@ import colors = yguilib.render.render_types;
 package(yguilib) import yguilib.widgets.internal.layout_text :
   TextAlignment, sanitizeSingleLine;
 
+/// Side of a `Background` or `Border` that joins a neighbour: it has square
+/// corners and no border line. Layout still reserves the border width there.
+enum OpenSide {
+  none,
+  top,
+  right,
+  bottom,
+  left,
+}
+
 class Background : WidgetComponent {
   enum Style {
     rect,
@@ -44,6 +54,8 @@ class Background : WidgetComponent {
   ThemeColor color;
   Style style;
   float cornerRadius = defaultBackgroundRadius;
+  /// Side with square corners; the drop shadow ignores it.
+  OpenSide openSide = OpenSide.none;
   /// Optional drop shadow drawn under the background shape.
   BoxShadow shadow;
 }
@@ -176,6 +188,8 @@ class Border : WidgetComponent {
   float dashLen = defaultBorderDashLen;
   float gap = defaultBorderDashGap;
   float cornerRadius = defaultBorderRadius;
+  /// Side drawn without a line and with square corners.
+  OpenSide openSide = OpenSide.none;
 }
 
 /**
@@ -463,6 +477,25 @@ void applyColors(Widget w, in WidgetColors c) {
   if (w.components.textLabel !is null &&
       w.components.textLabel.color != c.text) {
     w.components.textLabel.color = c.text;
+    changed = true;
+  }
+  if (changed) {
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
+/// Sets the open side of the background and border of `w`, if present.
+void applyOpenSide(Widget w, OpenSide side) {
+  assert(w !is null, "w must not be null");
+  auto bg = w.components.background;
+  auto border = w.components.border;
+  bool changed = false;
+  if (bg !is null && bg.openSide != side) {
+    bg.openSide = side;
+    changed = true;
+  }
+  if (border !is null && border.openSide != side) {
+    border.openSide = side;
     changed = true;
   }
   if (changed) {

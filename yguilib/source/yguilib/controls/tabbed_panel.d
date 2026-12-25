@@ -17,8 +17,10 @@ import yguilib.render.render_types : RectF;
 import yguilib.style : TabbedPanelStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.drawing_comp : applyOpenSide, OpenSide;
 import yguilib.widgets.internal.switcher_system : syncSwitcher;
-import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Size;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
+  Size, SizingMode;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.widget : Widget;
 
@@ -172,7 +174,8 @@ struct TabbedPanelBuilder {
     return this;
   }
 
-  /// Sets the spacing gap between the tab strip and content container.
+  /// Sets the spacing gap between the tab strip and content container. With 0
+  /// (the default) and a frame the active tab is joined to the panel.
   ref TabbedPanelBuilder panelGap(float g) return {
     fStyle.panelGap = g;
     return this;
@@ -239,7 +242,7 @@ struct TabbedPanelBuilder {
       .modelTracker(tabsTr)
       .switcherTracker(swTr)
       .direction(fDirection)
-      .style(fStyle.tabs)
+      .style(isJoined() ? fStyle.joinedTabs() : fStyle.tabs)
       .gap(fStyle.tabGap)
       .event(targetEvent)
       .ctrlTabSwitch(fCtrlTabSwitch)
@@ -248,10 +251,22 @@ struct TabbedPanelBuilder {
       .build(ui, root, RectF(0, 0, 0, 0));
 
     Widget content = buildContent(ui, root, rootName, swTr);
+    if (fDirection == FlexDirection.column &&
+        rootSize.height.mode != SizingMode.auto_) {
+      // Only `stretch` would not last: layout re-measures auto heights.
+      content.components.size.height = Dimension(1.0f, SizingMode.fraction);
+    }
     return TabbedPanel(root, tabControl, content, tabsTr, swTr, ui);
   }
 
 private:
+  /// True when the strip touches the frame of the panel, so that the active
+  /// tab continues it.
+  bool isJoined() const {
+    return fFramed && fStyle.panelGap == 0.0f &&
+      fStyle.contentBorderWidth > 0.0f;
+  }
+
   Widget buildContent(
     UiSystem ui,
     Widget root,
@@ -277,7 +292,13 @@ private:
           .borderWidth(fStyle.contentBorderWidth);
       }
     }
-    return cb.build();
+    Widget content = cb.build();
+    if (isJoined()) {
+      // The strip draws the line on this side.
+      applyOpenSide(content, fDirection == FlexDirection.row
+        ? OpenSide.top : OpenSide.left);
+    }
+    return content;
   }
 
   ControlBase fBase = ControlBase.withDefaultName("tabbedPanel");
@@ -337,11 +358,9 @@ unittest {
   assert(p1.tabsTracker.getModel().activeTab == 1);
   assert(p1.switcherTracker.getModel().activeIndex == 1);
   assert(p1.content.components.background !is null);
-  assert(p1.content.components.background.style == Background.Style.round);
+  assert(p1.content.components.background.style == Background.Style.rect);
   assert(p1.content.components.background.color == defStyle.contentBg);
-  assert(
-    p1.content.components.background.cornerRadius == defStyle.contentRadius
-  );
+  assert(p1.content.components.border.openSide == OpenSide.top);
   assert(p1.content.components.border !is null);
   assert(p1.content.components.border.color == defStyle.contentBorder);
   assert(p1.content.components.border.width == defStyle.contentBorderWidth);
@@ -558,4 +577,123 @@ unittest {
   assert(page0.visible && !page1.visible);
 
   ui.releaseWidget(panel.root);
+}
+
+// Joined tabs: only the active tab reaches the panel and covers the baseline;
+// switching tabs moves neither the strip nor the panel. Panels without a frame
+// or with a gap keep the button look.
+unittest {
+  import yguilib.controls.tabcontrol : registerTabControl,
+    TabControlWidgetView, tabControlWidgetViewName;
+  import yguilib.style : tabActiveColors;
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.data_system : DataSystem;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+  import yguilib.widgets.widget_view : findWidgetView;
+
+  auto ui = new RecordingUiSystem();
+  auto ctrl = registerTabControl(ui);
+  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+  auto collector = new VisibleWidgetsCollector();
+  auto dataSys = new DataSystem();
+  auto layoutSys = new LayoutSystem();
+
+  /// Runs data sync and layout of one frame.
+  void layoutTree(Widget root) {
+    WidgetSystemContext ctx;
+    ctx.root = root;
+    ctx.visibleWidgets = collector.collectVisibleWithViewport(
+      root, 600, 400, false
+    );
+    ctx.unclippedWidgets = collector.collectVisibleWithViewport(
+      root, 600, 400, true
+    ).dup;
+    dataSys.preLayout(ctx);
+    ctx.unclippedWidgets = collector.collectVisibleWithViewport(
+      root, 600, 400, true
+    );
+    layoutSys.layout(ctx);
+  }
+
+  /// Checks the shapes with tab `active` selected.
+  void check(ref TabbedPanel p, bool isRow, size_t active) {
+    const TabControlStyle st = TabbedPanelStyle.init.joinedTabs();
+    const RectF strip = p.tabControl.rect;
+    const float depth = isRow ? st.button.height : st.button.width;
+    const float line = st.button.borderWidth;
+    assert((isRow ? strip.height : strip.width) == depth);
+    assert(isRow
+      ? p.content.rect.y == strip.y + strip.height
+      : p.content.rect.x == strip.x + strip.width);
+
+    assert(isRow
+      ? p.content.rect.width == strip.width
+      : p.content.rect.height == strip.height);
+
+    const Widget baseline = p.tabControl.getChildren()[0];
+    assert(baseline.rect == (isRow
+      ? RectF(0, depth - line, strip.width, line)
+      : RectF(depth - line, 0, line, strip.height)));
+
+    auto tabs = view.tabsContainer(p.tabControl).getChildren();
+    assert(tabs.length == 3);
+    const RectF caption = tabs[active].getContentArea();
+    foreach (i, tab; tabs) {
+      const float from = isRow ? tab.rect.y : tab.rect.x;
+      const float to = from + (isRow ? tab.rect.height : tab.rect.width);
+      const bool isActive = i == active;
+      assert(from == (isActive ? 0.0f : st.inactiveInset));
+      assert(to == (isActive ? depth : depth - line));
+      // The caption keeps its place and room.
+      const RectF area = tab.getContentArea();
+      assert(area.width == caption.width && area.height == caption.height);
+      assert(isRow ? tab.rect.y + area.y == caption.y
+        : tab.rect.x + area.x == caption.x);
+      assert(tab.components.border.openSide ==
+        (isRow ? OpenSide.bottom : OpenSide.right));
+      const look = tab.components.stateLook;
+      assert(look.style.normal ==
+        (isActive ? st.button.active : st.button.inactive));
+      assert((look.style.pressed == st.button.active) == isActive);
+    }
+    assert(tabs[active].components.background.color ==
+      p.content.components.background.color);
+  }
+
+  foreach (isRow; [true, false]) {
+    auto root = WidgetBuilder.make(ui)
+      .name("root").rect(RectF(0, 0, 600, 400)).build();
+    TabbedPanelBuilder b;
+    auto p = b.tabs(["A", "B", "C"])
+      .direction(isRow ? FlexDirection.row : FlexDirection.column)
+      .sizing(SizeOptions.fixed(560.0f, 300.0f))
+      .build(ui, root, RectF(0, 0, 560, 300));
+    layoutTree(root);
+    check(p, isRow, 0);
+    const RectF strip = p.tabControl.rect;
+    const RectF content = p.content.rect;
+    assert(p.selectTab(2));
+    ctrl.updateView();
+    layoutTree(root);
+    check(p, isRow, 2);
+    assert(p.tabControl.rect == strip && p.content.rect == content);
+    ui.releaseWidget(root);
+  }
+
+  foreach (framed; [true, false]) {
+    auto root = WidgetBuilder.make(ui)
+      .name("root").rect(RectF(0, 0, 600, 400)).build();
+    TabbedPanelBuilder b;
+    auto p = b.tabs(["A", "B"]).framed(framed).panelGap(framed ? 6.0f : 0.0f)
+      .build(ui, root, RectF(0, 0, 560, 300));
+    layoutTree(root);
+    auto tab = view.tabsContainer(p.tabControl).getChildren()[0];
+    assert(tab.components.stateLook.style.normal == tabActiveColors);
+    assert(tab.components.border.openSide == OpenSide.none);
+    assert(!framed ||
+      p.content.components.border.openSide == OpenSide.none);
+    ui.releaseWidget(root);
+  }
 }
