@@ -455,6 +455,9 @@ unittest {
   assert(loadUiScalePercent(path) == 150 && !isFirstLaunch(path));
   saveUiScalePercent(path, 200);
   assert(loadTheme(path) == ThemeKind.light);
+  saveTheme(path, ThemeKind.lightContrast);
+  assert(parseJSON(readText(path))["theme"].str == "lightContrast");
+  assert(loadTheme(path) == ThemeKind.lightContrast);
   saveTheme(path, ThemeKind.dark);
   assert(parseJSON(readText(path))["theme"].str == "dark");
   assert(loadTheme(path) == ThemeKind.dark);

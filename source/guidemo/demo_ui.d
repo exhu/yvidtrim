@@ -424,7 +424,7 @@ unittest {
   assert(names == allowed, names.join(", "));
 }
 
-// The toggle command switches the theme of the full demo both ways.
+// The toggle command cycles the themes of the full demo.
 unittest {
   import guidemo.commands : GuidemoCommands;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
@@ -435,7 +435,9 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   buildDemoUi(ui, DemoPage.layoutPainter);
   const cmds = ui.getCommands().getEventRegistry().set!GuidemoCommands();
-  foreach (kind; [ThemeKind.light, ThemeKind.dark, ThemeKind.light]) {
+  foreach (kind; [
+    ThemeKind.light, ThemeKind.lightContrast, ThemeKind.dark, ThemeKind.light
+  ]) {
     ui.sendAppEvent(cmds.toggleTheme.make(null, CommandPayload(
       CommandPhase.press, false, CommandSource.key
     )));

@@ -71,8 +71,9 @@ ThemeColor tintText(ColorF dark) nothrow @safe @nogc {
   ));
 }
 
-/// Mixes `a` and `b` by `t` in 0..1 for each theme, so that the result still
-/// follows a theme switch. The ends return `a` and `b` themselves.
+/// Mixes `a` and `b` by `t` in 0..1 for the dark and the light theme, so that
+/// the result still follows a theme switch. The high-contrast theme shows the
+/// mix of the light one. The ends return `a` and `b` themselves.
 ThemeColor lerpThemeColor(in ThemeColor a, in ThemeColor b, float t) {
   if (t <= 0.0f) {
     return a;

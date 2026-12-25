@@ -1081,7 +1081,7 @@ private:
 
   /// Status hints after the [I] hint.
   enum string statusTail = " | [P] Save offscreen PNG | [S] Shadow blur";
-  /// Board behind the drawings, dark in both themes like their colors.
+  /// Board behind the drawings, dark in all themes like their colors.
   enum boardColor = ColorF(0.13f, 0.15f, 0.18f, 1.0f);
   enum float cardWidth = 290;
   enum float cardHeight = 280;

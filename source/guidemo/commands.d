@@ -51,7 +51,7 @@ GuidemoCommands registerGuidemoCommands(UiSystem ui) {
   auto reg = ui.getCommands();
   const cmds = reg.registerSet!GuidemoCommands("guidemo.cmd", [
     CommandInfo("quit", "Quit"),
-    CommandInfo("toggleTheme", "Switch dark/light theme"),
+    CommandInfo("toggleTheme", "Next theme"),
     CommandInfo("toggleControlLook", "Switch relief/flat controls"),
     CommandInfo("goPage1", "Page 1"),
     CommandInfo("goPage2", "Page 2"),

@@ -24,6 +24,11 @@ enum red = ColorF(1, 0, 0, 1);
 enum green = ColorF(0, 1, 0, 1);
 enum blue = ColorF(0, 0, 1, 1);
 
+/// Every theme, for tests that switch through all and end in the dark one.
+immutable ThemeKind[] switchKinds = [
+  ThemeKind.light, ThemeKind.lightContrast, ThemeKind.dark
+];
+
 /// Counts layouts, renders and theme changes.
 final class CountingSystem : WidgetSystem {
   int layouts;
@@ -124,7 +129,7 @@ unittest {
 }
 
 // Custom background, border and text colors set by the builder or by
-// assignment look the same in both themes; a pair follows the theme.
+// assignment look the same in all themes; a pair follows the theme.
 unittest {
   import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 
@@ -229,7 +234,7 @@ unittest {
   ButtonBuilder b;
   Widget btn = b.text("").build(t.ui, t.root, RectF(20, 20, 80, 40));
   t.step();
-  foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+  foreach (kind; switchKinds) {
     t.ui.getTheme().setLook(ControlLook.relief);
     t.switchTo(kind);
     const palette = t.ui.getTheme().getPalette();
@@ -285,7 +290,7 @@ unittest {
     .relief(-1.0f, ReliefFill.vertical)
     .build();
   t.step();
-  foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+  foreach (kind; switchKinds) {
     t.switchTo(kind);
     const ColorF face =
       t.ui.getTheme().getPalette().colorFromRole(ColorRole.accent);
@@ -314,7 +319,7 @@ unittest {
   const page = calcAbsRect(panel.content);
   foreach (look; [ControlLook.relief, ControlLook.flat]) {
     t.ui.getTheme().setLook(look);
-    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+    foreach (kind; switchKinds) {
       t.switchTo(kind);
       const ColorF surface =
         t.ui.getTheme().getPalette().colorFromRole(ColorRole.surface);
@@ -419,9 +424,9 @@ unittest {
     assert(!looks.isAnyAnimating());
   }
 
-  // Shows `color` in both themes; ends in the dark one.
-  void checkBoth(ColorF delegate() color) {
-    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+  // Shows `color` in all themes; ends in the dark one.
+  void checkAll(ColorF delegate() color) {
+    foreach (kind; switchKinds) {
       t.switchTo(kind);
       assert(isColorAt(60, 40, color()));
     }
@@ -432,25 +437,25 @@ unittest {
   }
 
   t.step();
-  checkBoth(() => paletteColor(style.normal.bg));
+  checkAll(() => paletteColor(style.normal.bg));
   setState(true, false);
   frame();
   // The progress is read after the switch: a step can run a frame of the fade.
-  checkBoth(() => lerpColor(
+  checkAll(() => lerpColor(
     paletteColor(style.normal.bg), paletteColor(style.hovered.bg),
     look.getHoverProgress()
   ));
   settle();
-  checkBoth(() => paletteColor(style.hovered.bg));
+  checkAll(() => paletteColor(style.hovered.bg));
 
   setState(true, true);
   frame();
-  checkBoth(() => lerpColor(
+  checkAll(() => lerpColor(
     paletteColor(style.hovered.bg), paletteColor(style.pressed.bg),
     look.getPressProgress()
   ));
   settle();
-  checkBoth(() => paletteColor(style.pressed.bg));
+  checkAll(() => paletteColor(style.pressed.bg));
 
   setState(false, false);
   settle();
@@ -476,7 +481,9 @@ unittest {
   menu.setHighlighted(nullable(size_t(1)));
   t.step();
 
-  foreach (kind; [ThemeKind.light, ThemeKind.dark, ThemeKind.light]) {
+  foreach (kind; [
+    ThemeKind.light, ThemeKind.dark, ThemeKind.lightContrast
+  ]) {
     t.switchTo(kind);
     const palette = t.ui.getTheme().getPalette();
     assert(menu.isOpen());
@@ -525,8 +532,8 @@ unittest {
   t.step();
 
   // The popup is `alpha` opaque over the `surface` root.
-  void checkBoth() {
-    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+  void checkAll() {
+    foreach (kind; switchKinds) {
       t.switchTo(kind);
       const palette = t.ui.getTheme().getPalette();
       assert(popup.visible);
@@ -551,14 +558,14 @@ unittest {
 
   tips.onFrame(ctx, FrameTime(0, 0.06f));
   t.step();
-  checkBoth();
+  checkAll();
   foreach (_; 0 .. 20) {
     tips.onFrame(ctx, FrameTime(0, 0.06f));
   }
   t.step();
   assert(tips.getState() == TooltipSystem.State.visible);
   assert(tips.getCurrentAlpha() == 1.0f);
-  checkBoth();
+  checkAll();
 }
 
 // No built-in control has a color that ignores the theme.

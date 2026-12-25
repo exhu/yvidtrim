@@ -7,7 +7,7 @@ import yguilib.widgets.widget : Widget;
 
 /**
  * Returns the widgets in the tree of `root`, hidden ones included, with a color
- * that is the same in both themes: a literal `ColorF` that was not replaced by
+ * that is the same in all themes: a literal `ColorF` that was not replaced by
  * a role or a pair. Checks background, shadow, border, text label, text edit
  * and all states of a `StateLook`.
  *

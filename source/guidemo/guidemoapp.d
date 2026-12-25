@@ -92,7 +92,7 @@
  *   [G]           Cycle flex gap (0, 8, 16, 24 px)
  *   [V]           Toggle child widget visibility (demonstrates flex re-flow)
  *   [T]           Cycle text sample (auto-sizing / playground caption)
- *   [Ctrl+T]      Switch between the dark and the light theme
+ *   [Ctrl+T]      Next theme (dark, light, high-contrast light)
  *   [Ctrl+Shift+T] Switch between relief and flat controls
  *   [Alt+F12]     Cycle debug draw mode (off, all, page; +hidden)
  *   [F12]         Save screenshot-YYYYMMDD-HHMMSS.png to current directory

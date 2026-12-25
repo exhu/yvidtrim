@@ -878,6 +878,8 @@ string captionFromThemeKind(ThemeKind kind) {
       return "Dark";
     case ThemeKind.light:
       return "Light";
+    case ThemeKind.lightContrast:
+      return "Light, high contrast";
   }
 }
 
@@ -1580,7 +1582,8 @@ unittest {
   assert(ow.optionsAppearancePage.name == "optionsAppearancePage");
   assert(ow.optionsThemeCombo.getParent().getParent()
     is ow.optionsAppearancePage);
-  assert(ow.getThemeTracker().getModel().items == ["Dark", "Light"]);
+  assert(ow.getThemeTracker().getModel().items
+    == ["Dark", "Light", "Light, high contrast"]);
   assert(ow.optionsControlLookCombo.getParent().getParent()
     is ow.optionsAppearancePage);
   assert(ow.getControlLookTracker().getModel().items

@@ -14,6 +14,13 @@ import yguilib.render.render_types : ColorF;
 enum ThemeKind {
   dark,
   light,
+  /// A light theme with black text and darker labels and outlines.
+  lightContrast,
+}
+
+/// True if `kind` is a theme with a light background.
+bool isLight(ThemeKind kind) pure nothrow @safe @nogc {
+  return kind != ThemeKind.dark;
 }
 
 /// How controls are drawn; independent of the `ThemeKind`.
@@ -119,11 +126,11 @@ private:
 
 /**
  * Color of a widget part: either a palette role, or a pair of literal colors
- * for the dark and the light theme. A plain `ColorF` becomes a pair of equal
- * colors and so looks the same in both themes.
+ * for the dark theme and the light ones. A plain `ColorF` becomes a pair of
+ * equal colors and so looks the same in all themes.
  */
 struct ThemeColor {
-  /// Makes a color that is the same in both themes.
+  /// Makes a color that is the same in all themes.
   this(ColorF color) pure nothrow @safe @nogc {
     fDark = color;
     fLight = color;
@@ -137,7 +144,8 @@ struct ThemeColor {
     return c;
   }
 
-  /// Returns a color with its own value for each theme.
+  /// Returns a color with one value for the dark theme and one for the light
+  /// ones.
   static ThemeColor fromPair(
     ColorF dark, ColorF light
   ) pure nothrow @safe @nogc {
@@ -160,7 +168,7 @@ struct ThemeColor {
       fLight == other.fLight && fAlphaFactor == other.fAlphaFactor;
   }
 
-  /// True if this is the literal `color` in both themes; a role never is.
+  /// True if this is the literal `color` in all themes; a role never is.
   bool opEquals(in ColorF color) const pure nothrow @safe @nogc {
     return fRole == ColorRole.none && fDark == color && fLight == color;
   }
@@ -187,19 +195,19 @@ struct ThemeColor {
     const ref ThemePalette palette
   ) const pure nothrow @safe @nogc {
     if (fRole == ColorRole.none) {
-      return palette.kind == ThemeKind.light ? fLight : fDark;
+      return isLight(palette.kind) ? fLight : fDark;
     }
     ColorF c = palette.colorFromRole(fRole);
     c.a *= fAlphaFactor;
     return c;
   }
 
-  /// True if the color is the same in both themes. False for every role.
+  /// True if the color is the same in all themes. False for every role.
   bool isFixed() const pure nothrow @safe @nogc {
     return fRole == ColorRole.none && fDark == fLight;
   }
 
-  /// False if the color is fully transparent in both themes. A role counts as
+  /// False if the color is fully transparent in all themes. A role counts as
   /// visible unless its alpha factor is 0.
   bool isVisible() const pure nothrow @safe @nogc {
     return fRole == ColorRole.none ? fDark.a > 0.0f || fLight.a > 0.0f
@@ -237,13 +245,22 @@ ThemeColor themeColorFrom(C)(in C color) if (isThemeColorArg!C) {
 final class ThemeModel : VersionedModel {
   @disable this();
 
-  /// Starts with the dark theme and the relief look. The kinds of `dark` and
-  /// `light` must match.
-  this(const ref ThemePalette dark, const ref ThemePalette light) {
+  /// Starts with the dark theme and the relief look. The kind of each palette
+  /// must match its parameter.
+  this(
+    const ref ThemePalette dark,
+    const ref ThemePalette light,
+    const ref ThemePalette lightContrast
+  ) {
     assert(dark.kind == ThemeKind.dark, "dark must be a dark palette");
     assert(light.kind == ThemeKind.light, "light must be a light palette");
+    assert(
+      lightContrast.kind == ThemeKind.lightContrast,
+      "lightContrast must be a high-contrast light palette"
+    );
     fDark = dark;
     fLight = light;
+    fLightContrast = lightContrast;
   }
 
   ThemeKind getKind() const nothrow @safe {
@@ -277,7 +294,14 @@ final class ThemeModel : VersionedModel {
 
   /// Returns the palette of the current theme.
   ref const(ThemePalette) getPalette() const return nothrow @safe {
-    return fKind == ThemeKind.light ? fLight : fDark;
+    final switch (fKind) {
+      case ThemeKind.dark:
+        return fDark;
+      case ThemeKind.light:
+        return fLight;
+      case ThemeKind.lightContrast:
+        return fLightContrast;
+    }
   }
 
   /// Returns the color to draw for `color` in the current theme.
@@ -290,10 +314,12 @@ private:
   ControlLook fLook = ControlLook.relief;
   ThemePalette fDark;
   ThemePalette fLight;
+  ThemePalette fLightContrast;
 }
 
 version (unittest) {
-  import yguilib.style : darkPalette, lightPalette, makeThemeModel;
+  import yguilib.style : darkPalette, lightContrastPalette, lightPalette,
+    makeThemeModel;
 }
 
 // Literal colors: construction, assignment and comparison with ColorF.
@@ -308,6 +334,7 @@ unittest {
   c = ThemeColor.fromPair(red, blue);
   assert(c != red && c != blue && !c.isFixed());
   assert(c.resolve(darkPalette) == red && c.resolve(lightPalette) == blue);
+  assert(c.resolve(lightContrastPalette) == blue);
   assert(ThemeColor.fromPair(red, red) == ThemeColor(red));
 
   c = blue;
@@ -367,6 +394,12 @@ unittest {
   assert(m.getPalette().kind == ThemeKind.light);
   const text = ThemeColor.fromRole(ColorRole.text);
   assert(m.colorFrom(text) == text.resolve(lightPalette));
+
+  m.setKind(ThemeKind.lightContrast);
+  assert(m.getModelVersion() == v + 2);
+  assert(m.getPalette().kind == ThemeKind.lightContrast);
+  assert(m.colorFrom(text) == text.resolve(lightContrastPalette));
+  assert(m.colorFrom(text) != text.resolve(lightPalette));
 }
 
 // The look is independent of the theme and commits only real changes, too.

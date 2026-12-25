@@ -9,8 +9,8 @@ import std.meta : allSatisfy;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : black, ColorF, lerpColor, PointF,
   ReliefShades;
-import yguilib.theme : ColorRole, isThemeColorArg, ThemeColor, themeColorFrom,
-  ThemeKind, ThemeModel, ThemePalette;
+import yguilib.theme : ColorRole, isLight, isThemeColorArg, ThemeColor,
+  themeColorFrom, ThemeKind, ThemeModel, ThemePalette;
 import yguilib.widgets.input_comp : PressRepeat;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : Insets;
@@ -100,13 +100,13 @@ enum reliefSunken = -1.0f; /// ditto
 /// Shading of the relief look (`ControlLook.relief`) in the dark theme.
 enum darkReliefShades = ReliefShades(0.09f, 0.22f, 0.26f, 0.45f, 0.30f);
 
-/// Shading of the relief look in the light theme. Its controls are nearly
-/// white, so mostly the darker lower part shows the shape.
+/// Shading of the relief look in the light themes. Their controls are
+/// nearly white, so mostly the darker lower part shows the shape.
 enum lightReliefShades = ReliefShades(0.22f, 0.13f, 0.85f, 0.20f, 0.22f);
 
 /// Returns the shading of the relief look in theme `kind`.
 ReliefShades reliefShadesFromKind(ThemeKind kind) pure nothrow @safe @nogc {
-  return kind == ThemeKind.light ? lightReliefShades : darkReliefShades;
+  return isLight(kind) ? lightReliefShades : darkReliefShades;
 }
 
 /// Default corner radius of the `roundBg`/ `roundBorder` builder methods.
@@ -704,10 +704,53 @@ immutable ThemePalette lightPalette = ThemePalette.fromEntries(
   ]
 );
 
+/// Colors of the light theme with high contrast. `controlBg` is not quite
+/// white, so that the lit edge of raised controls still shows.
+immutable ThemePalette lightContrastPalette = ThemePalette.fromEntries(
+  ThemeKind.lightContrast, [
+    PaletteEntry(ColorRole.windowBg, ColorF(0.90f, 0.91f, 0.93f)),
+    PaletteEntry(ColorRole.surface, ColorF(0.96f, 0.965f, 0.975f)),
+    PaletteEntry(ColorRole.surfaceRaised, ColorF(1.0f, 1.0f, 1.0f)),
+    PaletteEntry(ColorRole.surfaceSunken, ColorF(0.92f, 0.93f, 0.95f)),
+    PaletteEntry(ColorRole.fieldBg, ColorF(1.0f, 1.0f, 1.0f)),
+    PaletteEntry(ColorRole.border, ColorF(0.42f, 0.45f, 0.51f)),
+    PaletteEntry(ColorRole.borderMuted, ColorF(0.58f, 0.61f, 0.66f)),
+    PaletteEntry(ColorRole.controlBg, ColorF(0.98f, 0.985f, 0.99f)),
+    PaletteEntry(ColorRole.controlBorder, ColorF(0.28f, 0.31f, 0.37f)),
+    PaletteEntry(ColorRole.controlHoverBg, ColorF(0.82f, 0.90f, 1.0f)),
+    PaletteEntry(ColorRole.controlHoverBorder, ColorF(0.10f, 0.34f, 0.70f)),
+    PaletteEntry(ColorRole.controlPressedBg, ColorF(0.74f, 0.79f, 0.87f)),
+    PaletteEntry(ColorRole.controlPressedBorder, ColorF(0.16f, 0.28f, 0.50f)),
+    PaletteEntry(ColorRole.controlDisabledBg, ColorF(0.93f, 0.935f, 0.945f)),
+    PaletteEntry(ColorRole.controlDisabledBorder, ColorF(0.64f, 0.66f, 0.70f)),
+    PaletteEntry(ColorRole.text, ColorF(0.0f, 0.0f, 0.0f)),
+    PaletteEntry(ColorRole.textMuted, ColorF(0.15f, 0.17f, 0.21f)),
+    PaletteEntry(ColorRole.textDisabled, ColorF(0.40f, 0.42f, 0.46f)),
+    PaletteEntry(ColorRole.accent, ColorF(0.08f, 0.30f, 0.66f)),
+    PaletteEntry(ColorRole.accentBorder, ColorF(0.04f, 0.20f, 0.48f)),
+    PaletteEntry(ColorRole.toggleBg, ColorF(0.06f, 0.33f, 0.50f)),
+    PaletteEntry(ColorRole.toggleBorder, ColorF(0.03f, 0.22f, 0.36f)),
+    PaletteEntry(ColorRole.onAccent, ColorF(1.0f, 1.0f, 1.0f)),
+    PaletteEntry(ColorRole.thumb, ColorF(0.36f, 0.47f, 0.64f)),
+    PaletteEntry(ColorRole.thumbBorder, ColorF(0.22f, 0.32f, 0.48f)),
+    PaletteEntry(ColorRole.thumbActive, ColorF(0.20f, 0.36f, 0.60f)),
+    PaletteEntry(ColorRole.thumbActiveBorder, ColorF(0.08f, 0.20f, 0.42f)),
+    PaletteEntry(ColorRole.selectionBg, ColorF(0.62f, 0.78f, 1.0f)),
+    PaletteEntry(ColorRole.focusRing, ColorF(0.02f, 0.12f, 0.36f)),
+    PaletteEntry(ColorRole.danger, ColorF(0.64f, 0.08f, 0.08f)),
+    PaletteEntry(ColorRole.dangerBg, ColorF(0.62f, 0.12f, 0.12f)),
+    PaletteEntry(ColorRole.dangerBorder, ColorF(0.45f, 0.06f, 0.06f)),
+    PaletteEntry(ColorRole.warning, ColorF(0.40f, 0.25f, 0.0f)),
+    PaletteEntry(ColorRole.success, ColorF(0.03f, 0.34f, 0.15f)),
+    PaletteEntry(ColorRole.backdrop, ColorF(0.10f, 0.12f, 0.16f, 0.45f)),
+    PaletteEntry(ColorRole.shadow, ColorF(0.0f, 0.0f, 0.0f, 0.35f)),
+  ]
+);
+
 /// Creates the model of the current theme with the built-in palettes; it
 /// starts with the dark theme.
 ThemeModel makeThemeModel() {
-  return new ThemeModel(darkPalette, lightPalette);
+  return new ThemeModel(darkPalette, lightPalette, lightContrastPalette);
 }
 
 private:
@@ -756,7 +799,7 @@ unittest {
   }
 
   with (ColorRole) {
-    foreach (p; [&darkPalette, &lightPalette]) {
+    foreach (p; [&darkPalette, &lightPalette, &lightContrastPalette]) {
       foreach (bg; [controlBg, controlHoverBg]) {
         check(*p, text, bg, 4.5);
       }
@@ -765,7 +808,7 @@ unittest {
   }
 }
 
-// Contrast (WCAG) of the pairs used by the built-in controls in both palettes;
+// Contrast (WCAG) of the pairs used by the built-in controls in all palettes;
 // disabled text is exempt.
 unittest {
   import std.format : format;
@@ -781,7 +824,7 @@ unittest {
   }
 
   with (ColorRole) {
-    foreach (p; [&darkPalette, &lightPalette]) {
+    foreach (p; [&darkPalette, &lightPalette, &lightContrastPalette]) {
       foreach (bg; [
         windowBg, surface, surfaceRaised, surfaceSunken, fieldBg, controlBg
       ]) {
@@ -804,5 +847,34 @@ unittest {
       check(*p, thumb, surfaceSunken, 1.5);
       check(*p, controlBorder, fieldBg, 1.5);
     }
+  }
+}
+
+// The high-contrast light theme keeps its promise with stricter limits.
+unittest {
+  import std.format : format;
+
+  static void check(ColorRole fg, ColorRole bg, double least) {
+    const double contrast = contrastFromColors(
+      lightContrastPalette.colorFromRole(fg),
+      lightContrastPalette.colorFromRole(bg)
+    );
+    assert(contrast >= least,
+      format("%s on %s is %.2f", fg, bg, contrast));
+  }
+
+  with (ColorRole) {
+    foreach (bg; [
+      windowBg, surface, surfaceRaised, surfaceSunken, fieldBg, controlBg
+    ]) {
+      check(text, bg, 15.0);
+      check(textMuted, bg, 9.0);
+    }
+    foreach (bg; [accent, toggleBg, dangerBg]) {
+      check(onAccent, bg, 7.0);
+    }
+    check(textDisabled, controlDisabledBg, 4.0);
+    check(controlBorder, fieldBg, 4.5);
+    check(thumb, surfaceSunken, 3.0);
   }
 }

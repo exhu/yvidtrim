@@ -4778,6 +4778,12 @@ unittest {
   assert(lookStores == 2 && loadControlLook(path) == ControlLook.relief);
   assert(stores == 2 && ui.getTheme().getKind() == ThemeKind.light);
 
+  // The last item is the light theme with high contrast.
+  ui.focusWidget(ow.optionsThemeCombo);
+  choose(Keycode.down, Scancode.down);
+  checkShown(ThemeKind.lightContrast, "Light, high contrast");
+  assert(stores == 3 && loadTheme(path) == ThemeKind.lightContrast);
+
   foreach (closeEv; [events.uiScaleConfirm, events.uiScaleCancel]) {
     click(events.uiScaleAdjust);
     assert(mt.getModel().activeOverlay == OverlayKind.uiScale);

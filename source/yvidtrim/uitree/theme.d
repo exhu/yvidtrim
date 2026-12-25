@@ -165,7 +165,7 @@ enum videoBadgeBorder = ColorF(0.32f, 0.42f, 0.56f, 0.90f);
 /// Text over the video.
 enum videoOverlayText = ColorF(0.95f, 0.97f, 1.0f, 1.0f);
 
-/// Returns `style` with its dark theme colours in both themes, for buttons
+/// Returns `style` with its dark theme colours in all themes, for buttons
 /// over the video.
 ButtonStyle alwaysDarkButtonStyle(in ButtonStyle style) {
   ButtonStyle dark = style;

@@ -11,6 +11,10 @@ and this project adheres to
 
 ### Added
 
+- A light theme with high contrast: black text, darker labels and stronger
+  outlines. Choose `Light, high contrast` in the Appearance tab of the Options
+  dialog (`"theme": "lightContrast"` in `config.json`). In `yguilib` it is
+  `ThemeKind.lightContrast`; guidemo cycles the themes with `Ctrl+T`.
 - `yguilib` `Background.openSide` and `Border.openSide`: a side without a line
   and with square corners, to join a neighbour.
 - Flat or 3D relief controls: `Controls` in the Appearance tab of the Options

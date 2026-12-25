@@ -704,20 +704,21 @@ the private-wrapper rule. The same data gives tests stable selectors.
 
 ### 8.2 Theming
 
-Done, except for a high-contrast theme. `style.d` used to hold literal colors
-that were copied into components at build time, so a live switch was not
-possible. Now both apps switch between a dark and a light theme while running.
+Done. `style.d` used to hold literal colors that were copied into components at
+build time, so a live switch was not possible. Now both apps switch between a
+dark, a light and a high-contrast light theme while running.
 
 - Colors are named by purpose (`ColorRole`: `surface`, `accent`, `textMuted`,
   `danger`, ...). `style.d` holds one palette per theme.
 - `UiSystem.getTheme()` is a `ThemeModel : VersionedModel` with the current
   theme.
-- Components store a `ThemeColor`: a role, or a pair of literal colors. The
-  painter looks it up in the current palette. The first idea was that views pull
+- Components store a `ThemeColor`: a role, or a pair of literal colors (dark,
+  light; the light one serves both light themes). The painter looks it up in the
+  current palette. The first idea was that views pull
   the model and assign their colors again; with references no view takes part,
   and recycled list rows, closed menus and hidden pages cannot keep old colors.
 - A switch is one repaint without layout.
-- A plain `ColorF` is still accepted and looks the same in both themes.
+- A plain `ColorF` is still accepted and looks the same in all themes.
 - `ButtonStyle` has colors by state: normal, hover, pressed, checked, disabled
   (`StateLook`), and optionally focused (`ButtonStyle.focused`, shown while
   the focus ring is).
@@ -766,7 +767,7 @@ and simple to reason about. Change it only if profiling shows a need.
 1. Done: `assignIfChanged`, the shared `updateCaption`, `updateVisibility` and
    `updateInputEnabled`, and the missed-`update()` checker
 2. Done: sink as a paint offset; stable timecode width
-3. Done: theme model with a dark and a light theme; hover colors
+3. Done: theme model with a dark and two light themes; hover colors
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Done: shared frame clock
 6. Grapheme-aware editing and font fallback are done; next semantics

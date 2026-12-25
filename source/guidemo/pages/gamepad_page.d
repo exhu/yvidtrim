@@ -13,7 +13,7 @@ import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, StrokeStyle;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.theme : ThemeKind;
+import yguilib.theme : isLight;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -171,7 +171,7 @@ private:
 
   /// Returns the CSS color for the current theme.
   string shown(string dark, string light) {
-    return ui.getTheme().getKind() == ThemeKind.light ? light : dark;
+    return isLight(ui.getTheme().getKind()) ? light : dark;
   }
 
   void drawGamepad(Renderer r, in Widget w) {

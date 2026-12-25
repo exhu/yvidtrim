@@ -144,11 +144,12 @@ private:
     return true;
   }
 
+  /// Switches to the next theme, after the last one to the first.
   void toggleTheme() {
     auto theme = getUiSystem().getTheme();
-    theme.setKind(theme.getKind() == ThemeKind.dark
-      ? ThemeKind.light
-      : ThemeKind.dark);
+    theme.setKind(
+      cast(ThemeKind) ((theme.getKind() + 1) % (ThemeKind.max + 1))
+    );
   }
 
   void toggleControlLook() {
@@ -352,7 +353,7 @@ unittest {
   dispatchCtrlTab(Keymod.lctrl);
   assert(demoCtrl.tracker.getModel().activePage == 0);
 
-  // Ctrl+T switches the theme both ways.
+  // Ctrl+T cycles the themes.
   assert(bound(
     makeModKeyDown(Keycode.t, Scancode.t, Keymod.lctrl), cmds.toggleTheme
   ));
@@ -360,6 +361,8 @@ unittest {
   assert(ui.getTheme().getKind() == ThemeKind.dark);
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.light);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.dark);
 

@@ -45,8 +45,9 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   widget look (colors, sizes, radii, paddings, `*Style` structs): it lives
   in `yguilib.style`, not in `yguilib.common` or per module. Colors are
   `ThemeColor`s (`yguilib.theme`) looked up when painted: use a `ColorRole`,
-  `fromPair(dark, light)` for a one-off color, and a plain `ColorF` only for
-  what must look the same in both themes (e.g. over the video). `CustomDraw`
+  `fromPair(dark, light)` for a one-off color (`light` serves both light
+  themes), and a plain `ColorF` only for what must look the same in all themes
+  (e.g. over the video). `CustomDraw`
   resolves with `ui.getTheme().colorFrom(...)`; never copy a resolved color
   into a widget. Raised and sunken faces set `Background.relief`, which only
   the painter turns into shading (`ControlLook.relief`; `flat` ignores it).
