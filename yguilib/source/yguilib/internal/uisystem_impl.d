@@ -51,6 +51,7 @@ import yguilib.widgets.internal.press_action_system : PressActionSystem;
 import yguilib.widgets.internal.scroll_system : ScrollSystem;
 import yguilib.widgets.internal.state_look_system : StateLookSystem;
 import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+import yguilib.widgets.internal.text_view_system : TextViewSystem;
 import yguilib.widgets.internal.text_edit_system : TextEditSystem,
   acceptsTextInput;
 import yguilib.widgets.internal.tooltip_system : TooltipSystem;
@@ -103,6 +104,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new TooltipSystem());
     pipeline.registerSystem(new PopupMenuSystem());
     pipeline.registerSystem(new TextEditSystem(fEvents));
+    pipeline.registerSystem(new TextViewSystem());
     pipeline.registerSystem(new VideoSystem());
     fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
     pipeline.registerSystem(fCommandKeySystem);

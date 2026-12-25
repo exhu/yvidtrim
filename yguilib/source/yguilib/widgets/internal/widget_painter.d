@@ -65,6 +65,8 @@ final class WidgetPainterSystem : WidgetSystem {
   }
 
 private:
+  enum float selectedBreakWidth = 4.0f;
+
   void setDrawWidgets(
     VisibleWidgets widgets, Renderer r, const ref ThemePalette palette
   ) {
@@ -90,6 +92,62 @@ private:
         activeClipRect = vw.clipRect;
       }
       drawWidget(vw.widget, vw.absRect, r, palette);
+      if (vw.widget.components.textView !is null) {
+        drawTextView(
+          vw.widget, vw.absRect, vw.hasClip ? vw.clipRect : vw.absRect,
+          r, palette
+        );
+      }
+    }
+  }
+
+  /**
+   * Draws the selection and the rows of the text view of `w` that show in
+   * `shown`; long texts cost only their visible part.
+   */
+  static void drawTextView(
+    Widget w, in RectF absRect, in RectF shown, Renderer r,
+    const ref ThemePalette palette
+  ) {
+    auto view = w.components.textView;
+    const RectF area = w.getContentArea();
+    const float x = absRect.x + area.x + w.contentOffset.x;
+    const float y = absRect.y + area.y + w.contentOffset.y;
+    const rows = view.rowsFromWidth(r, area.width);
+    const float step = view.rowStep(r);
+    Font font = view.resolveFont(r);
+    if (font is null || rows.length == 0 || !(step > 0.0f)) {
+      return;
+    }
+    const float above = shown.y - y;
+    size_t i = above > 0.0f ? cast(size_t)(above / step) : 0;
+    const ColorF color = view.color.resolve(palette);
+    const ColorF selectionColor = view.selectionBg.resolve(palette);
+    const size_t a = view.getAnchor();
+    const size_t c = view.getCursor();
+    const size_t from = a < c ? a : c;
+    const size_t to = a < c ? c : a;
+    const string text = view.getText();
+    for (; i < rows.length && y + i * step < shown.y + shown.height; i++) {
+      const row = rows[i];
+      const float rowX = x + view.rowOffset(r, row, area.width);
+      const float rowY = y + i * step;
+      if (from < to && from <= row.end && to > row.start) {
+        const float left = view.xFromIndex(r, row, from);
+        // A selected line break shows as a short stub.
+        const float right = view.xFromIndex(r, row, to) +
+          (to > row.end ? selectedBreakWidth : 0.0f);
+        if (right > left) {
+          r.drawFillRect(
+            RectF(rowX + left, rowY, right - left, step), selectionColor
+          );
+        }
+      }
+      if (row.end > row.start) {
+        r.drawTextWithFont(
+          text[row.start .. row.end], PointF(rowX, rowY), color, font
+        );
+      }
     }
   }
 

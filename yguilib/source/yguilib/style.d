@@ -481,6 +481,7 @@ enum defaultScrollableTextBoxWheelStep = 40.0f;
 
 /// Visual styling and scroll configuration for `ScrollableTextBox`.
 struct ScrollableTextBoxStyle {
+  ThemeColor selectionBg = fromRole(ColorRole.selectionBg);
   float scrollbarThickness = 18.0f;
   float scrollbarGap = 6.0f;
   float lineStep = defaultScrollableTextBoxLineStep;

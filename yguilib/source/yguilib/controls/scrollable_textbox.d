@@ -1,7 +1,9 @@
 /**
  * scrollable_textbox.d - Reusable model-driven composite ScrollableTextBox
- * control combining a ScrollableArea, wrapping multiline TextLabel, and
- * vertical Scrollbar with mouse wheel and keyboard scrolling.
+ * control combining a ScrollableArea, a selectable wrapping text view and a
+ * vertical Scrollbar, with mouse wheel and keyboard scrolling, copying to the
+ * clipboard and an optional right-click menu (see
+ * `ScrollableTextBoxMenuLayerBuilder`).
  */
 module yguilib.controls.scrollable_textbox;
 
@@ -12,6 +14,7 @@ import yguilib.controls.internal.composite_view : ModelBinding,
   bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
   findEntry, findOwningView, updateCompositeEntries;
 import yguilib.controls.options : SizeOptions;
+import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.controls.scrollbars : AttachedScrollbarSpec,
   buildAttachedScrollbar, makeScrollTracker, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
@@ -21,11 +24,11 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : ScrollableTextBoxStyle;
+import yguilib.style : PopupMenuStyle, ScrollableTextBoxStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.text_view_comp : TextViewComponent;
 import yguilib.widgets.input_comp : KeyEvents, MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, JustifyContent,
   Size, SizingMode;
@@ -57,6 +60,14 @@ struct ScrollableTextBoxEvents {
   EventId toTop;
   /// Internal event of the keys Ctrl+End.
   EventId toBottom;
+  /// Internal event of the keys Ctrl+A.
+  EventId selectAll;
+  /// Internal event of the keys Ctrl+C and Ctrl+Insert.
+  EventId copy;
+  /// Context menu action handled by the controller.
+  EventId menuAction;
+  /// Context menu closed, handled by the controller.
+  EventId menuClosed;
   /// Default external event emitted when the scroll offset changes.
   ViewEventDef!ScrollPos scrolled;
 }
@@ -148,12 +159,14 @@ private:
 /// `ScrollableTextBoxWidgetView`. Part widgets may be null in minimal tests.
 struct ScrollableTextBoxRegistration {
   Widget scrollArea = null;
-  Widget textLabel = null;
+  Widget textView = null;
   Widget scrollbar = null;
   ScrollableTextBoxStyle style;
   /// External view event emitted on scroll changes; null emits none.
   EventId event;
   bool keyboardScrollEnabled = true;
+  bool followTail = false;
+  bool contextMenuEnabled = true;
 
   /// Sets the `ScrollableArea` viewport widget (`@nullable`).
   ref ScrollableTextBoxRegistration withScrollArea(Widget sa) return {
@@ -161,9 +174,9 @@ struct ScrollableTextBoxRegistration {
     return this;
   }
 
-  /// Sets the wrapped multiline `TextLabel` widget (`@nullable`).
-  ref ScrollableTextBoxRegistration withTextLabel(Widget tl) return {
-    textLabel = tl;
+  /// Sets the widget with the `TextViewComponent` (`@nullable`).
+  ref ScrollableTextBoxRegistration withTextView(Widget tv) return {
+    textView = tv;
     return this;
   }
 
@@ -185,6 +198,18 @@ struct ScrollableTextBoxRegistration {
   /// none).
   ref ScrollableTextBoxRegistration withEvent(EventId id) return {
     event = id;
+    return this;
+  }
+
+  /// Keeps the end in view while text is appended to a box showing it.
+  ref ScrollableTextBoxRegistration withFollowTail(bool enabled) return {
+    followTail = enabled;
+    return this;
+  }
+
+  /// Enables or disables the right-click menu for this instance.
+  ref ScrollableTextBoxRegistration withContextMenu(bool enabled) return {
+    contextMenuEnabled = enabled;
     return this;
   }
 
@@ -215,7 +240,9 @@ public:
 
     auto entry = new ScrollableTextBoxEntry(tracker, scrollbarTracker);
     entry.scrollArea = cast(Widget) reg.scrollArea;
-    entry.textLabel = cast(Widget) reg.textLabel;
+    entry.textView = cast(Widget) reg.textView;
+    entry.followTail = reg.followTail;
+    entry.contextMenuEnabled = reg.contextMenuEnabled;
     entry.scrollbar = cast(Widget) reg.scrollbar;
     entry.style = reg.style;
     entry.event = reg.event;
@@ -265,9 +292,52 @@ public:
     return entryField!"scrollArea"(entries, viewWidget);
   }
 
-  /// Returns the `TextLabel` widget for `viewWidget`, or null.
-  Widget textLabel(Widget viewWidget) {
-    return entryField!"textLabel"(entries, viewWidget);
+  /// Returns the text view widget for `viewWidget`, or null.
+  Widget textView(Widget viewWidget) {
+    return entryField!"textView"(entries, viewWidget);
+  }
+
+  /// Returns the selected text of `viewWidget`, empty without a selection.
+  string selectedText(Widget viewWidget) {
+    auto view = textComponentOf(viewWidget);
+    return view is null ? "" : view.getSelectedText();
+  }
+
+  /// Selects the whole text of `viewWidget`. Returns true when the selection
+  /// changed.
+  bool selectAll(Widget viewWidget) {
+    auto view = textComponentOf(viewWidget);
+    if (view is null || !view.selectAll()) {
+      return false;
+    }
+    entryField!"textView"(entries, viewWidget)
+      .update(WidgetUpdateScope.visuals);
+    return true;
+  }
+
+  /// True when the right-click menu is enabled for `viewWidget`.
+  bool hasContextMenu(Widget viewWidget) {
+    auto entry = findEntry(entries, viewWidget);
+    return entry !is null && entry.contextMenuEnabled;
+  }
+
+  /// Attaches the shared context `menu` built by
+  /// `ScrollableTextBoxMenuLayerBuilder`.
+  void attachMenu(PopupMenu menu) {
+    assert(menu !is null, "menu must not be null");
+    fMenu = menu;
+  }
+
+  /// Returns the attached context menu, or null if none was built.
+  PopupMenu getContextMenu() {
+    return fMenu;
+  }
+
+  /// Detaches the menu if `w` (allowed to be null) is its root (panel).
+  void detachMenuIfRoot(Widget w) {
+    if (fMenu !is null && w !is null && fMenu.getRootWidget() is w) {
+      fMenu = null;
+    }
   }
 
   /// Returns the vertical `Scrollbar` widget for `viewWidget`, or null.
@@ -321,7 +391,7 @@ public:
     if (entry is null) {
       return false;
     }
-    syncWrapWidth(entry.textLabel, val.viewportSize.x);
+    syncWrapWidth(entry.textView, val.viewportSize.x);
     entry.lastContentHeight = val.contentSize.y;
     entry.lastViewportHeight = val.viewportSize.y;
 
@@ -435,6 +505,12 @@ private:
   ScrollableTextBoxEntry[Widget] entries;
   Widget[Widget] scrollbarToRoot;
   Widget fActiveWidget;
+  PopupMenu fMenu;
+
+  TextViewComponent textComponentOf(Widget viewWidget) {
+    Widget w = entryField!"textView"(entries, viewWidget);
+    return w is null ? null : w.components.textView;
+  }
 
   /// Marks the `KeyEvents` of `w` (allowed to be null) as preferred or not.
   static void setPreferred(Widget w, bool preferred) {
@@ -475,7 +551,7 @@ private:
     }
     auto reg = ScrollableTextBoxRegistration()
       .withScrollArea(scrollAreaWidget)
-      .withTextLabel(labelWidget)
+      .withTextView(labelWidget)
       .withScrollbar(sbWidget);
     registerTextBox(viewWidget, tracker, sbTracker, reg);
   }
@@ -524,16 +600,8 @@ private:
   }
 
   bool syncModelToWidgets(ScrollableTextBoxEntry entry) {
-    bool updated = false;
     const auto m = entry.tracker.getModel();
-    if (entry.textLabel !is null &&
-        entry.textLabel.components.textLabel !is null &&
-        assignIfChanged(
-          entry.textLabel.components.textLabel.caption, m.text
-        )) {
-      entry.textLabel.update(WidgetUpdateScope.content);
-      updated = true;
-    }
+    bool updated = syncText(entry, m.text);
     if (m.hasPendingScroll()) {
       auto mut = entry.tracker.edit();
       const auto req = mut.takePendingScroll();
@@ -541,6 +609,36 @@ private:
       updated = applyPendingScrollRequest(entry, req) || updated;
     }
     return updated;
+  }
+
+  /// Shows `text`, staying at the end of a followed box.
+  static bool syncText(ScrollableTextBoxEntry entry, string text) {
+    import std.algorithm.searching : startsWith;
+
+    if (entry.textView is null ||
+        entry.textView.components.textView is null) {
+      return false;
+    }
+    auto view = entry.textView.components.textView;
+    const bool follow = entry.followTail &&
+      (!text.startsWith(view.getText()) || isAtBottom(entry));
+    if (!view.setText(text)) {
+      return false;
+    }
+    entry.pendingScrollToBottom = entry.pendingScrollToBottom || follow;
+    entry.textView.update(WidgetUpdateScope.content);
+    return true;
+  }
+
+  /// True when the last layout showed the end of the text.
+  static bool isAtBottom(ScrollableTextBoxEntry entry) {
+    if (entry.scrollArea is null ||
+        entry.scrollArea.components.scrollableArea is null) {
+      return false;
+    }
+    const sa = entry.scrollArea.components.scrollableArea;
+    return sa.offset.y >= effectiveContentHeight(entry) -
+      effectiveViewportHeight(entry) - bottomSlack;
   }
 
   bool applyPendingScrollRequest(
@@ -663,7 +761,7 @@ private:
     if (entry.lastContentHeight > 0.0f) {
       return entry.lastContentHeight;
     }
-    return entry.textLabel !is null ? entry.textLabel.rect.height : 0.0f;
+    return entry.textView !is null ? entry.textView.rect.height : 0.0f;
   }
 
   static float effectiveViewportHeight(ScrollableTextBoxEntry entry) {
@@ -699,6 +797,21 @@ public:
     fEvents = getUiSystem().getEvents().set!ScrollableTextBoxEvents();
   }
 
+  override void onWidgetReleased(Widget w) {
+    if (w !is null && w is menuTarget) {
+      if (PopupMenu menu = findContextMenu()) {
+        menu.close();
+      }
+      menuTarget = null;
+    }
+    foreach (v; views) {
+      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
+        stbv.detachMenuIfRoot(w);
+      }
+    }
+    super.onWidgetReleased(w);
+  }
+
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view
         && ev.getView().viewWidget !is null) {
@@ -712,6 +825,8 @@ public:
 
 private:
   ScrollableTextBoxEvents fEvents;
+  /// Box the context menu was opened for, or null.
+  Widget menuTarget;
 
   HandleResult handleViewEvent(AppEvent ev) {
     if (auto stbv = findOwningView!ScrollableTextBoxWidgetView(
@@ -721,13 +836,27 @@ private:
         return handleAreaChangedEvent(stbv, ev);
       }
       if (ev.getView().id == fEvents.mouseDown) {
-        stbv.activateWidget(ev.getView().viewWidget);
-        return HandleResult.consumedView();
+        return handleMouseDown(stbv, ev);
       }
       if (ev.getView().id == fEvents.mouseWheel) {
         return handleMouseWheelViewEvent(stbv, ev);
       }
+      if (ev.getView().id == fEvents.selectAll) {
+        return stbv.selectAll(ev.getView().viewWidget)
+          ? HandleResult.consumedView() : HandleResult.consumed();
+      }
+      if (ev.getView().id == fEvents.copy) {
+        copySelection(stbv, ev.getView().viewWidget);
+        return HandleResult.consumed();
+      }
       return handleScrollKeyViewEvent(stbv, ev);
+    }
+    if (ev.getView().id == fEvents.menuAction) {
+      return handleMenuAction(ev);
+    }
+    if (ev.getView().id == fEvents.menuClosed) {
+      menuTarget = null;
+      return HandleResult.consumed();
     }
 
     if (ev.getView().id != fEvents.scroll) {
@@ -749,6 +878,63 @@ private:
       }
     }
     return HandleResult.nothing();
+  }
+
+  /// Activates the box; a right press also opens the context menu.
+  HandleResult handleMouseDown(
+    ScrollableTextBoxWidgetView stbv,
+    AppEvent ev
+  ) {
+    Widget root = ev.getView().viewWidget;
+    stbv.activateWidget(root);
+    const val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
+    PopupMenu menu = findContextMenu();
+    if (val.buttons != rightMouseButton || menu is null ||
+        !stbv.hasContextMenu(root)) {
+      return HandleResult.consumedView();
+    }
+    menu.setItemEnabled(copyMenuIndex, stbv.selectedText(root).length > 0);
+    menuTarget = root;
+    menu.open(PointF(val.windowX, val.windowY));
+    return HandleResult.consumedUpdate();
+  }
+
+  HandleResult handleMenuAction(AppEvent ev) {
+    PopupMenu menu = findContextMenu();
+    if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
+      return HandleResult.nothing();
+    }
+    const size_t idx = ev.getView().payload.get!MenuItem().index;
+    auto stbv = findOwningView!ScrollableTextBoxWidgetView(views, menuTarget);
+    if (stbv is null || idx >= menu.getItemCount()) {
+      return HandleResult.consumed();
+    }
+    if (idx == copyMenuIndex) {
+      copySelection(stbv, menuTarget);
+      return HandleResult.consumed();
+    }
+    return stbv.selectAll(menuTarget)
+      ? HandleResult.consumedView() : HandleResult.consumed();
+  }
+
+  /// Copies the selection of `root`; without one the clipboard is kept.
+  void copySelection(ScrollableTextBoxWidgetView stbv, Widget root) {
+    const string text = stbv.selectedText(root);
+    if (text.length > 0) {
+      getUiSystem().setClipboardText(text);
+    }
+  }
+
+  /// Returns the first attached context menu of the views, or null.
+  PopupMenu findContextMenu() {
+    foreach (v; views) {
+      if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
+        if (PopupMenu m = stbv.getContextMenu()) {
+          return m;
+        }
+      }
+    }
+    return null;
   }
 
   HandleResult handleAreaChangedEvent(
@@ -894,6 +1080,20 @@ public:
     return this;
   }
 
+  /// Keeps the end in view while text is appended to a box showing it, and
+  /// shows the end of replaced text (default off).
+  ref ScrollableTextBoxBuilder followTail(bool enabled) return {
+    fFollowTail = enabled;
+    return this;
+  }
+
+  /// Enables or disables the right-click menu (default on; it needs
+  /// `ScrollableTextBoxMenuLayerBuilder`).
+  ref ScrollableTextBoxBuilder contextMenu(bool enabled) return {
+    fContextMenu = enabled;
+    return this;
+  }
+
   /**
    * Builds the `ScrollableTextBox` composite widget tree.
    *
@@ -913,7 +1113,7 @@ public:
     const targetEv = fEvent.resolve(ui.getEvents(), ev.scrolled.id);
     const EventIdMap renameMap = identityEventMap([
       ev.areaChanged, ev.mouseDown, ev.mouseWheel, ev.lineDown, ev.lineUp,
-      ev.pageDown, ev.pageUp, ev.toTop, ev.toBottom
+      ev.pageDown, ev.pageUp, ev.toTop, ev.toBottom, ev.selectAll, ev.copy
     ]);
 
     Size rootSize = fBase.sizing.resolveFromRect(rect);
@@ -963,8 +1163,8 @@ private:
       max(0.0f, cfg.borderWidth) * 2.0f;
     const float initWrapW = max(1.0f, vpW - padW);
     auto tracker = &fModel.require("text box model is not bound");
-    Widget textLabel = buildTextLabel(
-      p.ui, scrollArea, p.rootName, initWrapW, tracker.getModel().text
+    Widget textView = buildTextView(
+      p, scrollArea, initWrapW, tracker.getModel().text
     );
 
     auto sbTracker = makeScrollTracker(max(1L, cast(long) round(cfg.lineStep)));
@@ -980,7 +1180,9 @@ private:
     p.root.update(WidgetUpdateScope.parentView);
     auto reg = ScrollableTextBoxRegistration()
       .withScrollArea(scrollArea)
-      .withTextLabel(textLabel)
+      .withTextView(textView)
+      .withFollowTail(fFollowTail)
+      .withContextMenu(fContextMenu)
       .withScrollbar(vScroll)
       .withStyle(cfg)
       .withEvent(p.targetEvent)
@@ -1011,25 +1213,26 @@ private:
     return b.build();
   }
 
-  Widget buildTextLabel(
-    UiSystem ui,
+  Widget buildTextView(
+    BuildParams p,
     Widget scrollArea,
-    string rootName,
     float wrapW,
     string initialText
   ) {
-    return WidgetBuilder.make(ui)
+    auto view = new TextViewComponent();
+    view.color = cfg.textColor;
+    view.selectionBg = cfg.selectionBg;
+    view.fontSize = cfg.fontSize;
+    view.alignment = cfg.textAlign;
+    view.pressTarget = p.root;
+    view.setText(initialText);
+    return WidgetBuilder.make(p.ui)
       .parent(scrollArea)
-      .name(rootName ~ "TextLabel")
+      .name(p.rootName ~ "TextView")
       .rect(RectF(0, 0, wrapW, 100.0f))
       .fixedWidth(wrapW)
       .autoHeight()
-      .text(initialText)
-      .textColor(cfg.textColor)
-      .fontSize(cfg.fontSize)
-      .textAlign(cfg.textAlign)
-      .multiline(true)
-      .ellipsis(false)
+      .component(view)
       .build();
   }
 
@@ -1051,6 +1254,9 @@ private:
       bind(Keycode.pageup, Scancode.pageup, Keymod.none, ev.pageUp),
       bind(Keycode.home, Scancode.home, Keymod.ctrl, ev.toTop),
       bind(Keycode.end, Scancode.end, Keymod.ctrl, ev.toBottom),
+      bind(Keycode.a, Scancode.a, Keymod.ctrl, ev.selectAll),
+      bind(Keycode.c, Scancode.c, Keymod.ctrl, ev.copy),
+      bind(Keycode.insert, Scancode.insert, Keymod.ctrl, ev.copy),
     ];
     keys.capturesFocused = true;
     keys.worksUnfocused = true;
@@ -1064,6 +1270,8 @@ private:
   string fInitialText = "";
   EventChoice fEvent;
   bool fKeyboardScroll = true;
+  bool fFollowTail = false;
+  bool fContextMenu = true;
   ScrollableTextBoxStyle cfg;
 }
 
@@ -1084,15 +1292,77 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
   return ctrl;
 }
 
+/// Fluent builder for the shared Copy/Select all context menu of
+/// `ScrollableTextBox` widgets, built on the shared popup menu layer.
+struct ScrollableTextBoxMenuLayerBuilder {
+  /// Sets the menu panel widget name (default `"textBoxMenu"`).
+  ref ScrollableTextBoxMenuLayerBuilder name(string menuName) return {
+    fName = menuName;
+    return this;
+  }
+
+  /// Sets the popup menu visual style.
+  ref ScrollableTextBoxMenuLayerBuilder style(
+    in PopupMenuStyle menuStyle
+  ) return {
+    fStyle = menuStyle;
+    return this;
+  }
+
+  /// Sets an optional `UiRegistry` override; null falls back to `ui`.
+  ref ScrollableTextBoxMenuLayerBuilder registry(UiRegistry reg) return {
+    fRegistry = reg;
+    return this;
+  }
+
+  /// Builds the hidden menu on the shared popup menu layer
+  /// `ui.getPopupMenuLayer()` (which must exist) and attaches it to
+  /// `ScrollableTextBoxWidgetView`.
+  PopupMenu build(UiSystem ui) {
+    assert(ui !is null, "ui must not be null");
+    const ev = ui.getEvents().set!ScrollableTextBoxEvents();
+    PopupMenuBuilder b;
+    PopupMenu menu = b
+      .name(fName)
+      .style(fStyle)
+      .item("copy", "Copy", "Ctrl+C")
+      .item("selectAll", "Select all", "Ctrl+A")
+      .actionEvent(ev.menuAction)
+      .closedEvent(ev.menuClosed)
+      .build(ui);
+
+    if (auto view = findBuilderView!ScrollableTextBoxWidgetView(
+        ui, fRegistry, scrollableTextBoxWidgetViewName
+      )) {
+      view.attachMenu(menu);
+    }
+    return menu;
+  }
+
 private:
+  PopupMenuStyle fStyle;
+  string fName = "textBoxMenu";
+  UiRegistry fRegistry;
+}
+
+private:
+
+/// Right mouse button index in SDL / `MouseEvent`.
+enum ubyte rightMouseButton = 3;
+/// Index of Copy in the context menu.
+enum size_t copyMenuIndex = 0;
+/// Distance from the end still counting as showing it.
+enum float bottomSlack = 2.0f;
 
 final class ScrollableTextBoxEntry {
   ModelTracker!ScrollableTextBoxModel tracker;
   ModelTracker!ScrollbarModel scrollbarTracker;
   Widget scrollArea;
-  Widget textLabel;
+  Widget textView;
   Widget scrollbar;
   ScrollableTextBoxStyle style;
+  bool followTail = false;
+  bool contextMenuEnabled = true;
   EventId event;
   bool keyboardScrollEnabled = true;
   bool pendingScrollToBottom = false;
@@ -1145,13 +1415,12 @@ unittest {
     scrollableTextBoxWidgetViewName);
 
   Widget area = stbv.scrollArea(box);
-  Widget label = stbv.textLabel(box);
+  Widget label = stbv.textView(box);
   Widget sb = stbv.scrollbar(box);
   assert(area !is null && area.components.scrollableArea !is null);
-  assert(label !is null && label.components.textLabel !is null);
-  assert(label.components.textLabel.multiline);
-  assert(!label.components.textLabel.overflowEllipsis);
-  assert(label.components.textLabel.caption == "Line 1\nLine 2");
+  assert(label !is null && label.components.textView !is null);
+  assert(label.components.textView.pressTarget is box);
+  assert(label.components.textView.getText() == "Line 1\nLine 2");
   assert(sb !is null);
   assert(sb.components.size.width.mode == SizingMode.fixed);
   assert(sb.components.size.height.mode == SizingMode.fraction);
@@ -1187,7 +1456,7 @@ unittest {
   auto m2 = ScrollableTextBoxModel.withText("Updated content");
   stbv.bindModelWithModel(box, m2);
   ctrl.updateView();
-  assert(label.components.textLabel.caption == "Updated content");
+  assert(label.components.textView.getText() == "Updated content");
 
   // Releasing cleans up view registration and scrollbar mapping.
   ui.releaseWidget(box);
@@ -1417,7 +1686,7 @@ unittest {
   VisibleWidget[] visBoxes = [
     VisibleWidget(box1, RectF(0, 0, 200, 150)),
     VisibleWidget(stbv.scrollArea(box1), RectF(0, 0, 180, 150)),
-    VisibleWidget(stbv.textLabel(box1), RectF(0, 0, 180, 500)),
+    VisibleWidget(stbv.textView(box1), RectF(0, 0, 180, 500)),
     VisibleWidget(box2, RectF(220, 0, 200, 150)),
   ];
 
@@ -1475,7 +1744,7 @@ unittest {
     VisibleWidget(dialogLayer, RectF(0, 0, 500, 300)),
     VisibleWidget(dlgBox, RectF(100, 50, 200, 150)),
     VisibleWidget(stbv.scrollArea(dlgBox), RectF(100, 50, 180, 150)),
-    VisibleWidget(stbv.textLabel(dlgBox), RectF(100, 50, 180, 500)),
+    VisibleWidget(stbv.textView(dlgBox), RectF(100, 50, 180, 500)),
   ];
 
   // Behind dialogLayer over box2: click does not activate box2, wheel blocked.
@@ -1590,7 +1859,7 @@ unittest {
   assert(offsetOf(box2) == 24.0f && offsetOf(box1) == 0.0f);
 
   // A focused descendant resolves to its box.
-  Widget label2 = stbv.textLabel(box2);
+  Widget label2 = stbv.textView(box2);
   label2.components.focus = new Focus();
   ui.focusWidget(label2);
   assert(ui.getFocusedWidget() is label2);
@@ -1870,4 +2139,129 @@ unittest {
   assert(fillW.components.size.height == Dimension(1.0f, SizingMode.fraction));
   assert(fillW.components.size.minWidth == 1.0f);
   assert(fillW.components.size.minHeight == 1.0f);
+}
+
+// Ctrl+A selects all, Ctrl+C copies the source text without wrap breaks, and
+// a followed box stays at the end while text is appended.
+unittest {
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+
+  auto ui = new RecordingUiSystem();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
+  auto ctrl = registerScrollableTextBox(ui);
+  ui.pushController(ctrl);
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText("one two\nthree")
+  );
+  Widget box = ScrollableTextBoxBuilder()
+    .modelTracker(tracker)
+    .followTail(true)
+    .build(ui, null, RectF(0, 0, 400, 200));
+
+  void send(EventId id) {
+    ctrl.handleEvent(
+      ViewAppEventBuilder(id).widget(box).viewWidget(box).build()
+    );
+  }
+
+  ui.setClipboardText("kept");
+  send(tbEv.copy);
+  assert(ui.getClipboardText() == "kept");
+  send(tbEv.selectAll);
+  send(tbEv.copy);
+  assert(ui.getClipboardText() == "one two\nthree");
+
+  auto area = stbv.scrollArea(box).components.scrollableArea;
+  void layout(float contentH, float offsetY) {
+    area.offset.y = offsetY;
+    ctrl.handleEvent(
+      ViewAppEventBuilder(tbEv.areaChanged)
+        .widget(stbv.scrollArea(box))
+        .viewWidget(box)
+        .payload(ScrollableArea.AppEventViewValue.pack(
+          PointF(360, contentH), PointF(360, 200), PointF(0, offsetY)
+        ))
+        .build()
+    );
+  }
+
+  void append(string more) {
+    auto edit = tracker.edit();
+    edit.text ~= more;
+    tracker.commit(edit);
+    ctrl.updateView();
+  }
+
+  // At the end: the next layout follows the appended text.
+  layout(500, 300);
+  append("\nfour");
+  layout(520, 300);
+  assert(area.offset.y == 320.0f);
+  // The selection survives appending.
+  assert(stbv.selectedText(box) == "one two\nthree");
+
+  // Scrolled away: the position stays.
+  layout(520, 100);
+  append("\nfive");
+  layout(540, 100);
+  assert(area.offset.y == 100.0f);
+}
+
+// The right-click menu enables Copy by the selection and copies it.
+unittest {
+  import yguilib.controls.ui_layers : createPopupMenuLayer;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
+
+  auto ui = makeHeadlessUiSystem();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
+  auto ctrl = registerScrollableTextBox(ui);
+  ui.pushController(ctrl);
+  Widget root = WidgetBuilder.make(ui)
+    .name("root")
+    .rect(RectF(0, 0, 640, 480))
+    .build();
+  createPopupMenuLayer(ui, root);
+  PopupMenu menu = ScrollableTextBoxMenuLayerBuilder().build(ui);
+  Widget box = ScrollableTextBoxBuilder()
+    .text("copy me")
+    .build(ui, root, RectF(0, 0, 400, 200));
+
+  void rightPress() {
+    ui.sendAppEvent(ViewAppEventBuilder(tbEv.mouseDown)
+      .widget(box)
+      .viewWidget(box)
+      .payload(MouseEvent.AppEventViewValue.pack(
+        MouseEvent.PackParams(5, 5, 3, true, 0, 0, 5, 5)
+      ))
+      .build());
+    runQueuedEvents(ui);
+  }
+
+  void choose(size_t index) {
+    ui.sendAppEvent(ViewAppEventBuilder(tbEv.menuAction)
+      .widget(menu.getRootWidget())
+      .viewWidget(menu.getRootWidget())
+      .payload(MenuItem(index))
+      .build());
+    runQueuedEvents(ui);
+  }
+
+  rightPress();
+  assert(menu.isOpen());
+  assert(!menu.getItemEnabled(0));
+  menu.close();
+
+  rightPress();
+  choose(1);
+  menu.close();
+  rightPress();
+  assert(menu.getItemEnabled(0));
+  choose(0);
+  assert(ui.getClipboardText() == "copy me");
+  menu.close();
 }

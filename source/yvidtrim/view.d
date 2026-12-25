@@ -7,7 +7,6 @@ import yguilib.controls.combobox : closeComboBoxMenu;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
-import yguilib.controls.virtlist : VirtListWidgetView, virtListWidgetViewName;
 import yguilib.model : ModelTracker;
 import yguilib.theme : ThemeModel;
 import yguilib.uisystem : UiSystem;
@@ -18,7 +17,6 @@ import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.video_comp : VideoPlacement, VideoStream,
   VideoTransform;
-import yguilib.widgets.virtlist_comp : VirtListComponent;
 import yguilib.widgets.widget_sync : updateCaption, updateInputEnabled,
   updateVisibility;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
@@ -193,7 +191,7 @@ public:
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
-    assert(fWidgets.overlays.exportVirtList !is null);
+    assert(fWidgets.overlays.exportLogBox !is null);
     assert(fWidgets.overlays.exportActionButton !is null);
     assert(fWidgets.overlays.exportProgressState !is null);
   }
@@ -263,41 +261,24 @@ public:
     return fWidgets.cropOverlayState;
   }
 
-  /// Clears buffered Export log lines and resets the VirtList scroll position.
+  /// Clears the Export log.
   void clearExportLog() {
-    const size_t prevCount =
-      fWidgets.overlays.getExportListTracker().getModel().itemsCount;
-    fWidgets.overlays.exportLogProvider.clear();
-    auto edit = fWidgets.overlays.getExportListTracker().edit();
-    if (prevCount > 0) {
-      edit.removeItems(0, prevCount);
-    }
-    edit.requestScrollToIndex(0);
-    fWidgets.overlays.getExportListTracker().commit(edit);
+    updateTextBoxContent(fWidgets.overlays.getExportLogTracker(), "");
   }
 
-  /// Appends `lines` to the Export log, auto-scrolling when at the bottom.
-  void appendExportLogLines(const(string)[] lines, ref bool autoScroll) {
+  /// Appends `lines` to the Export log, which follows its end.
+  void appendExportLogLines(const(string)[] lines) {
+    import std.array : join;
+
     if (lines.length == 0) {
       return;
     }
-    const size_t prevCount =
-      fWidgets.overlays.getExportListTracker().getModel().itemsCount;
-    auto vc = getExportVirtListComponent();
-    if (vc !is null && vc.itemsCount == prevCount
-        && vc.getTotalMainSize() > vc.getViewportMainSize()) {
-      autoScroll =
-        vc.getMainOffset() >= (vc.getTotalMainSize() - vc.getViewportMainSize(
-          ) - 24.0f);
-    }
-    fWidgets.overlays.exportLogProvider.appendLines(lines);
-    const size_t newCount = fWidgets.overlays.exportLogProvider.getCount();
-    auto edit = fWidgets.overlays.getExportListTracker().edit();
-    edit.insertItems(prevCount, lines.length);
-    if (autoScroll && newCount > 0) {
-      edit.requestScrollToIndex(newCount - 1);
-    }
-    fWidgets.overlays.getExportListTracker().commit(edit);
+    const string old = fWidgets.overlays.getExportLogTracker().getModel().text;
+    const string added = lines.join("\n");
+    updateTextBoxContent(
+      fWidgets.overlays.getExportLogTracker(),
+      old.length == 0 ? added : old ~ "\n" ~ added
+    );
   }
 
   /// Resets the vertical scroll position of the Help or Info popup to top.
@@ -531,18 +512,6 @@ private:
     const float expW = clampCardDim(winW * 0.85f, winW - 24.0f, 280.0f);
     const float expH = clampCardDim(winH * 0.80f, winH - 24.0f, 220.0f);
     applyCardSize(fWidgets.overlays.exportCard, expW, expH);
-  }
-
-  VirtListComponent getExportVirtListComponent() {
-    if (auto wv = fUi.getWidgetViews().findByName(virtListWidgetViewName)) {
-      if (auto vlv = cast(VirtListWidgetView) wv) {
-        Widget vp = vlv.viewport(fWidgets.overlays.exportVirtList);
-        if (vp !is null) {
-          return vp.components.virtList;
-        }
-      }
-    }
-    return null;
   }
 
   void syncVideoVisibility(const MainModel m) {
@@ -1287,8 +1256,8 @@ unittest {
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName
   );
-  assert(stbv.textLabel(view.fWidgets.overlays.infoTextBox)
-    .components.textLabel.caption == "Stream #0: h264");
+  assert(stbv.textView(view.fWidgets.overlays.infoTextBox)
+    .components.textView.getText() == "Stream #0: h264");
 
   auto mExp = modelTracker.edit();
   mExp.activeOverlay = OverlayKind.exportLog;
@@ -1300,6 +1269,14 @@ unittest {
   mExp.exportFinished = false;
   modelTracker.commit(mExp);
   view.update();
+
+  // The log appends lines and clears.
+  view.appendExportLogLines(["first", "second"]);
+  view.appendExportLogLines(["third"]);
+  assert(view.fWidgets.overlays.getExportLogTracker().getModel().text
+    == "first\nsecond\nthird");
+  view.clearExportLog();
+  assert(view.fWidgets.overlays.getExportLogTracker().getModel().text == "");
 
   // Switching overlays replaces the dialog instead of stacking it.
   assert(view.fWidgets.overlays.exportCard.visible);

@@ -36,7 +36,7 @@ yvidtrim/
 │   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders,
 │   │   │   │                         # Size/Control/ActivationOptions
 │   │   │   ├── internal/    # builder helpers, composite_view, control_*
-│   │   │   ├── scrollable_textbox.d  # Composite ScrollableTextBox & key/wheel
+│   │   │   ├── scrollable_textbox.d  # ScrollableTextBox (TextViewComponent)
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
@@ -106,7 +106,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
            ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
            │     └─► PressActionSystem (also from keys) ──► event/command
            ├─► DialogLayerSystem ──► Esc ──► top dialog `dialogCancelEvent`
-           └─► TextEditSystem ──► mouse edits the draft (`textSelection`)
+           └─► TextEditSystem, TextViewSystem ──► mouse edits/selects text
         unconsumed windowClose/appQuit ──► quit (consume to intercept)
 ```
 

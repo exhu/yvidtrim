@@ -417,7 +417,6 @@ private:
   int fUiScaleBeforeAdjust;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
-  bool fExportAutoScroll = true;
 
   TimerId fShuttleTimerId = invalidTimerId;
   TimerId fDwellTimerId = invalidTimerId;
@@ -724,9 +723,6 @@ private:
       handleExportActionButton();
       return true;
     }
-    if (id == fEvents.exportLogChanged) {
-      return true;
-    }
     return handleCropViewEvent(ev) || handleScaleViewEvent(ev)
       || handleUiScaleViewEvent(ev) || handleZoomViewEvent(ev);
   }
@@ -1019,7 +1015,6 @@ private:
     printPlanToStdout(plan);
     fShuttle.markExported();
 
-    fExportAutoScroll = true;
     fView.clearExportLog();
     if (plan.warnings.length > 0) {
       string[] warnLines;
@@ -1027,7 +1022,7 @@ private:
       foreach (w; plan.warnings) {
         warnLines ~= "Warning: " ~ w;
       }
-      fView.appendExportLogLines(warnLines, fExportAutoScroll);
+      fView.appendExportLogLines(warnLines);
     }
 
     auto m = fModelTracker.edit();
@@ -1063,7 +1058,7 @@ private:
 
     const ExportSnapshot snap = fExportQueue.drain();
     if (snap.newLines.length > 0) {
-      fView.appendExportLogLines(snap.newLines, fExportAutoScroll);
+      fView.appendExportLogLines(snap.newLines);
     }
     const bool finished = snap.status == ExportStatus.succeeded
       || snap.status == ExportStatus.failed
@@ -4547,7 +4542,11 @@ unittest {
 
   // A theme changed elsewhere shows up too, without being stored.
   ui.getTheme().setKind(ThemeKind.light);
-  click(events.exportLogChanged);
+  // Any handled event lets the controls sync.
+  ui.sendAppEvent(events.optionsTabSwitch.make(
+    null, TabIndex(OptionsTab.appearance)
+  ));
+  runQueuedEvents(ui);
   checkShown(ThemeKind.light, "Light");
   assert(stores == 2);
 

@@ -94,6 +94,12 @@ string truncateForceEllipsis(
   return truncateWithEllipsisImpl(r, font, text, availableWidth, true);
 }
 
+/// Byte range `[start, end)` of one wrapped row in its source text.
+struct TextRange {
+  size_t start;
+  size_t end;
+}
+
 /// Breaks a single line of text into wrapped lines fitting availableWidth.
 string[] wrapLine(
   Renderer r,
@@ -101,98 +107,79 @@ string[] wrapLine(
   string line,
   float availableWidth
 ) {
-  if (!(availableWidth > 0.0f) || r is null || font is null ||
-      line.length == 0) {
+  if (r is null || font is null) {
     return [line];
   }
-  if (r.measureTextWithFont(line, font).x <= availableWidth) {
-    return [line];
-  }
-
-  size_t indentEnd = 0;
-  while (indentEnd < line.length &&
-      (line[indentEnd] == ' ' || line[indentEnd] == '\t')) {
-    indentEnd++;
-  }
-  if (indentEnd == line.length) {
-    return [line];
-  }
-  const string leadingIndent = line[0 .. indentEnd];
-
-  string[] words;
-  size_t start = indentEnd;
-  bool inWord = false;
-  for (size_t i = indentEnd; i < line.length; i++) {
-    const char ch = line[i];
-    if (ch == ' ' || ch == '\t') {
-      if (inWord) {
-        words ~= line[start .. i];
-        inWord = false;
-      }
-    } else if (!inWord) {
-      start = i;
-      inWord = true;
-    }
-  }
-  if (inWord) {
-    words ~= line[start .. $];
-  }
-
-  if (words.length == 0) {
-    return [line];
-  }
-  if (leadingIndent.length > 0) {
-    words[0] = leadingIndent ~ words[0];
-  }
-
+  const ranges = wrapLineRanges(
+    line, availableWidth,
+    (string s) => r.measureTextWithFont(s, font).x
+  );
   string[] lines;
-  string curLine = "";
+  lines.reserve(ranges.length);
+  foreach (range; ranges) {
+    lines ~= line[range.start .. range.end];
+  }
+  return lines;
+}
 
-  void breakLongWord(string word) {
-    string rest = word;
-    while (true) {
+/**
+ * Wraps the single line `line` to `availableWidth`, returning the byte range
+ * of each row in `line`. Rows break at blanks (which are left out of both
+ * rows) or, for too long words, between graphemes. Leading indentation stays
+ * with the first word. Returns at least one range.
+ */
+TextRange[] wrapLineRanges(
+  string line,
+  float availableWidth,
+  scope float delegate(string text) measure
+) {
+  assert(measure !is null);
+  const whole = TextRange(0, line.length);
+  if (!(availableWidth > 0.0f) || line.length == 0 ||
+      measure(line) <= availableWidth) {
+    return [whole];
+  }
+  TextRange[] words = wordRanges(line);
+  if (words.length == 0) {
+    return [whole];
+  }
+
+  TextRange[] rows;
+  TextRange cur;
+  bool open = false;
+
+  void startRow(TextRange word) {
+    cur = word;
+    open = true;
+    while (measure(line[cur.start .. cur.end]) > availableWidth) {
+      const string rest = line[cur.start .. cur.end];
       size_t fit = longestFitFromText(rest, (size_t end) =>
-        r.measureTextWithFont(rest[0 .. end], font).x <= availableWidth);
+        measure(rest[0 .. end]) <= availableWidth);
       if (fit == 0) {
         fit = graphemeEndFrom(rest, 0);
       }
       if (fit == rest.length) {
-        curLine = rest;
         return;
       }
-      lines ~= rest[0 .. fit];
-      rest = rest[fit .. $];
+      rows ~= TextRange(cur.start, cur.start + fit);
+      cur.start += fit;
     }
   }
 
   foreach (word; words) {
-    if (curLine.length == 0) {
-      if (r.measureTextWithFont(word, font).x <= availableWidth) {
-        curLine = word;
-      } else {
-        breakLongWord(word);
-      }
+    if (!open) {
+      startRow(word);
+    } else if (measure(line[cur.start .. word.end]) <= availableWidth) {
+      cur.end = word.end;
     } else {
-      const string candidate = curLine ~ " " ~ word;
-      if (r.measureTextWithFont(candidate, font).x <= availableWidth) {
-        curLine = candidate;
-      } else {
-        lines ~= curLine;
-        curLine = "";
-        if (r.measureTextWithFont(word, font).x <= availableWidth) {
-          curLine = word;
-        } else {
-          breakLongWord(word);
-        }
-      }
+      rows ~= cur;
+      startRow(word);
     }
   }
-
-  if (curLine.length > 0) {
-    lines ~= curLine;
+  if (open) {
+    rows ~= cur;
   }
-
-  return lines.length > 0 ? lines : [""];
+  return rows;
 }
 
 /// Returns the vertical distance between consecutive text lines in logic units.
@@ -298,6 +285,28 @@ PointF measureTextContentSize(
 }
 
 private:
+
+/// Ranges of the blank-separated words of `line`; the first one starts at 0,
+/// so it keeps the indentation. Empty for a blank line.
+TextRange[] wordRanges(string line) {
+  TextRange[] words;
+  size_t start = 0;
+  bool inWord = false;
+  foreach (i; 0 .. line.length) {
+    const bool blank = line[i] == ' ' || line[i] == '\t';
+    if (blank && inWord) {
+      words ~= TextRange(start, i);
+      inWord = false;
+    } else if (!blank && !inWord) {
+      start = words.length == 0 ? 0 : i;
+      inWord = true;
+    }
+  }
+  if (inWord) {
+    words ~= TextRange(start, line.length);
+  }
+  return words;
+}
 
 string truncateWithEllipsisImpl(
   Renderer r,
@@ -639,6 +648,17 @@ unittest {
   assert(indented.length >= 2);
   assert(indented[0][0 .. 2] == "  ");
   assert(wrapLine(r, font, "    ", 10.0f) == ["    "]);
+
+  // Rows are ranges of the source: runs of blanks inside a row are kept.
+  float mono(string s) {
+    return s.length * 10.0f;
+  }
+
+  assert(wrapLineRanges("ab  cd ef", 60.0f, &mono) ==
+    [TextRange(0, 6), TextRange(7, 9)]);
+  assert(wrapLineRanges("abcdefgh ij", 30.0f, &mono) ==
+    [TextRange(0, 3), TextRange(3, 6), TextRange(6, 8), TextRange(9, 11)]);
+  assert(wrapLineRanges("", 30.0f, &mono) == [TextRange(0, 0)]);
 
   // UTF-8 multibyte truncation & long-word breaking
   const string utf8 = "Привет мир тест";

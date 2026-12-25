@@ -83,6 +83,12 @@ PointF calcContentSize(Widget w, Renderer r) {
     );
   }
 
+  if (auto view = w.components.textView) {
+    const rows = view.rowsFromWidth(r, availableWidth);
+    return rows.length == 0 ? PointF(0.0f, 0.0f)
+      : PointF(availableWidth, rows.length * view.rowStep(r));
+  }
+
   PointF textSz = calcTextContentSize(
     w.components.textLabel,
     r,

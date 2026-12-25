@@ -18,18 +18,19 @@ import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
   TextDialogBuilder, TextDialogWidgets;
-import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
+import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
+  ScrollableTextBoxMenuLayerBuilder, ScrollableTextBoxModel;
 import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
 import yguilib.controls.text_input : TextInputBuilder;
-import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
-import yguilib.events.event_id : EventId;
+import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : RectF;
-import yguilib.style : DialogStyle, TabbedPanelStyle, VirtListStyle;
+import yguilib.style : DialogStyle, ScrollableTextBoxStyle,
+  TabbedPanelStyle;
 import yguilib.theme : ColorRole, ThemeColor, ThemeKind, ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : UiScaleCommands;
@@ -40,7 +41,6 @@ import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
   FlexDirection, Insets, JustifyContent, SizingMode;
-import yguilib.widgets.virtlist_comp : VirtListProvider;
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
   RotateAngle;
@@ -142,83 +142,9 @@ string helpShortcutsText(UiSystem ui) {
     ~ "  Transport bar    Transport, marks, loop, mute, full, Info, ? buttons\n"
     ~ "  Hover hints      Hover buttons or truncated filename for tooltips\n"
     ~ "  Popups           Scroll: j/k, Up/Down, PgUp/PgDn, Ctrl+Home/End,\n"
-    ~ "                   wheel, or scrollbar; click backdrop/Close"
+    ~ "                   wheel, or scrollbar; click backdrop/Close\n"
+    ~ "  Popup text       Drag to select; Ctrl+A, Ctrl+C or right click"
     ~ "\n\n" ~ yvidtrimAboutText();
-}
-
-/// VirtListProvider backing the Export output log with O(1) line recycling.
-final class ExportLogProvider : VirtListProvider {
-public:
-  @disable this();
-
-  /// Constructs an `ExportLogProvider` creating row widgets via `ui`.
-  this(UiSystem ui) {
-    assert(ui !is null, "UiSystem must not be null");
-    fUi = ui;
-  }
-
-  invariant {
-    assert(fUi !is null);
-  }
-
-  /// Appends `lines` to the log buffer.
-  void appendLines(const(string)[] lines) {
-    if (lines.length == 0) {
-      return;
-    }
-    fLines.reserve(fLines.length + lines.length);
-    foreach (line; lines) {
-      fLines ~= line;
-    }
-  }
-
-  /// Clears all buffered log lines.
-  void clear() {
-    fLines = null;
-  }
-
-  /// Number of buffered log lines.
-  size_t getCount() const {
-    return fLines.length;
-  }
-
-  /// Creates one reusable log line widget attached to `parent` (`@nullable`).
-  Widget createItem(Widget parent) {
-    return WidgetBuilder.make(fUi)
-      .parent(parent)
-      .name("exportLogLine")
-      .rect(RectF(0, 0, 900, 20))
-      .autoWidth()
-      .minWidth(100.0f)
-      .fixedHeight(20.0f)
-      .paddingVh(2.0f, 6.0f)
-      .text("")
-      .textColor(ThemeColor.fromRole(ColorRole.text))
-      .fontSize(12.0f)
-      .textAlign(TextLabel.Alignment.left)
-      .ellipsis(false)
-      .build();
-  }
-
-  /// Binds log line `index` onto reusable row widget `w` (`@nullable`).
-  void bindItem(Widget w, size_t index) {
-    updateCaption(w, index < fLines.length ? fLines[index] : "");
-  }
-
-  override Widget createWidget(Widget parent) {
-    return createItem(parent);
-  }
-
-  override void updateWidgetAt(Widget w, size_t index) {
-    bindItem(w, index);
-  }
-
-  override void onWidgetRecycled(Widget w) {
-  }
-
-private:
-  UiSystem fUi;
-  string[] fLines;
 }
 
 /// Mutable normalized `[0.0 .. 1.0]` export progress state for `CustomDraw`.
@@ -281,8 +207,7 @@ struct OverlayWidgets {
   Widget exportCard;
   Widget exportTitleLabel;
   Widget exportStepLabel;
-  Widget exportVirtList;
-  ExportLogProvider exportLogProvider;
+  Widget exportLogBox;
   Widget exportProgressBar;
   ExportProgressState exportProgressState;
   Widget exportProgressLabel;
@@ -310,9 +235,9 @@ struct OverlayWidgets {
     return fJumpEditTracker.get;
   }
 
-  /// Tracked Export log VirtList model (initialized by `buildOverlays`).
-  ref ModelTracker!VirtListModel getExportListTracker() return {
-    return fExportListTracker.get;
+  /// Tracked Export log text model (initialized by `buildOverlays`).
+  ref ModelTracker!ScrollableTextBoxModel getExportLogTracker() return {
+    return fExportLogTracker.get;
   }
 
   /// Tracked container combobox model (initialized by `buildOverlays`);
@@ -381,7 +306,7 @@ private:
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
-  Nullable!(ModelTracker!VirtListModel) fExportListTracker;
+  Nullable!(ModelTracker!ScrollableTextBoxModel) fExportLogTracker;
   Nullable!(ModelTracker!TextEditModel) fCropXEditTracker;
   Nullable!(ModelTracker!TextEditModel) fCropYEditTracker;
   Nullable!(ModelTracker!TextEditModel) fCropWEditTracker;
@@ -395,7 +320,6 @@ private:
 struct OverlayEvents {
   EventId close;
   EventId jumpEdited;
-  EventId exportLogChanged;
   EventId exportAction;
   EventId cropXEdited;
   EventId cropYEdited;
@@ -431,8 +355,11 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
   buildJumpOverlay(ui, layer, events.close, events.jumpEdited, ow);
   buildOptionsOverlay(ui, layer, events, ow);
   buildExportOverlay(
-    ui, layer, events.exportLogChanged, events.exportAction, ow
+    ui, layer, events.exportAction, ow
   );
+  if (ui.getPopupMenuLayer() !is null) {
+    ScrollableTextBoxMenuLayerBuilder().build(ui);
+  }
   buildUiScaleOverlay(ui, layer, events, ow);
   return ow;
 }
@@ -1202,7 +1129,6 @@ void buildUiScaleOverlay(
 void buildExportOverlay(
   UiSystem ui,
   Widget layer,
-  EventId exportLogChangedEvent,
   EventId exportActionEvent,
   ref OverlayWidgets ow
 ) {
@@ -1211,7 +1137,7 @@ void buildExportOverlay(
     .size(1088.0f, 576.0f)
     .build(ui, layer);
   buildExportHeader(ui, ow);
-  buildExportLogList(ui, exportLogChangedEvent, ow);
+  buildExportLog(ui, ow);
   buildExportFooter(ui, exportActionEvent, ow);
 }
 
@@ -1255,33 +1181,23 @@ void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
     .build();
 }
 
-void buildExportLogList(
-  UiSystem ui,
-  EventId exportLogChangedEvent,
-  ref OverlayWidgets ow
-) {
-  auto listTracker = ModelTracker!VirtListModel(new VirtListModel());
-  ow.fExportListTracker = ModelTracker!VirtListModel.from(listTracker);
-  ow.exportLogProvider = new ExportLogProvider(ui);
+void buildExportLog(UiSystem ui, ref OverlayWidgets ow) {
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText("")
+  );
+  ow.fExportLogTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
 
-  VirtListStyle listStyle;
-  listStyle.scrollbarThickness = 16.0f;
-  listStyle.scrollbarGap = 4.0f;
-  listStyle.itemGap = 1.0f;
-  listStyle.defaultItemMainSize = 20.0f;
-  listStyle.cornerRadius = 6.0f;
+  ScrollableTextBoxStyle style;
+  style.scrollbarThickness = 16.0f;
+  style.scrollbarGap = 4.0f;
+  style.fontSize = 12.0f;
 
-  VirtListBuilder vb;
-  ow.exportVirtList = vb
-    .name("exportLogList")
-    .modelTracker(ow.getExportListTracker())
-    .provider(ow.exportLogProvider)
-    .event(exportLogChangedEvent)
-    .direction(FlexDirection.column)
-    .gap(1.0f)
-    .defaultItemSize(20.0f)
-    .stretchCrossAxis(false)
-    .style(listStyle)
+  ow.exportLogBox = ScrollableTextBoxBuilder()
+    .name("exportLogBox")
+    .modelTracker(ow.getExportLogTracker())
+    .style(style)
+    .followTail(true)
+    .event(nullEventId)
     .sizing(SizeOptions()
       .withFractionWidth(1.0f)
       .withFractionHeight(1.0f)
@@ -1464,9 +1380,6 @@ unittest {
 
   OverlayEvents ev;
   ev.close = ui.getEvents().register("test.overlays.close");
-  ev.exportLogChanged = ui.getEvents().register(
-    "test.overlays.exportLogChanged"
-  );
   ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
   ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
   ev.cropXEdited = ui.getEvents().register("test.overlays.cropXEdited");
@@ -1597,10 +1510,10 @@ unittest {
   assert(stbv !is null);
   assert(stbv.scrollArea(ow.helpTextBox).components.scrollableArea !is null);
   assert(stbv.scrollArea(ow.infoTextBox).components.scrollableArea !is null);
-  assert(stbv.textLabel(ow.helpTextBox).components.textLabel.multiline);
-  assert(stbv.textLabel(ow.infoTextBox).components.textLabel.multiline);
-  assert(ow.exportVirtList.components.size.width.mode == SizingMode.fraction);
-  assert(ow.exportVirtList.components.size.height.mode == SizingMode.fraction);
+  assert(stbv.textView(ow.helpTextBox).components.textView !is null);
+  assert(stbv.textView(ow.infoTextBox).components.textView !is null);
+  assert(ow.exportLogBox.components.size.width.mode == SizingMode.fraction);
+  assert(ow.exportLogBox.components.size.height.mode == SizingMode.fraction);
   assert(ow.exportProgressBar.components.customDraw !is null);
   // Controls in resizable cards keep their height but not their width.
   foreach (control; [ow.jumpEdit, ow.optionsKeepAudioCheckbox,
@@ -1610,16 +1523,7 @@ unittest {
   }
   assert(ow.exportActionButton.components.textLabel.caption == "Cancel");
 
-  ow.exportLogProvider.appendLines(["line 1", "line 2"]);
-  assert(ow.exportLogProvider.getCount() == 2);
-  auto item = ow.exportLogProvider.createItem(null);
-  ow.exportLogProvider.bindItem(item, 1);
-  // The list creates its rows during layout, so the test of the whole main
-  // view does not see them.
-  assert(fixedColorWidgets(item).length == 0);
-  assert(item.components.textLabel.caption == "line 2");
-  ow.exportLogProvider.clear();
-  assert(ow.exportLogProvider.getCount() == 0);
+  assert(stbv.textView(ow.exportLogBox).components.textView !is null);
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

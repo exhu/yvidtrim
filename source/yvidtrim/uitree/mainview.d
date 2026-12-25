@@ -63,8 +63,6 @@ struct MainEvents {
   EventId overlayClose;
   /// View event emitted when the jump-to-timecode field commits (Enter).
   ViewEventDef!TextEditPayload jumpEdited;
-  /// View event emitted when the Export VirtList visible window changes.
-  EventId exportLogChanged;
   /// View event emitted when the Export Cancel/Close button is clicked.
   EventId exportAction;
   /// View event posted from the background export worker to wake the main loop.
@@ -208,7 +206,6 @@ MainViewWidgets makeMainViewWidgets(
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
   ovEvents.jumpEdited = events.jumpEdited.id;
-  ovEvents.exportLogChanged = events.exportLogChanged;
   ovEvents.exportAction = events.exportAction;
   ovEvents.optionsTabSwitch = events.optionsTabSwitch.id;
   ovEvents.cropXEdited = events.cropXEdited.id;

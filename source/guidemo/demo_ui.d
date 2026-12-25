@@ -6,6 +6,8 @@ module guidemo.demo_ui;
 
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.tabcontrol : TabsModel;
+import yguilib.controls.scrollable_textbox :
+  ScrollableTextBoxMenuLayerBuilder;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
@@ -100,6 +102,7 @@ DemoUi buildDemoUi(UiSystem ui, DemoPage startPage) {
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(ui);
+  ScrollableTextBoxMenuLayerBuilder().name("demoTextBoxMenu").build(ui);
   return DemoUi(demoView, demoModel, pageRoots);
 }
 
