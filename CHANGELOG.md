@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-25
+
 ### Added
 
 - Characters missing in the UI font, such as Chinese, Japanese, Korean or Greek
@@ -20,6 +22,11 @@ and this project adheres to
 - `yguilib` counts draw calls, clip changes and layouts per frame in debug
   builds: shown with debug draw (Alt+F12) and logged with
   `SDL_LOGGING=app=trace`.
+- `yguilib` theme model with dark and light palettes for the built-in controls.
+  Colors are looked up when painted, so a theme change applies at once.
+- `guidemo` light theme, switched live with `Ctrl+T`.
+- `yvidtrim` Appearance tab in the Options dialog with a saved theme and UI
+  scale.
 
 ### Changed
 
@@ -28,6 +35,9 @@ and this project adheres to
   longer split them either when wrapping a long word or adding an ellipsis.
 - `yguilib` button and tooltip fades follow the display refresh rate; windows
   ask for vsync explicitly.
+- `yguilib` dialogs have rounded borders.
+- `yguilib` `ButtonStyle` has focused colors, with defaults for buttons.
+- `yvidtrim` colors follow the theme.
 - Video playback renders once per video frame instead of twice, and the
   timecode changes together with its frame. `VideoSurface.presentedEvent` is now
   sent before the frame is drawn.
