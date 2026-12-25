@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-25
+
 ### Added
 
 - `yguilib` default dialog button (`ButtonBuilder.defaultButton`): `Enter`
