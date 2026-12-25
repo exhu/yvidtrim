@@ -15,6 +15,7 @@ module yguilib.render.internal.gl_util;
 package(yguilib.render):
 
 import glad2.gles2;
+import yguilib.internal.frame_stats : telemetryDraw, telemetryTextDraw;
 import yguilib.internal.memstats : telemetryTextureAlloc,
   telemetryTextureFree;
 
@@ -136,6 +137,7 @@ void uploadAndDrawDynamic(
   glBindBuffer(GL_ARRAY_BUFFER, va.vbo);
   uploadDynamicBuffer(va.capacity, vertices);
   glDrawArrays(mode, 0, count);
+  telemetryDraw();
 }
 
 /**
@@ -283,6 +285,7 @@ void uploadAndDrawIndexedQuads(
   glDrawElements(
     GL_TRIANGLES, cast(GLsizei)(quadCount * 6), GL_UNSIGNED_SHORT, null
   );
+  telemetryTextDraw(quadCount);
 }
 
 /// Deletes the non-zero buffers and VAO of `qa` and resets it.

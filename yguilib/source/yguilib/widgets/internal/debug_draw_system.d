@@ -2,6 +2,8 @@ module yguilib.widgets.internal.debug_draw_system;
 
 package(yguilib):
 
+import yguilib.internal.frame_stats : FrameStats, getFrameStats,
+  hasFrameTelemetry;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
@@ -35,7 +37,13 @@ final class DebugDrawSystem : WidgetSystem {
     if (ctx.renderer is null || ctx.root is null) {
       return;
     }
-    drawTree(ctx.root, 0.0f, 0.0f, null, ctx.renderer);
+    // Taken before the outlines, which are draw calls too.
+    ctx.renderer.flush();
+    const FrameStats stats = getFrameStats();
+    if (drawTree(ctx.root, 0.0f, 0.0f, null, ctx.renderer) &&
+        hasFrameTelemetry) {
+      drawStats(stats, ctx.renderer);
+    }
   }
 
 package(yguilib):
@@ -76,7 +84,8 @@ package(yguilib):
   }
 
 private:
-  static void drawTree(
+  /// Returns true if debug draw is on for any widget of the tree.
+  static bool drawTree(
     Widget w,
     float parentX,
     float parentY,
@@ -84,7 +93,7 @@ private:
     Renderer r
   ) {
     if (w is null) {
-      return;
+      return false;
     }
 
     const RectF absRect = RectF(
@@ -94,15 +103,33 @@ private:
       w.rect.height
     );
 
+    bool active = false;
     DebugDrawComponent effective = resolveEffectiveComp(w, inheritedComp);
     if (effective !is null && effective.enabled) {
       drawWidgetDebug(w, absRect, effective, r);
+      active = true;
     }
 
     DebugDrawComponent nextInherited = resolveNextInherited(w, inheritedComp);
     foreach (child; w.getChildren()) {
-      drawTree(child, absRect.x, absRect.y, nextInherited, r);
+      active |= drawTree(child, absRect.x, absRect.y, nextInherited, r);
     }
+    return active;
+  }
+
+  /// Writes the counters of this frame into the top right corner.
+  static void drawStats(in FrameStats stats, Renderer r) {
+    Font font = r.getDefaultFont();
+    if (font is null) {
+      return;
+    }
+    const string text = stats.describe();
+    const PointF size = r.measureTextWithFont(text, font);
+    const PointF pos = PointF(r.getLogicWidth() - size.x, 0);
+    r.drawFillRect(
+      RectF(pos.x, pos.y, size.x, size.y), ColorF(0, 0, 0, 0.8f)
+    );
+    r.drawTextWithFont(text, pos, ColorF(1, 1, 0, 1), font);
   }
 
   static void drawWidgetDebug(

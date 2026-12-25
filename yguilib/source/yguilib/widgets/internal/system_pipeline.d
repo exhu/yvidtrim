@@ -5,6 +5,8 @@ package(yguilib):
 import std.array : Appender;
 import yguilib.events.event_id : EventId;
 import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.internal.frame_stats : telemetryEndFrame, telemetryLayout,
+  telemetryNowNs, telemetryRender;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : RectF;
@@ -243,6 +245,7 @@ final class WidgetSystemPipeline {
       tracef("Saving pending screenshot after render");
       saveScreenshot(window.renderer, window.takePendingScreenshotPath());
     }
+    telemetryEndFrame();
     window.swapBuffers();
     return true;
   }
@@ -329,6 +332,7 @@ private:
     if (!ctx.root.isTreeLayoutDirty() && fLastVisibleWidgets.length > 0) {
       return;
     }
+    const long startNs = telemetryNowNs();
 
     fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
       ctx.root,
@@ -343,7 +347,9 @@ private:
       s.layout(ctx);
     }
 
-    syncDirtyAfterLayout(ctx.root, ctx.unclippedWidgets);
+    const size_t laidOut = ctx.unclippedWidgets.length;
+    const size_t moved =
+      syncDirtyAfterLayout(ctx.root, ctx.unclippedWidgets);
 
     fLastVisibleWidgets = collector.collectVisibleWithRenderer(
       ctx.root,
@@ -355,12 +361,14 @@ private:
     foreach (s; postLayoutSystems) {
       s.postLayout(ctx);
     }
+    telemetryLayout(startNs, laidOut, moved);
   }
 
   bool runRenderPhase(ref WidgetSystemContext ctx) {
     if (!ctx.root.isTreeDirty()) {
       return false;
     }
+    const long startNs = telemetryNowNs();
 
     foreach (s; renderSystems) {
       s.render(ctx);
@@ -369,6 +377,7 @@ private:
       ctx.renderer.flush();
     }
 
+    telemetryRender(startNs);
     clearDirtyAfterRender(ctx.root, ctx.visibleWidgets);
     return true;
   }
@@ -380,14 +389,18 @@ private:
     }
   }
 
-  void syncDirtyAfterLayout(Widget root, VisibleWidgets unclipped) {
+  /// Marks widgets dirty whose rect the layout changed; returns their number.
+  size_t syncDirtyAfterLayout(Widget root, VisibleWidgets unclipped) {
+    size_t moved = 0;
     const RectF[] oldRects = oldRectBuf[];
     foreach (size_t i, ref vw; unclipped) {
       if (i < oldRects.length && vw.widget.rect != oldRects[i]) {
         vw.widget.setDirty(true);
+        moved++;
       }
     }
     clearTreeLayoutDirty(root);
+    return moved;
   }
 
   static void clearTreeLayoutDirty(Widget w) {

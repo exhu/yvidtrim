@@ -593,8 +593,22 @@ Risks to test: wrapped text and wrapping flex rows, where width decides height;
 `sizeToLargest` switchers, which measure hidden pages; hidden subtrees keeping
 stale flags. A useful test lays out random trees both ways and compares rects.
 
+**Measured** (release build, offscreen, 1280x720, 25 fps video, CPU time):
+
+| Playback | Layouts/s | One layout | Renders/s | One render |
+|----------|-----------|------------|-----------|------------|
+| 12 min   | 1-2       | 0.04 ms    | 52        | 0.4 ms     |
+| 10 s     | 26        | 0.03 ms    | 52        | 0.4 ms     |
+
+Even in the short video layouts take about 0.8 ms of each second, and renders
+about 21 ms. None of these layouts changed a rect: the scrollbar controller had
+already set the rect of the thumb. In guidemo a layout of up to 140 widgets
+takes 0.02-0.3 ms, mostly when a page is opened.
+
 **Recommendation:** the stable timecode width and the whole-pixel thumb are
-done. Do A next, and B only if profiling still shows layout.
+done. Neither A nor B is worth its risk for speed now; return to them if a
+much larger widget tree shows layout in these numbers. A as described would not
+help the thumb either, since the change is its anchor, not its size.
 
 ### 7.2 Rect batching
 
@@ -640,10 +654,41 @@ video, `Canvas`/`CustomDraw`, or a full buffer.
 Risks: plain rects now have hard edges, so they need their own `kind` to stay
 crisp; the larger vertex costs upload size; pixel tests need rechecking.
 
-**Recommendation:** count draw calls per frame first, for example in the debug
-overlay. A desktop GPU handles a few hundred easily, so this may matter only
-for weak GPUs or dense lists. Skipping needless clips (B, first option) is
-worthwhile alone because it lets neighbouring text draws merge.
+**Measured** with the counters of `yguilib.internal.frame_stats`. They are shown
+by the debug draw overlay (Alt+F12, debug builds) and logged once per second
+with `SDL_LOGGING=app=trace`:
+
+| Per frame            | Draw calls | Of these text | Clip changes |
+|----------------------|------------|---------------|--------------|
+| yvidtrim, playback   | 152        | 5             | 88           |
+| yvidtrim, options    | 198        | 17            | 146          |
+| guidemo, by page     | 41-207     | 10-51         | 51-294       |
+
+The options row is the maximum for draw calls and the average for the others.
+Rendering takes 0.3-0.7 ms of CPU time on average. GPU time was not measured.
+
+Where the draw calls of the yvidtrim main window come from (paused, 150 in all):
+
+| Source                                | Draw calls |
+|---------------------------------------|------------|
+| Icons (vector paths, 1-3 per path)    | 84         |
+| Rounded rects (button fill, border)   | 49         |
+| Plain rects and borders               | 11         |
+| Text                                  | 5          |
+| Video                                 | 1          |
+
+So text is not the problem: B would save at most a few of 152 draw calls there,
+and at most a quarter to a third on most guidemo pages. A would remove the
+rounded rects, but not the icons. Drawing icons as textures from the glyph
+atlas would save more than either.
+
+The larger saving is elsewhere: playback renders **twice per video frame** (52
+renders per second at 25 fps). `VideoSystem` announces a frame while rendering
+it; the controller then moves the timecode and the thumb, which needs a second
+render. Announcing the frame before the layout phase would halve the work.
+
+**Recommendation:** render once per video frame first. Then icons in the atlas,
+if weak GPUs matter. B and A only for dense lists.
 
 ## 8. Other points from the review
 
@@ -713,7 +758,8 @@ and simple to reason about. Change it only if profiling shows a need.
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Done: shared frame clock
 6. Grapheme-aware editing and font fallback are done; next semantics
-7. Draw-call and layout measurements; then 7.1 A, 7.2 B, and the rest if needed
+7. Draw-call and layout measurements are done (7.1, 7.2); next one render per
+   video frame, then icons in the atlas if needed
 8. Keyed lists, bindings and multiple windows only when a feature needs them
 
 Steps 1 and 2 are small and independent. Decide step 4 before designing the

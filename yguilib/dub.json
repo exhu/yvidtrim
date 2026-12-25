@@ -22,11 +22,11 @@
   "buildTypes": {
     "debug": {
       "buildOptions": ["debugMode", "debugInfo"],
-      "versions": ["MemTelemetry"]
+      "versions": ["MemTelemetry", "FrameTelemetry"]
     },
     "unittest": {
       "buildOptions": ["unittests", "debugMode", "debugInfo"],
-      "versions": ["MemTelemetry"]
+      "versions": ["MemTelemetry", "FrameTelemetry"]
     }
   },
   "configurations": [

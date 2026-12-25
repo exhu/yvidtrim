@@ -17,6 +17,9 @@ and this project adheres to
 - `yguilib` frame clock: `requestFrame(maxFps)` and `onFrame` for controllers
   and widget systems. Animations share one time and one render per displayed
   frame instead of running a 16 ms timer each.
+- `yguilib` counts draw calls, clip changes and layouts per frame in debug
+  builds: shown with debug draw (Alt+F12) and logged with
+  `SDL_LOGGING=app=trace`.
 
 ### Changed
 

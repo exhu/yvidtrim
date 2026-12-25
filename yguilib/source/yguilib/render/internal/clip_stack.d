@@ -11,6 +11,7 @@ package(yguilib.render):
 
 import glad2.gles2;
 import std.array : Appender;
+import yguilib.internal.frame_stats : telemetryClipChange;
 import yguilib.render.render_types : RectF, intersectRects;
 
 struct ClipStack {
@@ -35,6 +36,7 @@ struct ClipStack {
     stackData = stack[];
     if (stackData.length == 0) {
       glDisable(GL_SCISSOR_TEST);
+      telemetryClipChange();
     } else {
       applyScissorIfChanged(stackData[$ - 1], pixelW, pixelH, scale, true);
     }
@@ -53,6 +55,7 @@ struct ClipStack {
     }
     stack.clear();
     glDisable(GL_SCISSOR_TEST);
+    telemetryClipChange();
   }
 
   void clear() {
@@ -185,6 +188,7 @@ struct ClipStack {
     glEnable(GL_SCISSOR_TEST);
     glScissor(box[0], box[1], box[2], box[3]);
     fAppliedBox = box;
+    telemetryClipChange();
   }
 
   /// Logic units of `pixels` at `scale` (as `Renderer.logicWidth`).
@@ -266,6 +270,7 @@ private:
     glEnable(GL_SCISSOR_TEST);
     glScissor(box[0], box[1], box[2], box[3]);
     fAppliedBox = box;
+    telemetryClipChange();
   }
 
   Appender!(RectF[]) stack;
