@@ -675,8 +675,9 @@ draws through `CustomDraw`.
 
 ### 8.4 Text
 
-- The cursor and deletion move by code point, so they can split emoji and
-  combining characters. `std.uni.graphemeStride` can find proper boundaries.
+- Done: the caret, selection and deletion move by grapheme, so emoji and
+  combining characters stay whole. Breaking an overlong word in wrapped labels
+  still works by code point.
 - The font wrapper exposes no fallback fonts, so glyphs missing from the
   current font cannot be drawn. For a video tool this shows in filenames.
 - Text direction is not exposed, and caret movement assumes left-to-right.
@@ -711,7 +712,7 @@ and simple to reason about. Change it only if profiling shows a need.
 3. Theme model (hover colors are done)
 4. Done without `Behavior`: `Checkbox` and `TabControl` are composites
 5. Done: shared frame clock
-6. Font fallback and grapheme-aware editing, then semantics
+6. Grapheme-aware editing is done; next font fallback, then semantics
 7. Draw-call and layout measurements; then 7.1 A, 7.2 B, and the rest if needed
 8. Keyed lists, bindings and multiple windows only when a feature needs them
 

@@ -1,11 +1,10 @@
 /**
  * Headless, GL-free editing logic for a single-line text edit widget:
- * caret and selection state, code-point and word movement, deletion, and a
+ * caret and selection state, grapheme and word movement, deletion, and a
  * cache of caret x positions for hit-testing and drawing.
  */
 module yguilib.widgets.internal.text_edit_state;
 
-import std.utf : stride, strideBack;
 import yguilib.internal.allochelpers : ReusableArray;
 
 package(yguilib):
@@ -20,7 +19,7 @@ struct TextSelection {
  * Editing state of a single-line text field.
  *
  * `text`, `cursor` and `anchor` are public for cheap reads; `cursor` and
- * `anchor` are UTF-8 byte indices that must stay on code-point boundaries.
+ * `anchor` are UTF-8 byte indices that must stay on grapheme boundaries.
  * `anchor == cursor` means nothing is selected. Use the methods (or
  * `resetWithText`) to change them so that invariant holds.
  */
@@ -49,11 +48,11 @@ struct TextEditState {
     const sel = getSelection();
     const ins = singleLineFromText(s);
     text = text[0 .. sel.start] ~ ins ~ text[sel.end .. $];
-    cursor = sel.start + ins.length;
+    cursor = nextBoundaryFromIndex(text, sel.start + ins.length);
     anchor = cursor;
   }
 
-  /// Deletes the selection, or the code point before the cursor.
+  /// Deletes the selection, or the grapheme before the cursor.
   void deleteBackward() {
     if (hasSelection()) {
       deleteSelection();
@@ -62,10 +61,10 @@ struct TextEditState {
     if (cursor == 0) {
       return;
     }
-    removeRange(cursor - strideBack(text, cursor), cursor);
+    removeRange(graphemeStartBefore(text, cursor), cursor);
   }
 
-  /// Deletes the selection, or the code point after the cursor.
+  /// Deletes the selection, or the grapheme after the cursor.
   void deleteForward() {
     if (hasSelection()) {
       deleteSelection();
@@ -74,7 +73,7 @@ struct TextEditState {
     if (cursor >= text.length) {
       return;
     }
-    removeRange(cursor, cursor + stride(text, cursor));
+    removeRange(cursor, graphemeEndFrom(text, cursor));
   }
 
   /// Deletes the selection, or back to the previous word start.
@@ -96,7 +95,7 @@ struct TextEditState {
   }
 
   /**
-   * Moves one code point left. Without `extend`, an existing selection
+   * Moves one grapheme left. Without `extend`, an existing selection
    * collapses to its start instead.
    */
   void moveLeft(bool extend) {
@@ -104,12 +103,12 @@ struct TextEditState {
       collapseTo(getSelection().start);
       return;
     }
-    const target = cursor == 0 ? 0 : cursor - strideBack(text, cursor);
+    const target = cursor == 0 ? 0 : graphemeStartBefore(text, cursor);
     placeCursor(target, extend);
   }
 
   /**
-   * Moves one code point right. Without `extend`, an existing selection
+   * Moves one grapheme right. Without `extend`, an existing selection
    * collapses to its end instead.
    */
   void moveRight(bool extend) {
@@ -119,7 +118,7 @@ struct TextEditState {
     }
     const target = cursor >= text.length
       ? text.length
-      : cursor + stride(text, cursor);
+      : graphemeEndFrom(text, cursor);
     placeCursor(target, extend);
   }
 
@@ -145,7 +144,7 @@ struct TextEditState {
 
   /**
    * Moves the cursor to `index`, clamped to the text and snapped back to a
-   * code-point boundary.
+   * grapheme boundary.
    */
   void moveTo(size_t index, bool extend) {
     placeCursor(boundaryFromIndex(text, index), extend);
@@ -173,11 +172,11 @@ struct TextEditState {
       : charClassBefore(text, i);
     size_t start = i;
     while (start > 0 && charClassBefore(text, start) == cls) {
-      start -= strideBack(text, start);
+      start = graphemeStartBefore(text, start);
     }
     size_t end = i;
     while (end < text.length && charClassAt(text, end) == cls) {
-      end += stride(text, end);
+      end = graphemeEndFrom(text, end);
     }
     anchor = start;
     cursor = end;
@@ -185,7 +184,7 @@ struct TextEditState {
 
   /**
    * Replaces the text and sets `cursor` and `anchor`, each clamped to the
-   * text and snapped back to a code-point boundary.
+   * text and snapped back to a grapheme boundary.
    */
   void resetWithText(string text, size_t cursor, size_t anchor) {
     this.text = text;
@@ -213,18 +212,19 @@ private:
 
   void removeRange(size_t start, size_t end) {
     text = text[0 .. start] ~ text[end .. $];
-    collapseTo(start);
+    // The joined parts can form one grapheme, e.g. two flag halves.
+    collapseTo(nextBoundaryFromIndex(text, start));
   }
 }
 
-/// Caret x position at a code-point boundary.
+/// Caret x position at a grapheme boundary.
 struct CaretStop {
   size_t byteIndex;
   float x = 0;
 }
 
 /**
- * Caches the x position of every code-point boundary of a text so caret
+ * Caches the x position of every grapheme boundary of a text so caret
  * drawing and click hit-testing avoid re-measuring. Not copyable.
  */
 struct CaretOffsets {
@@ -240,7 +240,7 @@ struct CaretOffsets {
     stops.push(CaretStop(0, 0));
     size_t i = 0;
     while (i < text.length) {
-      i += stride(text, i);
+      i = graphemeEndFrom(text, i);
       stops.push(CaretStop(i, measure(text[0 .. i])));
     }
   }
@@ -256,7 +256,7 @@ struct CaretOffsets {
   }
 
   /**
-   * Returns the x of the boundary at `byteIndex`; a mid-code-point index
+   * Returns the x of the boundary at `byteIndex`; a mid-grapheme index
    * uses the preceding boundary, and indices past the end use the last.
    * Returns 0 before the first `rebuild`.
    */
@@ -348,20 +348,20 @@ CharClass charClassAt(string text, size_t index) {
 }
 
 CharClass charClassBefore(string text, size_t index) {
-  return charClassAt(text, index - strideBack(text, index));
+  return charClassAt(text, graphemeStartBefore(text, index));
 }
 
 size_t wordLeftFromIndex(string text, size_t index) {
   size_t i = index;
   while (i > 0 && charClassBefore(text, i) == CharClass.space) {
-    i -= strideBack(text, i);
+    i = graphemeStartBefore(text, i);
   }
   if (i == 0) {
     return 0;
   }
   const cls = charClassBefore(text, i);
   while (i > 0 && charClassBefore(text, i) == cls) {
-    i -= strideBack(text, i);
+    i = graphemeStartBefore(text, i);
   }
   return i;
 }
@@ -369,25 +369,66 @@ size_t wordLeftFromIndex(string text, size_t index) {
 size_t wordRightFromIndex(string text, size_t index) {
   size_t i = index;
   while (i < text.length && charClassAt(text, i) == CharClass.space) {
-    i += stride(text, i);
+    i = graphemeEndFrom(text, i);
   }
   if (i >= text.length) {
     return text.length;
   }
   const cls = charClassAt(text, i);
   while (i < text.length && charClassAt(text, i) == cls) {
-    i += stride(text, i);
+    i = graphemeEndFrom(text, i);
   }
   return i;
 }
 
-/// Clamps `index` to `text` and snaps it back to a code-point boundary.
+/// Clamps `index` to `text` and snaps it back to a grapheme boundary.
 size_t boundaryFromIndex(string text, size_t index) {
-  size_t i = index > text.length ? text.length : index;
-  while (i > 0 && i < text.length && (text[i] & 0xC0) == 0x80) {
-    i--;
+  return index >= text.length
+    ? text.length
+    : graphemeStartBefore(text, index + 1);
+}
+
+/// Clamps `index` to `text` and moves it on to the next grapheme boundary
+/// unless it is on one already.
+size_t nextBoundaryFromIndex(string text, size_t index) {
+  const start = boundaryFromIndex(text, index);
+  return start >= index ? start : graphemeEndFrom(text, start);
+}
+
+/// Returns the end of the grapheme that starts at `index`, which must be a
+/// grapheme boundary before the end of `text`.
+size_t graphemeEndFrom(string text, size_t index) {
+  import std.uni : graphemeStride;
+
+  assert(index < text.length);
+  const next = index + 1;
+  if (text[index] < 0x80 && text[index] != '\r' &&
+      (next == text.length || text[next] < 0x80)) {
+    return next; // plain ASCII, the common case
   }
-  return i;
+  return index + graphemeStride(text, index);
+}
+
+/**
+ * Returns the start of the grapheme that contains the byte before `index`
+ * (`0 < index <= text.length`). Graphemes can only be found going forward
+ * (flags are pairs, for example), so this scans from the closest earlier
+ * place that is always a boundary: between two ASCII characters.
+ */
+size_t graphemeStartBefore(string text, size_t index) {
+  assert(index > 0 && index <= text.length);
+  size_t start = index - 1;
+  while (start > 0 && (text[start] >= 0x80 || text[start - 1] >= 0x80 ||
+      text[start] == '\n')) {
+    start--;
+  }
+  while (true) {
+    const end = graphemeEndFrom(text, start);
+    if (end >= index) {
+      return start;
+    }
+    start = end;
+  }
 }
 
 /// Returns `s` with `\r\n`, `\r` and `\n` each replaced by one space.
@@ -465,7 +506,7 @@ unittest {
 }
 
 unittest {
-  // Multibyte stepping and deleting whole code points.
+  // Multibyte stepping and deleting whole graphemes.
   // "a"=1, "é"=2, "€"=3, "😀"=4, "b"=1 bytes.
   enum s = "aé€😀b";
   static assert(s.length == 11);
@@ -490,7 +531,7 @@ unittest {
   st.deleteForward();
   assert(st.text == "a€b" && st.cursor == 1);
 
-  // moveTo snaps into a code point back to its start.
+  // moveTo snaps into a grapheme back to its start.
   st = stateWithText(s, 0, 0);
   st.moveTo(8, false);
   assert(st.cursor == 6);
@@ -621,7 +662,7 @@ unittest {
   assert(co.xFromIndex(6) == 30);
   assert(co.xFromIndex(10) == 40);
   assert(co.xFromIndex(11) == 50);
-  assert(co.xFromIndex(8) == 30); // mid-code-point -> preceding boundary
+  assert(co.xFromIndex(8) == 30); // mid-grapheme -> preceding boundary
   assert(co.xFromIndex(99) == 50);
 
   assert(co.indexFromX(-20) == 0);
@@ -638,4 +679,103 @@ unittest {
   co.rebuild("", &measure);
   assert(co.getTotalWidth() == 0);
   assert(co.indexFromX(30) == 0 && co.xFromIndex(3) == 0);
+}
+
+version (unittest) {
+  // Graphemes of several code points, with their UTF-8 lengths.
+  enum accentE = "e\u0301"; // 3: e, combining acute
+  enum family = "\U0001F469\u200D\U0001F469\u200D\U0001F467"; // 18: ZWJ
+  enum thumb = "\U0001F44D\U0001F3FD"; // 8: thumbs up, skin tone
+  enum flagDe = "\U0001F1E9\U0001F1EA"; // 8: two regional indicators
+  enum flagFr = "\U0001F1EB\U0001F1F7"; // 8
+}
+
+unittest {
+  // Left and Right step over whole graphemes, also between adjacent flags.
+  enum s = "a" ~ accentE ~ family ~ thumb ~ flagDe ~ flagFr ~ "b";
+  const size_t[] bounds = [0, 1, 4, 22, 30, 38, 46, 47];
+  static assert(s.length == 47);
+  auto st = stateWithText(s, 0, 0);
+  foreach (b; bounds[1 .. $]) {
+    st.moveRight(false);
+    assert(st.cursor == b);
+  }
+  foreach_reverse (b; bounds[0 .. $ - 1]) {
+    st.moveLeft(false);
+    assert(st.cursor == b);
+  }
+
+  // Any index inside a grapheme snaps back to its start.
+  size_t expected = 0;
+  foreach (i; 0 .. s.length + 1) {
+    if (expected + 1 < bounds.length && bounds[expected + 1] == i) {
+      expected++;
+    }
+    st.moveTo(i, false);
+    assert(st.cursor == bounds[expected]);
+  }
+}
+
+unittest {
+  // Backspace and Delete remove whole graphemes.
+  auto st = stateWithText("a" ~ family ~ flagDe ~ flagFr, 100, 100);
+  st.deleteBackward();
+  assert(st.text == "a" ~ family ~ flagDe);
+  st.deleteBackward();
+  assert(st.text == "a" ~ family);
+  st.deleteBackward();
+  assert(st.text == "a" && st.cursor == 1);
+
+  st = stateWithText(accentE ~ thumb ~ "b", 0, 0);
+  st.deleteForward();
+  assert(st.text == thumb ~ "b" && st.cursor == 0);
+  st.deleteForward();
+  assert(st.text == "b" && st.cursor == 0);
+}
+
+unittest {
+  // The cursor stays on a boundary when an edit joins its neighbours.
+  auto st = stateWithText(flagDe[4 .. $], 0, 0);
+  st.insertText(flagDe[0 .. 4]);
+  assert(st.text == flagDe && st.cursor == 8 && st.anchor == 8);
+
+  st = stateWithText(flagDe[0 .. 4] ~ "x" ~ flagDe[4 .. $], 5, 5);
+  st.deleteBackward();
+  assert(st.text == flagDe && st.cursor == 8 && st.anchor == 8);
+
+  // A combining mark typed on its own joins the letter before it.
+  st = stateWithText("e", 1, 1);
+  st.insertText("\u0301");
+  assert(st.cursor == 3);
+  st.moveLeft(false);
+  assert(st.cursor == 0);
+}
+
+unittest {
+  // A combining mark does not end a word.
+  enum s = "caf" ~ accentE ~ "s ok"; // "cafés" is 7 bytes long
+  auto st = stateWithText(s, 0, 0);
+  st.moveWordRight(false);
+  assert(st.cursor == 7);
+  st.moveWordLeft(false);
+  assert(st.cursor == 0);
+  st.selectWordAt(4);
+  assert(st.getSelection() == TextSelection(0, 7));
+  st.deleteWordForward();
+  assert(st.text == " ok");
+}
+
+unittest {
+  // Caret stops exist only between graphemes; CR LF is one grapheme.
+  float measure(string p) {
+    return p.length;
+  }
+
+  CaretOffsets co;
+  co.rebuild("a" ~ family ~ "b", &measure);
+  assert(co.indexFromX(9) == 1 && co.indexFromX(11) == 19);
+  assert(co.xFromIndex(8) == 1 && co.xFromIndex(19) == 19);
+
+  assert(boundaryFromIndex("a\r\nb", 2) == 1);
+  assert(graphemeStartBefore("a\r\nb", 3) == 1);
 }
