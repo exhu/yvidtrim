@@ -20,6 +20,9 @@ final class Focus : WidgetComponent {
   /// Kept in sync by FocusSystem; a widget marked before any focus exists is
   /// focused by the first Tab in its scope.
   bool focused;
+  /// Focused by keyboard or API, so that the focus shows. Written only by
+  /// FocusSystem.
+  bool focusVisible;
   /// does not participate in focus loop, cannot be focused
   bool skip;
   /// focus is cycling between all the widgets from this root to the next

@@ -4,6 +4,7 @@
  */
 module yguilib.style;
 
+import std.typecons : Nullable;
 import std.meta : allSatisfy;
 import yguilib.render.font : defaultFontPtSize;
 import yguilib.render.render_types : black, ColorF, PointF;
@@ -160,6 +161,10 @@ struct ButtonStyle {
   WidgetColors hovered = WidgetColors.fromRoles(
     ColorRole.controlHoverBg, ColorRole.controlHoverBorder, ColorRole.text
   );
+  /// Resting colours while the widget has visible (keyboard or API) focus and
+  /// is not checked; hover and press fade from them. Null keeps `normal`, so
+  /// that only the focus ring shows.
+  Nullable!WidgetColors focused;
   /// Resting colours while a toggle/checkable button is checked.
   WidgetColors checked = WidgetColors.fromRoles(
     ColorRole.toggleBg, ColorRole.toggleBorder, ColorRole.onAccent

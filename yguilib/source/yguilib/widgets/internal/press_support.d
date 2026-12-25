@@ -79,6 +79,17 @@ private:
   ReusableArray!Widget items;
 }
 
+/// Returns true if the `Focus` nearest at or above `w` has visible focus.
+/// `w` is allowed to be null.
+bool hasVisibleFocus(Widget w) {
+  for (; w !is null; w = w.getParent()) {
+    if (w.components.focus !is null) {
+      return w.components.focus.focusVisible;
+    }
+  }
+  return false;
+}
+
 /// Returns the `PressState` nearest at or above `w`, or null if there is none.
 /// `w` is allowed to be null.
 PressState pressStateFromWidget(Widget w) {

@@ -71,7 +71,8 @@ bool hasFixedColor(const Widget w) {
   // The look sets the component colors; during a fade they are literals.
   const s = &c.stateLook.style;
   foreach (ref state; [
-    s.normal, s.hovered, s.pressed, s.checked, s.disabled
+    s.normal, s.hovered, s.pressed, s.checked, s.disabled,
+    s.focused.get(s.normal)
   ]) {
     if (hasBg && isLiteral(state.bg) ||
         hasBorder && isLiteral(state.border) ||

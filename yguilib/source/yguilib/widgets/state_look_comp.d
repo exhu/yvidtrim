@@ -22,7 +22,9 @@ import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
  * - pressed: the nearest `PressState` at or above the widget is pressed;
  * - hovered: the nearest `HoverState` at or above the widget is hovered; not
  *   shown while checked, because it would hide that state;
- * - checked: `isChecked`, set by the widget's owner.
+ * - checked: `isChecked`, set by the widget's owner;
+ * - focused: the nearest `Focus` at or above the widget has visible focus;
+ *   only with `ButtonStyle.focused` set, and not shown while checked.
  *
  * Hover fades the colours to `ButtonStyle.hovered`, a press to
  * `ButtonStyle.pressed`. The text fades, too, so that it stays readable when a
@@ -47,7 +49,10 @@ final class StateLook : WidgetComponent {
     if (!enabled) {
       return style.disabled;
     }
-    return isChecked ? style.checked : style.normal;
+    if (isChecked) {
+      return style.checked;
+    }
+    return isFocused ? style.focused.get(style.normal) : style.normal;
   }
 
   /// Press animation progress in [0..1].
@@ -65,6 +70,8 @@ package(yguilib):
   bool appliedEnabled = true;
   /// `isChecked` state the current colours were applied for.
   bool appliedChecked = false;
+  /// Visible focus state the current colours were applied for.
+  bool isFocused = false;
   /// Press state the animation runs towards.
   bool isPressed = false;
   /// Hover state the animation runs towards.
@@ -75,9 +82,10 @@ package(yguilib):
   enum float hoverPulsePeak = 0.75f;
 
   /// Shows the resting colours of `w` for its current state at once, without
-  /// a press or hover.
+  /// a press, hover or focus.
   void reset(Widget w) {
     assert(w !is null, "w must not be null");
+    isFocused = false;
     isPressed = false;
     pressTimer.stop();
     pressProgress = 0.0f;
@@ -108,6 +116,17 @@ package(yguilib):
       return;
     }
     appliedChecked = isChecked;
+    showRestColors(w);
+  }
+
+  /// Applies the resting colours if the visible focus of an enabled widget
+  /// changed to `focused`.
+  void syncFocused(Widget w, bool focused) {
+    assert(w !is null, "w must not be null");
+    if (focused == isFocused) {
+      return;
+    }
+    isFocused = focused;
     showRestColors(w);
   }
 

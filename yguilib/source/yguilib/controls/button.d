@@ -124,6 +124,7 @@ struct ButtonBuilder {
     buttonStyle = s;
     isHoverTextNormal = false;
     isPressedTextNormal = false;
+    isFocusedTextNormal = false;
     return this;
   }
 
@@ -146,6 +147,18 @@ struct ButtonBuilder {
     buttonStyle.pressed.bg = bg;
     buttonStyle.pressed.border = border;
     isPressedTextNormal = true;
+    return this;
+  }
+
+  /// Sets the background and border colours shown while the button has visible
+  /// focus and is not checked. The text keeps its `normal` colour.
+  ref ButtonBuilder focusedColors(B, R)(B bg, R border) return
+  if (isThemeColorArg!B && isThemeColorArg!R) {
+    WidgetColors c;
+    c.bg = bg;
+    c.border = border;
+    buttonStyle.focused = c;
+    isFocusedTextNormal = true;
     return this;
   }
 
@@ -238,9 +251,11 @@ private:
   string fText = "Button";
   ControlOptions fOptions;
   ActivationOptions fActivation;
-  /// Set by `hoverColors` / `pressedColors`, which take no text colour.
+  /// Set by `hoverColors` / `pressedColors` / `focusedColors`, which take no
+  /// text colour.
   bool isHoverTextNormal = false;
   bool isPressedTextNormal = false;
+  bool isFocusedTextNormal = false;
   bool hasIcon = false;
   VectorIcon iconGlyph;
   IconStyle iconStyle;
@@ -274,6 +289,9 @@ private:
     }
     if (isPressedTextNormal) {
       look.style.pressed.text = buttonStyle.normal.text;
+    }
+    if (isFocusedTextNormal) {
+      look.style.focused.get.text = buttonStyle.normal.text;
     }
     look.isChecked = action.isCheckable
       ? ui.getCommands().getStateModel().getChecked(action.command)

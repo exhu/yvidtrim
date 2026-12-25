@@ -7,7 +7,7 @@ module yguilib.widgets.internal.state_look_system;
 import yguilib.timers : displayFps, FrameTime;
 import yguilib.widgets.input_comp : HoverState, PressState;
 import yguilib.widgets.internal.press_support : ActiveWidgets,
-  hoverStateFromWidget, pressStateFromWidget;
+  hasVisibleFocus, hoverStateFromWidget, pressStateFromWidget;
 import yguilib.widgets.state_look_comp : StateLook;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -17,8 +17,9 @@ import yguilib.widgets.widget : isEffectivelyEnabled, Widget;
 package(yguilib):
 
 /**
- * Compares the enabled, checked, hovered and pressed state of every visible
- * widget carrying a `StateLook` with what it shows, and applies the difference.
+ * Compares the enabled, checked, focused, hovered and pressed state of every
+ * visible widget carrying a `StateLook` with what it shows, and applies the
+ * difference.
  *
  * - `update` notices a hover or press: a changed `HoverState` or `PressState`
  *   requests an update, which does not run the layout phases while nothing is
@@ -126,6 +127,7 @@ private:
       lit.remove(w);
     }
     look.syncChecked(w);
+    look.syncFocused(w, look.appliedEnabled && hasVisibleFocus(w));
     const PressState press = pressStateFromWidget(w);
     const bool pressed = press !is null && press.isPressed() &&
       look.appliedEnabled;
@@ -307,6 +309,50 @@ unittest {
   auto newHost = new MockWidgetSystemHost();
   f.sys.onRegister(newHost);
   assert(newHost.isFrameRequested(f.sys));
+}
+
+// Focused colours: opt-in, from the Focus above, below checked and disabled.
+unittest {
+  import yguilib.style : WidgetColors;
+  import yguilib.widgets.input_comp : Focus;
+
+  const c = WidgetColors(ColorF(0, 0, 1, 1));
+  auto f = new LookFixture();
+  auto focus = new Focus();
+  f.root.components.focus = focus;
+  focus.focusVisible = true;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == f.look.style.normal.bg);
+
+  f.look.style.focused = c;
+  focus.focusVisible = false;
+  f.sys.preLayout(f.ctx);
+  focus.focusVisible = true;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == c.bg);
+
+  // A press fades from the focused colours and back to them.
+  f.setPressed(true);
+  f.settle();
+  assert(f.bg() == f.look.style.pressed.bg);
+  f.setPressed(false);
+  f.settle();
+  assert(f.bg() == c.bg);
+
+  f.look.isChecked = true;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == f.look.style.checked.bg);
+  f.look.isChecked = false;
+  f.w.inputEnabled = false;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == f.look.style.disabled.bg);
+  f.w.inputEnabled = true;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == c.bg);
+
+  focus.focusVisible = false;
+  f.sys.preLayout(f.ctx);
+  assert(f.bg() == f.look.style.normal.bg);
 }
 
 // applyRestColors: at once when idle, with the animation when pressed, and

@@ -233,6 +233,30 @@ unittest {
   assert(counter.themeChanges == 1);
 }
 
+// Keyboard or API focus shows the focused colours of a button.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.style : ButtonStyle;
+
+  auto t = ThemeTestBed("test_theme_button_focus");
+  scope (exit) t.destroy();
+  const bg = ColorF(0.1f, 0.5f, 0.2f, 1.0f);
+  const edge = ColorF(0.2f, 0.9f, 0.4f, 1.0f);
+  ButtonBuilder b;
+  Widget btn = b.text("").focusedColors(bg, edge)
+    .build(t.ui, t.root, RectF(20, 20, 80, 40));
+  t.step();
+
+  t.ui.focusWidget(btn);
+  t.step();
+  assert(btn.components.background.color == bg);
+  assert(btn.components.border.color == edge);
+
+  t.ui.clearFocus();
+  t.step();
+  assert(btn.components.background.color == ButtonStyle.init.normal.bg);
+}
+
 // A switch while a button is hovered, pressed or in between.
 unittest {
   import yguilib.controls.button : ButtonBuilder;

@@ -719,7 +719,8 @@ possible. Now both apps switch between a dark and a light theme while running.
 - A switch is one repaint without layout.
 - A plain `ColorF` is still accepted and looks the same in both themes.
 - `ButtonStyle` has colors by state: normal, hover, pressed, checked, disabled
-  (`StateLook`). A focused state is still missing.
+  (`StateLook`), and optionally focused (`ButtonStyle.focused`, shown while
+  the focus ring is).
 
 ### 8.3 Built-in controls bypass the extension API
 

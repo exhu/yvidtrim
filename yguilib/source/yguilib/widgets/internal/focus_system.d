@@ -120,6 +120,7 @@ final class FocusSystem : WidgetSystem {
     if (w is fFocused) {
       if (w.components.focus !is null) {
         w.components.focus.focused = false;
+        w.components.focus.focusVisible = false;
       }
       fFocused = null;
       fFocusVisible = false;
@@ -303,6 +304,7 @@ private:
         return false;
       }
       fFocusVisible = newVisible;
+      showFocusVisible(w);
       markForRepaint(w);
       return true;
     }
@@ -311,14 +313,23 @@ private:
     fFocusVisible = newVisible;
     if (old !is null) {
       notifyFocusChange(old, false);
+      showFocusVisible(old);
       markForRepaint(old);
     }
     if (w !is null) {
       rememberMember(groupRoot, w);
       notifyFocusChange(w, true);
+      showFocusVisible(w);
       markForRepaint(w);
     }
     return true;
+  }
+
+  /// Copies the focus visibility of `w` to its `Focus`.
+  void showFocusVisible(Widget w) {
+    if (w.components.focus !is null) {
+      w.components.focus.focusVisible = w is fFocused && fFocusVisible;
+    }
   }
 
   void notifyFocusChange(Widget w, bool focusIn) {

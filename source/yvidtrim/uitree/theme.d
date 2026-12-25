@@ -5,6 +5,7 @@
  */
 module yvidtrim.uitree.theme;
 
+import std.typecons : Nullable;
 import yguilib.render.render_types : ColorF;
 import yguilib.style : ButtonStyle, darkPalette, IconStyle, WidgetColors;
 import yguilib.theme : ColorRole, ThemeColor;
@@ -160,17 +161,27 @@ ButtonStyle alwaysDarkButtonStyle(in ButtonStyle style) {
   ButtonStyle dark = style;
   foreach (ref part; dark.tupleof) {
     static if (is(typeof(part) == WidgetColors)) {
-      foreach (ref color; part.tupleof) {
-        color = color.resolve(darkPalette);
+      part = darkColors(part);
+    } else static if (is(typeof(part) == Nullable!WidgetColors)) {
+      if (!part.isNull) {
+        part = darkColors(part.get);
       }
     }
   }
   return dark;
 }
 
+private WidgetColors darkColors(WidgetColors colors) {
+  foreach (ref color; colors.tupleof) {
+    color = color.resolve(darkPalette);
+  }
+  return colors;
+}
+
 // No state of an always dark button follows the theme.
 unittest {
-  const ButtonStyle themed;
+  ButtonStyle themed;
+  themed.focused = themed.hovered;
   const dark = alwaysDarkButtonStyle(themed);
   foreach (i, ref part; dark.tupleof) {
     static if (is(immutable typeof(part) == immutable WidgetColors)) {
@@ -180,6 +191,7 @@ unittest {
       }
     }
   }
+  assert(dark.focused.get.bg == themed.hovered.bg.resolve(darkPalette));
 }
 
 // Every glyph has valid path data.
