@@ -23,7 +23,7 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : PointF, RectF;
+import yguilib.render.render_types : PointF, RectF, ReliefFill;
 import yguilib.style : defaultTabGap, TabButtonStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : ViewArguments, Widget, WidgetUpdateScope;
@@ -31,7 +31,7 @@ import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.input_comp : KeyEvents, PressTrigger;
 import yguilib.widgets.state_look_comp : applyRestColors;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyOpenSide,
-  OpenSide;
+  applyReliefFill, OpenSide;
 import yguilib.widgets.data_comp : WidgetArrayProvider;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.layout_axis : Axis;
@@ -176,6 +176,9 @@ private:
     w.components.stateLook.style.pressed = isActive
       ? style.button.active : style.button.press.pressed;
     applyOpenSide(w, isRow ? OpenSide.bottom : OpenSide.right);
+    // The active tab has the plain color where it continues into the panel.
+    applyReliefFill(w, !isActive ? ReliefFill.vertical
+      : isRow ? ReliefFill.verticalFade : ReliefFill.horizontalFade);
 
     const float outer = isActive ? 0.0f : style.inactiveInset;
     const float inner = isActive ? 0.0f : style.button.borderWidth;

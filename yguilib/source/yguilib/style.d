@@ -98,7 +98,7 @@ enum reliefFlat = 0.0f; /// ditto
 enum reliefSunken = -1.0f; /// ditto
 
 /// Shading of the relief look (`ControlLook.relief`) in the dark theme.
-enum darkReliefShades = ReliefShades(0.09f, 0.22f, 0.15f, 0.45f, 0.30f);
+enum darkReliefShades = ReliefShades(0.09f, 0.22f, 0.26f, 0.45f, 0.30f);
 
 /// Shading of the relief look in the light theme. Its controls are nearly
 /// white, so mostly the darker lower part shows the shape.

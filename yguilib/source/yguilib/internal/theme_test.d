@@ -318,9 +318,18 @@ unittest {
       t.switchTo(kind);
       const ColorF surface =
         t.ui.getTheme().getPalette().colorFromRole(ColorRole.surface);
-      foreach (y; cast(int) page.y - 15 .. cast(int) page.y + 6) {
-        assert(isColorAt(cast(int) page.x + 12, y, surface));
+      const x = cast(int) page.x + 12;
+      const y = cast(int) page.y;
+      foreach (dy; -2 .. 6) {
+        assert(isColorAt(x, y + dy, surface));
       }
+      // Only relief tabs are shaded: the active one is lit at the top, the
+      // inactive one also darker below.
+      const bool shaded = look == ControlLook.relief;
+      assert((brightnessAt(x, y - 24) > brightnessAt(x, y - 2)) == shaded);
+      const x2 = x + 100;
+      assert((brightnessAt(x2, y - 23) > brightnessAt(x2, y - 13)) == shaded);
+      assert((brightnessAt(x2, y - 13) > brightnessAt(x2, y - 4)) == shaded);
     }
   }
 }

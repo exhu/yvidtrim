@@ -356,9 +356,11 @@ private:
       bg.relief != 0.0f && bg.style != Background.Style.none;
   }
 
-  /// Draws the background of `w` with relief shading into `rect`.
+  /// Draws the background of `w` with relief shading into `rect`, which may
+  /// reach past the widget rect `absRect` on an open side.
   static void drawReliefFace(
-    in Widget w, in RectF rect, Renderer r, const ref ThemePalette palette
+    in Widget w, in RectF rect, in RectF absRect, Renderer r,
+    const ref ThemePalette palette
   ) {
     const bg = w.components.background;
     const border = w.components.border;
@@ -368,8 +370,8 @@ private:
     s.inset = border is null || border.style == Border.Style.none
       ? 0.0f : border.width;
     s.relief = bg.relief;
-    // A gradient would show a seam at the neighbour on the open side.
-    s.fill = bg.openSide == OpenSide.none ? bg.reliefFill : ReliefFill.none;
+    s.fill = bg.reliefFill;
+    s.gradientRect = absRect;
     s.shades = reliefShadesFromKind(palette.kind);
     r.drawRelief(s, bg.color.resolve(palette));
   }
@@ -408,7 +410,7 @@ private:
     const bool shaded = isShaded(w);
     void drawShape(in RectF rect) {
       if (shaded) {
-        drawReliefFace(w, rect, r, palette);
+        drawReliefFace(w, rect, absRect, r, palette);
       } else {
         drawBackgroundShape(comp, rect, r, palette);
       }

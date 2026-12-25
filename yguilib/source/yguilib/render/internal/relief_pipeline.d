@@ -28,6 +28,7 @@ struct ReliefPipeline {
   GLint uPixelSizeLoc = -1;
   GLint uReliefLoc = -1;
   GLint uAxisLoc = -1;
+  GLint uSpanLoc = -1;
   GLint uGradientLoc = -1;
   GLint uShadesLoc = -1;
   GLint uLineShadeLoc = -1;
@@ -46,6 +47,7 @@ struct ReliefPipeline {
     uPixelSizeLoc = mesh.uniform("uPixelSize\0");
     uReliefLoc = mesh.uniform("uRelief\0");
     uAxisLoc = mesh.uniform("uAxis\0");
+    uSpanLoc = mesh.uniform("uSpan\0");
     uGradientLoc = mesh.uniform("uGradient\0");
     uShadesLoc = mesh.uniform("uShades\0");
     uLineShadeLoc = mesh.uniform("uLineShade\0");
@@ -86,9 +88,18 @@ struct ReliefPipeline {
     glUniform1f(uInsetLoc, s.inset);
     glUniform1f(uPixelSizeLoc, px);
     glUniform1f(uReliefLoc, clamp(s.relief, -1.0f, 1.0f));
-    const bool isAcross = s.fill == ReliefFill.horizontal;
+    const bool isAcross = s.fill == ReliefFill.horizontal ||
+      s.fill == ReliefFill.horizontalFade;
     glUniform2f(uAxisLoc, isAcross ? 1.0f : 0.0f, isAcross ? 0.0f : 1.0f);
-    glUniform1f(uGradientLoc, s.fill == ReliefFill.none ? 0.0f : 1.0f);
+    const RectF span = s.gradientRect.width > 0.0f &&
+      s.gradientRect.height > 0.0f ? s.gradientRect : rect;
+    const float center = isAcross
+      ? span.x + span.width * 0.5f - rect.x - halfW
+      : span.y + span.height * 0.5f - rect.y - halfH;
+    glUniform2f(
+      uSpanLoc, center, (isAcross ? span.width : span.height) * 0.5f
+    );
+    glUniform1i(uGradientLoc, gradientModeFromFill(s.fill));
     glUniform4f(
       uShadesLoc, s.shades.light, s.shades.dark, s.shades.highlight,
       s.shades.innerShadow
@@ -100,6 +111,20 @@ struct ReliefPipeline {
   }
 
 private:
+  /// `uGradient` value of `relief.frag.glsl`.
+  static int gradientModeFromFill(ReliefFill fill) nothrow @safe @nogc {
+    final switch (fill) {
+      case ReliefFill.none:
+        return 0;
+      case ReliefFill.vertical:
+      case ReliefFill.horizontal:
+        return 1;
+      case ReliefFill.verticalFade:
+      case ReliefFill.horizontalFade:
+        return 2;
+    }
+  }
+
   ProgramTracker* fPrograms;
   Vec2UniformCache fResolution;
 }

@@ -27,7 +27,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.style : ButtonStyle, CheckboxStyle, CheckmarkStyle,
-  reliefSunken, WidgetColors;
+  reliefRaised, WidgetColors;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
@@ -264,10 +264,8 @@ ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
     style.disabledBoxBg, style.disabledBoxBorder, style.disabledCheckColor
   );
   s.sinkPx = 0.0f;
-  // The box is a field: only its colours show the state.
-  s.relief = reliefSunken;
-  s.checkedRelief = reliefSunken;
-  s.disabledRelief = reliefSunken * 0.5f;
+  // The mark shows the checked state; the box only sinks while pressed.
+  s.checkedRelief = reliefRaised;
   return s;
 }
 

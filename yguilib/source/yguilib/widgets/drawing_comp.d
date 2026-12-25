@@ -502,6 +502,16 @@ void applyRelief(Widget w, float relief) {
   }
 }
 
+/// Sets the gradient of the background of `w`, if it has one.
+void applyReliefFill(Widget w, ReliefFill fill) {
+  assert(w !is null, "w must not be null");
+  auto bg = w.components.background;
+  if (bg !is null && bg.reliefFill != fill) {
+    bg.reliefFill = fill;
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
 /// Sets the open side of the background and border of `w`, if present.
 void applyOpenSide(Widget w, OpenSide side) {
   assert(w !is null, "w must not be null");

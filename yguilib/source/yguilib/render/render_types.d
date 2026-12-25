@@ -210,6 +210,11 @@ enum ReliefFill {
   vertical,
   /// Lit from the left, for tall and narrow faces.
   horizontal,
+  /// Lit from the top, fading to the plain color at the bottom: for a face
+  /// that continues into a neighbour there.
+  verticalFade,
+  /// Lit from the left, fading to the plain color at the right.
+  horizontalFade,
 }
 
 /// Rounded rectangle with relief shading, see `Renderer.drawRelief`.
@@ -224,6 +229,8 @@ struct ReliefShape {
   /// From -1 (sunken) to 1 (raised).
   float relief = 0.0f;
   ReliefFill fill = ReliefFill.vertical;
+  /// Area the gradient spans; an empty one stands for `rect`.
+  RectF gradientRect = RectF(0, 0, 0, 0);
   ReliefShades shades;
 }
 

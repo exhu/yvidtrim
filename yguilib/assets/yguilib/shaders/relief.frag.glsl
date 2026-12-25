@@ -16,7 +16,9 @@ uniform float uInset;     // border width covering the edge of a fill
 uniform float uPixelSize; // 1.0 / totalScaling
 uniform float uRelief;
 uniform vec2 uAxis;       // direction of the light: (0, 1) or (1, 0)
-uniform float uGradient;  // 1.0 = with gradient, 0.0 = edges only
+uniform vec2 uSpan;       // center and half length of the gradient on uAxis
+// 0 = edges only, 1 = light to dark, 2 = light fading to the plain color
+uniform int uGradient;
 uniform vec4 uShades;     // gradient light, gradient dark, highlight, shadow
 uniform float uLineShade;
 
@@ -54,10 +56,13 @@ vec3 shadeFace(vec3 color, float t) {
     float depth = clamp(1.0 + (d - shadowSize * 0.5) / shadowSize, 0.0, 1.0);
     return mix(color, vec3(0.0), depth * depth * uShades.w * -uRelief);
   }
-  float grade = uGradient * uRelief;
-  color = t < 0.0
-    ? mix(color, vec3(1.0), -t * uShades.x * grade)
-    : mix(color, vec3(0.0), t * uShades.y * grade);
+  if (uGradient == 2) {
+    color = mix(color, vec3(1.0), (0.5 - 0.5 * t) * uShades.x * uRelief);
+  } else if (uGradient == 1) {
+    color = t < 0.0
+      ? mix(color, vec3(1.0), -t * uShades.x * uRelief)
+      : mix(color, vec3(0.0), t * uShades.y * uRelief);
+  }
   float d = sdRoundBox(vLocalPos, b, r);
   float line = clamp(0.5 - d / uPixelSize, 0.0, 1.0)
     * clamp(0.5 + (d + highlightWidth) / uPixelSize, 0.0, 1.0);
@@ -70,7 +75,7 @@ void main() {
   float alpha = insideFromDistance(d);
   // -1 at the lit edge, 1 at the opposite one.
   float t = clamp(
-    dot(vLocalPos, uAxis) / max(dot(uHalfSize, uAxis), 0.0001), -1.0, 1.0
+    (dot(vLocalPos, uAxis) - uSpan.x) / max(uSpan.y, 0.0001), -1.0, 1.0
   );
   vec3 color = uColor.rgb;
   if (uLineWidth > 0.0) {
