@@ -30,6 +30,7 @@ import yguilib.widgets.input_comp : KeyEvents, MouseEvent;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, JustifyContent,
   Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
+import yguilib.widgets.widget_sync : assignIfChanged;
 import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -527,8 +528,9 @@ private:
     const auto m = entry.tracker.getModel();
     if (entry.textLabel !is null &&
         entry.textLabel.components.textLabel !is null &&
-        entry.textLabel.components.textLabel.caption != m.text) {
-      entry.textLabel.components.textLabel.caption = m.text;
+        assignIfChanged(
+          entry.textLabel.components.textLabel.caption, m.text
+        )) {
       entry.textLabel.update(WidgetUpdateScope.content);
       updated = true;
     }

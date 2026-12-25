@@ -14,7 +14,8 @@ import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
 import yguilib.widgets.visible : VisibleWidgets;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
-  Widget, WidgetUpdateScope;
+  Widget;
+import yguilib.widgets.widget_sync : updateInputEnabled;
 import yguilib.widgets.widget_view : passViewEvent;
 
 package(yguilib):
@@ -189,11 +190,7 @@ private:
       return;
     }
     const model = action.commandTracker.get.getModel();
-    const bool on = model.getEnabled(action.command);
-    if (w.inputEnabled != on) {
-      w.inputEnabled = on;
-      w.update(WidgetUpdateScope.visuals);
-    }
+    updateInputEnabled(w, model.getEnabled(action.command));
     if (action.isCheckable && w.components.stateLook !is null) {
       w.components.stateLook.isChecked = model.getChecked(action.command);
     }

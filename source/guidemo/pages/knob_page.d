@@ -10,7 +10,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.input_comp : CursorCapture;
@@ -54,12 +55,7 @@ final class KnobPage {
     if (!tracker.update()) {
       return;
     }
-    const string text = formatValue();
-    if (valueLabel.components.textLabel !is null &&
-        valueLabel.components.textLabel.caption != text) {
-      valueLabel.components.textLabel.caption = text;
-      valueLabel.update(WidgetUpdateScope.content);
-    }
+    updateCaption(valueLabel, formatValue());
   }
 
   /// Returns the formatted knob value shown in the drag box.

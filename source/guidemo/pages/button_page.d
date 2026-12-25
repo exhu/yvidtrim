@@ -11,7 +11,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection, Insets,
@@ -61,16 +62,13 @@ final class ButtonPage {
       return;
     }
 
-    if (counterLabel !is null && counterLabel.components.textLabel !is null) {
-      const string text = format(
+    updateCaption(
+      counterLabel,
+      format(
         "Button Action Invocations: %d clicks",
         tracker.getModel().buttonClickCount
-      );
-      if (counterLabel.components.textLabel.caption != text) {
-        counterLabel.components.textLabel.caption = text;
-        counterLabel.update(WidgetUpdateScope.content);
-      }
-    }
+      )
+    );
   }
 
   /// Returns the status bar text for this page.
@@ -87,10 +85,7 @@ final class ButtonPage {
 
   /// Shows or hides the page.
   void setVisible(bool visible) {
-    if (root.visible != visible) {
-      root.visible = visible;
-      root.update(WidgetUpdateScope.layout);
-    }
+    updateVisibility(root, visible);
   }
 
   /// Returns whether the page is visible.

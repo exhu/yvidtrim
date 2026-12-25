@@ -2,6 +2,7 @@ module yguilib.widgets.internal.data_system;
 
 package(yguilib):
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateVisibility;
 import yguilib.widgets.system;
 import yguilib.widgets.data_comp;
 
@@ -47,11 +48,7 @@ private:
       }
 
       foreach (i, uw; w.getChildren()) {
-        const bool vis = (i < c.itemsCount);
-        if (uw.visible != vis) {
-          uw.visible = vis;
-          uw.update(WidgetUpdateScope.layout);
-        }
+        updateVisibility(uw, i < c.itemsCount);
       }
       w.update(WidgetUpdateScope.layout);
     }

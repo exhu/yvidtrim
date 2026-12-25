@@ -11,6 +11,8 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : assignIfChanged, updateCaption,
+  updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
@@ -61,15 +63,10 @@ final class LayoutPainterPage {
     }
 
     // 2. Update auto-sized label text sample
-    if (autoLabelWidget !is null &&
-        autoLabelWidget.components.textLabel !is null) {
-      const string targetText =
-        textSamples[m.textSampleIndex % textSamples.length];
-      if (autoLabelWidget.components.textLabel.caption != targetText) {
-        autoLabelWidget.components.textLabel.caption = targetText;
-        autoLabelWidget.update(WidgetUpdateScope.content);
-      }
-    }
+    updateCaption(
+      autoLabelWidget,
+      textSamples[m.textSampleIndex % textSamples.length]
+    );
 
     // 3. Update interactive flex playground container
     if (playgroundFlex !is null) {
@@ -89,8 +86,7 @@ final class LayoutPainterPage {
 
     // 4. Update dynamic visibility child
     if (playgroundChild2 !is null &&
-        playgroundChild2.visible != m.child2Visible) {
-      playgroundChild2.visible = m.child2Visible;
+        assignIfChanged(playgroundChild2.visible, m.child2Visible)) {
       playgroundChild2.update(WidgetUpdateScope.layout);
       playgroundContainer.update(WidgetUpdateScope.layout);
     }
@@ -151,10 +147,7 @@ final class LayoutPainterPage {
 
   /// Shows or hides the page.
   void setVisible(bool visible) {
-    if (root.visible != visible) {
-      root.visible = visible;
-      root.update(WidgetUpdateScope.layout);
-    }
+    updateVisibility(root, visible);
   }
 
   /// Returns whether the page is visible.

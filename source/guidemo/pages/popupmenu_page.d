@@ -19,7 +19,8 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Border;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
@@ -90,12 +91,7 @@ final class PopupMenuPage {
     if (!tracker.update()) {
       return;
     }
-    const string log = formatLog();
-    if (logLabel.components.textLabel !is null &&
-        logLabel.components.textLabel.caption != log) {
-      logLabel.components.textLabel.caption = log;
-      logLabel.update(WidgetUpdateScope.content);
-    }
+    updateCaption(logLabel, formatLog());
     syncPasteEnabled();
   }
 

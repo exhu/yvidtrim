@@ -6,6 +6,7 @@
 module yguilib.widgets.internal.switcher_system;
 
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : assignIfChanged;
 import yguilib.widgets.switcher_comp : SwitcherComponent;
 import yguilib.widgets.system : SystemPhase, WidgetSystem, WidgetSystemContext;
 
@@ -37,17 +38,13 @@ bool syncSwitcherExcluding(Widget container, const Widget excluded) {
     if (child is excluded || child.getReleased()) {
       continue;
     }
-    const bool newVis = (child is target);
-    if (child.visible != newVis) {
-      child.visible = newVis;
+    if (assignIfChanged(child.visible, child is target)) {
       child.update(WidgetUpdateScope.layout);
       changed = true;
     }
   }
   if (comp.hideWhenEmpty) {
-    const bool containerVis = (target !is null);
-    if (container.visible != containerVis) {
-      container.visible = containerVis;
+    if (assignIfChanged(container.visible, target !is null)) {
       container.update(WidgetUpdateScope.layout);
       changed = true;
     }

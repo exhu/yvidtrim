@@ -39,7 +39,8 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.system : WidgetSystemHost;
-import yguilib.widgets.widget_sync : updateInputEnabled;
+import yguilib.widgets.widget_sync : updateCaption, updateInputEnabled,
+  updateVisibility;
 import yguilib.widgets.widget_view : findWidgetView, passViewEvent,
   WidgetViewBase, WidgetViewControllerBase;
 
@@ -146,12 +147,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
     if (!hasIndexedTabName(w.name, index)) {
       w.name = format("tabButton_%d", index);
     }
-    const string caption = model.tabNames[index];
-    if (w.components.textLabel !is null &&
-        w.components.textLabel.caption != caption) {
-      w.components.textLabel.caption = caption;
-      w.update(WidgetUpdateScope.content);
-    }
+    updateCaption(w, model.tabNames[index]);
     applyRestColors(
       w,
       isActive ? style.button.active : style.button.inactive
@@ -837,14 +833,8 @@ private:
   }
 
   static void showArrows(TabControlEntry entry, bool visible) {
-    if (entry.leftBtn !is null && entry.leftBtn.visible != visible) {
-      entry.leftBtn.visible = visible;
-      entry.leftBtn.update(WidgetUpdateScope.layout);
-    }
-    if (entry.rightBtn !is null && entry.rightBtn.visible != visible) {
-      entry.rightBtn.visible = visible;
-      entry.rightBtn.update(WidgetUpdateScope.layout);
-    }
+    updateVisibility(entry.leftBtn, visible);
+    updateVisibility(entry.rightBtn, visible);
   }
 
   static float snapOnResize(

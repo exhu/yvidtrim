@@ -17,7 +17,7 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : TabControlStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
-import yguilib.widgets.widget_sync : updateCaption;
+import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   JustifyContent, SizingMode;
@@ -154,10 +154,7 @@ final class TabControlPage {
 
   /// Shows or hides the page.
   void setVisible(bool visible) {
-    if (root.visible != visible) {
-      root.visible = visible;
-      root.update(WidgetUpdateScope.layout);
-    }
+    updateVisibility(root, visible);
   }
 
   /// Returns whether the page is visible.

@@ -9,6 +9,7 @@ import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : Background, Border, TextLabel;
 import yguilib.widgets.layout_comp : Dimension, Insets, Size, SizingMode;
@@ -67,14 +68,7 @@ final class TextLabelPage {
       }
     }
 
-    if (interactiveStatusWidget !is null &&
-        interactiveStatusWidget.components.textLabel !is null) {
-      const string status = formatInteractiveStatus(m);
-      if (interactiveStatusWidget.components.textLabel.caption != status) {
-        interactiveStatusWidget.components.textLabel.caption = status;
-        interactiveStatusWidget.update(WidgetUpdateScope.content);
-      }
-    }
+    updateCaption(interactiveStatusWidget, formatInteractiveStatus(m));
   }
 
   /// Returns the status bar text for this page.
@@ -100,10 +94,7 @@ final class TextLabelPage {
 
   /// Shows or hides the page.
   void setVisible(bool visible) {
-    if (root.visible != visible) {
-      root.visible = visible;
-      root.update(WidgetUpdateScope.layout);
-    }
+    updateVisibility(root, visible);
   }
 
   /// Returns whether the page is visible.

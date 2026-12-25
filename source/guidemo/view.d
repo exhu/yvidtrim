@@ -13,7 +13,8 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection,
   JustifyContent, SizingMode;
@@ -113,20 +114,11 @@ final class DemoView {
 
 private:
   void updateStatusBar(string statusText) {
-    if (statusLabel.components.textLabel !is null &&
-        statusLabel.components.textLabel.caption != statusText) {
-      statusLabel.components.textLabel.caption = statusText;
-      statusLabel.update(WidgetUpdateScope.content);
-    }
+    updateCaption(statusLabel, statusText);
   }
 
   void updateHints(string debugDrawLabel) {
-    const string hints = formatGlobalHints(debugDrawLabel);
-    if (hintLabel.components.textLabel !is null &&
-        hintLabel.components.textLabel.caption != hints) {
-      hintLabel.components.textLabel.caption = hints;
-      hintLabel.update(WidgetUpdateScope.content);
-    }
+    updateCaption(hintLabel, formatGlobalHints(debugDrawLabel));
   }
 
   void updateActivePage(size_t pageIdx) {

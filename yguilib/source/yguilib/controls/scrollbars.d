@@ -34,7 +34,7 @@ import yguilib.widgets.internal.layout_axis : Axis;
 import yguilib.widgets.layout_comp : AlignItems, Dimension, FlexDirection,
   Insets, JustifyContent, Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
-import yguilib.widgets.widget_sync : updateInputEnabled;
+import yguilib.widgets.widget_sync : assignIfChanged, updateInputEnabled;
 import yguilib.widgets.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
 
@@ -857,8 +857,9 @@ private:
     if (entry.thumb is null) {
       return;
     }
-    const bool enabledChanged = (entry.thumb.inputEnabled != !disabled);
-    entry.thumb.inputEnabled = !disabled;
+    const bool enabledChanged = assignIfChanged(
+      entry.thumb.inputEnabled, !disabled
+    );
     if (disabled) {
       applyBgAndBorderColors(
         entry.thumb, entry.style.disabled.bg, entry.style.disabled.border

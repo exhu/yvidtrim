@@ -14,7 +14,8 @@ import yguilib.render.render_types : ColorF, RectF;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
-import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateCaption, updateInputEnabled;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
 
@@ -71,22 +72,9 @@ final class SimpleButtonPage {
     if (!tracker.update()) {
       return;
     }
-    const string stats = formatStats();
-    if (statsLabel.components.textLabel !is null &&
-        statsLabel.components.textLabel.caption != stats) {
-      statsLabel.components.textLabel.caption = stats;
-      statsLabel.update(WidgetUpdateScope.content);
-    }
-    const string state = formatTargetState();
-    if (stateLabel.components.textLabel !is null &&
-        stateLabel.components.textLabel.caption != state) {
-      stateLabel.components.textLabel.caption = state;
-      stateLabel.update(WidgetUpdateScope.content);
-    }
-    if (targetBtn.inputEnabled != tracker.getModel().targetEnabled) {
-      targetBtn.inputEnabled = tracker.getModel().targetEnabled;
-      targetBtn.update(WidgetUpdateScope.visuals);
-    }
+    updateCaption(statsLabel, formatStats());
+    updateCaption(stateLabel, formatTargetState());
+    updateInputEnabled(targetBtn, tracker.getModel().targetEnabled);
   }
 
   /// Returns the click counter text shown in the styles section.

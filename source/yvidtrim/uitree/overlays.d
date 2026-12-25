@@ -33,6 +33,7 @@ import yguilib.style : DialogStyle, VirtListStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : UiScaleCommands;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
+import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.text_edit_comp : TextEditModel;
@@ -200,14 +201,7 @@ public:
 
   /// Binds log line `index` onto reusable row widget `w` (`@nullable`).
   void bindItem(Widget w, size_t index) {
-    if (w is null || w.components.textLabel is null) {
-      return;
-    }
-    const string nextText = index < fLines.length ? fLines[index] : "";
-    if (w.components.textLabel.caption != nextText) {
-      w.components.textLabel.caption = nextText;
-      w.update(WidgetUpdateScope.content);
-    }
+    updateCaption(w, index < fLines.length ? fLines[index] : "");
   }
 
   override Widget createWidget(Widget parent) {

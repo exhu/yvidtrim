@@ -43,7 +43,8 @@ import yguilib.internal.common : absOriginOf;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
-import yguilib.widgets.widget_sync : updateVisibility;
+import yguilib.widgets.widget_sync : assignIfChanged, updateCaption,
+  updateVisibility;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.data_comp : WidgetArrayComponent,
   WidgetArrayProvider;
@@ -1109,13 +1110,8 @@ private:
   }
 
   static void applyText(Widget w, string caption, ColorF color) {
-    TextLabel tl = w.components.textLabel;
-    if (tl.caption != caption) {
-      tl.caption = caption;
-      w.update(WidgetUpdateScope.content);
-    }
-    if (tl.color != color) {
-      tl.color = color;
+    updateCaption(w, caption);
+    if (assignIfChanged(w.components.textLabel.color, color)) {
       w.update(WidgetUpdateScope.visuals);
     }
   }
