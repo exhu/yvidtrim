@@ -4,13 +4,14 @@
  */
 module guidemo.pages.simple_button_page;
 
-import guidemo.common : makeSectionCard, markFocusGroup;
+import guidemo.common : hintTextColor, makeSectionCard, markFocusGroup;
 import guidemo.model : SimpleButtonPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.uisystem : UiSystem;
@@ -268,7 +269,7 @@ private:
       .name(labelName)
       .rect(rect)
       .text(caption)
-      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .multiline(true)
       .build();
@@ -276,45 +277,34 @@ private:
 
   static ButtonStyle primaryStyle() {
     ButtonStyle s;
-    s.normal = WidgetColors(
-      ColorF(0.18f, 0.36f, 0.68f, 1.0f),
-      ColorF(0.35f, 0.55f, 0.90f, 1.0f),
-      ColorF(0.97f, 0.97f, 1.00f, 1.0f)
+    s.normal = WidgetColors.fromRoles(
+      ColorRole.accent, ColorRole.accentBorder, ColorRole.onAccent
     );
     s.pressed = WidgetColors(
-      ColorF(0.10f, 0.22f, 0.45f, 1.0f),
-      ColorF(0.55f, 0.72f, 1.00f, 1.0f),
-      ColorF(0.97f, 0.97f, 1.00f, 1.0f)
+      ThemeColor.fromPair(
+        ColorF(0.10f, 0.22f, 0.45f, 1.0f), ColorF(0.10f, 0.29f, 0.58f, 1.0f)
+      ),
+      ThemeColor.fromRole(ColorRole.accentBorder),
+      ThemeColor.fromRole(ColorRole.onAccent)
     );
     return s;
   }
 
   static ButtonStyle secondaryStyle() {
-    ButtonStyle s;
-    s.normal = WidgetColors(
-      ColorF(0.22f, 0.24f, 0.28f, 1.0f),
-      ColorF(0.40f, 0.43f, 0.50f, 1.0f),
-      ColorF(0.90f, 0.92f, 0.95f, 1.0f)
-    );
-    s.pressed = WidgetColors(
-      ColorF(0.14f, 0.15f, 0.18f, 1.0f),
-      ColorF(0.60f, 0.64f, 0.72f, 1.0f),
-      ColorF(0.90f, 0.92f, 0.95f, 1.0f)
-    );
-    return s;
+    return ButtonStyle.init;
   }
 
   static ButtonStyle dangerStyle() {
     ButtonStyle s;
-    s.normal = WidgetColors(
-      ColorF(0.62f, 0.16f, 0.20f, 1.0f),
-      ColorF(0.88f, 0.35f, 0.40f, 1.0f),
-      ColorF(1.00f, 0.95f, 0.95f, 1.0f)
+    s.normal = WidgetColors.fromRoles(
+      ColorRole.dangerBg, ColorRole.dangerBorder, ColorRole.onAccent
     );
     s.pressed = WidgetColors(
-      ColorF(0.40f, 0.08f, 0.12f, 1.0f),
-      ColorF(1.00f, 0.50f, 0.55f, 1.0f),
-      ColorF(1.00f, 0.95f, 0.95f, 1.0f)
+      ThemeColor.fromPair(
+        ColorF(0.40f, 0.08f, 0.12f, 1.0f), ColorF(0.58f, 0.12f, 0.12f, 1.0f)
+      ),
+      ThemeColor.fromRole(ColorRole.dangerBorder),
+      ThemeColor.fromRole(ColorRole.onAccent)
     );
     return s;
   }

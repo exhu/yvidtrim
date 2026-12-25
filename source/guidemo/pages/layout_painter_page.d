@@ -5,7 +5,9 @@ module guidemo.pages.layout_painter_page;
 
 import std.typecons : Nullable, nullable;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
+  hintTextColor, makeSectionCard, noteBgColor, tintBg, tintHoverBg, tintLine,
+  tintPressBg;
 import guidemo.model : LayoutPainterPageModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
@@ -58,9 +60,8 @@ final class LayoutPainterPage {
     // 1. Update animated alpha chip (only visual dirty, no flex re-layout!)
     if (alphaChip !is null && alphaChip.components.background !is null) {
       Background chipBg = alphaChip.components.background;
-      ColorF color = ui.getTheme().colorFrom(chipBg.color);
-      if (color.a != m.alphaValue) {
-        color.a = m.alphaValue;
+      const color = alphaChipColor.withAlphaFactor(m.alphaValue);
+      if (chipBg.color != color) {
         chipBg.color = color;
         alphaChip.update(WidgetUpdateScope.visuals);
       }
@@ -160,6 +161,9 @@ final class LayoutPainterPage {
   }
 
 private:
+  /// Color of the alpha pulse chip at full opacity.
+  enum alphaChipColor = tintPressBg(ColorF(0.80f, 0.25f, 0.25f, 1.0f));
+
   static immutable string[] textSamples = [
     "Compact Auto Text",
     "Medium Length Text Demonstrating Auto Size",
@@ -199,9 +203,9 @@ private:
       .name("rectStyleChip")
       .rect(RectF(0, 0, 108, 48))
       .padding(Insets(6, 8, 6, 8))
-      .bg(ColorF(0.18f, 0.35f, 0.60f, 1.0f))
+      .bg(tintBg(ColorF(0.18f, 0.35f, 0.60f, 1.0f)))
       .bgStyle(Background.Style.rect)
-      .border(ColorF(0.40f, 0.70f, 1.0f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.70f, 1.0f, 1.0f)))
       .borderWidth(2.0f)
       .text("Rect Style")
       .build();
@@ -211,9 +215,9 @@ private:
       .name("roundStyleChip")
       .rect(RectF(0, 0, 108, 48))
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.18f, 0.50f, 0.30f, 1.0f))
+      .roundBg(tintBg(ColorF(0.18f, 0.50f, 0.30f, 1.0f)))
       .bgRadius(10.0f)
-      .roundBorder(ColorF(0.40f, 0.90f, 0.50f, 1.0f))
+      .roundBorder(tintLine(ColorF(0.40f, 0.90f, 0.50f, 1.0f)))
       .borderWidth(2.0f)
       .borderRadius(10.0f)
       .text("Round Style")
@@ -229,13 +233,13 @@ private:
       .bg(ColorF(0, 0, 0, 0))
       .bgStyle(Background.Style.none)
       .borderComponent(Border.dashed(
-        ColorF(0.90f, 0.75f, 0.20f, 1.0f),
+        tintLine(ColorF(0.90f, 0.75f, 0.20f, 1.0f)),
         2.0f,
         6.0f,
         3.0f
       ))
       .text("Dashed Rect")
-      .textColor(ColorF(0.95f, 0.85f, 0.30f, 1.0f))
+      .textColor(highlightTextColor)
       .build();
 
     WidgetBuilder.make(ui)
@@ -243,10 +247,10 @@ private:
       .name("roundDashedChip")
       .rect(RectF(0, 0, 114, 48))
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.45f, 0.20f, 0.50f, 1.0f))
+      .roundBg(tintBg(ColorF(0.45f, 0.20f, 0.50f, 1.0f)))
       .bgRadius(10.0f)
       .borderComponent(Border.roundDashed(
-        ColorF(0.85f, 0.50f, 0.95f, 1.0f),
+        tintLine(ColorF(0.85f, 0.50f, 0.95f, 1.0f)),
         10.0f,
         2.0f
       ).withDashes(5.0f, 3.0f))
@@ -258,9 +262,9 @@ private:
       .name("alphaPulseChip")
       .rect(RectF(0, 0, 114, 48))
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.80f, 0.25f, 0.25f, 0.8f))
+      .roundBg(alphaChipColor.withAlphaFactor(0.8f))
       .bgRadius(8.0f)
-      .border(ColorF(1.0f, 0.50f, 0.50f, 1.0f))
+      .border(tintLine(ColorF(1.0f, 0.50f, 0.50f, 1.0f)))
       .borderWidth(1.5f)
       .text("Alpha Pulse")
       .build();
@@ -272,7 +276,7 @@ private:
       .name("clippingLabel")
       .rect(RectF(12, 106, 581, 16))
       .text("Clipping (clipChildren = true & clipContents = true):")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto clipParent = WidgetBuilder.make(ui)
@@ -280,10 +284,10 @@ private:
       .name("clipParent")
       .rect(RectF(12, 128, 275, 136))
       .clipChildren(true)
-      .roundBg(ColorF(0.09f, 0.10f, 0.13f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
       .borderComponent(Border.dashed(
-        ColorF(0.35f, 0.40f, 0.50f, 1.0f),
+        frameBorderColor,
         1.5f,
         5.0f,
         2.0f
@@ -295,7 +299,7 @@ private:
       .name("clipParentTitle")
       .rect(RectF(8, 6, 250, 16))
       .text("Parent [clipChildren = true]")
-      .textColor(ColorF(0.60f, 0.70f, 0.90f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     WidgetBuilder.make(ui)
@@ -303,9 +307,9 @@ private:
       .name("clipOverflowChild")
       .rect(RectF(35, 30, 310, 80))
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.70f, 0.25f, 0.15f, 0.85f))
+      .roundBg(tintBg(ColorF(0.70f, 0.25f, 0.15f, 0.85f)))
       .bgRadius(8.0f)
-      .border(ColorF(1.0f, 0.45f, 0.30f, 1.0f))
+      .border(tintLine(ColorF(1.0f, 0.45f, 0.30f, 1.0f)))
       .borderWidth(2.0f)
       .text("Overflowing Child (Clipped at boundary)")
       .build();
@@ -319,9 +323,9 @@ private:
       .name("contentClipBox")
       .rect(RectF(302, 128, 291, 136))
       .clipContents(true)
-      .roundBg(ColorF(0.15f, 0.18f, 0.24f, 1.0f))
+      .roundBg(tintBg(ColorF(0.15f, 0.18f, 0.24f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.40f, 0.50f, 0.65f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.50f, 0.65f, 1.0f)))
       .borderWidth(1.5f)
       .build();
 
@@ -330,21 +334,21 @@ private:
       .name("contentClipTitle")
       .rect(RectF(10, 12, 270, 18))
       .text("Widget [clipContents = true]")
-      .textColor(ColorF(0.85f, 0.90f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .build();
     WidgetBuilder.make(ui)
       .parent(contentClipBox)
       .name("contentClipLine1")
       .rect(RectF(10, 36, 270, 18))
       .text("Guarantees internal drawing calls")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
     WidgetBuilder.make(ui)
       .parent(contentClipBox)
       .name("contentClipLine2")
       .rect(RectF(10, 58, 270, 18))
       .text("scissor precisely within rect bounds.")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
   }
 
@@ -379,9 +383,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(120.0f, 48.0f)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.20f, 0.28f, 0.40f, 1.0f))
+      .roundBg(tintBg(ColorF(0.20f, 0.28f, 0.40f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.40f, 0.60f, 0.85f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.60f, 0.85f, 1.0f)))
       .borderWidth(1.5f)
       .text("Fixed (120x48)")
       .build();
@@ -392,9 +396,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .autoSize()
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.18f, 0.42f, 0.32f, 1.0f))
+      .roundBg(tintBg(ColorF(0.18f, 0.42f, 0.32f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.35f, 0.85f, 0.55f, 1.0f))
+      .border(tintLine(ColorF(0.35f, 0.85f, 0.55f, 1.0f)))
       .borderWidth(1.5f)
       .text(textSamples[0])
       .build();
@@ -406,14 +410,14 @@ private:
       .name("fractionDemoLabel")
       .rect(RectF(12, 106, 591, 16))
       .text("SizingMode.fraction (1fr vs 2fr space share) & Bounds [min: 100]:")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto fracContainer = WidgetBuilder.make(ui)
       .parent(card)
       .name("fractionContainer")
       .rect(RectF(12, 126, 591, 52))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
       .flexRow()
       .gap(8.0f)
@@ -428,9 +432,9 @@ private:
       .fractionWidth(1.0f)
       .minWidth(100.0f)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.30f, 0.22f, 0.45f, 1.0f))
+      .roundBg(tintBg(ColorF(0.30f, 0.22f, 0.45f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.65f, 0.45f, 0.90f, 1.0f))
+      .border(tintLine(ColorF(0.65f, 0.45f, 0.90f, 1.0f)))
       .borderWidth(1.5f)
       .text("Fraction 1fr (min: 100)")
       .build();
@@ -442,9 +446,9 @@ private:
       .fractionWidth(2.0f)
       .maxWidth(420.0f)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.20f, 0.38f, 0.48f, 1.0f))
+      .roundBg(tintBg(ColorF(0.20f, 0.38f, 0.48f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.40f, 0.75f, 0.95f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.75f, 0.95f, 1.0f)))
       .borderWidth(1.5f)
       .text("Fraction 2fr (max: 420)")
       .build();
@@ -455,7 +459,7 @@ private:
       .parent(card)
       .name("insetsContainer")
       .rect(RectF(12, 190, 591, 74))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
       .padding(Insets(6, 12, 6, 12))
       .flexRow()
@@ -463,7 +467,7 @@ private:
       .justify(JustifyContent.start)
       .alignItems(AlignItems.center)
       .borderComponent(Border.dashed(
-        ColorF(0.30f, 0.35f, 0.45f, 1.0f),
+        frameBorderColor,
         1.5f,
         5.0f,
         2.0f
@@ -477,12 +481,12 @@ private:
       .autoSize()
       .padding(Insets(6, 10, 6, 10))
       .margin(Insets(4, 14, 4, 14))
-      .roundBg(ColorF(0.45f, 0.32f, 0.15f, 1.0f))
+      .roundBg(tintBg(ColorF(0.45f, 0.32f, 0.15f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.95f, 0.70f, 0.30f, 1.0f))
+      .border(tintLine(ColorF(0.95f, 0.70f, 0.30f, 1.0f)))
       .borderWidth(1.5f)
       .text("Parent Insets (6,12) + Child Margins (4,14)")
-      .textColor(ColorF(1.0f, 0.95f, 0.85f, 1.0f))
+      .textColor(bodyTextColor)
       .build();
   }
 
@@ -504,9 +508,9 @@ private:
       .parent(card)
       .name("cornerAnchorBox")
       .rect(RectF(12, 34, 280, 244))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.28f, 0.32f, 0.40f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.5f)
       .build();
 
@@ -515,21 +519,21 @@ private:
       .name("cornerAnchorTitle")
       .rect(RectF(10, 95, 260, 18))
       .text("Corner Anchors Demonstration:")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
     WidgetBuilder.make(ui)
       .parent(cornerBox)
       .name("cornerAnchorLine1")
       .rect(RectF(10, 118, 260, 18))
       .text("Top-Left, Top-Right,")
-      .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
+      .textColor(hintTextColor)
       .build();
     WidgetBuilder.make(ui)
       .parent(cornerBox)
       .name("cornerAnchorLine2")
       .rect(RectF(10, 138, 260, 18))
       .text("Bottom-Left, Bottom-Right")
-      .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     populateCornerBadges(cornerBox);
@@ -550,10 +554,10 @@ private:
       .name(badgeName)
       .rect(RectF(0, 0, 72, 28))
       .padding(Insets(5, 8, 5, 8))
-      .roundBg(bgCol)
+      .roundBg(tintHoverBg(bgCol))
       .bgRadius(15.0f)
       .text(text)
-      .textColor(ColorF(1, 1, 1, 1));
+      .textColor(bodyTextColor);
     if (!left.isNull) {
       b.anchorLeft(left.get);
     }
@@ -617,9 +621,9 @@ private:
       .parent(card)
       .name("flexBoxWithAnchor")
       .rect(RectF(302, 34, 291, 244))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.28f, 0.32f, 0.40f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.5f)
       .flexColumn()
       .gap(8.0f)
@@ -638,7 +642,7 @@ private:
       .fixedSize(10, 28)
       .padding(Insets(4, 8, 4, 8))
       .text("Flex Flow + Pinned Badge")
-      .textColor(ColorF(0.75f, 0.80f, 0.90f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     WidgetBuilder.make(ui)
@@ -648,7 +652,7 @@ private:
       .fixedSize(10, 50)
       .padding(Insets(6, 8, 6, 8))
       .margin(Insets(0, 8, 0, 8))
-      .roundBg(ColorF(0.16f, 0.28f, 0.42f, 1.0f))
+      .roundBg(tintBg(ColorF(0.16f, 0.28f, 0.42f, 1.0f)))
       .bgRadius(15.0f)
       .text("Flex Child 1 (Main Axis Flow)")
       .build();
@@ -660,7 +664,7 @@ private:
       .fixedSize(10, 50)
       .padding(Insets(6, 8, 6, 8))
       .margin(Insets(0, 8, 0, 8))
-      .roundBg(ColorF(0.22f, 0.35f, 0.28f, 1.0f))
+      .roundBg(tintBg(ColorF(0.22f, 0.35f, 0.28f, 1.0f)))
       .bgRadius(15.0f)
       .text("Flex Child 2 (Main Axis Flow)")
       .build();
@@ -670,9 +674,9 @@ private:
       .name("outOfFlowBadge")
       .rect(RectF(0, 0, 108, 28))
       .padding(Insets(4, 6, 4, 6))
-      .roundBg(ColorF(0.85f, 0.30f, 0.10f, 1.0f))
+      .roundBg(tintHoverBg(ColorF(0.85f, 0.30f, 0.10f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(1.0f, 0.65f, 0.40f, 1.0f))
+      .border(tintLine(ColorF(1.0f, 0.65f, 0.40f, 1.0f)))
       .borderWidth(1.5f)
       .anchorTop(8.0f)
       .anchorRight(8.0f)
@@ -697,10 +701,10 @@ private:
       .parent(card)
       .name("playgroundContainer")
       .rect(RectF(12, 34, 591, 244))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
       .borderComponent(Border.dashed(
-        ColorF(0.30f, 0.35f, 0.45f, 1.0f),
+        frameBorderColor,
         1.5f,
         5.0f,
         2.0f
@@ -716,9 +720,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(110, 44)
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.20f, 0.50f, 0.30f, 1.0f))
+      .roundBg(tintBg(ColorF(0.20f, 0.50f, 0.30f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.45f, 0.90f, 0.55f, 1.0f))
+      .border(tintLine(ColorF(0.45f, 0.90f, 0.55f, 1.0f)))
       .borderWidth(2.0f)
       .text("Box C (110x44)")
       .build();
@@ -729,9 +733,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(130, 40)
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.45f, 0.35f, 0.16f, 1.0f))
+      .roundBg(tintBg(ColorF(0.45f, 0.35f, 0.16f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.90f, 0.72f, 0.35f, 1.0f))
+      .border(tintLine(ColorF(0.90f, 0.72f, 0.35f, 1.0f)))
       .borderWidth(2.0f)
       .text("Box D (130x40)")
       .build();
@@ -742,9 +746,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(150, 46)
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.40f, 0.24f, 0.55f, 1.0f))
+      .roundBg(tintBg(ColorF(0.40f, 0.24f, 0.55f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.76f, 0.55f, 0.95f, 1.0f))
+      .border(tintLine(ColorF(0.76f, 0.55f, 0.95f, 1.0f)))
       .borderWidth(2.0f)
       .text("Box E (150x46)")
       .build();
@@ -757,9 +761,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(120, 48)
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.18f, 0.35f, 0.60f, 1.0f))
+      .roundBg(tintBg(ColorF(0.18f, 0.35f, 0.60f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.40f, 0.70f, 1.0f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.70f, 1.0f, 1.0f)))
       .borderWidth(2.0f)
       .text("Box A (120x48)")
       .build();
@@ -770,9 +774,9 @@ private:
       .rect(RectF(0, 0, 10, 10))
       .fixedSize(140, 54)
       .padding(Insets(6, 8, 6, 8))
-      .roundBg(ColorF(0.60f, 0.25f, 0.35f, 1.0f))
+      .roundBg(tintBg(ColorF(0.60f, 0.25f, 0.35f, 1.0f)))
       .bgRadius(15.0f)
-      .border(ColorF(0.95f, 0.50f, 0.65f, 1.0f))
+      .border(tintLine(ColorF(0.95f, 0.50f, 0.65f, 1.0f)))
       .borderWidth(2.0f)
       .text("Box B [V to hide]")
       .build();

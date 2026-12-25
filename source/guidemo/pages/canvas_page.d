@@ -236,6 +236,8 @@ private:
       .parent(card)
       .name(name)
       .rect(RectF(12, 36, drawWidth, drawHeight))
+      .roundBg(boardColor)
+      .bgRadius(6.0f)
       .clipContents(true)
       .onDraw(func)
       .build();
@@ -1079,6 +1081,8 @@ private:
 
   /// Status hints after the [I] hint.
   enum string statusTail = " | [P] Save offscreen PNG | [S] Shadow blur";
+  /// Board behind the drawings, dark in both themes like their colors.
+  enum boardColor = ColorF(0.13f, 0.15f, 0.18f, 1.0f);
   enum float cardWidth = 290;
   enum float cardHeight = 280;
   enum float cardGap = 20;

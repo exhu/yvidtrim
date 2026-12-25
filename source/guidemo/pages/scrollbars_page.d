@@ -4,7 +4,9 @@
  */
 module guidemo.pages.scrollbars_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
+  hintTextColor, makeSectionCard, noteBgColor, noteBorderColor,
+  positiveTextColor, tintBg, tintHoverBg, tintLine, tintPressBg, tintText;
 import guidemo.model : ScrollbarsPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
@@ -265,9 +267,9 @@ private:
       .parent(card)
       .name("sbViewportArea")
       .rect(RectF(16, 40, 540, 178))
-      .roundBg(ColorF(0.08f, 0.10f, 0.13f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.24f, 0.30f, 0.40f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.0f)
       .scrollableArea()
       .scrollOffset(0.0f, 0.0f)
@@ -294,7 +296,7 @@ private:
       .name("sbViewportStatusLabel")
       .rect(RectF(16, 252, 570, 20))
       .text("Offset: (0, 0) | Content: 1080x540 | Viewport: 538x176")
-      .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -336,12 +338,12 @@ private:
           .name(format("sbGridCell_%d_%d", r, c))
           .rect(RectF(0, 0, 166, 94))
           .fixedSize(166, 94)
-          .roundBg(rowColors[r])
+          .roundBg(tintBg(rowColors[r]))
           .bgRadius(6.0f)
-          .border(ColorF(0.42f, 0.50f, 0.64f, 1.0f))
+          .border(tintLine(ColorF(0.42f, 0.50f, 0.64f, 1.0f)))
           .borderWidth(1.0f)
           .text(format("Track %d\nSeg %d", r + 1, c + 1))
-          .textColor(ColorF(0.95f, 0.97f, 1.0f, 1.0f))
+          .textColor(bodyTextColor)
           .fontSize(13.0f)
           .multiline(true)
           .textAlign(TextLabel.Alignment.center)
@@ -364,7 +366,7 @@ private:
       .name("sbLiveStatusLabel")
       .rect(RectF(16, 36, 580, 20))
       .text("Live (reportOnReleaseOnly=false) | Value: 250 | Events: 0")
-      .textColor(ColorF(0.45f, 0.90f, 0.65f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -380,15 +382,15 @@ private:
       .name("sbReleaseStatusLabel")
       .rect(RectF(16, 88, 580, 20))
       .text("On-Release (reportOnReleaseOnly=true) | Value: 250 | Events: 0")
-      .textColor(ColorF(0.95f, 0.78f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
     ScrollbarStyle amberStyle;
-    amberStyle.thumb.bg = ColorF(0.66f, 0.46f, 0.18f, 1.0f);
-    amberStyle.thumb.border = ColorF(0.92f, 0.70f, 0.32f, 1.0f);
-    amberStyle.thumbDrag.bg = ColorF(0.84f, 0.60f, 0.24f, 1.0f);
-    amberStyle.thumbDrag.border = ColorF(1.0f, 0.85f, 0.45f, 1.0f);
+    amberStyle.thumb.bg = tintHoverBg(ColorF(0.66f, 0.46f, 0.18f, 1.0f));
+    amberStyle.thumb.border = tintLine(ColorF(0.92f, 0.70f, 0.32f, 1.0f));
+    amberStyle.thumbDrag.bg = tintPressBg(ColorF(0.84f, 0.60f, 0.24f, 1.0f));
+    amberStyle.thumbDrag.border = tintLine(ColorF(1.0f, 0.85f, 0.45f, 1.0f));
 
     ScrollbarBuilder rb;
     rb.name("sbReleaseBar")
@@ -408,7 +410,7 @@ private:
       .name("sbJumpStatusLabel")
       .rect(RectF(16, 140, 580, 20))
       .text("Jump (trackClick=jump) | Value: 250 | Events: 0")
-      .textColor(ColorF(0.55f, 0.80f, 0.98f, 1.0f))
+      .textColor(tintText(ColorF(0.55f, 0.80f, 0.98f, 1.0f)))
       .fontSize(13.0f)
       .build();
 
@@ -425,9 +427,9 @@ private:
       .parent(card)
       .name("sbReportingInfoBox")
       .rect(RectF(16, 196, 583, 76))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -442,7 +444,7 @@ private:
           "- On-Release bar moves thumb visually, emitting once on mouseUp\n" ~
           "- Jump bar centres the thumb on a track click, then scrubs"
       )
-      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -463,15 +465,17 @@ private:
       .text(
         "Resize container or mutate visibleSize/max; thumb clamps >= 20px."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
     ScrollbarStyle emeraldStyle;
-    emeraldStyle.thumb.bg = ColorF(0.18f, 0.50f, 0.36f, 1.0f);
-    emeraldStyle.thumb.border = ColorF(0.35f, 0.80f, 0.58f, 1.0f);
-    emeraldStyle.thumbDrag.bg = ColorF(0.26f, 0.68f, 0.48f, 1.0f);
-    emeraldStyle.thumbDrag.border = ColorF(0.50f, 0.95f, 0.72f, 1.0f);
+    auto thumb = &emeraldStyle.thumb;
+    thumb.bg = tintHoverBg(ColorF(0.18f, 0.50f, 0.36f, 1.0f));
+    thumb.border = tintLine(ColorF(0.35f, 0.80f, 0.58f, 1.0f));
+    auto drag = &emeraldStyle.thumbDrag;
+    drag.bg = tintPressBg(ColorF(0.26f, 0.68f, 0.48f, 1.0f));
+    drag.border = tintLine(ColorF(0.50f, 0.95f, 0.72f, 1.0f));
 
     ScrollbarBuilder pb;
     playgroundScrollbar = pb
@@ -491,9 +495,9 @@ private:
       .parent(card)
       .name("sbPlaygroundInfoBox")
       .rect(RectF(16, 160, 573, 108))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -505,7 +509,7 @@ private:
         "Value: 200 | Range: [0..1000] | VisibleSize: 200\n" ~
           "Container Width: 570px | Thumb Ratio: 16.7% (min 20px)"
       )
-      .textColor(ColorF(0.45f, 0.95f, 0.70f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -518,7 +522,7 @@ private:
           "visibleSize\n" ~
           "- Click < or > arrows to step +/- 50 units (disabled at bounds)"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -614,17 +618,19 @@ private:
     ColorF hoverBorder,
     EventId actionEvent
   ) {
+    // The arguments are the colors of the dark theme.
+    const border = tintLine(hoverBorder);
     const pressBg = ColorF(
       hoverBg.r * 0.6f, hoverBg.g * 0.6f, hoverBg.b * 0.6f, 1.0f
     );
     ButtonBuilder b;
     b.name(btnName)
       .text(caption)
-      .bg(bgCol)
-      .border(hoverBorder, 1.0f)
+      .bg(tintBg(bgCol))
+      .border(border, 1.0f)
       .sizing(SizeOptions.fixed(width, 34.0f))
-      .hoverColors(hoverBg, hoverBorder)
-      .pressedColors(pressBg, hoverBorder)
+      .hoverColors(tintHoverBg(hoverBg), border)
+      .pressedColors(tintPressBg(pressBg), border)
       .activation(ActivationOptions.fromAction(actionEvent))
       .build(ui, parent, RectF(0, 0, width, 34));
   }
@@ -642,9 +648,9 @@ private:
       .parent(card)
       .name("sbArchBox")
       .rect(RectF(16, 40, 583, 224))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -653,7 +659,7 @@ private:
       .name("sbArchTitle")
       .rect(RectF(14, 12, 555, 22))
       .text("Composite Tree, InputSystem Drag & Model Synchronization:")
-      .textColor(ColorF(0.45f, 0.80f, 1.0f, 1.0f))
+      .textColor(tintText(ColorF(0.45f, 0.80f, 1.0f, 1.0f)))
       .fontSize(13.0f)
       .build();
 
@@ -682,7 +688,7 @@ private:
           "clicks/drags\n" ~
           "   to ScrollbarModel updates and emits position change AppEvents."
       )
-      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }

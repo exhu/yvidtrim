@@ -4,7 +4,8 @@
  */
 module guidemo.pages.knob_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : highlightTextColor, hintTextColor, makeSectionCard,
+  tintBg, tintLine;
 import guidemo.model : KnobPageModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -102,9 +103,9 @@ private:
       .parent(card)
       .name("knobValueBox")
       .rect(RectF(16, 44, 240, 48))
-      .roundBg(ColorF(0.10f, 0.16f, 0.24f, 1.0f))
+      .roundBg(tintBg(ColorF(0.10f, 0.16f, 0.24f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.35f, 0.60f, 0.95f, 1.0f))
+      .border(tintLine(ColorF(0.35f, 0.60f, 0.95f, 1.0f)))
       .borderWidth(1.0f)
       .onMouseDown(fEvents.down)
       .onMouseDrag(fEvents.drag, CursorCapture.lock)
@@ -116,7 +117,7 @@ private:
       .name("knobValueLabel")
       .rect(RectF(0, 14, 240, 20))
       .text(formatValue())
-      .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(16.0f)
       .textAlign(TextLabel.Alignment.center)
       .build();
@@ -133,7 +134,7 @@ private:
           "- On release the cursor returns to the press point.\n" ~
           "- Vertical drag is ignored."
       )
-      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .multiline(true)
       .build();

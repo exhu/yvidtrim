@@ -4,7 +4,9 @@
  */
 module guidemo.pages.virtlist_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : highlightTextColor, hintTextColor, makeSectionCard,
+  noteBgColor, noteBorderColor, positiveTextColor, tintBg, tintHoverBg,
+  tintLine, tintPressBg, tintText;
 import guidemo.model : VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,
   VerticalItemsModel;
@@ -305,7 +307,7 @@ private:
       .text(
         "Single template switching 4 subtrees; oversized rows & live pulse."
       )
-      .textColor(ColorF(0.70f, 0.76f, 0.86f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -374,9 +376,9 @@ private:
       .parent(card)
       .name("vTelemetryBox")
       .rect(RectF(16, 512, 573, 50))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.24f, 0.30f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -385,7 +387,7 @@ private:
       .name("vTelemetryLabel")
       .rect(RectF(10, 6, 553, 38))
       .text("Items: 10000 | FirstVis: 0 | VisCount: 0 | Active: 0 | Pooled: 0")
-      .textColor(ColorF(0.45f, 0.92f, 0.68f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(12.0f)
       .multiline(true)
       .build();
@@ -407,7 +409,7 @@ private:
       .text(
         "Single template switching keyframe, GOP segment & marker cards."
       )
-      .textColor(ColorF(0.70f, 0.76f, 0.86f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -477,9 +479,9 @@ private:
       .parent(card)
       .name("hTelemetryBox")
       .rect(RectF(16, 352, 583, 50))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.24f, 0.30f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -488,7 +490,7 @@ private:
       .name("hTelemetryLabel")
       .rect(RectF(10, 6, 563, 38))
       .text("Items: 1200 | FirstVis: 0 | VisCount: 0 | Active: 0 | Pooled: 0")
-      .textColor(ColorF(0.95f, 0.86f, 0.42f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(12.0f)
       .multiline(true)
       .build();
@@ -499,9 +501,9 @@ private:
       .parent(card)
       .name("virtListNotesBox")
       .rect(RectF(16, 412, 583, 150))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -510,7 +512,7 @@ private:
       .name("virtListNotesTitle")
       .rect(RectF(12, 10, 559, 20))
       .text("VirtList Recycling, Subtree Switching & Oversized Item Flow:")
-      .textColor(ColorF(0.45f, 0.80f, 1.0f, 1.0f))
+      .textColor(tintText(ColorF(0.45f, 0.80f, 1.0f, 1.0f)))
       .fontSize(13.0f)
       .build();
 
@@ -530,7 +532,7 @@ private:
           "- Oversized items (> viewport width & height) drive both " ~
           "scrollbars."
       )
-      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .multiline(true)
       .build();
@@ -545,20 +547,21 @@ private:
     ColorF hoverBg,
     EventId actionEvent
   ) {
+    // The arguments are the colors of the dark theme.
     const pressBg = ColorF(
       hoverBg.r * 0.6f, hoverBg.g * 0.6f, hoverBg.b * 0.6f, 1.0f
     );
-    const hoverBorder = ColorF(
+    const border = tintLine(ColorF(
       hoverBg.r + 0.18f, hoverBg.g + 0.18f, hoverBg.b + 0.18f, 1.0f
-    );
+    ));
     ButtonBuilder b;
     b.name(btnName)
       .text(caption)
-      .bg(bgCol)
-      .border(hoverBorder, 1.0f)
+      .bg(tintBg(bgCol))
+      .border(border, 1.0f)
       .sizing(SizeOptions.fixed(width, 32.0f))
-      .hoverColors(hoverBg, hoverBorder)
-      .pressedColors(pressBg, hoverBorder)
+      .hoverColors(tintHoverBg(hoverBg), border)
+      .pressedColors(tintPressBg(pressBg), border)
       .activation(ActivationOptions.fromAction(actionEvent))
       .build(ui, parent, RectF(0, 0, width, 32));
   }

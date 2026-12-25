@@ -12,14 +12,14 @@
  */
 module guidemo.pages.dialogs_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, hintTextColor, makeSectionCard;
 import guidemo.model : DialogsPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption;
@@ -267,7 +267,7 @@ private:
       .minWidth(1.0f)
       .autoHeight()
       .text(caption)
-      .textColor(ColorF(0.80f, 0.85f, 0.92f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(14.0f)
       .multiline(true)
       .build();
@@ -299,7 +299,7 @@ private:
       .name(labelName)
       .rect(rect)
       .text(caption)
-      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .multiline(true)
       .build();

@@ -16,8 +16,10 @@ module guidemo.shimmer_system;
 import std.algorithm.mutation : remove;
 import std.algorithm.searching : canFind;
 import std.math : PI, sin;
+import guidemo.common : lerpThemeColor;
 import yguilib.events.app_event : AppEvent;
-import yguilib.render.render_types : ColorF, lerpColor, normalizedIn, PointF;
+import yguilib.render.render_types : normalizedIn, PointF;
+import yguilib.theme : ThemeColor;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, displayFps,
   FrameTime;
 import yguilib.widgets.state_look_comp : applyHoverBg;
@@ -29,10 +31,10 @@ import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
 /// Moves the hover colour of a widget with a `StateLook` and a `HoverState`
 /// between two colours while it is hovered.
 final class ShimmerComponent : WidgetComponent {
-  ColorF baseBg;
-  ColorF accentBg;
+  ThemeColor baseBg;
+  ThemeColor accentBg;
 
-  this(ColorF baseBg, ColorF accentBg) {
+  this(ThemeColor baseBg, ThemeColor accentBg) {
     this.baseBg = baseBg;
     this.accentBg = accentBg;
     phaseTimer.start(waveSec, AnimationWrapMode.loop);
@@ -48,11 +50,11 @@ private:
   float cursorNormX = 0.5f;
 
   /// Advances the wave by `dt` seconds and returns its colour.
-  ColorF step(float dt) {
+  ThemeColor step(float dt) {
     phaseTimer.update(dt);
     const float phase = phaseTimer.map(0.0f, 2.0f * PI);
     const float wave = (sin(phase + cursorNormX * PI) + 1.0f) * 0.5f;
-    return lerpColor(baseBg, accentBg, wave);
+    return lerpThemeColor(baseBg, accentBg, wave);
   }
 }
 
@@ -134,19 +136,25 @@ private:
 
 unittest {
   import yguilib.controls.button : ButtonBuilder;
-  import yguilib.render.render_types : RectF;
+  import yguilib.render.render_types : ColorF, RectF;
+  import yguilib.style : darkPalette, lightPalette;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widgets.visible : VisibleWidget;
 
   const base = ColorF(0.0f, 0.2f, 0.4f, 1.0f);
   const accent = ColorF(1.0f, 0.8f, 0.6f, 1.0f);
+  const lightBase = ColorF(0.9f, 0.9f, 1.0f, 1.0f);
+  const lightAccent = ColorF(0.5f, 0.9f, 1.0f, 1.0f);
   auto ui = makeHeadlessUiSystem();
   auto sys = new ShimmerSystem();
   sys.onRegister(ui);
   ButtonBuilder b;
   auto btn = b.hoverColors(base, accent)
     .build(ui, null, RectF(0, 0, 100, 30));
-  auto shimmer = new ShimmerComponent(base, accent);
+  auto shimmer = new ShimmerComponent(
+    ThemeColor.fromPair(base, lightBase),
+    ThemeColor.fromPair(accent, lightAccent)
+  );
   btn.components.set(shimmer);
   WidgetSystemContext ctx;
   ctx.host = ui;
@@ -185,10 +193,12 @@ unittest {
   float highest = 0.0f;
   foreach (_; 0 .. 20) {
     tick();
-    const float r = ui.getTheme().colorFrom(
-      btn.components.stateLook.style.hovered.bg
-    ).r;
+    // The wave has a color for both themes, so a switch shows at once.
+    const shown = btn.components.stateLook.style.hovered.bg;
+    const float r = shown.resolve(darkPalette).r;
     assert(r >= base.r && r <= accent.r);
+    const float lightR = shown.resolve(lightPalette).r;
+    assert(lightR >= lightAccent.r && lightR <= lightBase.r);
     lowest = r < lowest ? r : lowest;
     highest = r > highest ? r : highest;
   }

@@ -6,7 +6,8 @@
  */
 module guidemo.pages.popupmenu_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : frameBorderColor, hintTextColor, makeSectionCard,
+  noteBgColor;
 import guidemo.model : PopupMenuPageModel;
 import yguilib.commands.registry : CommandDef, CommandInfo;
 import yguilib.controls.button : ButtonBuilder;
@@ -17,7 +18,7 @@ import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption;
@@ -302,9 +303,9 @@ private:
       .flexColumn()
       .justify(JustifyContent.center)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.35f, 0.40f, 0.50f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.0f)
       .borderStyle(Border.Style.roundDashed)
       .borderRadius(6.0f)
@@ -315,7 +316,7 @@ private:
       .name(areaName ~ "Caption")
       .autoSize()
       .text(caption)
-      .textColor(ColorF(0.62f, 0.67f, 0.76f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(14.0f)
       .build();
     return area;
@@ -332,7 +333,7 @@ private:
       .name(labelName)
       .rect(rect)
       .text(caption)
-      .textColor(ColorF(0.74f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .multiline(true)
       .build();

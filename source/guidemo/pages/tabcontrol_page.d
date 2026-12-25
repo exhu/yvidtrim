@@ -4,7 +4,9 @@
  */
 module guidemo.pages.tabcontrol_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
+  hintTextColor, makeSectionCard, noteBgColor, noteBorderColor,
+  positiveTextColor, tintBg, tintHoverBg, tintLine, tintPressBg, tintText;
 import guidemo.model : TabControlPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -14,7 +16,8 @@ import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : TabControlStyle;
+import yguilib.style : TabControlStyle, WidgetColors;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
@@ -237,7 +240,7 @@ private:
         "Clicking a tab translates mouseDown into \"pageTabSwitch\" with " ~
           "tab index in value[0]."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -259,7 +262,7 @@ private:
       .name("subTabEventLogLabel")
       .rect(RectF(16, 246, 570, 22))
       .text("Last Event: \"none\" | TabIndex.index = 0")
-      .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
   }
@@ -268,8 +271,8 @@ private:
     makeSubPanelBox(
       content,
       "subPanelOverview",
-      ColorF(0.10f, 0.14f, 0.20f, 1.0f),
-      ColorF(0.28f, 0.45f, 0.75f, 1.0f),
+      tintBg(ColorF(0.10f, 0.14f, 0.20f, 1.0f)),
+      tintLine(ColorF(0.28f, 0.45f, 0.75f, 1.0f)),
       "Overview Panel (Tab Index 0)",
       "TabControl synchronizes its button children from TabsModel.\n" ~
         "TabControlWidgetView translates child button mouseDown events\n" ~
@@ -279,8 +282,8 @@ private:
     makeSubPanelBox(
       content,
       "subPanelTelemetry",
-      ColorF(0.10f, 0.18f, 0.16f, 1.0f),
-      ColorF(0.25f, 0.65f, 0.50f, 1.0f),
+      tintBg(ColorF(0.10f, 0.18f, 0.16f, 1.0f)),
+      tintLine(ColorF(0.25f, 0.65f, 0.50f, 1.0f)),
       "Telemetry Panel (Tab Index 1)",
       "Zero heap allocations during event translation:\n" ~
         "- Event id mapped via ViewComponent.renameIds\n" ~
@@ -290,8 +293,8 @@ private:
     makeSubPanelBox(
       content,
       "subPanelSettings",
-      ColorF(0.18f, 0.13f, 0.20f, 1.0f),
-      ColorF(0.60f, 0.38f, 0.78f, 1.0f),
+      tintBg(ColorF(0.18f, 0.13f, 0.20f, 1.0f)),
+      tintLine(ColorF(0.60f, 0.38f, 0.78f, 1.0f)),
       "Settings Panel (Tab Index 2)",
       "TabControlWidgetViewController handles internal buttonPress,\n" ~
         "updates TabsModel + SwitcherModel, and emits the public event\n" ~
@@ -302,8 +305,8 @@ private:
   Widget makeSubPanelBox(
     Widget parent,
     string panelName,
-    ColorF bgCol,
-    ColorF borderCol,
+    ThemeColor bgCol,
+    ThemeColor borderCol,
     string title,
     string bodyText
   ) {
@@ -323,7 +326,7 @@ private:
       .name(panelName ~ "Title")
       .rect(RectF(14, 10, 540, 22))
       .text(title)
-      .textColor(ColorF(0.95f, 0.98f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(14.0f)
       .build();
 
@@ -332,7 +335,7 @@ private:
       .name(panelName ~ "Body")
       .rect(RectF(14, 38, 540, 78))
       .text(bodyText)
-      .textColor(ColorF(0.75f, 0.82f, 0.92f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -355,7 +358,7 @@ private:
       .text(
         "Mutate TabsModel at runtime: DataSystem pools & reuses tab buttons."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -389,84 +392,84 @@ private:
 
   void buildTabCountButtons(Widget btnRow) {
     MutationButtonConfig addCfg;
-    addCfg.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
-    addCfg.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
-    addCfg.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
+    addCfg.hoverBg = tintHoverBg(ColorF(0.18f, 0.55f, 0.35f, 1.0f));
+    addCfg.pressBg = tintPressBg(ColorF(0.08f, 0.35f, 0.20f, 1.0f));
+    addCfg.hoverBorder = tintLine(ColorF(0.35f, 0.85f, 0.55f, 1.0f));
     addCfg.action = fEvents.addTab;
     makeMutationButton(
       btnRow,
       "addTabBtn",
       "+ Add",
       85.0f,
-      ColorF(0.12f, 0.24f, 0.18f, 1.0f),
+      tintBg(ColorF(0.12f, 0.24f, 0.18f, 1.0f)),
       addCfg
     );
 
     MutationButtonConfig remCfg;
-    remCfg.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
-    remCfg.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
-    remCfg.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
+    remCfg.hoverBg = tintHoverBg(ColorF(0.65f, 0.20f, 0.25f, 1.0f));
+    remCfg.pressBg = tintPressBg(ColorF(0.40f, 0.10f, 0.15f, 1.0f));
+    remCfg.hoverBorder = tintLine(ColorF(0.95f, 0.40f, 0.45f, 1.0f));
     remCfg.action = fEvents.removeTab;
     makeMutationButton(
       btnRow,
       "removeTabBtn",
       "- Rem",
       85.0f,
-      ColorF(0.26f, 0.12f, 0.14f, 1.0f),
+      tintBg(ColorF(0.26f, 0.12f, 0.14f, 1.0f)),
       remCfg
     );
 
     MutationButtonConfig rstCfg;
-    rstCfg.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
-    rstCfg.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
-    rstCfg.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
+    rstCfg.hoverBg = ThemeColor.fromRole(ColorRole.controlHoverBg);
+    rstCfg.pressBg = ThemeColor.fromRole(ColorRole.controlPressedBg);
+    rstCfg.hoverBorder = ThemeColor.fromRole(ColorRole.controlHoverBorder);
     rstCfg.action = fEvents.resetTabs;
     makeMutationButton(
       btnRow,
       "resetTabsBtn",
       "Reset (6)",
       100.0f,
-      ColorF(0.18f, 0.20f, 0.25f, 1.0f),
+      ThemeColor.fromRole(ColorRole.controlBg),
       rstCfg
     );
   }
 
   void buildViewportSizeButtons(Widget btnRow) {
     MutationButtonConfig narCfg;
-    narCfg.hoverBg = ColorF(0.55f, 0.40f, 0.18f, 1.0f);
-    narCfg.pressBg = ColorF(0.35f, 0.25f, 0.08f, 1.0f);
-    narCfg.hoverBorder = ColorF(0.85f, 0.65f, 0.35f, 1.0f);
+    narCfg.hoverBg = tintHoverBg(ColorF(0.55f, 0.40f, 0.18f, 1.0f));
+    narCfg.pressBg = tintPressBg(ColorF(0.35f, 0.25f, 0.08f, 1.0f));
+    narCfg.hoverBorder = tintLine(ColorF(0.85f, 0.65f, 0.35f, 1.0f));
     narCfg.action = fEvents.narrowViewport;
     makeMutationButton(
       btnRow,
       "narrowViewportBtn",
       "- Narrow",
       115.0f,
-      ColorF(0.24f, 0.18f, 0.10f, 1.0f),
+      tintBg(ColorF(0.24f, 0.18f, 0.10f, 1.0f)),
       narCfg
     );
 
     MutationButtonConfig widCfg;
-    widCfg.hoverBg = ColorF(0.35f, 0.30f, 0.55f, 1.0f);
-    widCfg.pressBg = ColorF(0.20f, 0.15f, 0.35f, 1.0f);
-    widCfg.hoverBorder = ColorF(0.65f, 0.55f, 0.90f, 1.0f);
+    widCfg.hoverBg = tintHoverBg(ColorF(0.35f, 0.30f, 0.55f, 1.0f));
+    widCfg.pressBg = tintPressBg(ColorF(0.20f, 0.15f, 0.35f, 1.0f));
+    widCfg.hoverBorder = tintLine(ColorF(0.65f, 0.55f, 0.90f, 1.0f));
     widCfg.action = fEvents.widenViewport;
     makeMutationButton(
       btnRow,
       "widenViewportBtn",
       "+ Widen",
       115.0f,
-      ColorF(0.18f, 0.14f, 0.26f, 1.0f),
+      tintBg(ColorF(0.18f, 0.14f, 0.26f, 1.0f)),
       widCfg
     );
   }
 
   /// Hover and press colours and the event of a mutation button.
   static struct MutationButtonConfig {
-    ColorF hoverBg;
-    ColorF pressBg;
+    ThemeColor hoverBg;
+    ThemeColor pressBg;
     /// Border while hovered or pressed.
-    ColorF hoverBorder;
+    ThemeColor hoverBorder;
     EventId action;
   }
 
@@ -475,7 +478,7 @@ private:
     string btnName,
     string caption,
     float width,
-    ColorF bgCol,
+    ThemeColor bgCol,
     in MutationButtonConfig cfg
   ) {
     ButtonBuilder b;
@@ -496,9 +499,9 @@ private:
       .parent(card)
       .name("dynamicInfoBox")
       .rect(RectF(16, 162, 583, 102))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -508,7 +511,7 @@ private:
       .name("dynamicStatusLabel")
       .rect(RectF(12, 10, 555, 22))
       .text("Model Tabs: 6 / 10 | Width: 580px | Active: 0 (Clip 1)")
-      .textColor(ColorF(0.45f, 0.90f, 0.65f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -521,7 +524,7 @@ private:
           "- Pressing < and > jumps scroll offset by tab button origins\n" ~
           "- Resizing viewport (- Narrow / + Widen) snaps to nearest tab"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -542,15 +545,18 @@ private:
       .text(
         "FlexDirection.column TabControl with custom emerald active styling."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
     TabControlStyle emeraldStyle;
     emeraldStyle.button.width = 155.0f;
     emeraldStyle.button.height = 34.0f;
-    emeraldStyle.button.active.bg = ColorF(0.16f, 0.52f, 0.36f, 1.0f);
-    emeraldStyle.button.active.border = ColorF(0.35f, 0.85f, 0.60f, 1.0f);
+    emeraldStyle.button.active = WidgetColors(
+      tintHoverBg(ColorF(0.16f, 0.52f, 0.36f, 1.0f)),
+      tintLine(ColorF(0.35f, 0.85f, 0.60f, 1.0f)),
+      bodyTextColor
+    );
 
     TabControlBuilder b;
     b.name("verticalTabControl")
@@ -570,9 +576,9 @@ private:
       .parent(card)
       .name("verticalInspectorBox")
       .rect(RectF(192, 66, 396, 196))
-      .roundBg(ColorF(0.09f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.22f, 0.32f, 0.40f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.0f)
       .paddingVh(12, 14)
       .build();
@@ -582,7 +588,7 @@ private:
       .name("verticalTitleLabel")
       .rect(RectF(14, 14, 368, 24))
       .text("Track 0: Video Stream (H.264 / 60 FPS)")
-      .textColor(ColorF(0.45f, 0.95f, 0.70f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(14.0f)
       .build();
 
@@ -594,7 +600,7 @@ private:
         "Resolution: 1920x1080 | Keyframe interval: 2.0s\n" ~
           "Smart cut re-encodes only boundary GOP segments."
       )
-      .textColor(ColorF(0.78f, 0.84f, 0.92f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -603,7 +609,7 @@ private:
       .name("verticalIndexLabel")
       .rect(RectF(14, 156, 368, 22))
       .text("Selected Vertical Tab Index (value[0]): 0")
-      .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -621,9 +627,9 @@ private:
       .parent(card)
       .name("tabArchBox")
       .rect(RectF(16, 40, 583, 224))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(12, 14)
       .build();
@@ -633,7 +639,7 @@ private:
       .name("tabArchTitle")
       .rect(RectF(14, 12, 555, 22))
       .text("End-to-End Event & Model Synchronization Pipeline:")
-      .textColor(ColorF(0.45f, 0.80f, 1.0f, 1.0f))
+      .textColor(tintText(ColorF(0.45f, 0.80f, 1.0f, 1.0f)))
       .fontSize(13.0f)
       .build();
 
@@ -653,7 +659,7 @@ private:
           "4. Controller Update: TabControlWidgetViewController updates\n" ~
           "   activeTab in TabsModel and runs TabControlWidgetView.update()."
       )
-      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }

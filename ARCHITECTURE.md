@@ -19,7 +19,7 @@ yvidtrim/
 │   │   ├── uitree/        # mainview, theme, timeline, busy_indicator, overlays
 │   │   └── clibs/         # extern(C) D bindings: sdl3.d, ffmpeg.d
 │   └── guidemo/           # Interactive GUI showcase and verification app
-│       ├── guidemoapp.d, controller.d # entry, util ctrls; quit/page keys
+│       ├── guidemoapp.d, demo_ui.d, controller.d # entry; builds UI; keys
 │       ├── common.d       # PageControllerParams, section cards, page sync
 │       ├── model.d, view.d, demo_model_helpers.d, hover_button.d
 │       ├── shimmer_system.d # user-extension WidgetSystem showcase

@@ -3,15 +3,20 @@
  */
 module guidemo.view;
 
+import guidemo.commands : GuidemoCommands;
+import guidemo.common : bodyTextColor, cardBgColor, cardBorderColor,
+  highlightTextColor, hintTextColor;
 import guidemo.demo_model_helpers : formatGlobalHints, getHeaderTabNames;
 import guidemo.model : DemoModel;
+import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
-import yguilib.controls.options : SizeOptions;
+import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption;
@@ -61,7 +66,7 @@ final class DemoView {
       .rootRect(RectF(0, 0, 1280, 720));
     layersBuilder.content
       .name("demoContent")
-      .bgColor(ColorF(0.08f, 0.09f, 0.11f, 1.0f));
+      .bgColor(ThemeColor.fromRole(ColorRole.windowBg));
     layersBuilder.tooltip.name("demoTooltipLayer");
     UiLayers layers = layersBuilder.build(this.ui);
     view = layers.root;
@@ -155,9 +160,9 @@ private:
       .gap(12.0f)
       .justify(JustifyContent.start)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.11f, 0.13f, 0.17f, 1.0f))
+      .roundBg(cardBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.22f, 0.25f, 0.32f, 1.0f))
+      .border(cardBorderColor)
       .borderWidth(1.0f)
       .focusRoot(true)
       .focusSkip(true)
@@ -176,6 +181,19 @@ private:
       .sizing(SizeOptions().withFractionWidth(1.0f))
       .registry(registry)
       .build(ui, header, RectF());
+    buildThemeButton(header);
+  }
+
+  void buildThemeButton(Widget header) {
+    const cmds = ui.getCommands().getEventRegistry().set!GuidemoCommands();
+    ButtonBuilder b;
+    b.name("themeButton")
+      .text("Theme")
+      .sizing(SizeOptions.fixed(64.0f, 30.0f))
+      .radius(4.0f)
+      .padding(5.0f, 8.0f)
+      .activation(ActivationOptions.fromCommand(cmds.toggleTheme))
+      .build(ui, header, RectF(0, 0, 64, 30));
   }
 
   void buildHeaderTitleBox(Widget header) {
@@ -196,7 +214,7 @@ private:
       .rect(RectF())
       .autoSize()
       .text("yguilib GUI Feature Demo & Showcase (guidemo)")
-      .textColor(ColorF(1.0f, 1.0f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(16.0f)
       .build();
 
@@ -209,7 +227,7 @@ private:
         "Verification for widget_painter.d, layout_system.d & " ~
           "input_comp.d"
       )
-      .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
+      .textColor(hintTextColor)
       .build();
   }
 
@@ -218,9 +236,9 @@ private:
       .parent(content)
       .name("footer")
       .rect(RectF(20, 656, 1240, 52))
-      .roundBg(ColorF(0.12f, 0.14f, 0.18f, 1.0f))
+      .roundBg(cardBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.25f, 0.30f, 0.40f, 1.0f))
+      .border(cardBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -229,7 +247,7 @@ private:
       .name("statusLabel")
       .rect(RectF(14, 6, 1210, 20))
       .text(tracker.getModel().statusText)
-      .textColor(ColorF(0.95f, 0.95f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .build();
 
     // Global key hints (Alt+F12/F12 etc.) on a second, dimmer line.
@@ -238,7 +256,7 @@ private:
       .name("hintLabel")
       .rect(RectF(14, 27, 1210, 20))
       .text(formatGlobalHints(tracker.getModel().debugDrawLabel))
-      .textColor(ColorF(0.60f, 0.65f, 0.75f, 1.0f))
+      .textColor(hintTextColor)
       .build();
   }
 
@@ -258,9 +276,11 @@ private:
 
 // View header layout construction test
 unittest {
+  import guidemo.commands : registerGuidemoCommands;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  registerGuidemoCommands(ui);
   auto model = new DemoModel();
   auto tracker = ModelTracker!DemoModel(model);
   auto tabsModel = createHeaderTabsModel(0);
@@ -286,7 +306,7 @@ unittest {
   assert(header.components.size.height.value == 48);
   assert(header.components.flexContainer !is null);
   assert(header.components.flexContainer.direction == FlexDirection.row);
-  assert(header.getChildren().length == 2);
+  assert(header.getChildren().length == 3);
   // The header is the non-focusable root of the "pages" focus group
   assert(header.components.focus !is null);
   assert(header.components.focus.focusRoot);

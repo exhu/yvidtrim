@@ -4,7 +4,9 @@
  */
 module guidemo.pages.button_system_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : frameBorderColor, highlightTextColor, hintTextColor,
+  makeSectionCard, noteBgColor, noteBorderColor, positiveTextColor, tintBg,
+  tintHoverBg, tintLine, tintPressBg;
 import guidemo.model : ButtonSystemPageModel;
 import guidemo.shimmer_system : ShimmerComponent;
 import yguilib.controls.button : ButtonBuilder;
@@ -13,6 +15,7 @@ import yguilib.controls.options : ActivationOptions, ControlOptions,
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.style : ButtonStyle;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
@@ -116,7 +119,7 @@ private:
         "ButtonBuilder.hoverColors() makes a button fade while hovered. " ~
           "No button registration or wrapper View required."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -136,43 +139,40 @@ private:
   }
 
   void buildFadingButtons(Widget btnRow) {
-    const border1 = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
+    const hovered = ButtonStyle.init.hovered;
     ButtonBuilder b1;
     b1.name("sysFadeSlateBtn").text("Slate Button")
-      .bg(ColorF(0.18f, 0.20f, 0.25f, 1.0f))
-      .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
-      .hoverColors(ColorF(0.28f, 0.38f, 0.55f, 1.0f), border1)
-      .pressedColors(ColorF(0.12f, 0.18f, 0.30f, 1.0f), border1)
+      .hoverColors(hovered.bg, hovered.border)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 140, 38));
 
-    const border2 = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
+    const border2 = tintLine(ColorF(0.35f, 0.85f, 0.55f, 1.0f));
     ButtonBuilder b2;
     b2.name("sysFadeEmeraldBtn")
       .text(
         "Emerald Confirm Action With Long Truncated Caption For Tooltip"
       )
-      .bg(ColorF(0.12f, 0.24f, 0.18f, 1.0f))
-      .border(ColorF(0.20f, 0.45f, 0.30f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.12f, 0.24f, 0.18f, 1.0f)))
+      .border(tintLine(ColorF(0.20f, 0.45f, 0.30f, 1.0f)), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(150.0f, 38.0f))
-      .hoverColors(ColorF(0.18f, 0.55f, 0.35f, 1.0f), border2)
-      .pressedColors(ColorF(0.08f, 0.35f, 0.20f, 1.0f), border2)
+      .hoverColors(tintHoverBg(ColorF(0.18f, 0.55f, 0.35f, 1.0f)), border2)
+      .pressedColors(tintPressBg(ColorF(0.08f, 0.35f, 0.20f, 1.0f)), border2)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
       .build(ui, btnRow, RectF(0, 0, 150, 38));
 
-    const border3 = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
+    const border3 = tintLine(ColorF(0.95f, 0.40f, 0.45f, 1.0f));
     ButtonBuilder b3;
     b3.name("sysFadeCrimsonBtn").text("Crimson Delete")
-      .bg(ColorF(0.26f, 0.12f, 0.14f, 1.0f))
-      .border(ColorF(0.48f, 0.20f, 0.24f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.26f, 0.12f, 0.14f, 1.0f)))
+      .border(tintLine(ColorF(0.48f, 0.20f, 0.24f, 1.0f)), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
-      .hoverColors(ColorF(0.65f, 0.20f, 0.25f, 1.0f), border3)
-      .pressedColors(ColorF(0.40f, 0.10f, 0.15f, 1.0f), border3)
+      .hoverColors(tintHoverBg(ColorF(0.65f, 0.20f, 0.25f, 1.0f)), border3)
+      .pressedColors(tintPressBg(ColorF(0.40f, 0.10f, 0.15f, 1.0f)), border3)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
@@ -184,9 +184,9 @@ private:
       .parent(card)
       .name("sysFadingNoteBox")
       .rect(RectF(16, 148, 570, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -196,7 +196,7 @@ private:
       .name("sysFadingNoteTitle")
       .rect(RectF(12, 10, 546, 20))
       .text("WidgetSystem Advantages:")
-      .textColor(ColorF(0.90f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -209,7 +209,7 @@ private:
         "- StateLookSystem pulls HoverState and PressState\n" ~
         "- Display-rate transitions, 0% CPU when animations settle"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -231,7 +231,7 @@ private:
         "The custom ShimmerSystem of guidemo moves the hover color of " ~
           "StateLook, shifted by the cursor position."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -251,17 +251,17 @@ private:
 
   void buildGradientButtons(Widget btnRow) {
     auto wave1 = new ShimmerComponent(
-      ColorF(0.12f, 0.42f, 0.78f, 1.0f),
-      ColorF(0.15f, 0.85f, 0.90f, 1.0f)
+      tintHoverBg(ColorF(0.12f, 0.42f, 0.78f, 1.0f)),
+      tintHoverBg(ColorF(0.15f, 0.85f, 0.90f, 1.0f))
     );
-    const border1 = ColorF(0.40f, 0.90f, 1.0f, 1.0f);
+    const border1 = tintLine(ColorF(0.40f, 0.90f, 1.0f, 1.0f));
     ButtonBuilder b1;
     b1.name("sysGradCyanBtn").text("Cyan Wave")
-      .bg(ColorF(0.10f, 0.20f, 0.28f, 1.0f))
-      .border(ColorF(0.20f, 0.45f, 0.65f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.10f, 0.20f, 0.28f, 1.0f)))
+      .border(tintLine(ColorF(0.20f, 0.45f, 0.65f, 1.0f)), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(140.0f, 38.0f))
       .hoverColors(wave1.baseBg, border1)
-      .pressedColors(ColorF(0.06f, 0.22f, 0.42f, 1.0f), border1)
+      .pressedColors(tintPressBg(ColorF(0.06f, 0.22f, 0.42f, 1.0f)), border1)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
@@ -269,17 +269,17 @@ private:
       .components.set(wave1);
 
     auto wave2 = new ShimmerComponent(
-      ColorF(0.78f, 0.35f, 0.12f, 1.0f),
-      ColorF(1.0f, 0.82f, 0.20f, 1.0f)
+      tintHoverBg(ColorF(0.78f, 0.35f, 0.12f, 1.0f)),
+      tintHoverBg(ColorF(1.0f, 0.82f, 0.20f, 1.0f))
     );
-    const border2 = ColorF(1.0f, 0.88f, 0.35f, 1.0f);
+    const border2 = tintLine(ColorF(1.0f, 0.88f, 0.35f, 1.0f));
     ButtonBuilder b2;
     b2.name("sysGradSunsetBtn").text("Sunset Glow")
-      .bg(ColorF(0.26f, 0.20f, 0.10f, 1.0f))
-      .border(ColorF(0.50f, 0.38f, 0.18f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.26f, 0.20f, 0.10f, 1.0f)))
+      .border(tintLine(ColorF(0.50f, 0.38f, 0.18f, 1.0f)), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(145.0f, 38.0f))
       .hoverColors(wave2.baseBg, border2)
-      .pressedColors(ColorF(0.45f, 0.18f, 0.06f, 1.0f), border2)
+      .pressedColors(tintPressBg(ColorF(0.45f, 0.18f, 0.06f, 1.0f)), border2)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
@@ -287,17 +287,17 @@ private:
       .components.set(wave2);
 
     auto wave3 = new ShimmerComponent(
-      ColorF(0.45f, 0.18f, 0.75f, 1.0f),
-      ColorF(0.92f, 0.30f, 0.75f, 1.0f)
+      tintHoverBg(ColorF(0.45f, 0.18f, 0.75f, 1.0f)),
+      tintHoverBg(ColorF(0.92f, 0.30f, 0.75f, 1.0f))
     );
-    const border3 = ColorF(0.90f, 0.55f, 1.0f, 1.0f);
+    const border3 = tintLine(ColorF(0.90f, 0.55f, 1.0f, 1.0f));
     ButtonBuilder b3;
     b3.name("sysGradAuroraBtn").text("Purple Aurora")
-      .bg(ColorF(0.22f, 0.12f, 0.28f, 1.0f))
-      .border(ColorF(0.42f, 0.22f, 0.55f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.22f, 0.12f, 0.28f, 1.0f)))
+      .border(tintLine(ColorF(0.42f, 0.22f, 0.55f, 1.0f)), 1.0f)
       .radius(6.0f).sizing(SizeOptions.fixed(145.0f, 38.0f))
       .hoverColors(wave3.baseBg, border3)
-      .pressedColors(ColorF(0.28f, 0.10f, 0.42f, 1.0f), border3)
+      .pressedColors(tintPressBg(ColorF(0.28f, 0.10f, 0.42f, 1.0f)), border3)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
@@ -310,9 +310,9 @@ private:
       .parent(card)
       .name("sysGradientNoteBox")
       .rect(RectF(16, 148, 580, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -322,7 +322,7 @@ private:
       .name("sysGradientNoteTitle")
       .rect(RectF(12, 10, 556, 20))
       .text("Gradient Wave Features:")
-      .textColor(ColorF(0.90f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -335,7 +335,7 @@ private:
         "- StateLook keeps painting, fading and pressing the button\n" ~
         "- The timer stops when the cursor departs"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -357,7 +357,7 @@ private:
         "Clicking the action button dispatches an event via ctx.host. " ~
           "DemoController intercepts the event and updates DemoModel."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -376,27 +376,24 @@ private:
   }
 
   void buildActionButtons(Widget actionRow) {
-    const border1 = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
+    const border1 = tintLine(ColorF(0.60f, 0.85f, 1.0f, 1.0f));
     ButtonBuilder b1;
     b1.name("sysIncrementBtn").text("+ Click Increment")
-      .bg(ColorF(0.15f, 0.30f, 0.55f, 1.0f))
-      .border(ColorF(0.30f, 0.55f, 0.95f, 1.0f), 1.5f)
+      .bg(tintBg(ColorF(0.15f, 0.30f, 0.55f, 1.0f)))
+      .border(tintLine(ColorF(0.30f, 0.55f, 0.95f, 1.0f)), 1.5f)
       .radius(8.0f).sizing(SizeOptions.fixed(180.0f, 42.0f))
-      .hoverColors(ColorF(0.25f, 0.45f, 0.80f, 1.0f), border1)
-      .pressedColors(ColorF(0.10f, 0.22f, 0.45f, 1.0f), border1)
+      .hoverColors(tintHoverBg(ColorF(0.25f, 0.45f, 0.80f, 1.0f)), border1)
+      .pressedColors(tintPressBg(ColorF(0.10f, 0.22f, 0.45f, 1.0f)), border1)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
       .build(ui, actionRow, RectF(0, 0, 180, 42));
 
-    const border2 = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
+    const hovered = ButtonStyle.init.hovered;
     ButtonBuilder b2;
     b2.name("sysResetCounterBtn").text("Reset Counter")
-      .bg(ColorF(0.20f, 0.22f, 0.26f, 1.0f))
-      .border(ColorF(0.35f, 0.38f, 0.45f, 1.0f), 1.0f)
       .radius(8.0f).sizing(SizeOptions.fixed(140.0f, 42.0f))
-      .hoverColors(ColorF(0.30f, 0.34f, 0.40f, 1.0f), border2)
-      .pressedColors(ColorF(0.14f, 0.16f, 0.18f, 1.0f), border2)
+      .hoverColors(hovered.bg, hovered.border)
       .activation(
         ActivationOptions.fromAction(fEvents.countReset))
       .options(ControlOptions().withCaptionTooltip())
@@ -408,9 +405,9 @@ private:
       .parent(card)
       .name("sysCounterHudBox")
       .rect(RectF(16, 148, 570, 110))
-      .roundBg(ColorF(0.09f, 0.12f, 0.16f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.25f, 0.35f, 0.50f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.5f)
       .paddingVh(12, 16)
       .build();
@@ -420,7 +417,7 @@ private:
       .name("sysCounterLabel")
       .rect(RectF(16, 14, 538, 28))
       .text("Button Action Invocations: 0 clicks")
-      .textColor(ColorF(0.40f, 0.95f, 0.60f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(16.0f)
       .build();
 
@@ -432,7 +429,7 @@ private:
         "PressActionSystem sends the action event on button release or\n" ~
         "Enter/Space, seamlessly modifying model state via DemoController."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -456,7 +453,7 @@ private:
         "and StateLook. Built-in systems handle them; an application adds\n" ~
         "its own effects with a custom component and WidgetSystem."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -476,31 +473,31 @@ private:
   }
 
   void buildPillButtons(Widget pillRow) {
-    const border1 = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
+    const border1 = tintLine(ColorF(0.75f, 0.55f, 1.0f, 1.0f));
     ButtonBuilder p1;
     p1.name("sysPillFadeBtn").text("Pill Button (r=18)")
-      .bg(ColorF(0.22f, 0.16f, 0.32f, 1.0f))
-      .border(ColorF(0.45f, 0.32f, 0.65f, 1.5f), 1.5f)
+      .bg(tintBg(ColorF(0.22f, 0.16f, 0.32f, 1.0f)))
+      .border(tintLine(ColorF(0.45f, 0.32f, 0.65f, 1.0f)), 1.5f)
       .radius(18.0f).sizing(SizeOptions.fixed(170.0f, 36.0f))
-      .hoverColors(ColorF(0.40f, 0.28f, 0.60f, 1.0f), border1)
-      .pressedColors(ColorF(0.18f, 0.12f, 0.26f, 1.0f), border1)
+      .hoverColors(tintHoverBg(ColorF(0.40f, 0.28f, 0.60f, 1.0f)), border1)
+      .pressedColors(tintPressBg(ColorF(0.18f, 0.12f, 0.26f, 1.0f)), border1)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
       .build(ui, pillRow, RectF(0, 0, 170, 36));
 
     auto wave2 = new ShimmerComponent(
-      ColorF(0.15f, 0.50f, 0.35f, 1.0f),
-      ColorF(0.25f, 0.92f, 0.65f, 1.0f)
+      tintHoverBg(ColorF(0.15f, 0.50f, 0.35f, 1.0f)),
+      tintHoverBg(ColorF(0.25f, 0.92f, 0.65f, 1.0f))
     );
-    const border2 = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
+    const border2 = tintLine(ColorF(0.45f, 0.98f, 0.75f, 1.0f));
     ButtonBuilder p2;
     p2.name("sysPillWaveBtn").text("Pill Wave (r=18)")
-      .bg(ColorF(0.14f, 0.26f, 0.24f, 1.0f))
-      .border(ColorF(0.28f, 0.55f, 0.50f, 1.5f), 1.5f)
+      .bg(tintBg(ColorF(0.14f, 0.26f, 0.24f, 1.0f)))
+      .border(tintLine(ColorF(0.28f, 0.55f, 0.50f, 1.0f)), 1.5f)
       .radius(18.0f).sizing(SizeOptions.fixed(170.0f, 36.0f))
       .hoverColors(wave2.baseBg, border2)
-      .pressedColors(ColorF(0.08f, 0.30f, 0.20f, 1.0f), border2)
+      .pressedColors(tintPressBg(ColorF(0.08f, 0.30f, 0.20f, 1.0f)), border2)
       .activation(
         ActivationOptions.fromAction(fEvents.countAction))
       .options(ControlOptions().withCaptionTooltip())
@@ -513,9 +510,9 @@ private:
       .parent(card)
       .name("sysArchBox")
       .rect(RectF(16, 148, 580, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -525,7 +522,7 @@ private:
       .name("sysArchTitle")
       .rect(RectF(12, 8, 556, 18))
       .text("WidgetSystem Pipeline Flow:")
-      .textColor(ColorF(0.95f, 0.80f, 0.30f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -539,7 +536,7 @@ private:
         "3. layout: LayoutSystem recalculates geometry (if layoutDirty)\n" ~
         "4. render: WidgetPainterSystem draws widgets to window"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.5f)
       .build();
   }

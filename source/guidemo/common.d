@@ -8,10 +8,83 @@ import guidemo.model : DemoModel, DemoPage;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : ColorF, lerpColor, RectF;
+import yguilib.style : darkPalette, lightPalette;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
+
+/// Background of section cards, the header and the footer.
+enum cardBgColor = ThemeColor.fromRole(ColorRole.surfaceRaised);
+/// Border of section cards, the header and the footer.
+enum cardBorderColor = ThemeColor.fromRole(ColorRole.border);
+/// Boxes inside a card: notes, status readouts, demo areas.
+enum noteBgColor = ThemeColor.fromRole(ColorRole.surfaceSunken);
+/// ditto
+enum noteBorderColor = ThemeColor.fromRole(ColorRole.borderMuted);
+/// Stronger border of boxes that show an area.
+enum frameBorderColor = ThemeColor.fromRole(ColorRole.border);
+/// Card titles and other prominent text.
+enum bodyTextColor = ThemeColor.fromRole(ColorRole.text);
+/// Descriptions and hints.
+enum hintTextColor = ThemeColor.fromRole(ColorRole.textMuted);
+/// Titles of note boxes and live status texts.
+enum highlightTextColor = ThemeColor.fromRole(ColorRole.warning);
+/// Counters and readouts of a successful state.
+enum positiveTextColor = ThemeColor.fromRole(ColorRole.success);
+
+/*
+ * Decorative tints. Each takes the color of the dark theme and derives the
+ * light one from its hue: pale fills that carry dark text, darker lines and
+ * text.
+ */
+
+/// Fill of a decorated box or button; `dark` is its dark theme color.
+ThemeColor tintBg(ColorF dark) nothrow @safe @nogc {
+  return ThemeColor.fromPair(dark, paleFrom(dark, 0.35f));
+}
+
+/// Fill of a hovered button; `dark` is its dark theme color.
+ThemeColor tintHoverBg(ColorF dark) nothrow @safe @nogc {
+  return ThemeColor.fromPair(dark, paleFrom(dark, 0.6f));
+}
+
+/// Fill of a pressed button or a strong mark; `dark` is its dark theme color.
+ThemeColor tintPressBg(ColorF dark) nothrow @safe @nogc {
+  return ThemeColor.fromPair(dark, paleFrom(dark, 0.85f));
+}
+
+/// Border, stroke or small mark; `dark` is its dark theme color.
+ThemeColor tintLine(ColorF dark) nothrow @safe @nogc {
+  const ColorF h = hueFrom(dark);
+  return ThemeColor.fromPair(
+    dark, ColorF(h.r * 0.63f, h.g * 0.63f, h.b * 0.63f, dark.a)
+  );
+}
+
+/// Text on a card or a pale fill; `dark` is its dark theme color.
+ThemeColor tintText(ColorF dark) nothrow @safe @nogc {
+  const ColorF h = hueFrom(dark);
+  return ThemeColor.fromPair(dark, ColorF(
+    h.r * h.r * 0.42f, h.g * h.g * 0.42f, h.b * h.b * 0.42f, dark.a
+  ));
+}
+
+/// Mixes `a` and `b` by `t` in 0..1 for each theme, so that the result still
+/// follows a theme switch. The ends return `a` and `b` themselves.
+ThemeColor lerpThemeColor(in ThemeColor a, in ThemeColor b, float t) {
+  if (t <= 0.0f) {
+    return a;
+  }
+  if (t >= 1.0f) {
+    return b;
+  }
+  return ThemeColor.fromPair(
+    lerpColor(a.resolve(darkPalette), b.resolve(darkPalette), t),
+    lerpColor(a.resolve(lightPalette), b.resolve(lightPalette), t)
+  );
+}
 
 /**
  * Parameters for constructing a page controller.
@@ -97,9 +170,9 @@ Widget makeSectionCard(
     .parent(parent)
     .name(cardName)
     .rect(rect)
-    .roundBg(ColorF(0.13f, 0.15f, 0.18f, 1.0f))
+    .roundBg(cardBgColor)
     .bgRadius(8.0f)
-    .border(ColorF(0.25f, 0.28f, 0.35f, 1.0f))
+    .border(cardBorderColor)
     .borderWidth(1.0f)
     .build();
 
@@ -108,7 +181,7 @@ Widget makeSectionCard(
     .name(cardName ~ "Title")
     .rect(RectF(12, 10, rect.width - 24, 20))
     .text(title)
-    .textColor(ColorF(0.95f, 0.95f, 0.95f, 1.0f))
+    .textColor(bodyTextColor)
     .build();
 
   return card;
@@ -197,4 +270,63 @@ unittest {
   markFocusGroup(w, "other");
   assert(w.components.focus is f);
   assert(f.focusGroupName == "other");
+}
+
+private:
+
+/// Returns `c` scaled to full brightness; grey for black. Keeps the alpha.
+ColorF hueFrom(ColorF c) nothrow @safe @nogc {
+  import std.algorithm.comparison : max;
+
+  const float top = max(c.r, c.g, c.b);
+  return top > 0.0f ? ColorF(c.r / top, c.g / top, c.b / top, c.a)
+    : ColorF(1.0f, 1.0f, 1.0f, c.a);
+}
+
+/// Returns white tinted with the hue of `c` by `strength` in 0..1.
+ColorF paleFrom(ColorF c, float strength) nothrow @safe @nogc {
+  ColorF pale = lerpColor(ColorF(1.0f, 1.0f, 1.0f), hueFrom(c), strength);
+  pale.a = c.a;
+  return pale;
+}
+
+// Tints keep the dark literal; their light colors are readable.
+unittest {
+  static float grey(ColorF c) {
+    return 0.21f * c.r + 0.72f * c.g + 0.07f * c.b;
+  }
+
+  foreach (dark; [
+    ColorF(0.18f, 0.35f, 0.60f), ColorF(0.18f, 0.50f, 0.30f),
+    ColorF(0.65f, 0.20f, 0.25f), ColorF(0.95f, 0.70f, 0.30f, 0.5f),
+    ColorF(0.40f, 0.24f, 0.55f),
+  ]) {
+    foreach (c; [
+      tintBg(dark), tintHoverBg(dark), tintPressBg(dark), tintLine(dark),
+      tintText(dark)
+    ]) {
+      assert(c.resolve(darkPalette) == dark && !c.isFixed());
+      assert(c.resolve(lightPalette).a == dark.a);
+    }
+    const float bg = grey(tintBg(dark).resolve(lightPalette));
+    const float hover = grey(tintHoverBg(dark).resolve(lightPalette));
+    const float press = grey(tintPressBg(dark).resolve(lightPalette));
+    const float line = grey(tintLine(dark).resolve(lightPalette));
+    const float text = grey(tintText(dark).resolve(lightPalette));
+    assert(bg > hover && hover > press && press > line && line > text);
+    assert(bg > 0.75f && text < 0.42f);
+  }
+  assert(tintLine(ColorF(0, 0, 0, 1)).resolve(lightPalette).r > 0.0f);
+}
+
+// lerpThemeColor keeps the ends and mixes both themes.
+unittest {
+  const a = ThemeColor.fromRole(ColorRole.controlBg);
+  const b = tintBg(ColorF(0.65f, 0.20f, 0.25f, 1.0f));
+  assert(lerpThemeColor(a, b, 0.0f) == a);
+  assert(lerpThemeColor(a, b, 1.0f) == b);
+  const mid = lerpThemeColor(a, b, 0.5f);
+  foreach (p; [&darkPalette, &lightPalette]) {
+    assert(mid.resolve(*p) == lerpColor(a.resolve(*p), b.resolve(*p), 0.5f));
+  }
 }

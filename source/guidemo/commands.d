@@ -1,12 +1,13 @@
 /**
- * commands.d - Commands and key bindings of guidemo's global keys (quit and
- * page switching), handled by `DemoController`.
+ * commands.d - Commands and key bindings of guidemo's global keys (quit, theme
+ * and page switching), handled by `DemoController`.
  */
 module guidemo.commands;
 
+import yguilib.commands.context : globalInputContext;
 import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
 import yguilib.events.event_id : EventId;
-import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
 
 /// Number of `goPageN` commands (the keys 1 to 9 and 0).
@@ -16,6 +17,8 @@ enum size_t pageKeyCount = 10;
 struct GuidemoCommands {
   /// Quits the demo.
   CommandDef quit;
+  /// Switches between the dark and the light theme.
+  CommandDef toggleTheme;
   /// Pages 1 to 10 (the key `0` selects page 10).
   CommandDef goPage1, goPage2, goPage3, goPage4, goPage5,
     goPage6, goPage7, goPage8, goPage9, goPage10;
@@ -46,6 +49,7 @@ GuidemoCommands registerGuidemoCommands(UiSystem ui) {
   auto reg = ui.getCommands();
   const cmds = reg.registerSet!GuidemoCommands("guidemo.cmd", [
     CommandInfo("quit", "Quit"),
+    CommandInfo("toggleTheme", "Switch dark/light theme"),
     CommandInfo("goPage1", "Page 1"),
     CommandInfo("goPage2", "Page 2"),
     CommandInfo("goPage3", "Page 3"),
@@ -67,6 +71,12 @@ GuidemoCommands registerGuidemoCommands(UiSystem ui) {
 
   bind(cmds.quit.id, Keycode.q, Scancode.q);
   bind(cmds.quit.id, Keycode.escape, Scancode.escape);
+  // Global: also works in a dialog, a text edit and the captured arena.
+  KeyBinding theme;
+  theme.chord = KeyChord(Keycode.t, Scancode.t, Keymod.ctrl);
+  theme.command = cmds.toggleTheme.id;
+  theme.context = globalInputContext;
+  reg.bindKey(theme);
   static immutable Keycode[pageKeyCount] keycodes = [
     Keycode.key1, Keycode.key2, Keycode.key3, Keycode.key4, Keycode.key5,
     Keycode.key6, Keycode.key7, Keycode.key8, Keycode.key9, Keycode.key0,

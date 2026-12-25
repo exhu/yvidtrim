@@ -49,6 +49,7 @@
 module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
+import guidemo.common : lerpThemeColor, tintBg, tintHoverBg, tintPressBg;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, Background,
   Border, TextLabel;
@@ -56,6 +57,7 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.theme : ColorRole, isThemeColorArg, ThemeColor;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, displayFps,
   FrameTime;
 import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
@@ -69,9 +71,9 @@ import yguilib.widgets.tooltip_comp : Tooltip;
 /// Widget construction styling options.
 struct HoverButtonConfig {
   string text = "Button";
-  ColorF normalBg = ColorF(0.20f, 0.22f, 0.28f, 1.0f);
-  ColorF borderColor = ColorF(0.35f, 0.38f, 0.48f, 1.0f);
-  ColorF textColor = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ThemeColor normalBg = ThemeColor.fromRole(ColorRole.controlBg);
+  ThemeColor borderColor = ThemeColor.fromRole(ColorRole.controlBorder);
+  ThemeColor textColor = ThemeColor.fromRole(ColorRole.text);
   float cornerRadius = 6.0f;
   float borderWidth = 1.0f;
   float fontSize = 13.0f;
@@ -123,13 +125,14 @@ struct HoverButtonBuilder {
   }
 
   /// Sets the background color.
-  ref HoverButtonBuilder bg(ColorF color) return {
+  ref HoverButtonBuilder bg(C)(C color) return if (isThemeColorArg!C) {
     config.normalBg = color;
     return this;
   }
 
   /// Sets the border color and width.
-  ref HoverButtonBuilder border(ColorF color, float width) return {
+  ref HoverButtonBuilder border(C)(C color, float width) return
+  if (isThemeColorArg!C) {
     config.borderColor = color;
     config.borderWidth = width;
     return this;
@@ -303,22 +306,27 @@ struct HoverAnimConfig {
   }
 
   AnimStyle style = AnimStyle.fade;
-  ColorF hoverBg = ColorF(0.28f, 0.48f, 0.85f, 1.0f);
-  ColorF gradientAccentBg = ColorF(0.20f, 0.80f, 0.95f, 1.0f);
-  ColorF pressBg = ColorF(0.16f, 0.32f, 0.65f, 1.0f);
-  ColorF hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
+  ThemeColor hoverBg = tintHoverBg(ColorF(0.28f, 0.48f, 0.85f, 1.0f));
+  ThemeColor gradientAccentBg =
+    tintHoverBg(ColorF(0.20f, 0.80f, 0.95f, 1.0f));
+  ThemeColor pressBg = tintPressBg(ColorF(0.16f, 0.32f, 0.65f, 1.0f));
+  ThemeColor hoverBorder = ThemeColor.fromRole(ColorRole.controlHoverBorder);
   float fadeSpeed = 3.5f;
   EventId actionEvent = nullEventId;
 }
 
-/// Controller servicing hover and press visual animations for button views.
+/**
+ * Controller servicing hover and press visual animations for button views.
+ * It only stores and mixes `ThemeColor`s, so a theme switch needs no action
+ * here, neither at rest nor during an animation.
+ */
 final class HoverButtonController : DefaultController {
   struct ButtonEntry {
     Widget viewWidget;
     Widget visualWidget;
     HoverAnimConfig animConfig;
-    ColorF normalBg;
-    ColorF normalBorder;
+    ThemeColor normalBg;
+    ThemeColor normalBorder;
     float hoverProgress = 0.0f;
     float pressProgress = 0.0f;
     float animPhase = 0.0f;
@@ -353,18 +361,14 @@ final class HoverButtonController : DefaultController {
     );
 
     auto visual = buttonView.getChildren()[0];
-    ColorF normalBg = ColorF(0.2f, 0.2f, 0.2f, 1.0f);
+    ThemeColor normalBg = ThemeColor.fromRole(ColorRole.controlBg);
     if (visual.components.background !is null) {
-      normalBg = getUiSystem().getTheme().colorFrom(
-        visual.components.background.color
-      );
+      normalBg = visual.components.background.color;
     }
 
-    ColorF normalBorder = ColorF(0.4f, 0.4f, 0.4f, 1.0f);
+    ThemeColor normalBorder = ThemeColor.fromRole(ColorRole.controlBorder);
     if (visual.components.border !is null) {
-      normalBorder = getUiSystem().getTheme().colorFrom(
-        visual.components.border.color
-      );
+      normalBorder = visual.components.border.color;
     }
 
     ButtonEntry entry;
@@ -591,52 +595,41 @@ private:
   }
 
   void applyVisualState(ref ButtonEntry entry) {
-    ColorF targetHoverBg = entry.animConfig.hoverBg;
+    ThemeColor targetHoverBg = entry.animConfig.hoverBg;
 
     if (entry.animConfig.style == HoverAnimConfig.AnimStyle.gradientPlay &&
         entry.hoverProgress > 0.01f) {
       const float wave = (
         sin(entry.animPhase + entry.cursorNormX * PI) + 1.0f
       ) * 0.5f;
-      targetHoverBg = lerpColor(
+      targetHoverBg = lerpThemeColor(
         entry.animConfig.hoverBg,
         entry.animConfig.gradientAccentBg,
         wave
       );
     }
 
-    ColorF currentBg = lerpColor(
+    ThemeColor currentBg = lerpThemeColor(
       entry.normalBg,
       targetHoverBg,
       entry.hoverProgress
     );
 
     if (entry.pressProgress > 0.0f) {
-      currentBg = lerpColor(
+      currentBg = lerpThemeColor(
         currentBg,
         entry.animConfig.pressBg,
         entry.pressProgress
       );
     }
 
-    const ColorF currentBorder = lerpColor(
+    const ThemeColor currentBorder = lerpThemeColor(
       entry.normalBorder,
       entry.animConfig.hoverBorder,
       entry.hoverProgress
     );
 
     applyBgAndBorderColors(entry.visualWidget, currentBg, currentBorder);
-  }
-
-  static ColorF lerpColor(in ColorF a, in ColorF b, float t) {
-    import std.algorithm.comparison : clamp;
-    const float f = clamp(t, 0.0f, 1.0f);
-    return ColorF(
-      a.r + (b.r - a.r) * f,
-      a.g + (b.g - a.g) * f,
-      a.b + (b.b - a.b) * f,
-      a.a + (b.a - a.a) * f
-    );
   }
 
   const HoverButtonEvents fEvents;
@@ -1022,4 +1015,54 @@ unittest {
     tipCustomVisual.components.tooltip.resolveText(tipCustomVisual) ==
       "Custom Hover Hint"
   );
+}
+
+// Colors follow a theme switch at rest and in the middle of an animation, and
+// the resting colors come back unchanged after it.
+unittest {
+  import guidemo.common : tintBg;
+  import yguilib.render.render_types : lerpColor;
+  import yguilib.style : darkPalette, lightPalette;
+
+  auto ui = makeHeadlessUiSystem();
+  HoverButtonBuilder b;
+  const bg = tintBg(ColorF(0.26f, 0.12f, 0.14f, 1.0f));
+  auto root = b.bg(bg).build(ui, null, RectF(0, 0, 100, 36));
+  auto visual = root.getChildren()[0];
+  const restBorder = visual.components.border.color;
+  auto ctrl = new HoverButtonController(ui);
+  HoverAnimConfig cfg;
+  ctrl.addButton(root, cfg);
+
+  void send(EventId id) {
+    ctrl.handleEvent(ViewAppEventBuilder(id)
+      .widget(visual)
+      .viewWidget(root)
+      .payload(MouseEvent.AppEventViewValue.packLocal(10, 10, 0, true))
+      .build());
+  }
+
+  void run(size_t count) {
+    foreach (_; 0 .. count) {
+      ctrl.onFrame(FrameTime(0, 0.05f));
+      ctrl.updateView();
+    }
+  }
+
+  send(ctrl.fEvents.enter);
+  run(2);
+  const float t = ctrl.entries[0].hoverProgress;
+  assert(t > 0.0f && t < 1.0f);
+  foreach (p; [&darkPalette, &lightPalette]) {
+    assert(visual.components.background.color.resolve(*p) ==
+      lerpColor(bg.resolve(*p), cfg.hoverBg.resolve(*p), t));
+  }
+
+  run(20);
+  assert(visual.components.background.color == cfg.hoverBg);
+  assert(visual.components.border.color == cfg.hoverBorder);
+  send(ctrl.fEvents.leave);
+  run(20);
+  assert(visual.components.background.color == bg);
+  assert(visual.components.border.color == restBorder);
 }

@@ -5,7 +5,9 @@
  */
 module guidemo.pages.input_modes_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
+  hintTextColor, makeSectionCard, noteBgColor, noteBorderColor,
+  positiveTextColor, tintBg, tintLine, tintText;
 import yguilib.commands.context : InputContext, InputMode,
   capturedInputContext;
 import yguilib.commands.registry : CommandBindingsModel, CommandDef,
@@ -24,6 +26,7 @@ import yguilib.render.canvas_types : FillStyle, LineCap, StrokeStyle;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.render.renderer : Renderer;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
@@ -337,6 +340,17 @@ final class InputModesPage {
   }
 
 private:
+  /// Colors of the spells 1 to 4 in the arena.
+  static immutable ThemeColor[arenaSpellCount] spellColors = [
+    tintLine(ColorF(1.00f, 0.45f, 0.18f, 1.0f)),
+    tintLine(ColorF(0.30f, 0.80f, 1.00f, 1.0f)),
+    tintLine(ColorF(0.75f, 0.45f, 1.00f, 1.0f)),
+    tintLine(ColorF(1.00f, 0.82f, 0.25f, 1.0f)),
+  ];
+  /// Background of an arena spell slot.
+  enum slotBgColor =
+    ThemeColor.fromRole(ColorRole.surfaceRaised).withAlphaFactor(0.9f);
+
   void buildArenaCard() {
     auto card = makeSectionCard(
       ui,
@@ -350,9 +364,9 @@ private:
       .parent(card)
       .name("arenaViewport")
       .rect(RectF(16, 40, arenaWidth, arenaHeight))
-      .roundBg(ColorF(0.06f, 0.08f, 0.11f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.28f, 0.34f, 0.46f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(2.0f)
       .clipContents(true)
       .focus(false)
@@ -367,7 +381,7 @@ private:
       .name("arenaBadge")
       .rect(RectF(10, 8, 380, 20))
       .text("CLICK OR PRESS ENTER TO CAPTURE")
-      .textColor(ColorF(0.70f, 0.80f, 0.95f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -396,7 +410,7 @@ private:
       .name("arenaControlsHint")
       .autoSize()
       .text("WASD/PadL: Move | Mouse/PadR: Aim | 1-4/ABXY: Spells | LMB/RMB")
-      .textColor(ColorF(0.60f, 0.66f, 0.76f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .build();
   }
@@ -415,7 +429,7 @@ private:
       .name("hudModeLabel")
       .rect(RectF(14, 38, 712, 22))
       .text("")
-      .textColor(ColorF(0.45f, 0.92f, 0.80f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -424,7 +438,7 @@ private:
       .name("hudLastCmdLabel")
       .rect(RectF(14, 66, 712, 22))
       .text("")
-      .textColor(ColorF(0.95f, 0.88f, 0.45f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -433,7 +447,7 @@ private:
       .name("hudGamepadLabel")
       .rect(RectF(14, 94, 712, 22))
       .text("")
-      .textColor(ColorF(0.74f, 0.80f, 0.90f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -474,7 +488,7 @@ private:
       .name("rebindStatusLabel")
       .rect(RectF(14, 240, 456, 20))
       .text(tracker.getModel().rebindStatus)
-      .textColor(ColorF(0.95f, 0.82f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(11.5f)
       .build();
 
@@ -504,7 +518,7 @@ private:
       .name("jsonStatusLabel")
       .rect(RectF(14, 308, 456, 22))
       .text(tracker.getModel().jsonStatus)
-      .textColor(ColorF(0.68f, 0.78f, 0.90f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.5f)
       .build();
   }
@@ -528,7 +542,7 @@ private:
       .name("rebindName" ~ idxStr)
       .fixedSize(166.0f, 24.0f)
       .text(title)
-      .textColor(ColorF(0.88f, 0.90f, 0.95f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.5f)
       .build();
 
@@ -537,12 +551,12 @@ private:
       .name("rebindShortcut" ~ idxStr)
       .fractionWidth(1.0f)
       .fixedHeight(24.0f)
-      .roundBg(ColorF(0.09f, 0.11f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(4.0f)
-      .border(ColorF(0.22f, 0.26f, 0.34f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .text("")
-      .textColor(ColorF(0.55f, 0.90f, 1.0f, 1.0f))
+      .textColor(tintText(ColorF(0.55f, 0.90f, 1.0f, 1.0f)))
       .fontSize(12.0f)
       .textAlign(TextLabel.Alignment.center)
       .build();
@@ -576,7 +590,7 @@ private:
           "Press [K] while captured (or click Spellbook) to push the\n" ~
           "blocking 'spells' context and browse pages with Tab/Arrows."
       )
-      .textColor(ColorF(0.68f, 0.74f, 0.84f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.5f)
       .multiline(true)
       .build();
@@ -590,9 +604,9 @@ private:
       .parent(card)
       .name("inventoryPanel")
       .rect(RectF(14, 38, 456, 172))
-      .roundBg(ColorF(0.11f, 0.16f, 0.14f, 1.0f))
+      .roundBg(tintBg(ColorF(0.11f, 0.16f, 0.14f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.32f, 0.78f, 0.56f, 1.0f))
+      .border(tintLine(ColorF(0.32f, 0.78f, 0.56f, 1.0f)))
       .borderWidth(1.5f)
       .visible(false)
       .build();
@@ -602,7 +616,7 @@ private:
       .name("inventoryTitle")
       .rect(RectF(12, 10, 432, 22))
       .text("INVENTORY  [context: inventory (blocking)]")
-      .textColor(ColorF(0.45f, 0.95f, 0.70f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(13.5f)
       .build();
 
@@ -611,7 +625,7 @@ private:
       .name("inventoryItemLabel")
       .rect(RectF(12, 42, 432, 68))
       .text("")
-      .textColor(ColorF(0.90f, 0.94f, 0.92f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.5f)
       .multiline(true)
       .build();
@@ -639,9 +653,9 @@ private:
       .parent(card)
       .name("spellsPanel")
       .rect(RectF(14, 38, 456, 172))
-      .roundBg(ColorF(0.12f, 0.12f, 0.20f, 1.0f))
+      .roundBg(tintBg(ColorF(0.12f, 0.12f, 0.20f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.55f, 0.50f, 0.95f, 1.0f))
+      .border(tintLine(ColorF(0.55f, 0.50f, 0.95f, 1.0f)))
       .borderWidth(1.5f)
       .visible(false)
       .build();
@@ -651,7 +665,7 @@ private:
       .name("spellsTitle")
       .rect(RectF(12, 10, 432, 22))
       .text("SPELLBOOK  [context: spells (blocking)]")
-      .textColor(ColorF(0.75f, 0.70f, 1.0f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.5f)
       .build();
 
@@ -660,7 +674,7 @@ private:
       .name("spellsPageLabel")
       .rect(RectF(12, 42, 432, 68))
       .text("")
-      .textColor(ColorF(0.90f, 0.90f, 0.96f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.5f)
       .multiline(true)
       .build();
@@ -751,9 +765,9 @@ private:
       ? "CAPTURED — Esc or F6 to release cursor"
       : "CLICK OR PRESS ENTER TO CAPTURE";
     updateCaption(arenaBadge, badge);
-    const ColorF borderCol = m.captured
-      ? ColorF(0.25f, 0.90f, 0.78f, 1.0f)
-      : ColorF(0.28f, 0.34f, 0.46f, 1.0f);
+    const ThemeColor borderCol = m.captured
+      ? tintLine(ColorF(0.25f, 0.90f, 0.78f, 1.0f))
+      : frameBorderColor;
     if (arenaViewport.components.border !is null &&
         arenaViewport.components.border.color != borderCol) {
       arenaViewport.components.border.color = borderCol;
@@ -793,6 +807,11 @@ private:
     }
   }
 
+  /// Returns the color of `c` in the current theme.
+  ColorF shown(in ThemeColor c) {
+    return ui.getTheme().colorFrom(c);
+  }
+
   void drawArena(Renderer renderer, in Widget w) {
     auto c = renderer.getCanvas();
     const auto m = tracker.getModel();
@@ -803,7 +822,9 @@ private:
   }
 
   void drawArenaGrid(Canvas c) {
-    c.setStrokeStyle(StrokeStyle.solid(ColorF(0.13f, 0.17f, 0.24f, 1.0f)));
+    c.setStrokeStyle(StrokeStyle.solid(shown(ThemeColor.fromPair(
+      ColorF(0.13f, 0.17f, 0.24f, 1.0f), ColorF(0.84f, 0.86f, 0.90f, 1.0f)
+    ))));
     c.setLineWidth(1.0f);
     Path2d p = new Path2d();
     for (float x = 40.0f; x < arenaWidth; x += 40.0f) {
@@ -820,17 +841,11 @@ private:
   void drawArenaEffects(Canvas c, const InputModesPageModel m) {
     import std.math : PI;
 
-    static immutable ColorF[arenaSpellCount] spellColors = [
-      ColorF(1.00f, 0.45f, 0.18f, 1.0f),
-      ColorF(0.30f, 0.80f, 1.00f, 1.0f),
-      ColorF(0.75f, 0.45f, 1.00f, 1.0f),
-      ColorF(1.00f, 0.82f, 0.25f, 1.0f),
-    ];
     foreach (i; 0 .. arenaSpellCount) {
       if (m.spellFlash[i] > 0.0f) {
         const float t = m.spellFlash[i] / 0.45f;
         const float radius = 24.0f + (1.0f - t) * 58.0f;
-        ColorF col = spellColors[i];
+        ColorF col = shown(spellColors[i]);
         col.a = t * 0.85f;
         c.setStrokeStyle(StrokeStyle.solid(col));
         c.setLineWidth(3.5f);
@@ -841,7 +856,9 @@ private:
     }
     if (m.primaryFlash > 0.0f) {
       const float t = m.primaryFlash / 0.20f;
-      c.setStrokeStyle(StrokeStyle.solid(ColorF(1.0f, 0.92f, 0.40f, t)));
+      c.setStrokeStyle(StrokeStyle.solid(
+        shown(tintLine(ColorF(1.0f, 0.92f, 0.40f, t)))
+      ));
       c.setLineWidth(4.0f);
       c.setLineCap(LineCap.round);
       Path2d beam = new Path2d();
@@ -852,7 +869,9 @@ private:
     if (m.secondaryFlash > 0.0f) {
       const float t = m.secondaryFlash / 0.35f;
       const float r = 20.0f + (1.0f - t) * 44.0f;
-      c.setStrokeStyle(StrokeStyle.solid(ColorF(0.35f, 0.85f, 1.0f, t)));
+      c.setStrokeStyle(StrokeStyle.solid(
+        shown(tintLine(ColorF(0.35f, 0.85f, 1.0f, t)))
+      ));
       c.setLineWidth(3.0f);
       Path2d pulse = new Path2d();
       pulse.arc(PointF(m.playerX, m.playerY), r, 0.0f, 2.0f * PI, false);
@@ -864,7 +883,9 @@ private:
     import std.math : PI;
 
     // Aiming line
-    c.setStrokeStyle(StrokeStyle.solid(ColorF(0.30f, 0.85f, 0.72f, 0.45f)));
+    c.setStrokeStyle(StrokeStyle.solid(
+      shown(tintLine(ColorF(0.30f, 0.85f, 0.72f, 0.45f)))
+    ));
     c.setLineWidth(1.5f);
     Path2d aimLine = new Path2d();
     aimLine.moveTo(PointF(m.playerX, m.playerY));
@@ -872,17 +893,19 @@ private:
     c.stroke(aimLine);
 
     // Player body
-    c.setFillStyle(FillStyle.solid(
+    c.setFillStyle(FillStyle.solid(shown(tintLine(
       m.captured
         ? ColorF(0.24f, 0.88f, 0.74f, 1.0f)
         : ColorF(0.45f, 0.62f, 0.88f, 1.0f)
-    ));
+    ))));
     Path2d body = new Path2d();
     body.arc(PointF(m.playerX, m.playerY), 14.0f, 0.0f, 2.0f * PI, false);
     c.fill(body);
 
     // Crosshair
-    c.setStrokeStyle(StrokeStyle.solid(ColorF(1.0f, 0.42f, 0.42f, 0.95f)));
+    c.setStrokeStyle(StrokeStyle.solid(
+      shown(tintLine(ColorF(1.0f, 0.42f, 0.42f, 0.95f)))
+    ));
     c.setLineWidth(1.8f);
     Path2d cross = new Path2d();
     cross.arc(PointF(m.aimX, m.aimY), 9.0f, 0.0f, 2.0f * PI, false);
@@ -895,12 +918,7 @@ private:
 
   void drawArenaSpellSlots(Canvas c, const InputModesPageModel m) {
     static immutable float[arenaSpellCount] maxCd = [1.5f, 2.0f, 2.5f, 3.0f];
-    static immutable ColorF[arenaSpellCount] slotCol = [
-      ColorF(1.00f, 0.45f, 0.18f, 1.0f),
-      ColorF(0.30f, 0.80f, 1.00f, 1.0f),
-      ColorF(0.75f, 0.45f, 1.00f, 1.0f),
-      ColorF(1.00f, 0.82f, 0.25f, 1.0f),
-    ];
+
     const float startX = arenaWidth * 0.5f - 118.0f;
     const float y = arenaHeight - 44.0f;
     foreach (i; 0 .. arenaSpellCount) {
@@ -908,21 +926,21 @@ private:
       const RectF slotRect = RectF(x, y, 52.0f, 32.0f);
       Path2d slotPath = new Path2d();
       slotPath.rect(slotRect);
-      c.setFillStyle(FillStyle.solid(ColorF(0.10f, 0.12f, 0.17f, 0.90f)));
+      c.setFillStyle(FillStyle.solid(shown(slotBgColor)));
       c.fill(slotPath);
       const float ratio = m.cooldowns[i] > 0.0f
         ? m.cooldowns[i] / maxCd[i]
         : 0.0f;
       if (ratio > 0.0f) {
         const float h = 32.0f * (ratio > 1.0f ? 1.0f : ratio);
-        ColorF cdCol = slotCol[i];
+        ColorF cdCol = shown(spellColors[i]);
         cdCol.a = 0.55f;
         Path2d cdPath = new Path2d();
         cdPath.rect(RectF(x, y + 32.0f - h, 52.0f, h));
         c.setFillStyle(FillStyle.solid(cdCol));
         c.fill(cdPath);
       }
-      c.setStrokeStyle(StrokeStyle.solid(slotCol[i]));
+      c.setStrokeStyle(StrokeStyle.solid(shown(spellColors[i])));
       c.setLineWidth(m.spellFlash[i] > 0.0f ? 2.5f : 1.2f);
       c.stroke(slotPath);
     }

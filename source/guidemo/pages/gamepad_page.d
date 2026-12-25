@@ -1,18 +1,19 @@
 /**
  * gamepad_page.d - Page 11 showcase rendering a 600x400 vector gamepad
- * using `Path2d.fromSvgPath`, `colorFromString`,
-   and `FillStyle.solidFromString`.
+ * using `Path2d.fromSvgPath` and `FillStyle.solidFromString`; its colors follow
+ * the theme.
  */
 module guidemo.pages.gamepad_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : frameBorderColor, makeSectionCard, noteBgColor;
 import guidemo.model : GamepadPageModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, StrokeStyle;
-import yguilib.render.render_types : PointF, RectF, colorFromString;
+import yguilib.render.render_types : PointF, RectF;
+import yguilib.theme : ThemeKind;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -95,9 +96,9 @@ private:
       .parent(card)
       .name("gamepadCanvas")
       .rect(RectF(320, 98, 600, 400))
-      .roundBg(colorFromString("#12141a"))
+      .roundBg(noteBgColor)
       .bgRadius(12.0f)
-      .border(colorFromString("#2d3342"))
+      .border(frameBorderColor)
       .borderStyle(Border.Style.roundDashed)
       .borderRadius(12.0f)
       .borderWidth(1.0f)
@@ -168,27 +169,36 @@ private:
     homeButton.arc(PointF(300, 178), 9, 0, 2 * PI, false);
   }
 
+  /// Returns the CSS color for the current theme.
+  string shown(string dark, string light) {
+    return ui.getTheme().getKind() == ThemeKind.light ? light : dark;
+  }
+
   void drawGamepad(Renderer r, in Widget w) {
+    const string insetFill = shown("#151821", "#eef1f6");
+    const string bodyFill = shown("#2b3140", "#c3cad8");
     Canvas c = r.getCanvas();
     c.setLineJoin(LineJoin.round);
     c.setLineCap(LineCap.round);
 
     // 1. Shoulder bumpers (L1 / R1)
-    c.setFillStyle(FillStyle.solidFromString("#1f2430"));
+    c.setFillStyle(FillStyle.solidFromString(shown("#1f2430", "#a3adc0")));
     c.fill(leftBumper);
     c.fill(rightBumper);
 
     // 2. Main ergonomic body
-    c.setFillStyle(FillStyle.solidFromString("#2b3140"));
-    c.setStrokeStyle(StrokeStyle.solidFromString("#4b556b"));
+    c.setFillStyle(FillStyle.solidFromString(bodyFill));
+    c.setStrokeStyle(
+      StrokeStyle.solidFromString(shown("#4b556b", "#75829a"))
+    );
     c.setLineWidth(4);
     c.fill(bodyPath);
     c.stroke(bodyPath);
 
     // 3. D-Pad (left) and center indent
-    c.setFillStyle(FillStyle.solidFromString("#151821"));
+    c.setFillStyle(FillStyle.solidFromString(insetFill));
     c.fill(dpad);
-    c.setFillStyle(FillStyle.solidFromString("#2b3140"));
+    c.setFillStyle(FillStyle.solidFromString(bodyFill));
     c.fill(dpadCenter);
 
     // 4. Face buttons (right)
@@ -198,9 +208,13 @@ private:
     }
 
     // 5. Analog sticks (left & right)
-    const FillStyle socketFill = FillStyle.solidFromString("#151821");
-    const FillStyle capFill = FillStyle.solidFromString("#3c4457");
-    const StrokeStyle capStroke = StrokeStyle.solidFromString("#5a657d");
+    const FillStyle socketFill = FillStyle.solidFromString(insetFill);
+    const FillStyle capFill = FillStyle.solidFromString(
+      shown("#3c4457", "#d5dae5")
+    );
+    const StrokeStyle capStroke = StrokeStyle.solidFromString(
+      shown("#5a657d", "#75829a")
+    );
     foreach (ref stick; sticks) {
       c.setFillStyle(socketFill);
       c.fill(stick.socket);
@@ -215,7 +229,7 @@ private:
     c.setFillStyle(FillStyle.solidFromString("#64748b"));
     c.fill(menuButtons);
 
-    c.setFillStyle(FillStyle.solidFromString("#151821"));
+    c.setFillStyle(FillStyle.solidFromString(insetFill));
     c.setStrokeStyle(StrokeStyle.solidFromString("#64748b"));
     c.setLineWidth(2);
     c.fill(homeButton);

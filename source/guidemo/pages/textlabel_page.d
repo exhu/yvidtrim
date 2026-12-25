@@ -3,10 +3,12 @@
  */
 module guidemo.pages.textlabel_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
+  hintTextColor, makeSectionCard, noteBgColor, tintBg, tintLine, tintText;
 import guidemo.model : TextLabelPageModel;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
@@ -162,9 +164,9 @@ private:
     string boxName,
     RectF rect,
     string text,
-    ColorF textCol,
+    ThemeColor textCol,
     TextLabel.Alignment alignment,
-    ColorF borderCol
+    ThemeColor borderCol
   ) {
     return WidgetBuilder.make(ui)
       .parent(card)
@@ -172,7 +174,7 @@ private:
       .rect(rect)
       .fixedSize(rect.width, rect.height)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
       .borderComponent(Border.dashed(borderCol, 1.5f, 5.0f, 2.0f))
       .text(text)
@@ -188,7 +190,7 @@ private:
       .name("singleLineAlignLabel")
       .rect(RectF(12, 34, 581, 16))
       .text("Single-line alignment within fixed-width boxes:")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     makeAlignBox(
@@ -196,27 +198,27 @@ private:
       "leftAlignBox",
       RectF(12, 54, 185, 48),
       "Left Aligned",
-      ColorF(0.40f, 0.80f, 1.0f, 1.0f),
+      tintText(ColorF(0.40f, 0.80f, 1.0f, 1.0f)),
       TextLabel.Alignment.left,
-      ColorF(0.30f, 0.50f, 0.75f, 1.0f)
+      tintLine(ColorF(0.30f, 0.50f, 0.75f, 1.0f))
     );
     makeAlignBox(
       card,
       "centerAlignBox",
       RectF(205, 54, 185, 48),
       "Center Aligned",
-      ColorF(0.45f, 0.90f, 0.60f, 1.0f),
+      tintText(ColorF(0.45f, 0.90f, 0.60f, 1.0f)),
       TextLabel.Alignment.center,
-      ColorF(0.35f, 0.70f, 0.50f, 1.0f)
+      tintLine(ColorF(0.35f, 0.70f, 0.50f, 1.0f))
     );
     makeAlignBox(
       card,
       "rightAlignBox",
       RectF(398, 54, 195, 48),
       "Right Aligned",
-      ColorF(1.0f, 0.70f, 0.40f, 1.0f),
+      tintText(ColorF(1.0f, 0.70f, 0.40f, 1.0f)),
       TextLabel.Alignment.right,
-      ColorF(0.85f, 0.55f, 0.30f, 1.0f)
+      tintLine(ColorF(0.85f, 0.55f, 0.30f, 1.0f))
     );
   }
 
@@ -226,7 +228,7 @@ private:
       .name("multilineAlignLabel")
       .rect(RectF(12, 110, 581, 16))
       .text("Multiline alignment (each line aligned individually):")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto multiCenterBox = WidgetBuilder.make(ui)
@@ -235,14 +237,14 @@ private:
       .rect(RectF(12, 130, 285, 138))
       .fixedSize(285, 138)
       .padding(Insets(8, 12, 8, 12))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.30f, 0.55f, 0.45f, 1.0f))
+      .border(tintLine(ColorF(0.30f, 0.55f, 0.45f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Centered Paragraph:\nEach wrapped line\nis positioned at the\n" ~
           "exact horizontal center\nof the content bounds.",
-        ColorF(0.80f, 1.0f, 0.85f, 1.0f)
+        hintTextColor
       ).withMultiline(true).withAlignment(TextLabel.Alignment.center))
       .build();
 
@@ -252,14 +254,14 @@ private:
       .rect(RectF(307, 130, 286, 138))
       .fixedSize(286, 138)
       .padding(Insets(8, 12, 8, 12))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.60f, 0.45f, 0.30f, 1.0f))
+      .border(tintLine(ColorF(0.60f, 0.45f, 0.30f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Right-Aligned Paragraph:\nEach wrapped line\nis pushed against\n" ~
           "the right boundary\nof the container area.",
-        ColorF(1.0f, 0.85f, 0.70f, 1.0f)
+        hintTextColor
       ).withMultiline(true).withAlignment(TextLabel.Alignment.right))
       .build();
   }
@@ -283,7 +285,7 @@ private:
       .name("singleLineEllipsisLabel")
       .rect(RectF(12, 34, 591, 16))
       .text("Single-line overflow (overflowEllipsis = true vs false):")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto boxEllipsis = WidgetBuilder.make(ui)
@@ -292,13 +294,13 @@ private:
       .rect(RectF(12, 54, 288, 48))
       .fixedSize(288, 48)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.30f, 0.55f, 0.75f, 1.0f))
+      .border(tintLine(ColorF(0.30f, 0.55f, 0.75f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "overflowEllipsis=true: Very long sentence truncated with ellipsis.",
-        ColorF(0.60f, 0.85f, 1.0f, 1.0f)
+        tintText(ColorF(0.60f, 0.85f, 1.0f, 1.0f))
       ).withMultiline(false).withEllipsis(true))
       .build();
 
@@ -309,14 +311,14 @@ private:
       .fixedSize(295, 48)
       .padding(Insets(6, 10, 6, 10))
       .clipContents(true)
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.65f, 0.35f, 0.40f, 1.0f))
+      .border(tintLine(ColorF(0.65f, 0.35f, 0.40f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "overflowEllipsis=false: Long sentence scissored without " ~
           "ellipsis dots.",
-        ColorF(1.0f, 0.65f, 0.70f, 1.0f)
+        tintText(ColorF(1.0f, 0.65f, 0.70f, 1.0f))
       ).withMultiline(false).withEllipsis(false))
       .build();
   }
@@ -329,7 +331,7 @@ private:
       .text(
         "Multiline vertical overflow (last visible line truncated with '...'):"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto multiVertEllipsis = WidgetBuilder.make(ui)
@@ -339,9 +341,9 @@ private:
       .fixedSize(288, 138)
       .padding(Insets(8, 12, 8, 12))
       .clipContents(true)
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.35f, 0.65f, 0.50f, 1.0f))
+      .border(tintLine(ColorF(0.35f, 0.65f, 0.50f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Line 1: Primary line\nLine 2: Secondary line\n" ~
@@ -350,7 +352,7 @@ private:
           "Line 6: Last visible truncated line\n" ~
           "Line 7: Overflow line\nLine 8: Clipped line\n" ~
           "Line 9: Invisible extra line",
-        ColorF(0.70f, 1.0f, 0.80f, 1.0f)
+        hintTextColor
       ).withMultiline(true).withEllipsis(true))
       .build();
 
@@ -365,9 +367,9 @@ private:
       .fixedSize(295, 138)
       .padding(Insets(8, 12, 8, 12))
       .clipContents(true)
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.65f, 0.50f, 0.30f, 1.0f))
+      .border(tintLine(ColorF(0.65f, 0.50f, 0.30f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Line 1: Primary line\nLine 2: Secondary line\n" ~
@@ -376,7 +378,7 @@ private:
           "Line 6: Last visible line (no ellipsis)\n" ~
           "Line 7: Overflow line\nLine 8: Clipped line\n" ~
           "Line 9: Invisible extra line",
-        ColorF(1.0f, 0.85f, 0.60f, 1.0f)
+        tintText(ColorF(1.0f, 0.85f, 0.60f, 1.0f))
       ).withMultiline(true).withEllipsis(false))
       .build();
   }
@@ -400,7 +402,7 @@ private:
       .name("wrappingLabel")
       .rect(RectF(12, 34, 581, 16))
       .text("Automatic word wrapping & explicit newlines [multiline = true]:")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto wrapBox = WidgetBuilder.make(ui)
@@ -409,14 +411,14 @@ private:
       .rect(RectF(12, 54, 285, 120))
       .fixedSize(285, 120)
       .padding(Insets(8, 12, 8, 12))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.35f, 0.45f, 0.65f, 1.0f))
+      .border(tintLine(ColorF(0.35f, 0.45f, 0.65f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Word wrapping algorithm wraps lines cleanly at space delimiters " ~
           "when width is limited.",
-        ColorF(0.85f, 0.90f, 1.0f, 1.0f)
+        bodyTextColor
       ).withMultiline(true))
       .build();
 
@@ -426,16 +428,16 @@ private:
       .rect(RectF(307, 54, 286, 120))
       .fixedSize(286, 120)
       .padding(Insets(8, 12, 8, 12))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
-      .border(ColorF(0.40f, 0.35f, 0.55f, 1.0f))
+      .border(tintLine(ColorF(0.40f, 0.35f, 0.55f, 1.0f)))
       .borderWidth(1.5f)
       .textComponent(new TextLabel(
         "Explicit newlines:\n" ~
           "• First item in list\n" ~
           "• Second item with line break\n" ~
           "• Third item preserved",
-        ColorF(0.90f, 0.80f, 1.0f, 1.0f)
+        hintTextColor
       ).withMultiline(true))
       .build();
   }
@@ -446,7 +448,7 @@ private:
       .name("sanitizedLabel")
       .rect(RectF(12, 180, 581, 16))
       .text("Multiline disabled comparison [multiline = false]:")
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .build();
 
     auto sanitizedBox = WidgetBuilder.make(ui)
@@ -455,10 +457,10 @@ private:
       .rect(RectF(12, 200, 581, 74))
       .fixedSize(581, 74)
       .padding(Insets(8, 12, 8, 12))
-      .roundBg(ColorF(0.10f, 0.12f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(15.0f)
       .borderComponent(Border.dashed(
-        ColorF(0.65f, 0.50f, 0.25f, 1.0f),
+        tintLine(ColorF(0.65f, 0.50f, 0.25f, 1.0f)),
         1.5f,
         5.0f,
         2.0f
@@ -466,7 +468,7 @@ private:
       .textComponent(new TextLabel(
         "Line 1\\nLine 2\\r\\nLine 3 (newlines sanitized into single spaces " ~
           "automatically when multiline=false, followed by overflow ellipsis)",
-        ColorF(1.0f, 0.90f, 0.60f, 1.0f)
+        tintText(ColorF(1.0f, 0.90f, 0.60f, 1.0f))
       ).withMultiline(false).withEllipsis(true))
       .build();
   }
@@ -489,17 +491,17 @@ private:
       .fixedSize(591, 148)
       .padding(Insets(10, 14, 10, 14))
       .clipContents(true)
-      .roundBg(ColorF(0.09f, 0.11f, 0.15f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
       .borderComponent(Border.dashed(
-        ColorF(0.30f, 0.75f, 0.90f, 1.0f),
+        tintLine(ColorF(0.30f, 0.75f, 0.90f, 1.0f)),
         2.0f,
         6.0f,
         3.0f
       ))
       .textComponent(new TextLabel(
         labelInteractiveSamples[0],
-        ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+        bodyTextColor
       ).withMultiline(true)
         .withEllipsis(true)
         .withAlignment(TextLabel.Alignment.left)
@@ -516,14 +518,14 @@ private:
       .rect(RectF(12, 34, 591, 30))
       .fixedSize(591, 30)
       .padding(Insets(4, 10, 4, 10))
-      .roundBg(ColorF(0.14f, 0.17f, 0.23f, 1.0f))
+      .roundBg(tintBg(ColorF(0.14f, 0.17f, 0.23f, 1.0f)))
       .bgRadius(4.0f)
-      .border(ColorF(0.35f, 0.45f, 0.65f, 1.0f))
+      .border(tintLine(ColorF(0.35f, 0.45f, 0.65f, 1.0f)))
       .borderWidth(1.0f)
       .text(
         "[M] Multiline: ON | [E] Ellipsis: ON | [L] Align: left | Sample: 1/3"
       )
-      .textColor(ColorF(0.95f, 0.95f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .build();
   }
 
@@ -537,9 +539,9 @@ private:
       .rect(RectF(12, 226, 591, 52))
       .fixedSize(591, 52)
       .padding(Insets(6, 10, 6, 10))
-      .roundBg(ColorF(0.11f, 0.13f, 0.17f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(4.0f)
-      .border(ColorF(0.25f, 0.28f, 0.35f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.0f)
       .textComponent(new TextLabel(
         format(
@@ -548,7 +550,7 @@ private:
             "[T] Cycle sample text | [Ctrl+Tab] or [1-%d] Switch demo pages",
           getPageCount()
         ),
-        ColorF(0.65f, 0.72f, 0.85f, 1.0f)
+        hintTextColor
       ).withMultiline(true)
         .withFontSize(12.0f))
       .build();

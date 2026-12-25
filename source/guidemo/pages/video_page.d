@@ -6,7 +6,7 @@
  */
 module guidemo.pages.video_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : highlightTextColor, hintTextColor, makeSectionCard;
 import guidemo.model : VideoPageModel;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
@@ -271,7 +271,7 @@ private:
       .name("videoTimecodeLabel")
       .rect(RectF(16, 500, 768, 20))
       .text("00:00:00:00 / 00:00:00:00  frame 0")
-      .textColor(ColorF(0.95f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -340,7 +340,7 @@ private:
           "  with pts and frame % 50, and a 16-bit\n" ~
           "  frame-number strip at the bottom."
       )
-      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .multiline(true)
       .build();
@@ -358,7 +358,7 @@ private:
       .name("videoMirrorLabel")
       .rect(RectF(16, 322, 388, 36))
       .text(mirrorCaption(fit))
-      .textColor(ColorF(0.75f, 0.80f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .multiline(true)
       .ellipsis(false)

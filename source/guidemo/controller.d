@@ -6,6 +6,7 @@ module guidemo.controller;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.model : ModelTracker;
+import yguilib.theme : ThemeKind;
 import yguilib.uisystem : UiSystem;
 
 import guidemo.commands : GuidemoCommands, pageKeyCount;
@@ -65,7 +66,7 @@ private:
   Nullable!(ModelTracker!TabsModel) fTabsTracker;
 }
 
-/// Shared controller handling quit and page switching across guidemo
+/// Shared controller handling quit, theme and page switching across guidemo
 /// (debug draw and screenshots live in `yguilib.utils` controllers).
 final class DemoController : DefaultController {
   @disable this();
@@ -107,6 +108,10 @@ final class DemoController : DefaultController {
       if (fCommands.quit.matches(ev)) {
         return handleQuit();
       }
+      if (fCommands.toggleTheme.matches(ev)) {
+        toggleTheme();
+        return HandleResult.consumed();
+      }
       if (handlePageCommand(ev)) {
         return HandleResult.update();
       }
@@ -133,6 +138,13 @@ private:
       requestUpdate();
     }
     return true;
+  }
+
+  void toggleTheme() {
+    auto theme = getUiSystem().getTheme();
+    theme.setKind(theme.getKind() == ThemeKind.dark
+      ? ThemeKind.light
+      : ThemeKind.dark);
   }
 
   /// Handles the quit command: flags the model and quits.
@@ -328,6 +340,17 @@ unittest {
   assert(demoCtrl.tabsTracker.getModel().activeTab == last);
   dispatchCtrlTab(Keymod.lctrl);
   assert(demoCtrl.tracker.getModel().activePage == 0);
+
+  // Ctrl+T switches the theme both ways.
+  assert(bound(
+    makeModKeyDown(Keycode.t, Scancode.t, Keymod.lctrl), cmds.toggleTheme
+  ));
+  assert(!bound(makeKeyDown(Keycode.t, Scancode.t), cmds.toggleTheme));
+  assert(ui.getTheme().getKind() == ThemeKind.dark);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(ui.getTheme().getKind() == ThemeKind.light);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(ui.getTheme().getKind() == ThemeKind.dark);
 
   // Quit: Q and Esc are bound; the command quits
   assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));

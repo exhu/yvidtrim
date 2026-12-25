@@ -3,13 +3,16 @@
  */
 module guidemo.pages.button_page;
 
-import guidemo.common : makeSectionCard;
+import guidemo.common : frameBorderColor, highlightTextColor, hintTextColor,
+  makeSectionCard, noteBgColor, noteBorderColor, positiveTextColor, tintBg,
+  tintHoverBg, tintLine, tintPressBg;
 import guidemo.hover_button : HoverAnimConfig, HoverButtonBuilder,
   HoverButtonConfig, HoverButtonController, createHoverButton;
 import guidemo.model : ButtonPageModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption, updateVisibility;
@@ -133,7 +136,7 @@ private:
         "Hovering transitions background color smoothly via lerp. " ~
           "Pressing darkens/highlights to pressed state."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -155,48 +158,45 @@ private:
     HoverButtonBuilder b1;
     b1.name("fadeSlateBtn")
       .text("Slate Button")
-      .bg(ColorF(0.18f, 0.20f, 0.25f, 1.0f))
-      .border(ColorF(0.30f, 0.35f, 0.45f, 1.0f), 1.0f)
       .radius(6.0f)
       .fixedSize(140.0f, 38.0f)
       .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg1;
     cfg1.style = HoverAnimConfig.AnimStyle.fade;
-    cfg1.hoverBg = ColorF(0.28f, 0.38f, 0.55f, 1.0f);
-    cfg1.pressBg = ColorF(0.12f, 0.18f, 0.30f, 1.0f);
-    cfg1.hoverBorder = ColorF(0.50f, 0.70f, 1.0f, 1.0f);
+    cfg1.hoverBg = ThemeColor.fromRole(ColorRole.controlHoverBg);
+    cfg1.pressBg = ThemeColor.fromRole(ColorRole.controlPressedBg);
     cfg1.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b1, 140.0f, 38.0f, cfg1);
 
     HoverButtonBuilder b2;
     b2.name("fadeEmeraldBtn")
       .text("Emerald Confirm Action With Long Truncated Caption For Tooltip")
-      .bg(ColorF(0.12f, 0.24f, 0.18f, 1.0f))
-      .border(ColorF(0.20f, 0.45f, 0.30f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.12f, 0.24f, 0.18f, 1.0f)))
+      .border(tintLine(ColorF(0.20f, 0.45f, 0.30f, 1.0f)), 1.0f)
       .radius(6.0f)
       .fixedSize(150.0f, 38.0f)
       .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg2;
     cfg2.style = HoverAnimConfig.AnimStyle.fade;
-    cfg2.hoverBg = ColorF(0.18f, 0.55f, 0.35f, 1.0f);
-    cfg2.pressBg = ColorF(0.08f, 0.35f, 0.20f, 1.0f);
-    cfg2.hoverBorder = ColorF(0.35f, 0.85f, 0.55f, 1.0f);
+    cfg2.hoverBg = tintHoverBg(ColorF(0.18f, 0.55f, 0.35f, 1.0f));
+    cfg2.pressBg = tintPressBg(ColorF(0.08f, 0.35f, 0.20f, 1.0f));
+    cfg2.hoverBorder = tintLine(ColorF(0.35f, 0.85f, 0.55f, 1.0f));
     cfg2.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b2, 150.0f, 38.0f, cfg2);
 
     HoverButtonBuilder b3;
     b3.name("fadeCrimsonBtn")
       .text("Crimson Delete")
-      .bg(ColorF(0.26f, 0.12f, 0.14f, 1.0f))
-      .border(ColorF(0.48f, 0.20f, 0.24f, 1.0f), 1.0f)
+      .bg(tintBg(ColorF(0.26f, 0.12f, 0.14f, 1.0f)))
+      .border(tintLine(ColorF(0.48f, 0.20f, 0.24f, 1.0f)), 1.0f)
       .radius(6.0f)
       .fixedSize(140.0f, 38.0f)
       .action(fEvents.countAction).captionTooltip();
     HoverAnimConfig cfg3;
     cfg3.style = HoverAnimConfig.AnimStyle.fade;
-    cfg3.hoverBg = ColorF(0.65f, 0.20f, 0.25f, 1.0f);
-    cfg3.pressBg = ColorF(0.40f, 0.10f, 0.15f, 1.0f);
-    cfg3.hoverBorder = ColorF(0.95f, 0.40f, 0.45f, 1.0f);
+    cfg3.hoverBg = tintHoverBg(ColorF(0.65f, 0.20f, 0.25f, 1.0f));
+    cfg3.pressBg = tintPressBg(ColorF(0.40f, 0.10f, 0.15f, 1.0f));
+    cfg3.hoverBorder = tintLine(ColorF(0.95f, 0.40f, 0.45f, 1.0f));
     cfg3.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b3, 140.0f, 38.0f, cfg3);
   }
@@ -206,9 +206,9 @@ private:
       .parent(card)
       .name("fadingNoteBox")
       .rect(RectF(16, 148, 570, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -218,7 +218,7 @@ private:
       .name("fadingNoteTitle")
       .rect(RectF(12, 10, 546, 20))
       .text("Fading Features:")
-      .textColor(ColorF(0.90f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -231,7 +231,7 @@ private:
         "- Dynamic hoverProgress tracking on enter/leave\n" ~
         "- Immediate press feedback on mouseDown / mouseUp"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -253,7 +253,7 @@ private:
         "Hovering triggers dynamic gradient play with wave oscillation " ~
           "sin(phase + cursorX * PI) while cursor is over the button."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -283,21 +283,22 @@ private:
     ColorF pressBg,
     ColorF hoverBorder
   ) {
+    // The arguments are the colors of the dark theme.
     HoverButtonBuilder b;
     b.name(btnName)
       .text(caption)
-      .bg(bgCol)
-      .border(borderCol, 1.0f)
+      .bg(tintBg(bgCol))
+      .border(tintLine(borderCol), 1.0f)
       .radius(6.0f)
       .fixedSize(width, 38.0f)
       .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig cfg;
     cfg.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    cfg.hoverBg = hoverBg;
-    cfg.gradientAccentBg = accentBg;
-    cfg.pressBg = pressBg;
-    cfg.hoverBorder = hoverBorder;
+    cfg.hoverBg = tintHoverBg(hoverBg);
+    cfg.gradientAccentBg = tintHoverBg(accentBg);
+    cfg.pressBg = tintPressBg(pressBg);
+    cfg.hoverBorder = tintLine(hoverBorder);
     cfg.actionEvent = fEvents.countAction;
     registerManagedButton(btnRow, b, width, 38.0f, cfg);
   }
@@ -328,9 +329,9 @@ private:
       .parent(card)
       .name("gradientNoteBox")
       .rect(RectF(16, 148, 580, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -340,7 +341,7 @@ private:
       .name("gradientNoteTitle")
       .rect(RectF(12, 10, 556, 20))
       .text("Gradient Play Features:")
-      .textColor(ColorF(0.90f, 0.90f, 0.40f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -353,7 +354,7 @@ private:
         "- Responsive highlight position tracking mouse cursor X coordinate\n" ~
         "- Reverts cleanly to idle (0% CPU) when cursor leaves"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -375,7 +376,7 @@ private:
         "Clicking the action button dispatches an event via uiSystem. " ~
           "DemoController intercepts the event and updates the model."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -397,34 +398,31 @@ private:
     HoverButtonBuilder b1;
     b1.name("incrementBtn")
       .text("+ Click Increment")
-      .bg(ColorF(0.15f, 0.30f, 0.55f, 1.0f))
-      .border(ColorF(0.30f, 0.55f, 0.95f, 1.0f), 1.5f)
+      .bg(tintBg(ColorF(0.15f, 0.30f, 0.55f, 1.0f)))
+      .border(tintLine(ColorF(0.30f, 0.55f, 0.95f, 1.0f)), 1.5f)
       .radius(8.0f)
       .fixedSize(180.0f, 42.0f)
       .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig cfg1;
     cfg1.style = HoverAnimConfig.AnimStyle.fade;
-    cfg1.hoverBg = ColorF(0.25f, 0.45f, 0.80f, 1.0f);
-    cfg1.pressBg = ColorF(0.10f, 0.22f, 0.45f, 1.0f);
-    cfg1.hoverBorder = ColorF(0.60f, 0.85f, 1.0f, 1.0f);
+    cfg1.hoverBg = tintHoverBg(ColorF(0.25f, 0.45f, 0.80f, 1.0f));
+    cfg1.pressBg = tintPressBg(ColorF(0.10f, 0.22f, 0.45f, 1.0f));
+    cfg1.hoverBorder = tintLine(ColorF(0.60f, 0.85f, 1.0f, 1.0f));
     cfg1.actionEvent = fEvents.countAction;
     registerManagedButton(actionRow, b1, 180.0f, 42.0f, cfg1);
 
     HoverButtonBuilder b2;
     b2.name("resetCounterBtn")
       .text("Reset Counter")
-      .bg(ColorF(0.20f, 0.22f, 0.26f, 1.0f))
-      .border(ColorF(0.35f, 0.38f, 0.45f, 1.0f), 1.0f)
       .radius(8.0f)
       .fixedSize(140.0f, 42.0f)
       .action(fEvents.countReset)
       .captionTooltip();
     HoverAnimConfig cfg2;
     cfg2.style = HoverAnimConfig.AnimStyle.fade;
-    cfg2.hoverBg = ColorF(0.30f, 0.34f, 0.40f, 1.0f);
-    cfg2.pressBg = ColorF(0.14f, 0.16f, 0.18f, 1.0f);
-    cfg2.hoverBorder = ColorF(0.55f, 0.60f, 0.70f, 1.0f);
+    cfg2.hoverBg = ThemeColor.fromRole(ColorRole.controlHoverBg);
+    cfg2.pressBg = ThemeColor.fromRole(ColorRole.controlPressedBg);
     cfg2.actionEvent = fEvents.countReset;
     registerManagedButton(actionRow, b2, 140.0f, 42.0f, cfg2);
   }
@@ -434,9 +432,9 @@ private:
       .parent(card)
       .name("counterHudBox")
       .rect(RectF(16, 148, 570, 110))
-      .roundBg(ColorF(0.09f, 0.12f, 0.16f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.25f, 0.35f, 0.50f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.5f)
       .paddingVh(12, 16)
       .build();
@@ -446,7 +444,7 @@ private:
       .name("counterLabel")
       .rect(RectF(16, 14, 538, 28))
       .text("Button Action Invocations: 0 clicks")
-      .textColor(ColorF(0.40f, 0.95f, 0.60f, 1.0f))
+      .textColor(positiveTextColor)
       .fontSize(16.0f)
       .build();
 
@@ -458,7 +456,7 @@ private:
         "Each button press-release sequence triggers an AppEvent.Kind.view\n" ~
         "action event handled by DemoController to modify DemoModel."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
   }
@@ -481,7 +479,7 @@ private:
         "component and a visual child with MouseEvent. A single controller\n" ~
         "services all buttons via dynamic array registration."
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -504,35 +502,35 @@ private:
     HoverButtonBuilder p1;
     p1.name("pillFadeBtn")
       .text("Pill Button (r=18)")
-      .bg(ColorF(0.22f, 0.16f, 0.32f, 1.0f))
-      .border(ColorF(0.45f, 0.32f, 0.65f, 1.0f), 1.5f)
+      .bg(tintBg(ColorF(0.22f, 0.16f, 0.32f, 1.0f)))
+      .border(tintLine(ColorF(0.45f, 0.32f, 0.65f, 1.0f)), 1.5f)
       .radius(18.0f)
       .fixedSize(170.0f, 36.0f)
       .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig pillCfg1;
     pillCfg1.style = HoverAnimConfig.AnimStyle.fade;
-    pillCfg1.hoverBg = ColorF(0.40f, 0.28f, 0.60f, 1.0f);
-    pillCfg1.pressBg = ColorF(0.18f, 0.12f, 0.26f, 1.0f);
-    pillCfg1.hoverBorder = ColorF(0.75f, 0.55f, 1.0f, 1.0f);
+    pillCfg1.hoverBg = tintHoverBg(ColorF(0.40f, 0.28f, 0.60f, 1.0f));
+    pillCfg1.pressBg = tintPressBg(ColorF(0.18f, 0.12f, 0.26f, 1.0f));
+    pillCfg1.hoverBorder = tintLine(ColorF(0.75f, 0.55f, 1.0f, 1.0f));
     pillCfg1.actionEvent = fEvents.countAction;
     registerManagedButton(pillRow, p1, 170.0f, 36.0f, pillCfg1);
 
     HoverButtonBuilder p2;
     p2.name("pillWaveBtn")
       .text("Pill Wave (r=18)")
-      .bg(ColorF(0.14f, 0.26f, 0.24f, 1.0f))
-      .border(ColorF(0.28f, 0.55f, 0.50f, 1.0f), 1.5f)
+      .bg(tintBg(ColorF(0.14f, 0.26f, 0.24f, 1.0f)))
+      .border(tintLine(ColorF(0.28f, 0.55f, 0.50f, 1.0f)), 1.5f)
       .radius(18.0f)
       .fixedSize(170.0f, 36.0f)
       .action(fEvents.countAction)
       .captionTooltip();
     HoverAnimConfig pillCfg2;
     pillCfg2.style = HoverAnimConfig.AnimStyle.gradientPlay;
-    pillCfg2.hoverBg = ColorF(0.15f, 0.50f, 0.35f, 1.0f);
-    pillCfg2.gradientAccentBg = ColorF(0.25f, 0.92f, 0.65f, 1.0f);
-    pillCfg2.pressBg = ColorF(0.08f, 0.30f, 0.20f, 1.0f);
-    pillCfg2.hoverBorder = ColorF(0.45f, 0.98f, 0.75f, 1.0f);
+    pillCfg2.hoverBg = tintHoverBg(ColorF(0.15f, 0.50f, 0.35f, 1.0f));
+    pillCfg2.gradientAccentBg = tintHoverBg(ColorF(0.25f, 0.92f, 0.65f, 1.0f));
+    pillCfg2.pressBg = tintPressBg(ColorF(0.08f, 0.30f, 0.20f, 1.0f));
+    pillCfg2.hoverBorder = tintLine(ColorF(0.45f, 0.98f, 0.75f, 1.0f));
     pillCfg2.actionEvent = fEvents.countAction;
     registerManagedButton(pillRow, p2, 170.0f, 36.0f, pillCfg2);
   }
@@ -542,9 +540,9 @@ private:
       .parent(card)
       .name("buttonArchBox")
       .rect(RectF(16, 148, 580, 110))
-      .roundBg(ColorF(0.09f, 0.11f, 0.14f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(6.0f)
-      .border(ColorF(0.20f, 0.23f, 0.28f, 1.0f))
+      .border(noteBorderColor)
       .borderWidth(1.0f)
       .paddingVh(10, 12)
       .build();
@@ -554,7 +552,7 @@ private:
       .name("buttonArchTitle")
       .rect(RectF(12, 8, 556, 18))
       .text("Event Bubbling Chain:")
-      .textColor(ColorF(0.95f, 0.80f, 0.30f, 1.0f))
+      .textColor(highlightTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -568,7 +566,7 @@ private:
         "3. View.renameIds maps event id and sets event.view.viewWidget\n" ~
         "4. Non-modal HoverButtonController animates matching viewWidget"
       )
-      .textColor(ColorF(0.70f, 0.75f, 0.85f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.5f)
       .build();
   }

@@ -5,6 +5,8 @@
  */
 module guidemo.pages.virtlist_providers;
 
+import guidemo.common : bodyTextColor, frameBorderColor, hintTextColor,
+  noteBgColor, tintBg, tintLine, tintText;
 import guidemo.pages.virtlist_items : HorizontalItemData, HorizontalItemKind,
   HorizontalItemsModel, VerticalItemData, VerticalItemKind,
   VerticalItemsModel;
@@ -128,9 +130,9 @@ final class VerticalMediaProvider : VirtListProvider {
       const float pulse = 1.0f - abs(st.phase * 2.0f - 1.0f);
       if (refs.videoPulseBadge !is null &&
           refs.videoPulseBadge.components.background !is null) {
-        refs.videoPulseBadge.components.background.color = ColorF(
+        refs.videoPulseBadge.components.background.color = tintLine(ColorF(
           0.20f + 0.70f * pulse, 0.65f + 0.30f * pulse, 0.35f, 1.0f
-        );
+        ));
         refs.videoPulseBadge.update(WidgetUpdateScope.visuals);
       }
       if (refs.videoProgressFill !is null) {
@@ -216,9 +218,9 @@ private:
       .gap(8.0f)
       .justify(JustifyContent.spaceBetween)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.16f, 0.21f, 0.30f, 1.0f))
+      .roundBg(tintBg(ColorF(0.16f, 0.21f, 0.30f, 1.0f)))
       .bgRadius(4.0f)
-      .border(ColorF(0.32f, 0.44f, 0.64f, 1.0f))
+      .border(tintLine(ColorF(0.32f, 0.44f, 0.64f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -228,7 +230,7 @@ private:
       .rect(RectF(0, 0, 360, 20))
       .fixedSize(360, 20)
       .text("Section")
-      .textColor(ColorF(0.92f, 0.96f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -238,7 +240,7 @@ private:
       .rect(RectF(0, 0, 120, 18))
       .fixedSize(120, 18)
       .text("12 items")
-      .textColor(ColorF(0.68f, 0.80f, 0.96f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .build();
   }
@@ -252,9 +254,9 @@ private:
       .paddingVh(8, 12)
       .flexColumn()
       .gap(6.0f)
-      .roundBg(ColorF(0.12f, 0.18f, 0.22f, 1.0f))
+      .roundBg(tintBg(ColorF(0.12f, 0.18f, 0.22f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.24f, 0.56f, 0.50f, 1.0f))
+      .border(tintLine(ColorF(0.24f, 0.56f, 0.50f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -278,7 +280,7 @@ private:
       .name("vVideoPulseBadge")
       .rect(RectF(0, 0, 14, 14))
       .fixedSize(14, 14)
-      .roundBg(ColorF(0.25f, 0.85f, 0.45f, 1.0f))
+      .roundBg(tintLine(ColorF(0.25f, 0.85f, 0.45f, 1.0f)))
       .bgRadius(7.0f)
       .build();
 
@@ -288,7 +290,7 @@ private:
       .rect(RectF(0, 0, 470, 20))
       .fixedSize(470, 20)
       .text("Video Clip")
-      .textColor(ColorF(0.95f, 0.98f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(13.0f)
       .build();
   }
@@ -300,7 +302,7 @@ private:
       .rect(RectF(0, 0, 506, 18))
       .fixedSize(506, 18)
       .text("H.264 1920x1080")
-      .textColor(ColorF(0.72f, 0.84f, 0.86f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .build();
 
@@ -309,7 +311,7 @@ private:
       .name("vVideoProgressTrack")
       .rect(RectF(0, 0, 506, 10))
       .fixedSize(506, 10)
-      .roundBg(ColorF(0.08f, 0.10f, 0.12f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(4.0f)
       .build();
 
@@ -317,7 +319,7 @@ private:
       .parent(refs.videoProgressTrack)
       .name("vVideoProgressFill")
       .rect(RectF(2, 2, 120, 6))
-      .roundBg(ColorF(0.28f, 0.80f, 0.60f, 1.0f))
+      .roundBg(tintLine(ColorF(0.28f, 0.80f, 0.60f, 1.0f)))
       .bgRadius(3.0f)
       .build();
   }
@@ -332,9 +334,9 @@ private:
       .flexRow()
       .gap(10.0f)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.17f, 0.14f, 0.22f, 1.0f))
+      .roundBg(tintBg(ColorF(0.17f, 0.14f, 0.22f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.50f, 0.36f, 0.68f, 1.0f))
+      .border(tintLine(ColorF(0.50f, 0.36f, 0.68f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -343,12 +345,12 @@ private:
       .name("vImageThumb")
       .rect(RectF(0, 0, 88, 64))
       .fixedSize(88, 64)
-      .roundBg(ColorF(0.32f, 0.24f, 0.46f, 1.0f))
+      .roundBg(tintBg(ColorF(0.32f, 0.24f, 0.46f, 1.0f)))
       .bgRadius(4.0f)
-      .border(ColorF(0.65f, 0.50f, 0.85f, 1.0f))
+      .border(tintLine(ColorF(0.65f, 0.50f, 0.85f, 1.0f)))
       .borderWidth(1.0f)
       .text("IMG")
-      .textColor(ColorF(0.95f, 0.90f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -371,7 +373,7 @@ private:
       .rect(RectF(0, 0, 410, 22))
       .fixedSize(410, 22)
       .text("Image")
-      .textColor(ColorF(0.96f, 0.92f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -381,7 +383,7 @@ private:
       .rect(RectF(0, 0, 410, 34))
       .fixedSize(410, 34)
       .text("EXIF")
-      .textColor(ColorF(0.76f, 0.72f, 0.88f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .multiline(true)
       .build();
@@ -397,9 +399,9 @@ private:
       .flexRow()
       .gap(8.0f)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.11f, 0.13f, 0.17f, 1.0f))
+      .roundBg(noteBgColor)
       .bgRadius(4.0f)
-      .border(ColorF(0.24f, 0.28f, 0.36f, 1.0f))
+      .border(frameBorderColor)
       .borderWidth(1.0f)
       .build();
 
@@ -408,10 +410,10 @@ private:
       .name("vFileIcon")
       .rect(RectF(0, 0, 38, 24))
       .fixedSize(38, 24)
-      .roundBg(ColorF(0.22f, 0.26f, 0.34f, 1.0f))
+      .roundBg(tintBg(ColorF(0.22f, 0.26f, 0.34f, 1.0f)))
       .bgRadius(3.0f)
       .text("FILE")
-      .textColor(ColorF(0.85f, 0.90f, 0.96f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(10.0f)
       .build();
 
@@ -421,7 +423,7 @@ private:
       .rect(RectF(0, 0, 360, 20))
       .fixedSize(360, 20)
       .text("project_cut.mp4")
-      .textColor(ColorF(0.88f, 0.92f, 0.98f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -431,7 +433,7 @@ private:
       .rect(RectF(0, 0, 96, 20))
       .fixedSize(96, 20)
       .text("42.8 MB")
-      .textColor(ColorF(0.64f, 0.72f, 0.84f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .build();
   }
@@ -722,9 +724,9 @@ private:
       .paddingVh(8, 8)
       .flexColumn()
       .gap(8.0f)
-      .roundBg(ColorF(0.14f, 0.19f, 0.27f, 1.0f))
+      .roundBg(tintBg(ColorF(0.14f, 0.19f, 0.27f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.32f, 0.52f, 0.80f, 1.0f))
+      .border(tintLine(ColorF(0.32f, 0.52f, 0.80f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -734,7 +736,7 @@ private:
       .rect(RectF(0, 0, 124, 22))
       .fixedSize(124, 22)
       .text("Keyframe")
-      .textColor(ColorF(0.95f, 0.98f, 1.0f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -743,10 +745,10 @@ private:
       .name("hKeyframePreview")
       .rect(RectF(0, 0, 124, 90))
       .fixedSize(124, 90)
-      .roundBg(ColorF(0.20f, 0.30f, 0.45f, 1.0f))
+      .roundBg(tintBg(ColorF(0.20f, 0.30f, 0.45f, 1.0f)))
       .bgRadius(4.0f)
       .text("I-FRAME")
-      .textColor(ColorF(0.76f, 0.88f, 1.0f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -756,7 +758,7 @@ private:
       .rect(RectF(0, 0, 124, 32))
       .fixedSize(124, 32)
       .text("TC 00:00:00")
-      .textColor(ColorF(0.72f, 0.80f, 0.90f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .multiline(true)
       .build();
@@ -771,9 +773,9 @@ private:
       .paddingVh(10, 12)
       .flexColumn()
       .gap(10.0f)
-      .roundBg(ColorF(0.14f, 0.22f, 0.18f, 1.0f))
+      .roundBg(tintBg(ColorF(0.14f, 0.22f, 0.18f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.28f, 0.68f, 0.48f, 1.0f))
+      .border(tintLine(ColorF(0.28f, 0.68f, 0.48f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -783,7 +785,7 @@ private:
       .rect(RectF(0, 0, 316, 24))
       .fixedSize(316, 24)
       .text("Multi-GOP Segment")
-      .textColor(ColorF(0.95f, 1.0f, 0.96f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(13.0f)
       .build();
 
@@ -796,10 +798,10 @@ private:
       .name("hSegmentVideoTrack")
       .rect(RectF(0, 0, 316, 76))
       .fixedSize(316, 76)
-      .roundBg(ColorF(0.20f, 0.36f, 0.30f, 1.0f))
+      .roundBg(tintBg(ColorF(0.20f, 0.36f, 0.30f, 1.0f)))
       .bgRadius(4.0f)
       .text("Video Stream (Smart-Cut Copy)")
-      .textColor(ColorF(0.82f, 0.96f, 0.88f, 1.0f))
+      .textColor(bodyTextColor)
       .fontSize(12.0f)
       .build();
 
@@ -808,10 +810,10 @@ private:
       .name("hSegmentAudioTrack")
       .rect(RectF(0, 0, 316, 54))
       .fixedSize(316, 54)
-      .roundBg(ColorF(0.18f, 0.28f, 0.34f, 1.0f))
+      .roundBg(tintBg(ColorF(0.18f, 0.28f, 0.34f, 1.0f)))
       .bgRadius(4.0f)
       .text("Audio PCM/AAC Waveform")
-      .textColor(ColorF(0.76f, 0.88f, 0.96f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .build();
 
@@ -821,7 +823,7 @@ private:
       .rect(RectF(0, 0, 316, 40))
       .fixedSize(316, 40)
       .text("Oversized cross-axis card (250px > viewport height)")
-      .textColor(ColorF(0.74f, 0.86f, 0.78f, 1.0f))
+      .textColor(hintTextColor)
       .fontSize(11.0f)
       .multiline(true)
       .build();
@@ -837,9 +839,9 @@ private:
       .flexColumn()
       .gap(8.0f)
       .alignItems(AlignItems.center)
-      .roundBg(ColorF(0.24f, 0.18f, 0.12f, 1.0f))
+      .roundBg(tintBg(ColorF(0.24f, 0.18f, 0.12f, 1.0f)))
       .bgRadius(6.0f)
-      .border(ColorF(0.78f, 0.56f, 0.24f, 1.0f))
+      .border(tintLine(ColorF(0.78f, 0.56f, 0.24f, 1.0f)))
       .borderWidth(1.0f)
       .build();
 
@@ -849,7 +851,7 @@ private:
       .rect(RectF(0, 0, 62, 116))
       .fixedSize(62, 116)
       .text("CH")
-      .textColor(ColorF(0.98f, 0.88f, 0.62f, 1.0f))
+      .textColor(tintText(ColorF(0.98f, 0.88f, 0.62f, 1.0f)))
       .fontSize(12.0f)
       .multiline(true)
       .build();
@@ -953,4 +955,30 @@ private:
 struct ItemDimensions {
   float width;
   float height;
+}
+
+// Rows and cards keep no fixed color, also after being recycled for another
+// item kind. The lists create them during layout, so tests of the whole page
+// do not see them.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.test_fixture : fixedColorWidgets;
+
+  auto ui = makeHeadlessUiSystem();
+  auto rows = new VerticalItemsModel();
+  rows.resetItems(24);
+  auto cards = new HorizontalItemsModel();
+  cards.resetItems(24);
+  auto rowsTracker = ModelTracker!VerticalItemsModel(rows);
+  auto cardsTracker = ModelTracker!HorizontalItemsModel(cards);
+  VirtListProvider[] providers;
+  providers ~= new VerticalMediaProvider(ui, rowsTracker);
+  providers ~= new HorizontalStripProvider(ui, cardsTracker);
+  foreach (provider; providers) {
+    auto w = provider.createWidget(null);
+    foreach (i; 0 .. 24) {
+      provider.updateWidgetAt(w, i);
+      assert(fixedColorWidgets(w).length == 0);
+    }
+  }
 }
