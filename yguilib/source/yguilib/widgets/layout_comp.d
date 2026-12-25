@@ -8,6 +8,7 @@
 ///   Phase 4 - Alignment (JustifyContent, AlignItems)
 module yguilib.widgets.layout_comp;
 import std.typecons : Nullable;
+import yguilib.render.render_types : PointF;
 import yguilib.widgets.widget;
 
 /// How a single dimension (width or height) is sized.
@@ -343,6 +344,67 @@ class Anchor : WidgetComponent {
   Nullable!float bottom;
 }
 
+/// Names a widget as a target of `AttachedTo`.
+class AttachId : WidgetComponent {
+  this(string name) {
+    this.name = name;
+  }
+
+  /// Should be unique among the visible widgets: the first match in tree
+  /// order is used.
+  string name;
+}
+
+/**
+ * Places the widget over the widget whose `AttachId.name` is `target`,
+ * anywhere in the same window: `pivot` of this widget is put on `targetPoint`
+ * of the target. Only the position is set; the size comes from `Size` or
+ * `Anchor` as usual.
+ *
+ * Out-of-flow: takes no space in the parent, like an `Anchor` widget. While no
+ * target is shown, the widget and its children are neither painted nor hit;
+ * `Widget.visible` is not changed.
+ *
+ * The target may be attached too, if it comes earlier in the tree. The widget
+ * itself, its descendants and attached widgets later in the tree (with their
+ * descendants) are not used as targets.
+ */
+class AttachedTo : WidgetComponent {
+  this(string target) {
+    this.target = target;
+  }
+
+  AttachedTo withPivot(PointF pivot) {
+    this.pivot = pivot;
+    return this;
+  }
+
+  AttachedTo withTargetPoint(PointF targetPoint) {
+    this.targetPoint = targetPoint;
+    return this;
+  }
+
+  AttachedTo withKeepInParent(bool keepInParent) {
+    this.keepInParent = keepInParent;
+    return this;
+  }
+
+  /// `AttachId.name` of the target.
+  string target;
+  /// Point of this widget: (0, 0) is its left top corner, (1, 1) the right
+  /// bottom one. Values outside 0..1 leave a gap.
+  PointF pivot = PointF(0.5f, 0.5f);
+  /// Point of the target that `pivot` is put on, in the same units.
+  PointF targetPoint = PointF(0.5f, 0.5f);
+  /// Shifts the widget to stay in the content area of its parent. One that is
+  /// larger than the area is aligned to its left or top edge.
+  bool keepInParent = false;
+
+package(yguilib):
+  /// The last layout found the target. Written by `AttachSystem`.
+  bool isResolved = false;
+}
+
 unittest {
   // Insets constructors
   const Insets i1 = Insets.all(8.0f);
@@ -419,4 +481,17 @@ unittest {
   assert(!anch.left.isNull && anch.left.get == 5.0f);
   assert(!anch.right.isNull && anch.right.get == 15.0f);
   assert(!anch.bottom.isNull && anch.bottom.get == 20.0f);
+
+  // AttachedTo: centers by default
+  auto attached = new AttachedTo("playButton");
+  assert(attached.target == "playButton");
+  assert(attached.pivot == PointF(0.5f, 0.5f));
+  assert(attached.targetPoint == PointF(0.5f, 0.5f));
+  assert(!attached.keepInParent && !attached.isResolved);
+  attached.withPivot(PointF(0, 1))
+    .withTargetPoint(PointF(1, 0))
+    .withKeepInParent(true);
+  assert(attached.pivot == PointF(0, 1));
+  assert(attached.targetPoint == PointF(1, 0));
+  assert(attached.keepInParent);
 }

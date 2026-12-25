@@ -6,6 +6,7 @@ import std.math.traits : isFinite;
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget : Widget;
+import yguilib.widgets.internal.layout_axis : isOutOfFlow;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
   WidgetSystemContext, WidgetSystemHost;
@@ -145,7 +146,7 @@ private:
 
   static Widget findFirstScrollChild(Widget w) {
     foreach (child; w.getChildren()) {
-      if (child.visible && child.components.anchor is null) {
+      if (child.visible && !isOutOfFlow(child)) {
         return child;
       }
     }

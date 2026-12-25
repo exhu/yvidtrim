@@ -9,7 +9,7 @@ import yguilib.widgets.widget;
 import yguilib.widgets.layout_comp;
 import yguilib.widgets.drawing_comp;
 import yguilib.widgets.internal.layout_axis : crossOuterSize,
-  mainOuterSize, wrapBaseMainOuterSize, wrapFitEpsilon;
+  isOutOfFlow, mainOuterSize, wrapBaseMainOuterSize, wrapFitEpsilon;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 import yguilib.widgets.internal.text_label_cache : TextLayoutKey,
   textContentSize;
@@ -44,7 +44,7 @@ PointF calcPaddingAndBorder(
 PointF calcContentSize(Widget w, Renderer r) {
   if (w.components.scrollableArea !is null) {
     foreach (child; w.getChildren()) {
-      if (child.visible && child.components.anchor is null) {
+      if (child.visible && !isOutOfFlow(child)) {
         return PointF(child.rect.width, child.rect.height);
       }
     }
@@ -102,13 +102,13 @@ PointF calcContentSize(Widget w, Renderer r) {
   return textSz;
 }
 
-/// Largest outer width and height among the non-anchored children of `w`,
+/// Largest outer width and height among the in-flow children of `w`,
 /// visible or not.
 PointF calcLargestChildSize(const Widget w) {
   import std.algorithm.comparison : max;
   PointF size = PointF(0.0f, 0.0f);
   foreach (child; w.getChildren()) {
-    if (child.components.anchor is null) {
+    if (!isOutOfFlow(child)) {
       size.x = max(size.x, crossOuterSize(child, false));
       size.y = max(size.y, mainOuterSize(child, false));
     }
@@ -162,7 +162,7 @@ Nullable!PointF tryCalcFlexContentSize(
   float crossMax = 0.0f;
 
   foreach (child; w.getChildren()) {
-    if (!child.visible || child.components.anchor !is null) {
+    if (!child.visible || isOutOfFlow(child)) {
       continue;
     }
     const float mainDim = mainOuterSize(child, isRow);
@@ -210,7 +210,7 @@ Nullable!PointF tryCalcWrappedFlexContentSize(
   float totalCross = 0.0f;
 
   foreach (child; w.getChildren()) {
-    if (!child.visible || child.components.anchor !is null) {
+    if (!child.visible || isOutOfFlow(child)) {
       continue;
     }
     const float itemMain = wrapBaseMainOuterSize(child, isRow);
@@ -252,7 +252,7 @@ Nullable!PointF tryCalcWrappedFlexContentSize(
   return Nullable!PointF(size);
 }
 
-/// Computes bounding box of visible non-anchored children including margins.
+/// Computes bounding box of visible in-flow children including margins.
 Nullable!PointF tryCalcChildrenBoundingBox(const Widget w) {
   if (w.getChildren().length == 0) {
     return Nullable!PointF.init;
@@ -261,7 +261,7 @@ Nullable!PointF tryCalcChildrenBoundingBox(const Widget w) {
   size_t visibleCount = 0;
   PointF boundingSize = PointF(0.0f, 0.0f);
   foreach (child; w.getChildren()) {
-    if (!child.visible || child.components.anchor !is null) {
+    if (!child.visible || isOutOfFlow(child)) {
       continue;
     }
     import std.algorithm.comparison : max;

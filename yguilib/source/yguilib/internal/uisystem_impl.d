@@ -34,6 +34,7 @@ import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
   WidgetView;
+import yguilib.widgets.internal.attach_system : AttachSystem;
 import yguilib.widgets.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widgets.internal.focus_system : FocusSystem;
 import yguilib.widgets.internal.input_system;
@@ -82,6 +83,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new LayoutSystem());
     pipeline.registerSystem(new VirtListSystem(this));
     pipeline.registerSystem(new ScrollSystem(this));
+    pipeline.registerSystem(new AttachSystem());
     pipeline.registerSystem(new WidgetPainterSystem());
     pipeline.registerSystem(new FocusRingSystem(focusSystem));
     debug {
@@ -2938,6 +2940,104 @@ unittest {
   h.ui.dispatchDiscreteEvent(esc, dirty);
   assert(drainCancelSenders(h.ui).length == 0);
   assert(ctrl.seen == [AppEvent.Kind.keyDown]);
+  h.ui.popController();
+}
+
+// `KeyEvents.anyKey` in a shown dialog: every key, Tab, Enter and Esc too,
+// sends only that event, not the command bound to it, a dialog cancel or a
+// focus change. A lone modifier sends nothing.
+unittest {
+  import yguilib.commands.context : globalInputContext;
+  import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
+  import yguilib.controls.dialog : closeDialog, showDialog;
+  import yguilib.events.keyboard : KeyChord;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.input_comp : KeyEvents;
+
+  struct AnyKeyCommands {
+    CommandDef play;
+  }
+
+  auto h = makeModalHarness();
+  string[] log;
+  auto ctrl = new OrderLogController(h.ui, &log, nullEventId);
+  h.ui.pushController(ctrl);
+  immutable CommandInfo[] infos = [CommandInfo("play", "Play")];
+  const cmds = h.ui.getCommands().registerSet!AnyKeyCommands(
+    "test.anyKey", infos
+  );
+  const anyKey = h.ui.getEvents().register("test.anyKey.pressed");
+
+  // Every key used below fires the command, also while a dialog is shown.
+  const KeyChord space = KeyChord(Keycode.space, Scancode.space, 0);
+  const KeyChord tab = KeyChord(Keycode.tab, Scancode.tab, 0);
+  const KeyChord enter = KeyChord(Keycode.return_, Scancode.return_, 0);
+  const KeyChord esc = KeyChord(Keycode.escape, Scancode.escape, 0);
+  foreach (chord; [space, tab, enter, esc]) {
+    KeyBinding b;
+    b.chord = chord;
+    b.context = globalInputContext;
+    b.command = cmds.play.id;
+    b.repeat = true;
+    h.ui.getCommands().bindKey(b);
+  }
+
+  auto keys = new KeyEvents();
+  keys.anyKey = anyKey;
+  keys.capturesFocused = true;
+  auto hint = WidgetBuilder.make(h.ui)
+    .parent(h.a)
+    .name("hint")
+    .bounds(10, 10, 100, 20)
+    .focus(false)
+    .component(keys)
+    .build();
+  WidgetBuilder.make(h.ui)
+    .parent(h.a)
+    .name("other")
+    .bounds(10, 40, 100, 20)
+    .focus(false)
+    .build();
+
+  /// Presses and releases a key; returns all the events that it sent.
+  AppEvent[] press(in KeyChord c, bool isRepeat) {
+    const k = AppEvent.KeyData(1, c.key, c.scancode, c.mods, isRepeat);
+    h.ui.dispatchForTest(AppEvent.keyEvent(AppEvent.Kind.keyDown, k));
+    h.ui.dispatchForTest(AppEvent.keyEvent(AppEvent.Kind.keyUp, k));
+    return h.ui.takeQueuedForTest();
+  }
+
+  bool isPlay(AppEvent[] sent) {
+    return sent.length == 1 && cmds.play.matches(sent[0]);
+  }
+
+  showDialog(h.ui, h.a);
+  h.ui.focusWidget(hint);
+  h.ui.takeQueuedForTest();
+  foreach (chord; [space, tab, enter, esc]) {
+    AppEvent[] sent = press(chord, false);
+    assert(sent.length == 1);
+    assert(sent[0].getKind() == AppEvent.Kind.view);
+    assert(sent[0].getView().id == anyKey);
+    assert(sent[0].getView().widget is hint);
+    assert(press(chord, true).length == 0);
+    assert(h.ui.getFocusedWidget() is hint);
+  }
+  const KeyChord shift = KeyChord(
+    Keycode.lshift, Scancode.lshift, Keymod.lshift
+  );
+  assert(press(shift, false).length == 0);
+  assert(ctrl.seen.length == 0);
+
+  // Without `anyKey` the same keys do their usual work.
+  keys.isActive = false;
+  assert(isPlay(press(space, false)));
+  assert(press(tab, false).length == 0);
+  assert(h.ui.getFocusedWidget() !is hint);
+  keys.isActive = true;
+  closeDialog(h.ui, h.a);
+  h.ui.takeQueuedForTest();
+  assert(isPlay(press(space, false)));
   h.ui.popController();
 }
 

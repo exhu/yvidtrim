@@ -142,6 +142,7 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
   `capturesFocused` takes keys before controllers while focus is inside;
   `worksUnfocused` takes them after controllers when no focused control does
   (`isPreferred` picks among several); `isActive = false` ignores it.
+  `anyKey` is sent for every key without a binding (e.g. to close an overlay).
   Examples: `tabcontrol.d`, `scrollable_textbox.d`.
 - Inside `yguilib`, reuse shared composite helpers from
   `yguilib.controls.internal.composite_view` and register the `WidgetView` +

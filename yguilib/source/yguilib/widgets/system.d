@@ -204,6 +204,9 @@ abstract class WidgetSystem {
   enum int virtListSystemPriority = 5;
   /// Priority constant for ScrollSystem.
   enum int scrollSystemPriority = 10;
+  /// Priority constant for AttachSystem (after every system that places
+  /// widgets, including the popup menu and tooltip ones at 20).
+  enum int attachSystemPriority = 30;
   /// Priority constant for WidgetPainterSystem.
   enum int painterSystemPriority = 0;
   /// Priority constant for FocusRingSystem (draws over the painted widgets,

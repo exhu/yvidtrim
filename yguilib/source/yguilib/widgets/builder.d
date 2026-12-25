@@ -17,9 +17,9 @@ import yguilib.widgets.drawing_comp : Background, Border, CustomDraw,
   DebugDrawComponent, TextLabel;
 import yguilib.widgets.input_comp : CursorCapture, DefaultButton, Focus,
   KeyboardEvent, MouseEvent, ViewportCapture;
-import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
-  FlexContainer, FlexDirection, FlexWrap, Insets, JustifyContent, Size,
-  SizingMode;
+import yguilib.widgets.layout_comp : AlignItems, Anchor, AttachedTo, AttachId,
+  Dimension, FlexContainer, FlexDirection, FlexWrap, Insets, JustifyContent,
+  Size, SizingMode;
 import yguilib.widgets.scroll_comp : ScrollableArea;
 import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
 import yguilib.widgets.virtlist_comp : VirtListComponent, VirtListProvider;
@@ -394,6 +394,22 @@ final class WidgetBuilder {
   WidgetBuilder anchorBottom(float bottom) {
     import std.typecons : nullable;
     ensureAnchor().bottom = nullable(bottom);
+    return this;
+  }
+
+  /// Names the widget as a target of `attachedTo` (see `AttachId`).
+  WidgetBuilder attachId(string attachName) {
+    fWidget.components.attachId = new AttachId(attachName);
+    return this;
+  }
+
+  /// Puts `pivot` of this widget on `targetPoint` of the widget with the
+  /// `attachId` `target`; both points are 0..1. To keep the widget in its
+  /// parent, pass an `AttachedTo` to `component` instead.
+  WidgetBuilder attachedTo(string target, PointF pivot, PointF targetPoint) {
+    fWidget.components.attachedTo = new AttachedTo(target)
+      .withPivot(pivot)
+      .withTargetPoint(targetPoint);
     return this;
   }
 
@@ -1249,6 +1265,8 @@ unittest {
     .borderDashGap(3.0f)
     .anchorRight(5.0f)
     .anchorBottom(2.0f)
+    .attachId("anchoredId")
+    .attachedTo("otherId", PointF(0.0f, 1.0f), PointF(1.0f, 0.5f))
     .paddingTop(1.0f)
     .paddingRight(2.0f)
     .paddingBottom(3.0f)
@@ -1269,6 +1287,10 @@ unittest {
   assert(anchored.components.anchor.right.get == 5.0f);
   assert(anchored.components.anchor.bottom.get == 2.0f);
   assert(anchored.components.anchor.left.isNull);
+  assert(anchored.components.attachId.name == "anchoredId");
+  assert(anchored.components.attachedTo.target == "otherId");
+  assert(anchored.components.attachedTo.pivot == PointF(0.0f, 1.0f));
+  assert(anchored.components.attachedTo.targetPoint == PointF(1.0f, 0.5f));
   assert(anchored.components.size.padding == Insets(1, 2, 3, 4));
   assert(anchored.components.size.width.mode == SizingMode.fraction);
   assert(anchored.components.size.height.mode == SizingMode.fixed);

@@ -10,7 +10,8 @@ import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
 final class VisibleWidgetsCollector {
   /// recalculate visible list to use for layout and painter system.
   /// When ignoreClipChildren is true, Widget.clipChildren is ignored and
-  /// clipping rectangles are not propagated to children.
+  /// clipping rectangles are not propagated to children. Otherwise subtrees
+  /// of `AttachedTo` widgets without a shown target are left out.
   VisibleWidgets collectVisibleWithRenderer(
     Widget root,
     Renderer r,
@@ -67,6 +68,11 @@ private:
     in ParentCollectState parent
   ) {
     if (!w.visible) {
+      return;
+    }
+    // The unclipped pass keeps it: the layout needs it to find the target.
+    if (!ctx.ignoreClipChildren && w.components.attachedTo !is null &&
+        !w.components.attachedTo.isResolved) {
       return;
     }
     const float absX = parent.x + w.rect.x;

@@ -14,6 +14,7 @@
 module yguilib.widgets.update_checker;
 
 import std.typecons : Nullable;
+import yguilib.widgets.layout_comp : AttachedTo;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 
 /// A widget changed without the `Widget.update` call that shows the change.
@@ -201,14 +202,14 @@ private:
 
 // Layout groups come first; the order matches hashesFromWidget.
 immutable string[] groupNames = [
-  "size", "anchor", "flexContainer", "border width", "scroll offset",
-  "clipChildren", "auto-sized text",
+  "size", "anchor", "attachId", "attachedTo", "flexContainer",
+  "border width", "scroll offset", "clipChildren", "auto-sized text",
   "background", "border", "text", "icon", "video surface", "content offset",
   "clipContents", "inputEnabled", "customDraw",
 ];
 enum size_t groupCount = groupNames.length;
-enum size_t layoutGroupCount = 7;
-enum size_t autoSizeTextGroup = 6;
+enum size_t layoutGroupCount = 9;
+enum size_t autoSizeTextGroup = 8;
 
 size_t[groupCount] hashesFromWidget(Widget w) {
   import yguilib.widgets.internal.layout_content_size :
@@ -218,6 +219,8 @@ size_t[groupCount] hashesFromWidget(Widget w) {
   size_t[groupCount] h = [
     hashFromComponent(c.size),
     hashFromComponent(c.anchor),
+    hashFromComponent(c.attachId),
+    attachedToHash(c.attachedTo),
     hashFromComponent(c.flexContainer),
     hashOf(borderWidthFromComponent(c.border)),
     c.scrollableArea is null ? 0 : hashOf(c.scrollableArea.offset),
@@ -261,6 +264,17 @@ size_t hashField(T)(ref const T field, size_t seed) {
   }
 }
 
+/// Skips `isResolved`, which the layout writes; 0 if `comp` is null.
+size_t attachedToHash(const AttachedTo comp) {
+  if (comp is null) {
+    return 0;
+  }
+  size_t h = hashOf(comp.target, 1);
+  h = hashOf(comp.pivot, h);
+  h = hashOf(comp.targetPoint, h);
+  return hashOf(comp.keepInParent, h);
+}
+
 size_t textContentHash(Widget w) {
   const label = w.components.textLabel;
   if (label is null) {
@@ -299,8 +313,8 @@ size_t videoSurfaceHash(Widget w) {
 version (unittest) {
   import yguilib.render.render_types : ColorF, PointF, RectF;
   import yguilib.widgets.drawing_comp : Background;
-  import yguilib.widgets.layout_comp : Anchor, Dimension, Insets, Size,
-    SizingMode;
+  import yguilib.widgets.layout_comp : Anchor, AttachId, Dimension, Insets,
+    Size, SizingMode;
   import yguilib.widgets.test_fixture : WidgetFixture;
 
   /// Root with a fixed-size text child and a snapshot of both.
@@ -392,6 +406,29 @@ unittest {
   import std.typecons : nullable;
   t.child.components.anchor.left = nullable(3.0f);
   t.expectMissed("anchor", WidgetUpdateScope.layout);
+}
+
+// Attachment fields are layout inputs, except the one the layout writes.
+unittest {
+  auto t = CheckedTree.make();
+  t.child.components.attachId = new AttachId("a");
+  t.expectMissed("attachId", WidgetUpdateScope.layout);
+  t.child.components.attachId.name = "b";
+  t.expectMissed("attachId", WidgetUpdateScope.layout);
+
+  auto attached = new AttachedTo("target");
+  t.child.components.attachedTo = attached;
+  t.expectMissed("attachedTo", WidgetUpdateScope.layout);
+  attached.isResolved = true;
+  t.checker.assertNoneMissed(t.root);
+  attached.target = "other";
+  t.expectMissed("attachedTo", WidgetUpdateScope.layout);
+  attached.pivot = PointF(0, 0);
+  t.expectMissed("attachedTo", WidgetUpdateScope.layout);
+  attached.targetPoint = PointF(1, 1);
+  t.expectMissed("attachedTo", WidgetUpdateScope.layout);
+  attached.keepInParent = true;
+  t.expectMissed("attachedTo", WidgetUpdateScope.layout);
 }
 
 // Visibility: hiding and showing without a mark. The flags of a hidden widget

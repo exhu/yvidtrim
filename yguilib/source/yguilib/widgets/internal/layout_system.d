@@ -10,7 +10,8 @@ import yguilib.widgets.layout_comp;
 import yguilib.widgets.system : SystemPhase, TwoPassWidgetSystem,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
-import yguilib.widgets.internal.layout_axis : crossOuterSize;
+import yguilib.widgets.internal.layout_axis : crossOuterSize,
+  isOutOfFlow;
 import yguilib.widgets.internal.layout_dimension : computeDimension,
   DimensionParams;
 import yguilib.widgets.internal.layout_content_size : calcContentSize,
@@ -353,7 +354,7 @@ private:
   Widget[] collectVisibleFlexChildren(Widget w) {
     clearChildBuf();
     foreach (child; w.getChildren()) {
-      if (child.visible && child.components.anchor is null) {
+      if (child.visible && !isOutOfFlow(child)) {
         childBuf ~= child;
       }
     }

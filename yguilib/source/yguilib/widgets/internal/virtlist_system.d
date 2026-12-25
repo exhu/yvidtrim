@@ -9,7 +9,8 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
-import yguilib.widgets.internal.layout_axis : crossSize, assignCrossSize;
+import yguilib.widgets.internal.layout_axis : assignCrossSize, crossSize,
+  isOutOfFlow;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 import yguilib.widgets.internal.layout_flex : updateFlexChildTextHeight;
 import yguilib.widgets.internal.layout_system : LayoutSystem;
@@ -1047,7 +1048,7 @@ private:
 
   static bool hasVisibleFlowChild(const Widget w) {
     foreach (child; w.getChildren()) {
-      if (child.visible && child.components.anchor is null) {
+      if (child.visible && !isOutOfFlow(child)) {
         return true;
       }
     }

@@ -11,6 +11,13 @@ import yguilib.widgets.layout_comp : Dimension, FlexDirection, Size,
 
 package(yguilib):
 
+/// Returns true if `w` takes no space in its parent: it is placed by its
+/// `Anchor` or `AttachedTo`.
+bool isOutOfFlow(const Widget w) nothrow @safe @nogc {
+  assert(w !is null);
+  return w.components.anchor !is null || w.components.attachedTo !is null;
+}
+
 /// Axis projection helper mapping main/cross layout operations to X/Y.
 struct Axis {
   bool isRow = true;

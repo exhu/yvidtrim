@@ -5,6 +5,7 @@
 module yguilib.widgets.internal.key_events_system;
 
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
+import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.widgets.input_comp : KeyEvents;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -17,6 +18,26 @@ import yguilib.widgets.widget_view : passViewEvent;
 package(yguilib):
 
 /**
+ * True if a `KeyEvents` with `capturesFocused` and `anyKey`, at or above
+ * `focused` (allowed to be null) within `scopeRoot` (null = unscoped), is
+ * usable. `KeyEventsSystem` then takes every key but the modifiers, so
+ * `FocusSystem`, which runs earlier, must leave Tab and F6 alone.
+ */
+bool capturesAnyKey(Widget focused, Widget scopeRoot) {
+  for (Widget w = focused; w !is null; w = w.getParent()) {
+    const keys = w.components.keyEvents;
+    if (keys !is null && keys.capturesFocused && !keys.anyKey.isNull &&
+        KeyEventsSystem.usableTarget(w, scopeRoot) !is null) {
+      return true;
+    }
+    if (w is scopeRoot) {
+      break;
+    }
+  }
+  return false;
+}
+
+/**
  * Finds the control that a key belongs to within the current focus scope
  * (`scopeRootFromRoot`), sends the event of its binding and consumes the key.
  *
@@ -26,6 +47,8 @@ package(yguilib):
  * - Bubble pass, after controllers: the same walk over the other components,
  *   then the ones with `worksUnfocused` among the visible widgets: the topmost
  *   preferred one, else the topmost one.
+ * - A component with `KeyEvents.anyKey` matches every key that is not only a
+ *   modifier, after its own bindings.
  * - A component is skipped while inactive or while its widget or its target is
  *   released, hidden or disabled.
  * - Nothing happens while a viewport is captured.
@@ -156,21 +179,38 @@ private:
     in AppEvent.KeyData k,
     Widget scopeRoot
   ) {
+    Widget target = usableTarget(owner, scopeRoot);
+    if (target is null) {
+      return Match.init;
+    }
     KeyEvents keys = owner.components.keyEvents;
-    if (!keys.isActive || !isUsable(owner)) {
-      return Match.init;
-    }
-    Widget target = keys.target !is null ? keys.target : owner;
-    if (!isUsable(target) || (scopeRoot !is null && target !is scopeRoot &&
-        !target.isChildOf(scopeRoot))) {
-      return Match.init;
-    }
     foreach (ref binding; keys.bindings) {
       if (binding.chord.matches(k)) {
         return Match(target, binding);
       }
     }
+    if (!keys.anyKey.isNull && !isModifierKey(k)) {
+      return Match(
+        target, KeyEvents.Binding(KeyChord.init, keys.anyKey, false)
+      );
+    }
     return Match.init;
+  }
+
+  /// Returns the widget that sends the events of the `KeyEvents` of `owner`,
+  /// or null if the component is not usable or the widget is not within
+  /// `scopeRoot` (null = unscoped).
+  static Widget usableTarget(Widget owner, Widget scopeRoot) {
+    KeyEvents keys = owner.components.keyEvents;
+    if (!keys.isActive || !isUsable(owner)) {
+      return null;
+    }
+    Widget target = keys.target !is null ? keys.target : owner;
+    if (!isUsable(target) || (scopeRoot !is null && target !is scopeRoot &&
+        !target.isChildOf(scopeRoot))) {
+      return null;
+    }
+    return target;
   }
 
   static bool isUsable(Widget w) {
@@ -179,9 +219,37 @@ private:
   }
 }
 
+private:
+
+/// True for a key that is only a modifier or a lock. The scancode counts only
+/// without a keycode, so a Caps Lock key remapped to Esc is Esc.
+bool isModifierKey(in AppEvent.KeyData k) nothrow @safe @nogc {
+  switch (k.key) {
+  case Keycode.lctrl, Keycode.rctrl, Keycode.lshift, Keycode.rshift,
+      Keycode.lalt, Keycode.ralt, Keycode.lgui, Keycode.rgui,
+      Keycode.lmeta, Keycode.rmeta, Keycode.lhyper, Keycode.rhyper,
+      Keycode.mode, Keycode.level5Shift,
+      Keycode.capslock, Keycode.numlockclear, Keycode.scrolllock:
+    return true;
+  case Keycode.unknown:
+    break;
+  default:
+    return false;
+  }
+  switch (k.scancode) {
+  case Scancode.lctrl, Scancode.rctrl, Scancode.lshift, Scancode.rshift,
+      Scancode.lalt, Scancode.ralt, Scancode.lgui, Scancode.rgui,
+      Scancode.mode, Scancode.capslock, Scancode.numlockclear,
+      Scancode.scrolllock:
+    return true;
+  default:
+    return false;
+  }
+}
+
 version (unittest) {
   import yguilib.events.event_id : EventId;
-  import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
+  import yguilib.events.keyboard : Keymod;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.input_comp : Focus;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost, WidgetFixture;
@@ -338,4 +406,90 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
   ), ctx).consumed);
+}
+
+// `anyKey`: every key without a binding, but no lone modifiers or locks.
+unittest {
+  auto f = new KeysFixture();
+  WidgetSystemContext ctx;
+  ctx.host = f.host;
+  ctx.root = f.root;
+  KeyEvents keys = f.outer.components.keyEvents;
+  keys.capturesFocused = true;
+  keys.anyKey = EventId(20);
+  f.host.focusWidget(f.leaf);
+
+  /// Sends a key down to the capture pass; returns whether it was consumed.
+  bool send(Keycode kc, Scancode sc, ushort mod, bool isRepeat) {
+    f.host.sentEvents = null;
+    return f.sys.handleCaptureEvent(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, kc, sc, mod, isRepeat)
+    ), ctx).consumed;
+  }
+
+  /// Asserts that the last key sent only the event `id` from `outer`.
+  void assertSent(uint id) {
+    assert(f.host.sentEvents.length == 1);
+    assert(f.host.sentEvents[0].getView().id == EventId(id));
+    assert(f.host.sentEvents[0].getView().widget is f.outer);
+  }
+
+  assert(send(Keycode.q, Scancode.q, 0, false));
+  assertSent(20);
+  assert(send(Keycode.escape, Scancode.escape, 0, false));
+  assertSent(20);
+  assert(send(Keycode.tab, Scancode.tab, Keymod.lshift, false));
+  assertSent(20);
+  // Esc on a remapped Caps Lock.
+  assert(send(Keycode.escape, Scancode.capslock, 0, false));
+  assertSent(20);
+  // A binding wins, but only with its own modifiers.
+  assert(send(Keycode.j, Scancode.j, 0, false));
+  assertSent(1);
+  assert(send(Keycode.j, Scancode.j, Keymod.lctrl, false));
+  assertSent(20);
+
+  // A repeat is consumed without an event.
+  assert(send(Keycode.q, Scancode.q, 0, true));
+  assert(f.host.sentEvents.length == 0);
+
+  // Lone modifiers and locks, also without a keycode.
+  assert(!send(Keycode.lshift, Scancode.lshift, Keymod.lshift, false));
+  assert(!send(Keycode.rctrl, Scancode.rctrl, Keymod.rctrl, false));
+  assert(!send(Keycode.lalt, Scancode.lalt, Keymod.lalt, false));
+  assert(!send(Keycode.mode, Scancode.ralt, 0, false));
+  assert(!send(Keycode.rgui, Scancode.rgui, Keymod.rgui, false));
+  assert(!send(Keycode.capslock, Scancode.capslock, Keymod.caps, false));
+  assert(!send(Keycode.numlockclear, Scancode.numlockclear, 0, false));
+  assert(!send(Keycode.unknown, Scancode.lshift, 0, false));
+  assert(f.host.sentEvents.length == 0);
+
+  keys.isActive = false;
+  assert(!send(Keycode.q, Scancode.q, 0, false));
+}
+
+// `capturesAnyKey` agrees with what the capture pass takes.
+unittest {
+  auto f = new KeysFixture();
+  KeyEvents keys = f.outer.components.keyEvents;
+  keys.capturesFocused = true;
+  assert(!capturesAnyKey(f.leaf, f.root));
+  keys.anyKey = EventId(20);
+  assert(capturesAnyKey(f.outer, f.root));
+  assert(capturesAnyKey(f.leaf, f.root));
+  assert(capturesAnyKey(f.leaf, null));
+  assert(!capturesAnyKey(null, f.root));
+  assert(!capturesAnyKey(f.other, f.root));
+  // Above the scope.
+  assert(!capturesAnyKey(f.leaf, f.inner));
+
+  keys.capturesFocused = false;
+  assert(!capturesAnyKey(f.leaf, f.root));
+  keys.capturesFocused = true;
+  keys.isActive = false;
+  assert(!capturesAnyKey(f.leaf, f.root));
+  keys.isActive = true;
+  keys.target = f.other;
+  f.other.visible = false;
+  assert(!capturesAnyKey(f.leaf, f.root));
 }

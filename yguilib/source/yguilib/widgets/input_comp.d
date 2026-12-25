@@ -79,6 +79,12 @@ final class KeyEvents : WidgetComponent {
     bool repeats;
   }
   Binding[] bindings;
+  /// Sent without payload for a key down that none of `bindings` matches,
+  /// whatever its modifiers (null = off). A repeated key is consumed without
+  /// an event. Keys that are only modifiers or locks (Shift, Ctrl, Alt, Gui,
+  /// Caps Lock and so on) are ignored. With `capturesFocused` it also takes
+  /// Tab and F6 from the focus navigation while the focus is inside.
+  EventId anyKey;
   /// Takes the keys before controllers while the focus is inside.
   bool capturesFocused;
   /// Gets the keys while no other control claims them.
@@ -377,6 +383,7 @@ unittest {
   assert(defBtn !is null);
   auto kb = new KeyboardEvent();
   assert(kb.activate.isNull);
+  assert(new KeyEvents().anyKey.isNull);
   auto vc = new ViewportCapture();
   assert(vc.contextName.length == 0);
   assert(!vc.captureOnClick);

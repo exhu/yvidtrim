@@ -103,6 +103,8 @@ struct WidgetComponents {
   FlexContainer flexContainer;
   Size size;
   Anchor anchor;
+  AttachId attachId;
+  AttachedTo attachedTo;
 
   // drawing
   Background background;
@@ -318,7 +320,8 @@ private:
 ///   alignment within fixed bounds changed.
 /// - `layout`: Marks this widget and its ancestors `layoutDirty = true` and
 ///   `dirty = true`. Use when `visible`, `rect`, `Size`, `FlexContainer`,
-///   `Anchor`, padding, margin, or border width changed.
+///   `Anchor`, `AttachId`, `AttachedTo`, padding, margin, or border width
+///   changed.
 /// - `all`: Recomputes `parentView` for the subtree, marks ancestors
 ///   `layoutDirty`, and marks this widget and all descendants `dirty` and
 ///   `layoutDirty`. Safe catch-all and full-tree invalidation (e.g. window
@@ -336,9 +339,9 @@ enum WidgetUpdateScope {
   /// widget and never triggers layout recalculation.
   visuals,
   /// Geometry, visibility, or layout components changed (e.g. `visible`,
-  /// `rect`, `Size`, `FlexContainer`, `Anchor`, padding, margin, or border
-  /// width). Marks this widget and its ancestors `layoutDirty = true` and
-  /// `dirty = true`.
+  /// `rect`, `Size`, `FlexContainer`, `Anchor`, `AttachId`, `AttachedTo`,
+  /// padding, margin, or border width). Marks this widget and its ancestors
+  /// `layoutDirty = true` and `dirty = true`.
   layout,
   /// Full invalidation: recomputes `parentView` for the subtree, marks
   /// ancestors `layoutDirty`, and marks this widget and all descendants

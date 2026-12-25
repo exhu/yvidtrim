@@ -10,6 +10,7 @@ import yguilib.render.render_types : PointF;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.input_comp : Focus;
+import yguilib.widgets.internal.key_events_system : capturesAnyKey;
 import yguilib.widgets.system : SystemEventResult, SystemPhase,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidget, VisibleWidgets;
@@ -23,7 +24,8 @@ import yguilib.widgets.widget_view : passViewEvent;
  * - Tab / Shift+Tab (repeats allowed) cycle inside the focused group.
  * - F6 / Shift+F6 move to the next/previous non-empty group and restore
  *   its last focused member.
- * - These keys are handled in the capture pass (before controllers).
+ * - These keys are handled in the capture pass (before controllers), unless
+ *   the focus is inside a `KeyEvents` that captures `KeyEvents.anyKey`.
  * - A mouse button press focuses the nearest focusable ancestor-or-self
  *   of the topmost hit widget (not consumed).
  *
@@ -68,7 +70,7 @@ final class FocusSystem : WidgetSystem {
     }
     tree.rebuildFromRoot(treeRootForWidget(fFocused));
     bool changed = dropInvalidFocus();
-    if (action != FocusKeyAction.none) {
+    if (action != FocusKeyAction.none && !isAnyKeyCaptured()) {
       changed = runKeyAction(action) || changed;
       return SystemEventResult(true, changed);
     }
@@ -195,6 +197,13 @@ private:
       return SystemEventResult(true, true);
     }
     return SystemEventResult(false, false);
+  }
+
+  /// True if the `KeyEvents` around the focused widget take every key.
+  bool isAnyKeyCaptured() {
+    return fFocused !is null && capturesAnyKey(
+      fFocused, scopeRootFromRoot(treeRootForWidget(fFocused))
+    );
   }
 
   void rememberRoot(Widget root) {
@@ -1165,4 +1174,41 @@ unittest {
   assert(tb.tab() is a);
   panel.inputEnabled = true;
   assert(tb.tab() is d1);
+}
+
+// Tab and F6 are left alone while the focus is inside a capturing `anyKey`.
+unittest {
+  import yguilib.widgets.input_comp : KeyEvents;
+
+  auto tb = new FocusTestBed();
+  const RectF r = RectF(0, 0, 10, 10);
+  Widget a = tb.focusable(tb.root, r);
+  Widget b = tb.focusable(tb.root, r);
+  auto keys = new KeyEvents();
+  keys.capturesFocused = true;
+  keys.anyKey = EventId(20);
+  a.components.keyEvents = keys;
+
+  /// True if the key was consumed; the focus must stay when it was not.
+  bool isTaken(Keycode kc, Scancode sc, ushort mod) {
+    Widget before = tb.fs.getFocusedWidget();
+    const bool consumed = tb.send(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, kc, sc, mod, false)
+    )).consumed;
+    assert(consumed || tb.fs.getFocusedWidget() is before);
+    return consumed;
+  }
+
+  tb.fs.focusWidget(a);
+  assert(!isTaken(Keycode.tab, Scancode.tab, 0));
+  assert(!isTaken(Keycode.tab, Scancode.tab, Keymod.lshift));
+  assert(!isTaken(Keycode.f6, Scancode.f6, 0));
+
+  // Inactive, not capturing, or the focus elsewhere: Tab moves the focus.
+  keys.isActive = false;
+  assert(tb.tab() is b);
+  keys.isActive = true;
+  assert(tb.tab() is a);
+  keys.capturesFocused = false;
+  assert(tb.tab() is b);
 }

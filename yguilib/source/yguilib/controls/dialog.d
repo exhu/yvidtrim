@@ -216,7 +216,8 @@ private:
 /**
  * Fluent builder for a dialog header row (height
  * `DialogStyle.headerHeight`): a left-aligned title label (named
- * `<name>Title`) and a Close button emitting a view event.
+ * `<name>Title`), an optional extra button (`<name>ExtraBtn`) and a Close
+ * button, both emitting a view event.
  */
 struct DialogHeaderBuilder {
   /// Sets the header widget name (default `"dialogHeader"`).
@@ -241,6 +242,14 @@ struct DialogHeaderBuilder {
   /// `DialogEvents.close`); null builds no Close button.
   ref DialogHeaderBuilder closeEvent(EventId id) return {
     fClose.setId(id);
+    return this;
+  }
+
+  /// Adds a button before the Close button that emits the view event `id`; a
+  /// null `id` builds none (the default).
+  ref DialogHeaderBuilder extraButton(string text, EventId id) return {
+    fExtraText = text;
+    fExtraEvent = id;
     return this;
   }
 
@@ -277,19 +286,23 @@ struct DialogHeaderBuilder {
       .textAlign(TextLabel.Alignment.left)
       .build();
 
+    if (!fExtraEvent.isNull) {
+      headerButton(headerName ~ "ExtraBtn", fExtraText, fExtraEvent)
+        .sizing(SizeOptions()
+          .withAutoWidth()
+          .withMinWidth(look.closeButtonWidth)
+          .withFixedHeight(look.closeButtonHeight))
+        .build(ui, header,
+          RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
+    }
     const EventId closeId = fClose.resolve(
       ui.getEvents(), ui.getEvents().set!DialogEvents().close
     );
     if (!closeId.isNull) {
-      ButtonBuilder btn;
-      btn.name(orDefault(closeName, headerName ~ "CloseBtn"))
-        .text("Close")
+      const string btnName = orDefault(closeName, headerName ~ "CloseBtn");
+      headerButton(btnName, "Close", closeId)
         .sizing(SizeOptions.fixed(
           look.closeButtonWidth, look.closeButtonHeight))
-        .radius(look.closeButtonRadius)
-        .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
-        .fontSize(look.closeButtonFontSize)
-        .activation(ActivationOptions.fromAction(closeId))
         .build(ui, header,
           RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
     }
@@ -301,6 +314,20 @@ private:
   string fTitle = "";
   string closeName = null;
   EventChoice fClose;
+  string fExtraText;
+  EventId fExtraEvent;
+
+  /// A button with the look of the header buttons, without a size.
+  static ButtonBuilder headerButton(string name, string text, EventId id) {
+    ButtonBuilder btn;
+    btn.name(name)
+      .text(text)
+      .radius(look.closeButtonRadius)
+      .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
+      .fontSize(look.closeButtonFontSize)
+      .activation(ActivationOptions.fromAction(id));
+    return btn;
+  }
 }
 
 /// Widgets of a dialog built by `TextDialogBuilder`.
@@ -346,6 +373,14 @@ struct TextDialogBuilder {
     return this;
   }
 
+  /// Adds a header button before the Close button (see
+  /// `DialogHeaderBuilder.extraButton`).
+  ref TextDialogBuilder headerButton(string text, EventId id) return {
+    fExtraText = text;
+    fExtraEvent = id;
+    return this;
+  }
+
   /// Sets the initial text when no model tracker is bound.
   ref TextDialogBuilder text(string initialText) return {
     textBoxBuilder.text(initialText);
@@ -374,6 +409,7 @@ struct TextDialogBuilder {
     hb.name(prefix ~ "Header")
       .title(fTitle)
       .closeButtonName(prefix ~ "CloseBtn")
+      .extraButton(fExtraText, fExtraEvent)
       .closeEvent(fClose.resolve(
         ui.getEvents(), ui.getEvents().set!DialogEvents().close
       ));
@@ -397,6 +433,8 @@ private:
   string fPrefix = null;
   string fTitle = "";
   EventChoice fClose;
+  string fExtraText;
+  EventId fExtraEvent;
   float cardWidth = look.textCardWidth;
   float cardHeight = look.textCardHeight;
   ScrollableTextBoxBuilder textBoxBuilder;
@@ -646,6 +684,17 @@ unittest {
   DialogHeaderBuilder noCloseId;
   auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);
   assert(bare.getChildren().length == 1);
+
+  // An extra button comes before the Close button.
+  const extraId = h.ui.getEvents().register("test.extra");
+  DialogHeaderBuilder withExtra;
+  auto extra = withExtra.name("ext")
+    .extraButton("More", extraId)
+    .build(h.ui, h.b);
+  assert(extra.getChildren().length == 3);
+  assert(extra.getChildren()[1].name == "extExtraBtn");
+  assert(extra.getChildren()[1].components.pressAction.event == extraId);
+  assert(extra.getChildren()[2].name == "extCloseBtn");
 
   // Default: `DialogEvents.close`.
   DialogHeaderBuilder dflt;
