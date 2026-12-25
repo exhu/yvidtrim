@@ -13,9 +13,17 @@ and this project adheres to
 
 - `yguilib` `Background.openSide` and `Border.openSide`: a side without a line
   and with square corners, to join a neighbour.
+- Flat or 3D relief controls: `Controls` in the Appearance tab of the Options
+  dialog, saved as `controlLook` in `config.json`.
+- `yguilib` `ControlLook` (`ThemeModel.setLook`), switchable while running and
+  independent of the dark/light theme; `Background.relief`,
+  `WidgetBuilder.relief` and the relief of the button states in `ButtonStyle`.
+  guidemo switches it with `Ctrl+Shift+T` or its `Style` button.
 
 ### Changed
 
+- Controls have a 3D relief look by default: shaded buttons that sink when
+  pressed, and inset fields and scrollbar tracks. The former look is `Flat`.
 - The Options dialog looks like a tabbed notebook: the active tab continues
   into the page below it. This is the look of every framed `yguilib`
   `TabbedPanel` without a `panelGap`; other tabs keep the button look.

@@ -84,16 +84,18 @@ Player keyboard shortcuts (also listed in-app via `?`):
 
 ### Theme and UI scale
 The Appearance tab of the export options sets the theme (Dark, the default, or
-Light) and shows the UI scale (50 to 400 percent, on top of the display
-scaling), which has an `Adjust...` button. The button opens
-a small dialog in the top-left corner, with `-` and `+` to step the scale, a
-field to type it and `Cancel`/`Confirm` (`Enter` confirms; Cancel, `Esc`
-or a tap outside restores the old value).
-Both apply at once and are saved in `config.json`, in the same folder as the
-key bindings below; `theme` is `"dark"` or `"light"`:
+Light) and the look of the controls (`3D relief`, the default, or `Flat`), and
+shows the UI scale (50 to 400 percent, on top of the display scaling), which
+has an `Adjust...` button. The button opens a small dialog in the top-left
+corner, with `-` and `+` to step the scale, a field to type it and
+`Cancel`/`Confirm` (`Enter` confirms; Cancel, `Esc` or a tap outside restores
+the old value).
+All apply at once and are saved in `config.json`, in the same folder as the
+key bindings below; `theme` is `"dark"` or `"light"`, `controlLook` is
+`"relief"` or `"flat"`:
 
 ```json
-{"theme": "light", "uiScalePercent": 200}
+{"theme": "light", "controlLook": "flat", "uiScalePercent": 200}
 ```
 
 `Ctrl+-` and `Ctrl+=` (or `Ctrl++`) step the UI scale from anywhere, dialogs

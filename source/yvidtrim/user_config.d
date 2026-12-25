@@ -7,7 +7,7 @@ module yvidtrim.user_config;
 import yguilib.commands.bindings_json : BindingImportResult,
   importBindingOverridesJson;
 import yguilib.commands.registry : CommandRegistry;
-import yguilib.theme : ThemeKind;
+import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.utils.uiscale : clampUiScalePercent, defaultUiScalePercent;
 
 /// Returns the value of an environment variable, or null when unset.
@@ -60,32 +60,15 @@ int loadUiScalePercent(string path) {
  * does so with a warning.
  */
 ThemeKind loadTheme(string path) {
-  import std.file : exists;
-  import std.json : JSONType;
-  import std.logger : warningf;
-  import std.traits : EnumMembers;
+  return loadEnumValue(path, themeKey, ThemeKind.dark);
+}
 
-  if (path.length == 0 || !exists(path)) {
-    return ThemeKind.dark;
-  }
-  try {
-    const json = readConfigObject(path);
-    const entry = themeKey in json.object;
-    if (entry is null) {
-      return ThemeKind.dark;
-    }
-    if (entry.type == JSONType.string) {
-      foreach (kind; EnumMembers!ThemeKind) {
-        if (entry.str == configValueFromTheme(kind)) {
-          return kind;
-        }
-      }
-    }
-    warningf("config %s: %s must be \"dark\" or \"light\"", path, themeKey);
-  } catch (Exception e) {
-    warningf("cannot load config %s: %s", path, e.msg);
-  }
-  return ThemeKind.dark;
+/**
+ * Returns the look of the controls stored in the file `path`; like `loadTheme`,
+ * with the relief look as the default.
+ */
+ControlLook loadControlLook(string path) {
+  return loadEnumValue(path, controlLookKey, ControlLook.relief);
 }
 
 /**
@@ -152,11 +135,12 @@ void saveUiScalePercent(string path, int percent) {
  * alone. Failures log a warning.
  */
 void saveTheme(string path, ThemeKind kind) {
-  import std.json : JSONValue;
+  saveEnumValue(path, themeKey, kind);
+}
 
-  updateConfigJson(path, (ref json) {
-    json[themeKey] = JSONValue(configValueFromTheme(kind));
-  });
+/// Stores the look of the controls in the file `path`; see `saveTheme`.
+void saveControlLook(string path, ControlLook look) {
+  saveEnumValue(path, controlLookKey, look);
 }
 
 /**
@@ -210,16 +194,54 @@ import std.json : JSONValue;
 
 enum string uiScaleKey = "uiScalePercent";
 enum string themeKey = "theme";
+enum string controlLookKey = "controlLook";
 enum string firstLaunchDoneKey = "firstLaunchDone";
 
-/// Returns the value of `themeKey` for `kind`.
-string configValueFromTheme(ThemeKind kind) {
-  final switch (kind) {
-    case ThemeKind.dark:
-      return "dark";
-    case ThemeKind.light:
-      return "light";
+/**
+ * Returns the member of `E` whose name is stored under `key` in the file
+ * `path`, or `fallback`; an unreadable or invalid file or value logs a warning.
+ * The member names are part of the file format.
+ */
+E loadEnumValue(E)(string path, string key, E fallback) if (is(E == enum)) {
+  import std.conv : to;
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+  import std.traits : EnumMembers;
+
+  if (path.length == 0 || !exists(path)) {
+    return fallback;
   }
+  try {
+    const json = readConfigObject(path);
+    const entry = key in json.object;
+    if (entry is null) {
+      return fallback;
+    }
+    if (entry.type == JSONType.string) {
+      foreach (member; EnumMembers!E) {
+        if (entry.str == member.to!string) {
+          return member;
+        }
+      }
+    }
+    warningf(
+      "config %s: %s must be one of %s", path, key, [EnumMembers!E]
+    );
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return fallback;
+}
+
+/// Stores the name of `value` under `key` in the file `path`; see `saveTheme`.
+void saveEnumValue(E)(string path, string key, E value)
+if (is(E == enum)) {
+  import std.conv : to;
+
+  updateConfigJson(path, (ref json) {
+    json[key] = JSONValue(value.to!string);
+  });
 }
 
 /// Reads `path` as a JSON object; throws when it is not one.
@@ -452,5 +474,38 @@ unittest {
     assert(loadTheme(path) == ThemeKind.dark);
     saveTheme(path, ThemeKind.light);
     assert(readText(path) == text);
+  }
+}
+
+// The control look has its own key: a missing or invalid one gives the relief
+// look.
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, remove, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string path = buildPath(
+    tempDir(), "yvidtrim_look_" ~ thisProcessID.to!string ~ ".json"
+  );
+  scope (exit) {
+    if (exists(path)) {
+      remove(path);
+    }
+  }
+  assert(loadControlLook("") == ControlLook.relief);
+  assert(loadControlLook(path) == ControlLook.relief);
+  write(path, `{"theme": "light"}`);
+  assert(loadControlLook(path) == ControlLook.relief);
+  saveControlLook(path, ControlLook.flat);
+  assert(parseJSON(readText(path))["controlLook"].str == "flat");
+  assert(loadControlLook(path) == ControlLook.flat);
+  assert(loadTheme(path) == ThemeKind.light);
+  saveControlLook(path, ControlLook.relief);
+  assert(parseJSON(readText(path))["controlLook"].str == "relief");
+  foreach (value; [`"Flat"`, `0`, `null`]) {
+    write(path, `{"controlLook": ` ~ value ~ `}`);
+    assert(loadControlLook(path) == ControlLook.relief, value);
   }
 }

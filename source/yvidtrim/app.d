@@ -8,7 +8,7 @@ import yguilib.app : App;
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
-import yguilib.theme : ThemeKind;
+import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
 import yguilib.utils.uiscale : defaultUiScalePercent,
@@ -24,9 +24,9 @@ import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : isFirstLaunch, loadTheme, loadUiScalePercent,
-  loadUserKeyBindings, markFirstLaunchDone, saveTheme, saveUiScalePercent,
-  userConfigPath, userKeyBindingsPath;
+import yvidtrim.user_config : isFirstLaunch, loadControlLook, loadTheme,
+  loadUiScalePercent, loadUserKeyBindings, markFirstLaunchDone, saveControlLook,
+  saveTheme, saveUiScalePercent, userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -117,8 +117,15 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     }
   }
 
+  void storeControlLook(ControlLook look) {
+    if (configPath.length > 0) {
+      saveControlLook(configPath, look);
+    }
+  }
+
   // Before the view is built, so that the first frame has the saved theme.
   app.getUi().getTheme().setKind(loadTheme(configPath));
+  app.getUi().getTheme().setLook(loadControlLook(configPath));
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
   // Building these registers their commands, so that the user's key bindings
@@ -177,7 +184,8 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withOutputDir(opts.outputDir)
     .withOverwrite(opts.overwrite)
     .withUiScale(uiScale)
-    .withThemeStore(&storeTheme);
+    .withThemeStore(&storeTheme)
+    .withControlLookStore(&storeControlLook);
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
   // UI scale keys, F12 screenshots and Alt+F12 debug draw; pushed last to see

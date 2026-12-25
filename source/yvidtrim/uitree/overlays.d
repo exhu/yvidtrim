@@ -28,10 +28,11 @@ import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
-import yguilib.render.render_types : RectF;
-import yguilib.style : DialogStyle, ScrollableTextBoxStyle,
+import yguilib.render.render_types : RectF, ReliefFill;
+import yguilib.style : DialogStyle, reliefSunken, ScrollableTextBoxStyle,
   TabbedPanelStyle;
-import yguilib.theme : ColorRole, ThemeColor, ThemeKind, ThemeModel;
+import yguilib.theme : ColorRole, ControlLook, ThemeColor, ThemeKind,
+  ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : UiScaleCommands;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -209,6 +210,7 @@ struct OverlayWidgets {
   Widget optionsCopyAudioCheckbox;
   Widget optionsAppearancePage;
   Widget optionsThemeCombo;
+  Widget optionsControlLookCombo;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -264,6 +266,12 @@ struct OverlayWidgets {
     return fThemeTracker.get;
   }
 
+  /// Tracked control look combobox model (initialized by `buildOverlays`);
+  /// items follow the `ControlLook` members.
+  ref ModelTracker!ComboBoxModel getControlLookTracker() return {
+    return fControlLookTracker.get;
+  }
+
   /// Tracked crop X edit model (initialized by `buildOverlays`).
   ref ModelTracker!TextEditModel getCropLeftTracker() return {
     return fCropXEditTracker.get;
@@ -309,6 +317,7 @@ private:
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
   Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
   Nullable!(ModelTracker!ComboBoxModel) fThemeTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fControlLookTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
@@ -343,6 +352,7 @@ struct OverlayEvents {
   EventId optionsTabSwitch;
   EventId rotateAngleChanged;
   EventId themeChanged;
+  EventId controlLookChanged;
 }
 
 /**
@@ -871,39 +881,84 @@ string captionFromThemeKind(ThemeKind kind) {
   }
 }
 
-/// Builds the "Theme:" label and combobox.
+/// Caption of `look` in the "Controls" combobox.
+string captionFromControlLook(ControlLook look) {
+  final switch (look) {
+    case ControlLook.relief:
+      return "3D relief";
+    case ControlLook.flat:
+      return "Flat";
+  }
+}
+
+/// A row of the Appearance tab with a label and a combobox.
+struct AppearanceComboSpec {
+  /// The label is named `name` ~ "Label", and so on.
+  string name;
+  string label;
+  EventId changedEvent;
+}
+
+/// Builds the row of `spec`; `tracker` holds the items.
+Widget buildAppearanceCombo(
+  UiSystem ui,
+  Widget parent,
+  in AppearanceComboSpec spec,
+  ref ModelTracker!ComboBoxModel tracker
+) {
+  auto row = buildOptionsRow(ui, parent, spec.name ~ "Row");
+  WidgetBuilder.make(ui)
+    .parent(row)
+    .name(spec.name ~ "Label")
+    .rect(RectF(0, 0, 60.0f, 20.0f))
+    .autoSize()
+    .text(spec.label)
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  ComboBoxBuilder builder;
+  Widget combo = builder
+    .name(spec.name ~ "Combo")
+    .tracker(tracker)
+    .changedEvent(spec.changedEvent)
+    .sizing(SizeOptions().withAutoWidth())
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(combo);
+  return combo;
+}
+
+/// Builds the "Theme:" and "Controls:" labels and comboboxes.
 void buildThemeSection(
   UiSystem ui,
   Widget parent,
   in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
-  auto row = buildOptionsRow(ui, parent, "optionsThemeRow");
-  WidgetBuilder.make(ui)
-    .parent(row)
-    .name("optionsThemeLabel")
-    .rect(RectF(0, 0, 60.0f, 20.0f))
-    .autoSize()
-    .text("Theme:")
-    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
-    .fontSize(12.5f)
-    .textAlign(TextLabel.Alignment.left)
-    .build();
-
-  auto model = new ComboBoxModel();
+  auto themes = new ComboBoxModel();
   foreach (kind; EnumMembers!ThemeKind) {
-    model.items ~= captionFromThemeKind(kind);
+    themes.items ~= captionFromThemeKind(kind);
   }
-  auto tracker = ModelTracker!ComboBoxModel(model);
-  ow.fThemeTracker = ModelTracker!ComboBoxModel.from(tracker);
-  ComboBoxBuilder combo;
-  ow.optionsThemeCombo = combo
-    .name("optionsThemeCombo")
-    .tracker(ow.getThemeTracker())
-    .changedEvent(events.themeChanged)
-    .sizing(SizeOptions().withAutoWidth())
-    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
-  applyComboPadding(ow.optionsThemeCombo);
+  ow.fThemeTracker = ModelTracker!ComboBoxModel(themes);
+  ow.optionsThemeCombo = buildAppearanceCombo(
+    ui, parent,
+    AppearanceComboSpec("optionsTheme", "Theme:", events.themeChanged),
+    ow.getThemeTracker()
+  );
+
+  auto looks = new ComboBoxModel();
+  foreach (look; EnumMembers!ControlLook) {
+    looks.items ~= captionFromControlLook(look);
+  }
+  ow.fControlLookTracker = ModelTracker!ComboBoxModel(looks);
+  ow.optionsControlLookCombo = buildAppearanceCombo(
+    ui, parent,
+    AppearanceComboSpec(
+      "optionsControlLook", "Controls:", events.controlLookChanged
+    ),
+    ow.getControlLookTracker()
+  );
 }
 
 /// Builds the UI scale label, its "Adjust..." button and the reset hint.
@@ -1283,6 +1338,7 @@ void buildExportFooter(
     .fixedHeight(12.0f)
     .roundBg(ThemeColor.fromRole(ColorRole.surfaceSunken))
     .bgRadius(4.0f)
+    .relief(reliefSunken, ReliefFill.vertical)
     .border(ThemeColor.fromRole(ColorRole.border))
     .borderWidth(1.0f)
     .onDraw((Renderer r, in Widget w) {
@@ -1449,6 +1505,9 @@ unittest {
     "test.overlays.rotateAngleChanged"
   );
   ev.themeChanged = ui.getEvents().register("test.overlays.themeChanged");
+  ev.controlLookChanged = ui.getEvents().register(
+    "test.overlays.controlLookChanged"
+  );
   auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 6);
   assert(layer.getChildren()[0] is ow.helpCard);
@@ -1522,6 +1581,10 @@ unittest {
   assert(ow.optionsThemeCombo.getParent().getParent()
     is ow.optionsAppearancePage);
   assert(ow.getThemeTracker().getModel().items == ["Dark", "Light"]);
+  assert(ow.optionsControlLookCombo.getParent().getParent()
+    is ow.optionsAppearancePage);
+  assert(ow.getControlLookTracker().getModel().items
+    == ["3D relief", "Flat"]);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
   assert(ow.optionsUiScaleAdjustBtn.components.pressAction.event
     == ev.uiScaleAdjust);

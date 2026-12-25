@@ -7,7 +7,8 @@ module yguilib.style;
 import std.typecons : Nullable;
 import std.meta : allSatisfy;
 import yguilib.render.font : defaultFontPtSize;
-import yguilib.render.render_types : black, ColorF, PointF;
+import yguilib.render.render_types : black, ColorF, lerpColor, PointF,
+  ReliefShades;
 import yguilib.theme : ColorRole, isThemeColorArg, ThemeColor, themeColorFrom,
   ThemeKind, ThemeModel, ThemePalette;
 import yguilib.widgets.input_comp : PressRepeat;
@@ -90,6 +91,23 @@ enum defaultButtonFocusedColors = WidgetColors.fromRoles(
 /// Resting border colour of the default button of a dialog
 /// (`ButtonBuilder.defaultButton`) with default resting colours.
 enum dialogDefaultButtonBorder = fromRole(ColorRole.accentBorder);
+
+/// `Background.relief` of a fully raised, a flat and a fully sunken face.
+enum reliefRaised = 1.0f;
+enum reliefFlat = 0.0f; /// ditto
+enum reliefSunken = -1.0f; /// ditto
+
+/// Shading of the relief look (`ControlLook.relief`) in the dark theme.
+enum darkReliefShades = ReliefShades(0.09f, 0.22f, 0.15f, 0.45f, 0.30f);
+
+/// Shading of the relief look in the light theme. Its controls are nearly
+/// white, so mostly the darker lower part shows the shape.
+enum lightReliefShades = ReliefShades(0.22f, 0.13f, 0.85f, 0.20f, 0.22f);
+
+/// Returns the shading of the relief look in theme `kind`.
+ReliefShades reliefShadesFromKind(ThemeKind kind) pure nothrow @safe @nogc {
+  return kind == ThemeKind.light ? lightReliefShades : darkReliefShades;
+}
 
 /// Default corner radius of the `roundBg`/ `roundBorder` builder methods.
 enum defaultRoundRadius = 6.0f;
@@ -181,6 +199,11 @@ struct ButtonStyle {
   );
   /// Muted colours shown while the button is disabled.
   WidgetColors disabled = defaultDisabledColors;
+  /// Relief of the face (see `Background.relief`) by state.
+  float relief = reliefRaised;
+  float pressedRelief = reliefSunken;
+  float checkedRelief = -0.7f;
+  float disabledRelief = 0.3f;
   /// Caption sink distance in pixels when fully pressed.
   float sinkPx = 2.0f;
   /// Seconds to animate from normal to fully pressed.
@@ -692,27 +715,67 @@ private:
 alias fromRole = ThemeColor.fromRole;
 alias PaletteEntry = ThemePalette.Entry;
 
-// Contrast (WCAG) of the pairs used by the built-in controls in both palettes;
-// disabled text is exempt.
+version (unittest) {
+  /// WCAG contrast ratio of two opaque colors.
+  double contrastFromColors(ColorF a, ColorF b) {
+    import std.algorithm.comparison : max, min;
+
+    static double linearFromChannel(double c) {
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ^^ 2.4;
+    }
+
+    static double luminanceFromColor(ColorF c) {
+      return 0.2126 * linearFromChannel(c.r) +
+        0.7152 * linearFromChannel(c.g) + 0.0722 * linearFromChannel(c.b);
+    }
+
+    const double la = luminanceFromColor(a);
+    const double lb = luminanceFromColor(b);
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);
+  }
+}
+
+// The text stays readable on the gradient of a raised face: a caption covers
+// at most the middle half of it, where the shading has half its strength.
 unittest {
-  import std.algorithm.comparison : max, min;
   import std.format : format;
-
-  static double linearFromChannel(double c) {
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ^^ 2.4;
-  }
-
-  static double luminanceFromColor(ColorF c) {
-    return 0.2126 * linearFromChannel(c.r) + 0.7152 * linearFromChannel(c.g) +
-      0.0722 * linearFromChannel(c.b);
-  }
 
   static void check(
     const ref ThemePalette p, ColorRole fg, ColorRole bg, double least
   ) {
-    const double a = luminanceFromColor(p.colorFromRole(fg));
-    const double b = luminanceFromColor(p.colorFromRole(bg));
-    const double contrast = (max(a, b) + 0.05) / (min(a, b) + 0.05);
+    const shades = reliefShadesFromKind(p.kind);
+    const ColorF face = p.colorFromRole(bg);
+    foreach (end; [
+      lerpColor(face, ColorF(1, 1, 1), shades.light * 0.5f),
+      lerpColor(face, black, shades.dark * 0.5f)
+    ]) {
+      const double contrast = contrastFromColors(p.colorFromRole(fg), end);
+      assert(contrast >= least,
+        format("%s: %s on %s is %.2f", p.kind, fg, bg, contrast));
+    }
+  }
+
+  with (ColorRole) {
+    foreach (p; [&darkPalette, &lightPalette]) {
+      foreach (bg; [controlBg, controlHoverBg]) {
+        check(*p, text, bg, 4.5);
+      }
+      check(*p, onAccent, accent, 4.0);
+    }
+  }
+}
+
+// Contrast (WCAG) of the pairs used by the built-in controls in both palettes;
+// disabled text is exempt.
+unittest {
+  import std.format : format;
+
+  static void check(
+    const ref ThemePalette p, ColorRole fg, ColorRole bg, double least
+  ) {
+    const double contrast = contrastFromColors(
+      p.colorFromRole(fg), p.colorFromRole(bg)
+    );
     assert(contrast >= least,
       format("%s: %s on %s is %.2f", p.kind, fg, bg, contrast));
   }

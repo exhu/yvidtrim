@@ -40,7 +40,7 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.internal.common : absOriginOf;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF, ReliefFill;
 import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -58,7 +58,7 @@ import yguilib.widgets.layout_comp : AlignItems, Dimension, Insets,
 import yguilib.widgets.internal.popup_menu_system : PopupMenuSystem;
 import yguilib.widgets.popup_menu_comp : PopupMenuInputSink,
   PopupMenuLayerComponent;
-import yguilib.style : CheckmarkStyle, PopupMenuStyle;
+import yguilib.style : CheckmarkStyle, PopupMenuStyle, reliefRaised;
 
 /// Payload emitted when a popup menu item is activated.
 struct MenuItem {
@@ -283,7 +283,8 @@ private:
 
     applyFace(b, FaceSpec(
       config.bg, config.border,
-      config.borderWidth, config.cornerRadius
+      config.borderWidth, config.cornerRadius,
+      reliefRaised, ReliefFill.none
     ));
     b.boxShadow(config.shadow.offset, config.shadow.blur, config.shadow.color);
     return b.build();

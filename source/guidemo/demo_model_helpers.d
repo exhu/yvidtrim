@@ -33,7 +33,7 @@ string formatPageStatus(DemoPage page, string details) {
 string formatGlobalHints(string debugDrawLabel) {
   import std.format : format;
 
-  enum string tail = "[Tab/F6] Focus | [Ctrl+T] Theme | "
+  enum string tail = "[Tab/F6] Focus | [Ctrl+(Shift+)T] Theme/Style | "
     ~ "[Alt+F12] Debug draw: %s | "
     ~ "[F12] Screenshot | [Q/Esc] Quit";
   if (demoPages.length >= 10) {
@@ -78,13 +78,13 @@ unittest {
   );
   assert(
     formatGlobalHints("off") ==
-      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | [Ctrl+T] Theme | "
+      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | [Ctrl+(Shift+)T] Theme/Style | "
         ~ "[Alt+F12] Debug draw: off | "
         ~ "[F12] Screenshot | [Q/Esc] Quit"
   );
   assert(
     formatGlobalHints("page+hidden") ==
-      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | [Ctrl+T] Theme | "
+      "[Ctrl+Tab/1-0] Page | [Tab/F6] Focus | [Ctrl+(Shift+)T] Theme/Style | "
         ~ "[Alt+F12] Debug draw: page+hidden | [F12] Screenshot | [Q/Esc] Quit"
   );
 

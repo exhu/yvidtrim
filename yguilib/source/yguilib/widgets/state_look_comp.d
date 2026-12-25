@@ -11,7 +11,7 @@ import yguilib.render.render_types : lerpColor, PointF;
 import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.theme : isThemeColorArg, ThemeColor, ThemePalette;
 import yguilib.timers : AnimationTimer, AnimationWrapMode;
-import yguilib.widgets.drawing_comp : applyColors;
+import yguilib.widgets.drawing_comp : applyColors, applyRelief;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
   WidgetUpdateScope;
 
@@ -28,8 +28,10 @@ import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetComponent,
  *
  * Hover fades the colours to `ButtonStyle.hovered`, a press to
  * `ButtonStyle.pressed`. The text fades, too, so that it stays readable when a
- * coloured button turns into a neutral one. A press also sinks the
- * contents (`Widget.contentOffset`); neither needs a layout.
+ * coloured button turns into a neutral one. The relief of the background
+ * (`Background.relief`) follows the state and the press in the same way. A
+ * press also sinks the contents (`Widget.contentOffset`); none of this needs a
+ * layout.
  */
 final class StateLook : WidgetComponent {
   /// Call `applyRestColors` to change `normal` on a live widget.
@@ -53,6 +55,14 @@ final class StateLook : WidgetComponent {
       return style.checked;
     }
     return isFocused ? style.focused.get(style.normal) : style.normal;
+  }
+
+  /// Returns the resting `Background.relief` for enabled state `enabled`.
+  float restRelief(bool enabled) const nothrow @safe @nogc {
+    if (!enabled) {
+      return style.disabledRelief;
+    }
+    return isChecked ? style.checkedRelief : style.relief;
   }
 
   /// Press animation progress in [0..1].
@@ -97,6 +107,7 @@ package(yguilib):
     appliedEnabled = isEffectivelyEnabled(w);
     appliedChecked = isChecked;
     applyColors(w, restColors(appliedEnabled));
+    applyRelief(w, restRelief(appliedEnabled));
   }
 
   /// Resets `w` if its enabled state changed. Returns true if it did.
@@ -136,6 +147,7 @@ package(yguilib):
     assert(w !is null, "w must not be null");
     if (isAtRest() && isEffectivelyEnabled(w)) {
       applyColors(w, restColors(true));
+      applyRelief(w, restRelief(true));
     }
   }
 
@@ -186,6 +198,10 @@ package(yguilib):
       );
     }
     applyColors(w, c);
+    const float relief = restRelief(true);
+    applyRelief(
+      w, relief + (style.pressedRelief - relief) * pressProgress
+    );
   }
 
 private:

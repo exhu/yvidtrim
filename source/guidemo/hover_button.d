@@ -51,12 +51,13 @@ module guidemo.hover_button;
 import std.math : PI, abs, sin;
 import guidemo.common : lerpThemeColor, tintBg, tintHoverBg, tintPressBg;
 import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors, Background,
-  Border, TextLabel;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyRelief,
+  Background, Border, TextLabel;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : ColorF, RectF, ReliefFill;
+import yguilib.style : reliefRaised, reliefSunken;
 import yguilib.theme : ColorRole, isThemeColorArg, ThemeColor;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, displayFps,
   FrameTime;
@@ -258,6 +259,8 @@ private:
     } else {
       cb.bg(config.normalBg);
     }
+
+    cb.relief(reliefRaised, ReliefFill.vertical);
 
     if (config.borderWidth > 0.0f) {
       cb.border(config.borderColor)
@@ -630,6 +633,10 @@ private:
     );
 
     applyBgAndBorderColors(entry.visualWidget, currentBg, currentBorder);
+    applyRelief(
+      entry.visualWidget,
+      reliefRaised + (reliefSunken - reliefRaised) * entry.pressProgress
+    );
   }
 
   const HoverButtonEvents fEvents;

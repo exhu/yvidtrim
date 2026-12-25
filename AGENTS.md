@@ -48,7 +48,8 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   `fromPair(dark, light)` for a one-off color, and a plain `ColorF` only for
   what must look the same in both themes (e.g. over the video). `CustomDraw`
   resolves with `ui.getTheme().colorFrom(...)`; never copy a resolved color
-  into a widget.
+  into a widget. Raised and sunken faces set `Background.relief`, which only
+  the painter turns into shading (`ControlLook.relief`; `flat` ignores it).
 - **Observed UI state**: changing UI-related state that others monitor by
   pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
   a `ModelTracker`; no hand-rolled revision counters. Setters skip

@@ -4,7 +4,7 @@ import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.style : darkPalette;
-import yguilib.theme : ThemeModel, ThemePalette;
+import yguilib.theme : ControlLook, ThemeModel, ThemePalette;
 import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : FocusControl, UiRegistry;
 import yguilib.widgets.widget : Widget;
@@ -155,6 +155,11 @@ struct WidgetSystemContext {
     return paletteFromHost(host);
   }
 
+  /// Returns the current look of the controls; the default without a host.
+  ControlLook getLook() {
+    return lookFromHost(host);
+  }
+
   /// Returns `unclippedWidgets` when populated, falling back to
   /// `visibleWidgets` for isolated unit tests that only set `visibleWidgets`.
   VisibleWidgets getPreLayoutWidgets() nothrow @safe {
@@ -166,6 +171,12 @@ struct WidgetSystemContext {
 /// `host` is null (isolated unit tests).
 ref const(ThemePalette) paletteFromHost(WidgetSystemHost host) {
   return host is null ? darkPalette : host.getTheme().getPalette();
+}
+
+/// Returns the current look of the controls of `host`, or the default one if
+/// `host` is null (isolated unit tests).
+ControlLook lookFromHost(WidgetSystemHost host) {
+  return host is null ? ControlLook.init : host.getTheme().getLook();
 }
 
 /// Base class for all internal and user-defined systems that process

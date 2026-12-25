@@ -1,9 +1,10 @@
 module yguilib.widgets.drawing_comp;
 
-import yguilib.render.render_types : ColorF, PointF;
+import yguilib.render.render_types : ColorF, PointF, ReliefFill;
 import yguilib.style : BoxShadow, defaultBackgroundRadius,
   defaultBorderDashGap, defaultBorderDashLen, defaultBorderRadius,
-  defaultBorderWidth, defaultTextLabelColor, WidgetColors;
+  defaultBorderWidth, defaultTextLabelColor, reliefFlat,
+  WidgetColors;
 import yguilib.theme : isThemeColorArg, ThemeColor, themeColorFrom;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.font : defaultFontPtSize;
@@ -56,6 +57,11 @@ class Background : WidgetComponent {
   float cornerRadius = defaultBackgroundRadius;
   /// Side with square corners; the drop shadow ignores it.
   OpenSide openSide = OpenSide.none;
+  /// How raised (up to 1) or sunken (down to -1) the face and its border look
+  /// with `ControlLook.relief`; 0 is flat.
+  float relief = reliefFlat;
+  /// Gradient direction of a raised face.
+  ReliefFill reliefFill = ReliefFill.vertical;
   /// Optional drop shadow drawn under the background shape.
   BoxShadow shadow;
 }
@@ -480,6 +486,18 @@ void applyColors(Widget w, in WidgetColors c) {
     changed = true;
   }
   if (changed) {
+    w.update(WidgetUpdateScope.visuals);
+  }
+}
+
+/// Sets how raised the background of `w` looks (`Background.relief`), if it has
+/// one.
+void applyRelief(Widget w, float relief) {
+  assert(w !is null, "w must not be null");
+  assert(relief >= -1.0f && relief <= 1.0f, "relief must be in [-1, 1]");
+  auto bg = w.components.background;
+  if (bg !is null && bg.relief != relief) {
+    bg.relief = relief;
     w.update(WidgetUpdateScope.visuals);
   }
 }

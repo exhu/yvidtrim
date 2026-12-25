@@ -16,6 +16,14 @@ enum ThemeKind {
   light,
 }
 
+/// How controls are drawn; independent of the `ThemeKind`.
+enum ControlLook {
+  /// Raised and sunken faces: gradients, highlights and inner shadows.
+  relief,
+  /// Plain fills and borders.
+  flat,
+}
+
 /// Purpose of a color. Each palette has one color per role except `none`.
 enum ColorRole {
   /// Not a role: the `ThemeColor` holds its own colors.
@@ -130,9 +138,9 @@ struct ThemeColor {
   }
 
   /// Returns a color with its own value for each theme.
-  static ThemeColor fromPair(ColorF dark, ColorF light) pure nothrow @safe
-    @nogc
-  {
+  static ThemeColor fromPair(
+    ColorF dark, ColorF light
+  ) pure nothrow @safe @nogc {
     ThemeColor c;
     c.fDark = dark;
     c.fLight = light;
@@ -175,9 +183,9 @@ struct ThemeColor {
   }
 
   /// Returns the color to paint with `palette`.
-  ColorF resolve(const ref ThemePalette palette) const pure nothrow @safe
-    @nogc
-  {
+  ColorF resolve(
+    const ref ThemePalette palette
+  ) const pure nothrow @safe @nogc {
     if (fRole == ColorRole.none) {
       return palette.kind == ThemeKind.light ? fLight : fDark;
     }
@@ -229,7 +237,8 @@ ThemeColor themeColorFrom(C)(in C color) if (isThemeColorArg!C) {
 final class ThemeModel : VersionedModel {
   @disable this();
 
-  /// Starts with the dark theme. The kinds of `dark` and `light` must match.
+  /// Starts with the dark theme and the relief look. The kinds of `dark` and
+  /// `light` must match.
   this(const ref ThemePalette dark, const ref ThemePalette light) {
     assert(dark.kind == ThemeKind.dark, "dark must be a dark palette");
     assert(light.kind == ThemeKind.light, "light must be a light palette");
@@ -251,6 +260,21 @@ final class ThemeModel : VersionedModel {
     commit();
   }
 
+  ControlLook getLook() const nothrow @safe {
+    return fLook;
+  }
+
+  /// Switches the look of the controls; the UI repaints in the next event
+  /// loop step.
+  void setLook(ControlLook look) {
+    if (look == fLook) {
+      return;
+    }
+    edit();
+    fLook = look;
+    commit();
+  }
+
   /// Returns the palette of the current theme.
   ref const(ThemePalette) getPalette() const return nothrow @safe {
     return fKind == ThemeKind.light ? fLight : fDark;
@@ -263,6 +287,7 @@ final class ThemeModel : VersionedModel {
 
 private:
   ThemeKind fKind = ThemeKind.dark;
+  ControlLook fLook = ControlLook.relief;
   ThemePalette fDark;
   ThemePalette fLight;
 }
@@ -342,4 +367,18 @@ unittest {
   assert(m.getPalette().kind == ThemeKind.light);
   const text = ThemeColor.fromRole(ColorRole.text);
   assert(m.colorFrom(text) == text.resolve(lightPalette));
+}
+
+// The look is independent of the theme and commits only real changes, too.
+unittest {
+  auto m = makeThemeModel();
+  assert(m.getLook() == ControlLook.relief);
+  const v = m.getModelVersion();
+  m.setLook(ControlLook.relief);
+  assert(m.getModelVersion() == v);
+  m.setLook(ControlLook.flat);
+  assert(m.getModelVersion() == v + 1);
+  assert(m.getLook() == ControlLook.flat && m.getKind() == ThemeKind.dark);
+  m.setKind(ThemeKind.light);
+  assert(m.getLook() == ControlLook.flat);
 }

@@ -8,17 +8,18 @@ import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle, LineCap, LineJoin, Shadow,
   StrokeStyle;
 import yguilib.render.font : Font;
-import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF;
+import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF,
+  ReliefFill, ReliefShape;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.style : defaultTextLabelColor;
-import yguilib.theme : ThemePalette;
+import yguilib.style : defaultTextLabelColor, reliefShadesFromKind;
+import yguilib.theme : ControlLook, ThemePalette;
 import yguilib.widgets.drawing_comp : Background, Border, OpenSide, TextLabel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.text_edit_comp : TextEditComponent;
 import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
   VideoSurface, VideoOrientation;
-import yguilib.widgets.system : paletteFromHost, SystemPhase, WidgetSystem,
-  WidgetSystemContext;
+import yguilib.widgets.system : lookFromHost, paletteFromHost, SystemPhase,
+  WidgetSystem, WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidgets;
 import yguilib.widgets.internal.layout_text : lineStepFromFont;
 import yguilib.widgets.internal.text_label_cache : layoutLines, TextLayoutKey;
@@ -50,6 +51,7 @@ final class WidgetPainterSystem : WidgetSystem {
     if (ctx.renderer is null || ctx.visibleWidgets.length == 0) {
       return;
     }
+    fLook = ctx.getLook();
     setDrawWidgets(ctx.visibleWidgets, ctx.renderer, ctx.getPalette());
   }
 
@@ -57,6 +59,7 @@ final class WidgetPainterSystem : WidgetSystem {
     assert(widgets !is null);
     assert(r !is null);
 
+    fLook = lookFromHost(host);
     setDrawWidgets(widgets, r, paletteFromHost(host));
     r.flush();
     foreach (ref vw; widgets) {
@@ -66,6 +69,11 @@ final class WidgetPainterSystem : WidgetSystem {
 
 private:
   enum float selectedBreakWidth = 4.0f;
+  /// How far the shading of an edge reaches into a face, at most.
+  enum float reliefEdgeExtent = 8.0f;
+
+  /// Look of the controls in the current pass.
+  ControlLook fLook;
 
   void setDrawWidgets(
     VisibleWidgets widgets, Renderer r, const ref ThemePalette palette
@@ -151,7 +159,7 @@ private:
     }
   }
 
-  static void drawWidget(
+  void drawWidget(
     Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
   ) {
     if (w.components.background !is null) {
@@ -341,15 +349,73 @@ private:
     }
   }
 
-  static void drawBackground(
+  /// True if the face of `w` is drawn with relief shading.
+  bool isShaded(in Widget w) const {
+    const bg = w.components.background;
+    return fLook == ControlLook.relief && bg !is null &&
+      bg.relief != 0.0f && bg.style != Background.Style.none;
+  }
+
+  /// Draws the background of `w` with relief shading into `rect`.
+  static void drawReliefFace(
+    in Widget w, in RectF rect, Renderer r, const ref ThemePalette palette
+  ) {
+    const bg = w.components.background;
+    const border = w.components.border;
+    ReliefShape s;
+    s.rect = rect;
+    s.radius = bg.style == Background.Style.round ? bg.cornerRadius : 0.0f;
+    s.inset = border is null || border.style == Border.Style.none
+      ? 0.0f : border.width;
+    s.relief = bg.relief;
+    // A gradient would show a seam at the neighbour on the open side.
+    s.fill = bg.openSide == OpenSide.none ? bg.reliefFill : ReliefFill.none;
+    s.shades = reliefShadesFromKind(palette.kind);
+    r.drawRelief(s, bg.color.resolve(palette));
+  }
+
+  /// Draws the border of `w`, whose face is shaded. A square border follows
+  /// the corners of a rounded background.
+  static void drawReliefBorder(
+    in Widget w, in RectF rect, Renderer r, const ref ThemePalette palette
+  ) {
+    const bg = w.components.background;
+    const border = w.components.border;
+    if (!(border.width > 0.0f)) {
+      return;
+    }
+    ReliefShape s;
+    s.rect = rect;
+    if (border.style == Border.Style.round) {
+      s.radius = border.cornerRadius;
+    } else if (bg.style == Background.Style.round) {
+      s.radius = bg.cornerRadius;
+    }
+    s.lineWidth = border.width;
+    s.relief = bg.relief;
+    s.fill = bg.reliefFill;
+    s.shades = reliefShadesFromKind(palette.kind);
+    r.drawRelief(s, border.color.resolve(palette));
+  }
+
+  void drawBackground(
     Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
   ) {
     auto comp = w.components.background;
     if (comp.shadow.isVisible()) {
       drawBackgroundShadow(comp, absRect, r, palette);
     }
+    const bool shaded = isShaded(w);
+    void drawShape(in RectF rect) {
+      if (shaded) {
+        drawReliefFace(w, rect, r, palette);
+      } else {
+        drawBackgroundShape(comp, rect, r, palette);
+      }
+    }
+
     if (comp.openSide == OpenSide.none) {
-      drawBackgroundShape(comp, absRect, r, palette);
+      drawShape(absRect);
       return;
     }
     r.pushClipRect(
@@ -357,10 +423,12 @@ private:
     );
     scope(exit) r.popClipRect();
     // One more unit moves the anti-aliased edge fully behind the clip.
-    const float extent = comp.cornerRadius + 1.0f;
-    drawBackgroundShape(
-      comp, extendedRectFromSide(absRect, comp.openSide, extent), r, palette
-    );
+    float extent = comp.cornerRadius + 1.0f;
+    if (shaded) {
+      // Also moves the shading of the far edge there.
+      extent += reliefEdgeExtent;
+    }
+    drawShape(extendedRectFromSide(absRect, comp.openSide, extent));
   }
 
   static void drawBackgroundShape(
@@ -380,12 +448,18 @@ private:
     }
   }
 
-  static void drawBorder(
+  void drawBorder(
     Widget w, in RectF absRect, Renderer r, const ref ThemePalette palette
   ) {
     auto comp = w.components.border;
     if (comp.openSide == OpenSide.none) {
-      drawBorderShape(comp, absRect, r, palette);
+      const bool isSolid = comp.style == Border.Style.rect ||
+        comp.style == Border.Style.round;
+      if (isSolid && isShaded(w)) {
+        drawReliefBorder(w, absRect, r, palette);
+      } else {
+        drawBorderShape(comp, absRect, r, palette);
+      }
       return;
     }
     r.pushClipRect(

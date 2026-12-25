@@ -3,7 +3,7 @@
  */
 module yvidtrim.view;
 
-import yguilib.controls.combobox : closeComboBoxMenu;
+import yguilib.controls.combobox : closeComboBoxMenu, ComboBoxModel;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
@@ -119,7 +119,7 @@ public:
       fUi, params.stream, sbTracker, params.events, params.transportStyle
     );
     syncWidgets();
-    syncThemeCombo();
+    syncThemeCombos();
     fTracker.update();
     fThemeTracker.update();
   }
@@ -188,6 +188,7 @@ public:
     assert(fWidgets.overlays.optionsCopyAudioCheckbox !is null);
     assert(fWidgets.overlays.optionsAppearancePage !is null);
     assert(fWidgets.overlays.optionsThemeCombo !is null);
+    assert(fWidgets.overlays.optionsControlLookCombo !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -203,7 +204,7 @@ public:
       syncWidgets();
     }
     if (fThemeTracker.update()) {
-      syncThemeCombo();
+      syncThemeCombos();
     }
     syncOverlaySizes();
   }
@@ -403,6 +404,7 @@ private:
     }
     if (tab != OptionsTab.appearance) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsControlLookCombo);
     }
     fWidgets.overlays.getOptionsTabs().selectTab(idx);
   }
@@ -416,6 +418,7 @@ private:
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsControlLookCombo);
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
@@ -668,9 +671,20 @@ private:
     tracker.commit(ed);
   }
 
-  void syncThemeCombo() {
-    const size_t index = cast(size_t) fThemeTracker.getModel().getKind();
-    auto tracker = &fWidgets.overlays.getThemeTracker();
+  void syncThemeCombos() {
+    const ThemeModel theme = fThemeTracker.getModel();
+    selectComboItem(
+      fWidgets.overlays.getThemeTracker(), cast(size_t) theme.getKind()
+    );
+    selectComboItem(
+      fWidgets.overlays.getControlLookTracker(),
+      cast(size_t) theme.getLook()
+    );
+  }
+
+  static void selectComboItem(
+    ref ModelTracker!ComboBoxModel tracker, size_t index
+  ) {
     if (tracker.getModel().selected == index) {
       return;
     }
@@ -1861,7 +1875,7 @@ unittest {
     comboBoxWidgetViewName;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.render.render_types : PointF;
-  import yguilib.theme : ThemeKind;
+  import yguilib.theme : ControlLook, ThemeKind;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widgets.widget_view : findWidgetView;
   import yvidtrim.commands : registerYvidtrimCommands;
@@ -1894,6 +1908,16 @@ unittest {
   view.update();
   assert(shown() == "Dark");
 
+  string shownLook() {
+    comboView.update();
+    return ow.optionsControlLookCombo.components.textLabel.caption;
+  }
+
+  assert(shownLook() == "3D relief");
+  ui.getTheme().setLook(ControlLook.flat);
+  view.update();
+  assert(shownLook() == "Flat" && shown() == "Dark");
+
   void show(OverlayKind overlay, OptionsTab tab) {
     auto m = modelTracker.edit();
     m.activeOverlay = overlay;
@@ -1923,6 +1947,15 @@ unittest {
   openMenu();
   show(OverlayKind.uiScale, OptionsTab.appearance);
   assert(!menu.isOpen());
+
+  auto lookMenu = comboView.findMenu(ow.optionsControlLookCombo);
+  foreach (tab; [OptionsTab.basic, OptionsTab.appearance]) {
+    show(OverlayKind.options, OptionsTab.appearance);
+    lookMenu.open(PointF(10.0f, 10.0f));
+    assert(lookMenu.isOpen());
+    show(tab == OptionsTab.basic ? OverlayKind.options : OverlayKind.none, tab);
+    assert(!lookMenu.isOpen());
+  }
 }
 
 // The jump card is sized by its content, so nothing is cut off.

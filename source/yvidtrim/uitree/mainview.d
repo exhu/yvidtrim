@@ -98,6 +98,8 @@ struct MainEvents {
   ViewEventDef!ComboBoxSelection rotateAngleChanged;
   /// View event emitted when the Options theme combobox changes.
   ViewEventDef!ComboBoxSelection themeChanged;
+  /// View event emitted when the Options control look combobox changes.
+  ViewEventDef!ComboBoxSelection controlLookChanged;
   /// View event emitted when the pointer is pressed on the crop overlay.
   ViewEventDef!(MouseEvent.AppEventViewValue) cropMouseDown;
   /// View event emitted when the pointer moves on the crop overlay.
@@ -231,6 +233,7 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.uiScaleConfirm = events.uiScaleConfirm;
   ovEvents.rotateAngleChanged = events.rotateAngleChanged.id;
   ovEvents.themeChanged = events.themeChanged.id;
+  ovEvents.controlLookChanged = events.controlLookChanged.id;
   widgets.overlays = buildOverlays(ui, ovEvents);
   return widgets;
 }

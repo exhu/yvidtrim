@@ -13,7 +13,7 @@ import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.render.internal.gl_test_util : GlTestWindow, near;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : darkPalette, lightPalette;
-import yguilib.theme : ColorRole, ThemeColor, ThemeKind;
+import yguilib.theme : ColorRole, ControlLook, ThemeColor, ThemeKind;
 import yguilib.timers : FrameTime;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.system : SystemPhase, WidgetSystem,
@@ -208,6 +208,121 @@ unittest {
   assert(isColorAt(120, 80, red));
   t.switchTo(ThemeKind.light);
   assert(isColorAt(120, 80, green));
+}
+
+/// Channel sum of the pixel at (`x`, `y`).
+int brightnessAt(int x, int y) {
+  import yguilib.render.internal.gl_test_util : readAt;
+
+  const p = readAt(x, y);
+  return p[0] + p[1] + p[2];
+}
+
+// A button in both looks: flat is one plain color, relief shades it around
+// that color. A switch of the look repaints once, without a layout.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.widgets.internal.state_look_system : StateLookSystem;
+
+  auto t = ThemeTestBed("test_control_look_button");
+  scope (exit) t.destroy();
+  ButtonBuilder b;
+  Widget btn = b.text("").build(t.ui, t.root, RectF(20, 20, 80, 40));
+  t.step();
+  foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+    t.ui.getTheme().setLook(ControlLook.relief);
+    t.switchTo(kind);
+    const palette = t.ui.getTheme().getPalette();
+    const ColorF face = palette.colorFromRole(ColorRole.controlBg);
+
+    assert(isColorAt(60, 40, face));
+    assert(brightnessAt(60, 23) > brightnessAt(60, 40));
+    assert(brightnessAt(60, 57) < brightnessAt(60, 40));
+    // The outline is darker below.
+    assert(brightnessAt(60, 59) < brightnessAt(60, 20));
+
+    const int layouts = t.counter.layouts;
+    const int renders = t.counter.renders;
+    t.ui.getTheme().setLook(ControlLook.flat);
+    t.step();
+    assert(t.counter.layouts == layouts && t.counter.renders == renders + 1);
+    foreach (y; 23 .. 58) {
+      assert(isColorAt(60, y, face));
+    }
+    assert(brightnessAt(60, 20) == brightnessAt(60, 59));
+    assert(brightnessAt(21, 40) == brightnessAt(98, 40));
+  }
+
+  // Pressed: the lit edge turns dark.
+  t.ui.getTheme().setLook(ControlLook.relief);
+  btn.components.pressState.byMouse = true;
+  btn.update(WidgetUpdateScope.visuals);
+  t.step();
+  auto looks = t.ui.findWidgetSystem!StateLookSystem();
+  WidgetSystemContext ctx;
+  ctx.host = t.ui;
+  foreach (_; 0 .. 30) {
+    looks.onFrame(ctx, FrameTime(0, 0.02f));
+  }
+  t.step();
+  assert(btn.components.background.relief == -1.0f);
+  assert(brightnessAt(60, 22) < brightnessAt(60, 40));
+  assert(brightnessAt(60, 57) == brightnessAt(60, 40));
+}
+
+// A sunken face has a shadow at the top only and its plain color below.
+unittest {
+  import yguilib.render.render_types : ReliefFill;
+
+  auto t = ThemeTestBed("test_control_look_sunken");
+  scope (exit) t.destroy();
+  WidgetBuilder.make(t.ui)
+    .parent(t.root)
+    .name("field")
+    .rect(RectF(20, 20, 80, 40))
+    .fixedSize(80, 40)
+    .roundBg(ThemeColor.fromRole(ColorRole.accent))
+    .relief(-1.0f, ReliefFill.vertical)
+    .build();
+  t.step();
+  foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+    t.switchTo(kind);
+    const ColorF face =
+      t.ui.getTheme().getPalette().colorFromRole(ColorRole.accent);
+    assert(brightnessAt(60, 21) < brightnessAt(60, 40) - 10);
+    assert(isColorAt(60, 40, face) && isColorAt(60, 55, face));
+  }
+}
+
+// The active joined tab continues into its page without a seam.
+unittest {
+  import yguilib.controls.options : SizeOptions;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
+  import yguilib.widgets.test_fixture : calcAbsRect;
+
+  auto t = ThemeTestBed("test_control_look_tabs");
+  scope (exit) t.destroy();
+  registerStandardControls(t.ui);
+  TabbedPanelBuilder tb;
+  // Wide enough for both tabs, so that no scroll arrows show.
+  auto panel = tb.tabs(["", ""])
+    .buttonSize(80.0f, 30.0f)
+    .sizing(SizeOptions.fixed(280.0f, 200.0f))
+    .build(t.ui, t.root, RectF(20, 20, 280, 200));
+  t.step();
+  const page = calcAbsRect(panel.content);
+  foreach (look; [ControlLook.relief, ControlLook.flat]) {
+    t.ui.getTheme().setLook(look);
+    foreach (kind; [ThemeKind.light, ThemeKind.dark]) {
+      t.switchTo(kind);
+      const ColorF surface =
+        t.ui.getTheme().getPalette().colorFromRole(ColorRole.surface);
+      foreach (y; cast(int) page.y - 15 .. cast(int) page.y + 6) {
+        assert(isColorAt(cast(int) page.x + 12, y, surface));
+      }
+    }
+  }
 }
 
 // The window takes its clear color from the theme, also before it exists.

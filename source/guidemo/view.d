@@ -8,6 +8,7 @@ import guidemo.common : bodyTextColor, cardBgColor, cardBorderColor,
   highlightTextColor, hintTextColor;
 import guidemo.demo_model_helpers : formatGlobalHints, getHeaderTabNames;
 import guidemo.model : DemoModel;
+import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
@@ -181,18 +182,21 @@ private:
       .sizing(SizeOptions().withFractionWidth(1.0f))
       .registry(registry)
       .build(ui, header, RectF());
-    buildThemeButton(header);
+    const cmds = ui.getCommands().getEventRegistry().set!GuidemoCommands();
+    buildHeaderButton(header, "themeButton", "Theme", cmds.toggleTheme);
+    buildHeaderButton(header, "styleButton", "Style", cmds.toggleControlLook);
   }
 
-  void buildThemeButton(Widget header) {
-    const cmds = ui.getCommands().getEventRegistry().set!GuidemoCommands();
+  void buildHeaderButton(
+    Widget header, string name, string caption, in CommandDef command
+  ) {
     ButtonBuilder b;
-    b.name("themeButton")
-      .text("Theme")
+    b.name(name)
+      .text(caption)
       .sizing(SizeOptions.fixed(64.0f, 30.0f))
       .radius(4.0f)
       .padding(5.0f, 8.0f)
-      .activation(ActivationOptions.fromCommand(cmds.toggleTheme))
+      .activation(ActivationOptions.fromCommand(command))
       .build(ui, header, RectF(0, 0, 64, 30));
   }
 
@@ -306,7 +310,7 @@ unittest {
   assert(header.components.size.height.value == 48);
   assert(header.components.flexContainer !is null);
   assert(header.components.flexContainer.direction == FlexDirection.row);
-  assert(header.getChildren().length == 3);
+  assert(header.getChildren().length == 4);
   // The header is the non-focusable root of the "pages" focus group
   assert(header.components.focus !is null);
   assert(header.components.focus.focusRoot);

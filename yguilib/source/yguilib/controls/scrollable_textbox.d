@@ -24,7 +24,8 @@ import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : PopupMenuStyle, ScrollableTextBoxStyle;
+import yguilib.style : PopupMenuStyle, reliefSunken,
+  ScrollableTextBoxStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -1208,7 +1209,7 @@ private:
       .onScrollChanged(p.ev.areaChanged);
     applyFace(b, FaceSpec(
       cfg.viewportBg, cfg.viewportBorder,
-      cfg.borderWidth, cfg.cornerRadius
+      cfg.borderWidth, cfg.cornerRadius, reliefSunken
     ));
     return b.build();
   }

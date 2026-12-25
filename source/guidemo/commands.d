@@ -19,6 +19,8 @@ struct GuidemoCommands {
   CommandDef quit;
   /// Switches between the dark and the light theme.
   CommandDef toggleTheme;
+  /// Switches the controls between the relief and the flat look.
+  CommandDef toggleControlLook;
   /// Pages 1 to 10 (the key `0` selects page 10).
   CommandDef goPage1, goPage2, goPage3, goPage4, goPage5,
     goPage6, goPage7, goPage8, goPage9, goPage10;
@@ -50,6 +52,7 @@ GuidemoCommands registerGuidemoCommands(UiSystem ui) {
   const cmds = reg.registerSet!GuidemoCommands("guidemo.cmd", [
     CommandInfo("quit", "Quit"),
     CommandInfo("toggleTheme", "Switch dark/light theme"),
+    CommandInfo("toggleControlLook", "Switch relief/flat controls"),
     CommandInfo("goPage1", "Page 1"),
     CommandInfo("goPage2", "Page 2"),
     CommandInfo("goPage3", "Page 3"),
@@ -77,6 +80,12 @@ GuidemoCommands registerGuidemoCommands(UiSystem ui) {
   theme.command = cmds.toggleTheme.id;
   theme.context = globalInputContext;
   reg.bindKey(theme);
+  KeyBinding look = theme;
+  look.chord = KeyChord(
+    Keycode.t, Scancode.t, Keymod.ctrl | Keymod.shift
+  );
+  look.command = cmds.toggleControlLook.id;
+  reg.bindKey(look);
   static immutable Keycode[pageKeyCount] keycodes = [
     Keycode.key1, Keycode.key2, Keycode.key3, Keycode.key4, Keycode.key5,
     Keycode.key6, Keycode.key7, Keycode.key8, Keycode.key9, Keycode.key0,

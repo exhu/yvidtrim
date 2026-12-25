@@ -251,6 +251,38 @@ unittest {
   assert(f.w.components.size.padding == Insets.vh(4.0f, 4.0f));
 }
 
+// The relief follows the state, and a press fades to the sunken one.
+unittest {
+  import std.math : isClose;
+
+  auto f = new LookFixture();
+  const style = f.look.style;
+  float relief() {
+    return f.w.components.background.relief;
+  }
+
+  assert(relief() == style.relief && relief() > 0.0f);
+  f.setPressed(true);
+  f.tick();
+  const float t = f.look.getPressProgress();
+  assert(t > 0.0f && t < 1.0f);
+  assert(isClose(
+    relief(), style.relief + (style.pressedRelief - style.relief) * t
+  ));
+  f.settle();
+  assert(relief() == style.pressedRelief && relief() < 0.0f);
+  f.setPressed(false);
+  f.settle();
+  assert(relief() == style.relief);
+
+  f.look.isChecked = true;
+  f.sys.preLayout(f.ctx);
+  assert(relief() == style.checkedRelief && relief() < 0.0f);
+  f.root.inputEnabled = false;
+  f.sys.preLayout(f.ctx);
+  assert(relief() == style.disabledRelief);
+}
+
 // The sink is limited to the bottom padding.
 unittest {
   auto f = new LookFixture();

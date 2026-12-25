@@ -1,7 +1,3 @@
-#version 300 es
-
-precision highp float;
-
 uniform vec4 uColor;
 uniform vec2 uHalfSize;   // half-width, half-height of the rect
 uniform float uRadius;    // corner radius (clamped to min half-dim)
@@ -12,11 +8,6 @@ uniform float uPixelSize; // 1.0 / totalScaling — for AA smoothstep
 
 in vec2 vLocalPos;
 out vec4 fragColor;
-
-float sdRoundBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
 
 /**
  * Computes the perimeter arc-length parameter `t` along the outer border

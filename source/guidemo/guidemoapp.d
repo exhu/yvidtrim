@@ -93,6 +93,7 @@
  *   [V]           Toggle child widget visibility (demonstrates flex re-flow)
  *   [T]           Cycle text sample (auto-sizing / playground caption)
  *   [Ctrl+T]      Switch between the dark and the light theme
+ *   [Ctrl+Shift+T] Switch between relief and flat controls
  *   [Alt+F12]     Cycle debug draw mode (off, all, page; +hidden)
  *   [F12]         Save screenshot-YYYYMMDD-HHMMSS.png to current directory
  *   [Ctrl+=]/[Ctrl+-] Enlarge / shrink the UI; [Ctrl+0] resets it

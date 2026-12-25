@@ -25,6 +25,7 @@ import yguilib.render.internal.pipelines : BlurPipeline, ColorPipeline,
   TextPipeline, TextVertex, TextureMode, TexturePipeline, TexturedQuad,
   packTextColor,
   ThickLine, Viewport, textureModeFor;
+import yguilib.render.internal.relief_pipeline : ReliefPipeline;
 import yguilib.render.internal.text_batch : TextBatch;
 import yguilib.render.internal.text_cache : TextRun, TextRunCache;
 import yguilib.render.render_types;
@@ -103,6 +104,7 @@ final class Renderer {
     blurPipeline.destroy();
     patternPipeline.destroy();
     gradientPipeline.destroy();
+    reliefPipeline.destroy();
     rrPipeline.destroy();
     texPipeline.destroy();
     textPipeline.destroy();
@@ -480,6 +482,15 @@ final class Renderer {
     rrPipeline.draw(
       RoundRectShape(rect, radius, lineWidth, dash), color, getLogicViewport()
     );
+  }
+
+  /// Draws the fill or the outline of `shape` with relief shading of `color`.
+  void drawRelief(in ReliefShape shape, ColorF color) {
+    if (!initialized) {
+      return;
+    }
+    flush();
+    reliefPipeline.draw(shape, color, getLogicViewport());
   }
 
   void pushClipRect(RectF rect) {
@@ -1309,6 +1320,7 @@ private:
     texPipeline.initialize(&fPrograms);
     textPipeline.initialize(&fPrograms);
     rrPipeline.initialize(&fPrograms);
+    reliefPipeline.initialize(&fPrograms);
     gradientPipeline.initialize(&fPrograms);
     patternPipeline.initialize(&fPrograms);
     blurPipeline.initialize(&fPrograms);
@@ -1472,6 +1484,7 @@ private:
   TexturePipeline texPipeline;
   TextPipeline textPipeline;
   RoundRectPipeline rrPipeline;
+  ReliefPipeline reliefPipeline;
   GradientPipeline gradientPipeline;
   PatternPipeline patternPipeline;
   BlurPipeline blurPipeline;

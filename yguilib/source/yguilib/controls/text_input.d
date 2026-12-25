@@ -37,7 +37,7 @@ import yguilib.widgets.input_comp : CursorCapture, MouseEvent;
 import yguilib.widgets.layout_comp : Size;
 import yguilib.widgets.internal.text_edit_system : ClipboardAction,
   TextEditSystem, acceptsTextInput;
-import yguilib.style : PopupMenuStyle, TextEditStyle;
+import yguilib.style : PopupMenuStyle, reliefSunken, TextEditStyle;
 import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
 import yguilib.widgets.widget_view : WidgetViewBase,
   WidgetViewControllerBase;
@@ -316,7 +316,8 @@ struct TextInputBuilder {
     Size resolvedSize = fBase.sizing.resolveFixedRect(rect);
     auto b = fBase.startRoot(ui, parent, rect, resolvedSize).builder;
     applyFace(b, FaceSpec(
-      fStyle.bg, fStyle.border, fStyle.borderWidth, fStyle.cornerRadius
+      fStyle.bg, fStyle.border, fStyle.borderWidth, fStyle.cornerRadius,
+      reliefSunken
     ));
     fOptions.applyTo(b);
     fOptions.applyTooltipTo(b, false);

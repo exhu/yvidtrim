@@ -22,12 +22,13 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : PointF, RectF;
-import yguilib.style : ScrollbarStyle;
+import yguilib.render.render_types : PointF, RectF, ReliefFill;
+import yguilib.style : ButtonStyle, reliefRaised, reliefSunken,
+  ScrollbarStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
-import yguilib.widgets.drawing_comp : applyBgAndBorderColors;
+import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyRelief;
 import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.input_comp : CursorCapture, MouseEvent, PressRepeat;
 import yguilib.widgets.internal.layout_axis : Axis;
@@ -875,6 +876,9 @@ private:
     const bool enabledChanged = assignIfChanged(
       entry.thumb.inputEnabled, !disabled
     );
+    applyRelief(
+      entry.thumb, disabled ? ButtonStyle.init.disabledRelief : reliefRaised
+    );
     if (disabled) {
       applyBgAndBorderColors(
         entry.thumb, entry.style.disabled.bg, entry.style.disabled.border
@@ -1262,10 +1266,16 @@ private:
       .onMouseUp(spec.ev.trackUp);
     // The border stays square-cornered, unlike a `FaceSpec` border.
     applyFace(trackBuilder, FaceSpec(
-      cfg.trackBg, cfg.trackBorder, 0.0f, cfg.cornerRadius
+      cfg.trackBg, cfg.trackBorder, 0.0f, cfg.cornerRadius,
+      reliefSunken, reliefFillFromAxis(spec.ax)
     ));
     trackBuilder.border(cfg.trackBorder).borderWidth(cfg.trackBorderWidth);
     return TrackBuildResult(trackBuilder.build(), estTrackW, estTrackH);
+  }
+
+  /// The bar is lit across its length.
+  static ReliefFill reliefFillFromAxis(in Axis ax) {
+    return ax.isRow ? ReliefFill.vertical : ReliefFill.horizontal;
   }
 
   Widget buildThumb(
@@ -1289,7 +1299,8 @@ private:
       .onMouseUp(spec.ev.thumbUp);
     // The border stays square-cornered, unlike a `FaceSpec` border.
     applyFace(thumbBuilder, FaceSpec(
-      cfg.thumb.bg, cfg.thumb.border, 0.0f, cfg.thumbCornerRadius
+      cfg.thumb.bg, cfg.thumb.border, 0.0f, cfg.thumbCornerRadius,
+      reliefRaised, reliefFillFromAxis(spec.ax)
     ));
     thumbBuilder.border(cfg.thumb.border).borderWidth(cfg.thumbBorderWidth);
 

@@ -7,8 +7,8 @@ module yguilib.controls.internal.common;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.controls.options : ControlOptions, SizeOptions;
-import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : CheckmarkStyle, defaultDisabledColors,
+import yguilib.render.render_types : ColorF, RectF, ReliefFill;
+import yguilib.style : CheckmarkStyle, defaultDisabledColors, reliefFlat,
   WidgetColors;
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
@@ -207,6 +207,9 @@ struct FaceSpec {
   float borderWidth = 0.0f;
   /// Corner radius; 0 gives a rectangular background and border.
   float cornerRadius = 0.0f;
+  /// See `Background.relief`; the `StateLook` of a widget sets its own.
+  float relief = reliefFlat;
+  ReliefFill reliefFill = ReliefFill.vertical;
 }
 
 /// Gives `b` the background and border of `face`.
@@ -218,6 +221,7 @@ void applyFace(WidgetBuilder b, in FaceSpec face) {
   } else {
     b.bg(face.bg);
   }
+  b.relief(face.relief, face.reliefFill);
   if (face.borderWidth > 0.0f) {
     b.border(face.border)
       .borderWidth(face.borderWidth)

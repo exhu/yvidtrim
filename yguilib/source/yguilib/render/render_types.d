@@ -187,6 +187,46 @@ unittest {
   assert(boundsOfXy([]) == RectF(0, 0, 0, 0));
 }
 
+/// Strengths in [0, 1] of the relief shading: how far a color is mixed with
+/// white or black.
+struct ReliefShades {
+  /// White at the lit edge of the gradient of a raised face.
+  float light = 0.0f;
+  /// Black at the edge opposite to it.
+  float dark = 0.0f;
+  /// White of the thin line inside the border of a raised face.
+  float highlight = 0.0f;
+  /// Black at the lit edge of a sunken face.
+  float innerShadow = 0.0f;
+  /// Black at the darkest side of a border.
+  float border = 0.0f;
+}
+
+/// Direction of the gradient of a raised face; also where its light is.
+enum ReliefFill {
+  /// No gradient, only edges lit from the top; for large panels.
+  none,
+  /// Lit from the top.
+  vertical,
+  /// Lit from the left, for tall and narrow faces.
+  horizontal,
+}
+
+/// Rounded rectangle with relief shading, see `Renderer.drawRelief`.
+struct ReliefShape {
+  RectF rect;
+  /// Corner radius (clamped to half the smaller side).
+  float radius = 0.0f;
+  /// 0 fills, > 0 draws an outline growing inside `rect`.
+  float lineWidth = 0.0f;
+  /// Border width of a fill: the highlight and shadow start inside it.
+  float inset = 0.0f;
+  /// From -1 (sunken) to 1 (raised).
+  float relief = 0.0f;
+  ReliefFill fill = ReliefFill.vertical;
+  ReliefShades shades;
+}
+
 /// Linearly interpolates between `a` and `b`, clamping `t` to `[0.0f, 1.0f]`.
 ColorF lerpColor(in ColorF a, in ColorF b, float t) nothrow @safe @nogc {
   import std.algorithm.comparison : clamp;

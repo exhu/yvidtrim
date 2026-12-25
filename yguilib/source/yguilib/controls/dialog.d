@@ -33,8 +33,8 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
-import yguilib.render.render_types : ColorF, RectF;
-import yguilib.style : BoxShadow, DialogStyle;
+import yguilib.render.render_types : ColorF, RectF, ReliefFill;
+import yguilib.style : BoxShadow, DialogStyle, reliefRaised;
 import yguilib.theme : isThemeColorArg, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -192,7 +192,10 @@ struct DialogCardBuilder {
       .gap(look.cardGap)
       .justify(JustifyContent.start)
       .alignItems(AlignItems.stretch);
-    applyFace(b, FaceSpec(bg, border, look.cardBorderWidth, look.cardRadius));
+    applyFace(b, FaceSpec(
+      bg, border, look.cardBorderWidth, look.cardRadius,
+      reliefRaised, ReliefFill.none
+    ));
     return b.boxShadow(cardShadow.offset, cardShadow.blur, cardShadow.color)
       .handleInput(true)
       .build();

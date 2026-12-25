@@ -23,7 +23,8 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.render.render_types : RectF;
-import yguilib.style : defaultVirtListItemMainSize, VirtListStyle;
+import yguilib.style : defaultVirtListItemMainSize, reliefSunken,
+  VirtListStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -988,7 +989,8 @@ private:
       );
     // The border stays square-cornered, unlike a `FaceSpec` border.
     applyFace(b, FaceSpec(
-      cfg.viewportBg, cfg.viewportBorder, 0.0f, cfg.cornerRadius
+      cfg.viewportBg, cfg.viewportBorder, 0.0f, cfg.cornerRadius,
+      reliefSunken
     ));
     b.border(cfg.viewportBorder).borderWidth(cfg.viewportBorderWidth);
     Widget vp = b.build();

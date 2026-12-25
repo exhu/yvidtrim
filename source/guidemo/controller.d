@@ -6,7 +6,7 @@ module guidemo.controller;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.model : ModelTracker;
-import yguilib.theme : ThemeKind;
+import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.uisystem : UiSystem;
 
 import guidemo.commands : GuidemoCommands, pageKeyCount;
@@ -112,6 +112,10 @@ final class DemoController : DefaultController {
         toggleTheme();
         return HandleResult.consumed();
       }
+      if (fCommands.toggleControlLook.matches(ev)) {
+        toggleControlLook();
+        return HandleResult.consumed();
+      }
       if (handlePageCommand(ev)) {
         return HandleResult.update();
       }
@@ -145,6 +149,13 @@ private:
     theme.setKind(theme.getKind() == ThemeKind.dark
       ? ThemeKind.light
       : ThemeKind.dark);
+  }
+
+  void toggleControlLook() {
+    auto theme = getUiSystem().getTheme();
+    theme.setLook(theme.getLook() == ControlLook.relief
+      ? ControlLook.flat
+      : ControlLook.relief);
   }
 
   /// Handles the quit command: flags the model and quits.
@@ -350,6 +361,19 @@ unittest {
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.light);
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(ui.getTheme().getKind() == ThemeKind.dark);
+
+  // Ctrl+Shift+T switches the look of the controls, not the theme.
+  const lookKey = makeModKeyDown(
+    Keycode.t, Scancode.t, Keymod.lctrl | Keymod.lshift
+  );
+  assert(bound(lookKey, cmds.toggleControlLook));
+  assert(!bound(lookKey, cmds.toggleTheme));
+  assert(ui.getTheme().getLook() == ControlLook.relief);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)).consume);
+  assert(ui.getTheme().getLook() == ControlLook.flat);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)).consume);
+  assert(ui.getTheme().getLook() == ControlLook.relief);
   assert(ui.getTheme().getKind() == ThemeKind.dark);
 
   // Quit: Q and Esc are bound; the command quits

@@ -14,6 +14,12 @@ immutable string defaultTtfFontData =
 enum string vertPrelude = "#version 300 es\n"
   ~ import("yguilib/shaders/common/logic_to_clip.glsl");
 
+/// Common start of the fragment shaders using `sdRoundBox`; their files omit
+/// `#version` and the precision.
+enum string roundBoxFragPrelude =
+  "#version 300 es\nprecision highp float;\n"
+  ~ import("yguilib/shaders/common/round_box.glsl");
+
 enum string colorVertexShaderSource =
   vertPrelude ~ import("yguilib/shaders/color.vert.glsl");
 enum string colorFragmentShaderSource =
@@ -36,7 +42,11 @@ enum string textFragmentShaderSource =
 enum string rrVertexShaderSource =
   vertPrelude ~ import("yguilib/shaders/roundrect.vert.glsl");
 enum string rrFragmentShaderSource =
-  import("yguilib/shaders/roundrect.frag.glsl");
+  roundBoxFragPrelude ~ import("yguilib/shaders/roundrect.frag.glsl");
+
+/// Relief look; pairs with the round rect vertex shader.
+enum string reliefFragmentShaderSource =
+  roundBoxFragPrelude ~ import("yguilib/shaders/relief.frag.glsl");
 
 enum string paintVertexShaderSource =
   vertPrelude ~ import("yguilib/shaders/paint.vert.glsl");

@@ -4,7 +4,7 @@ import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.model_registry : ModelId;
 import yguilib.render.renderer : Renderer;
-import yguilib.render.render_types : ColorF, PointF, RectF;
+import yguilib.render.render_types : ColorF, PointF, RectF, ReliefFill;
 import yguilib.style : BoxShadow, defaultBuilderBorderColor,
   defaultBuilderBorderWidth, defaultRoundRadius, defaultTextLabelColor;
 import yguilib.theme : isThemeColorArg;
@@ -431,6 +431,17 @@ final class WidgetBuilder {
     ensureBg(Background.Style.rect, 0.0f).shadow = BoxShadow(
       offset, blur, color
     );
+    return this;
+  }
+
+  /// Sets how raised (1) or sunken (-1) the background looks with
+  /// `ControlLook.relief`, and its gradient (creating a rect Background if
+  /// absent).
+  WidgetBuilder relief(float value, ReliefFill fill) {
+    assert(value >= -1.0f && value <= 1.0f, "relief must be in [-1, 1]");
+    Background b = ensureBg(Background.Style.rect, 0.0f);
+    b.relief = value;
+    b.reliefFill = fill;
     return this;
   }
 

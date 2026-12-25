@@ -16,7 +16,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
-import yguilib.theme : ThemeKind, ThemeModel;
+import yguilib.theme : ControlLook, ThemeKind, ThemeModel;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : stepUiScalePercent, UiScaleController;
@@ -102,6 +102,8 @@ struct MainControllerParams {
   UiScaleController uiScale;
   /// Saves the theme chosen in the options (`@nullable`: not saved).
   void delegate(ThemeKind) themeStore;
+  /// Saves the control look chosen in the options (`@nullable`: not saved).
+  void delegate(ControlLook) controlLookStore;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel getModelTracker() return {
@@ -156,6 +158,14 @@ struct MainControllerParams {
     void delegate(ThemeKind) v
   ) return {
     themeStore = v;
+    return this;
+  }
+
+  /// Sets the callback saving the chosen control look (`@nullable`).
+  ref MainControllerParams withControlLookStore(
+    void delegate(ControlLook) v
+  ) return {
+    controlLookStore = v;
     return this;
   }
 
@@ -263,6 +273,7 @@ public:
     fUiScale = params.uiScale;
     fThemeTracker = ModelTracker!ThemeModel(params.ui.getTheme());
     fThemeStore = params.themeStore;
+    fControlLookStore = params.controlLookStore;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     fScreenshotRunner = new ScreenshotRunner(&postScreenshotWakeEvent);
@@ -428,6 +439,8 @@ private:
   ModelTracker!ThemeModel fThemeTracker;
   /// May be null: the theme is not saved.
   void delegate(ThemeKind) fThemeStore;
+  /// May be null: the control look is not saved.
+  void delegate(ControlLook) fControlLookStore;
   /// Committed text of the jump dialog field.
   string fJumpText;
   /// UI scale to restore when the adjustment dialog is cancelled.
@@ -735,6 +748,11 @@ private:
     }
     if (fEvents.themeChanged.matches(ev)) {
       setTheme(cast(ThemeKind) fEvents.themeChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.controlLookChanged.matches(ev)) {
+      const size_t index = fEvents.controlLookChanged.payload(ev).index;
+      setControlLook(cast(ControlLook) index);
       return true;
     }
     // The container combobox is the only one with the default event.
@@ -1449,6 +1467,18 @@ private:
     theme.setKind(kind);
     if (fThemeStore !is null) {
       fThemeStore(kind);
+    }
+  }
+
+  /// Applies and saves the look of the controls chosen in the options.
+  void setControlLook(ControlLook look) {
+    auto theme = fThemeTracker.getSharedModel();
+    if (theme.getLook() == look) {
+      return;
+    }
+    theme.setLook(look);
+    if (fControlLookStore !is null) {
+      fControlLookStore(look);
     }
   }
 
@@ -4615,8 +4645,8 @@ unittest {
   import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
-  import yvidtrim.user_config : loadTheme, loadUiScalePercent, saveTheme,
-    saveUiScalePercent;
+  import yvidtrim.user_config : loadControlLook, loadTheme,
+    loadUiScalePercent, saveControlLook, saveTheme, saveUiScalePercent;
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
@@ -4652,6 +4682,7 @@ unittest {
   }
   saveUiScalePercent(path, 150);
   int stores = 0;
+  int lookStores = 0;
   void storeTheme(ThemeKind kind) {
     ++stores;
     saveTheme(path, kind);
@@ -4661,7 +4692,11 @@ unittest {
   cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
     .withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
-    .withKeyframes(KeyframeIndex.init).withThemeStore(&storeTheme);
+    .withKeyframes(KeyframeIndex.init).withThemeStore(&storeTheme)
+    .withControlLookStore((ControlLook look) {
+      ++lookStores;
+      saveControlLook(path, look);
+    });
   auto ctrl = new MainController(cp);
   ui.pushController(ctrl);
   auto ow = view.getOverlayWidgets();
@@ -4725,6 +4760,23 @@ unittest {
   runQueuedEvents(ui);
   checkShown(ThemeKind.light, "Light");
   assert(stores == 2);
+
+  // The control look works the same way and leaves the theme alone.
+  ui.focusWidget(ow.optionsControlLookCombo);
+  const lookLabel = ow.optionsControlLookCombo.components.textLabel;
+  assert(lookLabel.caption == "3D relief");
+  choose(Keycode.down, Scancode.down);
+  assert(ui.getTheme().getLook() == ControlLook.flat);
+  assert(lookLabel.caption == "Flat");
+  assert(lookStores == 1 && loadControlLook(path) == ControlLook.flat);
+  ctrl.handleEvent(
+    events.controlLookChanged.make(null, ComboBoxSelection(1))
+  );
+  assert(lookStores == 1);
+  choose(Keycode.up, Scancode.up);
+  assert(ui.getTheme().getLook() == ControlLook.relief);
+  assert(lookStores == 2 && loadControlLook(path) == ControlLook.relief);
+  assert(stores == 2 && ui.getTheme().getKind() == ThemeKind.light);
 
   foreach (closeEv; [events.uiScaleConfirm, events.uiScaleCancel]) {
     click(events.uiScaleAdjust);
