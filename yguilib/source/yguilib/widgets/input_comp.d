@@ -25,6 +25,9 @@ final class Focus : WidgetComponent {
   bool focusVisible;
   /// does not participate in focus loop, cannot be focused
   bool skip;
+  /// Focusable by a pointer press and by the API, but left out of the Tab and
+  /// F6 cycles and not restored as the last focused member of a group.
+  bool noTabStop;
   /// focus is cycling between all the widgets from this root to the next
   /// in hierarchy, marks the focus group start.
   /// A widget belongs to its nearest `focusRoot` ancestor-or-self inside the

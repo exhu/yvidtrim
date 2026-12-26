@@ -38,7 +38,7 @@ yvidtrim/
 │   │   │   ├── internal/    # builder helpers, composite_view, control_*
 │   │   │   ├── scrollable_textbox.d  # ScrollableTextBox (TextViewComponent)
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
-│   │   │   ├── tooltip.d             # Tooltip (whenTruncated)
+│   │   │   ├── tooltip.d, selectable_text.d # Tooltip; SelectableTextBuilder
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
 │   │   │   ├── register.d            # registerStandardControls(ui)

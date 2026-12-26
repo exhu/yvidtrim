@@ -18,9 +18,9 @@ import yguilib.widgets.internal.text_edit_state : CaretOffsets,
   TextEditState;
 
 /**
- * Component showing `getText()` wrapped to the widget width, with a selection
- * in UTF-8 byte indices. Rows are ranges of the text, so the selected text
- * has no line breaks added by wrapping.
+ * Component showing `getText()`, by default wrapped to the widget width, with
+ * a selection in UTF-8 byte indices. Rows are ranges of the text, so the
+ * selected text has no line breaks added by wrapping.
  */
 final class TextViewComponent : WidgetComponent {
   ThemeColor color = ThemeColor.fromRole(ColorRole.text);
@@ -30,6 +30,13 @@ final class TextViewComponent : WidgetComponent {
   /// Registered font name; empty uses the default font.
   string font;
   TextLabel.Alignment alignment = TextLabel.Alignment.left;
+  /// Wraps rows to the width; false breaks rows only at line breaks.
+  bool wrap = true;
+  /**
+   * An auto width is that of the widest row, at most `Size.maxWidth`, which
+   * also is the wrap width.
+   */
+  bool fitContent;
   /**
    * The hittable widget whose presses select in this text; null means the
    * widget of this component.
@@ -143,7 +150,7 @@ package(yguilib):
     const ulong fontId = f !is null ? f.getId() : 0;
     const float scaled = f !is null ? f.getScaledSize() : 0.0f;
     const bool sameLayout = width == fRowsWidth && fontId == fRowsFontId &&
-      scaled == fRowsFontSize;
+      scaled == fRowsFontSize && wrap == fRowsWrap;
     if (sameLayout && fRowsText is fText) {
       return fRows;
     }
@@ -160,12 +167,27 @@ package(yguilib):
     } else {
       fRows = null;
     }
-    wrapFrom(from, width, (string s) => textWidth(r, f, s));
+    // A width of 0 keeps each line in one row.
+    wrapFrom(from, wrap ? width : 0.0f, (string s) => textWidth(r, f, s));
     fRowsText = fText;
     fRowsWidth = width;
     fRowsFontId = fontId;
     fRowsFontSize = scaled;
+    fRowsWrap = wrap;
     return fRows;
+  }
+
+  /// Width of the widest of `rows` (`r` is allowed to be null with a
+  /// `measurer`).
+  float widestRowWidth(Renderer r, const TextRange[] rows) {
+    import std.algorithm.comparison : max;
+
+    Font f = resolveFont(r);
+    float widest = 0.0f;
+    foreach (row; rows) {
+      widest = max(widest, textWidth(r, f, fText[row.start .. row.end]));
+    }
+    return widest;
   }
 
   /// Distance between rows (`r` is allowed to be null with a `measurer`).
@@ -227,6 +249,7 @@ private:
   float fRowsWidth = -1.0f;
   float fRowsFontSize = 0.0f;
   ulong fRowsFontId = 0;
+  bool fRowsWrap = true;
 
   static bool isBreak(char c) nothrow @safe @nogc {
     return c == '\n' || c == '\r';
@@ -291,6 +314,17 @@ unittest {
   assert(c.setText("other"));
   assert(!c.hasSelection());
   assert(!c.setText("other"));
+}
+
+unittest {
+  auto c = makeMonoView("ab cd\n\nef gh");
+  assert(c.rowsFromWidth(null, 20.0f).length == 5);
+  c.wrap = false;
+  const rows = c.rowsFromWidth(null, 20.0f);
+  assert(rows == [TextRange(0, 5), TextRange(6, 6), TextRange(7, 12)]);
+  assert(c.widestRowWidth(null, rows) == 50.0f);
+  c.wrap = true;
+  assert(c.rowsFromWidth(null, 20.0f).length == 5);
 }
 
 unittest {

@@ -13,6 +13,7 @@ import yguilib.widgets.internal.layout_axis : crossOuterSize,
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 import yguilib.widgets.internal.text_label_cache : TextLayoutKey,
   textContentSize;
+import yguilib.widgets.text_view_comp : TextViewComponent;
 
 /// Returns border width if `borderComp` is non-null and visible, else 0.
 /// `borderComp` may be null.
@@ -84,9 +85,9 @@ PointF calcContentSize(Widget w, Renderer r) {
   }
 
   if (auto view = w.components.textView) {
-    const rows = view.rowsFromWidth(r, availableWidth);
-    return rows.length == 0 ? PointF(0.0f, 0.0f)
-      : PointF(availableWidth, rows.length * view.rowStep(r));
+    const bool fitWidth = view.fitContent && w.components.size !is null &&
+      w.components.size.width.mode == SizingMode.auto_;
+    return textViewContentSize(view, r, availableWidth, fitWidth);
   }
 
   PointF textSz = calcTextContentSize(
@@ -100,6 +101,35 @@ PointF calcContentSize(Widget w, Renderer r) {
     textSz.x = widestCaption(label, r, label.sizeCaptions, textSz.x);
   }
   return textSz;
+}
+
+/**
+ * Size of the text of `view` wrapped to `availableWidth` (0 = not wrapped).
+ * The width is `availableWidth`, or with `fitWidth` that of the widest row,
+ * at most a positive `availableWidth`. `r` may be null (yields (0, 0) unless
+ * `view` has a `measurer`).
+ */
+PointF textViewContentSize(
+  TextViewComponent view,
+  Renderer r,
+  float availableWidth,
+  bool fitWidth
+) {
+  import std.algorithm.comparison : min;
+  import std.math.rounding : ceil;
+
+  const rows = view.rowsFromWidth(r, availableWidth);
+  if (rows.length == 0) {
+    return PointF(0.0f, 0.0f);
+  }
+  float width = availableWidth;
+  if (fitWidth) {
+    width = ceil(view.widestRowWidth(r, rows));
+    if (availableWidth > 0.0f) {
+      width = min(width, availableWidth);
+    }
+  }
+  return PointF(width, rows.length * view.rowStep(r));
 }
 
 /// Largest outer width and height among the in-flow children of `w`,
@@ -446,4 +476,43 @@ unittest {
   const auto maxContent = tryCalcFlexContentSize(parent, fc);
   assert(!maxContent.isNull);
   assert(maxContent.get() == PointF(170.0f, 78.0f));
+}
+
+// Text view sizing: fixed width, fitted width and its cap.
+unittest {
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.test_fixture : WidgetFixture;
+
+  auto fix = new WidgetFixture();
+  auto w = fix.makeRootWithRect(RectF(0, 0, 0, 0));
+  auto sz = new Size;
+  sz.width = Dimension(0.0f, SizingMode.auto_);
+  sz.height = Dimension(0.0f, SizingMode.auto_);
+  w.components.size = sz;
+  auto view = new TextViewComponent();
+  view.measurer = (string s) => s.length * 10.0f;
+  view.setText("ab cd ef\ngh");
+  w.components.textView = view;
+
+  // Without `fitContent` an auto width stays 0 and nothing wraps.
+  assert(calcContentSize(w, null) == PointF(0.0f, 40.0f));
+
+  view.fitContent = true;
+  assert(calcContentSize(w, null) == PointF(80.0f, 40.0f));
+  sz.maxWidth = 70.0f;
+  assert(calcContentSize(w, null) == PointF(50.0f, 60.0f));
+  // The fitted width gives the same rows as the cap.
+  assert(view.rowsFromWidth(null, 50.0f).length == 3);
+  sz.padding = Insets.all(5.0f);
+  assert(calcContentSize(w, null) == PointF(50.0f, 60.0f));
+
+  view.wrap = false;
+  assert(calcContentSize(w, null) == PointF(60.0f, 40.0f));
+
+  view.wrap = true;
+  sz.width = Dimension(40.0f, SizingMode.fixed);
+  assert(calcContentSize(w, null) == PointF(30.0f, 80.0f));
+
+  view.setText("");
+  assert(calcContentSize(w, null) == PointF(0.0f, 0.0f));
 }

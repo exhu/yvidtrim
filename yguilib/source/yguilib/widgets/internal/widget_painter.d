@@ -129,6 +129,16 @@ private:
     }
     const float above = shown.y - y;
     size_t i = above > 0.0f ? cast(size_t)(above / step) : 0;
+    // Unwrapped rows may be wider than the view.
+    const bool clipRows = !view.wrap;
+    if (clipRows) {
+      r.pushClipRect(RectF(x, y, area.width, area.height));
+    }
+    scope(exit) {
+      if (clipRows) {
+        r.popClipRect();
+      }
+    }
     const ColorF color = view.color.resolve(palette);
     const ColorF selectionColor = view.selectionBg.resolve(palette);
     const size_t a = view.getAnchor();

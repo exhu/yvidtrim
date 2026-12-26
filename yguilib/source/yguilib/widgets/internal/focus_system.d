@@ -24,6 +24,7 @@ import yguilib.widgets.widget_view : passViewEvent;
  * - Tab / Shift+Tab (repeats allowed) cycle inside the focused group.
  * - F6 / Shift+F6 move to the next/previous non-empty group and restore
  *   its last focused member.
+ * - Members with `Focus.noTabStop` are left out of both cycles.
  * - These keys are handled in the capture pass (before controllers), unless
  *   the focus is inside a `KeyEvents` that captures `KeyEvents.anyKey`.
  * - A mouse button press focuses the nearest focusable ancestor-or-self
@@ -326,7 +327,9 @@ private:
       markForRepaint(old);
     }
     if (w !is null) {
-      rememberMember(groupRoot, w);
+      if (w.components.focus is null || !w.components.focus.noTabStop) {
+        rememberMember(groupRoot, w);
+      }
       notifyFocusChange(w, true);
       showFocusVisible(w);
       markForRepaint(w);
@@ -452,6 +455,11 @@ struct FocusGroup {
   size_t memberCount;
 }
 
+/// True when the focus cycles stop at `w`, which must have a `Focus`.
+bool isTabStop(const Widget w) {
+  return !w.components.focus.noTabStop;
+}
+
 /// A focusable widget and the index of its group in `FocusTree.groups`.
 struct FocusMember {
   Widget widget;
@@ -506,29 +514,29 @@ struct FocusTree {
     return -1;
   }
 
-  /// Returns the index of the first member of group `g`, or -1.
+  /// Returns the index of the first tab stop of group `g`, or -1.
   ptrdiff_t firstMemberInGroup(size_t g) const {
     foreach (i, ref m; members[]) {
-      if (m.groupIndex == g) {
+      if (m.groupIndex == g && isTabStop(m.widget)) {
         return i;
       }
     }
     return -1;
   }
 
-  /// Returns the next/previous member of the group of member `idx`,
-  /// wrapping (`idx` itself when it is alone).
+  /// Returns the next/previous tab stop of the group of member `idx`,
+  /// wrapping (`idx` itself when it is the only one); -1 when there is none.
   ptrdiff_t memberStepInGroup(size_t idx, bool forward) const {
     const size_t n = members.length;
     const size_t g = members[idx].groupIndex;
     size_t i = idx;
     foreach (_; 0 .. n) {
       i = forward ? (i + 1) % n : (i + n - 1) % n;
-      if (members[i].groupIndex == g) {
+      if (members[i].groupIndex == g && isTabStop(members[i].widget)) {
         return i;
       }
     }
-    return idx;
+    return -1;
   }
 
   /// Returns the next/previous non-empty group after group `g` (-1 = none:
@@ -572,7 +580,9 @@ private:
     }
     if (f !is null && !f.skip) {
       members.push(FocusMember(w, g));
-      groups[g].memberCount++;
+      if (!f.noTabStop) {
+        groups[g].memberCount++;
+      }
     }
     foreach (child; w.getChildren()) {
       visit(child, g, false);
@@ -818,6 +828,40 @@ unittest {
   assert(tb.tab() is b);
   assert(tb.tab() is a);
   assert(tb.shiftTab() is b);
+}
+
+// `noTabStop`: focused by a press or the API, skipped by Tab and F6.
+unittest {
+  auto tb = new FocusTestBed();
+  const RectF r = RectF(0, 0, 10, 10);
+  Widget g1 = tb.group(tb.root);
+  Widget text = tb.focusable(g1, r);
+  text.components.focus.noTabStop = true;
+  text.handleInput = true;
+  Widget a = tb.focusable(g1, r);
+  Widget b = tb.focusable(g1, r);
+  Widget g2 = tb.group(tb.root);
+  Widget c = tb.focusable(g2, r);
+  Widget textOnly = tb.group(tb.root);
+  Widget lone = tb.focusable(textOnly, r);
+  lone.components.focus.noTabStop = true;
+  tb.visible = [VisibleWidget(text, r, false, RectF.init)];
+
+  assert(tb.tab() is a);
+  assert(tb.tab() is b);
+  assert(tb.tab() is a);
+  assert(tb.click(5, 5) is text);
+  assert(!tb.fs.getFocusVisible());
+  assert(tb.tab() is a);
+  assert(tb.click(5, 5) is text);
+  assert(tb.shiftTab() is b);
+  assert(tb.click(5, 5) is text);
+  // F6 restores the last tab stop, and skips a group without one.
+  assert(tb.f6() is c);
+  assert(tb.f6() is b);
+  tb.fs.focusWidget(lone);
+  assert(tb.fs.getFocusedWidget() is lone);
+  assert(tb.tab() is lone);
 }
 
 // Initial `Focus.focused` marker and flag sync.

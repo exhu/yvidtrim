@@ -11,7 +11,7 @@ import yguilib.widgets.layout_comp;
 import yguilib.widgets.drawing_comp : Border;
 import yguilib.widgets.internal.layout_axis;
 import yguilib.widgets.internal.layout_content_size : calcPaddingAndBorder,
-  calcTextContentSize, tryCalcWrappedFlexContentSize;
+  calcTextContentSize, textViewContentSize, tryCalcWrappedFlexContentSize;
 import yguilib.widgets.internal.layout_dimension : clampDimension;
 
 /// Computes inner content area bounds deducting padding and border.
@@ -19,10 +19,17 @@ RectF calcContentRect(const Widget w) {
   return w.getContentArea();
 }
 
-/// Re-measures and updates auto-height for a child with TextLabel after its
-/// width has been resolved or stretched by flex container layout.
+/**
+ * Re-measures and updates auto-height for a child with a TextLabel or a text
+ * view after its width has been resolved or stretched by flex container
+ * layout. `child` and `r` may be null.
+ */
 void updateFlexChildTextHeight(Widget child, Renderer r) {
-  if (child is null || r is null || child.components.textLabel is null) {
+  if (child is null) {
+    return;
+  }
+  auto view = child.components.textView;
+  if (view is null && (r is null || child.components.textLabel is null)) {
     return;
   }
   const Size sz = child.components.size;
@@ -33,6 +40,15 @@ void updateFlexChildTextHeight(Widget child, Renderer r) {
   const PointF padBorder = calcPaddingAndBorder(sz, child.components.border);
   import std.algorithm.comparison : max;
   const float availW = max(0.0f, child.rect.width - padBorder.x);
+  if (view !is null) {
+    const PointF size = textViewContentSize(view, r, availW, false);
+    child.rect.height = clampDimension(
+      size.y + padBorder.y,
+      sz.minHeight,
+      sz.maxHeight
+    );
+    return;
+  }
   const float availH = (sz.maxHeight < float.infinity && sz.maxHeight > 0.0f)
     ? max(0.0f, sz.maxHeight - padBorder.y)
     : 0.0f;
@@ -951,4 +967,26 @@ unittest {
   assert(a.rect == RectF(0, 0, 40, 45));
   assert(b.rect == RectF(0, 55, 50, 45));
   assert(c.rect == RectF(62, 0, 30, 45));
+}
+
+// A text view of auto height follows the width given by the container.
+unittest {
+  import yguilib.widgets.test_fixture : WidgetFixture;
+  import yguilib.widgets.text_view_comp : TextViewComponent;
+
+  auto fix = new WidgetFixture();
+  auto w = fix.makeRootWithRect(RectF(0, 0, 50, 0));
+  auto sz = new Size;
+  sz.height = Dimension(0.0f, SizingMode.auto_);
+  w.components.size = sz;
+  auto view = new TextViewComponent();
+  view.measurer = (string s) => s.length * 10.0f;
+  view.setText("ab cd ef");
+  w.components.textView = view;
+
+  updateFlexChildTextHeight(w, null);
+  assert(w.rect.height == 40.0f);
+  w.rect.width = 200.0f;
+  updateFlexChildTextHeight(w, null);
+  assert(w.rect.height == 20.0f);
 }

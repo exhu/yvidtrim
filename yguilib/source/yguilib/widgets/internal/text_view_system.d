@@ -1,12 +1,12 @@
 /**
- * text_view_system.d - `TextViewSystem`: mouse selection in
+ * text_view_system.d - `TextViewSystem`: mouse selection and copy keys in
  * `TextViewComponent` texts, scrolling the enclosing `ScrollableArea` while
  * the pointer is dragged above or below it.
  */
 module yguilib.widgets.internal.text_view_system;
 
 import yguilib.events.app_event : AppEvent;
-import yguilib.events.keyboard : Keymod;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.common : absContentRect, hitTestTopmost;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
@@ -22,6 +22,10 @@ package(yguilib):
 /**
  * Selects text with the primary button: drag by characters, double click by
  * words, triple click by lines; Shift extends the selection.
+ *
+ * Ctrl+A selects all and Ctrl+C or Ctrl+Insert copies the selection while the
+ * focused widget itself has the text view. They are taken in the capture
+ * pass; a copy without a selection is not consumed.
  */
 final class TextViewSystem : WidgetSystem {
   this() nothrow @safe {
@@ -36,7 +40,8 @@ final class TextViewSystem : WidgetSystem {
     super.onUnregister();
   }
 
-  /// Capture pass: only records the modifiers for Shift+click.
+  /// Capture pass: records the modifiers for Shift+click and handles the
+  /// keys of a focused text view.
   override SystemEventResult handleCaptureEvent(
     in AppEvent event,
     ref WidgetSystemContext ctx
@@ -44,6 +49,10 @@ final class TextViewSystem : WidgetSystem {
     if (event.getKind() == AppEvent.Kind.keyDown ||
         event.getKind() == AppEvent.Kind.keyUp) {
       fKeyMods = event.getKeyData().mod;
+    }
+    WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
+    if (event.getKind() == AppEvent.Kind.keyDown && h !is null) {
+      return handleKeyDown(event, h);
     }
     return SystemEventResult(false, false);
   }
@@ -98,6 +107,30 @@ private:
   PointF fPointer;
   ushort fKeyMods;
   TimerId fScrollTimer = invalidTimerId;
+
+  static SystemEventResult handleKeyDown(
+    in AppEvent event, WidgetSystemHost h
+  ) {
+    Widget w = h.getFocusedWidget();
+    if (w is null || w.components.textView is null ||
+        !isEffectivelyEnabled(w)) {
+      return SystemEventResult(false, false);
+    }
+    auto comp = w.components.textView;
+    if (selectAllChord.matchesKeyDown(event)) {
+      const bool changed = comp.selectAll();
+      if (changed) {
+        w.update(WidgetUpdateScope.visuals);
+      }
+      return SystemEventResult(true, changed);
+    }
+    if (comp.hasSelection() && (copyChord.matchesKeyDown(event) ||
+        copyInsertChord.matchesKeyDown(event))) {
+      h.setClipboardText(comp.getSelectedText());
+      return SystemEventResult(true, false);
+    }
+    return SystemEventResult(false, false);
+  }
 
   bool handlePress(
     in AppEvent.MouseData m, ref WidgetSystemContext ctx
@@ -265,6 +298,9 @@ private:
 
 private:
 
+enum selectAllChord = KeyChord(Keycode.a, Scancode.a, Keymod.ctrl);
+enum copyChord = KeyChord(Keycode.c, Scancode.c, Keymod.ctrl);
+enum copyInsertChord = KeyChord(Keycode.insert, Scancode.insert, Keymod.ctrl);
 enum ubyte primaryButton = 1;
 enum uint primaryButtonMask = 1;
 enum uint scrollIntervalMs = 30;
@@ -368,4 +404,44 @@ unittest {
   f.press(10, 5, 3);
   assert(f.selected() == "ab cd");
   f.release();
+}
+
+// Ctrl+A and Ctrl+C on a focused text view.
+unittest {
+  import yguilib.events.keyboard : Keycode, Scancode;
+
+  auto f = new ViewFixture();
+
+  bool key(Keycode kc, Scancode sc, ushort mods) {
+    return f.sys.handleCaptureEvent(AppEvent.keyEvent(
+      AppEvent.Kind.keyDown, AppEvent.KeyData(1, kc, sc, mods, false)
+    ), f.ctx).consumed;
+  }
+
+  bool selectAll() {
+    return key(Keycode.a, Scancode.a, Keymod.lctrl);
+  }
+
+  bool copy() {
+    return key(Keycode.c, Scancode.c, Keymod.rctrl);
+  }
+
+  // Not focused, or the focus on the box around the text: left alone.
+  assert(!selectAll());
+  f.host.focusWidget(f.box);
+  assert(!selectAll() && !copy());
+
+  f.host.focusWidget(f.text);
+  assert(!copy());
+  assert(f.host.getClipboardText() is null);
+  assert(!key(Keycode.a, Scancode.a, Keymod.none));
+  assert(selectAll());
+  assert(f.selected() == "ab cd\nef gh\nij");
+  assert(copy());
+  assert(f.host.getClipboardText() == "ab cd\nef gh\nij");
+
+  f.press(10, 5, 2);
+  f.release();
+  assert(key(Keycode.insert, Scancode.insert, Keymod.lctrl));
+  assert(f.host.getClipboardText() == "ab");
 }
