@@ -1,0 +1,16 @@
+{
+  "enforce-build-and-test": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "rdmd ./hooks/check_run_command.d",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
