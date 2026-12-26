@@ -1,5 +1,6 @@
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
+- playback speed filter (slowmotion/quick play, no sound)
 - codec selection
 - preview video files in file open dialog
 - RTL layout and text support to yguilib and yvidtrim
