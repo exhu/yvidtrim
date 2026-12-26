@@ -931,3 +931,81 @@ unittest {
   t.clickWidget(t.row("alpha"), 1);
   assert(t.e.model.getDirectory() == t.root ~ "/alpha");
 }
+
+// Double-click open mode updates row selection visuals right after a single
+// click without requiring any mouse movement afterward, and on keyboard moves.
+unittest {
+  import yguilib.controls.internal.file_dialog_view : look;
+
+  auto t = FileDialogTestBed("test_file_dialog_select_visual");
+  scope (exit) t.destroy();
+  t.buildMode(FileDialogMode.openFile);
+  t.show(t.root, null);
+
+  long fakeNowNs = 1_000_000_000L;
+  t.ui.timerClock(() => fakeNowNs);
+
+  void advanceFrames() {
+    foreach (_; 0 .. 30) {
+      if (t.ui.getNextWaitTimeoutMs() < 0) {
+        break;
+      }
+      fakeNowNs += 20_000_000L;
+      t.ui.runQueuedSteps();
+    }
+    assert(t.ui.getNextWaitTimeoutMs() < 0);
+  }
+
+  AppEvent.MouseData moveToRow(Widget w) {
+    const RectF r = calcAbsRect(w);
+    AppEvent.MouseData m;
+    m.windowId = t.window.id;
+    m.x = r.x + r.width * 0.5f;
+    m.y = r.y + r.height * 0.5f;
+    t.ui.sendAppEvent(AppEvent.mouseEvent(AppEvent.Kind.mouseMotion, m));
+    t.ui.runQueuedSteps();
+    advanceFrames();
+    return m;
+  }
+
+  void singleClickWithoutMove(AppEvent.MouseData m) {
+    m.button = 1;
+    m.clicks = 1;
+    m.down = true;
+    t.ui.sendAppEvent(AppEvent.mouseEvent(AppEvent.Kind.mouseButtonDown, m));
+    t.ui.runQueuedSteps();
+    m.down = false;
+    t.ui.sendAppEvent(AppEvent.mouseEvent(AppEvent.Kind.mouseButtonUp, m));
+    t.ui.runQueuedSteps();
+  }
+
+  const rowStyle = look.rowStyle();
+
+  // Hover then single-click "alpha" without moving the mouse afterward.
+  Widget alpha = t.row("alpha");
+  const mAlpha = moveToRow(alpha);
+  assert(alpha.components.background.color == rowStyle.hovered.bg);
+  singleClickWithoutMove(mAlpha);
+  advanceFrames();
+  assert(t.selected() == "alpha");
+  assert(alpha.components.background.color == rowStyle.checked.bg);
+
+  // Move to "clip.mkv", click without moving afterward: "alpha" clears at once
+  // and "clip.mkv" settles to checked.
+  Widget clip = t.row("clip.mkv");
+  const mClip = moveToRow(clip);
+  assert(clip.components.background.color == rowStyle.hovered.bg);
+  singleClickWithoutMove(mClip);
+  assert(alpha.components.background.color == rowStyle.normal.bg);
+  advanceFrames();
+  assert(t.selected() == "clip.mkv");
+  assert(clip.components.background.color == rowStyle.checked.bg);
+
+  // Non-scrolling keyboard navigation updates selection visuals immediately
+  // (the previously selected row is still under the pointer, so it hovers).
+  t.tapKey(Keycode.up, Scancode.up);
+  assert(t.selected() == "beta");
+  assert(t.row("beta").components.background.color == rowStyle.checked.bg);
+  advanceFrames();
+  assert(clip.components.background.color == rowStyle.hovered.bg);
+}

@@ -360,6 +360,13 @@ private:
     const size_t moved =
       syncDirtyAfterLayout(ctx.root, ctx.unclippedWidgets);
 
+    fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
+      ctx.root,
+      ctx.renderer,
+      true
+    );
+    ctx.unclippedWidgets = fLastUnclippedWidgets;
+
     fLastVisibleWidgets = collector.collectVisibleWithRenderer(
       ctx.root,
       ctx.renderer,
@@ -1178,4 +1185,94 @@ unittest {
   pipeline.updateAndRenderTree(win);
   assert(layer.visible && arrBox.getChildren().length == 3);
   assert(edit.components.textEdit.syncedText == "updated");
+}
+
+// Verifies that widgets created during SystemPhase.layout are present in
+// ctx.unclippedWidgets in postLayout and in ctx.getPreLayoutWidgets() on a
+// subsequent visuals-only (non-layout-dirty) pass.
+unittest {
+  import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(320, 240, "test_layout_created_unclipped");
+  win.create();
+  scope (exit) win.destroy();
+
+  final class LayoutSpawnerSystem : WidgetSystem {
+    Widget spawned;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.layout;
+    }
+
+    override void layout(ref WidgetSystemContext ctx) {
+      if (spawned is null && ctx.root !is null) {
+        spawned = new Widget(2);
+        spawned.rect = RectF(0, 0, 80, 24);
+        ctx.root.addChild(spawned);
+      }
+    }
+  }
+
+  final class UnclippedObserverSystem : WidgetSystem {
+    LayoutSpawnerSystem spawner;
+    bool seenInPreLayout = false;
+    bool seenInPostLayout = false;
+
+    this(LayoutSpawnerSystem spawner) {
+      assert(spawner !is null);
+      this.spawner = spawner;
+    }
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.preLayout | SystemPhase.postLayout;
+    }
+
+    override void preLayout(ref WidgetSystemContext ctx) {
+      seenInPreLayout = containsSpawned(ctx.getPreLayoutWidgets());
+    }
+
+    override void postLayout(ref WidgetSystemContext ctx) {
+      seenInPostLayout = containsSpawned(ctx.unclippedWidgets);
+    }
+
+    bool containsSpawned(VisibleWidgets widgets) const {
+      if (spawner.spawned is null) {
+        return false;
+      }
+      foreach (ref vw; widgets) {
+        if (vw.widget is spawner.spawned) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  auto host = new DummyHost;
+  auto pipeline = new WidgetSystemPipeline(host);
+  auto spawner = new LayoutSpawnerSystem();
+  auto observer = new UnclippedObserverSystem(spawner);
+  pipeline.registerSystem(spawner);
+  pipeline.registerSystem(observer);
+
+  auto root = new Widget(1);
+  root.rect = RectF(0, 0, 320, 240);
+  win.rootWidget = root;
+
+  // First pass: spawner creates child in layout; postLayout must see it at
+  // once without needing a second layout pass.
+  pipeline.updateAndRenderTree(win);
+  assert(spawner.spawned !is null);
+  assert(!observer.seenInPreLayout);
+  assert(observer.seenInPostLayout);
+  assert(!root.isTreeLayoutDirty());
+
+  // Visuals-only update (layout not dirty): preLayout must still see spawned.
+  spawner.spawned.update(WidgetUpdateScope.visuals);
+  assert(!root.isTreeLayoutDirty());
+  pipeline.updateAndRenderTree(win);
+  assert(observer.seenInPreLayout);
 }
