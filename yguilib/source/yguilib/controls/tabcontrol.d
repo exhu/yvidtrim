@@ -314,6 +314,9 @@ private final class TabControlEntry {
   /// True when the active tab must be scrolled into view as soon as tab
   /// button rects and viewport metrics are available.
   bool revealPending = false;
+  /// True when the last reported viewport size is final, so that a reveal
+  /// may use it.
+  bool layoutSettled = false;
 
   this(ref ModelTracker!TabsModel tracker) {
     this.tracker = ModelTracker!TabsModel.from(tracker);
@@ -531,6 +534,7 @@ final class TabControlWidgetView : WidgetViewBase {
 
     if (contentMain <= fullAvailable + 0.5f) {
       applyFittingScrollState(entry, viewportMain);
+      entry.layoutSettled = true;
       if (entry.revealPending && activeTabSpan(entry).valid) {
         // Every tab is visible while the content fits.
         entry.revealPending = false;
@@ -561,7 +565,7 @@ final class TabControlWidgetView : WidgetViewBase {
         entry.lastActiveTab = active;
         entry.revealPending = true;
       }
-      if (entry.revealPending) {
+      if (entry.revealPending && entry.layoutSettled) {
         revealActiveTabForEntry(entry);
       }
       return synced || switcherSynced;
@@ -868,6 +872,7 @@ private:
     entry.lastViewportMain = viewportMain;
     updateArrowButtonStates(entry, currentOffset, maxScroll);
 
+    entry.layoutSettled = !arrowsAppeared;
     if (arrowsAppeared) {
       // Showing the arrows shrinks the viewport on the next layout pass;
       // defer the reveal until that pass reports the final viewport size.
@@ -1767,6 +1772,55 @@ unittest {
   assert(sa.offset.x == 128.0f);
   reportLayout();
   assert(sa.offset.x == 128.0f);
+
+  ui.releaseWidget(tabRoot);
+}
+
+// The initial active tab is fully visible once the arrows have appeared, even
+// when the views are updated before the narrower viewport is reported.
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  auto ctrl = registerTabControl(ui);
+  auto view = cast(TabControlWidgetView)
+    ui.getWidgetViews().findByName(tabControlWidgetViewName);
+  assert(view !is null);
+
+  TabControlBuilder builder;
+  Widget tabRoot = builder
+    .model(new TabsModel(["A", "B", "C", "D", "E"], 3))
+    .buttonSize(120.0f, 28.0f)
+    .gap(8.0f)
+    .build(ui, null, RectF(0, 0, 400, 32));
+
+  Widget tabsContainer = view.tabsContainer(tabRoot);
+  auto sa = view.scrollViewport(tabRoot).components.scrollableArea;
+  auto provider = tabsContainer.components.widgetArray.provider;
+  foreach (i; 0 .. 5) {
+    provider.addWidget(tabsContainer);
+    provider.updateWidgetAt(tabsContainer.getChildren()[i], i);
+    // Origins 0, 128, 256, 384, 512 -> content width 632
+    tabsContainer.getChildren()[i].rect = RectF(i * 128.0f, 0, 120, 28);
+  }
+
+  void reportLayout(float viewportWidth) {
+    view.handleScrollChanged(
+      tabRoot,
+      ScrollableArea.AppEventViewValue.pack(
+        PointF(632, 28),
+        PointF(viewportWidth, 28),
+        sa.offset
+      )
+    );
+  }
+
+  reportLayout(400.0f);
+  assert(view.leftButton(tabRoot).visible);
+  ctrl.updateView();
+  reportLayout(336.0f);
+  // Tab 3 (384..504): next origin >= 168
+  assert(sa.offset.x == 256.0f);
 
   ui.releaseWidget(tabRoot);
 }
