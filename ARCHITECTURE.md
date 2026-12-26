@@ -25,7 +25,7 @@ yvidtrim/
 │       ├── shimmer_system.d # user-extension WidgetSystem showcase
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
-│           # VideoSurface; textedit_*; popupmenu_*; dialogs_*: nested dialogs)
+│           # VideoSurface; textedit_*; popupmenu_*; dialogs_*; messagebox_*)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
@@ -35,12 +35,12 @@ yvidtrim/
 │   │   ├── controls/      # Reusable UI controls
 │   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders,
 │   │   │   │                         # Size/Control/ActivationOptions
-│   │   │   ├── internal/    # builder helpers, composite_view, control_*
+│   │   │   ├── internal/    # builders, composite_view, control_*, *_icons
 │   │   │   ├── scrollable_textbox.d  # ScrollableTextBox (TextViewComponent)
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d, selectable_text.d # Tooltip; SelectableTextBuilder
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
-│   │   │   ├── ui_layers.d, dialog.d # Shared layers; dialog stack & parts
+│   │   │   ├── ui_layers.d, dialog.d, message_box.d # Layers; dialogs
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   └── tabcontrol.d, tabbed_panel.d, virtlist.d # Tabs; VirtList
 │   │   ├── events/        # app_event, event_id, keyboard, mouse, gamepad, ...

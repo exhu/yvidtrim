@@ -1,4 +1,3 @@
-- implement yes/no (ok/cancel), informational, warning dialogs (as available in win32 MessageBox, i.e. all options and vector icons) in yguilib, add tab to guidemo for demo
 - support dialog/controls shortcuts revealed when holding ALT key (buttons/checkboxes trigger on that shortcuts,
 text fields activated, and labels near text fields reveal (underline, or depending on theme just colour the letter), e.g. Alt+Y for "Yes" (propose variant on how to mark those shortcut keys: as part of the original label, or as additional input component property?)
 - implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
@@ -39,7 +38,6 @@ usage, then it can be extracted into a lib.
 -- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
   optional context menu); still missing multiline edit and edit field focus
   escape support
--- yes/no dialog
 -- file selection dialog
 
 - assets management (transparent mapping to embedded import string and file

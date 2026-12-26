@@ -3,6 +3,7 @@
  */
 module guidemo.model;
 
+import yguilib.controls.message_box : MessageBoxButtons, MessageBoxIcon;
 import yguilib.model : VersionedModel;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
@@ -27,6 +28,7 @@ enum DemoPage : size_t {
   popupMenu,
   dialogs,
   inputModes,
+  messageBox,
 }
 
 /// Display metadata for a single guidemo page.
@@ -53,6 +55,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.popupMenu: DemoPageMeta("Popup Menu", "Popup Menu"),
   DemoPage.dialogs: DemoPageMeta("Dialogs", "Dialogs"),
   DemoPage.inputModes: DemoPageMeta("Input Modes", "Input Modes"),
+  DemoPage.messageBox: DemoPageMeta("Message Box", "Message Box"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -233,4 +236,16 @@ final class DialogsPageModel : VersionedModel {
   string fileName = "";
   /// Whether a backdrop click closes the top dialog (else it is ignored).
   bool backdropCloses = true;
+}
+
+/// Model holding Page 17 (message box showcase) state.
+final class MessageBoxPageModel : VersionedModel {
+  MessageBoxButtons buttons = MessageBoxButtons.yesNoCancel;
+  MessageBoxIcon icon = MessageBoxIcon.question;
+  /// Default button, 1 to 4.
+  int defaultButton = 1;
+  bool helpButton = false;
+  bool longMessage = false;
+  /// Result of the last message box, or "none".
+  string lastResult = "none";
 }

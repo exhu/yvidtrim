@@ -18,9 +18,8 @@ import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
   CanvasPageModel, DemoModel, DemoPage, DialogsPageModel, GamepadPageModel,
-  KnobPageModel,
-  LayoutPainterPageModel, PopupMenuPageModel, SimpleButtonPageModel,
-  TextLabelPageModel;
+  KnobPageModel, LayoutPainterPageModel, MessageBoxPageModel,
+  PopupMenuPageModel, SimpleButtonPageModel, TextLabelPageModel;
 import guidemo.pages.button_controller : ButtonPageController;
 import guidemo.pages.button_page : ButtonPage;
 import guidemo.pages.button_system_controller : ButtonSystemPageController;
@@ -37,6 +36,8 @@ import guidemo.pages.knob_controller : KnobPageController;
 import guidemo.pages.knob_page : KnobPage;
 import guidemo.pages.layout_painter_controller : LayoutPainterPageController;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
+import guidemo.pages.messagebox_controller : MessageBoxPageController;
+import guidemo.pages.messagebox_page : MessageBoxPage;
 import guidemo.pages.popupmenu_controller : PopupMenuPageController;
 import guidemo.pages.popupmenu_page : PopupMenuPage;
 import guidemo.pages.scrollbars_controller : ScrollbarsPageController;
@@ -162,6 +163,7 @@ Widget[] registerDemoPages(
   roots ~= registerPopupMenuPage(ui, demoTracker, rootWidget);
   roots ~= registerDialogsPage(ui, demoTracker, rootWidget);
   roots ~= registerInputModesPage(ui, demoTracker, rootWidget);
+  roots ~= registerMessageBoxPage(ui, demoTracker, rootWidget);
   assert(roots.length == getPageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -398,6 +400,20 @@ Widget registerInputModesPage(
     InputModesPage,
     InputModesPageController,
     InputModesPageModel
+  )(ui, demoTracker, rootWidget).getRootWidget();
+}
+
+/// Creates the message box page (its boxes go on the shared dialog layer,
+/// which must exist) and pushes its controller. Returns the page root.
+Widget registerMessageBoxPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  return registerSimplePage!(
+    MessageBoxPage,
+    MessageBoxPageController,
+    MessageBoxPageModel
   )(ui, demoTracker, rootWidget).getRootWidget();
 }
 
