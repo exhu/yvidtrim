@@ -593,8 +593,6 @@ void buildJumpButtons(
 immutable string[] optionsTabNames = [
   "Basic", "Crop", "Scale", "Flip/Rotate", "Encode", "Appearance/Behaviour",
 ];
-/// Width of an Options tab button; fits the longest caption.
-enum float optionsTabWidth = 184.0f;
 /// Minimum width of the Options dialog card (must fit in a window 800 wide);
 /// wider content grows it, and `TabControl` scrolls horizontally when the tab
 /// buttons exceed this width.
@@ -1141,7 +1139,7 @@ void buildOptionsOverlay(
     .tabs(optionsTabNames.dup)
     .event(events.optionsTabSwitch)
     .ctrlTabSwitch(true)
-    .buttonSize(optionsTabWidth, 28.0f)
+    .buttonAutoWidth(0.0f, 28.0f)
     .sizeToLargestPage(true)
     .build(ui, ow.optionsCard, RectF(0, 0, optionsInnerWidth, 28.0f));
   ow.fOptionsTabs = panel;
@@ -1860,24 +1858,39 @@ unittest {
   verifyAllNamed(root);
 }
 
-// Each caption of the Options tabs fits in its button without an ellipsis.
+// Options tab buttons size their width to their captions.
 unittest {
-  import std.format : format;
-  import yguilib.render.font : Font;
-  import yguilib.style : TabButtonStyle;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.tabcontrol : TabControlWidgetView,
+    tabControlWidgetViewName;
+  import yguilib.controls.ui_layers : createDialogLayer,
+    createPopupMenuLayer;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.widget_view : findWidgetView;
+  import yvidtrim.commands : registerYvidtrimCommands;
   import yvidtrim.model : OptionsTab;
 
-  enum fontData = import("yguilib/fonts/GoogleSansCode-Regular.ttf");
-  const TabButtonStyle style;
-  Font font = Font.fromMemory(
-    cast(const(void)[]) fontData, style.fontSize, 1.0f
-  );
-  scope(exit) font.destroy();
   assert(optionsTabNames.length == OptionsTab.max + 1);
-  foreach (name; optionsTabNames) {
-    const float needed = font.measureText(name).x + style.padding.left
-      + style.padding.right + 2.0f * style.borderWidth;
-    assert(needed <= optionsTabWidth, format("%s needs %s", name, needed));
+  auto ui = makeHeadlessUiSystem();
+  registerYvidtrimCommands(ui);
+  registerStandardControls(ui);
+  auto root = WidgetBuilder.make(ui)
+    .name("testRoot")
+    .rect(RectF(0, 0, 1280, 720))
+    .build();
+  createDialogLayer(ui, root);
+  createPopupMenuLayer(ui, root);
+  auto ow = buildOverlays(ui, OverlayEvents.init);
+
+  auto tcv = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+  assert(tcv !is null);
+  Widget tabs = tcv.tabsContainer(ow.optionsTabControl);
+  auto provider = tabs.components.widgetArray.provider;
+  foreach (i; 0 .. optionsTabNames.length) {
+    provider.addWidget(tabs);
+    provider.updateWidgetAt(tabs.getChildren()[i], i);
+    assert(tabs.getChildren()[i].components.size.width.mode
+      == SizingMode.auto_);
   }
 }
 

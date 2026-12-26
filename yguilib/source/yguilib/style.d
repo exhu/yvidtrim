@@ -443,6 +443,11 @@ enum tabInactiveColors = WidgetColors(
 struct TabButtonStyle {
   float width = defaultTabButtonWidth;
   float height = defaultTabButtonHeight;
+  /// When true (for horizontal `FlexDirection.row` strips), each tab button
+  /// sizes its width to its caption (at least `minWidth`) instead of `width`.
+  bool autoWidth = false;
+  /// Minimum width of a tab button when `autoWidth` is true.
+  float minWidth = 0.0f;
   float cornerRadius = defaultTabButtonRadius;
   float fontSize = defaultTabButtonFontSize;
   Insets padding = Insets(5, 8, 5, 8);

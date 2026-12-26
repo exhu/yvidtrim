@@ -1862,7 +1862,8 @@ unittest {
     bool sizeKeptAcrossTabs = false;
     float basicCardWidth = 0.0f;
     bool encodeComboFits = false;
-    bool tabStripScrolls = false;
+    bool tabStripFits = false;
+    bool shortTabsNarrower = false;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -1898,8 +1899,15 @@ unittest {
           <= ow.optionsEncodePage.rect.width + 0.5f;
         auto tabs = optionsTabsContainer(ui, ow);
         const vp = tabs.getParent();
-        tabStripScrolls = vp.components.scrollableArea !is null
-          && tabs.rect.width > vp.rect.width;
+        const children = tabs.getChildren();
+        tabStripFits = vp.components.scrollableArea !is null
+          && tabs.rect.width <= vp.rect.width + 0.5f;
+        const float longestW = children[5].rect.width;
+        shortTabsNarrower = children.length == 6
+          && children[0].rect.width < longestW
+          && children[1].rect.width < longestW
+          && children[2].rect.width < longestW
+          && children[4].rect.width < longestW;
         sizeKeptAcrossTabs = ow.optionsCard.rect == basicCardRect
           && tabs.rect.width == basicTabsRect.width
           && tabs.rect.height == basicTabsRect.height;
@@ -1949,7 +1957,8 @@ unittest {
   assert(card.x >= 0.0f && card.x + card.width <= 800.0f);
   assert(card.y >= 0.0f && card.y + card.height <= 480.0f);
   assert(checkCtrl.encodeComboFits);
-  assert(checkCtrl.tabStripScrolls);
+  assert(checkCtrl.tabStripFits);
+  assert(checkCtrl.shortTabsNarrower);
   assert(checkCtrl.sizeKeptAcrossTabs);
   auto ow = view.fWidgets.overlays;
   auto tabs = optionsTabsContainer(ui, ow);

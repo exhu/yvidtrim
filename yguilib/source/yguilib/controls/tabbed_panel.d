@@ -186,6 +186,16 @@ struct TabbedPanelBuilder {
   ref TabbedPanelBuilder buttonSize(float width, float height) return {
     fStyle.tabs.button.width = width;
     fStyle.tabs.button.height = height;
+    fStyle.tabs.button.autoWidth = false;
+    return this;
+  }
+
+  /// Sizes horizontal tab buttons to their captions (at least `minWidth`,
+  /// 0 for no minimum) with fixed `height`.
+  ref TabbedPanelBuilder buttonAutoWidth(float minWidth, float height) return {
+    fStyle.tabs.button.autoWidth = true;
+    fStyle.tabs.button.minWidth = minWidth;
+    fStyle.tabs.button.height = height;
     return this;
   }
 

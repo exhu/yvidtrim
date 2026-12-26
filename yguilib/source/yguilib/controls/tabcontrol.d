@@ -127,10 +127,18 @@ final class TabButtonsProvider : WidgetArrayProvider {
   override void addWidget(Widget parent) {
     assert(parent !is null, "parent must not be null");
     const TabButtonStyle bs = style.button;
+    const bool useAutoWidth = bs.autoWidth && direction == FlexDirection.row;
+    SizeOptions sz = useAutoWidth
+      ? SizeOptions().withAutoWidth().withFixedHeight(bs.height)
+      : SizeOptions.fixed(bs.width, bs.height);
+    if (useAutoWidth && bs.minWidth > 0.0f) {
+      sz = sz.withMinWidth(bs.minWidth);
+    }
+    const float initW = useAutoWidth ? bs.minWidth : bs.width;
     ButtonBuilder b;
     b.name("tabButton")
       .text("")
-      .sizing(SizeOptions.fixed(bs.width, bs.height))
+      .sizing(sz)
       .radius(bs.cornerRadius)
       .fontSize(bs.fontSize)
       .padding(bs.padding.top, bs.padding.left)
@@ -141,7 +149,7 @@ final class TabButtonsProvider : WidgetArrayProvider {
       .trigger(PressTrigger.press)
       .activation(ActivationOptions.fromAction(
         ui.getEvents().set!TabControlEvents().buttonPress))
-      .build(ui, parent, RectF(0, 0, bs.width, bs.height));
+      .build(ui, parent, RectF(0, 0, initW, bs.height));
   }
 
   override void updateWidgetAt(Widget w, size_t index) {
@@ -1175,6 +1183,16 @@ struct TabControlBuilder {
 
   ref TabControlBuilder buttonSize(float width, float height) return {
     btnStyle.button.width = width;
+    btnStyle.button.height = height;
+    btnStyle.button.autoWidth = false;
+    return this;
+  }
+
+  /// Sizes horizontal tab buttons to their captions (at least `minWidth`,
+  /// 0 for no minimum) with fixed `height`.
+  ref TabControlBuilder buttonAutoWidth(float minWidth, float height) return {
+    btnStyle.button.autoWidth = true;
+    btnStyle.button.minWidth = minWidth;
     btnStyle.button.height = height;
     return this;
   }
@@ -2534,4 +2552,53 @@ unittest {
   assert(mModal.activeTab == 1);
 
   ui.releaseWidget(root);
+}
+
+// Verify buttonAutoWidth sets auto width (with optional minWidth) on horizontal
+// strips, keeps it when joined, and falls back to fixed width on column strips.
+unittest {
+  import yguilib.widgets.test_fixture : RecordingUiSystem;
+
+  auto ui = new RecordingUiSystem();
+  registerTabControl(ui);
+  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+  assert(view !is null);
+
+  TabControlStyle joinedStyle;
+  joinedStyle.joined = true;
+  auto rowModel = new TabsModel(["A", "Long Caption"], 0);
+  TabControlBuilder bRow;
+  Widget rowRoot = bRow
+    .name("autoRowTabs")
+    .model(rowModel)
+    .style(joinedStyle)
+    .buttonAutoWidth(42.0f, 28.0f)
+    .build(ui, null, RectF(0, 0, 400, 28));
+  Widget rowContainer = view.tabsContainer(rowRoot);
+  auto rowProvider = rowContainer.components.widgetArray.provider;
+  foreach (i; 0 .. 2) {
+    rowProvider.addWidget(rowContainer);
+    rowProvider.updateWidgetAt(rowContainer.getChildren()[i], i);
+  }
+  foreach (tab; rowContainer.getChildren()) {
+    assert(tab.components.size.width.mode == SizingMode.auto_);
+    assert(tab.components.size.minWidth == 42.0f);
+    assert(tab.components.size.height.mode == SizingMode.fixed);
+  }
+
+  auto colModel = new TabsModel(["A", "B"], 0);
+  TabControlBuilder bCol;
+  Widget colRoot = bCol
+    .name("autoColTabs")
+    .model(colModel)
+    .direction(FlexDirection.column)
+    .buttonAutoWidth(42.0f, 28.0f)
+    .build(ui, null, RectF(0, 0, 140, 200));
+  Widget colContainer = view.tabsContainer(colRoot);
+  auto colProvider = colContainer.components.widgetArray.provider;
+  colProvider.addWidget(colContainer);
+  colProvider.updateWidgetAt(colContainer.getChildren()[0], 0);
+  auto colTab = colContainer.getChildren()[0];
+  assert(colTab.components.size.width.mode == SizingMode.fixed);
+  assert(colTab.components.size.height.value == 28.0f);
 }
