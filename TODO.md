@@ -1,3 +1,4 @@
+- display vector X icon instead of "Close" caption on buttons that close dialogs drawn in upper (title) part of the dialogs (e.g. MessageBox one in yguilib displayed via guidemo), also fix yvidtrim.
 - support dialog/controls shortcuts revealed when holding ALT key (buttons/checkboxes trigger on that shortcuts,
 text fields activated, and labels near text fields reveal (underline, or depending on theme just colour the letter), e.g. Alt+Y for "Yes" (propose variant on how to mark those shortcut keys: as part of the original label, or as additional input component property?)
 - implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
