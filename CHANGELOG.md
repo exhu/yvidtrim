@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-26
+
 ### Added
 
 - A tutorial that labels the main controls of the window with arrows, short
@@ -29,6 +31,8 @@ and this project adheres to
   `TextDialogBuilder.headerButton`: a button next to the Close button.
 - `yguilib` `dialogCloseButton` and `closeIcon`: the X button of a dialog
   header.
+- `yguilib` Win32-like message box control, with a guidemo page.
+- `yguilib` selectable read-only text.
 
 ### Changed
 
@@ -36,6 +40,15 @@ and this project adheres to
   `Close`. In `yguilib` `DialogStyle`, `closeButtonWidth`, `-Height`,
   `-Radius`, `-Padding` and `-FontSize` are replaced by `closeButtonSize` and
   the `headerButton*` fields.
+- The default theme is the high-contrast light theme.
+
+### Fixed
+
+- A tab control scrolls to its active tab only after the final viewport size is
+  known, so the tab is no longer partly covered by the arrow buttons when the
+  control first appears.
+- guidemo message box checkboxes show the current option instead of the
+  previous one.
 
 ## [0.25.0] - 2026-12-25
 
