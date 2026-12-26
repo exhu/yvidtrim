@@ -181,7 +181,6 @@ private:
       e.latchedMinHeight = e.startHeight;
       e.hasLatchedMin = true;
     }
-    applyStretchHeight(e);
     fDragging = e;
     syncCursor();
   }
@@ -232,6 +231,7 @@ private:
       sz.height, Dimension(newH, SizingMode.fixed)
     );
     e.hasUserResized = true;
+    applyStretchHeight(e);
     if (wChanged || hChanged) {
       e.target.update(WidgetUpdateScope.layout);
       passViewEvent(
@@ -686,4 +686,84 @@ unittest {
   const float margin = 2.0f * DialogStyle.init.resizeMargin;
   assert(panel.components.size.width.value == 600.0f - margin);
   assert(panel.components.size.height.value == 400.0f - margin);
+}
+
+// Auto-sized card with stretchHeightOnResize must not collapse on mouseDown
+// before any drag motion, and must stretch its body once dragged.
+unittest {
+  import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+  import yguilib.widgets.internal.layout_system : LayoutSystem;
+  import yguilib.widgets.system : WidgetSystemContext;
+
+  auto f = new ResizeGripFixture(false);
+  Widget card = WidgetBuilder.make(f.ui)
+    .parent(f.root)
+    .name("card")
+    .rect(RectF(0, 0, 300, 100))
+    .autoSize()
+    .flexColumn()
+    .gap(10.0f)
+    .alignItems(AlignItems.stretch)
+    .build();
+  WidgetBuilder.make(f.ui)
+    .parent(card)
+    .name("header")
+    .rect(RectF(0, 0, 300, 30))
+    .fixedSize(300, 30)
+    .build();
+  Widget body = WidgetBuilder.make(f.ui)
+    .parent(card)
+    .name("body")
+    .rect(RectF(0, 0, 300, 200))
+    .autoSize()
+    .flexColumn()
+    .build();
+  WidgetBuilder.make(f.ui)
+    .parent(body)
+    .name("content")
+    .rect(RectF(0, 0, 300, 200))
+    .fixedSize(300, 200)
+    .build();
+
+  ResizeGripBuilder gb;
+  Widget grip = gb.minFromInitialSize(true)
+    .stretchHeightOnResize(body)
+    .build(f.ui, card);
+
+  auto ls = new LayoutSystem();
+  auto collector = new VisibleWidgetsCollector();
+  void doLayout() {
+    WidgetSystemContext ctx;
+    ctx.root = f.root;
+    ctx.unclippedWidgets = collector.collectVisibleWithViewport(
+      f.root, 1000, 800, true
+    );
+    ls.layout(ctx);
+  }
+
+  doLayout();
+  assert(card.rect.height == 240.0f);
+  assert(body.rect.height == 200.0f);
+
+  // Grabbing the grip without moving must not collapse the auto-sized card.
+  f.sendMouse(grip, f.events.mouseDown, 295, 235, 1);
+  doLayout();
+  assert(card.rect.height == 240.0f);
+  assert(body.rect.height == 200.0f);
+  assert(body.components.size.height.mode == SizingMode.auto_);
+
+  // Releasing without dragging keeps the card intact.
+  f.sendMouse(grip, f.events.mouseUp, 295, 235, 1);
+  doLayout();
+  assert(card.rect.height == 240.0f);
+  assert(body.rect.height == 200.0f);
+
+  // Dragging switches the card to fixed size and stretches the body together.
+  f.sendMouse(grip, f.events.mouseDown, 295, 235, 1);
+  f.sendMouse(grip, f.events.mouseDrag, 295, 315, 1);
+  doLayout();
+  assert(card.components.size.height.mode == SizingMode.fixed);
+  assert(card.rect.height == 320.0f);
+  assert(body.components.size.height.mode == SizingMode.fraction);
+  assert(body.rect.height == 280.0f);
 }
