@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-26
+
 ### Added
 
 - `Alt` shortcuts in dialogs: hold `Alt` to underline a letter of each control,
@@ -26,6 +28,21 @@ and this project adheres to
   shows them.
 - `yguilib` `KeyEvents.typed` (an event for typed characters), the number of
   clicks in mouse events, and `VirtListBuilder.crossScrollbar`.
+- `yvidtrim` file open dialog on `Ctrl+O`, with output directory settings.
+- `yvidtrim` mouse open action for the file dialogs: a double click (the
+  default) or a single click opens an entry. Saved as `"mouseOpenAction"` in
+  `config.json`.
+- `yguilib` resizable dialogs, with a corner `ResizeGrip` and the OS resize
+  cursor.
+
+### Changed
+
+- The tabs of the `yvidtrim` Options dialog are as wide as their labels need.
+
+### Fixed
+
+- The active tab of a joined `yguilib` `TabbedPanel` has the panel fill and a
+  1px rounded border, matching the panel.
 
 ## [0.26.0] - 2026-12-26
 
