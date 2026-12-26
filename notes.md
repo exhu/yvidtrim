@@ -1,3 +1,62 @@
+- model is read and written by controllers, only read by views,
+if model is shared between controllers, then controller that changed it must post
+controller update, not only view update. Do we need this split?
+
+Also the case: model shared by multiple views, how do they know when to update?
+e.g. Position(VersionedModel) is updated by scrollbar controller, and also by text input,
+how scrollbar controller will know when to update if new value is set in text input controller?
+
+event -> controller.handleEvent -> updateView? -> controller.updateView? -> render
+update view is necessary only to figure out if need to rerender via uisystem and swap buffer
+
+ Why the separate updateView() phase exists
+
+  In UiSystemImpl, a single event loop step runs:
+
+    drainMessageBus (handleEvent) -> Phase 2a (update) -> Phase 2b (onTimer / onFrame) -> Phase 3 (updateView) -> pipeline
+    (preLayout / layout / render)
+
+  Having updateView() at the end gives you three real guarantees that handleEvent + update alone wouldn't:
+
+  1. All model writes settle before any view reads.
+  update() (newest to oldest) and onTimer()/onFrame() can all mutate shared models. Running updateView() afterward ensures widgets
+  only copy the final state of the step instead of showing stale values from an earlier controller. (This invariant is documented
+  in yguilib/source/yguilib/model.d:9-15.)
+  2. Coalescing to once per step.
+  Multiple events, update(), timers, and onFrame() ticks in the same step all record into dirtyViews.addUnique(c), so each
+  controller syncs its widgets at most once right before rendering.
+  3. Local fast path (Effects.view without Effects.update).
+  When an event or timer only changes state for one controller's own view (e.g. a local animation or hover state), returning
+  Effects.view updates just that controller's view without broadcasting update() to every active controller on the stack.
+
+  What is actually redundant
+
+  • The bool return value of updateView() is mostly vestigial. Returning true only forces preLayout to run — layout and render are
+  still gated by the widget tree's dirty flags set by Widget.update(...). In practice, most controllers just return true
+  unconditionally (e.g., DefaultController.updateView and source/yvidtrim/controller.d:406-409).
+
+  Bottom line
+
+  • If you removed the phase and put widget syncing into update(), you'd lose the post-timer/post-frame batching and risk views
+  reading half-updated shared models (or forcing a second update() pass).
+  • If you changed the signature to void updateView() and relied solely on Widget.update(...) dirty flags (plus window redraw
+  events and WidgetSystem requests), you'd simplify the API without losing the real benefits of the phase.
+
+Every composite widget controller extending WidgetViewControllerBase always returns Effects.withView() from update() — even
+  the one control that overrides it (yguilib/source/yguilib/controls/tabcontrol.d:1085-1099) ends with return super.update();.
+
+  So on any Phase 2a update() broadcast:
+
+  1. Every WidgetViewControllerBase schedules its updateView() for Phase 3.
+  2. Each WidgetView.update() checks its own ModelTrackers and returns early (without calling Widget.update(...)) if nothing
+  changed.
+  3. Because no widget is marked dirty for unchanged views, render / layout are skipped unless something actually changed.
+
+  The cost of that unconditional Effects.withView() is just a ModelTracker.update() version integer comparison per view (and, when
+  a view returns true, a preLayout pass).
+
+
+
 - future UI evolution: maintain two copies of the GUI: one that main thread
 sees, and the other that layout thread uses. Do layout updates in a separate
 thread, then after all updates are done, commit to the main, while the layout is
