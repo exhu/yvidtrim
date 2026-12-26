@@ -6,9 +6,16 @@ alias ModelVersion = size_t;
 /// helps with versioning changes. Put code which updates fields between calls
 /// to edit() and commit().
 ///
-/// Models are changed in event handlers, `Controller.update()` and timers,
-/// never in `Controller.updateView()`: readers that have already run would
-/// keep showing the old values.
+/// A shared model (read by a controller or by another view) is changed in event
+/// handlers, `Controller.update()` and timers, never in
+/// `Controller.updateView()`: readers that have already run would keep showing
+/// the old values. The writer requests `Effects.update` if other controllers
+/// may depend on the change, or only `Effects.view` if just its view shows it.
+/// A view may change a model in its `update()` only while the model is private
+/// to it (display state that nothing else reads).
+///
+/// One-time requests (e.g. "scroll to X") are numbered by the model; each view
+/// remembers the last number it applied instead of clearing the request.
 abstract class VersionedModel {
   ModelVersion getModelVersion() const {
     return fModelVersion;

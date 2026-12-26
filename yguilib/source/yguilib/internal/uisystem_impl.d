@@ -3894,8 +3894,8 @@ unittest {
 }
 
 // External TabsModel edits reach the tab buttons and the linked switcher in one
-// event loop step. An edit made by TabbedPanel.selectTab in updateView() of a
-// controller above the tab controller reaches the buttons in the next step.
+// event loop step. So does TabbedPanel.selectTab in update() of a controller
+// above the tab controller.
 unittest {
   import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
   import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
@@ -3916,11 +3916,8 @@ unittest {
     }
 
     override Effects update() {
-      return Effects.withView();
-    }
-
-    override bool updateView() {
-      return panel.get.selectTab(wanted);
+      panel.get.selectTab(wanted);
+      return Effects();
     }
   }
 
@@ -4007,11 +4004,9 @@ unittest {
   assert(!pages[0].visible && !pages[1].visible && pages[2].visible);
   assert(isActiveOnly(tabs, 2));
 
-  // Nothing is queued, so only selectTab itself can ask for the second step.
   settle();
   selecting.wanted = 1;
   ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
-  step();
   step();
   assert(isActiveOnly(selecting.panel.get.tabControl, 1));
 

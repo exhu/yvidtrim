@@ -122,38 +122,46 @@ public:
 
   /// Requests scrolling to the top (first page).
   void requestScrollToTop() {
-    fPendingScroll = ScrollableTextBoxScrollRequest(
+    setScrollRequest(ScrollableTextBoxScrollRequest(
       ScrollableTextBoxScrollRequest.Kind.top, 0.0f
-    );
+    ));
   }
 
   /// Requests scrolling to the bottom (last page).
   void requestScrollToBottom() {
-    fPendingScroll = ScrollableTextBoxScrollRequest(
+    setScrollRequest(ScrollableTextBoxScrollRequest(
       ScrollableTextBoxScrollRequest.Kind.bottom, 0.0f
-    );
+    ));
   }
 
   /// Requests scrolling to vertical offset `offsetY` in logical points.
   void requestScrollOffset(float offsetY) {
-    fPendingScroll = ScrollableTextBoxScrollRequest(
+    setScrollRequest(ScrollableTextBoxScrollRequest(
       ScrollableTextBoxScrollRequest.Kind.offset, offsetY
-    );
+    ));
   }
 
 package(yguilib):
-  bool hasPendingScroll() const nothrow @safe @nogc {
-    return fPendingScroll.kind != ScrollableTextBoxScrollRequest.Kind.none;
+  /// Number of scroll requests made so far. A view keeps the value it has
+  /// applied and compares it later; it does not clear the request.
+  size_t getScrollRequestsCount() const nothrow @safe @nogc {
+    return fScrollRequestsCount;
   }
 
-  ScrollableTextBoxScrollRequest takePendingScroll() nothrow @safe @nogc {
-    const ScrollableTextBoxScrollRequest req = fPendingScroll;
-    fPendingScroll = ScrollableTextBoxScrollRequest.init;
-    return req;
+  /// The last scroll request, of kind `none` if there was none.
+  ScrollableTextBoxScrollRequest getScrollRequest()
+  const nothrow @safe @nogc {
+    return fScrollRequest;
   }
 
 private:
-  ScrollableTextBoxScrollRequest fPendingScroll;
+  void setScrollRequest(in ScrollableTextBoxScrollRequest req) {
+    fScrollRequest = req;
+    fScrollRequestsCount += 1;
+  }
+
+  ScrollableTextBoxScrollRequest fScrollRequest;
+  size_t fScrollRequestsCount = 0;
 }
 
 /// Parameters for registering a constructed `ScrollableTextBox` with
@@ -266,6 +274,9 @@ public:
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
     if (auto entry = findEntry(entries, viewWidget)) {
+      if (tracker.getModel() !is entry.tracker.getModel()) {
+        entry.appliedScrollRequests = 0;
+      }
       entry.tracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
       syncModelToWidgets(entry);
       entry.viewDirty = true;
@@ -600,14 +611,15 @@ private:
     label.update(WidgetUpdateScope.layout);
   }
 
-  bool syncModelToWidgets(ScrollableTextBoxEntry entry) {
+  /// Shows the text, then applies a new scroll request, which so overrides
+  /// `followTail`. Only reads the model: `handleScrollChanged` writes the
+  /// metrics when the layout reports the new offset.
+  static bool syncModelToWidgets(ScrollableTextBoxEntry entry) {
     const auto m = entry.tracker.getModel();
     bool updated = syncText(entry, m.text);
-    if (m.hasPendingScroll()) {
-      auto mut = entry.tracker.edit();
-      const auto req = mut.takePendingScroll();
-      entry.tracker.commit(mut);
-      updated = applyPendingScrollRequest(entry, req) || updated;
+    if (m.getScrollRequestsCount() != entry.appliedScrollRequests) {
+      entry.appliedScrollRequests = m.getScrollRequestsCount();
+      updated = applyScrollRequest(entry, m.getScrollRequest()) || updated;
     }
     return updated;
   }
@@ -642,7 +654,7 @@ private:
       effectiveViewportHeight(entry) - bottomSlack;
   }
 
-  bool applyPendingScrollRequest(
+  static bool applyScrollRequest(
     ScrollableTextBoxEntry entry,
     in ScrollableTextBoxScrollRequest req
   ) {
@@ -651,7 +663,7 @@ private:
       return false;
     case ScrollableTextBoxScrollRequest.Kind.top:
       entry.pendingScrollToBottom = false;
-      return applyOffsetToEntry(entry, 0.0f);
+      return setAreaOffset(entry, 0.0f);
     case ScrollableTextBoxScrollRequest.Kind.bottom:
       const float contentH = effectiveContentHeight(entry);
       const float vpH = effectiveViewportHeight(entry);
@@ -660,37 +672,56 @@ private:
         return false;
       }
       entry.pendingScrollToBottom = false;
-      return applyOffsetToEntry(entry, contentH - vpH);
+      return setAreaOffset(entry, contentH - vpH);
     case ScrollableTextBoxScrollRequest.Kind.offset:
       entry.pendingScrollToBottom = false;
-      return applyOffsetToEntry(entry, req.offsetY);
+      return setAreaOffset(entry, req.offsetY);
     }
   }
 
-  bool applyOffsetToEntry(ScrollableTextBoxEntry entry, float candidateY) {
+  /// Scrolls to `candidateY` (clamped) and writes the new offset to the text
+  /// box and scrollbar models. Only for event handlers. Returns true if the
+  /// offset changed.
+  static bool applyOffsetToEntry(
+    ScrollableTextBoxEntry entry,
+    float candidateY
+  ) {
+    if (entry.scrollArea is null ||
+        entry.scrollArea.components.scrollableArea is null) {
+      return false;
+    }
+    const bool changed = setAreaOffset(entry, candidateY);
+    const float offsetY =
+      entry.scrollArea.components.scrollableArea.offset.y;
+    syncScrollbarMetrics(
+      entry.scrollbarTracker, effectiveContentHeight(entry),
+      effectiveViewportHeight(entry), entry.style.lineStep, offsetY
+    );
+    updateModelOffsetOnly(entry, offsetY);
+    return changed;
+  }
+
+  /// Scrolls the area to `candidateY` (clamped) without writing models.
+  /// Returns true if the offset changed.
+  static bool setAreaOffset(ScrollableTextBoxEntry entry, float candidateY) {
     import std.algorithm.comparison : clamp, max;
 
     if (entry.scrollArea is null ||
         entry.scrollArea.components.scrollableArea is null) {
       return false;
     }
-    const float contentH = effectiveContentHeight(entry);
-    const float vpH = effectiveViewportHeight(entry);
-    const float maxY = max(0.0f, contentH - vpH);
-    const float clampedY = clamp(candidateY, 0.0f, maxY);
-
-    auto sa = entry.scrollArea.components.scrollableArea;
-    const bool changed = (sa.offset.y != clampedY);
-    if (changed) {
-      sa.offset.y = clampedY;
-      entry.scrollArea.update(WidgetUpdateScope.layout);
-      entry.viewDirty = true;
-    }
-    syncScrollbarMetrics(
-      entry.scrollbarTracker, contentH, vpH, entry.style.lineStep, clampedY
+    const float maxY = max(
+      0.0f, effectiveContentHeight(entry) - effectiveViewportHeight(entry)
     );
-    updateModelOffsetOnly(entry, clampedY);
-    return changed;
+    const float clampedY = clamp(candidateY, 0.0f, maxY);
+    auto sa = entry.scrollArea.components.scrollableArea;
+    if (sa.offset.y == clampedY) {
+      return false;
+    }
+    sa.offset.y = clampedY;
+    entry.scrollArea.update(WidgetUpdateScope.layout);
+    entry.viewDirty = true;
+    return true;
   }
 
   static void syncScrollbarMetrics(
@@ -1367,6 +1398,8 @@ final class ScrollableTextBoxEntry {
   EventId event;
   bool keyboardScrollEnabled = true;
   bool pendingScrollToBottom = false;
+  /// `getScrollRequestsCount()` of the model when last synced.
+  size_t appliedScrollRequests = 0;
   float lastContentHeight = 0.0f;
   float lastViewportHeight = 0.0f;
   bool viewDirty = false;
@@ -2210,6 +2243,67 @@ unittest {
   append("\nfive");
   layout(540, 100);
   assert(area.offset.y == 100.0f);
+
+  // At the end again, a scroll request that comes with new text wins.
+  layout(540, 340);
+  auto edit = tracker.edit();
+  edit.text ~= "\nsix";
+  edit.requestScrollToTop();
+  tracker.commit(edit);
+  ctrl.updateView();
+  layout(560, area.offset.y);
+  assert(area.offset.y == 0.0f);
+}
+
+// The view only reads the model for a scroll request; the layout report then
+// brings the new offset into the text box and scrollbar models.
+unittest {
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  const tbEv = ui.getEvents().set!ScrollableTextBoxEvents();
+  auto ctrl = registerScrollableTextBox(ui);
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  auto tracker = ModelTracker!ScrollableTextBoxModel(
+    ScrollableTextBoxModel.withText("text")
+  );
+  Widget box = ScrollableTextBoxBuilder()
+    .modelTracker(tracker)
+    .build(ui, null, RectF(0, 0, 400, 200));
+  auto area = stbv.scrollArea(box).components.scrollableArea;
+  void reportLayout() {
+    ctrl.handleEvent(
+      ViewAppEventBuilder(tbEv.areaChanged)
+        .widget(stbv.scrollArea(box))
+        .viewWidget(box)
+        .payload(ScrollableArea.AppEventViewValue.pack(
+          PointF(360, 500), PointF(360, 200), area.offset
+        ))
+        .build()
+    );
+  }
+  reportLayout();
+
+  auto edit = tracker.edit();
+  edit.requestScrollOffset(120.0f);
+  tracker.commit(edit);
+  const requested = tracker.getModel().getModelVersion();
+  assert(ctrl.updateView());
+  assert(area.offset.y == 120.0f);
+  assert(tracker.getModel().getModelVersion() == requested);
+
+  reportLayout();
+  assert(tracker.getModel().scrollOffsetY == 120.0f);
+  assert(stbv.entries[box].scrollbarTracker.getModel().value == 120);
+
+  // The request is applied once: a later change keeps the user's position.
+  area.offset.y = 40.0f;
+  reportLayout();
+  ctrl.updateView();
+  assert(area.offset.y == 40.0f);
 }
 
 // The right-click menu enables Copy by the selection and copies it.

@@ -7,7 +7,7 @@ module yguilib.controls.tabcontrol;
 import std.algorithm.comparison : clamp, max, min;
 import std.math.algebraic : abs;
 import std.typecons : Nullable;
-import yguilib.controller : HandleResult;
+import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.button : ArrowButtonSpec, buildArrowButton,
   ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -296,6 +296,8 @@ struct TabControlRegistration {
 /// Internal bookkeeping entry tracking composite TabControl parts.
 private final class TabControlEntry {
   ModelTracker!TabsModel tracker;
+  /// Watches the same model for the controller, which syncs the switcher.
+  ModelTracker!TabsModel switcherSource;
   Nullable!(ModelTracker!SwitcherModel) switcherTracker;
   Widget leftBtn;
   Widget scrollViewport;
@@ -320,6 +322,7 @@ private final class TabControlEntry {
 
   this(ref ModelTracker!TabsModel tracker) {
     this.tracker = ModelTracker!TabsModel.from(tracker);
+    this.switcherSource = ModelTracker!TabsModel.from(tracker);
   }
 }
 
@@ -559,7 +562,6 @@ final class TabControlWidgetView : WidgetViewBase {
   override bool update() {
     return updateCompositeEntries(tabEntries, (TabControlEntry entry) {
       const bool synced = syncTabsCount(entry);
-      const bool switcherSynced = syncLinkedSwitcher(entry);
       const size_t active = entry.tracker.getModel().activeTab;
       if (active != entry.lastActiveTab) {
         entry.lastActiveTab = active;
@@ -568,7 +570,7 @@ final class TabControlWidgetView : WidgetViewBase {
       if (entry.revealPending && entry.layoutSettled) {
         revealActiveTabForEntry(entry);
       }
-      return synced || switcherSynced;
+      return synced;
     });
   }
 
@@ -756,6 +758,8 @@ private:
     return true;
   }
 
+  /// Selects the active tab in the linked switcher model. Not for `update()`:
+  /// the switcher is shared with the app. Returns true if it changed.
   static bool syncLinkedSwitcher(TabControlEntry entry) {
     assert(entry !is null, "entry must not be null");
     if (entry.switcherTracker.isNull) {
@@ -1056,6 +1060,25 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
     }
 
     return super.handleEvent(ev);
+  }
+
+  /// Selects the active tab of changed `TabsModel`s in their linked
+  /// switchers. Runs after the `update()` of the newer app controllers, so it
+  /// sees the tabs that they set.
+  override Effects update() {
+    foreach (v; views) {
+      auto tcv = cast(TabControlWidgetView) v;
+      if (tcv is null) {
+        continue;
+      }
+      foreach (entry; tcv.tabEntries) {
+        if (entry.switcherSource.update() &&
+            TabControlWidgetView.syncLinkedSwitcher(entry)) {
+          entry.viewDirty = true;
+        }
+      }
+    }
+    return super.update();
   }
 
 private:
@@ -2337,6 +2360,15 @@ unittest {
   assert(tabsModel.activeTab == 2);
   assert(switcherModel.activeIndex == 2);
   assert(ui.sentEvents.length == 0);
+
+  // A tab set by the app reaches the switcher in update(), not updateView().
+  auto edit = tabsTracker.edit();
+  edit.activeTab = 1;
+  tabsTracker.commit(edit);
+  ctrl.updateView();
+  assert(switcherModel.activeIndex == 2);
+  ctrl.update();
+  assert(switcherModel.activeIndex == 1);
 
   ui.releaseWidget(tabRoot);
 }

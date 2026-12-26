@@ -43,8 +43,9 @@ struct TabbedPanel {
   /**
    * Selects tab `index` across both `tabsTracker` and `switcherTracker`, and
    * updates page visibility synchronously when `content !is null`.
-   * A changed `TabsModel` requests an update, so that the tab strip
-   * shows it even when called from `updateView()`.
+   * Call from event handlers, `Controller.update()` or timers, not from
+   * `updateView()`. A changed `TabsModel` requests an update, so that the tab
+   * strip shows it when called from a timer too.
    * Returns true if `activeTab` or switcher selection state changed.
    */
   bool selectTab(size_t index) {

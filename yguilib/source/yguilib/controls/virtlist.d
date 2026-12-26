@@ -93,9 +93,9 @@ final class VirtListModel : VersionedModel {
     }
     const size_t clampedIdx = min(index, itemsCount);
     itemsCount += count;
-    pendingChanges ~= VirtListChange(
+    recordChange(VirtListChange(
       VirtListChange.Kind.insert, clampedIdx, count
-    );
+    ));
   }
 
   /// Removes up to `count` items starting at `index` and records an
@@ -106,9 +106,9 @@ final class VirtListModel : VersionedModel {
     }
     const size_t actual = min(count, itemsCount - index);
     itemsCount -= actual;
-    pendingChanges ~= VirtListChange(
+    recordChange(VirtListChange(
       VirtListChange.Kind.remove, index, actual
-    );
+    ));
   }
 
   /// Marks up to `count` existing items starting at `index` dirty for re-bind
@@ -118,9 +118,9 @@ final class VirtListModel : VersionedModel {
       return;
     }
     const size_t actual = min(count, itemsCount - index);
-    pendingChanges ~= VirtListChange(
+    recordChange(VirtListChange(
       VirtListChange.Kind.update, index, actual
-    );
+    ));
   }
 
   /// Marks a single item at `index` dirty for re-bind and re-measurement.
@@ -130,38 +130,56 @@ final class VirtListModel : VersionedModel {
 
   /// Requests scrolling so `index` becomes the first visible item.
   void requestScrollToIndex(size_t index) {
-    fHasPendingScrollIndex = true;
-    pendingScrollIndex = index;
+    fScrollRequestsCount += 1;
+    fScrollRequestIndex = index;
   }
 
 package(yguilib):
-  bool hasPendingChanges() const nothrow @safe @nogc {
-    return pendingChanges.length > 0;
+  /// Number of changes that a view may be behind and still apply one by one.
+  enum size_t keptChanges = 1024;
+
+  /// Number of changes recorded so far. A view keeps the value it has applied
+  /// and later asks for the newer ones; it does not remove them.
+  size_t getChangesCount() const nothrow @safe @nogc {
+    return fDroppedChanges + fChanges.length;
   }
 
-  bool hasPendingScrollIndex() const nothrow @safe @nogc {
-    return fHasPendingScrollIndex;
-  }
-
-  VirtListChange[] takePendingChanges() {
-    VirtListChange[] res = pendingChanges;
-    pendingChanges = null;
-    return res;
-  }
-
-  Nullable!size_t takePendingScrollIndex() {
-    if (!fHasPendingScrollIndex) {
-      return Nullable!size_t.init;
+  /// Returns the changes recorded after the first `appliedCount` ones, or null
+  /// when some of them are no longer kept.
+  Nullable!(const(VirtListChange)[]) getChangesAfter(
+    size_t appliedCount
+  ) const {
+    assert(appliedCount <= getChangesCount(), "changes of another model");
+    if (appliedCount < fDroppedChanges) {
+      return typeof(return).init;
     }
-    const size_t index = pendingScrollIndex;
-    fHasPendingScrollIndex = false;
-    return Nullable!size_t(index);
+    return typeof(return)(fChanges[appliedCount - fDroppedChanges .. $]);
+  }
+
+  /// Number of scroll requests made so far.
+  size_t getScrollRequestsCount() const nothrow @safe @nogc {
+    return fScrollRequestsCount;
+  }
+
+  /// Item index of the last scroll request.
+  size_t getScrollRequestIndex() const nothrow @safe @nogc {
+    return fScrollRequestIndex;
   }
 
 private:
-  VirtListChange[] pendingChanges;
-  bool fHasPendingScrollIndex = false;
-  size_t pendingScrollIndex = 0;
+  void recordChange(in VirtListChange change) {
+    if (fChanges.length >= 2 * keptChanges) {
+      const size_t dropped = fChanges.length - keptChanges;
+      fChanges = fChanges[dropped .. $].dup;
+      fDroppedChanges += dropped;
+    }
+    fChanges ~= change;
+  }
+
+  VirtListChange[] fChanges;
+  size_t fDroppedChanges = 0;
+  size_t fScrollRequestsCount = 0;
+  size_t fScrollRequestIndex = 0;
 }
 
 /// Main and cross scrollbar trackers passed when registering a `VirtList`.
@@ -232,6 +250,10 @@ private final class VirtListEntry {
   FlexDirection direction;
   EventId event;
   bool viewDirty = false;
+  /// `getChangesCount()` of the model when the viewport was last synced.
+  size_t appliedChanges = 0;
+  /// `getScrollRequestsCount()` of the model at that time.
+  size_t appliedScrollRequests = 0;
 
   /// Constructs an entry from trackers for the list and its two scrollbars.
   this(
@@ -240,10 +262,28 @@ private final class VirtListEntry {
     ref ModelTracker!ScrollbarModel crossScrollTracker
   ) {
     this.tracker = ModelTracker!VirtListModel.from(tracker);
+    startWithModel();
     this.mainScrollTracker =
       ModelTracker!ScrollbarModel.from(mainScrollTracker);
     this.crossScrollTracker =
       ModelTracker!ScrollbarModel.from(crossScrollTracker);
+  }
+
+  /// Binds another model; binding the same one again changes nothing.
+  void rebind(ref ModelTracker!VirtListModel newTracker) {
+    const bool sameModel = newTracker.getModel() is tracker.getModel();
+    tracker = ModelTracker!VirtListModel.from(newTracker);
+    if (!sameModel) {
+      startWithModel();
+    }
+  }
+
+private:
+  /// The item count already includes the earlier changes; the last scroll
+  /// request still applies.
+  void startWithModel() {
+    appliedChanges = tracker.getModel().getChangesCount();
+    appliedScrollRequests = 0;
   }
 }
 
@@ -284,7 +324,7 @@ final class VirtListWidgetView : WidgetViewBase {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
     if (auto entry = findEntry(entries, viewWidget)) {
-      entry.tracker = ModelTracker!VirtListModel.from(tracker);
+      entry.rebind(tracker);
       syncModelToViewport(entry);
       entry.viewDirty = true;
       return;
@@ -537,27 +577,28 @@ private:
     }
     auto vc = entry.viewport.components.virtList;
     const auto m = entry.tracker.getModel();
-    const bool hasChanges = m.hasPendingChanges();
-    const bool hasScroll = m.hasPendingScrollIndex();
+    const bool hasChanges = m.getChangesCount() != entry.appliedChanges;
+    const bool hasScroll =
+      m.getScrollRequestsCount() != entry.appliedScrollRequests;
     const size_t targetCount = m.itemsCount;
     const bool countChanged = (vc.itemsCount != targetCount);
     if (!hasChanges && !hasScroll && !countChanged) {
       return false;
     }
 
-    VirtListChange[] changes = null;
-    Nullable!size_t scrollIdx;
-    if (hasChanges || hasScroll) {
-      auto mutModel = entry.tracker.edit();
-      changes = mutModel.takePendingChanges();
-      scrollIdx = mutModel.takePendingScrollIndex();
-      entry.tracker.commit(mutModel);
+    const changes = m.getChangesAfter(entry.appliedChanges);
+    if (changes.isNull) {
+      // Too far behind: measure and bind all items again.
+      vc.itemsCount = targetCount;
+      vc.modelChanged = true;
+    } else {
+      applyChangesToComponent(vc, changes.get, targetCount, countChanged);
     }
-
-    applyChangesToComponent(vc, changes, targetCount, countChanged);
-    if (!scrollIdx.isNull) {
-      vc.scrollToIndex(scrollIdx.get());
+    if (hasScroll) {
+      vc.scrollToIndex(m.getScrollRequestIndex());
     }
+    entry.appliedChanges = m.getChangesCount();
+    entry.appliedScrollRequests = m.getScrollRequestsCount();
     entry.viewport.update(WidgetUpdateScope.layout);
     return true;
   }
@@ -1386,6 +1427,57 @@ unittest {
   runVirtListPipelineTest();
 }
 
+// The view only reads the model: two lists of one model both apply its changes
+// and scroll requests, and a list that is far behind is reset.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  registerScrollbars(ui);
+  auto ctrl = registerVirtList(ui);
+  auto view = findWidgetView!VirtListWidgetView(ui, virtListWidgetViewName);
+  auto tracker = ModelTracker!VirtListModel(VirtListModel.withCount(50));
+  VirtListComponent[] lists;
+  foreach (name; ["listA", "listB"]) {
+    VirtListBuilder b;
+    Widget root = b.name(name).modelTracker(tracker)
+      .build(ui, null, RectF(0, 0, 300, 200));
+    lists ~= view.viewport(root).components.virtList;
+  }
+  ctrl.updateView();
+
+  auto m = tracker.edit();
+  m.insertItems(2, 4);
+  m.requestScrollToIndex(20);
+  tracker.commit(m);
+  const version0 = tracker.getModel().getModelVersion();
+  assert(ctrl.updateView());
+  assert(tracker.getModel().getModelVersion() == version0);
+  foreach (vc; lists) {
+    assert(vc.itemsCount == 54);
+    assert(vc.fPendingChanges[] ==
+      [VirtListChange(VirtListChange.Kind.insert, 2, 4)]);
+    assert(vc.fHasTargetIndex && vc.fTargetIndex == 20);
+    vc.fHasTargetIndex = false;
+  }
+
+  // Applied once.
+  assert(!ctrl.updateView());
+  assert(!lists[0].fHasTargetIndex && lists[0].fPendingChanges.length == 1);
+
+  m = tracker.edit();
+  foreach (_; 0 .. 3 * VirtListModel.keptChanges) {
+    m.insertItems(0, 1);
+  }
+  tracker.commit(m);
+  assert(m is null);
+  assert(ctrl.updateView());
+  foreach (vc; lists) {
+    assert(vc.itemsCount == 54 + 3 * VirtListModel.keptChanges);
+    assert(vc.modelChanged && vc.fPendingChanges.length == 1);
+  }
+}
+
 // Covers bindModel on existing and unregistered trees, VirtListModel boundary
 // mutations, and controller super.handleEvent fallback.
 unittest {
@@ -1410,7 +1502,9 @@ unittest {
   assert(bm.itemsCount == 5);
   bm.updateItems(10, 2); // out of bounds -> no-op
   bm.updateItems(3, 10); // clamps to 2
-  assert(bm.hasPendingChanges());
+  assert(bm.getChangesCount() == 3);
+  assert(bm.getChangesAfter(2).get ==
+    [VirtListChange(VirtListChange.Kind.update, 3, 2)]);
 
   // 2. Controller super.handleEvent fallback for unrecognized view event
   VirtListBuilder b;

@@ -226,6 +226,11 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
 - Zero-CPU Idle Sleep: `requestFrame` for short animations, timers for slow.
+- Models: shared ones are written by controllers (handlers, `update()`, timers)
+  with `Effects.update` if other controllers depend on them; views only read
+  them. A view may write a model that nothing else reads. One-time requests
+  (`VirtListModel` changes, scroll requests) are numbered, not cleared: each
+  view remembers the last one it applied.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared code: `internal.common`). `releaseWidget`: bottom-up.
