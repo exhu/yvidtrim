@@ -31,7 +31,8 @@ const float shadowSize = 3.0;
 /// Coverage of the inside of a shape; square shapes keep crisp edges.
 float insideFromDistance(float d) {
   if (uRadius > 0.0) {
-    return 1.0 - smoothstep(-uPixelSize, uPixelSize, d);
+    float aa = uPixelSize * 0.5;
+    return 1.0 - smoothstep(-aa, aa, d);
   }
   return clamp(0.5 - d / uPixelSize, 0.0, 1.0);
 }

@@ -663,10 +663,18 @@ unittest {
         : tab.rect.x + area.x == caption.x);
       assert(tab.components.border.openSide ==
         (isRow ? OpenSide.bottom : OpenSide.right));
+      import yguilib.style : reliefFlat;
+
       const look = tab.components.stateLook;
       assert(look.style.normal ==
         (isActive ? st.button.active : st.button.inactive));
       assert((look.style.pressed == st.button.active) == isActive);
+      assert(look.style.relief ==
+        (isActive ? reliefFlat : st.button.press.relief));
+      assert(look.style.pressedRelief ==
+        (isActive ? reliefFlat : st.button.press.pressedRelief));
+      assert(tab.components.background.relief ==
+        (isActive ? reliefFlat : st.button.press.relief));
     }
     assert(tabs[active].components.background.color ==
       p.content.components.background.color);

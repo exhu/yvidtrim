@@ -324,15 +324,22 @@ unittest {
       t.switchTo(kind);
       const ColorF surface =
         t.ui.getTheme().getPalette().colorFromRole(ColorRole.surface);
+      const ColorF border =
+        t.ui.getTheme().getPalette().colorFromRole(ColorRole.border);
       const x = cast(int) page.x + 12;
       const y = cast(int) page.y;
-      foreach (dy; -2 .. 6) {
+      // The active tab fill matches its page seamlessly in both looks.
+      foreach (dy; -28 .. 6) {
         assert(isColorAt(x, y + dy, surface));
       }
-      // Only relief tabs are shaded: the active one is lit at the top, the
-      // inactive one also darker below.
+      // The active tab's rounded left border matches the panel's square
+      // left border across the join.
+      const leftX = cast(int) page.x;
+      foreach (dy; -24 .. 6) {
+        assert(isColorAt(leftX, y + dy, border));
+      }
+      // Only inactive relief tabs are shaded.
       const bool shaded = look == ControlLook.relief;
-      assert((brightnessAt(x, y - 24) > brightnessAt(x, y - 2)) == shaded);
       const x2 = x + 100;
       assert((brightnessAt(x2, y - 23) > brightnessAt(x2, y - 13)) == shaded);
       assert((brightnessAt(x2, y - 13) > brightnessAt(x2, y - 4)) == shaded);

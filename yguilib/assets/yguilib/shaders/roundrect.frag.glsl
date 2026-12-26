@@ -102,7 +102,7 @@ float perimArcLength(vec2 p, vec2 hs, float r) {
 void main() {
   float d = sdRoundBox(vLocalPos, uHalfSize, uRadius);
 
-  float aa = uPixelSize * 1.0;
+  float aa = uPixelSize * 0.5;
   float alpha;
 
   if (uLineWidth > 0.0) {
