@@ -1,6 +1,3 @@
-- implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
-select file to open/save with suffix filter (e.g. "All (*)", "Video containers (*.mov;*.webm;*.mkv)"),
-select directory dialog (shows files of the selected directory, but only directory is selectable). Support optional display of vector icons defining the known type of file (e.g. a symbolic video icon), or generic file/folder icon. A dialogs may have optional "new directory" creation button. Design code so that open dialog can have a preview pane.
 - yvidtrim: file open dialog (and a button on the main screen, CTRL+O key? which
   key shortcut would be ok to not clash with trimming functions?), present file
   selection dialog when launched without a file, save recently open directory in
@@ -36,7 +33,6 @@ usage, then it can be extracted into a lib.
 -- edit field: single-line `TextInputBuilder` done (clipboard shortcuts,
   optional context menu); still missing multiline edit and edit field focus
   escape support
--- file selection dialog
 
 - assets management (transparent mapping to embedded import string and file
   stream data)

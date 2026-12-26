@@ -18,6 +18,14 @@ and this project adheres to
   and the `AccessKey` component for field labels. If several controls of a
   dialog share a key, it moves the focus between them. Message boxes and the
   guidemo dialogs page use them.
+- `yguilib` file dialogs, `FileDialogBuilder` and `showFileDialog`: open a
+  file, save a file or select a directory. They have file type filters and
+  icons, a sidebar with places, hidden files, sorting, keyboard control, an
+  optional New folder button and an optional preview pane made by the
+  application. Directories are read in the background. The new guidemo page 18
+  shows them.
+- `yguilib` `KeyEvents.typed` (an event for typed characters), the number of
+  clicks in mouse events, and `VirtListBuilder.crossScrollbar`.
 
 ## [0.26.0] - 2026-12-26
 

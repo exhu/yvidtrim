@@ -63,6 +63,10 @@
  * 11. controls/message_box.d & controls/selectable_text.d (Page 17):
  *    - Win32-like message box: button sets, vector icons, default button,
  *      Help, letter keys, Esc/Close rules, selectable message, Ctrl+C.
+ * 12. controls/file_dialog.d (Page 18):
+ *    - Dialogs that open a file, save a file or select a directory: file type
+ *      filters and icons, New folder button, an app-made preview pane
+ *      (`FilePreview`). The page only logs the result.
  *
  * MAINTENANCE NOTE:
  * When adding new layout modes, drawing primitives, widgets, or components
@@ -77,14 +81,16 @@
  *                 Page 10 ([0]): Canvas, Page 11: Gamepad,
  *                 Page 12: Video, Page 13: Text Edit,
  *                 Page 14: Popup Menu, Page 15: Dialogs,
- *                 Page 16: Input Modes, Page 17: Message Box; both
- *                 via Ctrl+Tab)
+ *                 Page 16: Input Modes, Page 17: Message Box,
+ *                 Page 18: File Dialogs; from Page 11 on via Ctrl+Tab)
  *   [Ctrl+Tab]/[Ctrl+Shift+Tab] Next / previous demo page (wraps)
  *   While a text edit has focus, [Q]/[Esc] and [1-9,0] type into it.
  *   While a popup menu is open it takes every key ([Esc] closes it).
  *   While a Page 15 dialog is open, [Esc] closes the top dialog.
  *   While a Page 17 message box is open, letter keys press its buttons.
- *   In both, holding [Alt] underlines the letters that work with it.
+ *   While a Page 18 file dialog is open, its list takes the arrows, [Enter],
+ *   [Backspace] and letters; [Ctrl+H] shows hidden files, [Esc] cancels.
+ *   In all three, holding [Alt] underlines the letters that work with it.
  *   [Tab]/[Shift+Tab] Move focus inside the focus group
  *   [F6]/[Shift+F6] Move focus to the next / previous focus group
  *                 ("pages" tab bar, page "content", Page 9 button cards)

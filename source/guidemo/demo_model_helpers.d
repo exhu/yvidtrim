@@ -59,7 +59,7 @@ string[] getHeaderTabNames() {
 }
 
 unittest {
-  assert(getPageCount() == 17);
+  assert(getPageCount() == 18);
 
   auto m = new DemoModel();
   assert(isPageActive(m, DemoPage.layoutPainter));
@@ -89,7 +89,7 @@ unittest {
   );
 
   auto tabs = getHeaderTabNames();
-  assert(tabs.length == 17);
+  assert(tabs.length == 18);
   assert(tabs[0] == "[1] Layout & Paint");
   assert(tabs[5] == "[6] Scrollbars");
   assert(tabs[6] == "[7] VirtList");
@@ -103,4 +103,5 @@ unittest {
   assert(tabs[14] == "[15] Dialogs");
   assert(tabs[15] == "[16] Input Modes");
   assert(tabs[16] == "[17] Message Box");
+  assert(tabs[17] == "[18] File Dialogs");
 }

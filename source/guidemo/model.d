@@ -29,6 +29,7 @@ enum DemoPage : size_t {
   dialogs,
   inputModes,
   messageBox,
+  fileDialogs,
 }
 
 /// Display metadata for a single guidemo page.
@@ -56,6 +57,7 @@ immutable DemoPageMeta[DemoPage.max + 1] demoPages = [
   DemoPage.dialogs: DemoPageMeta("Dialogs", "Dialogs"),
   DemoPage.inputModes: DemoPageMeta("Input Modes", "Input Modes"),
   DemoPage.messageBox: DemoPageMeta("Message Box", "Message Box"),
+  DemoPage.fileDialogs: DemoPageMeta("File Dialogs", "File Dialogs"),
 ];
 
 /// Model holding shared global state for the demo.
@@ -252,4 +254,14 @@ final class MessageBoxPageModel : VersionedModel {
   bool longMessage = false;
   /// Result of the last message box, or "none".
   string lastResult = "none";
+}
+
+/// Model holding Page 18 (file dialogs showcase) state.
+final class FileDialogsPageModel : VersionedModel {
+  bool newFolderButton = true;
+  bool previewPane = true;
+  /// Result of the last dialog, safe to display, or "none".
+  string lastResult = "none";
+  /// Directory the next dialog starts in; empty for the home directory.
+  string directory;
 }

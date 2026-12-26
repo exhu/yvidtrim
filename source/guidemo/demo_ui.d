@@ -17,9 +17,10 @@ import guidemo.commands : registerGuidemoCommands;
 import guidemo.controller : DemoController, DemoControllerParams;
 import guidemo.hover_button : HoverButtonController;
 import guidemo.model : ButtonPageModel, ButtonSystemPageModel,
-  CanvasPageModel, DemoModel, DemoPage, DialogsPageModel, GamepadPageModel,
-  KnobPageModel, LayoutPainterPageModel, MessageBoxPageModel,
-  PopupMenuPageModel, SimpleButtonPageModel, TextLabelPageModel;
+  CanvasPageModel, DemoModel, DemoPage, DialogsPageModel,
+  FileDialogsPageModel, GamepadPageModel, KnobPageModel,
+  LayoutPainterPageModel, MessageBoxPageModel, PopupMenuPageModel,
+  SimpleButtonPageModel, TextLabelPageModel;
 import guidemo.pages.button_controller : ButtonPageController;
 import guidemo.pages.button_page : ButtonPage;
 import guidemo.pages.button_system_controller : ButtonSystemPageController;
@@ -28,6 +29,8 @@ import guidemo.pages.canvas_controller : CanvasPageController;
 import guidemo.pages.canvas_page : CanvasPage;
 import guidemo.pages.dialogs_controller : DialogsPageController;
 import guidemo.pages.dialogs_page : DialogsPage;
+import guidemo.pages.filedialog_controller : FileDialogsPageController;
+import guidemo.pages.filedialog_page : FileDialogsPage;
 import guidemo.pages.gamepad_controller : GamepadPageController;
 import guidemo.pages.gamepad_page : GamepadPage;
 import guidemo.pages.input_modes_controller : InputModesPageController;
@@ -164,6 +167,7 @@ Widget[] registerDemoPages(
   roots ~= registerDialogsPage(ui, demoTracker, rootWidget);
   roots ~= registerInputModesPage(ui, demoTracker, rootWidget);
   roots ~= registerMessageBoxPage(ui, demoTracker, rootWidget);
+  roots ~= registerFileDialogsPage(ui, demoTracker, rootWidget);
   assert(roots.length == getPageCount(), "a demo page is not registered");
   foreach (pageRoot; roots) {
     markFocusGroup(pageRoot, contentFocusGroupName);
@@ -414,6 +418,20 @@ Widget registerMessageBoxPage(
     MessageBoxPage,
     MessageBoxPageController,
     MessageBoxPageModel
+  )(ui, demoTracker, rootWidget).getRootWidget();
+}
+
+/// Creates the file dialogs page (its dialogs go on the shared dialog layer,
+/// which must exist) and pushes its controller. Returns the page root.
+Widget registerFileDialogsPage(
+  UiSystem ui,
+  ref ModelTracker!DemoModel demoTracker,
+  Widget rootWidget
+) {
+  return registerSimplePage!(
+    FileDialogsPage,
+    FileDialogsPageController,
+    FileDialogsPageModel
   )(ui, demoTracker, rootWidget).getRootWidget();
 }
 

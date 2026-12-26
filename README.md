@@ -222,6 +222,9 @@ Features demonstrated:
 * Layout system (`layout_system.d`): `SizingMode` (fixed, auto, fraction),
   min/max dimension bounds, padding and margin insets, flexbox directions,
   gap spacing, `JustifyContent`, `AlignItems`, and out-of-flow `Anchor` pinning.
+* File dialogs (`file_dialog.d`, page 18): open a file, save a file or select a
+  directory, with file type filters, an optional New folder button and an
+  optional preview pane. The page writes no files; it only shows the result.
 
 Interactive keyboard controls:
 * `[Ctrl+Tab]` / `[Ctrl+Shift+Tab]` / `[1]`-`[0]`: Switch demo page

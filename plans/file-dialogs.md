@@ -11,7 +11,7 @@ dialog, output directory setting, video preview) stay in `TODO.md`.
 | 1     | `file-dialogs-01.md` | clicks, typed keys, list option  | done    |
 | 2     | `file-dialogs-02.md` | model, directory reader, places  | done    |
 | 3     | `file-dialogs-03.md` | the dialog: view, controller     | done    |
-| 4     | `file-dialogs-04.md` | guidemo page, docs               | pending |
+| 4     | `file-dialogs-04.md` | guidemo page, docs               | done    |
 
 ## Behaviour
 ```

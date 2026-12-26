@@ -25,7 +25,8 @@ yvidtrim/
 │       ├── shimmer_system.d # user-extension WidgetSystem showcase
 │       └── pages/         # Showcase views/controllers (knob: lock; canvas:
 │           # Canvas/images/patterns/text; gamepad: Path2d; virtlist_*; video_*:
-│           # VideoSurface; textedit_*; popupmenu_*; dialogs_*; messagebox_*)
+│           # VideoSurface; textedit_*; popupmenu_*; dialogs_*; messagebox_*;
+│           # filedialog_*: FileDialogBuilder, a FilePreview)
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
@@ -152,7 +153,12 @@ by type; `UiSystem.{dialog,popupMenu,tooltip}Layer()`). **Popup menu** (1 open):
 `open()` shows it (flipped/clamped), outside press closes, eats keys/text/wheel.
 **Dialogs** (`dialog.d`): `showDialog` stack pushes blocking `dialog` context
 (`global` bindings still fire); Esc cancels; Enter presses its `DefaultButton`
-unless another button has focus. **Mouse capture**: `MouseEvent.cursorCapture`
+unless another button has focus. **File dialogs** (`file_dialog.d`):
+`showFileDialog` starts a `dir_reader` daemon thread per directory; it posts one
+numbered `Kind.user` event and is never joined. The controller, the only writer
+of `FileDialogModel`, drops old numbers, calls the app's `FilePreview` on
+selection and sends `FileDialogEvents.result` once closed.
+**Mouse capture**: `MouseEvent.cursorCapture`
 (`none`/`capture`/`lock`) while pressed; persistent `ViewportCapture`
 (`enter`/`leaveCapturedMode`, `"captured"` context); Esc/F6 restores focus.
 
