@@ -878,3 +878,56 @@ unittest {
   assert(!t.e.previewPane.visible);
   assert(calcAbsRect(t.row("clip.mkv").getChildren()[1]).width > 50);
 }
+
+// Single-click open mode enters directories, opens files, ignores a rapid
+// second click, and switches dynamically at runtime.
+unittest {
+  import yguilib.settings : MouseOpenAction;
+
+  auto t = FileDialogTestBed("test_file_dialog_single_click");
+  scope (exit) t.destroy();
+  assert(t.ui.getSettings().getMouseOpenAction() ==
+    MouseOpenAction.doubleClick);
+  t.buildMode(FileDialogMode.openFile);
+  t.show(t.root, null);
+
+  // Default double-click mode only selects on a single click.
+  t.clickWidget(t.row("alpha"), 1);
+  assert(t.e.model.getDirectory() == t.root);
+  assert(t.selected() == "alpha");
+
+  // Switching to single-click takes effect immediately on the open dialog.
+  t.ui.getSettings().setMouseOpenAction(MouseOpenAction.singleClick);
+  t.clickWidget(t.row("alpha"), 1);
+  assert(t.e.model.getDirectory() == t.root ~ "/alpha");
+
+  // A rapid second click (clicks == 2) is ignored in single-click mode.
+  t.clickWidget(t.row("inner.mkv"), 2);
+  assert(isDialogOpen(t.ui, t.card));
+  assert(t.e.model.getDirectory() == t.root ~ "/alpha");
+
+  // Single-clicking a file accepts and closes the dialog.
+  t.clickWidget(t.row("inner.mkv"), 1);
+  const res = t.takeResult();
+  assert(res.accepted && res.path == t.root ~ "/alpha/inner.mkv");
+
+  // Save mode: single-clicking an existing file asks before replacing.
+  t.ui.releaseWidget(t.card);
+  t.buildMode(FileDialogMode.saveFile);
+  t.show(t.root, null);
+  t.clickWidget(t.row("clip.mkv"), 1);
+  assert(t.e.replaceBox !is null);
+  t.press("ReplaceNoBtn");
+  assert(t.e.replaceBox is null);
+  t.press("CancelBtn");
+  assert(!t.takeResult().accepted);
+
+  // Select-directory mode: single-clicking enters folders; files stay disabled.
+  t.ui.releaseWidget(t.card);
+  t.buildMode(FileDialogMode.selectDirectory);
+  t.show(t.root, null);
+  t.clickWidget(t.row("clip.mkv"), 1);
+  assert(t.e.model.getDirectory() == t.root);
+  t.clickWidget(t.row("alpha"), 1);
+  assert(t.e.model.getDirectory() == t.root ~ "/alpha");
+}

@@ -30,7 +30,8 @@ yvidtrim/
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
-│   │   ├── uisystem.d, model.d, model_registry.d, timers.d, style.d, theme.d
+│   │   ├── uisystem.d, model.d, model_registry.d, settings.d, timers.d
+│   │   ├── style.d, theme.d
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls

@@ -652,6 +652,7 @@ unittest {
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.style : makeThemeModel;
   import yguilib.theme : ThemeModel;
+  import yguilib.settings : UiSettingsModel;
   import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
@@ -660,13 +661,19 @@ unittest {
   class TestUiSystem : UiSystem {
     AppEvent[] sentEvents;
     ThemeModel theme;
+    UiSettingsModel settings;
 
     this() {
       theme = makeThemeModel();
+      settings = new UiSettingsModel();
     }
 
     override ThemeModel getTheme() {
       return theme;
+    }
+
+    override UiSettingsModel getSettings() {
+      return settings;
     }
     bool[TimerId] activeTimers;
     TimerId nextTimerId = 1;

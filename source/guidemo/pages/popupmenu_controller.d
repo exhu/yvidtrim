@@ -200,6 +200,7 @@ version (unittest) {
   import yguilib.theme : ThemeModel;
   import yguilib.timers : TimerMode;
   import yguilib.commands.context : InputContext, InputMode;
+  import yguilib.settings : UiSettingsModel;
   import yguilib.uisystem : UiSystem;
   import yguilib.widgets.widget : Widget;
   import yguilib.widgets.system : WidgetSystem;
@@ -261,6 +262,10 @@ version (unittest) {
 
     override ThemeModel getTheme() {
       return inner.getTheme();
+    }
+
+    override UiSettingsModel getSettings() {
+      return inner.getSettings();
     }
 
     override TimerId startControllerTimer(

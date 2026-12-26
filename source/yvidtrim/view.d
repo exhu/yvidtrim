@@ -8,6 +8,7 @@ import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
 import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
 import yguilib.theme : ThemeModel;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : maxUiScalePercent, minUiScalePercent;
@@ -116,6 +117,7 @@ public:
       params.getScrollbarTracker()
     );
     fThemeTracker = ModelTracker!ThemeModel(fUi.getTheme());
+    fSettingsTracker = ModelTracker!UiSettingsModel(fUi.getSettings());
     fIcons = params.transportStyle.icons;
     fVideoPresentedEvent = params.events.videoPresented.id;
     fWidgets = makeMainViewWidgets(
@@ -191,6 +193,7 @@ public:
     assert(fWidgets.overlays.optionsAppearancePage !is null);
     assert(fWidgets.overlays.optionsThemeCombo !is null);
     assert(fWidgets.overlays.optionsControlLookCombo !is null);
+    assert(fWidgets.overlays.optionsMouseOpenActionCombo !is null);
     assert(fWidgets.overlays.exportCard !is null);
     assert(fWidgets.overlays.helpTextBox !is null);
     assert(fWidgets.overlays.infoTextBox !is null);
@@ -216,6 +219,9 @@ public:
     }
     if (fThemeTracker.update()) {
       syncThemeCombos();
+    }
+    if (fSettingsTracker.update()) {
+      syncSettingsCombos();
     }
   }
 
@@ -397,6 +403,7 @@ private:
   ModelTracker!MainModel fTracker;
   ModelTracker!MainModel fModelsTracker;
   ModelTracker!ThemeModel fThemeTracker;
+  ModelTracker!UiSettingsModel fSettingsTracker;
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
@@ -471,6 +478,7 @@ private:
     if (tab != OptionsTab.appearance) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsControlLookCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsMouseOpenActionCombo);
     }
     fWidgets.overlays.getOptionsTabs().selectTab(idx);
   }
@@ -485,6 +493,7 @@ private:
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsControlLookCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsMouseOpenActionCombo);
     }
     foreach (card; [fWidgets.overlays.helpCard, fWidgets.overlays.infoCard,
         fWidgets.overlays.jumpCard, fWidgets.overlays.optionsCard,
@@ -763,6 +772,14 @@ private:
     selectComboItem(
       fWidgets.overlays.getControlLookTracker(),
       cast(size_t) theme.getLook()
+    );
+  }
+
+  void syncSettingsCombos() {
+    const UiSettingsModel settings = fSettingsTracker.getModel();
+    selectComboItem(
+      fWidgets.overlays.getMouseOpenActionTracker(),
+      cast(size_t) settings.getMouseOpenAction()
     );
   }
 
@@ -1845,7 +1862,7 @@ unittest {
     bool sizeKeptAcrossTabs = false;
     float basicCardWidth = 0.0f;
     bool encodeComboFits = false;
-    bool tabButtonsFit = false;
+    bool tabStripScrolls = false;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -1880,11 +1897,12 @@ unittest {
           + ow.optionsContainerCombo.rect.width - row.rect.x
           <= ow.optionsEncodePage.rect.width + 0.5f;
         auto tabs = optionsTabsContainer(ui, ow);
-        const last = tabs.getChildren()[$ - 1];
-        tabButtonsFit = last.rect.x + last.rect.width - tabs.rect.x
-          <= ow.optionsTabControl.rect.width + 0.5f;
+        const vp = tabs.getParent();
+        tabStripScrolls = vp.components.scrollableArea !is null
+          && tabs.rect.width > vp.rect.width;
         sizeKeptAcrossTabs = ow.optionsCard.rect == basicCardRect
-          && tabs.rect == basicTabsRect;
+          && tabs.rect.width == basicTabsRect.width
+          && tabs.rect.height == basicTabsRect.height;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
       return Effects();
@@ -1931,7 +1949,7 @@ unittest {
   assert(card.x >= 0.0f && card.x + card.width <= 800.0f);
   assert(card.y >= 0.0f && card.y + card.height <= 480.0f);
   assert(checkCtrl.encodeComboFits);
-  assert(checkCtrl.tabButtonsFit);
+  assert(checkCtrl.tabStripScrolls);
   assert(checkCtrl.sizeKeptAcrossTabs);
   auto ow = view.fWidgets.overlays;
   auto tabs = optionsTabsContainer(ui, ow);
@@ -1942,7 +1960,8 @@ unittest {
   assert(tabs.getChildren()[3].components.textLabel.caption
     == "Flip/Rotate");
   assert(tabs.getChildren()[4].components.textLabel.caption == "Encode");
-  assert(tabs.getChildren()[5].components.textLabel.caption == "Appearance");
+  assert(tabs.getChildren()[5].components.textLabel.caption
+    == "Appearance/Behaviour");
   assert(tabs.getChildren()[0].components.stateLook.style.normal.bg
     == TabbedPanelStyle.init.joinedInactive.bg);
   assert(tabs.getChildren()[4].components.stateLook.style.normal.bg
@@ -1959,6 +1978,7 @@ unittest {
     comboBoxWidgetViewName;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.render.render_types : PointF;
+  import yguilib.settings : MouseOpenAction;
   import yguilib.theme : ControlLook, ThemeKind;
   import yguilib.uisystem : makeHeadlessUiSystem;
   import yguilib.widgets.widget_view : findWidgetView;
@@ -2002,6 +2022,16 @@ unittest {
   view.syncForTest();
   assert(shownLook() == "Flat" && shown() == "Dark");
 
+  string shownOpenAction() {
+    comboView.update();
+    return ow.optionsMouseOpenActionCombo.components.textLabel.caption;
+  }
+
+  assert(shownOpenAction() == "Double-click");
+  ui.getSettings().setMouseOpenAction(MouseOpenAction.singleClick);
+  view.syncForTest();
+  assert(shownOpenAction() == "Single-click");
+
   void show(OverlayKind overlay, OptionsTab tab) {
     auto m = modelTracker.edit();
     m.activeOverlay = overlay;
@@ -2033,12 +2063,17 @@ unittest {
   assert(!menu.isOpen());
 
   auto lookMenu = comboView.findMenu(ow.optionsControlLookCombo);
-  foreach (tab; [OptionsTab.basic, OptionsTab.appearance]) {
-    show(OverlayKind.options, OptionsTab.appearance);
-    lookMenu.open(PointF(10.0f, 10.0f));
-    assert(lookMenu.isOpen());
-    show(tab == OptionsTab.basic ? OverlayKind.options : OverlayKind.none, tab);
-    assert(!lookMenu.isOpen());
+  auto openActionMenu = comboView.findMenu(ow.optionsMouseOpenActionCombo);
+  foreach (m; [lookMenu, openActionMenu]) {
+    foreach (tab; [OptionsTab.basic, OptionsTab.appearance]) {
+      show(OverlayKind.options, OptionsTab.appearance);
+      m.open(PointF(10.0f, 10.0f));
+      assert(m.isOpen());
+      show(
+        tab == OptionsTab.basic ? OverlayKind.options : OverlayKind.none, tab
+      );
+      assert(!m.isOpen());
+    }
   }
 }
 

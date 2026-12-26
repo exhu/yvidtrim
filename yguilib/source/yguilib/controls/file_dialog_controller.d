@@ -24,6 +24,7 @@ import yguilib.internal.dir_reader : DirListing, DirReadRequest,
   dirReadResultFromEvent, labelFromName, nameFromPath, normalizedPath,
   pathFromName, startDirRead;
 import yguilib.internal.user_dirs : homeDirectory;
+import yguilib.settings : MouseOpenAction;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.input_comp : MouseEvent;
@@ -331,6 +332,15 @@ private:
       return;
     }
     const val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
+    if (getUiSystem().getSettings().getMouseOpenAction() ==
+        MouseOpenAction.singleClick) {
+      // Ignore a rapid second click so double-click habit does not open
+      // an item in a directory the first click just entered.
+      if (val.clicks <= 1) {
+        openRow(e, row.get);
+      }
+      return;
+    }
     // The first click of a double click has selected the row. Clicks 3 and 4
     // are a double click in the directory that 1 and 2 have opened.
     const bool isDouble = val.clicks != 0 && val.clicks % 2 == 0 &&

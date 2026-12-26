@@ -30,6 +30,7 @@ import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
 import yguilib.render.canvas_types : FillStyle;
 import yguilib.render.render_types : RectF, ReliefFill;
+import yguilib.settings : MouseOpenAction;
 import yguilib.style : DialogStyle, reliefSunken, ScrollableTextBoxStyle,
   TabbedPanelStyle;
 import yguilib.theme : ColorRole, ControlLook, ThemeColor, ThemeKind,
@@ -226,6 +227,7 @@ struct OverlayWidgets {
   Widget optionsAppearancePage;
   Widget optionsThemeCombo;
   Widget optionsControlLookCombo;
+  Widget optionsMouseOpenActionCombo;
 
   Widget exportCard;
   Widget exportTitleLabel;
@@ -289,6 +291,12 @@ struct OverlayWidgets {
     return fControlLookTracker.get;
   }
 
+  /// Tracked mouse open action combobox model (initialized by
+  /// `buildOverlays`); items follow the `MouseOpenAction` members.
+  ref ModelTracker!ComboBoxModel getMouseOpenActionTracker() return {
+    return fMouseOpenActionTracker.get;
+  }
+
   /// Tracked crop X edit model (initialized by `buildOverlays`).
   ref ModelTracker!TextEditModel getCropLeftTracker() return {
     return fCropXEditTracker.get;
@@ -345,6 +353,7 @@ private:
   Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
   Nullable!(ModelTracker!ComboBoxModel) fThemeTracker;
   Nullable!(ModelTracker!ComboBoxModel) fControlLookTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fMouseOpenActionTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
   Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
   Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
@@ -385,6 +394,7 @@ struct OverlayEvents {
   EventId rotateAngleChanged;
   EventId themeChanged;
   EventId controlLookChanged;
+  EventId mouseOpenActionChanged;
   EventId useOutputDirToggle;
   EventId outputDirEdited;
   EventId outputDirBrowse;
@@ -579,15 +589,14 @@ void buildJumpButtons(
 
 /// Captions of the Options tabs, in the order of `OptionsTab`.
 immutable string[] optionsTabNames = [
-  "Basic", "Crop", "Scale", "Flip/Rotate", "Encode", "Appearance",
+  "Basic", "Crop", "Scale", "Flip/Rotate", "Encode", "Appearance/Behaviour",
 ];
 /// Width of an Options tab button; fits the longest caption.
-enum float optionsTabWidth = 106.0f;
-/// Minimum width of the Options dialog card, which holds all tab buttons (and
-/// must fit in a window 800 wide); wider content grows it.
-enum float optionsCardMinWidth = optionsTabNames.length * optionsTabWidth
-  + (optionsTabNames.length - 1) * TabbedPanelStyle.init.tabGap
-  + 2.0f * (DialogStyle.init.cardPadding + DialogStyle.init.cardBorderWidth);
+enum float optionsTabWidth = 184.0f;
+/// Minimum width of the Options dialog card (must fit in a window 800 wide);
+/// wider content grows it, and `TabControl` scrolls horizontally when the tab
+/// buttons exceed this width.
+enum float optionsCardMinWidth = 682.0f;
 /// Initial width of the Options dialog rows, before layout.
 enum float optionsInnerWidth = optionsCardMinWidth -
   2.0f * DialogStyle.init.cardPadding;
@@ -955,6 +964,16 @@ string captionFromControlLook(ControlLook look) {
   }
 }
 
+/// Caption of `action` in the "Open in file dialogs" combobox.
+string captionFromMouseOpenAction(MouseOpenAction action) {
+  final switch (action) {
+    case MouseOpenAction.doubleClick:
+      return "Double-click";
+    case MouseOpenAction.singleClick:
+      return "Single-click";
+  }
+}
+
 /// A row of the Appearance tab with a label and a combobox.
 struct AppearanceComboSpec {
   /// The label is named `name` ~ "Label", and so on.
@@ -1027,6 +1046,20 @@ void buildThemeSection(
       "optionsControlLook", "Controls:", 'c', events.controlLookChanged
     ),
     ow.getControlLookTracker()
+  );
+
+  auto openActions = new ComboBoxModel();
+  foreach (action; EnumMembers!MouseOpenAction) {
+    openActions.items ~= captionFromMouseOpenAction(action);
+  }
+  ow.fMouseOpenActionTracker = ModelTracker!ComboBoxModel(openActions);
+  ow.optionsMouseOpenActionCombo = buildAppearanceCombo(
+    ui, parent,
+    AppearanceComboSpec(
+      "optionsMouseOpenAction", "Open in file dialogs:", 'o',
+      events.mouseOpenActionChanged
+    ),
+    ow.getMouseOpenActionTracker()
   );
 }
 
@@ -1663,6 +1696,9 @@ unittest {
   ev.controlLookChanged = ui.getEvents().register(
     "test.overlays.controlLookChanged"
   );
+  ev.mouseOpenActionChanged = ui.getEvents().register(
+    "test.overlays.mouseOpenActionChanged"
+  );
   auto ow = buildOverlays(ui, ev);
   assert(layer.getChildren().length == 7);
   assert(layer.getChildren()[0] is ow.helpCard);
@@ -1745,6 +1781,10 @@ unittest {
     is ow.optionsAppearancePage);
   assert(ow.getControlLookTracker().getModel().items
     == ["3D relief", "Flat"]);
+  assert(ow.optionsMouseOpenActionCombo.getParent().getParent()
+    is ow.optionsAppearancePage);
+  assert(ow.getMouseOpenActionTracker().getModel().items
+    == ["Double-click", "Single-click"]);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
   assert(ow.optionsUiScaleAdjustBtn.components.pressAction.event
     == ev.uiScaleAdjust);
@@ -1879,7 +1919,7 @@ unittest {
   check(ow.optionsScalePage, "swhkp");
   check(ow.optionsRotatePage, "hvr");
   check(ow.optionsEncodePage, "fc");
-  check(ow.optionsAppearancePage, "tca");
+  check(ow.optionsAppearancePage, "tcoa");
   check(ow.uiScaleCard, "co");
   check(ow.exportCard, "c");
   // Keys outside the pages would clash with those of a page.
@@ -1903,4 +1943,5 @@ unittest {
   checkFocuses(ow.optionsContainerCombo, "optionsContainerLabel");
   checkFocuses(ow.optionsThemeCombo, "optionsThemeLabel");
   checkFocuses(ow.optionsControlLookCombo, "optionsControlLookLabel");
+  checkFocuses(ow.optionsMouseOpenActionCombo, "optionsMouseOpenActionLabel");
 }

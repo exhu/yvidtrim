@@ -28,6 +28,7 @@ import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
 import yguilib.events.internal.touch_pinch : TouchPinch;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
 import yguilib.style : makeThemeModel;
 import yguilib.theme : ColorRole, ThemeModel;
 import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
@@ -70,6 +71,7 @@ class UiSystemImpl : UiSystem {
     fMainWindow = w;
     fThemeTracker = ModelTracker!ThemeModel(makeThemeModel());
     fThemeTracker.update();
+    fSettings = new UiSettingsModel();
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
     fModels = new ModelRegistry();
@@ -123,6 +125,7 @@ class UiSystemImpl : UiSystem {
   }
 
   invariant {
+    assert(fSettings !is null);
     assert(fEvents !is null);
     assert(fModels !is null);
     assert(fCommands !is null);
@@ -149,6 +152,10 @@ class UiSystemImpl : UiSystem {
 
   override CommandRegistry getCommands() {
     return fCommands;
+  }
+
+  override UiSettingsModel getSettings() {
+    return fSettings;
   }
 
   override void pushInputContext(string name, bool blocksLower) {
@@ -1111,6 +1118,7 @@ private:
   }
 
   ModelTracker!ThemeModel fThemeTracker;
+  UiSettingsModel fSettings;
   EventRegistry fEvents;
   ModelRegistry fModels;
   CommandRegistry fCommands;
@@ -2747,6 +2755,7 @@ unittest {
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.text_edit_comp : TextEditModel;
@@ -3123,6 +3132,7 @@ unittest {
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.events.event_id : EventId;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.text_edit_comp : TextEditModel;
 
@@ -3200,6 +3210,7 @@ unittest {
   import yguilib.controls.dialog : showDialog;
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.text_edit_comp : TextEditModel;
 
@@ -3707,6 +3718,7 @@ unittest {
   import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
   import yguilib.widgets.text_edit_comp : TextEditModel;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
 
@@ -3834,6 +3846,7 @@ unittest {
     ComboBoxWidgetView, comboBoxWidgetViewName, registerComboBox;
   import yguilib.controls.ui_layers : createPopupMenuLayer;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.system : WidgetSystemContext;
@@ -3912,6 +3925,7 @@ unittest {
   import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
     TabControlWidgetView, tabControlWidgetViewName, TabsModel;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.style : tabActiveBg, TabbedPanelStyle, tabInactiveBg;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -4211,6 +4225,7 @@ unittest {
   import yguilib.controls.virtlist : registerVirtList, VirtListBuilder,
     VirtListModel;
   import yguilib.model : ModelTracker;
+import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.layout_comp : FlexDirection;

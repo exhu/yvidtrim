@@ -8,6 +8,7 @@ import yguilib.app : App;
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.model : ModelTracker;
+import yguilib.settings : MouseOpenAction;
 import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
@@ -26,10 +27,11 @@ import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.user_config : isTutorialPending, loadControlLook,
-  loadLastOpenDir, loadOutputDir, loadTheme, loadUiScalePercent,
-  loadUseOutputDir, loadUserKeyBindings, markTutorialShown, saveControlLook,
-  saveLastOpenDir, saveOutputDir, saveTheme, saveUiScalePercent,
-  saveUseOutputDir, userConfigPath, userKeyBindingsPath;
+  loadLastOpenDir, loadMouseOpenAction, loadOutputDir, loadTheme,
+  loadUiScalePercent, loadUseOutputDir, loadUserKeyBindings,
+  markTutorialShown, saveControlLook, saveLastOpenDir, saveMouseOpenAction,
+  saveOutputDir, saveTheme, saveUiScalePercent, saveUseOutputDir,
+  userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -129,6 +131,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     }
   }
 
+  void storeMouseOpenAction(MouseOpenAction action) {
+    if (configPath.length > 0) {
+      saveMouseOpenAction(configPath, action);
+    }
+  }
+
   void storeLastOpenDir(string dir) {
     if (configPath.length > 0) {
       saveLastOpenDir(configPath, dir);
@@ -157,6 +165,9 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   // Before the view is built, so that the first frame has the saved theme.
   app.getUi().getTheme().setKind(loadTheme(configPath));
   app.getUi().getTheme().setLook(loadControlLook(configPath));
+  app.getUi().getSettings().setMouseOpenAction(
+    loadMouseOpenAction(configPath)
+  );
   registerUiSystems(app);
   registerYvidtrimCommands(app.getUi());
   // Building these registers their commands, so that the user's key bindings
@@ -227,6 +238,7 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withUiScale(uiScale)
     .withThemeStore(&storeTheme)
     .withControlLookStore(&storeControlLook)
+    .withMouseOpenActionStore(&storeMouseOpenAction)
     .withLastOpenDirStore(&storeLastOpenDir)
     .withOutputDirStore(&storeOutputDir)
     .withUseOutputDirStore(&storeUseOutputDir)

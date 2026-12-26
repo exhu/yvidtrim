@@ -7,6 +7,7 @@ module yvidtrim.user_config;
 import yguilib.commands.bindings_json : BindingImportResult,
   importBindingOverridesJson;
 import yguilib.commands.registry : CommandRegistry;
+import yguilib.settings : defaultMouseOpenAction, MouseOpenAction;
 import yguilib.theme : ControlLook, defaultThemeKind, ThemeKind;
 import yguilib.utils.uiscale : clampUiScalePercent, defaultUiScalePercent;
 
@@ -69,6 +70,14 @@ ThemeKind loadTheme(string path) {
  */
 ControlLook loadControlLook(string path) {
   return loadEnumValue(path, controlLookKey, ControlLook.relief);
+}
+
+/**
+ * Returns the mouse open action stored in the file `path`; like `loadTheme`,
+ * with `defaultMouseOpenAction` (double-click) as the default.
+ */
+MouseOpenAction loadMouseOpenAction(string path) {
+  return loadEnumValue(path, mouseOpenActionKey, defaultMouseOpenAction);
 }
 
 /**
@@ -142,6 +151,11 @@ void saveTheme(string path, ThemeKind kind) {
 /// Stores the look of the controls in the file `path`; see `saveTheme`.
 void saveControlLook(string path, ControlLook look) {
   saveEnumValue(path, controlLookKey, look);
+}
+
+/// Stores the mouse open action in the file `path`; see `saveTheme`.
+void saveMouseOpenAction(string path, MouseOpenAction action) {
+  saveEnumValue(path, mouseOpenActionKey, action);
 }
 
 /**
@@ -241,6 +255,7 @@ import std.json : JSONValue;
 enum string uiScaleKey = "uiScalePercent";
 enum string themeKey = "theme";
 enum string controlLookKey = "controlLook";
+enum string mouseOpenActionKey = "mouseOpenAction";
 enum string tutorialShownKey = "tutorialShown";
 enum string lastOpenDirKey = "lastOpenDir";
 enum string outputDirKey = "outputDir";
@@ -617,6 +632,39 @@ unittest {
   foreach (value; [`"Flat"`, `0`, `null`]) {
     write(path, `{"controlLook": ` ~ value ~ `}`);
     assert(loadControlLook(path) == ControlLook.relief, value);
+  }
+}
+
+// Mouse open action defaults to doubleClick and round-trips through JSON.
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, remove, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string path = buildPath(
+    tempDir(), "yvidtrim_mouse_open_" ~ thisProcessID.to!string ~ ".json"
+  );
+  scope (exit) {
+    if (exists(path)) {
+      remove(path);
+    }
+  }
+  assert(loadMouseOpenAction("") == MouseOpenAction.doubleClick);
+  assert(loadMouseOpenAction(path) == MouseOpenAction.doubleClick);
+  write(path, `{"theme": "light"}`);
+  assert(loadMouseOpenAction(path) == MouseOpenAction.doubleClick);
+  saveMouseOpenAction(path, MouseOpenAction.singleClick);
+  assert(parseJSON(readText(path))["mouseOpenAction"].str == "singleClick");
+  assert(loadMouseOpenAction(path) == MouseOpenAction.singleClick);
+  assert(loadTheme(path) == ThemeKind.light);
+  saveMouseOpenAction(path, MouseOpenAction.doubleClick);
+  assert(parseJSON(readText(path))["mouseOpenAction"].str == "doubleClick");
+  assert(loadMouseOpenAction(path) == MouseOpenAction.doubleClick);
+  foreach (value; [`"SingleClick"`, `1`, `null`]) {
+    write(path, `{"mouseOpenAction": ` ~ value ~ `}`);
+    assert(loadMouseOpenAction(path) == MouseOpenAction.doubleClick, value);
   }
 }
 

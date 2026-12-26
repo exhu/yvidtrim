@@ -20,6 +20,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : PointF, RectF;
+import yguilib.settings : MouseOpenAction, UiSettingsModel;
 import yguilib.theme : ControlLook, ThemeKind, ThemeModel;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : UiSystem;
@@ -110,6 +111,9 @@ struct MainControllerParams {
   void delegate(ThemeKind) themeStore;
   /// Saves the control look chosen in the options (`@nullable`: not saved).
   void delegate(ControlLook) controlLookStore;
+  /// Saves the mouse open action chosen in the options (`@nullable`: not
+  /// saved).
+  void delegate(MouseOpenAction) mouseOpenActionStore;
   /// Saves the last opened directory (`@nullable`: not saved).
   void delegate(string) lastOpenDirStore;
   /// Saves the configured output directory (`@nullable`: not saved).
@@ -184,6 +188,14 @@ struct MainControllerParams {
     void delegate(ControlLook) v
   ) return {
     controlLookStore = v;
+    return this;
+  }
+
+  /// Sets the callback saving the chosen mouse open action (`@nullable`).
+  ref MainControllerParams withMouseOpenActionStore(
+    void delegate(MouseOpenAction) v
+  ) return {
+    mouseOpenActionStore = v;
     return this;
   }
 
@@ -332,8 +344,10 @@ public:
     fOverwrite = params.overwrite;
     fUiScale = params.uiScale;
     fThemeTracker = ModelTracker!ThemeModel(params.ui.getTheme());
+    fSettingsTracker = ModelTracker!UiSettingsModel(params.ui.getSettings());
     fThemeStore = params.themeStore;
     fControlLookStore = params.controlLookStore;
+    fMouseOpenActionStore = params.mouseOpenActionStore;
     fLastOpenDirStore = params.lastOpenDirStore;
     fOutputDirStore = params.outputDirStore;
     fUseOutputDirStore = params.useOutputDirStore;
@@ -378,11 +392,12 @@ public:
     const bool mainDirty = fModelTracker.update();
     const bool optDirty = fOptionsTracker.update();
     const bool themeDirty = fThemeTracker.update();
+    const bool settingsDirty = fSettingsTracker.update();
     if (optDirty) {
       syncOptionsCommandState();
     }
     fView.syncModels();
-    return (mainDirty || optDirty || themeDirty)
+    return (mainDirty || optDirty || themeDirty || settingsDirty)
       ? Effects.withView() : Effects();
   }
 
@@ -506,10 +521,14 @@ private:
   UiScaleController fUiScale;
   /// The view shows the theme, so its changes need a view update.
   ModelTracker!ThemeModel fThemeTracker;
+  /// The view shows global UI settings, so changes need a view update.
+  ModelTracker!UiSettingsModel fSettingsTracker;
   /// May be null: the theme is not saved.
   void delegate(ThemeKind) fThemeStore;
   /// May be null: the control look is not saved.
   void delegate(ControlLook) fControlLookStore;
+  /// May be null: the mouse open action is not saved.
+  void delegate(MouseOpenAction) fMouseOpenActionStore;
   /// May be null: directory settings are not saved.
   void delegate(string) fLastOpenDirStore;
   void delegate(string) fOutputDirStore;
@@ -841,6 +860,11 @@ private:
     if (fEvents.controlLookChanged.matches(ev)) {
       const size_t index = fEvents.controlLookChanged.payload(ev).index;
       setControlLook(cast(ControlLook) index);
+      return true;
+    }
+    if (fEvents.mouseOpenActionChanged.matches(ev)) {
+      const size_t index = fEvents.mouseOpenActionChanged.payload(ev).index;
+      setMouseOpenAction(cast(MouseOpenAction) index);
       return true;
     }
     // The container combobox is the only one with the default event.
@@ -1631,6 +1655,18 @@ private:
     theme.setLook(look);
     if (fControlLookStore !is null) {
       fControlLookStore(look);
+    }
+  }
+
+  /// Applies and saves the mouse open action chosen in the options.
+  void setMouseOpenAction(MouseOpenAction action) {
+    auto settings = fSettingsTracker.getSharedModel();
+    if (settings.getMouseOpenAction() == action) {
+      return;
+    }
+    settings.setMouseOpenAction(action);
+    if (fMouseOpenActionStore !is null) {
+      fMouseOpenActionStore(action);
     }
   }
 
@@ -5008,8 +5044,9 @@ unittest {
   import yguilib.controls.register : registerStandardControls;
   import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
-  import yvidtrim.user_config : loadControlLook, loadTheme,
-    loadUiScalePercent, saveControlLook, saveTheme, saveUiScalePercent;
+  import yvidtrim.user_config : loadControlLook, loadMouseOpenAction,
+    loadTheme, loadUiScalePercent, saveControlLook, saveMouseOpenAction,
+    saveTheme, saveUiScalePercent;
   import yvidtrim.view : MainViewParams;
 
   auto ui = makeHeadlessUiSystem();
@@ -5046,6 +5083,7 @@ unittest {
   saveUiScalePercent(path, 150);
   int stores = 0;
   int lookStores = 0;
+  int openActionStores = 0;
   void storeTheme(ThemeKind kind) {
     ++stores;
     saveTheme(path, kind);
@@ -5059,6 +5097,10 @@ unittest {
     .withControlLookStore((ControlLook look) {
       ++lookStores;
       saveControlLook(path, look);
+    })
+    .withMouseOpenActionStore((MouseOpenAction action) {
+      ++openActionStores;
+      saveMouseOpenAction(path, action);
     });
   auto ctrl = new MainController(cp);
   ui.pushController(ctrl);
@@ -5140,6 +5182,24 @@ unittest {
   assert(ui.getTheme().getLook() == ControlLook.relief);
   assert(lookStores == 2 && loadControlLook(path) == ControlLook.relief);
   assert(stores == 2 && ui.getTheme().getKind() == ThemeKind.light);
+
+  // The mouse open action works the same way and persists to config.json.
+  ui.focusWidget(ow.optionsMouseOpenActionCombo);
+  const openLabel = ow.optionsMouseOpenActionCombo.components.textLabel;
+  assert(openLabel.caption == "Double-click");
+  choose(Keycode.down, Scancode.down);
+  assert(ui.getSettings().getMouseOpenAction() == MouseOpenAction.singleClick);
+  assert(openLabel.caption == "Single-click");
+  assert(openActionStores == 1 &&
+    loadMouseOpenAction(path) == MouseOpenAction.singleClick);
+  ctrl.handleEvent(
+    events.mouseOpenActionChanged.make(null, ComboBoxSelection(1))
+  );
+  assert(openActionStores == 1);
+  choose(Keycode.up, Scancode.up);
+  assert(ui.getSettings().getMouseOpenAction() == MouseOpenAction.doubleClick);
+  assert(openActionStores == 2 &&
+    loadMouseOpenAction(path) == MouseOpenAction.doubleClick);
 
   // The last item is the light theme with high contrast.
   ui.focusWidget(ow.optionsThemeCombo);

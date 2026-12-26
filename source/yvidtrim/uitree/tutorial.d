@@ -185,7 +185,8 @@ CalloutSpec[][tutorialPageCount] pageSpecs(UiSystem ui) {
         PanelRow("Flip/Rotate", "Mirror or turn the picture", null),
         PanelRow("Encode", "Re-encode to MP4 or WebM, copy the audio",
           null),
-        PanelRow("Appearance", "Theme, control look, UI scale",
+        PanelRow("Appearance/Behaviour",
+          "Theme, control look, file dialog click, UI scale",
           [scale.up, scale.down]),
       ]),
       CalloutSpec("btnInfo", 0.5f, Side.right, "Media info", c.info),
@@ -851,7 +852,7 @@ unittest {
   assert(rowText(ui, PanelRow("R", "Turn", [cmds.rotate])) == "Turn");
   const PanelRow[] rows = pageSpecs(ui)[2][1].panelRows;
   assert(rowText(ui, rows[$ - 1]) ==
-    "Theme, control look, UI scale: Ctrl+=, Ctrl+-");
+    "Theme, control look, file dialog click, UI scale: Ctrl+=, Ctrl+-");
   assert(pageCaption(0) == "1/3  Playback");
 }
 

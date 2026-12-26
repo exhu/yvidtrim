@@ -4,6 +4,7 @@ import yguilib.commands.context : InputContext, InputMode;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.model_registry : ModelRegistry;
+import yguilib.settings : UiSettingsModel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
@@ -76,6 +77,10 @@ interface UiSystem : WidgetSystemHost {
   /// Returns this instance's command registry (never null): named commands,
   /// key bindings, labels and shortcut text. Main-thread only.
   CommandRegistry getCommands();
+
+  /// Returns this instance's global UI behavior settings (never null).
+  /// Main-thread only.
+  UiSettingsModel getSettings();
 
   /// Pushes an input context onto the context stack. Asserts `name` is
   /// non-empty and not `globalInputContext`. Releases held key bindings
