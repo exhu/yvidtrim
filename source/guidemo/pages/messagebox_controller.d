@@ -49,6 +49,9 @@ final class MessageBoxPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
+    if (pageChanged) {
+      page.syncModels();
+    }
     Widget box = page.getBox();
     if (box !is null &&
         !isPageActive(demoTracker.getModel(), DemoPage.messageBox)) {

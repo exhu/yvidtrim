@@ -97,9 +97,6 @@ interface WidgetView {
   /// updateView method.
   /// Controller.updateView is only called for the controller whose
   /// `handleEvent`, `update`, or `onTimer` requested `Effects.view`.
-  /// `WidgetViewController`s are the exception: while any controller is dirty,
-  /// all of them are called, after the others, so that they show the models
-  /// those set in `updateView()`.
   /// Shared models need no extra wakeup: any `Effects.update` or
   /// `requestUpdate()` runs `update()` on all active controllers, so every
   /// controller syncs its views.

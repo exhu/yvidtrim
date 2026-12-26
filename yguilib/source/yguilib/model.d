@@ -2,8 +2,13 @@ module yguilib.model;
 
 alias ModelVersion = size_t;
 
+
 /// helps with versioning changes. Put code which updates fields between calls
 /// to edit() and commit().
+///
+/// Models are changed in event handlers, `Controller.update()` and timers,
+/// never in `Controller.updateView()`: readers that have already run would
+/// keep showing the old values.
 abstract class VersionedModel {
   ModelVersion getModelVersion() const {
     return fModelVersion;

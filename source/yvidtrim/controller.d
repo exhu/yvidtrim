@@ -313,6 +313,7 @@ public:
     if (optDirty) {
       syncOptionsCommandState();
     }
+    fView.syncModels();
     return (mainDirty || optDirty || themeDirty)
       ? Effects.withView() : Effects();
   }
@@ -2529,7 +2530,7 @@ unittest {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
-    view.update();
+    view.syncForTest();
     return res;
   }
 
@@ -2850,7 +2851,7 @@ unittest {
       res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
     }
-    view.update();
+    view.syncForTest();
     return res;
   }
 
@@ -3090,7 +3091,7 @@ unittest {
   assert(
     dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)).consume
   );
-  view.update();
+  view.syncForTest();
   assert(dialogLayer.visible && helpCard.visible);
   // As the loop does after the key: applies the pending scroll to top.
   stbCtrl.updateView();
@@ -3131,7 +3132,7 @@ unittest {
 
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
   assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
-  view.update();
+  view.syncForTest();
   assert(!dialogLayer.visible && !helpCard.visible);
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(shuttle.getState().speed == -1.0);
@@ -3523,7 +3524,7 @@ unittest {
     );
     dispatchKeyForTest(ctrl, ui, ctrlComma);
     assert(modelTracker.getModel().activeOverlay == OverlayKind.options);
-    view.update();
+    view.syncForTest();
     assert(ui.hasBlockingInputContext());
 
     // Toggling keepAudio updates OptionsModel, CommandStateModel, and plan.
@@ -3538,7 +3539,7 @@ unittest {
       ViewAppEventBuilder(ui.getEvents().set!DialogLayerEvents().cancel).build()
     );
     assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
-    view.update();
+    view.syncForTest();
     assert(!ui.hasBlockingInputContext());
 
     // Toggle loop / mute sync CommandStateModel checked state.
@@ -3848,9 +3849,9 @@ unittest {
   // Interactive selection: Esc restores snapshot and reopens Options.
   ctrl.openOverlay(OverlayKind.options);
   view.getCropOverlay().rect = RectF(0, 0, 400, 200);
-  view.update();
+  view.syncForTest();
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   assert(mt.getModel().cropSelectionActive);
   assert(mt.getModel().activeOverlay == OverlayKind.none);
   ctrl.handleEvent(events.cropMouseDown.make(
@@ -3874,7 +3875,7 @@ unittest {
 
   // Interactive selection: Enter confirms crop, enables reencode, reopens Opts.
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(400.0f, 200.0f, 1, true)
   ));
@@ -3897,7 +3898,7 @@ unittest {
   // Crop bar buttons: Cancel restores snapshot; Apply confirms; stray events
   // outside crop selection are no-ops.
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   assert(mt.getModel().cropSelectionActive);
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
@@ -3914,7 +3915,7 @@ unittest {
   assert(opt.getModel().cropEnabled);
 
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
   ));
@@ -3995,9 +3996,9 @@ unittest {
   foreach (confirmKey; [Keycode.escape, Keycode.return_]) {
     ctrl.closeOverlay();
     ctrl.handleEvent(events.optionsTabSwitch.make(null, TabIndex(0)));
-    view.update();
+    view.syncForTest();
     dispatchKeyForTest(ctrl, ui, cKey);
-    view.update();
+    view.syncForTest();
     assert(mt.getModel().cropSelectionActive);
     assert(mt.getModel().activeOverlay == OverlayKind.none);
     ctrl.handleEvent(events.cropMouseDown.make(
@@ -4012,7 +4013,7 @@ unittest {
       AppEvent.Kind.keyDown,
       AppEvent.KeyData(1, confirmKey, Scancode.unknown, 0, false)
     ));
-    view.update();
+    view.syncForTest();
     assert(!mt.getModel().cropSelectionActive);
     assert(mt.getModel().activeOverlay == OverlayKind.options);
     assert(mt.getModel().optionsTab == OptionsTab.crop);
@@ -4044,7 +4045,7 @@ unittest {
   import yguilib.widgets.visible : VisibleWidget;
   import yguilib.widgets.widget : Widget;
 
-  view.update();
+  view.syncForTest();
   runQueuedEvents(ui);
   ui.pushController(ctrl);
   WidgetSystemContext tabCtx;
@@ -4071,15 +4072,15 @@ unittest {
   assert(keySys.handleEvent(ctrlTab, tabCtx).consumed);
   runQueuedEvents(ui);
   assert(mt.getModel().optionsTab == OptionsTab.crop);
-  view.update();
+  view.syncForTest();
   assert(keySys.handleEvent(ctrlShiftTab, tabCtx).consumed);
   runQueuedEvents(ui);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
-  view.update();
+  view.syncForTest();
 
   // Closed options dialog does not intercept Ctrl+Tab.
   ctrl.closeOverlay();
-  view.update();
+  view.syncForTest();
   assert(!keySys.handleEvent(ctrlTab, tabCtx).consumed);
   assert(mt.getModel().optionsTab == OptionsTab.basic);
   ctrl.onPop();
@@ -4138,7 +4139,7 @@ unittest {
   ScrollableArea.AppEventViewValue size;
   size.viewportSize = PointF(800, 450);
   ctrl.handleEvent(events.viewportResized.make(null, size));
-  view.update();
+  view.syncForTest();
   assert(mt.getModel().viewportSize == PointF(800, 450));
   assert(mt.getModel().zoom.fit);
   assert(view.getCropOverlayState().placement.fit == VideoFit.contain);
@@ -4147,7 +4148,7 @@ unittest {
     dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
       AppEvent.Kind.keyDown, AppEvent.KeyData(1, code, scan, 0, false)
     ));
-    view.update();
+    view.syncForTest();
   }
 
   MouseEvent.AppEventViewValue pointer(float x, float y, ubyte button) {
@@ -4205,7 +4206,7 @@ unittest {
   ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(180, 100, 1)));
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(180, 100, 1)));
-  view.update();
+  view.syncForTest();
   assert(isClose(mt.getModel().zoom.center.x, 0.45f));
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(300, 300, 1)));
   assert(isClose(mt.getModel().zoom.center.x, 0.45f), "released");
@@ -4224,16 +4225,16 @@ unittest {
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(100, 100, 2)));
   assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
   ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(0)));
-  view.update();
+  view.syncForTest();
   assert(isClose(mt.getModel().zoom.center.x, 784.0f / 2 / 1600));
   ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(408)));
-  view.update();
+  view.syncForTest();
 
   // Crop selection at 100%: the video rect is (-408, -233, 1600, 900).
   view.getCropOverlay().rect = RectF(0, 0, 784, 434);
   ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   const center = mt.getModel().zoom.center;
   // A drag inside the full-frame crop rect moves nothing but is not a pan;
   // a middle drag pans.
@@ -4244,7 +4245,7 @@ unittest {
   ctrl.handleEvent(events.cropWEdited.make(
     null, TextEditPayload("800", true)
   ));
-  view.update();
+  view.syncForTest();
   // Drag the right edge of the crop rect, now at about x = 812 - 408 + 20.
   const float left = -408.0f + 20.0f;
   ctrl.handleEvent(events.cropMouseDown.make(
@@ -4317,14 +4318,14 @@ unittest {
   ScrollableArea.AppEventViewValue size;
   size.viewportSize = PointF(800, 450);
   ctrl.handleEvent(events.viewportResized.make(null, size));
-  view.update();
+  view.syncForTest();
 
   void key(Keycode code) {
     dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
       AppEvent.Kind.keyDown,
       AppEvent.KeyData(1, code, Scancode.unknown, 0, false)
     ));
-    view.update();
+    view.syncForTest();
   }
 
   auto state = ui.getCommands().getStateModel();
@@ -4338,7 +4339,7 @@ unittest {
   // Confirming reopened Options, whose dialog would hold back the keys.
   void closeDialogs() {
     ctrl.handleEvent(ViewAppEventBuilder(events.overlayClose).build());
-    view.update();
+    view.syncForTest();
   }
 
   closeDialogs();
@@ -4363,7 +4364,7 @@ unittest {
   key(cast(Keycode) '2');
   assert(zoomLabel.components.textLabel.caption == "50%");
   ctrl.handleEvent(fireForTest(cmds.rotate));
-  view.update();
+  view.syncForTest();
   assert(zoomLabel.components.textLabel.caption == "56%");
 
   key(Keycode.p);
@@ -4375,7 +4376,7 @@ unittest {
   // Entering crop mode switches the preview off and disables it.
   key(Keycode.p);
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   assert(!mt.getModel().previewActive);
   assert(mt.getModel().zoom == before);
   assert(!state.getEnabled(cmds.preview.id));
@@ -4471,7 +4472,7 @@ unittest {
 
   void click(EventId id) {
     ctrl.handleEvent(ViewAppEventBuilder(id).build());
-    view.update();
+    view.syncForTest();
   }
 
   OverlayKind overlay() {
@@ -4482,7 +4483,7 @@ unittest {
   type("150");
   assert(scale() == 100);
   ctrl.openOverlay(OverlayKind.options);
-  view.update();
+  view.syncForTest();
   click(events.uiScaleAdjust);
   assert(overlay() == OverlayKind.uiScale);
   assert(scale() == 100);
@@ -4597,7 +4598,7 @@ unittest {
   ScrollableArea.AppEventViewValue size;
   size.viewportSize = PointF(800, 450);
   ctrl.handleEvent(events.viewportResized.make(null, size));
-  view.update();
+  view.syncForTest();
 
   // The zoom button toggles between fit and 100%.
   assert(mt.getModel().zoom.fit);
@@ -4642,11 +4643,11 @@ unittest {
   view.getCropOverlay().rect = RectF(0, 0, 784, 434);
   ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
-  view.update();
+  view.syncForTest();
   ctrl.handleEvent(events.cropWEdited.make(
     null, TextEditPayload("800", true)
   ));
-  view.update();
+  view.syncForTest();
   MouseEvent.AppEventViewValue pointer(float x, float y, ubyte button) {
     MouseEvent.PackParams p;
     p.withLocalPos(x, y).withWindowPos(x, y).withButtons(button)
@@ -4897,13 +4898,13 @@ unittest {
   ctrl.fScreenshotRunner.waitForCompletion();
   ctrl.handleEvent(ViewAppEventBuilder(events.screenshotDone).build());
   assert(mt.getModel().statusMessage.startsWith("Screenshot failed: "));
-  view.update();
+  view.syncForTest();
   auto label = view.getRootWidget().findByName("statusMessageLabel");
   assert(label.visible);
 
   assert(ctrl.onTimer(ctrl.fStatusTimerId, 4.0f).view);
   assert(mt.getModel().statusMessage.length == 0);
-  view.update();
+  view.syncForTest();
   assert(!label.visible);
 
   // S enables scaling and opens Options on the focused width field; with
@@ -4911,13 +4912,13 @@ unittest {
   auto ow = view.getOverlayWidgets();
   foreach (_; 0 .. 2) {
     press(Keycode.s, Scancode.s);
-    view.update();
+    view.syncForTest();
     assert(ctrl.fOptionsTracker.getModel().scaleEnabled);
     assert(mt.getModel().activeOverlay == OverlayKind.options);
     assert(mt.getModel().optionsTab == OptionsTab.scale);
     assert(ui.getFocusedWidget() is ow.optionsScaleWEdit);
     ctrl.closeOverlay();
-    view.update();
+    view.syncForTest();
   }
   ctrl.onPop();
 }

@@ -55,6 +55,7 @@ final class DemoView {
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!DemoEvents("guidemo.shell");
     tracker = ModelTracker!DemoModel.from(modelTracker);
+    modelsTracker = ModelTracker!DemoModel.from(modelTracker);
     tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
     auto swModel = new SwitcherModel();
     swModel.activeIndex = tracker.getModel().activePage;
@@ -88,13 +89,20 @@ final class DemoView {
     assert(hintLabel !is null);
   }
 
+  /// Shows the active page of the demo model through the page switcher model.
+  /// Call from `Controller.update()`, never from `updateView()`.
+  void syncModels() {
+    if (modelsTracker.update()) {
+      updateActivePage(modelsTracker.getModel().activePage);
+    }
+  }
+
   /// Syncs widgets from the demo model when it changed.
   void update() {
     if (tracker.update()) {
       const auto m = tracker.getModel();
       updateStatusBar(m.statusText);
       updateHints(m.debugDrawLabel);
-      updateActivePage(m.activePage);
     }
   }
 
@@ -270,6 +278,7 @@ private:
   Widget content;
   Widget pages;
   ModelTracker!DemoModel tracker;
+  ModelTracker!DemoModel modelsTracker;
   ModelTracker!TabsModel tabsTracker;
   ModelTracker!SwitcherModel pagesTracker;
 
@@ -351,6 +360,7 @@ unittest {
   m.statusText = "Page 2 status";
   m.activePage = 1;
   tracker.commit(m);
+  demoView.syncModels();
   demoView.update();
   assert(demoView.statusLabel.components.textLabel.caption == "Page 2 status");
   assert(demoView.hintLabel.components.textLabel.caption ==

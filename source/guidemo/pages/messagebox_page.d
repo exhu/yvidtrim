@@ -79,7 +79,9 @@ final class MessageBoxPage {
     tracker = ModelTracker!MessageBoxPageModel.from(modelTracker);
     helpModel = new CheckboxStateModel();
     longModel = new CheckboxStateModel();
-    syncCheckboxes();
+    // Not `syncModels()`: the invariant does not hold yet.
+    helpModel.setChecked(tracker.getModel().helpButton);
+    longModel.setChecked(tracker.getModel().longMessage);
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("messageBoxPage")
@@ -97,12 +99,18 @@ final class MessageBoxPage {
     assert(longModel !is null);
   }
 
-  /// Syncs the checkboxes and the log label from the model.
+  /// Sets the checkbox models from the page model. Call from
+  /// `Controller.update()`, never from `updateView()`.
+  void syncModels() {
+    helpModel.setChecked(tracker.getModel().helpButton);
+    longModel.setChecked(tracker.getModel().longMessage);
+  }
+
+  /// Syncs the log label from the model.
   void update() {
     if (!tracker.update()) {
       return;
     }
-    syncCheckboxes();
     updateCaption(logLabel, getLogText());
   }
 
@@ -156,11 +164,6 @@ final class MessageBoxPage {
 private:
   string getLogText() {
     return "Last result: " ~ tracker.getModel().lastResult;
-  }
-
-  void syncCheckboxes() {
-    helpModel.setChecked(tracker.getModel().helpButton);
-    longModel.setChecked(tracker.getModel().longMessage);
   }
 
   void buildOptionsSection() {

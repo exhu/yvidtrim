@@ -2,7 +2,6 @@ module yguilib.internal.uisystem_impl;
 
 package(yguilib):
 
-import std.array : staticArray;
 import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : SmallBuffer;
@@ -1037,15 +1036,8 @@ private:
     if (!dirtyViews.empty) {
       SmallBuffer!(Controller, 16) activeBuf;
       snapshotControllers(activeBuf);
-      // Composite controls go last, dirty or not: the views of the other
-      // controllers set their models in `updateView()`.
-      foreach (composites; [false, true].staticArray) {
-        foreach (c; activeBuf[]) {
-          if (c is null ||
-              (cast(WidgetViewController) c !is null) != composites ||
-              !(composites || dirtyViews.contains(c))) {
-            continue;
-          }
+      foreach (c; activeBuf[]) {
+        if (c !is null && dirtyViews.contains(c)) {
           if (c.updateView()) {
             needRender = true;
           }
@@ -1585,46 +1577,6 @@ unittest {
   runQueuedEvents(ui);
   assert(data.written == 1);
   assert(data.shown == 0);
-}
-
-// The composite controls are synced after the other controllers, so they show
-// a model set in an `updateView()`, even from a newer controller.
-unittest {
-  import yguilib.controls.checkbox : CheckboxBuilder;
-  import yguilib.controls.checkbox_model : CheckboxStateModel;
-  import yguilib.controls.checkbox_view : registerCheckbox;
-  import yguilib.uisystem : runQueuedEvents;
-  import yguilib.widgets.icon_comp : VectorIcon;
-
-  static final class Writer : DefaultController {
-    CheckboxStateModel model;
-
-    this(UiSystem ui, CheckboxStateModel model) {
-      super(ui);
-      this.model = model;
-    }
-
-    override bool updateView() {
-      model.setChecked(true);
-      return true;
-    }
-
-    override Effects update() {
-      return Effects.withView();
-    }
-  }
-
-  auto ui = new UiSystemImpl(null);
-  auto checkboxes = registerCheckbox(ui);
-  ui.pushController(checkboxes);
-  auto model = new CheckboxStateModel();
-  CheckboxBuilder b;
-  Widget cb = b.model(model).build(ui, null, RectF(0, 0, 100, 26));
-  ui.pushController(new Writer(ui, model));
-
-  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  runQueuedEvents(ui);
-  assert(cb.getChildren()[0].components.icon.getIcon() != VectorIcon.init);
 }
 
 // Verifies multiple Effects.update returns trigger Phase 2 update() on each.

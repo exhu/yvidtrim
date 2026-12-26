@@ -54,7 +54,9 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
 - **Observed UI state**: changing UI-related state that others monitor by
   pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
   a `ModelTracker`; no hand-rolled revision counters. Setters skip
-  `edit()`/`commit()` when the value is unchanged.
+  `edit()`/`commit()` when the value is unchanged. Models are changed in event
+  handlers, `Controller.update()` and timers, never in `updateView()` or a
+  view's `update()`, which only set widgets.
 - **Threads**: GUI and graphics API on main thread only; cross-thread
   communication only via `sendAppEvent`.
 - **Pointer motion**: never coalesce `mouseMotion` events; hit-test every

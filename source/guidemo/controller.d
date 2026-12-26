@@ -97,6 +97,7 @@ final class DemoController : DefaultController {
     if (tracker.getModel().quitRequested) {
       return Effects.withQuit();
     }
+    view.syncModels();
     return tracker.update() ? Effects.withView() : Effects();
   }
 

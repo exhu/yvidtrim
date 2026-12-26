@@ -111,6 +111,7 @@ public:
     assert(params.ui !is null, "UiSystem must not be null");
     fUi = params.ui;
     fTracker = ModelTracker!MainModel.from(params.getModelTracker());
+    fModelsTracker = ModelTracker!MainModel.from(params.getModelTracker());
     auto sbTracker = ModelTracker!ScrollbarModel.from(
       params.getScrollbarTracker()
     );
@@ -119,10 +120,9 @@ public:
     fWidgets = makeMainViewWidgets(
       fUi, params.stream, sbTracker, params.events, params.transportStyle
     );
+    syncModels();
     syncWidgets();
-    syncThemeCombos();
     fTracker.update();
-    fThemeTracker.update();
   }
 
   invariant {
@@ -200,14 +200,28 @@ public:
     assert(fWidgets.overlays.tutorial.header !is null);
   }
 
-  /// Syncs widget state from `MainModel` and `ThemeModel` and clamps overlay
-  /// card sizes.
-  void update() {
-    if (fTracker.update()) {
-      syncWidgets();
+  /// Copies `MainModel` and `ThemeModel` state into the models of the
+  /// controls: pages, dialogs, tabs, scrollbars, texts and comboboxes. Call
+  /// from `Controller.update()`, never from `updateView()`.
+  void syncModels() {
+    if (fModelsTracker.update()) {
+      const m = fModelsTracker.getModel();
+      syncVideoVisibility(m);
+      syncZoom(m);
+      syncUiScaleDialog(m.uiScalePercent);
+      syncTextBoxes(m);
+      syncOptionsTab(m.optionsTab);
+      syncDialogs(m.activeOverlay);
     }
     if (fThemeTracker.update()) {
       syncThemeCombos();
+    }
+  }
+
+  /// Syncs widget state from `MainModel` and clamps overlay card sizes.
+  void update() {
+    if (fTracker.update()) {
+      syncWidgets();
     }
     syncOverlaySizes();
   }
@@ -235,6 +249,12 @@ public:
 
   version (unittest) {
     import yvidtrim.uitree.overlays : OverlayWidgets;
+
+    /// Syncs as one pass of the event loop does.
+    void syncForTest() {
+      syncModels();
+      update();
+    }
 
     /// Zoom label, mode label and audio icon of the status bar.
     Widget[3] getStatusWidgets() {
@@ -338,7 +358,9 @@ public:
 
 private:
   UiSystem fUi;
+  /// `MainModel` as shown by `update()` and by `syncModels()`.
   ModelTracker!MainModel fTracker;
+  ModelTracker!MainModel fModelsTracker;
   ModelTracker!ThemeModel fThemeTracker;
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
@@ -349,9 +371,7 @@ private:
 
   void syncWidgets() {
     const auto m = fTracker.getModel();
-    syncVideoVisibility(m);
     syncCropOverlay(m);
-    syncZoom(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
     syncBusyIndicator(m);
@@ -362,15 +382,7 @@ private:
   }
 
   void syncOverlays(const MainModel m) {
-    syncUiScaleDialog(m.uiScalePercent);
-    syncOptionsTab(m.optionsTab);
     showTutorialPage(fWidgets.overlays.tutorial, m.tutorialPage);
-    syncDialogs(m.activeOverlay);
-    if (m.helpText.length > 0) {
-      updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
-        m.helpText);
-    }
-    updateTextBoxContent(fWidgets.overlays.getInfoTextBoxTracker(), m.infoText);
     updateCaption(fWidgets.overlays.jumpErrorLabel, m.jumpError);
     updateCaption(fWidgets.overlays.exportTitleLabel, m.exportTitle);
     updateCaption(fWidgets.overlays.exportStepLabel, m.exportStepTitle);
@@ -380,6 +392,14 @@ private:
       m.exportFinished ? "Close" : "Cancel"
     );
     syncExportProgress(m);
+  }
+
+  void syncTextBoxes(const MainModel m) {
+    if (m.helpText.length > 0) {
+      updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
+        m.helpText);
+    }
+    updateTextBoxContent(fWidgets.overlays.getInfoTextBoxTracker(), m.infoText);
   }
 
   void syncUiScaleDialog(int percent) {
@@ -1228,7 +1248,7 @@ unittest {
   m.filename = "clip.mp4";
   modelTracker.commit(m);
 
-  view.update();
+  view.syncForTest();
 
   assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
     view.fWidgets.noVideoLabel);
@@ -1285,7 +1305,7 @@ unittest {
   auto m = modelTracker.edit();
   m.hasVideo = false;
   modelTracker.commit(m);
-  view.update();
+  view.syncForTest();
   assert(videoSw.activeChild(view.fWidgets.videoContentSwitcher) is
     view.fWidgets.noVideoLabel);
 }
@@ -1319,7 +1339,7 @@ unittest {
   m.activeOverlay = OverlayKind.info;
   m.infoText = "Stream #0: h264";
   modelTracker.commit(m);
-  view.update();
+  view.syncForTest();
   stbCtrl.updateView();
   assert(view.fWidgets.dialogLayer.visible);
   assert(!view.fWidgets.overlays.helpCard.visible);
@@ -1343,7 +1363,7 @@ unittest {
   mExp.exportProgressText = "45%  00:00:04.500 / 00:00:10.000";
   mExp.exportFinished = false;
   modelTracker.commit(mExp);
-  view.update();
+  view.syncForTest();
 
   // The log appends lines and clears.
   view.appendExportLogLines(["first", "second"]);
@@ -1369,7 +1389,7 @@ unittest {
   mDone.exportProgressText = "Done: out.mp4";
   mDone.exportFinished = true;
   modelTracker.commit(mDone);
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.overlays.exportActionButton.components.textLabel.caption
     == "Close");
   assert(!view.fWidgets.overlays.exportProgressState.active);
@@ -1378,14 +1398,14 @@ unittest {
   auto mNone = modelTracker.edit();
   mNone.activeOverlay = OverlayKind.none;
   modelTracker.commit(mNone);
-  view.update();
+  view.syncForTest();
   assert(activeDialog(ui) is null);
   assert(!view.fWidgets.dialogLayer.visible);
   assert(!view.fWidgets.overlays.exportCard.visible);
 
   // Small window clamps centered overlay cards safely within bounds.
   view.getRootWidget().rect = RectF(0, 0, 420, 300);
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.overlays.helpCard.rect.width <= 388.0f);
   assert(view.fWidgets.overlays.helpCard.rect.height <= 268.0f);
   assert(view.fWidgets.overlays.exportCard.rect.width <= 396.0f);
@@ -1433,7 +1453,7 @@ unittest {
   m.muted = true;
   m.fullscreen = true;
   modelTracker.commit(m);
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.hudBadge.visible);
   assert(view.fWidgets.hudBadge.components.textLabel.caption == "MUTED");
   assert(muteIcon.getIcon() == style.icons.volumeMuted);
@@ -1445,7 +1465,7 @@ unittest {
   m2.positionUs = 1_040_000;
   m2.frameDurationUs = 40_000;
   modelTracker.commit(m2);
-  view.update();
+  view.syncForTest();
   assert(
     view.fWidgets.hudBadge.components.textLabel.caption == "2x  LOOP  MUTED"
   );
@@ -1455,7 +1475,7 @@ unittest {
   mVo.viewportUiMode = ViewportUiMode.videoOnly;
   mVo.activeOverlay = OverlayKind.help;
   modelTracker.commit(mVo);
-  view.update();
+  view.syncForTest();
   assert(!view.fWidgets.timeline.root.visible);
   assert(!view.fWidgets.infoStrip.visible);
   assert(!view.fWidgets.transportBar.visible);
@@ -1468,7 +1488,7 @@ unittest {
   mTl.viewportUiMode = ViewportUiMode.videoTimeTopLeft;
   mTl.playing = false;
   modelTracker.commit(mTl);
-  view.update();
+  view.syncForTest();
   auto tc = view.fWidgets.videoTimecodeOverlay;
   assert(tc.visible);
   assert(tc.components.textLabel.caption == "00:00:01:01 stopped");
@@ -1484,7 +1504,7 @@ unittest {
   mBr.viewportUiMode = ViewportUiMode.videoTimeBottomRight;
   mBr.playing = true;
   modelTracker.commit(mBr);
-  view.update();
+  view.syncForTest();
   assert(tc.visible);
   assert(tc.components.textLabel.caption == "00:00:01:01");
   assert(tc.components.anchor.left.isNull);
@@ -1500,7 +1520,7 @@ unittest {
   mFull.viewportUiMode = ViewportUiMode.full;
   mFull.activeOverlay = OverlayKind.none;
   modelTracker.commit(mFull);
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.timeline.root.visible);
   assert(view.fWidgets.infoStrip.visible);
   assert(view.fWidgets.transportBar.visible);
@@ -1514,7 +1534,7 @@ unittest {
   mBusyAudio.hasVideo = false;
   mBusyAudio.seekBusy = true;
   modelTracker.commit(mBusyAudio);
-  view.update();
+  view.syncForTest();
   assert(!view.fWidgets.busyIndicator.root.visible);
 
   auto mBusyVid = modelTracker.edit();
@@ -1522,7 +1542,7 @@ unittest {
   mBusyVid.seekBusy = true;
   mBusyVid.viewportUiMode = ViewportUiMode.videoOnly;
   modelTracker.commit(mBusyVid);
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.busyIndicator.root.visible);
 
   const float angleBefore = view.fWidgets.busyIndicator.state.angleRad;
@@ -1532,7 +1552,7 @@ unittest {
   auto mBusyOff = modelTracker.edit();
   mBusyOff.seekBusy = false;
   modelTracker.commit(mBusyOff);
-  view.update();
+  view.syncForTest();
   assert(!view.fWidgets.busyIndicator.root.visible);
 
   // syncExportOptions: audio-only (!hasVideo) disables all crop controls.
@@ -1595,7 +1615,7 @@ unittest {
     mc.cropSelectionActive = true;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.cropOverlay.visible);
   assert(view.fWidgets.cropOverlay.handleInput);
   assert(view.fWidgets.cropHintPopup.visible);
@@ -1606,7 +1626,7 @@ unittest {
     mc.cropSelectionActive = false;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(!view.fWidgets.cropOverlay.visible);
   assert(!view.fWidgets.cropOverlay.handleInput);
   assert(!view.fWidgets.cropHintPopup.visible);
@@ -1620,7 +1640,7 @@ unittest {
     mc.optionsTab = OptionsTab.basic;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
     .activeTab == 0);
   assert(
@@ -1637,7 +1657,7 @@ unittest {
     mc.optionsTab = OptionsTab.crop;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
     .activeTab == 1);
   assert(
@@ -1653,13 +1673,13 @@ unittest {
     mc.activeOverlay = OverlayKind.none;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   {
     auto mc = modelTracker.edit();
     mc.activeOverlay = OverlayKind.options;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(ui.getFocusedWidget() is view.fWidgets.overlays.optionsCropCheckbox);
 
   // Scale tab: fields show the derived size; odd output offers the pad.
@@ -1703,13 +1723,13 @@ unittest {
     mc.activeOverlay = OverlayKind.none;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   {
     auto mc = modelTracker.edit();
     mc.activeOverlay = OverlayKind.options;
     modelTracker.commit(mc);
   }
-  view.update();
+  view.syncForTest();
   assert(ow.optionsScalePage.visible && !ow.optionsCropPage.visible);
   assert(ui.getFocusedWidget() is ow.optionsScaleCheckbox);
 }
@@ -1757,7 +1777,7 @@ unittest {
     .withEvents(events);
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
-  view.update();
+  view.syncForTest();
 
   final class CheckCtrl : DefaultController {
     this(UiSystem u) {
@@ -1783,7 +1803,7 @@ unittest {
         auto m = modelTracker.edit();
         m.activeOverlay = OverlayKind.options;
         modelTracker.commit(m);
-        view.update();
+        view.syncForTest();
         switchTid = startTimer(25, TimerMode.oneShot);
       } else if (id == switchTid) {
         auto ow = view.fWidgets.overlays;
@@ -1918,7 +1938,7 @@ unittest {
 
   assert(shown() == "Light");
   ui.getTheme().setKind(ThemeKind.dark);
-  view.update();
+  view.syncForTest();
   assert(shown() == "Dark");
 
   string shownLook() {
@@ -1928,7 +1948,7 @@ unittest {
 
   assert(shownLook() == "3D relief");
   ui.getTheme().setLook(ControlLook.flat);
-  view.update();
+  view.syncForTest();
   assert(shownLook() == "Flat" && shown() == "Dark");
 
   void show(OverlayKind overlay, OptionsTab tab) {
@@ -1936,7 +1956,7 @@ unittest {
     m.activeOverlay = overlay;
     m.optionsTab = tab;
     modelTracker.commit(m);
-    view.update();
+    view.syncForTest();
   }
 
   auto menu = comboView.findMenu(ow.optionsThemeCombo);
@@ -1993,7 +2013,7 @@ unittest {
     .withEvents(ui.getEvents().registerSet!MainEvents("yvidtrim.main"));
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
-  view.update();
+  view.syncForTest();
 
   final class CheckCtrl : DefaultController {
     this(UiSystem u) {
@@ -2011,7 +2031,7 @@ unittest {
         auto m = modelTracker.edit();
         m.activeOverlay = OverlayKind.jumpTo;
         modelTracker.commit(m);
-        view.update();
+        view.syncForTest();
         checkTid = startTimer(25, TimerMode.oneShot);
       } else if (id == checkTid) {
         auto card = view.fWidgets.overlays.jumpCard;
@@ -2105,7 +2125,7 @@ unittest {
   }
   ui.pushController(new QuitCtrl(ui));
   ui.pushController(scale);
-  view.update();
+  view.syncForTest();
   app.run();
 
   const ow = view.fWidgets.overlays;
@@ -2139,7 +2159,7 @@ unittest {
     .withScrollbarTracker(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
-  view.update();
+  view.syncForTest();
 
   auto checker = new UpdateChecker();
   void checkEdit(void delegate(MainModel) change) {
@@ -2147,7 +2167,7 @@ unittest {
     auto m = modelTracker.edit();
     change(m);
     modelTracker.commit(m);
-    view.update();
+    view.syncForTest();
     checker.assertNoneMissed(view.getRootWidget());
   }
 
@@ -2220,7 +2240,7 @@ unittest {
   auto view = new MainView(vp);
 
   void check() {
-    view.update();
+    view.syncForTest();
     auto names = fixedColorWidgets(view.getRootWidget())
       .map!(w => w.name).array;
     names.sort();
