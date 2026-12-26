@@ -35,13 +35,15 @@ yvidtrim/
 │   │   ├── controls/      # Reusable UI controls
 │   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders,
 │   │   │   │                         # Size/Control/ActivationOptions
-│   │   │   ├── internal/    # builders, composite_view, control_*, *_icons
+│   │   │   ├── internal/    # builders, composite_view, control_*, *_icons,
+│   │   │   │                # file_dialog_model (rows, sort, selection)
 │   │   │   ├── scrollable_textbox.d  # ScrollableTextBox (TextViewComponent)
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d, selectable_text.d # Tooltip; SelectableTextBuilder
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d, message_box.d # Layers; dialogs
 │   │   │   ├── register.d            # registerStandardControls(ui)
+│   │   │   ├── file_dialog.d # FileDialogMode, FileFilter, FilePlace
 │   │   │   └── tabcontrol.d, tabbed_panel.d, virtlist.d # Tabs; VirtList
 │   │   ├── events/        # app_event, event_id, keyboard, mouse, gamepad, ...
 │   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
@@ -58,6 +60,7 @@ yvidtrim/
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
 │   │                          # common, controller_stack, frame_clock, …
+│   │                          # dir_reader (daemon threads), user_dirs
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3{,_ttf,_image}, fontconfig
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
@@ -71,10 +74,11 @@ yvidtrim/
   dependencies in private static C libs (`<proj>-clibs/<proj>_<libname>.[c|h]`)
   using opaque handles, explicit NULL docs, and matching D bindings in `clibs/`.
 - Threads: GUI changes, widget mutations and GLES calls (`glad2.gles2`) are
-  main-thread only. Background threads (decode, export) reach the GUI only
-  via `UiSystem.sendAppEvent(AppEvent)` (video producers also push frames
-  into the thread-safe `VideoFrameQueue`). `MessageBus.send()`: synchronized
-  ring buffer; wakes the main thread, keeps `mouseMotion` unmerged.
+  main-thread only. Background threads (decode, export, `dir_reader`)
+  reach the GUI only via `UiSystem.sendAppEvent(AppEvent)` (video producers
+  also push frames into the thread-safe `VideoFrameQueue`).
+  `MessageBus.send()`: synchronized ring buffer; wakes the main thread, keeps
+  `mouseMotion` unmerged.
 - Memory & Safety Enforcements:
   - Hot paths use `yguilib.internal.allochelpers` (`SmallBuffer`,
     `RingBuffer`, `ReusableArray`) in event, timer and layout loops; render

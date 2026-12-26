@@ -54,6 +54,22 @@ per card, and a `WidgetViewControllerBase` that handles the internal events.
   again even if their number is the same.
 - A second accept may be queued behind the one that closed the dialog.
 
+## Notes from phases 1 and 2
+- The `typed` payload is a `Keycode` holding the code point typed in the real
+  layout, with Shift applied: compare names ignoring case. Space counts.
+- Build the list with `VirtListBuilder.crossScrollbar(false)`. A double click
+  sends `click` twice, with `clicks` 1 and then 2.
+- Do not use Phobos path or UTF-8 helpers on real names (they damage invalid
+  UTF-8): use `normalizedPath` and `labelFromName` of `internal/dir_reader.d`.
+- `pathFromTyped` needs an absolute directory, but the model has none before
+  the first `showListing`: pass `homeDirectory()` until then.
+- The path field shows `labelFromName(directory)`. If its text is unchanged on
+  Enter, use the real directory of the model.
+- A failed read keeps the old directory and entries in the model. If the first
+  read of a dialog fails, fall back to Home, so that the list is usable.
+- `errorFromNewName` also checks the names of new folders.
+- Check that Up works when the shown directory was deleted meanwhile.
+
 ## Tests
 Headless through `runQueuedEvents`: the result of each mode; single and double
 click; Enter in the list, path and name fields; Backspace; type to find;
