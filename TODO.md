@@ -1,5 +1,8 @@
 - remove boilerplate (@documentation/cut-boilerplate-tips.md)
 
+measure performance before and after boilerplate changes,
+e.g. changing updateView to return void.
+
 ```
 so it is costly to remove bool type for updateView
 
@@ -21,6 +24,35 @@ so it is costly to remove bool type for updateView
 
   The only case you'd want to preserve is something that genuinely needs preLayout without calling Widget.update(...) (if any
   exists) — otherwise removing bool only removes wasted preLayout passes.
+
+
+  Window resize and other window redraw events are handled directly by UiSystem before controllers even see them, and do not
+  depend on Controller.updateView()'s return value.
+
+  In handleMainWindowEvent, whenever event.isWindowRedrawEvent() is true:
+
+  1. fMainWindow.handleWindowEvent(event) updates the window state.
+  2. fMainWindow.rootWidget.update(WidgetUpdateScope.all) marks the entire widget tree dirty (both layout and visuals).
+  3. It returns true, setting batch.needRender = true.
+
+  The events covered by isWindowRedrawKind are:
+
+  • windowResized
+  • windowExposed
+  • windowRedraw
+  • windowDisplayScaleChanged
+  • windowEnterFullscreen
+  • windowLeaveFullscreen
+
+  Other system events behave the same way:
+
+  • Theme changes: syncTheme() calls rootWidget.update(WidgetUpdateScope.visuals).
+  • Widget system events: handleCaptureEvent, handleEvent, and handleSystemEvent return SystemEventResult(..., requestUpdateView)
+  and/or call Widget.update(...) directly.
+
+  So making Controller.updateView() return void will not break resizing, exposure, fullscreen, DPI scaling, theme switches, or
+  widget system redraws.
+
 ```
 
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
