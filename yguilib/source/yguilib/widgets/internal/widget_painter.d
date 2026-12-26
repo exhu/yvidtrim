@@ -11,7 +11,8 @@ import yguilib.render.font : Font;
 import yguilib.render.render_types : ColorF, DashPattern, PointF, RectF,
   ReliefFill, ReliefShape;
 import yguilib.render.video_texture : VideoTexture;
-import yguilib.style : defaultTextLabelColor, reliefShadesFromKind;
+import yguilib.style : AccessKeyStyle, defaultTextLabelColor,
+  reliefShadesFromKind;
 import yguilib.theme : ControlLook, ThemePalette;
 import yguilib.widgets.drawing_comp : Background, Border, OpenSide, TextLabel;
 import yguilib.widgets.widget : Widget;
@@ -21,7 +22,8 @@ import yguilib.widgets.video_comp : videoRectFromArea, VideoFit,
 import yguilib.widgets.system : lookFromHost, paletteFromHost, SystemPhase,
   WidgetSystem, WidgetSystemContext;
 import yguilib.widgets.visible : VisibleWidgets;
-import yguilib.widgets.internal.layout_text : lineStepFromFont;
+import yguilib.widgets.internal.layout_text : accessKeyPlaceFromLines,
+  AccessKeyPlace, FormattedTextLine, lineStepFromFont;
 import yguilib.widgets.internal.text_label_cache : layoutLines, TextLayoutKey;
 
 /**
@@ -550,6 +552,45 @@ private:
       const float lineY = absContentRect.y + cast(float)i * lineStep;
       r.drawTextWithFont(line.text, PointF(lineX, lineY), color, font);
     }
+    if (w.components.accessKey !is null && w.components.accessKey.isShown) {
+      drawAccessKey(w, lines, absContentRect, r, color);
+    }
+  }
+
+  /// Underlines the letter of the access key of `w` in the laid out `lines` of
+  /// its caption, if it is there.
+  static void drawAccessKey(
+    Widget w, in FormattedTextLine[] lines, in RectF absContentRect,
+    Renderer r, ColorF color
+  ) {
+    import std.algorithm.comparison : max;
+
+    const label = w.components.textLabel;
+    Font font = r.font(label.fontSize, label.font);
+    const AccessKeyPlace place = accessKeyPlaceFromLines(
+      lines, label.caption, label.multiline, w.components.accessKey.key
+    );
+    const float scale = r.getTotalScaling();
+    if (place.isNone() || !(scale > 0.0f)) {
+      return;
+    }
+    const line = lines[place.line];
+    const AccessKeyStyle style;
+    const string text = line.text;
+    const float left = r.measureTextWithFont(text[0 .. place.start], font).x;
+    const float right = r.measureTextWithFont(text[0 .. place.end], font).x;
+    // In whole pixels from the text origin, which is rounded in the same way.
+    const float originX = round((absContentRect.x + line.xOffset) * scale);
+    const float originY = round(
+      (absContentRect.y + place.line * lineStepFromFont(r, font)) * scale
+    );
+    const float x = originX + round(left * scale);
+    const float y = originY + font.getAscent() + round(style.gap * scale);
+    const float width = max(1.0f, round((right - left) * scale));
+    const float height = max(1.0f, round(style.lineWidth * scale));
+    r.drawFillRect(
+      RectF(x / scale, y / scale, width / scale, height / scale), color
+    );
   }
 
   /// Draws the icon of `w` centered in `area`, in the caption colour.

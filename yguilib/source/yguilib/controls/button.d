@@ -25,8 +25,8 @@ import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
-import yguilib.widgets.input_comp : HoverState, PressAction, PressRepeat,
-  PressState, PressTrigger;
+import yguilib.widgets.input_comp : AccessKey, HoverState, PressAction,
+  PressRepeat, PressState, PressTrigger;
 import yguilib.widgets.layout_comp : Insets, Size;
 import yguilib.widgets.state_look_comp : StateLook;
 
@@ -219,6 +219,14 @@ struct ButtonBuilder {
     return this;
   }
 
+  /// Makes Alt+`key` (an ASCII letter or digit) press the button (see
+  /// `AccessKey`).
+  ref ButtonBuilder accessKey(char key) return {
+    assert(AccessKey.isValidKey(key), "key must be an ASCII letter or digit");
+    fAccessKey = key;
+    return this;
+  }
+
   /// Builds the button widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(
@@ -237,6 +245,9 @@ struct ButtonBuilder {
     b.component(action).component(new PressState()).defaultButton(isDefault);
     if (hasHover) {
       b.component(new HoverState());
+    }
+    if (fAccessKey != '\0') {
+      b.component(AccessKey.activating(fAccessKey, null));
     }
     if (!startEnabled) {
       b.inputEnabled(false);
@@ -266,6 +277,8 @@ private:
   bool isFocusedTextNormal = false;
   bool hasIcon = false;
   bool isDefault = false;
+  /// '\0' for none.
+  char fAccessKey = '\0';
   VectorIcon iconGlyph;
   IconStyle iconStyle;
 

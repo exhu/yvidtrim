@@ -34,6 +34,7 @@ import yguilib.widgets.widget : isEffectivelyEnabled, isEffectivelyVisible,
   Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewController,
   WidgetView;
+import yguilib.widgets.internal.access_key_system : AccessKeySystem;
 import yguilib.widgets.internal.attach_system : AttachSystem;
 import yguilib.widgets.internal.focus_ring_system : FocusRingSystem;
 import yguilib.widgets.internal.focus_system : FocusSystem;
@@ -104,7 +105,11 @@ class UiSystemImpl : UiSystem {
       () { popInputContext(dialogInputContext); }
     ));
     pipeline.registerSystem(new TooltipSystem());
-    pipeline.registerSystem(new PopupMenuSystem());
+    auto popupMenus = new PopupMenuSystem();
+    pipeline.registerSystem(popupMenus);
+    pipeline.registerSystem(new AccessKeySystem(
+      popupMenus, pipeline.findSystem!KeyActivationSystem()
+    ));
     pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new TextViewSystem());
     pipeline.registerSystem(new VideoSystem());

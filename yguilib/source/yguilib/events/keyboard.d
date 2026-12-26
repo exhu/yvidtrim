@@ -262,6 +262,52 @@ bool modGroupsEqual(ushort a, ushort b) nothrow @safe @nogc {
 
 package(yguilib):
 
+/// Returns the `Keymod` bit of a modifier key, by keycode or else scancode; 0
+/// for other keys. The modifiers of its own key event may lack this bit on key
+/// down and still have it on key up.
+ushort modBitFromKey(Keycode key, Scancode sc) nothrow @safe @nogc {
+  switch (key) {
+  case Keycode.lctrl:
+    return Keymod.lctrl;
+  case Keycode.rctrl:
+    return Keymod.rctrl;
+  case Keycode.lshift:
+    return Keymod.lshift;
+  case Keycode.rshift:
+    return Keymod.rshift;
+  case Keycode.lalt:
+    return Keymod.lalt;
+  case Keycode.ralt:
+    return Keymod.ralt;
+  case Keycode.lgui:
+    return Keymod.lgui;
+  case Keycode.rgui:
+    return Keymod.rgui;
+  default:
+    break;
+  }
+  switch (sc) {
+  case Scancode.lctrl:
+    return Keymod.lctrl;
+  case Scancode.rctrl:
+    return Keymod.rctrl;
+  case Scancode.lshift:
+    return Keymod.lshift;
+  case Scancode.rshift:
+    return Keymod.rshift;
+  case Scancode.lalt:
+    return Keymod.lalt;
+  case Scancode.ralt:
+    return Keymod.ralt;
+  case Scancode.lgui:
+    return Keymod.lgui;
+  case Scancode.rgui:
+    return Keymod.rgui;
+  default:
+    return 0;
+  }
+}
+
 /// A chord name split into its modifiers and the key or button name.
 struct ChordText {
   ushort mods;

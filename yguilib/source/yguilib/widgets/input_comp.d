@@ -101,6 +101,65 @@ final class KeyEvents : WidgetComponent {
 }
 
 /**
+ * Alt+key shortcut of a control. Put it on the widget whose `TextLabel` shows
+ * the key: while Alt is held, the letter is underlined there. A key that is not
+ * in the caption works without a hint. Processed by `AccessKeySystem`.
+ *
+ * It works while the target is visible, enabled and inside the focus scope (see
+ * `Focus.modalRoot`), so each dialog has its own set of keys. If several
+ * controls in the scope share a key, it moves the focus between them and
+ * activates none.
+ */
+final class AccessKey : WidgetComponent {
+  /// What the key does with the target.
+  enum Action {
+    /// Focuses it (if it can be focused) and presses it as Enter does.
+    activate,
+    /// Only focuses it, e.g. for the label of a text field.
+    focus,
+  }
+  /// Lower-case ASCII letter or digit.
+  char key = '\0';
+  Action action;
+  /// The control (null = the owner of the component).
+  @SerIgnore Widget target;
+  /// The key works now and Alt is held: the letter is underlined. Written only
+  /// by `AccessKeySystem`.
+  bool isShown;
+
+  /// Returns a component that activates `target` (null = its owner). `key` is
+  /// an ASCII letter or digit.
+  static AccessKey activating(char key, Widget target) {
+    return fromAction(key, Action.activate, target);
+  }
+
+  /// Returns a component that focuses `target` (null = its owner). `key` is an
+  /// ASCII letter or digit.
+  static AccessKey focusing(char key, Widget target) {
+    return fromAction(key, Action.focus, target);
+  }
+
+  /// Returns true if `key` can be an access key: an ASCII letter or digit.
+  static bool isValidKey(char key) nothrow @safe @nogc {
+    import std.ascii : isAlphaNum;
+
+    return isAlphaNum(key);
+  }
+
+private:
+  static AccessKey fromAction(char key, Action action, Widget target) {
+    import std.ascii : toLower;
+
+    assert(isValidKey(key), "an access key is an ASCII letter or digit");
+    auto comp = new AccessKey();
+    comp.key = cast(char) toLower(key);
+    comp.action = action;
+    comp.target = target;
+    return comp;
+  }
+}
+
+/**
  * Whether a widget or a control inside it is pressed, for a pressed look. Put
  * it on the view root; `InputSystem` and `KeyActivationSystem` set the nearest
  * one at or above the pressed widget and request an update when it changes.

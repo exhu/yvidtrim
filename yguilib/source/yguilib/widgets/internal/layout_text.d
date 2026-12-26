@@ -73,6 +73,88 @@ string sanitizeSingleLine(string text) {
   return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ");
 }
 
+/// Place of an access key in laid out text: bytes `[start, end)` of a line.
+struct AccessKeyPlace {
+  size_t line;
+  size_t start;
+  size_t end;
+
+  /// True if the key is not in the text.
+  bool isNone() const nothrow @safe @nogc {
+    return start == end;
+  }
+}
+
+/**
+ * Returns the letter to underline for the access key `key` (lower-case ASCII):
+ * the first one that starts a word, else the first one, ignoring case. `lines`
+ * is the layout of `caption`. There is none if the ellipsis has cut it off.
+ */
+AccessKeyPlace accessKeyPlaceFromLines(
+  in FormattedTextLine[] lines, string caption, bool multiline, char key
+) {
+  if (!multiline) {
+    const string whole = sanitizeSingleLine(caption);
+    const KeyIndex found = accessKeyIndexFromText(whole, key);
+    if (lines.length == 0 || found.index < 0) {
+      return AccessKeyPlace.init;
+    }
+    // Another occurrence is no substitute for the cut one.
+    const string shown = lines[0].text;
+    const size_t end = found.index + 1;
+    return shown.length >= end && shown[0 .. end] == whole[0 .. end]
+      ? AccessKeyPlace(0, found.index, graphemeEndFrom(shown, found.index))
+      : AccessKeyPlace.init;
+  }
+  AccessKeyPlace first;
+  foreach (i, const ref line; lines) {
+    const KeyIndex found = accessKeyIndexFromText(line.text, key);
+    if (found.index < 0 || (!first.isNone() && !found.startsWord)) {
+      continue;
+    }
+    first = AccessKeyPlace(
+      i, found.index, graphemeEndFrom(line.text, found.index)
+    );
+    if (found.startsWord) {
+      break;
+    }
+  }
+  return first;
+}
+
+/// Byte index of an access key in a text.
+struct KeyIndex {
+  /// -1 if the key is not in the text.
+  ptrdiff_t index = -1;
+  bool startsWord;
+}
+
+/// Returns the first `key` (lower-case ASCII) in `text` that starts a word,
+/// else the first one, ignoring case.
+KeyIndex accessKeyIndexFromText(string text, char key) {
+  import std.ascii : toLower;
+  import std.typecons : Yes;
+  import std.uni : isAlphaNum, isMark;
+  import std.utf : decode;
+
+  KeyIndex found;
+  bool inWord = false;
+  size_t i = 0;
+  while (i < text.length) {
+    const size_t start = i;
+    const dchar c = decode!(Yes.useReplacementDchar)(text, i);
+    if (toLower(c) == key && (!inWord || found.index < 0)) {
+      found = KeyIndex(start, !inWord);
+      if (!inWord) {
+        return found;
+      }
+    }
+    inWord = isAlphaNum(c) || isMark(c) ||
+      (inWord && (c == '\'' || c == '\u2019'));
+  }
+  return found;
+}
+
 /// Truncates text with ellipsis ("...", "..", ".") if exceeding availableWidth.
 string truncateWithEllipsis(
   Renderer r,
@@ -773,4 +855,48 @@ unittest {
     )
   );
   assert(resMultiVertTrunc.truncated);
+}
+
+// Letter of an access key: a word start wins, else the first occurrence.
+unittest {
+  ptrdiff_t indexIn(string text, char key) {
+    return accessKeyIndexFromText(text, key).index;
+  }
+
+  assert(indexIn("Copy", 'c') == 0);
+  assert(indexIn("Export button dumps", 'd') == 14);
+  assert(indexIn("Export", 'p') == 2);
+  assert(indexIn("Export", 'z') == -1);
+  assert(indexIn("", 'a') == -1);
+  assert(indexIn("Save (2)", '2') == 6);
+  assert(indexIn("Don't trim", 't') == 6);
+  // A letter after a non-ASCII one does not start a word.
+  assert(indexIn("\u00e9a a", 'a') == 4);
+  assert(indexIn("bad\xFF name", 'n') == 5);
+
+  FormattedTextLine[] linesFrom(string[] texts...) {
+    FormattedTextLine[] lines;
+    foreach (text; texts) {
+      lines ~= FormattedTextLine(text);
+    }
+    return lines;
+  }
+
+  const string caption = "Hidden dumps";
+  assert(accessKeyPlaceFromLines(linesFrom(caption), caption, false, 'd') ==
+    AccessKeyPlace(0, 7, 8));
+  // Cut off by the ellipsis: the other "d" is no hint.
+  assert(accessKeyPlaceFromLines(
+    linesFrom("Hidd..."), caption, false, 'd'
+  ).isNone());
+  assert(accessKeyPlaceFromLines(
+    linesFrom("Hidd..."), caption, false, 'h'
+  ) == AccessKeyPlace(0, 0, 1));
+  assert(accessKeyPlaceFromLines([], caption, false, 'h').isNone());
+  assert(accessKeyPlaceFromLines(
+    linesFrom("Hidden", "", "dumps"), "Hidden\n\ndumps", true, 'd'
+  ) == AccessKeyPlace(2, 0, 1));
+  assert(accessKeyPlaceFromLines(
+    linesFrom("Hidden", "items"), "Hidden\nitems", true, 'e'
+  ) == AccessKeyPlace(0, 4, 5));
 }

@@ -96,6 +96,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
   ├─► Kind.widgetSystem (any thread) ──► target.handleSystemEvent, no ctrls
   └─► dispatchDiscreteEvent: each pass stops on consume, ends the event
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
+           ├─► AccessKeySystem (-300) ──► Alt+key of a control; Alt shows hints
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
            ├─► TextEdit/TextViewSystem (0) ──► text/IME, commit, copy
@@ -126,6 +127,9 @@ unless `skip`). Tab/Shift+Tab cycle it, F6/Shift+F6 jump groups (memory); clicks
 focus without the `FocusRingSystem` ring (priority 50). `FocusControl` focuses
 widgets/groups. Enter (Space only after keyboard focus: `getFocusVisible`)
 presses a focused `ButtonBuilder` (if `focusable`); scroll boxes get keys.
+**Access keys**: `AccessKey` on the captioned widget (`accessKey('c')` of the
+button and checkbox builders; `AccessKey.focusing` for field labels). Alt+key
+presses or focuses the control in the focus scope; duplicates cycle the focus.
 **Commands & input modes**: `UiSystem` tracks `InputMode` (`normal`,
 `widgetFocus`, `modalDialog`, `capturedViewport`) and an `InputContextStack`
 (`main`, optional blocking contexts e.g. `dialog`/`captured`, plus always-on

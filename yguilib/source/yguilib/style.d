@@ -173,6 +173,15 @@ struct FocusRingStyle {
   float cornerRadius = 3.0f;
 }
 
+/// Underline of the access key in a caption while Alt is held, in the colour of
+/// the caption (see `AccessKey`).
+struct AccessKeyStyle {
+  /// Line thickness in logic points; at least one pixel is drawn.
+  float lineWidth = 1.0f;
+  /// Distance from the baseline to the line in logic points.
+  float gap = 1.0f;
+}
+
 /// Press animation and state colours of a `StateLook`, e.g. of a button.
 struct ButtonStyle {
   /// Resting colours; the builder's bg/border/text settings override them.

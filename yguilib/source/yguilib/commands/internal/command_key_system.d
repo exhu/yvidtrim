@@ -29,7 +29,7 @@ import yguilib.commands.registry : CommandPayload, CommandPhase,
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadButton;
-import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.events.keyboard : modBitFromKey, Scancode;
 import yguilib.events.mouse : MouseButton;
 import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -381,49 +381,6 @@ private:
       fireCommand(
         h.command, CommandPhase.release, false, CommandSource.gamepad
       );
-    }
-  }
-
-  static ushort modBitFromKey(Keycode key, Scancode sc) nothrow @safe @nogc {
-    switch (key) {
-    case Keycode.lctrl:
-      return Keymod.lctrl;
-    case Keycode.rctrl:
-      return Keymod.rctrl;
-    case Keycode.lshift:
-      return Keymod.lshift;
-    case Keycode.rshift:
-      return Keymod.rshift;
-    case Keycode.lalt:
-      return Keymod.lalt;
-    case Keycode.ralt:
-      return Keymod.ralt;
-    case Keycode.lgui:
-      return Keymod.lgui;
-    case Keycode.rgui:
-      return Keymod.rgui;
-    default:
-      break;
-    }
-    switch (sc) {
-    case Scancode.lctrl:
-      return Keymod.lctrl;
-    case Scancode.rctrl:
-      return Keymod.rctrl;
-    case Scancode.lshift:
-      return Keymod.lshift;
-    case Scancode.rshift:
-      return Keymod.rshift;
-    case Scancode.lalt:
-      return Keymod.lalt;
-    case Scancode.ralt:
-      return Keymod.ralt;
-    case Scancode.lgui:
-      return Keymod.lgui;
-    case Scancode.rgui:
-      return Keymod.rgui;
-    default:
-      return 0;
     }
   }
 

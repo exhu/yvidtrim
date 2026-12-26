@@ -302,3 +302,14 @@ unittest {
   assert(derivedJv["fields"]["baseId"].integer == 5);
   assert(derivedJv["fields"]["label"].str == "hi");
 }
+
+// A char is written as a string, the empty one ('\0') too.
+unittest {
+  struct Keyed {
+    char key = 'a';
+    char none = '\0';
+  }
+  const JSONValue jv = toJsonValue(Keyed());
+  assert(jv["fields"]["key"].str == "a");
+  assert(jv["fields"]["none"].str == "\0");
+}

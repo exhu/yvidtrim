@@ -23,7 +23,7 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
-import yguilib.widgets.input_comp : PressState;
+import yguilib.widgets.input_comp : AccessKey, PressState;
 import yguilib.widgets.layout_comp : AlignItems, Insets, Size, SizingMode;
 import yguilib.widgets.widget_view : findWidgetView;
 
@@ -103,6 +103,14 @@ struct CheckboxBuilder {
     return this;
   }
 
+  /// Makes Alt+`key` (an ASCII letter or digit) toggle the checkbox (see
+  /// `AccessKey`).
+  ref CheckboxBuilder accessKey(char key) return {
+    assert(AccessKey.isValidKey(key), "key must be an ASCII letter or digit");
+    fAccessKey = key;
+    return this;
+  }
+
   /// Builds the checkbox widget; `parent` may be null. `ui` needs the
   /// checkbox view (`registerCheckbox` or `registerStandardControls`).
   Widget build(UiSystem ui, Widget parent, RectF rect) {
@@ -133,6 +141,9 @@ struct CheckboxBuilder {
     addView(ui, b);
     fOptions.applyTo(b);
     Widget root = b.build();
+    if (fAccessKey != '\0') {
+      label.components.accessKey = AccessKey.activating(fAccessKey, root);
+    }
     view.bindCheckbox(root, box, label, checkboxStyle);
     return root;
   }
@@ -145,6 +156,8 @@ private:
   EventId actionEvent;
   ControlOptions fOptions;
   ActivationOptions fActivation;
+  /// '\0' for none.
+  char fAccessKey = '\0';
 
   /// Fills the model, event, caption and tooltip from the command, if any.
   void prepareCommand(UiSystem ui) {
