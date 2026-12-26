@@ -1,9 +1,49 @@
+- documentation/cut-boilerplate-tips.md
 - main loop step of app:
 onEvent (can request update, or render e.g. for window resize events)
 [onUpdate if requested by onEvent, or any other handler, e.g. onTimer, onFrame]
 [onTimer if subscribed and due]
 [onFrame if requested in any methods above]
 [viewUpdate if requested as return from methods above, can request render]
+
+- UiSystem, WidgetSystem and Controller
+They are called directly by UiSystem (through WidgetSystemPipeline), not from inside controllers. Controllers and widget systems
+  are separate, peer layers orchestrated by the same event loop.
+
+  How they interleave in one loop step
+
+    1. Discrete event dispatch (dispatchDiscreteEvent)
+       a. WidgetSystem capture pass   (SystemPhase.capture)  -- if consumed, stops here
+       b. Controller handleEvent      (newest -> oldest)     -- if consumed, stops here
+       c. WidgetSystem event pass     (SystemPhase.event)
+
+       (AppEvent.Kind.widgetSystem skips controllers and goes straight to its target system)
+
+    2. Phase 2a: model sync (only if updateRequested)
+       a. Controller.update()         (newest -> oldest)
+       b. WidgetSystem.update()       (SystemPhase.update)
+
+    3. Phase 2b: timers & frames
+       - Controller.onTimer / WidgetSystem.onTimer
+       - Controller.onFrame / WidgetSystem.onFrame
+
+    4. Phase 3: view sync & render
+       a. Controller.updateView()     (oldest -> newest, only for dirtyViews)
+       b. syncTheme()
+       c. WidgetSystemPipeline.updateAndRender() (if needRender || treeNeedsRender):
+            preLayout -> layout -> postLayout -> render -> swapBuffers
+
+  How they interact
+
+  • Widget systems -> Controllers: a widget system cannot call a controller directly. Instead, it sends events through host.
+  sendAppEvent(...) (e.g., AppEvent.Kind.view for composite controls, or AppEvent.makeNoRepeatUpdate() to trigger Phase 2a update()
+  on all controllers).
+  • Controllers -> Widget systems: controllers normally don't call widget systems either; they update widgets/models (marking them
+  dirty via Widget.update(...)), and the widget systems react in update, preLayout, layout, postLayout, and render.
+  • Ownership: WidgetSystems are registered on UiSystem (registerWidgetSystem), and timers/frames they own are cancelled when
+  unregistered; controllers are pushed/popped on UiSystem (pushController/popController).
+
+  Source references: dispatchDiscreteEvent, runPhase2Updates, renderIfNeeded, and updateAndRenderTree.
 
 - model is read and written by controllers, only read by views,
 if model is shared between controllers, then controller that changed it must post
