@@ -161,6 +161,22 @@ string normalizedPath(string path) {
   return result.length != 0 ? result : "/";
 }
 
+/// Returns the path of the entry `name` (one real name) of the absolute
+/// `directory`.
+string pathFromName(string directory, string name) {
+  assert(directory.length != 0, "directory must not be empty");
+  return directory[$ - 1] == '/' ? directory ~ name : directory ~ "/" ~ name;
+}
+
+/// Returns the last name of the normalized absolute `path`, null for `/`.
+string nameFromPath(string path) {
+  size_t start = path.length;
+  while (start > 0 && path[start - 1] != '/') {
+    start -= 1;
+  }
+  return start < path.length ? path[start .. $] : null;
+}
+
 private:
 
 enum string unknownErrorText = "The directory cannot be read";
@@ -451,4 +467,13 @@ unittest {
   const answer = AppEvent.userEvent(data);
   assert(dirReadResultFromEvent(answer, EventId(4)) is null);
   assert(dirReadResultFromEvent(answer, EventId(3)).number == 5);
+}
+
+// Joining and splitting keeps every byte of the names.
+unittest {
+  assert(pathFromName("/", "a\xff") == "/a\xff");
+  assert(pathFromName("/data", "b") == "/data/b");
+  assert(nameFromPath("/data/a\xff") == "a\xff");
+  assert(nameFromPath("/data") == "data");
+  assert(nameFromPath("/") is null);
 }

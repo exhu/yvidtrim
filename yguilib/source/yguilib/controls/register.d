@@ -1,7 +1,7 @@
 /**
  * register.d - One-call registration of the standard composite control
  * controllers (`TabControl`, `Scrollbars`, `VirtList`, `ScrollableTextBox`,
- * `TextInput`, `ComboBox`, `Checkbox`, message box).
+ * `TextInput`, `ComboBox`, `Checkbox`, message box, file dialog).
  */
 module yguilib.controls.register;
 
@@ -9,6 +9,9 @@ import yguilib.controls.checkbox_view : CheckboxWidgetViewController,
   registerCheckbox;
 import yguilib.controls.combobox : ComboBoxWidgetViewController,
   registerComboBox;
+import yguilib.controls.file_dialog : registerFileDialog;
+import yguilib.controls.file_dialog_controller :
+  FileDialogWidgetViewController;
 import yguilib.controls.message_box : MessageBoxWidgetViewController,
   registerMessageBox;
 import yguilib.controls.scrollable_textbox :
@@ -34,14 +37,15 @@ struct StandardControls {
   ComboBoxWidgetViewController comboBox;
   CheckboxWidgetViewController checkbox;
   MessageBoxWidgetViewController messageBox;
+  FileDialogWidgetViewController fileDialog;
 }
 
 /**
  * Registers the widget views and controllers of the standard composite
  * controls in `ui` and pushes the controllers in this order:
  * `TabControl`, `Scrollbars`, `VirtList`, `ScrollableTextBox`, `TextInput`,
- * `ComboBox`, `Checkbox`, `MessageBox`. Call once at startup. Returns the
- * pushed controllers.
+ * `ComboBox`, `Checkbox`, `MessageBox`, `FileDialog`. Call once at startup.
+ * Returns the pushed controllers.
  */
 StandardControls registerStandardControls(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
@@ -62,6 +66,8 @@ StandardControls registerStandardControls(UiSystem ui) {
   ui.pushController(res.checkbox);
   res.messageBox = registerMessageBox(ui);
   ui.pushController(res.messageBox);
+  res.fileDialog = registerFileDialog(ui);
+  ui.pushController(res.fileDialog);
   return res;
 }
 
@@ -70,6 +76,7 @@ StandardControls registerStandardControls(UiSystem ui) {
 unittest {
   import yguilib.controls.checkbox_view : checkboxWidgetViewName;
   import yguilib.controls.combobox : comboBoxWidgetViewName;
+  import yguilib.controls.file_dialog : fileDialogWidgetViewName;
   import yguilib.controls.message_box : messageBoxWidgetViewName;
   import yguilib.controls.scrollable_textbox :
     scrollableTextBoxWidgetViewName;
@@ -85,13 +92,15 @@ unittest {
   assert(c.virtList !is null && c.scrollableTextBox !is null);
   assert(c.textInput !is null && c.comboBox !is null);
   assert(c.checkbox !is null && c.messageBox !is null);
+  assert(c.fileDialog !is null);
   foreach (name; [
     tabControlWidgetViewName, scrollbarWidgetViewName,
     virtListWidgetViewName, scrollableTextBoxWidgetViewName,
     textInputWidgetViewName, comboBoxWidgetViewName,
     checkboxWidgetViewName, messageBoxWidgetViewName,
+    fileDialogWidgetViewName,
   ]) {
     assert(ui.getWidgetViews().findByName(name) !is null);
   }
-  assert(ui.getActiveControllerOrNull() is c.messageBox);
+  assert(ui.getActiveControllerOrNull() is c.fileDialog);
 }

@@ -653,6 +653,90 @@ struct MessageBoxStyle {
   ThemeColor errorColor = fromRole(ColorRole.danger);
 }
 
+/// Look of the file dialogs (see `yguilib.controls.file_dialog`).
+struct FileDialogStyle {
+  /// Largest size of the card; it is smaller in a small window.
+  float cardWidth = 820.0f;
+  float cardHeight = 560.0f;
+  /// Space kept between the card and the window edges.
+  float cardMargin = 8.0f;
+  /// The card gets no narrower than this.
+  float cardMinWidth = 560.0f;
+  /// Extra card width for the preview pane.
+  float previewWidth = 240.0f;
+  /// The preview is hidden in a narrower card, to leave space for the names.
+  float previewMinCardWidth = 760.0f;
+  float sidebarWidth = 150.0f;
+  /// Gap between controls in a row and between the panes.
+  float gap = 8.0f;
+  float buttonHeight = 30.0f;
+  float buttonMinWidth = 80.0f;
+  float filterWidth = 300.0f;
+  float fontSize = 13.0f;
+  /// Height and gap of the buttons in the sidebar.
+  float placeHeight = 26.0f;
+  float placeGap = 2.0f;
+  float placeRadius = 4.0f;
+  Insets placePadding = Insets.vh(4.0f, 8.0f);
+  /// Height of the column headers.
+  float columnHeaderHeight = 24.0f;
+  Insets columnHeaderPadding = Insets.vh(2.0f, 8.0f);
+  float columnHeaderRadius = 3.0f;
+  float columnGap = 4.0f;
+  float sizeColumnWidth = 84.0f;
+  float dateColumnWidth = 100.0f;
+  /// Icon that shows the sort direction.
+  IconStyle sortIcon = IconStyle(12.0f, 0.0f);
+  float rowHeight = 26.0f;
+  float rowRadius = 3.0f;
+  float rowPadding = 4.0f;
+  IconStyle rowIcon = IconStyle(18.0f, 1.6f);
+  /// Width of the dialog that asks for the name of a new folder.
+  float newFolderWidth = 380.0f;
+  float fieldHeight = 30.0f;
+
+  ThemeColor text = fromRole(ColorRole.text);
+  ThemeColor textMuted = fromRole(ColorRole.textMuted);
+  /// Files that cannot be selected.
+  ThemeColor textDimmed = fromRole(ColorRole.textDisabled);
+  ThemeColor errorText = fromRole(ColorRole.danger);
+  ThemeColor folderIcon = fromRole(ColorRole.accent);
+  ThemeColor fileIcon = fromRole(ColorRole.textMuted);
+  ThemeColor previewBg = fromRole(ColorRole.surface);
+  ThemeColor previewBorder = fromRole(ColorRole.border);
+
+  /// Returns the look of a list row; a selected one is checked.
+  ButtonStyle rowStyle() const {
+    return flatStyle(fromRole(ColorRole.surface));
+  }
+
+  /// Returns the look of a place; that of the shown directory is checked.
+  ButtonStyle placeStyle() const {
+    return flatStyle(fromRole(ColorRole.surfaceRaised));
+  }
+
+private:
+  /// Without relief, press animation or visible border.
+  ButtonStyle flatStyle(in ThemeColor bg) const {
+    const hoverBg = fromRole(ColorRole.controlHoverBg);
+    const selectedBg = fromRole(ColorRole.selectionBg);
+    ButtonStyle s;
+    s.normal = WidgetColors(bg, bg, text);
+    s.hovered = WidgetColors(hoverBg, hoverBg, text);
+    s.pressed = WidgetColors(selectedBg, selectedBg, text);
+    s.checked = WidgetColors(selectedBg, selectedBg, text);
+    s.disabled = WidgetColors(bg, bg, textDimmed);
+    s.relief = reliefFlat;
+    s.pressedRelief = reliefFlat;
+    s.checkedRelief = reliefFlat;
+    s.disabledRelief = reliefFlat;
+    s.sinkPx = 0.0f;
+    s.hoverInSec = 0.08f;
+    s.hoverOutSec = 0.12f;
+    return s;
+  }
+}
+
 /// Default popup menu backdrop colour: fully transparent (no background).
 enum defaultPopupMenuBackdropColor = ThemeColor(ColorF(0, 0, 0, 0));
 

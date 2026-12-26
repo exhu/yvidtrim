@@ -82,6 +82,15 @@ final class FileDialogModel : VersionedModel {
     return fMode != FileDialogMode.selectDirectory || entryFromRow(row).isDir;
   }
 
+  /// Number of rows that can be selected; they come first.
+  size_t getSelectableCount() const {
+    size_t count = fRows.length;
+    while (count > 0 && !isRowSelectable(count - 1)) {
+      count -= 1;
+    }
+    return count;
+  }
+
   /// Returns the selected row, or null if there is none.
   Nullable!size_t getSelectedRow() const {
     return fSelectedRow;
@@ -115,6 +124,21 @@ final class FileDialogModel : VersionedModel {
   /// Why reading failed; null unless the status is `failed`.
   string getErrorText() const {
     return fErrorText;
+  }
+
+  /// What the user has to correct before accepting; null for nothing.
+  string getNotice() const {
+    return fNotice;
+  }
+
+  /// `text` is allowed to be null (no notice).
+  void setNotice(string text) {
+    if (fNotice == text) {
+      return;
+    }
+    edit();
+    fNotice = text;
+    commit();
   }
 
   void setMode(FileDialogMode mode) {
@@ -279,6 +303,36 @@ private:
   size_t fFilterIndex;
   bool fShowHidden;
   FileDialogStatus fStatus;
+  string fErrorText;
+  string fNotice;
+}
+
+/// State of the dialog that asks for the name of a new folder, without the
+/// name. Only the controller writes it. Main-thread only.
+final class NewFolderModel : VersionedModel {
+  /// Absolute path of the directory that gets the folder.
+  string getDirectory() const {
+    return fDirectory;
+  }
+
+  /// Why the folder was not created; null if there is no error.
+  string getErrorText() const {
+    return fErrorText;
+  }
+
+  /// `errorText` is allowed to be null.
+  void setState(string directory, string errorText) {
+    if (fDirectory == directory && fErrorText == errorText) {
+      return;
+    }
+    edit();
+    fDirectory = directory;
+    fErrorText = errorText;
+    commit();
+  }
+
+private:
+  string fDirectory;
   string fErrorText;
 }
 
@@ -718,6 +772,7 @@ unittest {
   m.setMode(FileDialogMode.selectDirectory);
   assert(m.getSelectedRow().isNull && m.getRows().length == 6);
   assert(m.isRowSelectable(0) && !m.isRowSelectable(2));
+  assert(m.getSelectableCount() == 2);
   m.setSelectedRow(nullable(size_t(2)));
   assert(m.getSelectedRow().isNull && !m.selectName("beta.mkv"));
   assert(m.selectableRowFromPrefix("b").isNull);
@@ -739,8 +794,24 @@ unittest {
   m.setFilterIndex(0);
   m.setShowHidden(false);
   m.setSelectedRow(Nullable!size_t.init);
+  m.setNotice(null);
   assert(m.getModelVersion() == start);
   m.startReading();
   m.startReading();
   assert(m.getModelVersion() == start + 1);
+  m.setNotice("Enter a name");
+  m.setNotice("Enter a name");
+  assert(m.getNotice() == "Enter a name");
+  assert(m.getModelVersion() == start + 2);
+}
+
+unittest {
+  auto m = new NewFolderModel();
+  const start = m.getModelVersion();
+  m.setState(null, null);
+  assert(m.getModelVersion() == start);
+  m.setState("/data", "Enter a name");
+  m.setState("/data", "Enter a name");
+  assert(m.getModelVersion() == start + 1);
+  assert(m.getDirectory() == "/data" && m.getErrorText() == "Enter a name");
 }

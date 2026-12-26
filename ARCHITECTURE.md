@@ -36,14 +36,14 @@ yvidtrim/
 │   │   │   ├── button.d, checkbox*.d, combobox.d, options.d # builders,
 │   │   │   │                         # Size/Control/ActivationOptions
 │   │   │   ├── internal/    # builders, composite_view, control_*, *_icons,
-│   │   │   │                # file_dialog_model (rows, sort, selection)
+│   │   │   │                # file_dialog_{model,view} (rows, sort, tree)
 │   │   │   ├── scrollable_textbox.d  # ScrollableTextBox (TextViewComponent)
 │   │   │   ├── scrollbars.d          # Scrollbar; trackClick page/jump (scrub)
 │   │   │   ├── tooltip.d, selectable_text.d # Tooltip; SelectableTextBuilder
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d, message_box.d # Layers; dialogs
 │   │   │   ├── register.d            # registerStandardControls(ui)
-│   │   │   ├── file_dialog.d # FileDialogMode, FileFilter, FilePlace
+│   │   │   ├── file_dialog.d, file_dialog_controller.d # FileDialogBuilder
 │   │   │   └── tabcontrol.d, tabbed_panel.d, virtlist.d # Tabs; VirtList
 │   │   ├── events/        # app_event, event_id, keyboard, mouse, gamepad, ...
 │   │   ├── render/        # renderer; render_types (ColorF, palette, ...)
