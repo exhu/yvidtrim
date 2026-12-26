@@ -1,3 +1,13 @@
+- align code with the architecture: controllers read and write models, views
+  only read them. Debug builds should assert when a model is committed during
+  `updateView()`, first for app controllers, then for composite controls once
+  they are fixed. Known writes during `updateView()`:
+  - `tabcontrol.d` `syncLinkedSwitcher`: the linked switcher model
+  - `virtlist.d`: takes pending changes and scroll index from its model
+  - `scrollable_textbox.d`: takes the pending scroll request; writes the
+    scrollbar metrics
+  - `tabbed_panel.d` `selectTab` explicitly supports calls from `updateView()`
+
 - display vector X icon instead of "Close" caption on buttons that close dialogs drawn in upper (title) part of the dialogs (e.g. MessageBox one in yguilib displayed via guidemo), also fix yvidtrim.
 - support dialog/controls shortcuts revealed when holding ALT key (buttons/checkboxes trigger on that shortcuts,
 text fields activated, and labels near text fields reveal (underline, or depending on theme just colour the letter), e.g. Alt+Y for "Yes" (propose variant on how to mark those shortcut keys: as part of the original label, or as additional input component property?)
