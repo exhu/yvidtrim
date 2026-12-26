@@ -156,8 +156,9 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   }
 
   const string initialLastOpenDir = loadLastOpenDir(configPath);
-  const string initialOutputDir = loadOutputDir(configPath);
   const bool initialUseOutputDir = loadUseOutputDir(configPath);
+  const string initialOutputDir = initialUseOutputDir
+    ? loadOutputDir(configPath) : "";
   if (hasMedia) {
     storeLastOpenDir(dirName(absolutePath(info.path)));
   }

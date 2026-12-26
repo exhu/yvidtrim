@@ -1096,14 +1096,13 @@ private:
     fShuttle.endDrag();
   }
 
-  /// Effective output directory: CLI `-d` overrides saved `outputDir`
-  /// when "always use output dir" is enabled.
+  /// Effective output directory: CLI `-d` overrides `outputDir`; otherwise
+  /// any non-empty `outputDir` is used for the current session.
   string effectiveOutputDir() const {
     if (fOutputDir.length > 0) {
       return fOutputDir;
     }
-    const auto opt = fOptionsTracker.getModel();
-    return opt.useOutputDir ? opt.outputDir : "";
+    return fOptionsTracker.getModel().outputDir;
   }
 
   /// Plans the export of the marked range: a re-encode when the options ask
@@ -2314,10 +2313,14 @@ private:
   void toggleUseOutputDir() {
     auto opt = fOptionsTracker.edit();
     const bool next = !opt.useOutputDir;
+    const string currentDir = opt.outputDir;
     opt.useOutputDir = next;
     fOptionsTracker.commit(opt);
     if (fUseOutputDirStore !is null) {
       fUseOutputDirStore(next);
+    }
+    if (next && fOutputDirStore !is null) {
+      fOutputDirStore(currentDir);
     }
     syncOptionsCommandState();
   }
@@ -2327,9 +2330,10 @@ private:
       return;
     }
     auto opt = fOptionsTracker.edit();
+    const bool persist = opt.useOutputDir;
     opt.outputDir = dir;
     fOptionsTracker.commit(opt);
-    if (fOutputDirStore !is null) {
+    if (persist && fOutputDirStore !is null) {
       fOutputDirStore(dir);
     }
     syncOptionsCommandState();
@@ -5651,17 +5655,23 @@ unittest {
   assert(!cmdState.getEnabled(cmds.saveFrame.id));
   assert(!cmdState.getEnabled(cmds.info.id));
 
-  // Output dir precedence: saved when enabled, empty when disabled, CLI wins.
+  // Output dir precedence: any non-empty value applies for the session;
+  // `useOutputDir` controls persistence; CLI `-d` always wins.
   assert(ctrl.effectiveOutputDir() == "/saved/out");
   ctrl.handleEvent(
     ViewAppEventBuilder(events.useOutputDirToggle).widget(view.getRootWidget())
       .build()
   );
   assert(!savedUseOut);
-  assert(ctrl.effectiveOutputDir() == "");
+  assert(ctrl.effectiveOutputDir() == "/saved/out");
+  savedOutDir = "";
+  ctrl.setSavedOutputDir("/session/out");
+  assert(savedOutDir == "");
+  assert(ctrl.effectiveOutputDir() == "/session/out");
   ctrl.toggleUseOutputDir();
   assert(savedUseOut);
-  assert(ctrl.effectiveOutputDir() == "/saved/out");
+  assert(savedOutDir == "/session/out");
+  assert(ctrl.effectiveOutputDir() == "/session/out");
   ctrl.setSavedOutputDir("/new/out");
   assert(savedOutDir == "/new/out");
   assert(ctrl.effectiveOutputDir() == "/new/out");

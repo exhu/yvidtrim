@@ -189,9 +189,9 @@ final class OptionsModel : VersionedModel {
   bool audioCodecEnabled;
   AudioCodec audioCodec = AudioCodec.aac;
   int audioBitrateKbps = 128;
-  /// Configured output directory (used when `useOutputDir` is true).
+  /// Output directory for exports and screenshots when non-empty.
   string outputDir;
-  /// When true, export and saveFrame use `outputDir` unless CLI overrides.
+  /// When true, `outputDir` is persisted across launches.
   bool useOutputDir;
   ReencodeContainer reencodeContainer = ReencodeContainer.mp4;
   /// When true, re-encode export crops video to `cropRect`.

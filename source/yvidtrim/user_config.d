@@ -189,14 +189,14 @@ void saveOutputDir(string path, string dir) {
 }
 
 /**
- * Returns whether the configured output directory should always be used
- * (unless overridden by CLI options). Missing or invalid returns `false`.
+ * Returns whether the configured output directory should be persisted and
+ * loaded across launches. Missing or invalid returns `false`.
  */
 bool loadUseOutputDir(string path) {
   return loadBoolValue(path, useOutputDirKey, false);
 }
 
-/// Stores whether the configured output directory should always be used.
+/// Stores whether the configured output directory should be persisted.
 void saveUseOutputDir(string path, bool enabled) {
   updateConfigJson(path, (ref json) {
     json[useOutputDirKey] = JSONValue(enabled);
