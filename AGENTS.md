@@ -63,7 +63,7 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   waypoint in FIFO order. Hover-animated controls latch sub-frame
   `mouseEnter`+`mouseLeave` pulses without rendering per packet.
 - **ARCHITECTURE.md** (modules, invariants, data flow): update it when
-  adding modules or changing structure/data flow; keep under 250 lines.
+  adding modules or changing structure/data flow; keep under 300 lines.
 
 ## Code Style
 Read `codestyle.md` before writing code; follow it and `.editorconfig`.

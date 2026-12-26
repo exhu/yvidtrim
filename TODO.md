@@ -7,6 +7,9 @@
   - `scrollable_textbox.d`: takes the pending scroll request; writes the
     scrollbar metrics
   - `tabbed_panel.d` `selectTab` explicitly supports calls from `updateView()`
+  Caveat: VersionedModel may be used not only for domain data that is written by controllers,
+  but a broader feature -- it just makes changes trackable, so it actually may be used by views to track some display state logic that is not shared with controllers. However as a rule model changes usually must be accompanied by controller update message if other controllers may depend on that data (e.g. a composite widget's controller may depend on data that is updated by some app controller), or update view message if the known direct view is to be updated.
+  So inserting assert may be not possible here, may be just instructions to AGENTS.md and ARCHITECTURE.md?
 
 - display vector X icon instead of "Close" caption on buttons that close dialogs drawn in upper (title) part of the dialogs (e.g. MessageBox one in yguilib displayed via guidemo), also fix yvidtrim.
 - support dialog/controls shortcuts revealed when holding ALT key (buttons/checkboxes trigger on that shortcuts,
