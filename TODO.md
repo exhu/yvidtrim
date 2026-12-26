@@ -1,4 +1,6 @@
 - implement yes/no (ok/cancel), informational, warning dialogs (as available in win32 MessageBox, i.e. all options and vector icons) in yguilib, add tab to guidemo for demo
+- support dialog/controls shortcuts revealed when holding ALT key (buttons/checkboxes trigger on that shortcuts,
+text fields activated, and labels near text fields reveal (underline, or depending on theme just colour the letter), e.g. Alt+Y for "Yes" (propose variant on how to mark those shortcut keys: as part of the original label, or as additional input component property?)
 - implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
 select file to open/save with suffix filter (e.g. "All (*)", "Video containers (*.mov;*.webm;*.mkv)"),
 select directory dialog (shows files of the selected directory, but only directory is selectable). Support optional display of vector icons defining the known type of file (e.g. a symbolic video icon), or generic file/folder icon. A dialogs may have optional "new directory" creation button. Design code so that open dialog can have a preview pane.
