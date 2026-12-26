@@ -3,7 +3,7 @@ module yguilib.widgets.system;
 import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
-import yguilib.style : darkPalette;
+import yguilib.style : lightContrastPalette;
 import yguilib.theme : ControlLook, ThemeModel, ThemePalette;
 import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.uisystem : FocusControl, UiRegistry;
@@ -150,7 +150,7 @@ struct WidgetSystemContext {
   /// `unclippedWidgets` before running remaining `preLayout` systems.
   bool unclippedDirty;
 
-  /// Returns the palette of the current theme; the dark one without a host.
+  /// Returns the palette of the current theme; the default one without a host.
   ref const(ThemePalette) getPalette() {
     return paletteFromHost(host);
   }
@@ -167,10 +167,10 @@ struct WidgetSystemContext {
   }
 }
 
-/// Returns the palette of the current theme of `host`, or the dark palette if
-/// `host` is null (isolated unit tests).
+/// Returns the palette of the current theme of `host`, or the default
+/// (high-contrast light) one if `host` is null (isolated unit tests).
 ref const(ThemePalette) paletteFromHost(WidgetSystemHost host) {
-  return host is null ? darkPalette : host.getTheme().getPalette();
+  return host is null ? lightContrastPalette : host.getTheme().getPalette();
 }
 
 /// Returns the current look of the controls of `host`, or the default one if

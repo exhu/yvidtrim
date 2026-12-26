@@ -91,8 +91,8 @@ Player keyboard shortcuts (also listed in-app via `?`):
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
 ### Theme and UI scale
-The Appearance tab of the export options sets the theme (`Dark`, the default,
-`Light`, or `Light, high contrast` with black text and stronger outlines) and
+The Appearance tab of the export options sets the theme (`Dark`, `Light`, or
+`Light, high contrast`, the default, with black text and stronger outlines) and
 the look of the controls (`3D relief`, the default, or `Flat`), and
 shows the UI scale (50 to 400 percent, on top of the display scaling), which
 has an `Adjust...` button. The button opens a small dialog in the top-left

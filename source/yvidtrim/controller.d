@@ -4765,9 +4765,9 @@ unittest {
   ));
   runQueuedEvents(ui);
   ui.focusWidget(ow.optionsThemeCombo);
-  checkShown(ThemeKind.dark, "Dark");
+  checkShown(ThemeKind.lightContrast, "Light, high contrast");
 
-  choose(Keycode.down, Scancode.down);
+  choose(Keycode.up, Scancode.up);
   checkShown(ThemeKind.light, "Light");
   assert(stores == 1 && loadTheme(path) == ThemeKind.light);
   assert(loadUiScalePercent(path) == 150);
@@ -4778,10 +4778,10 @@ unittest {
   ctrl.handleEvent(events.themeChanged.make(null, ComboBoxSelection(1)));
   assert(stores == 1);
 
-  choose(Keycode.up, Scancode.up);
-  checkShown(ThemeKind.dark, "Dark");
+  choose(Keycode.down, Scancode.down);
+  checkShown(ThemeKind.lightContrast, "Light, high contrast");
   assert(stores == 2);
-  assert(parseJSON(readText(path))["theme"].str == "dark");
+  assert(parseJSON(readText(path))["theme"].str == "lightContrast");
 
   // A theme changed elsewhere shows up too, without being stored.
   ui.getTheme().setKind(ThemeKind.light);

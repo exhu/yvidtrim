@@ -1,4 +1,3 @@
-- make light, high contrast default yguilib theme (and yvidtrim's as well)
 - implement yes/no (ok/cancel), informational, warning dialogs (as available in win32 MessageBox, i.e. all options and vector icons) in yguilib, add tab to guidemo for demo
 - implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
 select file to open/save with suffix filter (e.g. "All (*)", "Video containers (*.mov;*.webm;*.mkv)"),

@@ -748,7 +748,7 @@ immutable ThemePalette lightContrastPalette = ThemePalette.fromEntries(
 );
 
 /// Creates the model of the current theme with the built-in palettes; it
-/// starts with the dark theme.
+/// starts with the `defaultThemeKind` theme.
 ThemeModel makeThemeModel() {
   return new ThemeModel(darkPalette, lightPalette, lightContrastPalette);
 }

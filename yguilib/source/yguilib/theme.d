@@ -23,6 +23,9 @@ bool isLight(ThemeKind kind) pure nothrow @safe @nogc {
   return kind != ThemeKind.dark;
 }
 
+/// The theme a `ThemeModel` starts with.
+enum defaultThemeKind = ThemeKind.lightContrast;
+
 /// How controls are drawn; independent of the `ThemeKind`.
 enum ControlLook {
   /// Raised and sunken faces: gradients, highlights and inner shadows.
@@ -245,8 +248,8 @@ ThemeColor themeColorFrom(C)(in C color) if (isThemeColorArg!C) {
 final class ThemeModel : VersionedModel {
   @disable this();
 
-  /// Starts with the dark theme and the relief look. The kind of each palette
-  /// must match its parameter.
+  /// Starts with the `defaultThemeKind` theme and the relief look. The kind of
+  /// each palette must match its parameter.
   this(
     const ref ThemePalette dark,
     const ref ThemePalette light,
@@ -310,7 +313,7 @@ final class ThemeModel : VersionedModel {
   }
 
 private:
-  ThemeKind fKind = ThemeKind.dark;
+  ThemeKind fKind = defaultThemeKind;
   ControlLook fLook = ControlLook.relief;
   ThemePalette fDark;
   ThemePalette fLight;
@@ -384,10 +387,10 @@ unittest {
 // ThemeModel commits only real changes.
 unittest {
   auto m = makeThemeModel();
-  assert(m.getKind() == ThemeKind.dark);
-  assert(m.getPalette().kind == ThemeKind.dark);
+  assert(m.getKind() == ThemeKind.lightContrast);
+  assert(m.getPalette().kind == ThemeKind.lightContrast);
   const v = m.getModelVersion();
-  m.setKind(ThemeKind.dark);
+  m.setKind(ThemeKind.lightContrast);
   assert(m.getModelVersion() == v);
   m.setKind(ThemeKind.light);
   assert(m.getModelVersion() == v + 1);
@@ -395,10 +398,10 @@ unittest {
   const text = ThemeColor.fromRole(ColorRole.text);
   assert(m.colorFrom(text) == text.resolve(lightPalette));
 
-  m.setKind(ThemeKind.lightContrast);
+  m.setKind(ThemeKind.dark);
   assert(m.getModelVersion() == v + 2);
-  assert(m.getPalette().kind == ThemeKind.lightContrast);
-  assert(m.colorFrom(text) == text.resolve(lightContrastPalette));
+  assert(m.getPalette().kind == ThemeKind.dark);
+  assert(m.colorFrom(text) == text.resolve(darkPalette));
   assert(m.colorFrom(text) != text.resolve(lightPalette));
 }
 
@@ -411,7 +414,8 @@ unittest {
   assert(m.getModelVersion() == v);
   m.setLook(ControlLook.flat);
   assert(m.getModelVersion() == v + 1);
-  assert(m.getLook() == ControlLook.flat && m.getKind() == ThemeKind.dark);
+  assert(m.getLook() == ControlLook.flat);
+  assert(m.getKind() == ThemeKind.lightContrast);
   m.setKind(ThemeKind.light);
   assert(m.getLook() == ControlLook.flat);
 }

@@ -750,11 +750,11 @@ unittest {
   r.flush();
 
   // The chevron spans x 117..133, y 116..124.
-  assert(near(125, 123, 242, 242, 242, 16)); // tip
-  assert(near(118, 117, 242, 242, 242, 16)); // left end
-  assert(near(132, 117, 242, 242, 242, 16)); // right end
-  assert(near(125, 116, 51, 56, 71, 8));     // open top
-  assert(near(117, 124, 51, 56, 71, 8));     // below the left arm
+  assert(near(125, 123, 0, 0, 0, 16)); // tip
+  assert(near(118, 117, 0, 0, 0, 16)); // left end
+  assert(near(132, 117, 0, 0, 0, 16)); // right end
+  assert(near(125, 116, 250, 251, 252, 8));  // open top
+  assert(near(117, 124, 250, 251, 252, 8));  // below the left arm
 
   const normal = style.button.normal.text;
   const disabled = style.button.disabled.text;

@@ -166,7 +166,7 @@ class MockWidgetSystemHost : WidgetSystemHost {
   ObjectRegistry!WidgetView views;
   /// Registry of the ids made by `evId`.
   EventRegistry registry;
-  /// Theme returned by `getTheme`; starts dark.
+  /// Theme returned by `getTheme`; starts with `defaultThemeKind`.
   ThemeModel theme;
 
   this() {

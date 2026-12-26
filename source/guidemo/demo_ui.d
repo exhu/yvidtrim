@@ -436,7 +436,7 @@ unittest {
   buildDemoUi(ui, DemoPage.layoutPainter);
   const cmds = ui.getCommands().getEventRegistry().set!GuidemoCommands();
   foreach (kind; [
-    ThemeKind.light, ThemeKind.lightContrast, ThemeKind.dark, ThemeKind.light
+    ThemeKind.dark, ThemeKind.light, ThemeKind.lightContrast, ThemeKind.dark
   ]) {
     ui.sendAppEvent(cmds.toggleTheme.make(null, CommandPayload(
       CommandPhase.press, false, CommandSource.key

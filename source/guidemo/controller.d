@@ -358,13 +358,13 @@ unittest {
     makeModKeyDown(Keycode.t, Scancode.t, Keymod.lctrl), cmds.toggleTheme
   ));
   assert(!bound(makeKeyDown(Keycode.t, Scancode.t), cmds.toggleTheme));
+  assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.dark);
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.light);
   assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
   assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
-  assert(ui.getTheme().getKind() == ThemeKind.dark);
 
   // Ctrl+Shift+T switches the look of the controls, not the theme.
   const lookKey = makeModKeyDown(
@@ -377,7 +377,7 @@ unittest {
   assert(ui.getTheme().getLook() == ControlLook.flat);
   assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)).consume);
   assert(ui.getTheme().getLook() == ControlLook.relief);
-  assert(ui.getTheme().getKind() == ThemeKind.dark);
+  assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
 
   // Quit: Q and Esc are bound; the command quits
   assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));

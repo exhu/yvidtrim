@@ -2366,7 +2366,8 @@ unittest {
   const PopupMenuStyle st;
   assert(label.rect.width == textWidth + st.checkColumnWidth + st.checkGap);
 
-  r.clearFrame(ColorF(0, 0, 0, 1));
+  // Without a host the mark has the dark text of the default theme.
+  r.clearFrame(ColorF(1, 1, 1, 1));
   auto painter = new WidgetPainterSystem();
   painter.drawTree(
     h.unclipped.collectVisibleWithViewport(check, 320, 240, false), r
@@ -2379,5 +2380,5 @@ unittest {
     check.rect.y + (check.rect.height - st.checkColumnWidth) * 0.5f +
     corner.y * st.checkColumnWidth
   );
-  assert(readAt(x, y)[0] > 128);
+  assert(readAt(x, y)[0] < 128);
 }

@@ -12,7 +12,7 @@ import std.math : round;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
 import yguilib.render.internal.gl_test_util : GlTestWindow, near;
 import yguilib.render.render_types : ColorF, PointF, RectF;
-import yguilib.style : darkPalette, lightPalette;
+import yguilib.style : darkPalette, lightContrastPalette, lightPalette;
 import yguilib.theme : ColorRole, ControlLook, ThemeColor, ThemeKind;
 import yguilib.timers : FrameTime;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -24,9 +24,9 @@ enum red = ColorF(1, 0, 0, 1);
 enum green = ColorF(0, 1, 0, 1);
 enum blue = ColorF(0, 0, 1, 1);
 
-/// Every theme, for tests that switch through all and end in the dark one.
+/// Every theme, for tests that switch through all and end in the default one.
 immutable ThemeKind[] switchKinds = [
-  ThemeKind.light, ThemeKind.lightContrast, ThemeKind.dark
+  ThemeKind.dark, ThemeKind.light, ThemeKind.lightContrast
 ];
 
 /// Counts layouts, renders and theme changes.
@@ -108,23 +108,24 @@ unittest {
   auto t = ThemeTestBed("test_theme_switch");
   scope (exit) t.destroy();
   t.step();
-  assert(isColorAt(5, 5, darkPalette.colorFromRole(ColorRole.surface)));
+  const light = lightContrastPalette.colorFromRole(ColorRole.surface);
+  assert(isColorAt(5, 5, light));
   const int layouts = t.counter.layouts;
   const int renders = t.counter.renders;
   assert(layouts > 0 && renders > 0 && t.counter.themeChanges == 0);
 
-  t.switchTo(ThemeKind.light);
-  assert(isColorAt(5, 5, lightPalette.colorFromRole(ColorRole.surface)));
+  t.switchTo(ThemeKind.dark);
+  assert(isColorAt(5, 5, darkPalette.colorFromRole(ColorRole.surface)));
   assert(t.counter.themeChanges == 1);
   assert(t.counter.renders == renders + 1 && t.counter.layouts == layouts);
   assert(!t.root.isTreeDirty() && !t.root.isTreeLayoutDirty());
 
   // The same theme again changes nothing.
-  t.switchTo(ThemeKind.light);
+  t.switchTo(ThemeKind.dark);
   assert(t.counter.themeChanges == 1 && t.counter.renders == renders + 1);
 
-  t.switchTo(ThemeKind.dark);
-  assert(isColorAt(5, 5, darkPalette.colorFromRole(ColorRole.surface)));
+  t.switchTo(ThemeKind.lightContrast);
+  assert(isColorAt(5, 5, light));
   assert(t.counter.layouts == layouts);
 }
 
@@ -181,7 +182,7 @@ unittest {
   assert(plain.components.textLabel.color ==
     built.components.textLabel.color);
 
-  t.step();
+  t.switchTo(ThemeKind.dark);
   foreach (x; [20, 100, 180]) {
     check(x, red, green, blue);
   }
@@ -209,7 +210,7 @@ unittest {
     .bg(blue)
     .boxShadow(PointF(20, 0), 0, ThemeColor.fromPair(red, green))
     .build();
-  t.step();
+  t.switchTo(ThemeKind.dark);
   assert(isColorAt(120, 80, red));
   t.switchTo(ThemeKind.light);
   assert(isColorAt(120, 80, green));
@@ -345,11 +346,12 @@ unittest {
 
   auto win = new Window(100, 100, "test_theme_clear_color");
   auto ui = new UiSystemImpl(win);
-  assert(win.getClearColor() == darkPalette.colorFromRole(ColorRole.windowBg));
-  ui.getTheme().setKind(ThemeKind.light);
+  assert(win.getClearColor() ==
+    lightContrastPalette.colorFromRole(ColorRole.windowBg));
+  ui.getTheme().setKind(ThemeKind.dark);
   ui.runQueuedSteps();
   assert(win.getClearColor() ==
-    lightPalette.colorFromRole(ColorRole.windowBg));
+    darkPalette.colorFromRole(ColorRole.windowBg));
 }
 
 // Without a window, systems still hear about the switch.
@@ -424,7 +426,7 @@ unittest {
     assert(!looks.isAnyAnimating());
   }
 
-  // Shows `color` in all themes; ends in the dark one.
+  // Shows `color` in all themes; ends in the default one.
   void checkAll(ColorF delegate() color) {
     foreach (kind; switchKinds) {
       t.switchTo(kind);

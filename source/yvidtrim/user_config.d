@@ -7,7 +7,7 @@ module yvidtrim.user_config;
 import yguilib.commands.bindings_json : BindingImportResult,
   importBindingOverridesJson;
 import yguilib.commands.registry : CommandRegistry;
-import yguilib.theme : ControlLook, ThemeKind;
+import yguilib.theme : ControlLook, defaultThemeKind, ThemeKind;
 import yguilib.utils.uiscale : clampUiScalePercent, defaultUiScalePercent;
 
 /// Returns the value of an environment variable, or null when unset.
@@ -56,11 +56,11 @@ int loadUiScalePercent(string path) {
 
 /**
  * Returns the theme stored in the file `path`. A missing file or key (or an
- * empty `path`) gives the dark theme; an unreadable or invalid file or value
- * does so with a warning.
+ * empty `path`) gives `defaultThemeKind`; an unreadable or invalid file or
+ * value does so with a warning.
  */
 ThemeKind loadTheme(string path) {
-  return loadEnumValue(path, themeKey, ThemeKind.dark);
+  return loadEnumValue(path, themeKey, defaultThemeKind);
 }
 
 /**
@@ -447,8 +447,8 @@ unittest {
     tempDir(), "yvidtrim_theme_" ~ thisProcessID.to!string
   );
   const string path = buildPath(dir, "yvidtrim", "config.json");
-  assert(loadTheme("") == ThemeKind.dark);
-  assert(loadTheme(path) == ThemeKind.dark && !exists(path));
+  assert(loadTheme("") == defaultThemeKind);
+  assert(loadTheme(path) == defaultThemeKind && !exists(path));
   saveTheme(path, ThemeKind.light);
   scope (exit) rmdirRecurse(dir);
   assert(parseJSON(readText(path))["theme"].str == "light");
@@ -457,7 +457,7 @@ unittest {
   // Other keys survive a save, and the theme survives other saves.
   write(path,
     `{"other": "x", "uiScalePercent": 150, "tutorialShown": true}`);
-  assert(loadTheme(path) == ThemeKind.dark);
+  assert(loadTheme(path) == defaultThemeKind);
   saveTheme(path, ThemeKind.light);
   assert(parseJSON(readText(path))["other"].str == "x");
   assert(loadUiScalePercent(path) == 150 && !isTutorialPending(path));
@@ -470,10 +470,10 @@ unittest {
   assert(parseJSON(readText(path))["theme"].str == "dark");
   assert(loadTheme(path) == ThemeKind.dark);
 
-  // Invalid values give the dark theme; saving repairs the value.
+  // Invalid values give the default theme; saving repairs the value.
   foreach (value; [`"blue"`, `"Light"`, `""`, `1`, `null`, `["light"]`]) {
     write(path, `{"other": "x", "theme": ` ~ value ~ `}`);
-    assert(loadTheme(path) == ThemeKind.dark, value);
+    assert(loadTheme(path) == defaultThemeKind, value);
   }
   saveTheme(path, ThemeKind.light);
   assert(loadTheme(path) == ThemeKind.light);
@@ -482,7 +482,7 @@ unittest {
   // A broken file is not overwritten.
   foreach (text; ["{broken", `["light"]`]) {
     write(path, text);
-    assert(loadTheme(path) == ThemeKind.dark);
+    assert(loadTheme(path) == defaultThemeKind);
     saveTheme(path, ThemeKind.light);
     assert(readText(path) == text);
   }
