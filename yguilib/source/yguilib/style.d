@@ -618,10 +618,25 @@ struct DialogStyle {
   float titleFontSize = 16.0f;
   /// Side of the square header Close button.
   float closeButtonSize = 28.0f;
+  /// Symmetric padding of the Close button; the bottom part gives the X icon
+  /// sink room to move on press.
+  Insets closeButtonPadding = Insets.vh(4.0f, 4.0f);
   /// Side of the X icon of the Close button.
   float closeIconSize = 14.0f;
   /// Line width of the X icon of the Close button.
   float closeIconStrokeWidth = 2.0f;
+  /// Resting colours of the header Close button.
+  WidgetColors closeButtonColors = WidgetColors.fromRoles(
+    ColorRole.dangerBg, ColorRole.dangerBorder, ColorRole.onAccent
+  );
+  /// Pressed colours of the header Close button.
+  WidgetColors closeButtonPressed = WidgetColors(
+    ThemeColor.fromPair(
+      ColorF(0.40f, 0.10f, 0.10f, 1.0f), ColorF(0.50f, 0.09f, 0.09f, 1.0f)
+    ),
+    fromRole(ColorRole.dangerBorder),
+    fromRole(ColorRole.onAccent)
+  );
   /// Minimum width of the other header buttons.
   float headerButtonMinWidth = 76.0f;
   /// Height of the other header buttons.
@@ -638,6 +653,15 @@ struct DialogStyle {
   float minResizeHeight = 160.0f;
   /// Minimum clearance from parent/window edges when clamping resized dialogs.
   float resizeMargin = 8.0f;
+
+  /// Returns the `ButtonStyle` of the header Close button: red danger colours
+  /// with the standard button press timing, relief and sink.
+  ButtonStyle closeButtonStyle() const {
+    ButtonStyle s;
+    s.normal = closeButtonColors;
+    s.pressed = closeButtonPressed;
+    return s;
+  }
 }
 
 /// Visual styling and sizing of a `ResizeGrip` corner handle.

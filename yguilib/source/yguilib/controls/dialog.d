@@ -65,8 +65,9 @@ ButtonBuilder dialogCloseButton(string name, EventId id, float side) {
   btn.name(name)
     .icon(closeIcon,
       IconStyle(look.closeIconSize, look.closeIconStrokeWidth))
+    .style(look.closeButtonStyle())
     .radius(look.headerButtonRadius)
-    .padding(0.0f, 0.0f)
+    .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
     .sizing(SizeOptions.fixed(side, side))
     .activation(ActivationOptions.fromAction(id));
   return btn;
@@ -772,6 +773,36 @@ unittest {
   auto withDefault = dflt.name("dflt").build(h.ui, h.b);
   assert(withDefault.getChildren()[1].components.pressAction
     .event == h.ui.getEvents().set!DialogEvents().close);
+}
+
+// dialogCloseButton: red danger styling and X icon sink on press.
+unittest {
+  auto h = makeHarness();
+  const closeId = h.ui.getEvents().register("test.closeSink");
+  auto btn = dialogCloseButton("closeBtn", closeId, look.closeButtonSize)
+    .build(h.ui, h.a, RectF(0, 0, look.closeButtonSize, look.closeButtonSize));
+
+  assert(btn.components.size.padding == look.closeButtonPadding);
+  auto sl = btn.components.stateLook;
+  assert(sl.style.normal == look.closeButtonColors);
+  assert(sl.style.pressed == look.closeButtonPressed);
+  assert(btn.components.background.color == look.closeButtonColors.bg);
+  assert(btn.components.border.color == look.closeButtonColors.border);
+  assert(btn.components.textLabel.color == look.closeButtonColors.text);
+  assert(btn.contentOffset.y == 0.0f);
+
+  const palette = h.ui.getTheme().getPalette();
+  sl.isPressed = true;
+  sl.step(btn, 1.0f, palette);
+  assert(sl.getPressProgress() == 1.0f);
+  assert(btn.contentOffset.y == look.closeButtonStyle().sinkPx);
+  assert(btn.components.background.color == look.closeButtonPressed.bg);
+
+  sl.isPressed = false;
+  sl.step(btn, 1.0f, palette);
+  assert(sl.getPressProgress() == 0.0f);
+  assert(btn.contentOffset.y == 0.0f);
+  assert(btn.components.background.color == look.closeButtonColors.bg);
 }
 
 // TextDialogBuilder: card, header and a fill-size text box under the card.
