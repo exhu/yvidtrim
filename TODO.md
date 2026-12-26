@@ -14,6 +14,7 @@ select directory dialog (shows files of the selected directory, but only directo
   video + backwards
 - codec selection
 - preview video files in file open dialog
+- RTL layout and text support to yguilib and yvidtrim
 
 - excessive helpers in registry.d, think if they are necessary, because they
 just wrap a function call, e.g.
