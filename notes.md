@@ -1,3 +1,10 @@
+- main loop step of app:
+onEvent (can request update, or render e.g. for window resize events)
+[onUpdate if requested by onEvent, or any other handler, e.g. onTimer, onFrame]
+[onTimer if subscribed and due]
+[onFrame if requested in any methods above]
+[viewUpdate if requested as return from methods above, can request render]
+
 - model is read and written by controllers, only read by views,
 if model is shared between controllers, then controller that changed it must post
 controller update, not only view update. Do we need this split?
