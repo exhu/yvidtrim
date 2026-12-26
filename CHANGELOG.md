@@ -16,7 +16,7 @@ and this project adheres to
   export, options and help. The last one has a panel that lists what is behind
   the Options button: crop, scale, flip/rotate, encode and appearance. A click,
   `Space`, `Enter` or `Right` shows the next page and closes the last one,
-  `Left` or `Backspace` goes back, `Esc` or `Close` closes it.
+  `Left` or `Backspace` goes back, `Esc` or the X button closes it.
 - The tutorial opens by itself once, on the first successful start, also for
   existing users (`"tutorialShown"` in `config.json`). It replaces the Help
   dialog of the first launch. Open it again with `--tutorial` or with
@@ -27,6 +27,15 @@ and this project adheres to
 - `yguilib` `KeyEvents.anyKey`: an event for every key without its own binding.
 - `yguilib` `DialogHeaderBuilder.extraButton` and
   `TextDialogBuilder.headerButton`: a button next to the Close button.
+- `yguilib` `dialogCloseButton` and `closeIcon`: the X button of a dialog
+  header.
+
+### Changed
+
+- The button that closes a dialog from its title area shows an X instead of
+  `Close`. In `yguilib` `DialogStyle`, `closeButtonWidth`, `-Height`,
+  `-Radius`, `-Padding` and `-FontSize` are replaced by `closeButtonSize` and
+  the `headerButton*` fields.
 
 ## [0.25.0] - 2026-12-25
 

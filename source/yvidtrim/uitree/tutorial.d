@@ -5,7 +5,7 @@
  * ```
  * tutorialCard (the whole window, a press shows the next page)
  *  +-- tutorialHeader (has the focus and the keys)
- *  |    +-- tutorialNav: previous, title with "1/3", next, Close
+ *  |    +-- tutorialNav: previous, title with "1/3", next, X
  *  |    +-- tutorialHint
  *  +-- tutorialPage1 .. 3 (the whole card, only the current one is visible)
  *       +-- arrows, attached to the controls
@@ -16,6 +16,7 @@ module yvidtrim.uitree.tutorial;
 
 import yguilib.commands.registry : CommandDef;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.dialog : dialogCloseButton;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.events.event_id : EventId;
@@ -268,7 +269,10 @@ void buildHeader(UiSystem ui, ref TutorialWidgets tw, in TutorialEvents ev) {
     tw.titleLabel.components.textLabel.sizeCaptions ~= pageCaption(page);
   }
   buildHeaderButton(ui, nav, "tutorialNextBtn", ">", ev.next);
-  buildHeaderButton(ui, nav, "tutorialCloseBtn", "Close", ev.close);
+  dialogCloseButton("tutorialCloseBtn", ev.close, headerButtonHeight)
+    // The header keeps the focus, and with it the keys.
+    .options(ControlOptions().withFocusable(false))
+    .build(ui, nav, RectF(0, 0, headerButtonHeight, headerButtonHeight));
   WidgetBuilder.make(ui)
     .parent(tw.header)
     .name("tutorialHint")
@@ -300,10 +304,12 @@ KeyEvents makeHeaderKeys(in TutorialEvents ev) {
   return keys;
 }
 
+/// Height of the buttons of the tutorial header.
+enum float headerButtonHeight = 26.0f;
+
 Widget buildHeaderButton(
   UiSystem ui, Widget parent, string name, string text, EventId event
 ) {
-  enum float height = 26.0f;
   enum float minWidth = 34.0f;
   ButtonBuilder b;
   return b.name(name)
@@ -313,11 +319,11 @@ Widget buildHeaderButton(
     .sizing(SizeOptions()
       .withAutoWidth()
       .withMinWidth(minWidth)
-      .withFixedHeight(height))
+      .withFixedHeight(headerButtonHeight))
     .activation(ActivationOptions.fromAction(event))
     // The header keeps the focus, and with it the keys.
     .options(ControlOptions().withFocusable(false))
-    .build(ui, parent, RectF(0, 0, minWidth, height));
+    .build(ui, parent, RectF(0, 0, minWidth, headerButtonHeight));
 }
 
 /// Builds the hidden 0-based `page` with its arrows and labels.

@@ -34,12 +34,13 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF, ReliefFill;
-import yguilib.style : BoxShadow, DialogStyle, reliefRaised;
+import yguilib.style : BoxShadow, DialogStyle, IconStyle, reliefRaised;
 import yguilib.theme : isThemeColorArg, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.dialog_layer_comp : DialogLayerComponent;
+import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.internal.dialog_layer_system : syncDialogLayer;
 
 /// Event set of the dialog controls (prefix `"yguilib.dialog"`), registered
@@ -48,6 +49,25 @@ import yguilib.widgets.internal.dialog_layer_system : syncDialogLayer;
 struct DialogEvents {
   /// Default view event emitted by a dialog header Close button.
   EventId close;
+}
+
+/// The X of a dialog Close button.
+enum closeIcon = VectorIcon("", "M6 6L18 18M18 6L6 18");
+
+/**
+ * A square dialog Close button of side `side` that shows `closeIcon` and
+ * emits the view event `id`. Build it with a `side` x `side` rect.
+ */
+ButtonBuilder dialogCloseButton(string name, EventId id, float side) {
+  ButtonBuilder btn;
+  btn.name(name)
+    .icon(closeIcon,
+      IconStyle(look.closeIconSize, look.closeIconStrokeWidth))
+    .radius(look.headerButtonRadius)
+    .padding(0.0f, 0.0f)
+    .sizing(SizeOptions.fixed(side, side))
+    .activation(ActivationOptions.fromAction(id));
+  return btn;
 }
 
 /**
@@ -290,21 +310,19 @@ struct DialogHeaderBuilder {
       headerButton(headerName ~ "ExtraBtn", fExtraText, fExtraEvent)
         .sizing(SizeOptions()
           .withAutoWidth()
-          .withMinWidth(look.closeButtonWidth)
-          .withFixedHeight(look.closeButtonHeight))
+          .withMinWidth(look.headerButtonMinWidth)
+          .withFixedHeight(look.headerButtonHeight))
         .build(ui, header,
-          RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
+          RectF(0, 0, look.headerButtonMinWidth, look.headerButtonHeight));
     }
     const EventId closeId = fClose.resolve(
       ui.getEvents(), ui.getEvents().set!DialogEvents().close
     );
     if (!closeId.isNull) {
       const string btnName = orDefault(closeName, headerName ~ "CloseBtn");
-      headerButton(btnName, "Close", closeId)
-        .sizing(SizeOptions.fixed(
-          look.closeButtonWidth, look.closeButtonHeight))
+      dialogCloseButton(btnName, closeId, look.closeButtonSize)
         .build(ui, header,
-          RectF(0, 0, look.closeButtonWidth, look.closeButtonHeight));
+          RectF(0, 0, look.closeButtonSize, look.closeButtonSize));
     }
     return header;
   }
@@ -317,14 +335,14 @@ private:
   string fExtraText;
   EventId fExtraEvent;
 
-  /// A button with the look of the header buttons, without a size.
+  /// A text button with the look of the header buttons, without a size.
   static ButtonBuilder headerButton(string name, string text, EventId id) {
     ButtonBuilder btn;
     btn.name(name)
       .text(text)
-      .radius(look.closeButtonRadius)
-      .padding(look.closeButtonPadding.top, look.closeButtonPadding.left)
-      .fontSize(look.closeButtonFontSize)
+      .radius(look.headerButtonRadius)
+      .padding(look.headerButtonPadding.top, look.headerButtonPadding.left)
+      .fontSize(look.headerButtonFontSize)
       .activation(ActivationOptions.fromAction(id));
     return btn;
   }
@@ -680,6 +698,8 @@ unittest {
   auto btn = header.getChildren()[1];
   assert(btn.name == "hdrCloseBtn");
   assert(btn.components.pressAction.event == settingsClose);
+  assert(btn.components.icon.getIcon() == closeIcon);
+  assert(btn.rect.width == btn.rect.height);
 
   DialogHeaderBuilder noCloseId;
   auto bare = noCloseId.name("bare2").closeEvent(nullEventId).build(h.ui, h.b);

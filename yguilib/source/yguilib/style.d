@@ -602,16 +602,22 @@ struct DialogStyle {
   ThemeColor titleColor = fromRole(ColorRole.text);
   /// Dialog header title font size in points.
   float titleFontSize = 16.0f;
-  /// Width of the header Close button.
-  float closeButtonWidth = 76.0f;
-  /// Height of the header Close button.
-  float closeButtonHeight = 28.0f;
-  /// Corner radius of the header Close button.
-  float closeButtonRadius = 4.0f;
-  /// Caption padding of the header Close button.
-  Insets closeButtonPadding = Insets.vh(4.0f, 10.0f);
-  /// Caption font size of the header Close button in points.
-  float closeButtonFontSize = 12.5f;
+  /// Side of the square header Close button.
+  float closeButtonSize = 28.0f;
+  /// Side of the X icon of the Close button.
+  float closeIconSize = 14.0f;
+  /// Line width of the X icon of the Close button.
+  float closeIconStrokeWidth = 2.0f;
+  /// Minimum width of the other header buttons.
+  float headerButtonMinWidth = 76.0f;
+  /// Height of the other header buttons.
+  float headerButtonHeight = 28.0f;
+  /// Corner radius of the header buttons.
+  float headerButtonRadius = 4.0f;
+  /// Caption padding of the header text buttons.
+  Insets headerButtonPadding = Insets.vh(4.0f, 10.0f);
+  /// Caption font size of the header text buttons in points.
+  float headerButtonFontSize = 12.5f;
 }
 
 /// Visual styling and sizing of the message box.
