@@ -2,6 +2,7 @@ module yguilib.internal.uisystem_impl;
 
 package(yguilib):
 
+import std.array : staticArray;
 import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.internal.allochelpers : SmallBuffer;
@@ -456,9 +457,11 @@ class UiSystemImpl : UiSystem {
    * `runQueuedEvents`.
    */
   void runQueuedSteps() {
-    EventStepLists lists;
     // The second batch holds the update that the first one requested.
     foreach (_; 0 .. 2) {
+      // Fresh in each step, as in `runEventLoopStep`: views dirtied by one
+      // step are not updated again by the next.
+      EventStepLists lists;
       const EventBatchResult batch = drainMessageBus(lists);
       runPhase2Updates(lists, batch.updateRequested);
       runPhase3Render(lists, batch.needRender);
@@ -1034,8 +1037,15 @@ private:
     if (!dirtyViews.empty) {
       SmallBuffer!(Controller, 16) activeBuf;
       snapshotControllers(activeBuf);
-      foreach (c; activeBuf[]) {
-        if (c !is null && dirtyViews.contains(c)) {
+      // Composite controls go last, dirty or not: the views of the other
+      // controllers set their models in `updateView()`.
+      foreach (composites; [false, true].staticArray) {
+        foreach (c; activeBuf[]) {
+          if (c is null ||
+              (cast(WidgetViewController) c !is null) != composites ||
+              !(composites || dirtyViews.contains(c))) {
+            continue;
+          }
           if (c.updateView()) {
             needRender = true;
           }
@@ -1516,6 +1526,105 @@ unittest {
     "oldest:updateView",
     "newest:updateView"
   ]);
+}
+
+// `runQueuedEvents` does not call `updateView()` again in its second step, so
+// a view left stale by the order of the controllers stays stale, as in the
+// event loop.
+unittest {
+  import yguilib.controller : DefaultController;
+  import yguilib.uisystem : runQueuedEvents;
+
+  static struct Shared {
+    int written;
+    int shown;
+  }
+
+  static final class Reader : DefaultController {
+    Shared* data;
+
+    this(UiSystem ui, Shared* data) {
+      super(ui);
+      this.data = data;
+    }
+
+    override Effects update() {
+      return Effects.withView();
+    }
+
+    override bool updateView() {
+      data.shown = data.written;
+      return true;
+    }
+  }
+
+  static final class Writer : DefaultController {
+    Shared* data;
+
+    this(UiSystem ui, Shared* data) {
+      super(ui);
+      this.data = data;
+    }
+
+    override Effects update() {
+      return Effects.withView();
+    }
+
+    override bool updateView() {
+      data.written = 1;
+      return true;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  Shared data;
+  // The reader is older, so its `updateView()` runs first.
+  ui.pushController(new Reader(ui, &data));
+  ui.pushController(new Writer(ui, &data));
+  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  runQueuedEvents(ui);
+  assert(data.written == 1);
+  assert(data.shown == 0);
+}
+
+// The composite controls are synced after the other controllers, so they show
+// a model set in an `updateView()`, even from a newer controller.
+unittest {
+  import yguilib.controls.checkbox : CheckboxBuilder;
+  import yguilib.controls.checkbox_model : CheckboxStateModel;
+  import yguilib.controls.checkbox_view : registerCheckbox;
+  import yguilib.uisystem : runQueuedEvents;
+  import yguilib.widgets.icon_comp : VectorIcon;
+
+  static final class Writer : DefaultController {
+    CheckboxStateModel model;
+
+    this(UiSystem ui, CheckboxStateModel model) {
+      super(ui);
+      this.model = model;
+    }
+
+    override bool updateView() {
+      model.setChecked(true);
+      return true;
+    }
+
+    override Effects update() {
+      return Effects.withView();
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto checkboxes = registerCheckbox(ui);
+  ui.pushController(checkboxes);
+  auto model = new CheckboxStateModel();
+  CheckboxBuilder b;
+  Widget cb = b.model(model).build(ui, null, RectF(0, 0, 100, 26));
+  ui.pushController(new Writer(ui, model));
+
+  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  runQueuedEvents(ui);
+  assert(cb.getChildren()[0].components.icon.getIcon() != VectorIcon.init);
 }
 
 // Verifies multiple Effects.update returns trigger Phase 2 update() on each.

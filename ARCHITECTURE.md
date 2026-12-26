@@ -158,7 +158,7 @@ Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
   │     ├─► Controller.onTimer(id, dt), onFrame(time) ──► Effects
   │     └─► WidgetSystem.onTimer(ctx, id, dt), onFrame(ctx, time)
   ▼
-Phase 3: dirty Controller.updateView() (oldest first) ──► View.update()
+Phase 3: dirty updateView() (oldest first), then all composite controllers
   └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
 ```
 
