@@ -31,7 +31,7 @@ import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
   ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
-  OverlayKind, ScaleAxis, ScaleSize, StepMode,
+  OverlayKind, ScaleAxis, ScaleSize, StepMode, tutorialPageCount,
   ViewportUiMode;
 import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
   ReencodeContainer, ReencodeRequest, RotateAngle;
@@ -748,6 +748,10 @@ private:
       openOverlay(OverlayKind.tutorial);
       return true;
     }
+    if (id == fEvents.tutorialNext || id == fEvents.tutorialPrev) {
+      stepTutorialPage(id == fEvents.tutorialNext);
+      return true;
+    }
     if (fEvents.rotateAngleChanged.matches(ev)) {
       setRotateAngle(fEvents.rotateAngleChanged.payload(ev).index);
       return true;
@@ -1021,6 +1025,28 @@ private:
     fView.resetOverlayScroll(kind);
     auto m = fModelTracker.edit();
     m.activeOverlay = kind;
+    if (kind == OverlayKind.tutorial) {
+      m.tutorialPage = 0;
+    }
+    fModelTracker.commit(m);
+  }
+
+  /// Shows the next or previous tutorial page. Next on the last page closes
+  /// the tutorial, previous on the first one does nothing.
+  void stepTutorialPage(bool isNext) {
+    if (fModelTracker.getModel().activeOverlay != OverlayKind.tutorial) {
+      return;
+    }
+    const size_t page = fModelTracker.getModel().tutorialPage;
+    if (isNext && page + 1 >= tutorialPageCount) {
+      closeOverlay();
+      return;
+    }
+    if (!isNext && page == 0) {
+      return;
+    }
+    auto m = fModelTracker.edit();
+    m.tutorialPage = isNext ? page + 1 : page - 1;
     fModelTracker.commit(m);
   }
 

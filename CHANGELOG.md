@@ -12,8 +12,15 @@ and this project adheres to
 ### Added
 
 - A tutorial that labels the main controls of the window with arrows, short
-  descriptions and their shortcuts. Open it with `Show tutorial` in the Help
-  dialog; any key or a click closes it.
+  descriptions and their shortcuts, on three animated pages: playback, cut and
+  export, options and help. The last one has a panel that lists what is behind
+  the Options button: crop, scale, flip/rotate, encode and appearance. A click,
+  `Space`, `Enter` or `Right` shows the next page and closes the last one,
+  `Left` or `Backspace` goes back, `Esc` or `Close` closes it.
+- The tutorial opens by itself once, on the first successful start, also for
+  existing users (`"tutorialShown"` in `config.json`). It replaces the Help
+  dialog of the first launch. Open it again with `--tutorial` or with
+  `Show tutorial` in the Help dialog.
 - `yguilib` `AttachId` and `AttachedTo`: place a widget over a widget of another
   hierarchy, with a pivot and a target point. `WidgetBuilder` has the shortcuts
   `attachId` and `attachedTo`.

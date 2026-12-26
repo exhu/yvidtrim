@@ -51,8 +51,16 @@ CLI options:
   decoding is used when available, with software fallback; run with
   `SDL_LOGGING=app=info` to see the `video decode: ...` line naming the
   method in use and why
+* `--tutorial`: Start with the tutorial, also if it has been shown before
 * `-V`, `--version`: Print version (`<semver>+<vcsTag>`) and exit
 * `-h`, `--help`: Show CLI usage and exit
+
+The first successful start shows the tutorial: three pages of labels on the
+controls of the window. A click, `Space`, `Enter` or `Right` shows the next page
+and closes the last one, `Left` or `Backspace` goes back, `Esc` closes it.
+`"tutorialShown": true` in `config.json` (see
+[Theme and UI scale](#theme-and-ui-scale)) records that it has been shown. Open
+it again with `--tutorial` or with `Show tutorial` in the Help dialog.
 
 Player keyboard shortcuts (also listed in-app via `?`):
 * `Space` / `J` / `K` / `L`: Play/pause and shuttle (`-32x`..`+32x`;

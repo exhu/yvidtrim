@@ -72,11 +72,12 @@ ControlLook loadControlLook(string path) {
 }
 
 /**
- * Returns whether this is the first launch according to `path`. A missing file
- * or missing/false key returns `true`; an empty `path`, a `true` key, or an
- * unreadable/invalid file returns `false` (logging a warning on invalid data).
+ * Returns whether the tutorial is still to be shown according to `path`. A
+ * missing file or missing/false key returns `true`; an empty `path`, a `true`
+ * key, or an unreadable/invalid file returns `false` (logging a warning on
+ * invalid data).
  */
-bool isFirstLaunch(string path) {
+bool isTutorialPending(string path) {
   import std.file : exists;
   import std.json : JSONType;
   import std.logger : warningf;
@@ -89,14 +90,14 @@ bool isFirstLaunch(string path) {
   }
   try {
     const json = readConfigObject(path);
-    const entry = firstLaunchDoneKey in json.object;
+    const entry = tutorialShownKey in json.object;
     if (entry is null || entry.type == JSONType.false_) {
       return true;
     }
     if (entry.type == JSONType.true_) {
       return false;
     }
-    warningf("config %s: %s must be a boolean", path, firstLaunchDoneKey);
+    warningf("config %s: %s must be a boolean", path, tutorialShownKey);
   } catch (Exception e) {
     warningf("cannot load config %s: %s", path, e.msg);
   }
@@ -104,15 +105,15 @@ bool isFirstLaunch(string path) {
 }
 
 /**
- * Records in `path` that the first launch has occurred, keeping its other keys
+ * Records in `path` that the tutorial has been shown, keeping its other keys
  * and creating its directory. An existing file that cannot be read as a JSON
  * object is left alone. Failures log a warning.
  */
-void markFirstLaunchDone(string path) {
+void markTutorialShown(string path) {
   import std.json : JSONValue;
 
   updateConfigJson(path, (ref json) {
-    json[firstLaunchDoneKey] = JSONValue(true);
+    json[tutorialShownKey] = JSONValue(true);
   });
 }
 
@@ -195,7 +196,7 @@ import std.json : JSONValue;
 enum string uiScaleKey = "uiScalePercent";
 enum string themeKey = "theme";
 enum string controlLookKey = "controlLook";
-enum string firstLaunchDoneKey = "firstLaunchDone";
+enum string tutorialShownKey = "tutorialShown";
 
 /**
  * Returns the member of `E` whose name is stored under `key` in the file
@@ -395,36 +396,43 @@ unittest {
   import std.process : thisProcessID;
 
   const string dir = buildPath(
-    tempDir(), "yvidtrim_first_launch_" ~ thisProcessID.to!string
+    tempDir(), "yvidtrim_tutorial_shown_" ~ thisProcessID.to!string
   );
   const string path = buildPath(dir, "yvidtrim", "config.json");
-  assert(!isFirstLaunch(""));
-  assert(isFirstLaunch(path));
+  assert(!isTutorialPending(""));
+  assert(isTutorialPending(path));
 
-  markFirstLaunchDone(path);
+  markTutorialShown(path);
   scope (exit) rmdirRecurse(dir);
-  assert(!isFirstLaunch(path));
-  assert(parseJSON(readText(path))[firstLaunchDoneKey].boolean);
+  assert(!isTutorialPending(path));
+  assert(parseJSON(readText(path))[tutorialShownKey].boolean);
 
-  // Other keys survive markFirstLaunchDone and saveUiScalePercent.
+  // Other keys survive markTutorialShown and saveUiScalePercent.
   write(path, `{"uiScalePercent": 150}`);
-  assert(isFirstLaunch(path));
-  markFirstLaunchDone(path);
-  assert(!isFirstLaunch(path));
+  assert(isTutorialPending(path));
+  markTutorialShown(path);
+  assert(!isTutorialPending(path));
   assert(loadUiScalePercent(path) == 150);
   saveUiScalePercent(path, 200);
-  assert(!isFirstLaunch(path));
+  assert(!isTutorialPending(path));
 
-  write(path, `{"firstLaunchDone": false}`);
-  assert(isFirstLaunch(path));
+  write(path, `{"tutorialShown": false}`);
+  assert(isTutorialPending(path));
 
-  write(path, `{"firstLaunchDone": "yes"}`);
-  assert(!isFirstLaunch(path));
+  // The key of older versions, which opened Help once, does not count.
+  write(path, `{"firstLaunchDone": true}`);
+  assert(isTutorialPending(path));
+  markTutorialShown(path);
+  assert(!isTutorialPending(path));
+  assert(parseJSON(readText(path))["firstLaunchDone"].boolean);
+
+  write(path, `{"tutorialShown": "yes"}`);
+  assert(!isTutorialPending(path));
 
   // A broken file is not overwritten.
   write(path, "{broken");
-  assert(!isFirstLaunch(path));
-  markFirstLaunchDone(path);
+  assert(!isTutorialPending(path));
+  markTutorialShown(path);
   assert(readText(path) == "{broken");
 }
 
@@ -448,11 +456,11 @@ unittest {
 
   // Other keys survive a save, and the theme survives other saves.
   write(path,
-    `{"other": "x", "uiScalePercent": 150, "firstLaunchDone": true}`);
+    `{"other": "x", "uiScalePercent": 150, "tutorialShown": true}`);
   assert(loadTheme(path) == ThemeKind.dark);
   saveTheme(path, ThemeKind.light);
   assert(parseJSON(readText(path))["other"].str == "x");
-  assert(loadUiScalePercent(path) == 150 && !isFirstLaunch(path));
+  assert(loadUiScalePercent(path) == 150 && !isTutorialPending(path));
   saveUiScalePercent(path, 200);
   assert(loadTheme(path) == ThemeKind.light);
   saveTheme(path, ThemeKind.lightContrast);

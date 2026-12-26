@@ -45,7 +45,8 @@ import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
 import yvidtrim.commands : YvidtrimCommands;
 import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
   RotateAngle;
-import yvidtrim.uitree.tutorial : buildTutorial, TutorialWidgets;
+import yvidtrim.uitree.tutorial : buildTutorial, TutorialEvents,
+  TutorialWidgets;
 import yvidtrim.version_info : yvidtrimAboutText;
 
 /**
@@ -137,7 +138,9 @@ string helpShortcutsText(UiSystem ui) {
     ~ "\n"
     ~ "TUTORIAL\n"
     ~ "  Show tutorial    Button above: labels the controls of the window\n"
-    ~ "  Any key / click  Close the tutorial\n"
+    ~ "  Click / Space    Next page (also Enter, Right); the last one closes\n"
+    ~ "  Left             Previous page (also Backspace)\n"
+    ~ "  Esc              Close the tutorial\n"
     ~ "\n"
     ~ "KEYBOARD FOCUS (popups only)\n"
     ~ "  Tab / Shift+Tab  Focus next / previous popup control\n"
@@ -342,6 +345,8 @@ private:
 struct OverlayEvents {
   EventId close;
   EventId tutorialStart;
+  EventId tutorialNext;
+  EventId tutorialPrev;
   EventId jumpEdited;
   EventId jumpConfirm;
   EventId exportAction;
@@ -386,7 +391,9 @@ OverlayWidgets buildOverlays(UiSystem ui, in OverlayEvents events) {
     ScrollableTextBoxMenuLayerBuilder().build(ui);
   }
   buildUiScaleOverlay(ui, layer, events, ow);
-  ow.tutorial = buildTutorial(ui, layer, events.close);
+  ow.tutorial = buildTutorial(ui, layer, TutorialEvents(
+    events.tutorialNext, events.tutorialPrev, events.close
+  ));
   return ow;
 }
 
@@ -1496,6 +1503,8 @@ unittest {
   OverlayEvents ev;
   ev.close = ui.getEvents().register("test.overlays.close");
   ev.tutorialStart = ui.getEvents().register("test.overlays.tutorial");
+  ev.tutorialNext = ui.getEvents().register("test.overlays.tutorialNext");
+  ev.tutorialPrev = ui.getEvents().register("test.overlays.tutorialPrev");
   ev.exportAction = ui.getEvents().register("test.overlays.exportAction");
   ev.jumpEdited = ui.getEvents().register("test.overlays.jumpEdited");
   ev.jumpConfirm = ui.getEvents().register("test.overlays.jumpConfirm");

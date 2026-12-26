@@ -35,6 +35,8 @@ struct CliOptions {
   bool swDecode;
   bool resetScale;
   bool fullscreen;
+  /// Start with the tutorial, also if it has been shown before.
+  bool showTutorial;
   int windowWidth = defaultWindowWidth;
   int windowHeight = defaultWindowHeight;
 }
@@ -115,6 +117,7 @@ CliParseResult parseCliArgsWithHooks(
       "reset-scale", "Reset saved UI scaling to 100%",
       &res.options.resetScale,
       "fullscreen", "Start in fullscreen mode", &res.options.fullscreen,
+      "tutorial", "Start with the tutorial", &res.options.showTutorial,
       "window-size", "Start with window size WxH (logic units)",
       &windowSizeSpec,
       "keys", "Show keyboard shortcuts and exit", &showKeys,
@@ -315,6 +318,7 @@ unittest {
   assert(rHelp.outputText.canFind("--sw-decode"));
   assert(rHelp.outputText.canFind("--reset-scale"));
   assert(rHelp.outputText.canFind("--fullscreen"));
+  assert(rHelp.outputText.canFind("--tutorial"));
   assert(rHelp.outputText.canFind("--window-size"));
   assert(rHelp.outputText.canFind("--keys"));
 
@@ -328,6 +332,18 @@ unittest {
   assert(rValid.options.outputDir.length == 0);
   assert(rValid.options.overwrite);
   assert(!rValid.options.swDecode);
+  assert(!rValid.options.showTutorial);
+
+  auto rTutorial = parseCliArgs(["yvidtrim", "--tutorial", "clip.mp4"]);
+  assert(rTutorial.action == CliAction.run);
+  assert(rTutorial.exitCode == 0);
+  assert(rTutorial.options.showTutorial);
+  assert(rTutorial.options.inputPath == "clip.mp4");
+
+  auto rTutorialOnly = parseCliArgs(["yvidtrim", "--tutorial"]);
+  assert(rTutorialOnly.action == CliAction.exitError);
+  assert(rTutorialOnly.exitCode == 1);
+  assert(rTutorialOnly.errorText.canFind("<media-file>"));
 
   auto rSw = parseCliArgs(["yvidtrim", "--sw-decode", "clip.mp4"]);
   assert(rSw.action == CliAction.run);

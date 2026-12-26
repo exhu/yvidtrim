@@ -24,8 +24,8 @@ import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : isFirstLaunch, loadControlLook, loadTheme,
-  loadUiScalePercent, loadUserKeyBindings, markFirstLaunchDone, saveControlLook,
+import yvidtrim.user_config : isTutorialPending, loadControlLook, loadTheme,
+  loadUiScalePercent, loadUserKeyBindings, markTutorialShown, saveControlLook,
   saveTheme, saveUiScalePercent, userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
@@ -84,13 +84,10 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   );
   const string configPath =
     userConfigPath((name) => environment.get(name));
-  const bool firstLaunch = configPath.length > 0 && isFirstLaunch(configPath);
-  if (firstLaunch) {
-    markFirstLaunchDone(configPath);
-  }
+  const bool tutorialPending = isTutorialPending(configPath);
   MainModel initialModel = makeInitialModel(info, kf);
-  if (firstLaunch) {
-    initialModel.activeOverlay = OverlayKind.help;
+  if (tutorialPending || opts.showTutorial) {
+    initialModel.activeOverlay = OverlayKind.tutorial;
   }
   if (opts.resetScale) {
     initialModel.uiScalePercent = defaultUiScalePercent;
@@ -195,6 +192,10 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   app.getUi().pushController(debugDraw);
   view.update();
 
+  // Only now, so that a failed start does not use up the tutorial.
+  if (tutorialPending) {
+    markTutorialShown(configPath);
+  }
   app.run();
   // Quitting with the UI scale dialog open must not keep the previewed scale.
   controller.cancelUiScaleAdjust();

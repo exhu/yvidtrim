@@ -64,6 +64,8 @@ struct MainEvents {
   EventId overlayClose;
   /// View event emitted by the "Show tutorial" button of the Help dialog.
   EventId tutorialStart;
+  /// View events that show the next / previous tutorial page.
+  EventId tutorialNext, tutorialPrev;
   /// View event emitted when the jump-to-timecode field commits (Enter or
   /// focus loss).
   ViewEventDef!TextEditPayload jumpEdited;
@@ -218,6 +220,8 @@ MainViewWidgets makeMainViewWidgets(
   OverlayEvents ovEvents;
   ovEvents.close = events.overlayClose;
   ovEvents.tutorialStart = events.tutorialStart;
+  ovEvents.tutorialNext = events.tutorialNext;
+  ovEvents.tutorialPrev = events.tutorialPrev;
   ovEvents.jumpEdited = events.jumpEdited.id;
   ovEvents.jumpConfirm = events.jumpConfirm;
   ovEvents.exportAction = events.exportAction;

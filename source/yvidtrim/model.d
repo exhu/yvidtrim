@@ -31,6 +31,9 @@ enum OverlayKind {
   tutorial,
 }
 
+/// Number of pages of the tutorial overlay.
+enum size_t tutorialPageCount = 3;
+
 /// Viewport UI chrome and overlay timecode visibility mode.
 enum ViewportUiMode {
   full,
@@ -132,6 +135,8 @@ final class MainModel : VersionedModel {
   string statusMessage;
 
   OverlayKind activeOverlay = OverlayKind.none;
+  /// Page of the tutorial overlay, 0 .. `tutorialPageCount - 1`.
+  size_t tutorialPage = 0;
   OptionsTab optionsTab = OptionsTab.basic;
   string infoText;
   string helpText;

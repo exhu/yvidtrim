@@ -30,6 +30,7 @@ import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
   MainViewWidgets, makeMainViewWidgets;
 import yvidtrim.uitree.theme : TransportIcons, TransportStyle;
+import yvidtrim.uitree.tutorial : showTutorialPage;
 import yvidtrim.zoom : effectiveScale, makeZoomGeometry, PanAxis, PanRange,
   panRange, placementFromZoom, ScrollLayout, scrollLayout, zoomBarSize,
   ZoomGeometry, ZoomState;
@@ -196,7 +197,7 @@ public:
     assert(fWidgets.overlays.exportActionButton !is null);
     assert(fWidgets.overlays.exportProgressState !is null);
     assert(fWidgets.overlays.tutorial.card !is null);
-    assert(fWidgets.overlays.tutorial.closeHint !is null);
+    assert(fWidgets.overlays.tutorial.header !is null);
   }
 
   /// Syncs widget state from `MainModel` and `ThemeModel` and clamps overlay
@@ -363,6 +364,7 @@ private:
   void syncOverlays(const MainModel m) {
     syncUiScaleDialog(m.uiScalePercent);
     syncOptionsTab(m.optionsTab);
+    showTutorialPage(fWidgets.overlays.tutorial, m.tutorialPage);
     syncDialogs(m.activeOverlay);
     if (m.helpText.length > 0) {
       updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
@@ -442,7 +444,7 @@ private:
           fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
         }
       } else if (kind == OverlayKind.tutorial) {
-        fUi.focusWidget(fWidgets.overlays.tutorial.closeHint);
+        fUi.focusWidget(fWidgets.overlays.tutorial.header);
       }
     }
   }
@@ -2178,6 +2180,12 @@ unittest {
     checkEdit((MainModel m) {
       m.viewportUiMode = ViewportUiMode.videoOnly;
       m.activeOverlay = kind;
+    });
+  }
+  foreach (page; [1, 2, 0]) {
+    checkEdit((MainModel m) {
+      m.activeOverlay = OverlayKind.tutorial;
+      m.tutorialPage = page;
     });
   }
 }
