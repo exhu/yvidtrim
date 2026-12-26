@@ -6,6 +6,7 @@ import yguilib.controls.dialog : DialogEvents;
 import yguilib.controls.file_dialog : FileDialogEvents;
 import yguilib.controls.message_box : MessageBoxEvents;
 import yguilib.controls.popup_menu : PopupMenuEvents;
+import yguilib.controls.resize_grip : ResizeGripEvents;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
 import yguilib.controls.scrollbars : ScrollbarEvents;
 import yguilib.controls.tabcontrol : TabControlEvents;
@@ -31,6 +32,7 @@ void registerControlEvents(EventRegistry registry) {
   registry.registerSet!FileDialogEvents("yguilib.filedialog");
   registry.registerSet!MessageBoxEvents("yguilib.messagebox");
   registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
+  registry.registerSet!ResizeGripEvents("yguilib.resizegrip");
   registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");
   registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
   registry.registerSet!TabControlEvents("yguilib.tabcontrol");
@@ -48,6 +50,7 @@ unittest {
   assert(registry.hasSet!FileDialogEvents());
   assert(registry.hasSet!MessageBoxEvents());
   assert(registry.hasSet!PopupMenuEvents());
+  assert(registry.hasSet!ResizeGripEvents());
   assert(registry.hasSet!ScrollableTextBoxEvents());
   assert(registry.hasSet!ScrollbarEvents());
   assert(registry.hasSet!TabControlEvents());

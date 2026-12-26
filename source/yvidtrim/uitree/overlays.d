@@ -19,6 +19,8 @@ import yguilib.controls.checkbox_model : CheckboxStateModel;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
   TextDialogBuilder, TextDialogWidgets;
+import yguilib.controls.resize_grip : ResizeGripBuilder,
+  resizeGripWidgetViewName;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxMenuLayerBuilder, ScrollableTextBoxModel;
 import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
@@ -1211,6 +1213,15 @@ void buildOptionsOverlay(
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsAppearancePage");
   buildThemeSection(ui, ow.optionsAppearancePage, events, ow);
   buildUiScaleSection(ui, ow.optionsAppearancePage, events, ow);
+
+  if (ui.getWidgetViews().findByName(resizeGripWidgetViewName) !is null) {
+    ResizeGripBuilder grip;
+    grip.name("optionsResizeGrip")
+      .minFromInitialSize(true)
+      .stretchHeightOnResize(panel.root)
+      .stretchHeightOnResize(ow.optionsPageSwitcher)
+      .build(ui, ow.optionsCard);
+  }
 }
 
 void buildOutputDirSection(

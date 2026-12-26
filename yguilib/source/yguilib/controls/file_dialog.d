@@ -156,6 +156,8 @@ struct FileDialogEvents {
   EventId replaceChosen;
   /// Internal: a directory was read (`Kind.user`).
   EventId directoryRead;
+  /// Internal: the card was resized by its resize grip.
+  EventId resized;
   /// Declared event: how the dialog ended, sent from the card.
   ViewEventDef!FileDialogResult result;
 }
@@ -249,6 +251,12 @@ struct FileDialogBuilder {
   /// `FileDialogEvents.result`); null sends none.
   ref FileDialogBuilder event(EventId id) return {
     fEvent.setId(id);
+    return this;
+  }
+
+  /// Enables or disables the bottom-right resize grip (default true).
+  ref FileDialogBuilder resizable(bool on) return {
+    fSpec.resizable = on;
     return this;
   }
 

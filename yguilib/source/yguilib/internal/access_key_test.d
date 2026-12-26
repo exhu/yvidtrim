@@ -624,7 +624,14 @@ unittest {
       assert(plain.length <= 1);
       working += plain.length;
     }
-    Widget row = card.getChildren()[$ - 1];
+    Widget row;
+    foreach (child; card.getChildren()) {
+      if (child.name == "messageBoxButtons") {
+        row = child;
+        break;
+      }
+    }
+    assert(row !is null);
     size_t withKey = 0;
     foreach (button; row.getChildren()) {
       const bool isPlain = button.name == "messageBoxOkBtn" ||

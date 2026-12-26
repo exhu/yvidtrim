@@ -20,6 +20,8 @@ import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.checkbox_model : CheckboxStateModel;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder;
+import yguilib.controls.resize_grip : ResizeGripBuilder,
+  resizeGripWidgetViewName;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
@@ -285,6 +287,12 @@ private:
       .activation(ActivationOptions.fromAction(fEvents.openFile))
       .accessKey('f')
       .build(ui, row, RectF(0, 0, 190, 34));
+    if (ui.getWidgetViews().findByName(resizeGripWidgetViewName) !is null) {
+      ResizeGripBuilder grip;
+      grip.name("dialogsExportResizeGrip")
+        .minSize(420.0f, 240.0f)
+        .build(ui, exportCard);
+    }
   }
 
   /// Builds the title field of dialog A; its label has the access key.

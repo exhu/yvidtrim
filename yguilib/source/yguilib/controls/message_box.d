@@ -29,6 +29,8 @@ import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
 import yguilib.controls.internal.message_box_icons : errorIcon, infoIcon,
   questionIcon, warningIcon;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
+import yguilib.controls.resize_grip : ResizeGripBuilder,
+  resizeGripWidgetViewName;
 import yguilib.controls.selectable_text : SelectableTextBuilder;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, nullEventId;
@@ -43,7 +45,8 @@ import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.drawing_comp : TextLabel;
 import yguilib.widgets.icon_comp : IconComponent, VectorIcon;
 import yguilib.widgets.input_comp : KeyEvents;
-import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.layout_comp : AlignItems, Dimension, JustifyContent,
+  SizingMode;
 import yguilib.widgets.widget : ViewArguments, ViewComponent, Widget,
   WidgetUpdateScope;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewBase,
@@ -97,6 +100,8 @@ struct MessageBoxEvents {
   EventId pressHelp; /// ditto
   /// Internal: Ctrl+C or Ctrl+Insert.
   EventId copy;
+  /// Internal: the card was resized by its resize grip.
+  EventId resized;
   /// Declared event: the user's choice, sent from the card.
   ViewEventDef!MessageBoxResult result;
 }
@@ -140,7 +145,8 @@ final class MessageBoxWidgetViewController : WidgetViewControllerBase {
     }
     const EventId id = ev.getView().id;
     const Nullable!MessageBoxResult pressed = resultFromPress(fEvents, id);
-    if (pressed.isNull && id != fEvents.copy && id != fDialogEvents.cancel) {
+    if (pressed.isNull && id != fEvents.copy && id != fEvents.resized &&
+        id != fDialogEvents.cancel) {
       return super.handleEvent(ev);
     }
     MessageBoxEntry e = entryAbove(ev.getView().widget);
@@ -151,7 +157,9 @@ final class MessageBoxWidgetViewController : WidgetViewControllerBase {
     if (!isDialogOpen(getUiSystem(), e.card)) {
       return HandleResult.consumed();
     }
-    if (id == fEvents.copy) {
+    if (id == fEvents.resized) {
+      enableResizeReflow(e);
+    } else if (id == fEvents.copy) {
       getUiSystem().setClipboardText(e.copyText());
     } else if (!pressed.isNull) {
       choose(e, pressed.get);
@@ -174,6 +182,23 @@ private:
       }
     }
     return null;
+  }
+
+  static void enableResizeReflow(MessageBoxEntry e) {
+    if (e.hasReflowed) {
+      return;
+    }
+    e.hasReflowed = true;
+    auto textSz = e.text.components.size;
+    textSz.maxWidth = float.infinity;
+    textSz.width = Dimension(1.0f, SizingMode.fraction);
+    textSz.minWidth = 1.0f;
+    e.text.update(WidgetUpdateScope.layout);
+
+    auto bodySz = e.body.components.size;
+    bodySz.height = Dimension(1.0f, SizingMode.fraction);
+    bodySz.minHeight = 1.0f;
+    e.body.update(WidgetUpdateScope.layout);
   }
 
   void choose(MessageBoxEntry e, MessageBoxResult result) {
@@ -256,6 +281,12 @@ struct MessageBoxBuilder {
     return this;
   }
 
+  /// Enables or disables the bottom-right resize grip (default true).
+  ref MessageBoxBuilder resizable(bool on) return {
+    fResizable = on;
+    return this;
+  }
+
   /**
    * Builds the hidden card under `parent` (normally
    * `ui.getDialogLayer()`; allowed to be null in tests). Dialogs are shown
@@ -277,11 +308,19 @@ struct MessageBoxBuilder {
       "another message box has this namePrefix");
     Widget card = buildCard(ui, parent, prefix);
     buildHeader(ui, card, prefix, events, dismiss);
-    Widget text = buildBody(ui, card, prefix);
+    BodyWidgets bodyW = buildBody(ui, card, prefix);
     buildButtons(ui, card, prefix, events, results);
+    if (fResizable &&
+        ui.getWidgetViews().findByName(resizeGripWidgetViewName) !is null) {
+      ResizeGripBuilder grip;
+      grip.name(prefix ~ "ResizeGrip")
+        .minSize(look.minWidth, DialogStyle.init.minResizeHeight)
+        .event(events.resized)
+        .build(ui, card);
+    }
 
     addView(ui, card, events);
-    auto entry = new MessageBoxEntry(card, text);
+    auto entry = new MessageBoxEntry(card, bodyW.row, bodyW.text);
     entry.title = fTitle;
     entry.message = fMessage;
     entry.results = results;
@@ -291,6 +330,11 @@ struct MessageBoxBuilder {
   }
 
 private:
+  struct BodyWidgets {
+    Widget row;
+    Widget text;
+  }
+
   string fPrefix;
   string fTitle = "";
   string fMessage = "";
@@ -298,18 +342,14 @@ private:
   MessageBoxIcon fIcon;
   bool fHelp;
   int fDefault = 1;
+  bool fResizable = true;
   EventChoice fEvent;
 
   Widget buildCard(UiSystem ui, Widget parent, string prefix) {
     DialogCardBuilder cb;
-    Widget card = cb.name(prefix ~ "Card")
+    return cb.name(prefix ~ "Card")
       .autoSize(look.minWidth)
       .build(ui, parent);
-    const DialogStyle dialog = DialogStyle.init;
-    card.components.size.maxWidth = look.iconSize + look.iconGap +
-      look.textMaxWidth +
-      2.0f * (dialog.cardPadding + dialog.cardBorderWidth);
-    return card;
   }
 
   void buildHeader(
@@ -328,8 +368,8 @@ private:
       .build(ui, card);
   }
 
-  /// Returns the text widget.
-  Widget buildBody(UiSystem ui, Widget card, string prefix) {
+  /// Returns the body row and text widget.
+  BodyWidgets buildBody(UiSystem ui, Widget card, string prefix) {
     Widget row = makeRow(ui, card, prefix ~ "Body", look.iconGap)
       .alignItems(AlignItems.center)
       .build();
@@ -349,11 +389,12 @@ private:
       icon.components.icon.setIcon(glyphFromIcon(fIcon));
     }
     SelectableTextBuilder tb;
-    return tb.name(prefix ~ "Text")
+    Widget text = tb.name(prefix ~ "Text")
       .text(fMessage)
       .color(look.textColor)
       .sizing(SizeOptions().withMaxWidth(look.textMaxWidth))
       .build(ui, row, RectF(0, 0, 0, 0));
+    return BodyWidgets(row, text);
   }
 
   void buildButtons(
@@ -426,16 +467,20 @@ enum look = MessageBoxStyle.init;
 final class MessageBoxEntry {
   @disable this();
 
-  this(Widget card, Widget text) {
+  this(Widget card, Widget bodyRow, Widget text) {
     assert(card !is null, "card must not be null");
+    assert(bodyRow !is null, "bodyRow must not be null");
     assert(text !is null && text.components.textView !is null,
       "text must be a text view");
     this.card = card;
+    this.body = bodyRow;
     this.text = text;
   }
 
   Widget card;
+  Widget body;
   Widget text;
+  bool hasReflowed;
   string title;
   string message;
   const(MessageBoxResult)[] results;
@@ -1046,4 +1091,46 @@ unittest {
   assert(large.rect.width > small.rect.width);
   assert(large.rect.width <= large.components.size.maxWidth);
   assert(large.rect.height > small.rect.height);
+}
+
+// Resizing a MessageBox switches its text and body to fill the resized card.
+unittest {
+  import yguilib.controls.resize_grip : registerResizeGrip, ResizeGripEvents,
+    ResizeGripSize;
+  import yguilib.widgets.input_comp : MouseEvent;
+
+  auto f = new MessageBoxFixture();
+  auto gripCtrl = registerResizeGrip(f.ui);
+  const gripEvents = f.ui.getEvents().set!ResizeGripEvents();
+
+  MessageBoxBuilder b;
+  Widget card = b.namePrefix("rz")
+    .title("Notice")
+    .message("Long message text")
+    .build(f.ui, f.layer);
+  Widget grip = f.find(card, "rzResizeGrip");
+  assert(grip !is null);
+  assert(card.getChildren()[$ - 1] is grip);
+
+  showDialog(f.ui, card);
+  card.rect = RectF(100, 100, 360, 200);
+  const down = MouseEvent.AppEventViewValue.pack(
+    MouseEvent.PackParams(0, 0, 1, true, 0, 0, 455, 295)
+  );
+  const drag = MouseEvent.AppEventViewValue.pack(
+    MouseEvent.PackParams(0, 0, 1, true, 0, 0, 555, 345)
+  );
+  gripCtrl.handleEvent(
+    ViewAppEventBuilder(gripEvents.mouseDown).widget(grip).payload(down).build()
+  );
+  gripCtrl.handleEvent(
+    ViewAppEventBuilder(gripEvents.mouseDrag).widget(grip).payload(drag).build()
+  );
+  f.pump();
+
+  Widget text = f.find(card, "rzText");
+  Widget bodyRow = f.find(card, "rzBody");
+  assert(text.components.size.maxWidth == float.infinity);
+  assert(text.components.size.width.mode == SizingMode.fraction);
+  assert(bodyRow.components.size.height.mode == SizingMode.fraction);
 }

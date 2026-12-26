@@ -627,6 +627,57 @@ struct DialogStyle {
   Insets headerButtonPadding = Insets.vh(4.0f, 10.0f);
   /// Caption font size of the header text buttons in points.
   float headerButtonFontSize = 12.5f;
+  /// Fallback minimum width when resizing a dialog with no explicit minWidth.
+  float minResizeWidth = 240.0f;
+  /// Fallback minimum height when resizing a dialog with no explicit minHeight.
+  float minResizeHeight = 160.0f;
+  /// Minimum clearance from parent/window edges when clamping resized dialogs.
+  float resizeMargin = 8.0f;
+}
+
+/// Visual styling and sizing of a `ResizeGrip` corner handle.
+struct ResizeGripStyle {
+  /// Side of the square hit-test box in logical units.
+  float size = 14.0f;
+  /// Side of the diagonal grip vector icon in logical units.
+  float iconSize = 12.0f;
+  /// Stroke width of the diagonal grip lines in logical units.
+  float iconStrokeWidth = 1.5f;
+  /// Distance from the parent's inner border edge to the grip's outer edge.
+  float cornerInset = 3.0f;
+  /// Resting icon colour.
+  ThemeColor color = fromRole(ColorRole.textMuted);
+  /// Hovered icon colour.
+  ThemeColor hoverColor = fromRole(ColorRole.text);
+  /// Active (pressed / dragging) icon colour.
+  ThemeColor activeColor = fromRole(ColorRole.accent);
+  float hoverInSec = 0.12f;
+  float hoverOutSec = 0.18f;
+  float pressInSec = 0.05f;
+  float pressOutSec = 0.12f;
+
+  /// Returns a `ButtonStyle` for `StateLook` with transparent bg and border.
+  ButtonStyle stateLookStyle() const {
+    const transparent = ThemeColor(ColorF(0, 0, 0, 0));
+    ButtonStyle s;
+    s.normal = WidgetColors(transparent, transparent, color);
+    s.hovered = WidgetColors(transparent, transparent, hoverColor);
+    s.pressed = WidgetColors(transparent, transparent, activeColor);
+    s.checked = WidgetColors(transparent, transparent, activeColor);
+    s.disabled = WidgetColors(
+      transparent, transparent, defaultDisabledColors.text
+    );
+    s.relief = reliefFlat;
+    s.pressedRelief = reliefFlat;
+    s.checkedRelief = reliefFlat;
+    s.disabledRelief = reliefFlat;
+    s.sinkPx = 0.0f;
+    s.hoverInSec = hoverInSec;
+    s.hoverOutSec = hoverOutSec;
+    s.pressInSec = pressInSec;
+    s.pressOutSec = pressOutSec;
+    return s;
+  }
 }
 
 /// Visual styling and sizing of the message box.
@@ -662,6 +713,8 @@ struct FileDialogStyle {
   float cardMargin = 8.0f;
   /// The card gets no narrower than this.
   float cardMinWidth = 560.0f;
+  /// The card gets no shorter than this.
+  float cardMinHeight = 360.0f;
   /// Extra card width for the preview pane.
   float previewWidth = 240.0f;
   /// The preview is hidden in a narrower card, to leave space for the names.

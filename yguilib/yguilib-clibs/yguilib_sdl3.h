@@ -584,6 +584,19 @@ int yguilib_sdl3_warp_mouse_in_window(uint32_t window_id, float x, float y);
  */
 const char *yguilib_sdl3_get_gamepad_name(uint32_t gamepad_id);
 
+typedef enum yguilib_sdl3_SystemCursor {
+  YGUILIB_SDL3_CURSOR_DEFAULT = 0,
+  YGUILIB_SDL3_CURSOR_NWSE_RESIZE = 1
+} yguilib_sdl3_SystemCursor;
+
+/**
+ * Sets the active OS mouse cursor to a standard system cursor.
+ *
+ * @param cursor System cursor identifier.
+ * @return 0 on success, or -1 if uninitialized, invalid, or SDL fails.
+ */
+int yguilib_sdl3_set_system_cursor(yguilib_sdl3_SystemCursor cursor);
+
 #ifdef __cplusplus
 }
 #endif

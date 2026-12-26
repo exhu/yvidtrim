@@ -61,7 +61,7 @@ import yguilib.widgets.internal.tooltip_system : TooltipSystem;
 import yguilib.widgets.internal.virtlist_system : VirtListSystem;
 import yguilib.widgets.internal.video_system : VideoSystem;
 import yguilib.widgets.system : SystemEventResult, WidgetSystem;
-import yguilib.window : Window;
+import yguilib.window : SystemCursor, Window;
 import yguilib.internal.frame_clock : fallbackRefreshHz, FrameClock;
 import yguilib.internal.timer_service : TimerEntry, TimerService;
 
@@ -347,6 +347,17 @@ class UiSystemImpl : UiSystem {
     if (fMainWindow !is null) {
       fMainWindow.setTitle(title);
     }
+  }
+
+  override void setSystemCursor(SystemCursor cursor) {
+    fSystemCursor = cursor;
+    if (fMainWindow !is null) {
+      fMainWindow.setSystemCursor(cursor);
+    }
+  }
+
+  override SystemCursor getSystemCursor() const {
+    return fSystemCursor;
   }
 
   override Window getMainWindow() {
@@ -1145,6 +1156,7 @@ private:
   uint fNextWidgetId = 1;
   bool fHeadlessFullscreen = false;
   string fHeadlessClipboard;
+  SystemCursor fSystemCursor = SystemCursor.default_;
 }
 
 ////// TESTS /////

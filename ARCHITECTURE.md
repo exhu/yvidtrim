@@ -44,6 +44,7 @@ yvidtrim/
 │   │   │   ├── tooltip.d, selectable_text.d # Tooltip; SelectableTextBuilder
 │   │   │   ├── popup_menu.d, text_input.d # Menus; TextInputBuilder (+menu)
 │   │   │   ├── ui_layers.d, dialog.d, message_box.d # Layers; dialogs
+│   │   │   ├── resize_grip.d         # Draggable corner resize grip
 │   │   │   ├── register.d            # registerStandardControls(ui)
 │   │   │   ├── file_dialog.d, file_dialog_controller.d # FileDialogBuilder
 │   │   │   └── tabcontrol.d, tabbed_panel.d, virtlist.d # Tabs; VirtList

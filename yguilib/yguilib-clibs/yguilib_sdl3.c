@@ -442,8 +442,20 @@ int yguilib_sdl3_init(void) {
   return 0;
 }
 
+static SDL_Cursor *g_system_cursors[2] = {NULL, NULL};
+
+static void destroy_system_cursors(void) {
+  for (int i = 0; i < 2; ++i) {
+    if (g_system_cursors[i]) {
+      SDL_DestroyCursor(g_system_cursors[i]);
+      g_system_cursors[i] = NULL;
+    }
+  }
+}
+
 void yguilib_sdl3_quit(void) {
   if (g_sdl_initialized) {
+    destroy_system_cursors();
     close_all_gamepads();
     SDL_Quit();
     g_sdl_initialized = 0;
@@ -862,4 +874,31 @@ const char *yguilib_sdl3_get_gamepad_name(uint32_t gamepad_id) {
     }
   }
   return NULL;
+}
+
+int yguilib_sdl3_set_system_cursor(yguilib_sdl3_SystemCursor cursor) {
+  if (!g_sdl_initialized) {
+    return -1;
+  }
+  SDL_SystemCursor sdl_cursor;
+  int slot = -1;
+  switch (cursor) {
+    case YGUILIB_SDL3_CURSOR_DEFAULT:
+      sdl_cursor = SDL_SYSTEM_CURSOR_DEFAULT;
+      slot = 0;
+      break;
+    case YGUILIB_SDL3_CURSOR_NWSE_RESIZE:
+      sdl_cursor = SDL_SYSTEM_CURSOR_NWSE_RESIZE;
+      slot = 1;
+      break;
+    default:
+      return -1;
+  }
+  if (!g_system_cursors[slot]) {
+    g_system_cursors[slot] = SDL_CreateSystemCursor(sdl_cursor);
+    if (!g_system_cursors[slot]) {
+      return -1;
+    }
+  }
+  return SDL_SetCursor(g_system_cursors[slot]) ? 0 : -1;
 }

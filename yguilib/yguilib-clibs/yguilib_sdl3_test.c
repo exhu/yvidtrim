@@ -182,10 +182,13 @@ static void test_pinch_ratio(void) {
 int main(void) {
   test_pinch_ratio();
 
-  // Not initialized yet: clipboard and gamepad calls must fail cleanly.
+  // Not initialized yet: clipboard, gamepad and cursor calls must fail cleanly.
   assert(yguilib_sdl3_set_clipboard_text("x") == -1);
   assert(yguilib_sdl3_get_clipboard_text() == NULL);
   assert(yguilib_sdl3_get_gamepad_name(0) == NULL);
+  assert(
+    yguilib_sdl3_set_system_cursor(YGUILIB_SDL3_CURSOR_DEFAULT) == -1
+  );
 
   int init_res = yguilib_sdl3_init();
   assert(init_res == 0);
@@ -319,6 +322,17 @@ int main(void) {
   (void)yguilib_sdl3_set_relative_mouse_mode(wid, 1);
   (void)yguilib_sdl3_set_relative_mouse_mode(wid, 0);
   assert(yguilib_sdl3_warp_mouse_in_window(wid, 10.0f, 10.0f) == 0);
+
+  // System cursor: invalid id fails; valid ids return 0 or -1 on dummy driver.
+  assert(
+    yguilib_sdl3_set_system_cursor((yguilib_sdl3_SystemCursor)99) == -1
+  );
+  const int cur_nwse =
+    yguilib_sdl3_set_system_cursor(YGUILIB_SDL3_CURSOR_NWSE_RESIZE);
+  assert(cur_nwse == 0 || cur_nwse == -1);
+  const int cur_def =
+    yguilib_sdl3_set_system_cursor(YGUILIB_SDL3_CURSOR_DEFAULT);
+  assert(cur_def == 0 || cur_def == -1);
 
   yguilib_sdl3_gl_destroy_context(ctx);
   yguilib_sdl3_destroy_window(win);

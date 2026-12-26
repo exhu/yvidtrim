@@ -252,8 +252,7 @@ struct TabbedPanelBuilder {
       .build(ui, root, RectF(0, 0, 0, 0));
 
     Widget content = buildContent(ui, root, rootName, swTr);
-    if (fDirection == FlexDirection.column &&
-        rootSize.height.mode != SizingMode.auto_) {
+    if (rootSize.height.mode != SizingMode.auto_) {
       // Only `stretch` would not last: layout re-measures auto heights.
       content.components.size.height = Dimension(1.0f, SizingMode.fraction);
     }
@@ -697,4 +696,20 @@ unittest {
       p.content.components.border.openSide == OpenSide.none);
     ui.releaseWidget(root);
   }
+}
+
+// Row tabs with a non-auto root height stretch the content panel vertically.
+unittest {
+  import yguilib.controls.tabcontrol : registerTabControl;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+
+  auto ui = new UiSystemImpl(null);
+  registerTabControl(ui);
+
+  TabbedPanelBuilder b;
+  auto p = b.tabs(["One", "Two"])
+    .direction(FlexDirection.row)
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFractionHeight(1.0f))
+    .build(ui, null, RectF(0, 0, 500, 300));
+  assert(p.content.components.size.height.mode == SizingMode.fraction);
 }

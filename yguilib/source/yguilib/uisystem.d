@@ -8,7 +8,7 @@ import yguilib.settings : UiSettingsModel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
-import yguilib.window : Window;
+import yguilib.window : SystemCursor, Window;
 import yguilib.object_registry : ObjectRegistry;
 
 interface UiRegistry {
@@ -108,6 +108,12 @@ interface UiSystem : WidgetSystemHost {
 
   /// Updates the main window title (a no-op when headless).
   void setWindowTitle(string title);
+
+  /// Sets the active OS system mouse cursor (recorded in headless mode).
+  void setSystemCursor(SystemCursor cursor);
+
+  /// Returns the active OS system mouse cursor.
+  SystemCursor getSystemCursor() const;
 
   /// Physical pixels per logical unit of the main window (1.0 headless).
   float getPixelScaling() const;

@@ -953,6 +953,14 @@ extern(C) nothrow @nogc {
 
   /// Returns borrowed UTF-8 name of an open gamepad, or null if unknown/closed.
   const(char)* yguilib_sdl3_get_gamepad_name(uint gamepadId);
+
+  enum yguilib_sdl3_SystemCursor {
+    default_ = 0,
+    nwseResize = 1,
+  }
+
+  /// Sets the active OS system cursor. Returns 0 on success or -1 on failure.
+  int yguilib_sdl3_set_system_cursor(yguilib_sdl3_SystemCursor cursor);
 }
 
 unittest {

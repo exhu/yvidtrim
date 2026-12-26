@@ -14,9 +14,10 @@ import yguilib.controls.file_dialog : FileDialogEvents, FileDialogMode,
 import yguilib.controls.internal.file_dialog_model : errorFromNewName,
   FileDialogStatus, FileSortColumn, nameWithFilterSuffix, pathFromTyped;
 import yguilib.controls.internal.file_dialog_view : FileDialogEntry,
-  FileDialogWidgetView, fitCardWidth, look, PendingAction;
+  FileDialogWidgetView, fitCardSize, look, PendingAction;
 import yguilib.controls.message_box : MessageBoxBuilder, MessageBoxButtons,
   MessageBoxIcon, MessageBoxResult;
+import yguilib.controls.resize_grip : ResizeGripSize;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
@@ -30,6 +31,7 @@ import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.text_edit_comp : TextEditModel, TextEditPayload;
 import yguilib.widgets.widget : Widget;
+import yguilib.widgets.widget_sync : updateVisibility;
 import yguilib.widgets.widget_view : passViewEvent, WidgetViewControllerBase;
 
 /// Turns the internal events of the file dialogs into model changes, reads
@@ -95,7 +97,7 @@ package(yguilib):
       setNameText(e, labelFromName(fileName));
     }
     refresh(e);
-    fitCardWidth(e);
+    fitCardSize(e);
     showDialog(getUiSystem(), card);
     getUiSystem().focusWidget(
       e.nameField !is null ? e.nameField : e.list
@@ -158,7 +160,11 @@ private:
 
   void handleCardEvent(FileDialogEntry e, AppEvent ev) {
     const EventId id = ev.getView().id;
-    if (id == fEvents.listMoved) {
+    if (id == fEvents.resized) {
+      e.hasUserSize = true;
+      const auto sz = ev.getView().payload.get!ResizeGripSize();
+      updateVisibility(e.previewPane, sz.width >= look.previewMinCardWidth);
+    } else if (id == fEvents.listMoved) {
       e.requestedOffset.nullify();
     } else if (id == fEvents.pathEdited) {
       openTypedPath(e, ev.getView().payload.get!TextEditPayload().text);

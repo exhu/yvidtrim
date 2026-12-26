@@ -656,7 +656,7 @@ unittest {
   import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
-  import yguilib.window : Window;
+  import yguilib.window : SystemCursor, Window;
 
   class TestUiSystem : UiSystem {
     AppEvent[] sentEvents;
@@ -729,6 +729,10 @@ unittest {
     }
     override void popController() {}
     override void pushController(Controller c) {}
+    override void setSystemCursor(SystemCursor cursor) {}
+    override SystemCursor getSystemCursor() const {
+      return SystemCursor.default_;
+    }
     override void focusWidget(Widget w) {}
     override bool focusGroupWithName(string name) {
       return false;

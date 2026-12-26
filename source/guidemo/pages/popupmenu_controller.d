@@ -209,6 +209,8 @@ version (unittest) {
 
   /// The main window type, named without importing the window module.
   alias MainWindowType = ReturnType!(UiSystem.getMainWindow);
+  /// The system cursor type, named without importing the window module.
+  alias SystemCursorType = ReturnType!(UiSystem.getSystemCursor);
 
   /**
    * Headless `UiSystem` mirroring the controller stack and queueing sent
@@ -254,6 +256,14 @@ version (unittest) {
 
     override void pushController(Controller c) {
       stack ~= c;
+    }
+
+    override void setSystemCursor(SystemCursorType cursor) {
+      inner.setSystemCursor(cursor);
+    }
+
+    override SystemCursorType getSystemCursor() const {
+      return inner.getSystemCursor();
     }
 
     override void sendAppEvent(AppEvent ev) {

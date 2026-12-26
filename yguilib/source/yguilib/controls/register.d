@@ -14,6 +14,8 @@ import yguilib.controls.file_dialog_controller :
   FileDialogWidgetViewController;
 import yguilib.controls.message_box : MessageBoxWidgetViewController,
   registerMessageBox;
+import yguilib.controls.resize_grip : registerResizeGrip,
+  ResizeGripWidgetViewController;
 import yguilib.controls.scrollable_textbox :
   ScrollableTextBoxWidgetViewController, registerScrollableTextBox;
 import yguilib.controls.scrollbars : ScrollbarWidgetViewController,
@@ -38,6 +40,7 @@ struct StandardControls {
   CheckboxWidgetViewController checkbox;
   MessageBoxWidgetViewController messageBox;
   FileDialogWidgetViewController fileDialog;
+  ResizeGripWidgetViewController resizeGrip;
 }
 
 /**
@@ -68,6 +71,8 @@ StandardControls registerStandardControls(UiSystem ui) {
   ui.pushController(res.messageBox);
   res.fileDialog = registerFileDialog(ui);
   ui.pushController(res.fileDialog);
+  res.resizeGrip = registerResizeGrip(ui);
+  ui.pushController(res.resizeGrip);
   return res;
 }
 
@@ -78,6 +83,7 @@ unittest {
   import yguilib.controls.combobox : comboBoxWidgetViewName;
   import yguilib.controls.file_dialog : fileDialogWidgetViewName;
   import yguilib.controls.message_box : messageBoxWidgetViewName;
+  import yguilib.controls.resize_grip : resizeGripWidgetViewName;
   import yguilib.controls.scrollable_textbox :
     scrollableTextBoxWidgetViewName;
   import yguilib.controls.scrollbars : scrollbarWidgetViewName;
@@ -92,15 +98,15 @@ unittest {
   assert(c.virtList !is null && c.scrollableTextBox !is null);
   assert(c.textInput !is null && c.comboBox !is null);
   assert(c.checkbox !is null && c.messageBox !is null);
-  assert(c.fileDialog !is null);
+  assert(c.fileDialog !is null && c.resizeGrip !is null);
   foreach (name; [
     tabControlWidgetViewName, scrollbarWidgetViewName,
     virtListWidgetViewName, scrollableTextBoxWidgetViewName,
     textInputWidgetViewName, comboBoxWidgetViewName,
     checkboxWidgetViewName, messageBoxWidgetViewName,
-    fileDialogWidgetViewName,
+    fileDialogWidgetViewName, resizeGripWidgetViewName,
   ]) {
     assert(ui.getWidgetViews().findByName(name) !is null);
   }
-  assert(ui.getActiveControllerOrNull() is c.fileDialog);
+  assert(ui.getActiveControllerOrNull() is c.resizeGrip);
 }

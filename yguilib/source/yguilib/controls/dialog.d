@@ -29,6 +29,8 @@ import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
   orDefault;
 import yguilib.controls.popup_menu : PopupMenu;
+import yguilib.controls.resize_grip : ResizeGripBuilder,
+  resizeGripWidgetViewName;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
@@ -174,6 +176,20 @@ struct DialogCardBuilder {
     return this;
   }
 
+  /// Sets minimum width and height constraints on the card's `Size`.
+  ref DialogCardBuilder minSize(float minW, float minH) return {
+    fMinWidth = minW;
+    fMinHeight = minH;
+    return this;
+  }
+
+  /// Sets maximum width and height constraints on the card's `Size`.
+  ref DialogCardBuilder maxSize(float maxW, float maxH) return {
+    fMaxWidth = maxW;
+    fMaxHeight = maxH;
+    return this;
+  }
+
   /// Sets the background colour.
   ref DialogCardBuilder bgColor(C)(C color) return if (isThemeColorArg!C) {
     bg = color;
@@ -201,6 +217,14 @@ struct DialogCardBuilder {
       size = Size.autoSize();
       size.minWidth = cardWidth;
     }
+    if (fMinWidth > 0.0f) {
+      size.minWidth = fMinWidth;
+    }
+    if (fMinHeight > 0.0f) {
+      size.minHeight = fMinHeight;
+    }
+    size.maxWidth = fMaxWidth;
+    size.maxHeight = fMaxHeight;
     auto b = WidgetBuilder.make(ui)
       .parent(parent)
       .name(orDefault(widgetName, "dialogCard"))
@@ -227,6 +251,10 @@ private:
   string widgetName = null;
   float cardWidth = look.cardWidth;
   float cardHeight = look.cardHeight;
+  float fMinWidth = 0.0f;
+  float fMinHeight = 0.0f;
+  float fMaxWidth = float.infinity;
+  float fMaxHeight = float.infinity;
   bool fAutoSize;
   ThemeColor bg = look.cardBg;
   ThemeColor border = look.cardBorder;
@@ -384,6 +412,19 @@ struct TextDialogBuilder {
     return this;
   }
 
+  /// Enables or disables the bottom-right resize grip (default true).
+  ref TextDialogBuilder resizable(bool on) return {
+    fResizable = on;
+    return this;
+  }
+
+  /// Sets the minimum size when resizing (0 uses `DialogStyle` defaults).
+  ref TextDialogBuilder minSize(float minW, float minH) return {
+    fMinWidth = minW;
+    fMinHeight = minH;
+    return this;
+  }
+
   /// Sets the Close button view event (default `DialogEvents.close`); null
   /// builds no Close button.
   ref TextDialogBuilder closeEvent(EventId id) return {
@@ -444,6 +485,13 @@ struct TextDialogBuilder {
         .withMinWidth(1.0f)
         .withMinHeight(1.0f))
       .build(ui, dw.card, RectF(0, 0, cardWidth - pad, bodyHeight));
+    if (fResizable &&
+        ui.getWidgetViews().findByName(resizeGripWidgetViewName) !is null) {
+      ResizeGripBuilder grip;
+      grip.name(prefix ~ "ResizeGrip")
+        .minSize(fMinWidth, fMinHeight)
+        .build(ui, dw.card);
+    }
     return dw;
   }
 
@@ -455,6 +503,9 @@ private:
   EventId fExtraEvent;
   float cardWidth = look.textCardWidth;
   float cardHeight = look.textCardHeight;
+  float fMinWidth = 0.0f;
+  float fMinHeight = 0.0f;
+  bool fResizable = true;
   ScrollableTextBoxBuilder textBoxBuilder;
 }
 
@@ -750,4 +801,23 @@ unittest {
   showDialog(h.ui, dw.card);
   assert(activeDialog(h.ui) is dw.card);
   assert(dw.card.visible && h.layer.visible);
+}
+
+// TextDialogBuilder attaches a resize grip when ResizeGrip is registered.
+unittest {
+  import yguilib.controls.resize_grip : registerResizeGrip;
+
+  auto h = makeHarness();
+  registerResizeGrip(h.ui);
+
+  TextDialogBuilder tb;
+  auto dw = tb.namePrefix("info").title("Info").build(h.ui, h.layer);
+  assert(dw.card.getChildren()[0] is dw.header);
+  assert(dw.card.getChildren()[$ - 1].name == "infoResizeGrip");
+
+  TextDialogBuilder fixedTb;
+  auto fixedDw = fixedTb.namePrefix("fixed")
+    .resizable(false)
+    .build(h.ui, h.layer);
+  assert(fixedDw.card.getChildren()[$ - 1] is fixedDw.textBox);
 }

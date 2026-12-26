@@ -11,6 +11,12 @@ import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 
+/// Standard OS mouse cursor shapes.
+enum SystemCursor {
+  default_,
+  nwseResize,
+}
+
 // TODO support minimum width and height based on view's Size component.
 class Window {
   this(int width, int height, string title) {
@@ -353,6 +359,27 @@ package(yguilib):
     onDisplayScaleChanged(scaling);
   }
 
+  /// Sets the OS mouse cursor shape, skipping redundant calls.
+  void setSystemCursor(SystemCursor cursor) {
+    if (cursor == fCurrentCursor) {
+      return;
+    }
+    fCurrentCursor = cursor;
+    if (handle is null) {
+      return;
+    }
+    const yguilib_sdl3_SystemCursor sdlCursor =
+      cursor == SystemCursor.nwseResize
+      ? yguilib_sdl3_SystemCursor.nwseResize
+      : yguilib_sdl3_SystemCursor.default_;
+    yguilib_sdl3_set_system_cursor(sdlCursor);
+  }
+
+  /// Returns the last system cursor requested on this window.
+  SystemCursor getSystemCursor() const nothrow @safe @nogc {
+    return fCurrentCursor;
+  }
+
   Renderer renderer;
   uint id;
   int width;
@@ -436,6 +463,7 @@ private:
   ColorF fClearColor;
   string fTitle;
   string fPendingScreenshotPath;
+  SystemCursor fCurrentCursor = SystemCursor.default_;
 
   yguilib_sdl3_Window* handle;
   yguilib_sdl3_GLContext* glContext;

@@ -23,6 +23,8 @@ import yguilib.controls.internal.file_dialog_model : dateTextFromTime,
   sizeTextFromBytes;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
+import yguilib.controls.resize_grip : ResizeGripBuilder,
+  resizeGripWidgetViewName;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListWidgetView, virtListWidgetViewName;
@@ -67,38 +69,46 @@ struct FileDialogSpec {
   const(FileTypeIcon)[] typeIcons;
   const(FilePlace)[] places;
   bool hasNewFolder;
+  bool resizable = true;
   /// Null for none.
   FilePreview preview;
   /// User event of `FileDialogEvents.result`; null suppresses it.
   EventId resultEvent;
 }
 
-/// Makes the card as wide as the style says, or as the window allows. Hides the
-/// preview if there is too little space.
-void fitCardWidth(FileDialogEntry e) {
-  import std.algorithm.comparison : clamp;
+/// Sizes the card to its preferred (or user-resized) dimensions clamped to the
+/// window, and hides the preview pane if there is too little space.
+void fitCardSize(FileDialogEntry e) {
+  import std.algorithm.comparison : clamp, max, min;
 
   assert(e !is null, "e must not be null");
-  const float full = cardWidthFromPreview(e.preview !is null);
+  const float fullW = cardWidthFromPreview(e.preview !is null);
+  const float fullH = look.cardHeight;
   // The root: the layer has no layout before its first dialog.
   Widget root = e.card;
   while (root.getParent() !is null) {
     root = root.getParent();
   }
-  const float space = root.rect.width;
-  // A widget is 1 wide until its first layout.
-  const float width = space <= 1.0f ? full
-    : clamp(space - 2.0f * look.cardMargin, look.cardMinWidth, full);
-  if (assignIfChanged(
-      e.card.components.size.width, Dimension(width, SizingMode.fixed))) {
+  Size sz = e.card.components.size;
+  const float wantW = e.hasUserSize ? sz.width.value : fullW;
+  const float wantH = e.hasUserSize ? sz.height.value : fullH;
+  const float availW = max(1.0f, root.rect.width - 2.0f * look.cardMargin);
+  const float availH = max(1.0f, root.rect.height - 2.0f * look.cardMargin);
+  const float width = root.rect.width <= 1.0f ? wantW
+    : clamp(wantW, min(look.cardMinWidth, availW), availW);
+  const float height = root.rect.height <= 1.0f ? wantH
+    : clamp(wantH, min(look.cardMinHeight, availH), availH);
+
+  bool changed = assignIfChanged(sz.width, Dimension(width, SizingMode.fixed));
+  if (e.hasUserSize || root.rect.height > 1.0f) {
+    if (assignIfChanged(sz.height, Dimension(height, SizingMode.fixed))) {
+      changed = true;
+    }
+  }
+  if (changed) {
     e.card.update(WidgetUpdateScope.layout);
   }
   updateVisibility(e.previewPane, width >= look.previewMinCardWidth);
-}
-
-private float cardWidthFromPreview(bool hasPreview) {
-  return look.cardWidth +
-    (hasPreview ? look.previewWidth + look.gap : 0.0f);
 }
 
 /// Something to do after the directory was read.
@@ -189,6 +199,8 @@ final class FileDialogEntry {
   string previewPath;
   /// File to write if the user agrees to replace it.
   string replacePath;
+  /// True once the user has resized the card via the resize grip.
+  bool hasUserSize;
 
 private:
   ModelTracker!FileDialogModel modelTracker;
@@ -482,6 +494,11 @@ FileDialogEntry buildFileDialogTree(
 
 private:
 
+float cardWidthFromPreview(bool hasPreview) {
+  return look.cardWidth +
+    (hasPreview ? look.previewWidth + look.gap : 0.0f);
+}
+
 /// Access keys of the fixed captions. The path field and the file types have no
 /// caption that could show theirs.
 enum char upKey = 'u';
@@ -519,6 +536,14 @@ struct FileDialogTree {
       buildNameRow();
     }
     buildFooter();
+    if (spec.resizable &&
+        ui.getWidgetViews().findByName(resizeGripWidgetViewName) !is null) {
+      ResizeGripBuilder grip;
+      grip.name(prefix ~ "ResizeGrip")
+        .minSize(look.cardMinWidth, look.cardMinHeight)
+        .event(events.resized)
+        .build(ui, e.card);
+    }
     addView();
     if (spec.hasNewFolder) {
       buildFolderDialog(parent);
@@ -538,16 +563,15 @@ private:
       spec.filters.length != 0;
   }
 
-  /// The height shrinks with the window; see `fitCardWidth` for the width.
+  /// Initial size is fitted to the window in `fitCardSize`.
   Widget buildCard(Widget parent) {
     const float width = cardWidthFromPreview(spec.preview !is null);
     DialogCardBuilder cb;
     Widget card = cb.name(prefix ~ "Card")
       .size(width, look.cardHeight)
+      .minSize(look.cardMinWidth, look.cardMinHeight)
       .build(ui, parent);
     Size size = card.components.size;
-    size.height = Dimension(1.0f, SizingMode.fraction);
-    size.maxHeight = look.cardHeight;
     size.margin = Insets.all(look.cardMargin);
     card.update(WidgetUpdateScope.layout);
     return card;
