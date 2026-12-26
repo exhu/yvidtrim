@@ -240,7 +240,8 @@ struct AppEvent {
     /// Valid when: Kind.keyDown or Kind.keyUp.
     uint windowId = 0;
 
-    /// Layout-dependent virtual key code.
+    /// Layout-dependent virtual key code, without the modifiers applied. In
+    /// a non-Latin layout SDL reports the Latin letter of the key.
     /// Valid when: Kind.keyDown or Kind.keyUp.
     Keycode key;
 
@@ -255,6 +256,12 @@ struct AppEvent {
     /// True if key down was triggered by automatic keyboard repeat.
     /// Valid when: Kind.keyDown.
     bool repeat = false;
+
+    /// Key code in the actual layout, non-Latin ones too, with `mod` applied:
+    /// the code point of the character for a printable key.
+    /// `Keycode.unknown` in an event not made from an SDL one.
+    /// Valid when: Kind.keyDown or Kind.keyUp.
+    Keycode typedKey;
   }
 
   /// Text input and IME composition payload.

@@ -307,7 +307,8 @@ AppEvent makeKeyEvent(
       cast(Keycode)sdlEv.key.key,
       cast(Scancode)sdlEv.key.scancode,
       sdlEv.key.mod,
-      sdlEv.key.repeat != 0
+      sdlEv.key.repeat != 0,
+      cast(Keycode)sdlEv.key.typedKey
     )
   );
 }
@@ -454,6 +455,7 @@ unittest {
   keySdl.key.scancode = 40;
   keySdl.key.mod = 0x0001;
   keySdl.key.repeat = 1;
+  keySdl.key.typedKey = 0x0444;
 
   auto keyApp = appEventFromSdlEvent(keySdl);
   assert(!keyApp.isNull);
@@ -463,6 +465,7 @@ unittest {
   assert((cast(uint)keyApp.get().getKeyData().scancode) == 40);
   assert(keyApp.get().getKeyData().mod == 1);
   assert(keyApp.get().getKeyData().repeat);
+  assert((cast(uint)keyApp.get().getKeyData().typedKey) == 0x0444);
 
   yguilib_sdl3_Event textSdl;
   textSdl.textInput.type = yguilib_sdl3_EventType.textInput;

@@ -127,6 +127,9 @@ extern(C) struct yguilib_sdl3_KeyEvent {
   ushort mod;
   ubyte repeat;
   ubyte padding;
+  /// Keycode in the actual keyboard layout with the modifiers of the event.
+  /// `key` is Latin in a non-Latin layout and ignores the modifiers.
+  uint typedKey;
 }
 
 extern(C) struct yguilib_sdl3_TextEditingEvent {
@@ -212,8 +215,9 @@ static assert(yguilib_sdl3_MouseButtonEvent.sizeof == 20);
 static assert(yguilib_sdl3_MouseButtonEvent.padding.offsetof == 19);
 static assert(yguilib_sdl3_MouseWheelEvent.sizeof == 36);
 static assert(yguilib_sdl3_MouseWheelEvent.integerY.offsetof == 32);
-static assert(yguilib_sdl3_KeyEvent.sizeof == 20);
+static assert(yguilib_sdl3_KeyEvent.sizeof == 24);
 static assert(yguilib_sdl3_KeyEvent.padding.offsetof == 19);
+static assert(yguilib_sdl3_KeyEvent.typedKey.offsetof == 20);
 static assert(yguilib_sdl3_TextEditingEvent.text.offsetof == 8);
 static assert(yguilib_sdl3_TextInputEvent.text.offsetof == 8);
 static assert(yguilib_sdl3_GamepadDeviceEvent.sizeof == 8);

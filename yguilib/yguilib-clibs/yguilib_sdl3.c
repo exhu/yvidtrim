@@ -247,6 +247,11 @@ static int convert_key_text_event(
       dst->key.scancode = (uint32_t)src->key.scancode;
       dst->key.mod = (uint16_t)src->key.mod;
       dst->key.repeat = src->key.repeat ? 1 : 0;
+      dst->key.typed_key = (uint32_t)SDL_GetKeyFromScancode(
+        src->key.scancode,
+        src->key.mod,
+        false
+      );
       return 1;
     case SDL_EVENT_TEXT_EDITING:
       dst->type = YGUILIB_SDL3_EVENT_TEXT_EDITING;

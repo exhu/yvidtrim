@@ -189,8 +189,9 @@ struct VirtListScrollTrackers {
 }
 
 /// Parameters for registering a constructed `VirtList` with
-/// `VirtListWidgetView`. `mainScrollbar`, `crossScrollbar`, and `cornerBox`
-/// may be null in minimal test configurations.
+/// `VirtListWidgetView`. `crossScrollbar` and `cornerBox` are null in a list
+/// without a cross scrollbar; `mainScrollbar` too in minimal test
+/// configurations.
 struct VirtListRegistration {
   Widget viewport = null;
   Widget mainScrollbar = null;
@@ -354,7 +355,8 @@ final class VirtListWidgetView : WidgetViewBase {
     return entryField!"mainScrollbar"(entries, viewWidget);
   }
 
-  /// Returns the cross-axis `Scrollbar` widget for `viewWidget`, or null.
+  /// Returns the cross-axis `Scrollbar` widget for `viewWidget`, or null if
+  /// not registered or built without one.
   Widget crossScrollbar(Widget viewWidget) {
     return entryField!"crossScrollbar"(entries, viewWidget);
   }
@@ -630,24 +632,23 @@ private:
     }
   }
 
+  /// Finds the parts that `VirtListBuilder` has built; without a cross
+  /// scrollbar a row, a bar or the corner box is missing. `viewWidget` is
+  /// allowed to be null.
   static VirtListParts findVirtListParts(Widget viewWidget) {
-    VirtListParts parts;
-    if (viewWidget is null || viewWidget.getChildren().length < 2) {
-      return parts;
+    /// `parent` is allowed to be null; returns null if there is no such child.
+    static Widget childAt(Widget parent, size_t index) {
+      return parent !is null && index < parent.getChildren().length
+        ? parent.getChildren()[index] : null;
     }
-    Widget topRow = viewWidget.getChildren()[0];
-    Widget bottomRow = viewWidget.getChildren()[1];
-    Widget rightBar = (topRow.getChildren().length >= 2)
-      ? topRow.getChildren()[1]
-      : null;
-    Widget bottomBar = (bottomRow.getChildren().length >= 1)
-      ? bottomRow.getChildren()[0]
-      : null;
-    parts.viewport =
-      (topRow.getChildren().length >= 1) ? topRow.getChildren()[0] : null;
-    parts.cornerBox = (bottomRow.getChildren().length >= 2)
-      ? bottomRow.getChildren()[1]
-      : null;
+
+    VirtListParts parts;
+    Widget topRow = childAt(viewWidget, 0);
+    Widget bottomRow = childAt(viewWidget, 1);
+    Widget rightBar = childAt(topRow, 1);
+    Widget bottomBar = childAt(bottomRow, 0);
+    parts.viewport = childAt(topRow, 0);
+    parts.cornerBox = childAt(bottomRow, 1);
     if (parts.viewport !is null &&
         parts.viewport.components.virtList !is null) {
       parts.dir = parts.viewport.components.virtList.direction;
@@ -834,6 +835,14 @@ struct VirtListBuilder {
     return this;
   }
 
+  /// Shows the cross-axis scrollbar (default on). Off: neither the bar nor the
+  /// corner box is built or takes space, for a list whose items fit the
+  /// viewport across.
+  ref VirtListBuilder crossScrollbar(bool shown) return {
+    hasCrossScrollbar = shown;
+    return this;
+  }
+
   /// Sets visual styling and sizing configuration.
   ref VirtListBuilder style(in VirtListStyle s) return {
     cfg = s;
@@ -908,8 +917,13 @@ private:
   void buildAndRegisterParts(BuildPartsParams p) {
     const float thickness = max(4.0f, cfg.scrollbarThickness);
     const float sbGap = max(0.0f, cfg.scrollbarGap);
-    const float topH = max(1.0f, p.rect.height - thickness - sbGap);
-    const float vpW = max(1.0f, p.rect.width - thickness - sbGap);
+    const bool isColumn = (listDirection == FlexDirection.column);
+    const bool hasRightBar = isColumn || hasCrossScrollbar;
+    const bool hasBottomBar = !isColumn || hasCrossScrollbar;
+    const float topH = hasBottomBar
+      ? max(1.0f, p.rect.height - thickness - sbGap) : p.rect.height;
+    const float vpW = hasRightBar
+      ? max(1.0f, p.rect.width - thickness - sbGap) : p.rect.width;
 
     Widget topRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
       "TopRow", p.rect.width, topH, sbGap, false
@@ -917,31 +931,25 @@ private:
     Widget viewport = buildViewport(p.ui, topRow, p.rootName, vpW, topH);
 
     const long mainStep = max(1L, cast(long) round(getEffItemSize()));
-    auto mainTracker = makeScrollTracker(mainStep);
-    auto crossTracker = makeScrollTracker(cast(long) defaultVirtListCrossStep);
-    const bool isColumn = (listDirection == FlexDirection.column);
-
-    AttachedScrollbarSpec vSpec = makeScrollbarSpec(
-      p.rootName ~ "VScroll", FlexDirection.column, thickness, topH
+    auto trackers = VirtListScrollTrackers(
+      makeScrollTracker(mainStep),
+      makeScrollTracker(cast(long) defaultVirtListCrossStep)
     );
-    vSpec.event = isColumn ? p.ev.mainScroll : p.ev.crossScroll;
-    Widget rightBar = buildAttachedScrollbar(
-      p.ui, topRow, isColumn ? mainTracker : crossTracker, vSpec
-    );
-    Widget bottomRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
-      "BottomRow", p.rect.width, thickness, sbGap, true
-    ));
-    AttachedScrollbarSpec hSpec = makeScrollbarSpec(
-      p.rootName ~ "HScroll", FlexDirection.row, thickness, vpW
-    );
-    hSpec.event = isColumn ? p.ev.crossScroll : p.ev.mainScroll;
-    Widget bottomBar = buildAttachedScrollbar(
-      p.ui, bottomRow, isColumn ? crossTracker : mainTracker, hSpec
-    );
-    Widget cornerBox = buildCornerBox(p.ui, bottomRow, p.rootName, thickness);
+    Widget rightBar = hasRightBar
+      ? buildBar(p, topRow, FlexDirection.column, topH, trackers) : null;
+    Widget bottomBar = null;
+    Widget cornerBox = null;
+    if (hasBottomBar) {
+      Widget bottomRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
+        "BottomRow", p.rect.width, thickness, sbGap, true
+      ));
+      bottomBar = buildBar(p, bottomRow, FlexDirection.row, vpW, trackers);
+      if (hasRightBar) {
+        cornerBox = buildCornerBox(p.ui, bottomRow, p.rootName, thickness);
+      }
+    }
 
     p.root.update(WidgetUpdateScope.parentView);
-    auto scrollTrackers = VirtListScrollTrackers(mainTracker, crossTracker);
     auto reg = VirtListRegistration()
       .withViewport(viewport)
       .withMainScrollbar(isColumn ? rightBar : bottomBar)
@@ -954,26 +962,33 @@ private:
       )) {
       vlv.registerVirtList(
         p.root, fModel.require("virtlist model is not bound"),
-        scrollTrackers, reg
+        trackers, reg
       );
     }
   }
 
-  /// Returns the scrollbar spec without its event.
-  AttachedScrollbarSpec makeScrollbarSpec(
-    string barName,
-    FlexDirection dir,
-    float thickness,
-    float mainLength
+  /// Builds the scrollbar along `barDirection` into `row`: the main-axis one
+  /// if that is the direction of the list, else the cross-axis one.
+  Widget buildBar(
+    BuildPartsParams p,
+    Widget row,
+    FlexDirection barDirection,
+    float mainLength,
+    ref VirtListScrollTrackers trackers
   ) {
+    const bool isMain = barDirection == listDirection;
     AttachedScrollbarSpec spec;
-    spec.name = barName;
-    spec.direction = dir;
-    spec.thickness = thickness;
+    spec.name = p.rootName ~
+      (barDirection == FlexDirection.column ? "VScroll" : "HScroll");
+    spec.direction = barDirection;
+    spec.thickness = max(4.0f, cfg.scrollbarThickness);
     spec.mainLength = mainLength;
     spec.style = cfg.scrollbarStyle;
     spec.registry = fRegistry;
-    return spec;
+    spec.event = isMain ? p.ev.mainScroll : p.ev.crossScroll;
+    return buildAttachedScrollbar(
+      p.ui, row, isMain ? trackers.main : trackers.cross, spec
+    );
   }
 
   Widget buildRow(
@@ -1067,6 +1082,7 @@ private:
   float customItemGap = -1.0f;
   float customDefaultItemSize = 0.0f;
   bool stretchCross = false;
+  bool hasCrossScrollbar = true;
   VirtListStyle cfg;
 }
 
@@ -1553,6 +1569,98 @@ unittest {
   assert(sbView.incButton(mainSb).inputEnabled);
 
   ui.releaseWidget(listRoot);
+}
+
+version (unittest) {
+  /// Lays out `root` and its list, and passes the metrics to `ctrl`.
+  void layoutListForTest(
+    Widget root,
+    VirtListWidgetView view,
+    VirtListWidgetViewController ctrl
+  ) {
+    import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
+    import yguilib.widgets.internal.layout_system : LayoutSystem;
+    import yguilib.widgets.internal.virtlist_system : VirtListSystem;
+    import yguilib.widgets.system : WidgetSystemContext;
+    import yguilib.widgets.test_fixture : MockWidgetSystemHost;
+
+    auto host = new MockWidgetSystemHost();
+    host.getWidgetViews().register(virtListWidgetViewName, view);
+    WidgetSystemContext ctx;
+    ctx.host = host;
+    ctx.root = root;
+    ctx.unclippedWidgets = new VisibleWidgetsCollector()
+      .collectVisibleWithViewport(root, 400, 300, true).dup;
+    ctx.visibleWidgets = ctx.unclippedWidgets;
+    new LayoutSystem().layout(ctx);
+    auto listSystem = new VirtListSystem(host);
+    listSystem.layout(ctx);
+    listSystem.postLayout(ctx);
+    foreach (ev; host.sentEvents) {
+      ctrl.handleEvent(ev);
+    }
+    view.update();
+  }
+}
+
+// Without the cross scrollbar in both directions: the parts, the space of the
+// viewport, scrolling, and binding a model to the unregistered tree.
+unittest {
+  import yguilib.uisystem : makeHeadlessUiSystem;
+
+  auto ui = makeHeadlessUiSystem();
+  registerScrollbars(ui);
+  auto ctrl = registerVirtList(ui);
+  auto view = findWidgetView!VirtListWidgetView(ui, virtListWidgetViewName);
+  const events = ui.getEvents().set!VirtListEvents();
+
+  foreach (dir; [FlexDirection.column, FlexDirection.row]) {
+    const bool isColumn = dir == FlexDirection.column;
+    auto provider = new DemoTestRowProvider(ui);
+    provider.isRow = !isColumn;
+    VirtListStyle style;
+    VirtListBuilder b;
+    Widget root = b
+      .name("noCross")
+      .model(VirtListModel.withCount(100))
+      .provider(provider)
+      .direction(dir)
+      .crossScrollbar(false)
+      .defaultItemSize(40.0f)
+      .style(style)
+      .build(ui, null, RectF(0, 0, 400, 300));
+    verifyAllNamed(root);
+    assert(root.getChildren().length == (isColumn ? 1 : 2));
+
+    void check(size_t itemsCount) {
+      Widget vp = view.viewport(root);
+      Widget bar = view.mainScrollbar(root);
+      assert(vp !is null && bar !is null);
+      assert(view.crossScrollbar(root) is null);
+      assert(bar.components.flexContainer.direction == dir);
+      assert(vp.components.virtList.itemsCount == itemsCount);
+
+      layoutListForTest(root, view, ctrl);
+      const float taken = style.scrollbarThickness + style.scrollbarGap;
+      assert(vp.rect.width == (isColumn ? 400.0f - taken : 400.0f));
+      assert(vp.rect.height == (isColumn ? 300.0f : 300.0f - taken));
+
+      const offset = ScrollPos(400);
+      ctrl.handleEvent(ViewAppEventBuilder(events.mainScroll)
+        .widget(bar).viewWidget(bar).payload(offset).build());
+      layoutListForTest(root, view, ctrl);
+      assert(view.entries[root].tracker.getModel().firstVisibleIndex > 5);
+      assert(view.entries[root].mainScrollTracker.getModel().value == 400);
+    }
+
+    check(100);
+    view.unregisterViewWidget(root);
+    assert(view.mainScrollbar(root) is null);
+    view.bindModelWithModel(root, VirtListModel.withCount(70));
+    check(70);
+    ui.releaseWidget(root);
+    assert(!view.isWidgetRegistered(root));
+  }
 }
 
 // VirtListBuilder default Size and fluent sizing overrides

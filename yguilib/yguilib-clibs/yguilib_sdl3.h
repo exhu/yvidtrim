@@ -128,6 +128,11 @@ typedef struct yguilib_sdl3_KeyEvent {
   uint16_t mod;
   uint8_t repeat;
   uint8_t padding;
+  /**
+   * Keycode in the actual keyboard layout with the modifiers of the event. The
+   * `key` member is Latin in a non-Latin layout and ignores the modifiers.
+   */
+  uint32_t typed_key;
 } yguilib_sdl3_KeyEvent;
 
 typedef struct yguilib_sdl3_TextEditingEvent {

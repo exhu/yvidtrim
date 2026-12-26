@@ -36,10 +36,14 @@ _Static_assert(
   offsetof(yguilib_sdl3_MouseWheelEvent, integer_y) == 32,
   "MouseWheelEvent.integer_y offset"
 );
-_Static_assert(sizeof(yguilib_sdl3_KeyEvent) == 20, "KeyEvent size");
+_Static_assert(sizeof(yguilib_sdl3_KeyEvent) == 24, "KeyEvent size");
 _Static_assert(
   offsetof(yguilib_sdl3_KeyEvent, padding) == 19,
   "KeyEvent.padding offset"
+);
+_Static_assert(
+  offsetof(yguilib_sdl3_KeyEvent, typed_key) == 20,
+  "KeyEvent.typed_key offset"
 );
 _Static_assert(
   sizeof(yguilib_sdl3_TextEditingEvent) == (sizeof(void *) == 8 ? 24 : 20),
@@ -198,6 +202,24 @@ int main(void) {
   int wait_res = yguilib_sdl3_wait_event(&ev, 1000);
   assert(wait_res == 1);
   assert(ev.type == YGUILIB_SDL3_EVENT_WAKE);
+
+  /* The typed key has the modifiers applied, unlike the keycode. */
+  SDL_Event key_down;
+  SDL_zero(key_down);
+  key_down.type = SDL_EVENT_KEY_DOWN;
+  key_down.key.key = SDLK_A;
+  key_down.key.scancode = SDL_SCANCODE_A;
+  key_down.key.mod = SDL_KMOD_LSHIFT;
+  key_down.key.down = true;
+  assert(SDL_PushEvent(&key_down));
+  do {
+    assert(yguilib_sdl3_wait_event(&ev, 1000) == 1);
+  } while (ev.type != YGUILIB_SDL3_EVENT_KEY_DOWN);
+  assert(ev.key.key == SDLK_A);
+  assert(
+    ev.key.typed_key ==
+    SDL_GetKeyFromScancode(SDL_SCANCODE_A, SDL_KMOD_SHIFT, false)
+  );
 
   int timeout_res = yguilib_sdl3_wait_event(&ev, 10);
   assert(timeout_res == 0);

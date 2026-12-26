@@ -5,7 +5,7 @@
 module yguilib.widgets.internal.key_events_system;
 
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
-import yguilib.events.keyboard : KeyChord, Keycode, Scancode;
+import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.common : scopeRootFromRoot;
 import yguilib.widgets.input_comp : KeyEvents;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -47,8 +47,10 @@ bool capturesAnyKey(Widget focused, Widget scopeRoot) {
  * - Bubble pass, after controllers: the same walk over the other components,
  *   then the ones with `worksUnfocused` among the visible widgets: the topmost
  *   preferred one, else the topmost one.
+ * - A component with `KeyEvents.typed` matches the keys that type a character,
+ *   after its own bindings.
  * - A component with `KeyEvents.anyKey` matches every key that is not only a
- *   modifier, after its own bindings.
+ *   modifier, after its own bindings and `typed`.
  * - A component is skipped while inactive or while its widget or its target is
  *   released, hidden or disabled.
  * - Nothing happens while a viewport is captured.
@@ -89,6 +91,8 @@ private:
     /// Widget sending the event; null if nothing matches.
     Widget target;
     KeyEvents.Binding binding;
+    /// Payload of `KeyEvents.typed`; `Keycode.unknown` for no payload.
+    Keycode typedKey;
   }
 
   SystemEventResult handleKey(
@@ -116,10 +120,11 @@ private:
       return SystemEventResult(false, false);
     }
     if (!k.repeat || m.binding.repeats) {
-      passViewEvent(
-        h, m.target,
-        ViewAppEventBuilder(m.binding.event).widget(m.target).build()
-      );
+      auto builder = ViewAppEventBuilder(m.binding.event).widget(m.target);
+      if (m.typedKey != Keycode.unknown) {
+        builder = builder.payload(m.typedKey);
+      }
+      passViewEvent(h, m.target, builder.build());
     }
     return SystemEventResult(true, false);
   }
@@ -189,6 +194,14 @@ private:
         return Match(target, binding);
       }
     }
+    if (!keys.typed.isNull) {
+      const Keycode typedKey = typedKeyFromKeyData(k);
+      if (typedKey != Keycode.unknown) {
+        return Match(
+          target, KeyEvents.Binding(KeyChord.init, keys.typed, true), typedKey
+        );
+      }
+    }
     if (!keys.anyKey.isNull && !isModifierKey(k)) {
       return Match(
         target, KeyEvents.Binding(KeyChord.init, keys.anyKey, false)
@@ -221,6 +234,20 @@ private:
 
 private:
 
+/// Returns the key code of the character that `k` types, or `Keycode.unknown`
+/// if it types none or is pressed with Ctrl, Alt or Gui.
+Keycode typedKeyFromKeyData(in AppEvent.KeyData k) nothrow @safe @nogc {
+  import std.uni : isGraphical;
+
+  if ((k.mod & (Keymod.ctrl | Keymod.alt | Keymod.gui)) != 0) {
+    return Keycode.unknown;
+  }
+  const Keycode key = k.typedKey != Keycode.unknown ? k.typedKey : k.key;
+  // Keys without a character have codes above the Unicode range.
+  return key <= dchar.max && isGraphical(cast(dchar) key)
+    ? key : Keycode.unknown;
+}
+
 /// True for a key that is only a modifier or a lock. The scancode counts only
 /// without a keycode, so a Caps Lock key remapped to Esc is Esc.
 bool isModifierKey(in AppEvent.KeyData k) nothrow @safe @nogc {
@@ -249,7 +276,6 @@ bool isModifierKey(in AppEvent.KeyData k) nothrow @safe @nogc {
 
 version (unittest) {
   import yguilib.events.event_id : EventId;
-  import yguilib.events.keyboard : Keymod;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.input_comp : Focus;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost, WidgetFixture;
@@ -466,6 +492,124 @@ unittest {
 
   keys.isActive = false;
   assert(!send(Keycode.q, Scancode.q, 0, false));
+}
+
+// `typed`: characters of any layout, after the bindings and before `anyKey`.
+unittest {
+  auto f = new KeysFixture();
+  WidgetSystemContext ctx;
+  ctx.host = f.host;
+  ctx.root = f.root;
+  KeyEvents keys = f.outer.components.keyEvents;
+  keys.typed = EventId(30);
+  keys.capturesFocused = true;
+  f.host.focusWidget(f.leaf);
+
+  /// Sends a key down to the capture pass; returns whether it was consumed.
+  bool send(in AppEvent.KeyData k) {
+    f.host.sentEvents = null;
+    return f.sys.handleCaptureEvent(
+      AppEvent.keyEvent(AppEvent.Kind.keyDown, k), ctx
+    ).consumed;
+  }
+
+  /// True if the key sends only `typed`, with `code` as the payload.
+  bool types(in AppEvent.KeyData k, uint code) {
+    if (!send(k) || f.host.sentEvents.length != 1) {
+      return false;
+    }
+    const view = f.host.sentEvents[0].getView();
+    return view.id == keys.typed && view.widget is f.outer &&
+      view.payload.get!Keycode() == cast(Keycode) code;
+  }
+
+  AppEvent.KeyData keyWithMod(Keycode kc, Scancode sc, uint mod) {
+    return AppEvent.KeyData(1, kc, sc, cast(ushort) mod, false);
+  }
+
+  // Latin; a repeat is sent too.
+  assert(types(keyWithMod(Keycode.q, Scancode.q, 0), 'q'));
+  assert(types(
+    AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, true), 'q'
+  ));
+  assert(types(keyWithMod(Keycode.space, Scancode.space, 0), ' '));
+  // Lock keys and AltGr do not prevent it.
+  assert(types(keyWithMod(
+    Keycode.key1, Scancode.key1, Keymod.num | Keymod.caps | Keymod.mode
+  ), '1'));
+  // Cyrillic, as a keycode and as SDL reports it: with a Latin keycode.
+  assert(types(
+    keyWithMod(cast(Keycode) 'ф', Scancode.a, 0), 'ф'
+  ));
+  assert(types(AppEvent.KeyData(
+    1, Keycode.a, Scancode.a, 0, false, cast(Keycode) 'ф'
+  ), 'ф'));
+  // Shift is applied.
+  assert(types(AppEvent.KeyData(
+    1, Keycode.minus, Scancode.minus, Keymod.lshift, false, cast(Keycode) '_'
+  ), '_'));
+
+  // Control, function, arrow, keypad and modifier keys, and shortcuts.
+  const AppEvent.KeyData[] excluded = [
+    keyWithMod(Keycode.escape, Scancode.escape, 0),
+    keyWithMod(Keycode.return_, Scancode.return_, 0),
+    keyWithMod(Keycode.tab, Scancode.tab, 0),
+    keyWithMod(Keycode.backspace, Scancode.backspace, 0),
+    keyWithMod(Keycode.delete_, Scancode.delete_, 0),
+    keyWithMod(Keycode.f1, Scancode.f1, 0),
+    keyWithMod(Keycode.left, Scancode.left, 0),
+    keyWithMod(Keycode.kp1, Scancode.kp1, 0),
+    keyWithMod(Keycode.leftTab, Scancode.tab, Keymod.lshift),
+    keyWithMod(Keycode.lshift, Scancode.lshift, Keymod.lshift),
+    keyWithMod(Keycode.unknown, Scancode.unknown, 0),
+    keyWithMod(Keycode.q, Scancode.q, Keymod.lctrl),
+    keyWithMod(Keycode.q, Scancode.q, Keymod.ralt),
+    keyWithMod(Keycode.q, Scancode.q, Keymod.lgui),
+  ];
+  foreach (ref k; excluded) {
+    assert(!send(k));
+    assert(f.host.sentEvents.length == 0);
+  }
+
+  // A binding wins; `anyKey` gets only the keys that type nothing.
+  keys.anyKey = EventId(20);
+  assert(send(keyWithMod(Keycode.j, Scancode.j, 0)));
+  assert(f.host.sentEvents[0].getView().id == EventId(1));
+  assert(types(keyWithMod(Keycode.q, Scancode.q, 0), 'q'));
+  assert(send(keyWithMod(Keycode.f1, Scancode.f1, 0)));
+  assert(f.host.sentEvents[0].getView().id == keys.anyKey);
+
+  keys.isActive = false;
+  assert(!send(keyWithMod(Keycode.q, Scancode.q, 0)));
+}
+
+// `typed` obeys `capturesFocused` and `worksUnfocused`.
+unittest {
+  auto f = new KeysFixture();
+  WidgetSystemContext ctx;
+  ctx.host = f.host;
+  ctx.root = f.root;
+  ctx.visibleWidgets = [VisibleWidget(f.outer, f.outer.rect)];
+  const AppEvent press = AppEvent.keyEvent(
+    AppEvent.Kind.keyDown,
+    AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
+  );
+  KeyEvents keys = f.outer.components.keyEvents;
+  keys.typed = EventId(30);
+
+  // Unfocused.
+  assert(!f.sys.handleCaptureEvent(press, ctx).consumed);
+  assert(f.sys.handleEvent(press, ctx).consumed);
+  keys.worksUnfocused = false;
+  assert(!f.sys.handleEvent(press, ctx).consumed);
+
+  // Focused: only in the pass that `capturesFocused` selects.
+  f.host.focusWidget(f.leaf);
+  assert(!f.sys.handleCaptureEvent(press, ctx).consumed);
+  assert(f.sys.handleEvent(press, ctx).consumed);
+  keys.capturesFocused = true;
+  assert(f.sys.handleCaptureEvent(press, ctx).consumed);
+  assert(!f.sys.handleEvent(press, ctx).consumed);
 }
 
 // `capturesAnyKey` agrees with what the capture pass takes.

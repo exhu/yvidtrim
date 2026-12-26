@@ -82,6 +82,12 @@ final class KeyEvents : WidgetComponent {
     bool repeats;
   }
   Binding[] bindings;
+  /// Sent for a key down that types a character, without Ctrl, Alt or Gui,
+  /// that none of `bindings` matches (null = off), also when it repeats. The
+  /// payload is a `Keycode` whose value is the code point typed in the current
+  /// layout, so Shift gives upper case. The space counts; control, function,
+  /// arrow and keypad keys do not. The key does not reach `anyKey`.
+  EventId typed;
   /// Sent without payload for a key down that none of `bindings` matches,
   /// whatever its modifiers (null = off). A repeated key is consumed without
   /// an event. Keys that are only modifiers or locks (Shift, Ctrl, Alt, Gui,
@@ -273,6 +279,7 @@ final class MouseEvent : WidgetComponent {
     float relY = 0.0f;
     float windowX = 0.0f;
     float windowY = 0.0f;
+    ubyte clicks = 0;
 
     PackParams* withLocalPos(float x, float y) {
       localX = x;
@@ -301,6 +308,11 @@ final class MouseEvent : WidgetComponent {
       windowY = y;
       return &this;
     }
+
+    PackParams* withClicks(ubyte count) {
+      clicks = count;
+      return &this;
+    }
   }
 
   /// Typed payload passed in `AppEvent.ViewData.payload` to avoid heap
@@ -310,6 +322,9 @@ final class MouseEvent : WidgetComponent {
     ubyte buttons;
     /// True if the cursor is inside the widget's hit area.
     bool inside;
+    /// Clicks in a row of a button event: 1 for a single click, 2 for a double
+    /// one; 0 if the event is not from a button.
+    ubyte clicks;
     /// Cursor X in widget-local space (origin = widget rect left-top).
     float localX = 0.0f;
     /// Cursor Y in widget-local space (origin = widget rect left-top).
@@ -351,6 +366,7 @@ final class MouseEvent : WidgetComponent {
       val.relY = p.relY;
       val.windowX = p.windowX;
       val.windowY = p.windowY;
+      val.clicks = p.clicks;
       return val;
     }
   }
@@ -362,7 +378,7 @@ final class MouseEvent : WidgetComponent {
   EventId mouseUp;
   /// Sent after mouseUp when the primary button is released over the widget
   /// it was pressed on, not covered by another hittable widget. Same payload
-  /// as mouseUp.
+  /// as mouseUp. A double click sends it twice, with `clicks` 1 and then 2.
   EventId click;
   /// mouse entered widget abs rect, mouseMove is sent together with enter/leave
   /// events
@@ -415,6 +431,7 @@ unittest {
   assert(localVal.relY == 0.0f);
   assert(localVal.windowX == 0.0f);
   assert(localVal.windowY == 0.0f);
+  assert(localVal.clicks == 0);
 
   // pack with PackParams fluent builder and round-trip via ViewPayload
   import yguilib.events.payload : ViewPayload;
@@ -424,7 +441,8 @@ unittest {
     .withButtons(2)
     .withInside(false)
     .withRelPos(-3.5f, 4.5f)
-    .withWindowPos(100.0f, 200.0f);
+    .withWindowPos(100.0f, 200.0f)
+    .withClicks(2);
   auto packed = MouseEvent.AppEventViewValue.pack(params);
   ViewPayload vp;
   vp.set(packed);
@@ -437,6 +455,7 @@ unittest {
   assert(unpacked.relY == 4.5f);
   assert(unpacked.windowX == 100.0f);
   assert(unpacked.windowY == 200.0f);
+  assert(unpacked.clicks == 2);
 
   // Focus, DefaultButton, KeyboardEvent defaults
   auto focus = new Focus();
@@ -446,6 +465,7 @@ unittest {
   auto kb = new KeyboardEvent();
   assert(kb.activate.isNull);
   assert(new KeyEvents().anyKey.isNull);
+  assert(new KeyEvents().typed.isNull);
   auto vc = new ViewportCapture();
   assert(vc.contextName.length == 0);
   assert(!vc.captureOnClick);

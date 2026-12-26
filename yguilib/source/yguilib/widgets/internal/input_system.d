@@ -224,24 +224,36 @@ private:
       isEffectivelyVisible(w);
   }
 
+  /// A press or a release of a mouse button.
+  struct ButtonInput {
+    ubyte button;
+    /// Clicks in a row, see `MouseEvent.AppEventViewValue.clicks`.
+    ubyte clicks;
+    PointF pos;
+  }
+
   void handleMouseButton(in AppEvent event, VisibleWidgets widgets) {
-    const p = PointF(event.getMouse().x, event.getMouse().y);
-    const ubyte btn = event.getMouse().button;
+    const mouse = event.getMouse();
+    const input = ButtonInput(
+      mouse.button, mouse.clicks, PointF(mouse.x, mouse.y)
+    );
 
     if (fPersistentCapture !is null) {
-      dispatchPersistentMouseButton(event.getKind(), btn, widgets);
+      dispatchPersistentMouseButton(event.getKind(), input, widgets);
       return;
     }
     if (event.getKind() == AppEvent.Kind.mouseButtonDown) {
-      handleMouseDown(p, btn, widgets);
+      handleMouseDown(input, widgets);
     } else if (event.getKind() == AppEvent.Kind.mouseButtonUp) {
-      handleMouseUp(p, btn, widgets);
+      handleMouseUp(input, widgets);
     }
   }
 
-  void handleMouseDown(PointF p, ubyte btn, VisibleWidgets widgets) {
+  void handleMouseDown(in ButtonInput input, VisibleWidgets widgets) {
     if (hasCursorLock)
       return;
+    const PointF p = input.pos;
+    const ubyte btn = input.button;
     foreach_reverse (ref VisibleWidget vw; widgets) {
       if (!vw.containsPoint(p))
         continue;
@@ -274,7 +286,9 @@ private:
           const float lx = p.x - vw.absRect.x;
           const float ly = p.y - vw.absRect.y;
           auto val = MouseEvent.AppEventViewValue.pack(
-            MouseEvent.PackParams(lx, ly, btn, true, 0.0f, 0.0f, p.x, p.y)
+            MouseEvent.PackParams(
+              lx, ly, btn, true, 0.0f, 0.0f, p.x, p.y, input.clicks
+            )
           );
           sendMouseEvent(w, w.components.mouseEvent.mouseDown, val);
         }
@@ -298,13 +312,14 @@ private:
     }
   }
 
-  void handleMouseUp(PointF upPos, ubyte btn, VisibleWidgets widgets) {
+  void handleMouseUp(in ButtonInput input, VisibleWidgets widgets) {
+    const ubyte btn = input.button;
     if (btn >= maxMouseButtons || pressedWidgets[btn] is null)
       return;
 
     // While locked the reported pointer position is meaningless; the cursor
     // is restored to the press point, so report mouseUp there.
-    const PointF p = hasCursorLock ? lockOrigin : upPos;
+    const PointF p = hasCursorLock ? lockOrigin : input.pos;
     Widget target = pressedWidgets[btn];
     pressedWidgets[btn] = null;
     syncCursorCapture();
@@ -316,7 +331,9 @@ private:
       return;
     }
     const bool isClick = btn == 1 && isTopmostHit(widgets, target, p);
-    sendMouseUp(target, btn, p, isClick, widgets);
+    sendMouseUp(
+      target, ButtonInput(btn, input.clicks, p), isClick, widgets
+    );
     if (btn == 1) {
       endPrimaryPress(target, isClick);
     }
@@ -324,18 +341,24 @@ private:
 
   /// Sends `mouseUp` and, if `isClick`, `click` of `target`.
   void sendMouseUp(
-    Widget target, ubyte btn, PointF p, bool isClick, VisibleWidgets widgets
+    Widget target,
+    in ButtonInput input,
+    bool isClick,
+    VisibleWidgets widgets
   ) {
     MouseEvent me = target.components.mouseEvent;
     if (me is null || (me.mouseUp.isNull && me.click.isNull))
       return;
 
+    const PointF p = input.pos;
     const WidgetHitInfo hit = resolveWidgetRectAndHit(widgets, target, p);
 
     const float lx = p.x - hit.targetRect.x;
     const float ly = p.y - hit.targetRect.y;
     auto val = MouseEvent.AppEventViewValue.pack(
-      MouseEvent.PackParams(lx, ly, btn, hit.inside, 0.0f, 0.0f, p.x, p.y)
+      MouseEvent.PackParams(
+        lx, ly, input.button, hit.inside, 0.0f, 0.0f, p.x, p.y, input.clicks
+      )
     );
     sendMouseEvent(target, me.mouseUp, val);
     if (isClick) {
@@ -551,7 +574,7 @@ private:
 
   void dispatchPersistentMouseButton(
     AppEvent.Kind kind,
-    ubyte btn,
+    in ButtonInput input,
     VisibleWidgets widgets
   ) {
     if (!isPersistentCaptureActive()) {
@@ -574,7 +597,9 @@ private:
     const float lx = p.x - hit.targetRect.x;
     const float ly = p.y - hit.targetRect.y;
     auto val = MouseEvent.AppEventViewValue.pack(
-      MouseEvent.PackParams(lx, ly, btn, true, 0.0f, 0.0f, p.x, p.y)
+      MouseEvent.PackParams(
+        lx, ly, input.button, true, 0.0f, 0.0f, p.x, p.y, input.clicks
+      )
     );
     sendMouseEvent(fPersistentCapture, evId, val);
   }
@@ -1057,6 +1082,57 @@ unittest {
   inputSys.handleEventAndUpdateView(motionIn, visHover);
   inputSys.handleEventAndUpdateView(motionOut, visHover);
   assert(testUi.sentEvents.length == 0);
+}
+
+// A double click: `clicks` of mouseDown, mouseUp and click; 0 for a motion.
+unittest {
+  auto fix = new WidgetFixture();
+  auto testUi = new MockWidgetSystemHost;
+  auto inputSys = new InputSystem(testUi);
+
+  auto row = fix.makeRootWithRect(RectF(0, 0, 100, 50));
+  row.handleInput = true;
+  auto me = new MouseEvent;
+  me.mouseDown = testUi.evId("rowDown");
+  me.mouseUp = testUi.evId("rowUp");
+  me.click = testUi.evId("rowClick");
+  me.mouseMove = testUi.evId("rowMove");
+  row.components.mouseEvent = me;
+  VisibleWidgets vis = [
+    VisibleWidget(row, RectF(0, 0, 100, 50), false, RectF.init)
+  ];
+
+  /// Asserts that `kind` with `clicks` sends `ids` with the same count.
+  void check(AppEvent.Kind kind, ubyte clicks, EventId[] ids) {
+    const bool isButton = kind != AppEvent.Kind.mouseMotion;
+    testUi.sentEvents = null;
+    inputSys.handleEventAndUpdateView(AppEvent.mouseEvent(
+      kind, AppEvent.MouseData(
+        1, 20.0f, 20.0f, 0, 0, 0, isButton ? 1 : 0,
+        kind == AppEvent.Kind.mouseButtonDown, clicks
+      )
+    ), vis);
+    assert(testUi.sentEvents.length == ids.length);
+    foreach (i, id; ids) {
+      const view = testUi.sentEvents[i].getView();
+      assert(view.id == id);
+      assert(
+        view.payload.get!(MouseEvent.AppEventViewValue)().clicks == clicks
+      );
+    }
+  }
+
+  check(AppEvent.Kind.mouseMotion, 0, [me.mouseMove]);
+  foreach (ubyte clicks; 1 .. 3) {
+    check(AppEvent.Kind.mouseButtonDown, clicks, [me.mouseDown]);
+    check(AppEvent.Kind.mouseButtonUp, clicks, [me.mouseUp, me.click]);
+  }
+
+  // A captured viewport gets the count as well.
+  inputSys.setPersistentCapture(row);
+  check(AppEvent.Kind.mouseButtonDown, 2, [me.mouseDown]);
+  check(AppEvent.Kind.mouseButtonUp, 2, [me.mouseUp]);
+  inputSys.clearPersistentCapture();
 }
 
 // Tests 11-12: Nested widgets hover hierarchy and clip rect exclusion.

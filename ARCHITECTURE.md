@@ -100,7 +100,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
            ├─► PopupMenuSystem (-200): open menu eats keys/text/wheel
            ├─► FocusSystem (-100) ──► Tab/Shift+Tab/F6/Shift+F6; Esc/F6 exit cap
            ├─► TextEdit/TextViewSystem (0) ──► text/IME, commit, copy
-           ├─► KeyEvents (1; bubble -60; anyKey), KeyActivation (2: Enter)
+           ├─► KeyEvents (1; bubble -60; typed|any), KeyActivation (2: Enter)
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
         2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
