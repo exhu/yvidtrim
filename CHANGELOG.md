@@ -9,6 +9,16 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `Alt` shortcuts in dialogs: hold `Alt` to underline a letter of each control,
+  then press the letter to press a button, toggle a checkbox or focus a field.
+  They work in the Jump, Options, UI scale and Export dialogs.
+- `yguilib` access keys: `ButtonBuilder.accessKey`, `CheckboxBuilder.accessKey`
+  and the `AccessKey` component for field labels. If several controls of a
+  dialog share a key, it moves the focus between them. Message boxes and the
+  guidemo dialogs page use them.
+
 ## [0.26.0] - 2026-12-26
 
 ### Added

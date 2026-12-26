@@ -90,6 +90,10 @@ Player keyboard shortcuts (also listed in-app via `?`):
   both then open the Crop tab of export options)
 * `Ctrl+Alt+I` / `?` / `Esc` / `q`: Media info / Help / close popup / quit
 
+In dialogs, hold `Alt` to underline the letters of the controls. `Alt` with that
+letter presses a button, toggles a checkbox or focuses a field or a list, for
+example `Alt+O` for `OK`. In Options each tab has its own letters.
+
 ### Theme and UI scale
 The Appearance tab of the export options sets the theme (`Dark`, `Light`, or
 `Light, high contrast`, the default, with black text and stronger outlines) and
@@ -225,6 +229,8 @@ Interactive keyboard controls:
 * `[F6]` / `[Shift+F6]`: Move focus between focus groups
 * `[Enter]` / `[Space]`: Press the focused button; in a dialog `[Enter]` presses
   the default button unless another button is focused
+* `[Alt]`: Hold to underline the access keys of a dialog; `[Alt]` + the letter
+  presses or focuses the control
 * `[M]`: Toggle multiline on interactive TextLabel
 * `[E]`: Toggle overflow ellipsis on interactive TextLabel
 * `[L]`: Cycle alignment (left -> center -> right)

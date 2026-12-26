@@ -39,6 +39,7 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
 import yguilib.widgets.drawing_comp : TextLabel;
+import yguilib.widgets.input_comp : AccessKey;
 import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
   FlexDirection, Insets, JustifyContent, SizingMode;
@@ -147,6 +148,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ "  F6 / Shift+F6    Focus next / previous popup area\n"
     ~ "  Enter / Space    Press the focused popup button\n"
     ~ "  Enter            Press the default popup button (OK, Confirm)\n"
+    ~ "  Alt + letter     Press or focus a control; hold Alt to show letters\n"
     ~ "\n"
     ~ "MOUSE CONTROLS\n"
     ~ "  Video wheel      Zoom at the pointer (also two-finger pinch)\n"
@@ -534,7 +536,9 @@ void buildJumpButtons(
     .alignItems(AlignItems.center)
     .build();
 
-  Widget makeButton(string name, string caption, EventId id, bool isDefault) {
+  Widget makeButton(
+    string name, string caption, char key, EventId id, bool isDefault
+  ) {
     ButtonBuilder btn;
     return btn.name(name)
       .text(caption)
@@ -543,11 +547,14 @@ void buildJumpButtons(
       .padding(4.0f, 10.0f)
       .fontSize(12.5f)
       .activation(ActivationOptions.fromAction(id))
+      .accessKey(key)
       .defaultButton(isDefault)
       .build(ui, row, RectF(0, 0, jumpButtonWidth, jumpButtonHeight));
   }
-  ow.jumpCancelBtn = makeButton("jumpCancelBtn", "Cancel", events.close, false);
-  ow.jumpOkBtn = makeButton("jumpOkBtn", "OK", events.jumpConfirm, true);
+  ow.jumpCancelBtn =
+    makeButton("jumpCancelBtn", "Cancel", 'c', events.close, false);
+  ow.jumpOkBtn =
+    makeButton("jumpOkBtn", "OK", 'o', events.jumpConfirm, true);
 }
 
 /// Captions of the Options tabs, in the order of `OptionsTab`.
@@ -578,16 +585,20 @@ enum float numberFieldWidth = 60.0f;
 /// Colour of the odd/tiny dimensions warning labels.
 enum sizeWarnColor = ThemeColor.fromRole(ColorRole.warning);
 
-/// Builds a captioned numeric input; `namePrefix` starts its widget names.
+/**
+ * Builds a captioned numeric input; `namePrefix` starts its widget names.
+ * Alt+`accessKey` focuses it.
+ */
 Widget buildNumberField(
   UiSystem ui,
   Widget row,
   string namePrefix,
   string labelText,
+  char accessKey,
   EventId editedEvent,
   ref Nullable!(ModelTracker!TextEditModel) trackerSlot
 ) {
-  WidgetBuilder.make(ui)
+  auto label = WidgetBuilder.make(ui)
     .parent(row)
     .name(namePrefix ~ "Label")
     .rect(RectF(0, 0, 14, 20))
@@ -601,11 +612,13 @@ Widget buildNumberField(
   auto tracker = ModelTracker!TextEditModel(new TextEditModel());
   trackerSlot = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
-  return eb.name(namePrefix ~ "Edit")
+  Widget edit = eb.name(namePrefix ~ "Edit")
     .tracker(trackerSlot.get())
     .editedEvent(editedEvent)
     .contextMenu(false)
     .build(ui, row, RectF(0, 0, numberFieldWidth, numberFieldHeight));
+  label.components.accessKey = AccessKey.focusing(accessKey, edit);
+  return edit;
 }
 
 /// Builds a horizontal row of an Options page.
@@ -662,6 +675,7 @@ void buildCropSection(
     .name("optionsCropCheckbox")
     .text("Crop")
     .activation(ActivationOptions.fromCommand(cmds.crop))
+    .accessKey('c')
     .sizing(SizeOptions.autoSize())
     .build(ui, cropRow, RectF(0, 0, 80.0f, 28.0f));
 
@@ -677,24 +691,25 @@ void buildCropSection(
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
     .activation(ActivationOptions.fromCommand(cmds.cropSelect))
+    .accessKey('s')
     .build(ui, cropRow, RectF(0, 0, 84.0f, 28.0f));
 
   auto fieldsRow = buildOptionsRow(ui, parent, "optionsCropFieldsRow");
 
   ow.optionsCropXEdit = buildNumberField(
-    ui, fieldsRow, "optionsCropX", "X", events.cropXEdited,
+    ui, fieldsRow, "optionsCropX", "X", 'x', events.cropXEdited,
     ow.fCropXEditTracker
   );
   ow.optionsCropYEdit = buildNumberField(
-    ui, fieldsRow, "optionsCropY", "Y", events.cropYEdited,
+    ui, fieldsRow, "optionsCropY", "Y", 'y', events.cropYEdited,
     ow.fCropYEditTracker
   );
   ow.optionsCropWEdit = buildNumberField(
-    ui, fieldsRow, "optionsCropW", "W", events.cropWEdited,
+    ui, fieldsRow, "optionsCropW", "W", 'w', events.cropWEdited,
     ow.fCropWEditTracker
   );
   ow.optionsCropHEdit = buildNumberField(
-    ui, fieldsRow, "optionsCropH", "H", events.cropHEdited,
+    ui, fieldsRow, "optionsCropH", "H", 'h', events.cropHEdited,
     ow.fCropHEditTracker
   );
 
@@ -706,6 +721,7 @@ void buildCropSection(
     .name("optionsCropPadCheckbox")
     .text("Pad to even (pad filter)")
     .activation(ActivationOptions.fromCommand(cmds.cropPadEven))
+    .accessKey('p')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -724,16 +740,17 @@ void buildScaleSection(
     .name("optionsScaleCheckbox")
     .text("Scale")
     .activation(ActivationOptions.fromCommand(cmds.scale))
+    .accessKey('s')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
   auto fieldsRow = buildOptionsRow(ui, parent, "optionsScaleFieldsRow");
   ow.optionsScaleWEdit = buildNumberField(
-    ui, fieldsRow, "optionsScaleW", "W", events.scaleWEdited,
+    ui, fieldsRow, "optionsScaleW", "W", 'w', events.scaleWEdited,
     ow.fScaleWEditTracker
   );
   ow.optionsScaleHEdit = buildNumberField(
-    ui, fieldsRow, "optionsScaleH", "H", events.scaleHEdited,
+    ui, fieldsRow, "optionsScaleH", "H", 'h', events.scaleHEdited,
     ow.fScaleHEditTracker
   );
   ow.optionsScaleSourceLabel = WidgetBuilder.make(ui)
@@ -752,6 +769,7 @@ void buildScaleSection(
     .name("optionsScaleAspectCheckbox")
     .text("Keep aspect")
     .activation(ActivationOptions.fromCommand(cmds.scaleKeepAspect))
+    .accessKey('k')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -763,6 +781,7 @@ void buildScaleSection(
     .name("optionsScalePadCheckbox")
     .text("Pad to even (pad filter)")
     .activation(ActivationOptions.fromCommand(cmds.scalePadEven))
+    .accessKey('p')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .options(ControlOptions().withVisible(false))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
@@ -795,6 +814,7 @@ void buildRotateSection(
     .name("optionsFlipHorizontalCheckbox")
     .text("Flip horizontally (mirror)")
     .activation(ActivationOptions.fromCommand(cmds.flipHorizontal))
+    .accessKey('h')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -803,6 +823,7 @@ void buildRotateSection(
     .name("optionsFlipVerticalCheckbox")
     .text("Flip vertically")
     .activation(ActivationOptions.fromCommand(cmds.flipVertical))
+    .accessKey('v')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -812,6 +833,7 @@ void buildRotateSection(
     .name("optionsRotateCheckbox")
     .text("Rotate")
     .activation(ActivationOptions.fromCommand(cmds.rotate))
+    .accessKey('r')
     .sizing(SizeOptions.autoSize())
     .build(ui, row, RectF(0, 0, 90.0f, 28.0f));
 
@@ -839,7 +861,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
   auto row = buildOptionsRow(ui, parent, "optionsContainerRow");
 
-  WidgetBuilder.make(ui)
+  auto label = WidgetBuilder.make(ui)
     .parent(row)
     .name("optionsContainerLabel")
     .rect(RectF(0, 0, 200.0f, 20.0f))
@@ -863,6 +885,8 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   applyComboPadding(ow.optionsContainerCombo);
+  label.components.accessKey =
+    AccessKey.focusing('f', ow.optionsContainerCombo);
   ow.optionsContainerCombo.inputEnabled = false;
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
 
@@ -871,6 +895,7 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .name("optionsCopyAudioCheckbox")
     .text("Copy original audio stream")
     .activation(ActivationOptions.fromCommand(cmds.copyAudio))
+    .accessKey('c')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
 }
@@ -915,6 +940,8 @@ struct AppearanceComboSpec {
   /// The label is named `name` ~ "Label", and so on.
   string name;
   string label;
+  /// Alt+key that focuses the combobox.
+  char accessKey;
   EventId changedEvent;
 }
 
@@ -926,7 +953,7 @@ Widget buildAppearanceCombo(
   ref ModelTracker!ComboBoxModel tracker
 ) {
   auto row = buildOptionsRow(ui, parent, spec.name ~ "Row");
-  WidgetBuilder.make(ui)
+  auto label = WidgetBuilder.make(ui)
     .parent(row)
     .name(spec.name ~ "Label")
     .rect(RectF(0, 0, 60.0f, 20.0f))
@@ -945,6 +972,7 @@ Widget buildAppearanceCombo(
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   applyComboPadding(combo);
+  label.components.accessKey = AccessKey.focusing(spec.accessKey, combo);
   return combo;
 }
 
@@ -962,7 +990,9 @@ void buildThemeSection(
   ow.fThemeTracker = ModelTracker!ComboBoxModel(themes);
   ow.optionsThemeCombo = buildAppearanceCombo(
     ui, parent,
-    AppearanceComboSpec("optionsTheme", "Theme:", events.themeChanged),
+    AppearanceComboSpec(
+      "optionsTheme", "Theme:", 't', events.themeChanged
+    ),
     ow.getThemeTracker()
   );
 
@@ -974,7 +1004,7 @@ void buildThemeSection(
   ow.optionsControlLookCombo = buildAppearanceCombo(
     ui, parent,
     AppearanceComboSpec(
-      "optionsControlLook", "Controls:", events.controlLookChanged
+      "optionsControlLook", "Controls:", 'c', events.controlLookChanged
     ),
     ow.getControlLookTracker()
   );
@@ -1012,6 +1042,7 @@ void buildUiScaleSection(
     .padding(4.0f, 10.0f)
     .fontSize(12.5f)
     .activation(ActivationOptions.fromAction(events.uiScaleAdjust))
+    .accessKey('a')
     .build(ui, row, RectF(0, 0, 84.0f, numberFieldHeight));
 
   const string keys = ui.getCommands().shortcutText(cmds.reset.id);
@@ -1070,6 +1101,7 @@ void buildOptionsOverlay(
     .name("optionsKeepAudioCheckbox")
     .text("Keep audio")
     .activation(ActivationOptions.fromCommand(cmds.keepAudio))
+    .accessKey('k')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -1091,6 +1123,7 @@ void buildOptionsOverlay(
     .name("optionsReencodeCheckbox")
     .text("Reencode")
     .activation(ActivationOptions.fromCommand(cmds.reencode))
+    .accessKey('r')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -1099,6 +1132,7 @@ void buildOptionsOverlay(
     .name("optionsExportDumpsCheckbox")
     .text("Export button dumps plan to stdout")
     .activation(ActivationOptions.fromCommand(cmds.exportButtonDumps))
+    .accessKey('d')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
@@ -1171,6 +1205,8 @@ struct UiScaleButtonSpec {
   float fontSize;
   /// Caption is drawn at the top of the padded area, so this centers it.
   float verticalPadding;
+  /// Alt+key that presses it; '\0' for none.
+  char accessKey = '\0';
   /// Pressed by Enter.
   bool isDefault;
 }
@@ -1181,15 +1217,18 @@ Widget buildUiScaleButton(
   in UiScaleButtonSpec spec
 ) {
   ButtonBuilder btn;
-  return btn.name(spec.name)
+  btn.name(spec.name)
     .text(spec.caption)
     .sizing(SizeOptions.fixed(spec.width, spec.height))
     .radius(4.0f)
     .padding(spec.verticalPadding, 4.0f)
     .fontSize(spec.fontSize)
     .activation(ActivationOptions.fromAction(spec.event))
-    .defaultButton(spec.isDefault)
-    .build(ui, row, RectF(0, 0, spec.width, spec.height));
+    .defaultButton(spec.isDefault);
+  if (spec.accessKey != '\0') {
+    btn.accessKey(spec.accessKey);
+  }
+  return btn.build(ui, row, RectF(0, 0, spec.width, spec.height));
 }
 
 /**
@@ -1239,11 +1278,11 @@ void buildUiScaleOverlay(
   );
   ow.uiScaleCancelBtn = buildUiScaleButton(ui, ends, UiScaleButtonSpec(
     "uiScaleCancelBtn", "Cancel", events.uiScaleCancel,
-    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f
+    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f, 'c'
   ));
   ow.uiScaleConfirmBtn = buildUiScaleButton(ui, ends, UiScaleButtonSpec(
     "uiScaleConfirmBtn", "Confirm", events.uiScaleConfirm,
-    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f, true
+    uiScaleEndWidth, uiScaleEndHeight, 14.0f, 10.0f, 'o', true
   ));
 }
 
@@ -1409,6 +1448,7 @@ void buildExportStatusRow(
     .padding(4.0f, 12.0f)
     .fontSize(12.5f)
     .activation(ActivationOptions.fromAction(exportActionEvent))
+    .accessKey('c')
     .build(ui, row, RectF(0, 0, 84, 28));
 }
 
@@ -1695,4 +1735,79 @@ unittest {
       + style.padding.right + 2.0f * style.borderWidth;
     assert(needed <= optionsTabWidth, format("%s needs %s", name, needed));
   }
+}
+
+// Access keys: the letters of each dialog and Options page, none of which is
+// used twice there.
+unittest {
+  import std.algorithm.searching : canFind;
+  import std.format : format;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.controls.ui_layers : createDialogLayer,
+    createPopupMenuLayer;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.commands : registerYvidtrimCommands;
+
+  auto ui = makeHeadlessUiSystem();
+  registerYvidtrimCommands(ui);
+  registerStandardControls(ui);
+  auto root = WidgetBuilder.make(ui)
+    .name("testRoot")
+    .rect(RectF(0, 0, 1280, 720))
+    .build();
+  createDialogLayer(ui, root);
+  createPopupMenuLayer(ui, root);
+  auto ow = buildOverlays(ui, OverlayEvents.init);
+
+  // Keys in tree order; those of hidden controls count too.
+  string keysOf(Widget w) {
+    string keys;
+    if (const comp = w.components.accessKey) {
+      keys ~= comp.key;
+    }
+    foreach (child; w.getChildren()) {
+      keys ~= keysOf(child);
+    }
+    return keys;
+  }
+
+  void check(Widget page, string expected) {
+    const string keys = keysOf(page);
+    assert(keys == expected, format("%s: %s", page.name, keys));
+    foreach (i, key; keys) {
+      assert(!keys[i + 1 .. $].canFind(key),
+        format("%s: %s is used twice", page.name, key));
+    }
+  }
+
+  check(ow.jumpCard, "co");
+  check(ow.optionsBasicPage, "krd");
+  check(ow.optionsCropPage, "csxywhp");
+  check(ow.optionsScalePage, "swhkp");
+  check(ow.optionsRotatePage, "hvr");
+  check(ow.optionsEncodePage, "fc");
+  check(ow.optionsAppearancePage, "tca");
+  check(ow.uiScaleCard, "co");
+  check(ow.exportCard, "c");
+  // Keys outside the pages would clash with those of a page.
+  check(ow.optionsCard.getChildren()[0], "");
+  check(ow.optionsTabControl, "");
+
+  void checkFocuses(Widget field, string labelName) {
+    Widget label;
+    foreach (w; field.getParent().getChildren()) {
+      if (w.name == labelName) {
+        label = w;
+      }
+    }
+    assert(label !is null, labelName);
+    const comp = label.components.accessKey;
+    assert(comp.action == AccessKey.Action.focus && comp.target is field);
+  }
+  checkFocuses(ow.optionsCropXEdit, "optionsCropXLabel");
+  checkFocuses(ow.optionsCropHEdit, "optionsCropHLabel");
+  checkFocuses(ow.optionsScaleWEdit, "optionsScaleWLabel");
+  checkFocuses(ow.optionsContainerCombo, "optionsContainerLabel");
+  checkFocuses(ow.optionsThemeCombo, "optionsThemeLabel");
+  checkFocuses(ow.optionsControlLookCombo, "optionsControlLookLabel");
 }

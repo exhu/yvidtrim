@@ -4922,3 +4922,110 @@ unittest {
   }
   ctrl.onPop();
 }
+
+// Access keys of the jump dialog through the event loop: Alt+O commits the
+// text being edited and then confirms it; Alt+C cancels without a seek.
+unittest {
+  import std.logger : sharedLog;
+  import yguilib.app : App;
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : runQueuedEvents;
+  import yvidtrim.media.probe : StreamInfo, StreamKind;
+  import yvidtrim.media.shuttle : FakeTransportHost, ShuttleParams;
+  import yvidtrim.view : MainViewParams;
+
+  // `App` replaces the logger.
+  auto prevLog = sharedLog;
+  scope (exit) sharedLog = prevLog;
+  // The window is never created: it only gives the systems the widget tree.
+  auto app = App.makeAppWithTitleWh("jump_access_keys", 1280, 720);
+  auto ui = app.getUi();
+  registerStandardControls(ui);
+  MediaInfo info;
+  info.path = "/tmp/sample.mp4";
+  info.durationUs = 10_000_000;
+  info.frameDurationUs = 40_000;
+  info.lastPositionUs = 9_960_000;
+  info.primaryVideoIndex = 0;
+  StreamInfo vst;
+  vst.kind = StreamKind.video;
+  vst.width = 640;
+  vst.height = 360;
+  info.streams = [vst];
+  ShuttleParams sp;
+  sp.withHost(new FakeTransportHost())
+    .withKeyframes(KeyframeIndex([0]))
+    .withDurationUs(info.durationUs)
+    .withFrameDurationUs(info.frameDurationUs)
+    .withLastPositionUs(info.lastPositionUs)
+    .withHasVideo(true);
+  auto shuttle = new ShuttleController(sp);
+
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
+  auto mt = ModelTracker!MainModel(new MainModel());
+  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  MainViewParams vp;
+  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events);
+  auto view = new MainView(vp);
+  app.withRootWidget(view.getRootWidget());
+  MainControllerParams cp;
+  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+    .withEvents(events).withView(view).withShuttle(shuttle)
+    .withMediaInfo(info).withKeyframes(KeyframeIndex([0]));
+  auto ctrl = new MainController(cp);
+  ui.pushController(ctrl);
+  scope (exit) ctrl.onPop();
+  auto ow = view.getOverlayWidgets();
+  auto edit = ow.jumpEdit.components.textEdit;
+  edit.measurer = (string s) => s.length * 8.0f;
+
+  void send(AppEvent ev) {
+    ui.sendAppEvent(ev);
+    runQueuedEvents(ui);
+  }
+
+  void press(Keycode key, Scancode sc, ushort mod) {
+    foreach (kind; [AppEvent.Kind.keyDown, AppEvent.Kind.keyUp]) {
+      send(AppEvent.keyEvent(
+        kind, AppEvent.KeyData(1, key, sc, mod, false)
+      ));
+    }
+  }
+
+  /// Opens the dialog and replaces the text without committing it.
+  void openAndType(string text) {
+    send(fireForTest(cmds.jumpTo));
+    assert(mt.getModel().activeOverlay == OverlayKind.jumpTo);
+    assert(ui.getFocusedWidget() is ow.jumpEdit);
+    press(Keycode.a, Scancode.a, Keymod.lctrl);
+    send(AppEvent.textEvent(
+      AppEvent.Kind.textInput, AppEvent.TextData(1, text)
+    ));
+    assert(edit.getDisplayText() == text);
+    assert(edit.tracker.getModel().text != text);
+  }
+
+  const long start = shuttle.getState().positionUs;
+  openAndType("1.5");
+  press(Keycode.c, Scancode.c, Keymod.lalt);
+  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(shuttle.getState().positionUs == start);
+
+  openAndType("1.5");
+  press(Keycode.o, Scancode.o, Keymod.lalt);
+  assert(edit.tracker.getModel().text == "1.5");
+  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  const long jumped = shuttle.getState().positionUs;
+  assert(jumped >= 1_460_000 && jumped <= 1_540_000);
+  // Alt+O is not `O`, which sets Mark Out.
+  assert(shuttle.getState().markOutUs != jumped);
+
+  // A rejected text keeps the dialog open.
+  openAndType("60:60");
+  press(Keycode.o, Scancode.o, Keymod.lalt);
+  assert(mt.getModel().activeOverlay == OverlayKind.jumpTo);
+  assert(mt.getModel().jumpError.length > 0);
+  assert(shuttle.getState().positionUs == jumped);
+}

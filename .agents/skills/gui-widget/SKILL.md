@@ -152,6 +152,15 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
   (`isPreferred` picks among several); `isActive = false` ignores it.
   `anyKey` is sent for every key without a binding (e.g. to close an overlay).
   Examples: `tabcontrol.d`, `scrollable_textbox.d`.
+- For an Alt+letter shortcut of a control in a dialog, call `.accessKey('c')` on
+  `ButtonBuilder` or `CheckboxBuilder`. For a text field or combobox put it on
+  the label, with the widget that the `build()` of the field returned:
+  `label.components.accessKey = AccessKey.focusing('t', field)`
+  (`yguilib.widgets.input_comp`). Captions stay plain: `AccessKeySystem`
+  underlines the letter while Alt is held. Choose a letter of the caption that
+  no other control of the same dialog (or tab page) has; a shared key only moves
+  the focus between its controls. Examples: `dialogs_page.d` (guidemo),
+  `overlays.d` (yvidtrim).
 - Inside `yguilib`, reuse shared composite helpers from
   `yguilib.controls.internal.composite_view` and register the `WidgetView` +
   `WidgetViewController` pair once at startup (see `registerWidgetViewPair` in

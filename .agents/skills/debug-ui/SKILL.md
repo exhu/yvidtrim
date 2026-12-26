@@ -122,8 +122,9 @@ Key collection difference (`collect_visible.d`):
 
 ### 4. Key or click swallowed / reaches wrong target
 - Run `inspect_pipeline.d --phase capture` and check capture priorities
-  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`TextView` `0`, `KeyEvents`
-  `1`, `KeyActivation` `2`, `CommandKey` `100`).
+  (`AccessKey` `-300`, `PopupMenu` `-200`, `Focus` `-100`,
+  `TextEdit`/`TextView` `0`, `KeyEvents` `1`, `KeyActivation` `2`,
+  `CommandKey` `100`).
 - Control keys (scroll keys, Ctrl+Tab) come from `KeyEvents` components:
   `KeyEventsSystem` runs in the capture pass (`keyEventsCapturePriority`, only
   `capturesFocused` around the focus) and after controllers (`-60`). Check
