@@ -136,9 +136,13 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
     `ViewEventDef!Payload` fields of the event set.
   - The view controller handles the internal event (identity-mapped or renamed
     at the root by `viewEvents`), then sends the declared one from the root
-    with `passViewEvent`. It does not change the model: the user's controller
-    does, and the view shows the change in its `update()`. (`TabControl` is
-    an exception: its controller selects the pressed tab itself.)
+    with `passViewEvent`. Who changes the model depends on the value:
+    - A value the app should approve (checkbox state, edited text): the user's
+      controller changes it on the event, or not; the view shows the model in
+      its `update()`.
+    - A selection or scroll position (`TabsModel`, `ComboBoxModel`,
+      `ScrollbarModel`, `VirtListModel`): the control's controller changes it
+      in its event handler, then sends the event.
   - Use plain `renameIds` when renaming a child event is all that is needed.
 - For keys of a control, set a `KeyEvents` component
   (`yguilib.widgets.input_comp`) instead of writing a `WidgetSystem`: each
