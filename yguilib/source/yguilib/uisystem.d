@@ -101,6 +101,9 @@ interface UiSystem : WidgetSystemHost {
   bool isFullscreen() const;
   void setFullscreen(bool enabled);
 
+  /// Updates the main window title (a no-op when headless).
+  void setWindowTitle(string title);
+
   /// Physical pixels per logical unit of the main window (1.0 headless).
   float getPixelScaling() const;
 

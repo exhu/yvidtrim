@@ -2,6 +2,7 @@
   "version": 2,
   "bindings": {
     "yvidtrim.cmd.quit": ["Q"],
+    "yvidtrim.cmd.openFile": ["Ctrl+O"],
     "yvidtrim.cmd.mute": ["M"],
     "yvidtrim.cmd.fullscreen": ["F"],
     "yvidtrim.cmd.viewMode": ["V"],

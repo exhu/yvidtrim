@@ -352,6 +352,17 @@ int yguilib_sdl3_set_window_fullscreen(
 int yguilib_sdl3_is_window_fullscreen(const yguilib_sdl3_Window *window);
 
 /**
+ * Sets the window title.
+ *
+ * @param window Pointer to the window handle (NULL is ignored).
+ * @param title New UTF-8 title string (NULL is ignored).
+ */
+void yguilib_sdl3_set_window_title(
+  yguilib_sdl3_Window *window,
+  const char *title
+);
+
+/**
  * Creates an OpenGL ES 3.0 context for the given window.
  *
  * If creation fails while MSAA is requested, retries without MSAA, first

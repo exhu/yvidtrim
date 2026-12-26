@@ -44,6 +44,10 @@ struct TransportIcons {
   VectorIcon resetMarks = VectorIcon(
     "M7 12L11 8V16Z M17 12L13 8V16Z", "M6 4H3V20H6 M18 4H21V20H18"
   );
+  /// A folder (open video file).
+  VectorIcon openFile = VectorIcon(
+    "", "M3 6H9L11 8H21V19H3Z"
+  );
   /// A camera.
   VectorIcon saveFrame = VectorIcon(
     "",

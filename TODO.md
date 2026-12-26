@@ -1,9 +1,3 @@
-- yvidtrim: file open dialog (and a button on the main screen, CTRL+O key? which
-  key shortcut would be ok to not clash with trimming functions?), present file
-  selection dialog when launched without a file, save recently open directory in
-  settings to use when launched without a file, allow file filter on common video container suffixes, add output directory setting to settings dialog,
-  add a on/off setting to always use specified path for output (overriden by cli option) saved in settings.
-  Ask confirmation before showing file open dialog if in/out marks are edited.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - codec selection

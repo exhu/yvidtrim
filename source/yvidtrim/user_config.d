@@ -145,6 +145,51 @@ void saveControlLook(string path, ControlLook look) {
 }
 
 /**
+ * Returns the last directory opened via the file dialog (or CLI) stored in
+ * `path`, or an empty string if missing or invalid.
+ */
+string loadLastOpenDir(string path) {
+  return loadStringValue(path, lastOpenDirKey);
+}
+
+/// Stores the last opened directory in `path`; see `saveUiScalePercent`.
+void saveLastOpenDir(string path, string dir) {
+  updateConfigJson(path, (ref json) {
+    json[lastOpenDirKey] = JSONValue(dir);
+  });
+}
+
+/**
+ * Returns the configured default output directory stored in `path`, or an
+ * empty string if missing or invalid.
+ */
+string loadOutputDir(string path) {
+  return loadStringValue(path, outputDirKey);
+}
+
+/// Stores the configured default output directory in `path`.
+void saveOutputDir(string path, string dir) {
+  updateConfigJson(path, (ref json) {
+    json[outputDirKey] = JSONValue(dir);
+  });
+}
+
+/**
+ * Returns whether the configured output directory should always be used
+ * (unless overridden by CLI options). Missing or invalid returns `false`.
+ */
+bool loadUseOutputDir(string path) {
+  return loadBoolValue(path, useOutputDirKey, false);
+}
+
+/// Stores whether the configured output directory should always be used.
+void saveUseOutputDir(string path, bool enabled) {
+  updateConfigJson(path, (ref json) {
+    json[useOutputDirKey] = JSONValue(enabled);
+  });
+}
+
+/**
  * Returns the path of the user's key binding overrides, or an empty string
  * when the environment names no home directory:
  * `$XDG_CONFIG_HOME/yvidtrim/key_bindings.json` or
@@ -197,6 +242,60 @@ enum string uiScaleKey = "uiScalePercent";
 enum string themeKey = "theme";
 enum string controlLookKey = "controlLook";
 enum string tutorialShownKey = "tutorialShown";
+enum string lastOpenDirKey = "lastOpenDir";
+enum string outputDirKey = "outputDir";
+enum string useOutputDirKey = "useOutputDir";
+
+string loadStringValue(string path, string key) {
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+
+  if (path.length == 0 || !exists(path)) {
+    return "";
+  }
+  try {
+    const json = readConfigObject(path);
+    const entry = key in json.object;
+    if (entry is null) {
+      return "";
+    }
+    if (entry.type == JSONType.string) {
+      return entry.str;
+    }
+    warningf("config %s: %s must be a string", path, key);
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return "";
+}
+
+bool loadBoolValue(string path, string key, bool fallback) {
+  import std.file : exists;
+  import std.json : JSONType;
+  import std.logger : warningf;
+
+  if (path.length == 0 || !exists(path)) {
+    return fallback;
+  }
+  try {
+    const json = readConfigObject(path);
+    const entry = key in json.object;
+    if (entry is null) {
+      return fallback;
+    }
+    if (entry.type == JSONType.true_) {
+      return true;
+    }
+    if (entry.type == JSONType.false_) {
+      return false;
+    }
+    warningf("config %s: %s must be a boolean", path, key);
+  } catch (Exception e) {
+    warningf("cannot load config %s: %s", path, e.msg);
+  }
+  return fallback;
+}
 
 /**
  * Returns the member of `E` whose name is stored under `key` in the file
@@ -519,4 +618,44 @@ unittest {
     write(path, `{"controlLook": ` ~ value ~ `}`);
     assert(loadControlLook(path) == ControlLook.relief, value);
   }
+}
+
+unittest {
+  import std.conv : to;
+  import std.file : exists, readText, remove, tempDir, write;
+  import std.json : parseJSON;
+  import std.path : buildPath;
+  import std.process : thisProcessID;
+
+  const string path = buildPath(
+    tempDir(), "yvidtrim_dirs_" ~ thisProcessID.to!string ~ ".json"
+  );
+  scope (exit) {
+    if (exists(path)) {
+      remove(path);
+    }
+  }
+  assert(loadLastOpenDir("") == "");
+  assert(loadLastOpenDir(path) == "");
+  assert(loadOutputDir("") == "");
+  assert(loadOutputDir(path) == "");
+  assert(!loadUseOutputDir(""));
+  assert(!loadUseOutputDir(path));
+
+  saveLastOpenDir(path, "/videos/raw");
+  saveOutputDir(path, "/videos/out");
+  saveUseOutputDir(path, true);
+  assert(loadLastOpenDir(path) == "/videos/raw");
+  assert(loadOutputDir(path) == "/videos/out");
+  assert(loadUseOutputDir(path));
+
+  write(path, `{"lastOpenDir": 42, "outputDir": false, "useOutputDir": "y"}`);
+  assert(loadLastOpenDir(path) == "");
+  assert(loadOutputDir(path) == "");
+  assert(!loadUseOutputDir(path));
+
+  write(path, "{broken");
+  saveOutputDir(path, "/x");
+  saveUseOutputDir(path, true);
+  assert(readText(path) == "{broken");
 }

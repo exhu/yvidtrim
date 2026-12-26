@@ -1,7 +1,7 @@
 /// Entry point for the `yvidtrim` video trimmer application.
 module yvidtrim.app;
 
-import std.path : baseName;
+import std.path : absolutePath, baseName, dirName;
 import std.process : environment;
 import std.stdio : stderr, stdout, write, writeln;
 import yguilib.app : App;
@@ -17,16 +17,19 @@ import yvidtrim.cli : CliAction, CliOptions, CliParseResult, parseCliArgs;
 import yvidtrim.clibs.sdl3 : yvidtrim_sdl3_audio_init, yvidtrim_sdl3_audio_quit;
 import yvidtrim.commands : registerYvidtrimCommands;
 import yvidtrim.controller : MainController, MainControllerParams;
-import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
+import yvidtrim.media.player : PlayerSession, PlayerSessionParams,
+  TransportHost;
 import yvidtrim.media.probe : formatMediaInfoText, KeyframeIndex, MediaInfo,
   probeMediaFile, ProbeResult;
 import yvidtrim.media.shuttle : ShuttleController, ShuttleParams;
 import yvidtrim.model : MainModel, OptionsModel, OverlayKind;
 import yvidtrim.uitree.mainview : MainEvents;
 import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
-import yvidtrim.user_config : isTutorialPending, loadControlLook, loadTheme,
-  loadUiScalePercent, loadUserKeyBindings, markTutorialShown, saveControlLook,
-  saveTheme, saveUiScalePercent, userConfigPath, userKeyBindingsPath;
+import yvidtrim.user_config : isTutorialPending, loadControlLook,
+  loadLastOpenDir, loadOutputDir, loadTheme, loadUiScalePercent,
+  loadUseOutputDir, loadUserKeyBindings, markTutorialShown, saveControlLook,
+  saveLastOpenDir, saveOutputDir, saveTheme, saveUiScalePercent,
+  saveUseOutputDir, userConfigPath, userKeyBindingsPath;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView, MainViewParams;
 
@@ -51,11 +54,14 @@ int main(string[] args) {
   }
   const CliOptions opts = cli.options;
 
-  const ProbeResult probed = probeMediaFile(opts.inputPath);
-  if (!probed.ok) {
-    stderr.writefln("Error: cannot probe '%s': %s", opts.inputPath,
-      probed.errorMessage);
-    return 1;
+  ProbeResult probed;
+  if (opts.inputPath.length > 0) {
+    probed = probeMediaFile(opts.inputPath);
+    if (!probed.ok) {
+      stderr.writefln("Error: cannot probe '%s': %s", opts.inputPath,
+        probed.errorMessage);
+      return 1;
+    }
   }
 
   runPlayerApp(probed, opts);
@@ -76,11 +82,14 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   yvidtrim_sdl3_audio_init();
   scope (exit) yvidtrim_sdl3_audio_quit();
 
-  MediaInfo info = copyMediaInfo(probed.info);
-  KeyframeIndex kf = probed.keyframes;
+  const bool hasMedia = opts.inputPath.length > 0 && probed.ok;
+  MediaInfo info = hasMedia ? copyMediaInfo(probed.info) : MediaInfo.init;
+  KeyframeIndex kf = hasMedia ? probed.keyframes : KeyframeIndex.init;
 
+  const string title = hasMedia
+    ? "yvidtrim - " ~ baseName(info.path) : "yvidtrim";
   auto app = App.makeAppWithTitleWh(
-    "yvidtrim - " ~ baseName(info.path), opts.windowWidth, opts.windowHeight
+    title, opts.windowWidth, opts.windowHeight
   );
   const string configPath =
     userConfigPath((name) => environment.get(name));
@@ -120,6 +129,31 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     }
   }
 
+  void storeLastOpenDir(string dir) {
+    if (configPath.length > 0) {
+      saveLastOpenDir(configPath, dir);
+    }
+  }
+
+  void storeOutputDir(string dir) {
+    if (configPath.length > 0) {
+      saveOutputDir(configPath, dir);
+    }
+  }
+
+  void storeUseOutputDir(bool enabled) {
+    if (configPath.length > 0) {
+      saveUseOutputDir(configPath, enabled);
+    }
+  }
+
+  const string initialLastOpenDir = loadLastOpenDir(configPath);
+  const string initialOutputDir = loadOutputDir(configPath);
+  const bool initialUseOutputDir = loadUseOutputDir(configPath);
+  if (hasMedia) {
+    storeLastOpenDir(dirName(absolutePath(info.path)));
+  }
+
   // Before the view is built, so that the first frame has the saved theme.
   app.getUi().getTheme().setKind(loadTheme(configPath));
   app.getUi().getTheme().setLook(loadControlLook(configPath));
@@ -138,24 +172,34 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   const events =
     app.getUi().getEvents().registerSet!MainEvents("yvidtrim.main");
 
-  PlayerSessionParams sessionParams;
-  sessionParams.withUi(app.getUi()).withMediaInfo(info).withKeyframes(kf)
-    .withEosEvent(events.videoEos.id)
-    .withSwDecode(opts.swDecode);
-  auto session = new PlayerSession(sessionParams);
-  scope (exit) session.close();
+  PlayerSession session = null;
+  if (hasMedia) {
+    PlayerSessionParams sessionParams;
+    sessionParams.withUi(app.getUi()).withMediaInfo(info).withKeyframes(kf)
+      .withEosEvent(events.videoEos.id)
+      .withSwDecode(opts.swDecode);
+    session = new PlayerSession(sessionParams);
+  }
+  scope (exit) {
+    if (session !is null) {
+      session.close();
+    }
+  }
 
   auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
-  auto optionsTracker = ModelTracker!OptionsModel(new OptionsModel());
+  auto initOpts = new OptionsModel();
+  initOpts.outputDir = initialOutputDir;
+  initOpts.useOutputDir = initialUseOutputDir;
+  auto optionsTracker = ModelTracker!OptionsModel(initOpts);
 
   MainViewParams vp;
   vp.withUi(app.getUi())
     .withModelTracker(modelTracker)
     .withScrollbarTracker(sbTracker)
     .withEvents(events)
-    .withStream(info.hasVideo() ? session.getStream() : null);
+    .withStream(hasMedia && info.hasVideo() ? session.getStream() : null);
   auto view = new MainView(vp);
-  if (info.hasVideo()) {
+  if (hasMedia && info.hasVideo()) {
     session.setVideoWidget(view.getVideoWidget());
     session.notifyClockChanged();
   }
@@ -182,7 +226,13 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     .withOverwrite(opts.overwrite)
     .withUiScale(uiScale)
     .withThemeStore(&storeTheme)
-    .withControlLookStore(&storeControlLook);
+    .withControlLookStore(&storeControlLook)
+    .withLastOpenDirStore(&storeLastOpenDir)
+    .withOutputDirStore(&storeOutputDir)
+    .withUseOutputDirStore(&storeUseOutputDir)
+    .withLastOpenDir(initialLastOpenDir)
+    .withSwDecode(opts.swDecode)
+    .withOpenOnStartup(!hasMedia);
   auto controller = new MainController(cp);
   app.getUi().pushController(controller);
   // UI scale keys, F12 screenshots and Alt+F12 debug draw; pushed last to see
@@ -211,14 +261,46 @@ void registerUiSystems(App app) {
   registerStandardControls(app.getUi());
 }
 
+final class NullTransportHost : TransportHost {
+  override uint seek(long targetUs, bool keyframeOnly) {
+    return 0;
+  }
+
+  override void play() {
+  }
+
+  override void pause() {
+  }
+
+  override void setPlaybackRate(float r) {
+  }
+
+  override void setAudioEnabled(bool enabled) {
+  }
+
+  override void setMuted(bool enabled) {
+  }
+
+  override long getClockNowUs() {
+    return 0;
+  }
+
+  override void notifyClockChanged() {
+  }
+}
+
 ShuttleController makeShuttle(
   PlayerSession session,
   in MediaInfo info,
   in KeyframeIndex kf
 ) {
   const long fd = info.frameDurationUs > 0 ? info.frameDurationUs : 40_000;
+  TransportHost host = session;
+  if (host is null) {
+    host = new NullTransportHost();
+  }
   ShuttleParams sp;
-  sp.withHost(session)
+  sp.withHost(host)
     .withKeyframes(kf)
     .withDurationUs(info.durationUs)
     .withFrameDurationUs(fd)
@@ -229,14 +311,18 @@ ShuttleController makeShuttle(
 
 MainModel makeInitialModel(in MediaInfo info, in KeyframeIndex kf) {
   auto m = new MainModel();
-  m.hasVideo = info.hasVideo();
+  const bool hasMedia = info.path.length > 0;
+  m.hasMedia = hasMedia;
+  m.hasVideo = hasMedia && info.hasVideo();
   m.durationUs = info.durationUs;
   m.frameDurationUs = info.frameDurationUs > 0 ? info.frameDurationUs : 40_000;
   m.markInUs = 0;
   m.markOutUs = info.lastPositionUs;
-  m.filename = baseName(info.path);
+  m.filename = hasMedia ? baseName(info.path) : "";
   m.fullPath = info.path;
-  m.infoText = formatMediaInfoText(info, kf) ~ "\n\n" ~ yvidtrimVersionBanner();
+  m.infoText = hasMedia
+    ? formatMediaInfoText(info, kf) ~ "\n\n" ~ yvidtrimVersionBanner()
+    : "";
   return m;
 }
 

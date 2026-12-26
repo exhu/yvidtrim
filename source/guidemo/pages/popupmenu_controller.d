@@ -423,6 +423,10 @@ version (unittest) {
       inner.setFullscreen(enabled);
     }
 
+    override void setWindowTitle(string title) {
+      inner.setWindowTitle(title);
+    }
+
     override void requestScreenshot(string path) {
     }
 

@@ -603,6 +603,16 @@ int yguilib_sdl3_is_window_fullscreen(const yguilib_sdl3_Window *window) {
   return (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
 }
 
+void yguilib_sdl3_set_window_title(
+  yguilib_sdl3_Window *window,
+  const char *title
+) {
+  if (!window || !window->handle || !title) {
+    return;
+  }
+  SDL_SetWindowTitle(window->handle, title);
+}
+
 /*
  * Fallback when context creation fails with MSAA requested: retries
  * without MSAA on the same window, then on a recreated window (same

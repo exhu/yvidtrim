@@ -5,10 +5,14 @@
 module yvidtrim.controller;
 
 import std.math : abs;
-import std.path : baseName;
+import std.path : baseName, dirName;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.controls.combobox : ComboBoxEvents, ComboBoxSelection;
+import yguilib.controls.dialog : showDialog;
+import yguilib.controls.file_dialog : FileDialogResult, showFileDialog;
+import yguilib.controls.message_box : MessageBoxBuilder, MessageBoxButtons,
+  MessageBoxIcon, MessageBoxResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
@@ -22,14 +26,15 @@ import yguilib.uisystem : UiSystem;
 import yguilib.utils.uiscale : stepUiScalePercent, UiScaleController;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.widget : Widget;
 import yvidtrim.commands : isYvidtrimCommand, YvidtrimCommands;
 import yvidtrim.crop_selection : applyCropDrag, CropAxis, CropDragHandle,
   CropDragState, hitTestCropHandle, parseCropInt;
-import yvidtrim.media.player : PlayerSession;
+import yvidtrim.media.player : PlayerSession, PlayerSessionParams;
 import yvidtrim.media.probe : formatMediaInfoText, formatTimestampMs,
-  KeyframeIndex, MediaInfo, seekUsFromFrame;
+  KeyframeIndex, MediaInfo, probeMediaFile, ProbeResult, seekUsFromFrame;
 import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
-  ShuttleState, shuttleTickIntervalMs;
+  ShuttleParams, ShuttleState, shuttleTickIntervalMs;
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleAxis, ScaleSize, StepMode, tutorialPageCount,
   ViewportUiMode;
@@ -44,6 +49,7 @@ import yvidtrim.smartcut.planner : buildSmartCutPlan, formatPlanForStdout,
 import yvidtrim.smartcut.runner : ExportEventQueue, ExportRunner,
   ExportSnapshot, ExportStatus;
 import yvidtrim.uitree.mainview : computeCropOverlayGeometry, MainEvents;
+import yvidtrim.uitree.timeline : makeTimelineScrollbarModel;
 import yvidtrim.timecode_parse : parseJumpTimecode;
 import yvidtrim.version_info : yvidtrimVersionBanner;
 import yvidtrim.view : MainView;
@@ -104,6 +110,18 @@ struct MainControllerParams {
   void delegate(ThemeKind) themeStore;
   /// Saves the control look chosen in the options (`@nullable`: not saved).
   void delegate(ControlLook) controlLookStore;
+  /// Saves the last opened directory (`@nullable`: not saved).
+  void delegate(string) lastOpenDirStore;
+  /// Saves the configured output directory (`@nullable`: not saved).
+  void delegate(string) outputDirStore;
+  /// Saves the "always use output dir" setting (`@nullable`: not saved).
+  void delegate(bool) useOutputDirStore;
+  /// Initial directory for the file open dialog when no file is loaded.
+  string lastOpenDir;
+  /// True to force software video decode when opening new files.
+  bool swDecode;
+  /// True to show the open-file dialog immediately on startup.
+  bool openOnStartup;
 
   /// Tracked main application model (must be set via `withModelTracker`).
   ref ModelTracker!MainModel getModelTracker() return {
@@ -166,6 +184,48 @@ struct MainControllerParams {
     void delegate(ControlLook) v
   ) return {
     controlLookStore = v;
+    return this;
+  }
+
+  /// Sets the callback saving the last opened directory (`@nullable`).
+  ref MainControllerParams withLastOpenDirStore(
+    void delegate(string) v
+  ) return {
+    lastOpenDirStore = v;
+    return this;
+  }
+
+  /// Sets the callback saving the configured output directory (`@nullable`).
+  ref MainControllerParams withOutputDirStore(
+    void delegate(string) v
+  ) return {
+    outputDirStore = v;
+    return this;
+  }
+
+  /// Sets the callback saving the "always use output dir" flag (`@nullable`).
+  ref MainControllerParams withUseOutputDirStore(
+    void delegate(bool) v
+  ) return {
+    useOutputDirStore = v;
+    return this;
+  }
+
+  /// Sets the initial directory for the file open dialog.
+  ref MainControllerParams withLastOpenDir(string v) return {
+    lastOpenDir = v;
+    return this;
+  }
+
+  /// Sets whether newly opened files use software decoding.
+  ref MainControllerParams withSwDecode(bool v) return {
+    swDecode = v;
+    return this;
+  }
+
+  /// Sets whether to open the file dialog right away.
+  ref MainControllerParams withOpenOnStartup(bool v) return {
+    openOnStartup = v;
     return this;
   }
 
@@ -274,6 +334,11 @@ public:
     fThemeTracker = ModelTracker!ThemeModel(params.ui.getTheme());
     fThemeStore = params.themeStore;
     fControlLookStore = params.controlLookStore;
+    fLastOpenDirStore = params.lastOpenDirStore;
+    fOutputDirStore = params.outputDirStore;
+    fUseOutputDirStore = params.useOutputDirStore;
+    fLastOpenDir = params.lastOpenDir;
+    fSwDecode = params.swDecode;
     fExportQueue = new ExportEventQueue(&postExportWakeEvent);
     fExportRunner = new ExportRunner(fExportQueue);
     fScreenshotRunner = new ScreenshotRunner(&postScreenshotWakeEvent);
@@ -284,6 +349,9 @@ public:
     syncFullscreenModel(getUiSystem().isFullscreen());
     syncOptionsCommandState();
     syncFromShuttle();
+    if (params.openOnStartup) {
+      showOpenFileDialog();
+    }
   }
 
   invariant {
@@ -442,6 +510,13 @@ private:
   void delegate(ThemeKind) fThemeStore;
   /// May be null: the control look is not saved.
   void delegate(ControlLook) fControlLookStore;
+  /// May be null: directory settings are not saved.
+  void delegate(string) fLastOpenDirStore;
+  void delegate(string) fOutputDirStore;
+  void delegate(bool) fUseOutputDirStore;
+  string fLastOpenDir;
+  bool fSwDecode;
+  Widget fOpenErrorBox;
   /// Committed text of the jump dialog field.
   string fJumpText;
   /// UI scale to restore when the adjustment dialog is cancelled.
@@ -655,7 +730,9 @@ private:
   }
 
   bool handleOverlayCommand(EventId id) {
-    if (id == fCommands.info.id) {
+    if (id == fCommands.openFile.id) {
+      requestOpenFile();
+    } else if (id == fCommands.info.id) {
       openOverlay(OverlayKind.info);
     } else if (id == fCommands.options.id) {
       openOverlay(OverlayKind.options);
@@ -783,6 +860,38 @@ private:
     }
     if (id == fEvents.exportAction) {
       handleExportActionButton();
+      return true;
+    }
+    if (fEvents.openFileResult.matches(ev)) {
+      const res = fEvents.openFileResult.payload(ev);
+      if (res.accepted && res.path.length > 0) {
+        openMediaFile(res.path);
+      }
+      return true;
+    }
+    if (fEvents.confirmOpenResult.matches(ev)) {
+      if (fEvents.confirmOpenResult.payload(ev) == MessageBoxResult.yes) {
+        showOpenFileDialog();
+      }
+      return true;
+    }
+    if (id == fEvents.useOutputDirToggle) {
+      toggleUseOutputDir();
+      return true;
+    }
+    if (fEvents.outputDirEdited.matches(ev)) {
+      setSavedOutputDir(fEvents.outputDirEdited.payload(ev).text);
+      return true;
+    }
+    if (id == fEvents.outputDirBrowse) {
+      showOutputDirDialog();
+      return true;
+    }
+    if (fEvents.outputDirResult.matches(ev)) {
+      const res = fEvents.outputDirResult.payload(ev);
+      if (res.accepted && res.path.length > 0) {
+        setSavedOutputDir(res.path);
+      }
       return true;
     }
     return handleCropViewEvent(ev) || handleScaleViewEvent(ev)
@@ -937,6 +1046,16 @@ private:
     fShuttle.endDrag();
   }
 
+  /// Effective output directory: CLI `-d` overrides saved `outputDir`
+  /// when "always use output dir" is enabled.
+  string effectiveOutputDir() const {
+    if (fOutputDir.length > 0) {
+      return fOutputDir;
+    }
+    const auto opt = fOptionsTracker.getModel();
+    return opt.useOutputDir ? opt.outputDir : "";
+  }
+
   /// Plans the export of the marked range: a re-encode when the options ask
   /// for it, a smart cut otherwise.
   SmartCutPlan buildCurrentExportPlan() const {
@@ -948,7 +1067,7 @@ private:
       OutputPathRequest()
         .withInputPath(infoCopy.path)
         .withExplicitOutput(fExplicitOutput)
-        .withOutputDir(fOutputDir)
+        .withOutputDir(effectiveOutputDir())
         .withOverwrite(fOverwrite)
         .withMarkInUs(st.markInUs)
         .withMarkOutUs(st.markOutUs)
@@ -1216,7 +1335,7 @@ private:
       OutputPathRequest()
         .withInputPath(fMediaInfo.path)
         .withExplicitOutput(fExplicitOutput)
-        .withOutputDir(fOutputDir)
+        .withOutputDir(effectiveOutputDir())
         .withOverwrite(fOverwrite),
       ptsUs,
       (string p) => exists(p)
@@ -1955,8 +2074,218 @@ private:
     cmdState.setChecked(fCommands.flipVertical.id, opt.flipVertical);
     cmdState.setEnabled(fCommands.rotate.id, hasSize);
     cmdState.setChecked(fCommands.rotate.id, opt.rotateEnabled);
+    syncMediaCommandState();
     syncPreviewCommandState();
     fView.syncExportOptions(opt);
+  }
+
+  /// Disables playback, stepping, mark, zoom, info and export commands when
+  /// no media file is open.
+  void syncMediaCommandState() {
+    const bool hasMedia = fModelTracker.getModel().hasMedia;
+    const bool hasVideo = hasMedia && fMediaInfo.hasVideo();
+    auto cmdState = getUiSystem().getCommands().getStateModel();
+    cmdState.setEnabled(fCommands.playPause.id, hasMedia);
+    cmdState.setEnabled(fCommands.shuttleK.id, hasMedia);
+    cmdState.setEnabled(fCommands.shuttleJ.id, hasMedia);
+    cmdState.setEnabled(fCommands.shuttleL.id, hasMedia);
+    cmdState.setEnabled(fCommands.toggleLoop.id, hasMedia);
+    cmdState.setEnabled(fCommands.mute.id, hasMedia);
+    cmdState.setEnabled(fCommands.stepFrameBack.id, hasMedia);
+    cmdState.setEnabled(fCommands.stepFrameFwd.id, hasMedia);
+    cmdState.setEnabled(fCommands.cycleStepMode.id, hasMedia);
+    cmdState.setEnabled(fCommands.stepSecondBack.id, hasMedia);
+    cmdState.setEnabled(fCommands.stepSecondFwd.id, hasMedia);
+    cmdState.setEnabled(fCommands.markIn.id, hasMedia);
+    cmdState.setEnabled(fCommands.markOut.id, hasMedia);
+    cmdState.setEnabled(fCommands.jumpMarkIn.id, hasMedia);
+    cmdState.setEnabled(fCommands.jumpMarkOut.id, hasMedia);
+    cmdState.setEnabled(fCommands.jumpStart.id, hasMedia);
+    cmdState.setEnabled(fCommands.jumpEnd.id, hasMedia);
+    cmdState.setEnabled(fCommands.resetMarks.id, hasMedia);
+    cmdState.setEnabled(fCommands.jumpTo.id, hasMedia);
+    cmdState.setEnabled(fCommands.dumpPlan.id, hasMedia);
+    cmdState.setEnabled(fCommands.exportCut.id, hasMedia);
+    cmdState.setEnabled(fCommands.info.id, hasMedia);
+    cmdState.setEnabled(fCommands.saveFrame.id, hasVideo);
+    cmdState.setEnabled(fCommands.zoomActual.id, hasVideo);
+    cmdState.setEnabled(fCommands.zoomFit.id, hasVideo);
+    cmdState.setEnabled(fCommands.zoomToggle.id, hasVideo);
+    cmdState.setEnabled(fCommands.zoomIn.id, hasVideo);
+    cmdState.setEnabled(fCommands.zoomOut.id, hasVideo);
+  }
+
+  void requestOpenFile() {
+    if (isExportRunning()) {
+      setStatusMessage("Cannot open another file while exporting.");
+      return;
+    }
+    if (fModelTracker.getModel().hasMedia && fShuttle.shouldDumpOnExit()) {
+      Widget box = fView.getConfirmOpenBox();
+      if (box !is null) {
+        showDialog(getUiSystem(), box);
+        return;
+      }
+    }
+    showOpenFileDialog();
+  }
+
+  void showOpenFileDialog() {
+    Widget card = fView.getOpenFileDialog();
+    if (card is null) {
+      return;
+    }
+    const string startDir = fMediaInfo.path.length > 0
+      ? dirName(fMediaInfo.path)
+      : fLastOpenDir;
+    showFileDialog(getUiSystem(), card, startDir, null);
+  }
+
+  void showOutputDirDialog() {
+    Widget card = fView.getOutputDirDialog();
+    if (card is null) {
+      return;
+    }
+    const string startDir = fOptionsTracker.getModel().outputDir;
+    showFileDialog(getUiSystem(), card, startDir, null);
+  }
+
+  void toggleUseOutputDir() {
+    auto opt = fOptionsTracker.edit();
+    const bool next = !opt.useOutputDir;
+    opt.useOutputDir = next;
+    fOptionsTracker.commit(opt);
+    if (fUseOutputDirStore !is null) {
+      fUseOutputDirStore(next);
+    }
+    syncOptionsCommandState();
+  }
+
+  void setSavedOutputDir(string dir) {
+    if (fOptionsTracker.getModel().outputDir == dir) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.outputDir = dir;
+    fOptionsTracker.commit(opt);
+    if (fOutputDirStore !is null) {
+      fOutputDirStore(dir);
+    }
+    syncOptionsCommandState();
+  }
+
+  void openMediaFile(string path) {
+    const ProbeResult probed = probeMediaFile(path);
+    if (!probed.ok) {
+      showOpenError(path, probed.errorMessage);
+      return;
+    }
+    stopAllTimers();
+    if (fSession !is null) {
+      fSession.close();
+      fSession = null;
+    }
+    fMediaInfo = cloneMediaInfo(probed.info);
+    fKeyframes = probed.keyframes;
+    fLastPresentedSeq = 0;
+    fBusyVisible = false;
+
+    PlayerSessionParams sp;
+    sp.withUi(getUiSystem())
+      .withMediaInfo(fMediaInfo)
+      .withKeyframes(fKeyframes)
+      .withEosEvent(fEvents.videoEos.id)
+      .withSwDecode(fSwDecode);
+    fSession = new PlayerSession(sp);
+    fView.setVideoStream(fMediaInfo.hasVideo() ? fSession.getStream() : null);
+    if (fMediaInfo.hasVideo()) {
+      fSession.setVideoWidget(fView.getVideoWidget());
+      fSession.notifyClockChanged();
+    }
+
+    const long fd = fMediaInfo.frameDurationUs > 0
+      ? fMediaInfo.frameDurationUs : 40_000;
+    ShuttleParams shParams;
+    shParams.withHost(fSession)
+      .withKeyframes(fKeyframes)
+      .withDurationUs(fMediaInfo.durationUs)
+      .withFrameDurationUs(fd)
+      .withLastPositionUs(fMediaInfo.lastPositionUs)
+      .withHasVideo(fMediaInfo.hasVideo());
+    fShuttle = new ShuttleController(shParams);
+
+    auto m = fModelTracker.edit();
+    m.hasMedia = true;
+    m.hasVideo = fMediaInfo.hasVideo();
+    m.hasAudio = fMediaInfo.hasAudio();
+    m.durationUs = fMediaInfo.durationUs;
+    m.frameDurationUs = fd;
+    m.markInUs = 0;
+    m.markOutUs = fMediaInfo.lastPositionUs;
+    m.positionUs = 0;
+    m.playing = false;
+    m.speed = 0.0;
+    m.seekBusy = false;
+    m.cropSelectionActive = false;
+    m.previewActive = false;
+    m.zoom = ZoomState.init;
+    m.filename = baseName(fMediaInfo.path);
+    m.fullPath = fMediaInfo.path;
+    m.infoText = formatMediaInfoText(fMediaInfo, fKeyframes)
+      ~ "\n\n" ~ yvidtrimVersionBanner();
+    fModelTracker.commit(m);
+
+    auto sb = fScrollbarTracker.edit();
+    const auto freshSb = makeTimelineScrollbarModel(
+      fMediaInfo.durationUs, fMediaInfo.frameDurationUs
+    );
+    sb.min = freshSb.min;
+    sb.max = freshSb.max;
+    sb.value = freshSb.value;
+    sb.visibleSize = freshSb.visibleSize;
+    sb.stepSize = freshSb.stepSize;
+    fScrollbarTracker.commit(sb);
+
+    auto opt = fOptionsTracker.edit();
+    opt.cropEnabled = false;
+    opt.cropRect = CropRect.init;
+    opt.scaleEnabled = false;
+    opt.scaleW = 0;
+    opt.scaleH = 0;
+    opt.sourceWidth = 0;
+    opt.sourceHeight = 0;
+    opt.sourceSar = typeof(opt.sourceSar).init;
+    fOptionsTracker.commit(opt);
+    initCropOptionsFromMedia();
+
+    getUiSystem().setWindowTitle("yvidtrim - " ~ baseName(fMediaInfo.path));
+    const string openedDir = dirName(fMediaInfo.path);
+    fLastOpenDir = openedDir;
+    if (fLastOpenDirStore !is null) {
+      fLastOpenDirStore(openedDir);
+    }
+    syncOptionsCommandState();
+    syncFromShuttle();
+  }
+
+  void showOpenError(string path, string reason) {
+    Widget layer = getUiSystem().getDialogLayer();
+    if (layer is null) {
+      setStatusMessage("Cannot open file: " ~ reason);
+      return;
+    }
+    if (fOpenErrorBox !is null) {
+      getUiSystem().releaseWidget(fOpenErrorBox);
+      fOpenErrorBox = null;
+    }
+    MessageBoxBuilder b;
+    fOpenErrorBox = b.namePrefix("openError")
+      .title("Cannot Open File")
+      .message("Cannot probe '" ~ baseName(path) ~ "':\n" ~ reason)
+      .buttons(MessageBoxButtons.ok)
+      .icon(MessageBoxIcon.error)
+      .build(getUiSystem(), layer);
+    showDialog(getUiSystem(), fOpenErrorBox);
   }
 
   void syncFullscreenModel(bool enabled) {
@@ -3116,6 +3445,7 @@ unittest {
 
   // Wheel view event over helpBox scrolls (dispatched by InputSystem).
   import yguilib.widgets.input_comp : MouseEvent;
+import yguilib.widgets.widget : Widget;
 
   assert(dispatch(
     ViewAppEventBuilder(ui.getEvents().set!ScrollableTextBoxEvents().mouseWheel)
@@ -5028,4 +5358,84 @@ unittest {
   assert(mt.getModel().activeOverlay == OverlayKind.jumpTo);
   assert(mt.getModel().jumpError.length > 0);
   assert(shuttle.getState().positionUs == jumped);
+}
+
+unittest {
+  import yguilib.controls.register : registerStandardControls;
+  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yvidtrim.media.shuttle : FakeTransportHost;
+  import yvidtrim.uitree.theme : TransportStyle;
+  import yvidtrim.view : MainViewParams;
+
+  auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
+  const cmds = registerYvidtrimCommands(ui);
+  const events = ui.getEvents().registerSet!MainEvents("yvidtrim.test.open");
+
+  auto model = new MainModel();
+  model.hasMedia = false;
+  auto mt = ModelTracker!MainModel(model);
+  auto sbt = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto optModel = new OptionsModel();
+  optModel.outputDir = "/saved/out";
+  optModel.useOutputDir = true;
+  auto ot = ModelTracker!OptionsModel(optModel);
+
+  MainViewParams vp;
+  vp.withUi(ui)
+    .withModelTracker(mt)
+    .withScrollbarTracker(sbt)
+    .withEvents(events)
+    .withTransportStyle(TransportStyle.init);
+  auto view = new MainView(vp);
+  auto host = new FakeTransportHost();
+  auto shuttle = new ShuttleController(ShuttleParams()
+    .withHost(host)
+    .withDurationUs(0)
+    .withFrameDurationUs(40_000)
+    .withLastPositionUs(0)
+    .withHasVideo(false));
+
+  string savedOutDir;
+  bool savedUseOut;
+  MainControllerParams cp;
+  cp.withUi(ui)
+    .withModelTracker(mt)
+    .withScrollbarTracker(sbt)
+    .withOptionsTracker(ot)
+    .withEvents(events)
+    .withView(view)
+    .withShuttle(shuttle)
+    .withOutputDirStore((string d) { savedOutDir = d; })
+    .withUseOutputDirStore((bool b) { savedUseOut = b; });
+  auto ctrl = new MainController(cp);
+
+  // Without an open file, media commands are disabled and openFile stays on.
+  auto cmdState = ui.getCommands().getStateModel();
+  assert(cmdState.getEnabled(cmds.openFile.id));
+  assert(cmdState.getEnabled(cmds.options.id));
+  assert(cmdState.getEnabled(cmds.help.id));
+  assert(!cmdState.getEnabled(cmds.playPause.id));
+  assert(!cmdState.getEnabled(cmds.markIn.id));
+  assert(!cmdState.getEnabled(cmds.markOut.id));
+  assert(!cmdState.getEnabled(cmds.exportCut.id));
+  assert(!cmdState.getEnabled(cmds.saveFrame.id));
+  assert(!cmdState.getEnabled(cmds.info.id));
+
+  // Output dir precedence: saved when enabled, empty when disabled, CLI wins.
+  assert(ctrl.effectiveOutputDir() == "/saved/out");
+  ctrl.handleEvent(
+    ViewAppEventBuilder(events.useOutputDirToggle).widget(view.getRootWidget())
+      .build()
+  );
+  assert(!savedUseOut);
+  assert(ctrl.effectiveOutputDir() == "");
+  ctrl.toggleUseOutputDir();
+  assert(savedUseOut);
+  assert(ctrl.effectiveOutputDir() == "/saved/out");
+  ctrl.setSavedOutputDir("/new/out");
+  assert(savedOutDir == "/new/out");
+  assert(ctrl.effectiveOutputDir() == "/new/out");
+  ctrl.fOutputDir = "/cli/out";
+  assert(ctrl.effectiveOutputDir() == "/cli/out");
 }

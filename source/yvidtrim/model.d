@@ -114,6 +114,8 @@ struct ScaleSize {
 
 /// Shared GUI state synchronized between `MainController` and `MainView`.
 final class MainModel : VersionedModel {
+  /// False when launched without a file until one is opened.
+  bool hasMedia = true;
   bool hasVideo;
   bool hasAudio;
   bool playing;
@@ -175,6 +177,10 @@ final class OptionsModel : VersionedModel {
   bool reencode;
   /// When true, a re-encoded export stream-copies the source audio.
   bool copyAudio;
+  /// Configured output directory (used when `useOutputDir` is true).
+  string outputDir;
+  /// When true, export and saveFrame use `outputDir` unless CLI overrides.
+  bool useOutputDir;
   ReencodeContainer reencodeContainer = ReencodeContainer.mp4;
   /// When true, re-encode export crops video to `cropRect`.
   bool cropEnabled;

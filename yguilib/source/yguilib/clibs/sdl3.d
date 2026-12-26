@@ -857,6 +857,12 @@ extern(C) nothrow @nogc {
   /// Returns 1 if window is fullscreen, 0 otherwise (null returns 0).
   int yguilib_sdl3_is_window_fullscreen(const(yguilib_sdl3_Window)* window);
 
+  /// Sets the window title; null window or title is ignored.
+  void yguilib_sdl3_set_window_title(
+    yguilib_sdl3_Window* window,
+    const(char)* title
+  );
+
   /// Creates an OpenGL ES 3.0 context; window must be non-null.
   /// Returns null on failure. Free with yguilib_sdl3_gl_destroy_context.
   yguilib_sdl3_GLContext* yguilib_sdl3_gl_create_context(

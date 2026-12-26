@@ -15,8 +15,8 @@ import yguilib.widgets.icon_comp : VectorIcon;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.layout_comp : Dimension, SizingMode;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.widgets.video_comp : VideoPlacement, VideoStream,
-  VideoTransform;
+import yguilib.widgets.video_comp : VideoFit, VideoPlacement, VideoStream,
+  VideoSurface, VideoTransform;
 import yguilib.widgets.widget_sync : updateCaption, updateInputEnabled,
   updateVisibility;
 import yvidtrim.media.geometry : FrameSize, squarePixelSize;
@@ -117,6 +117,7 @@ public:
     );
     fThemeTracker = ModelTracker!ThemeModel(fUi.getTheme());
     fIcons = params.transportStyle.icons;
+    fVideoPresentedEvent = params.events.videoPresented.id;
     fWidgets = makeMainViewWidgets(
       fUi, params.stream, sbTracker, params.events, params.transportStyle
     );
@@ -275,6 +276,36 @@ public:
     return fWidgets.videoSurface;
   }
 
+  /// Replaces the video stream attached to `videoSurface` (may be null).
+  void setVideoStream(VideoStream stream) {
+    if (stream !is null) {
+      auto surf = new VideoSurface(stream);
+      surf.fit = VideoFit.contain;
+      surf.presentedEvent = fVideoPresentedEvent;
+      fWidgets.videoSurface.components.videoSurface = surf;
+    } else {
+      fWidgets.videoSurface.components.videoSurface = null;
+    }
+    fWidgets.videoSurface.update(
+      WidgetUpdateScope.layout | WidgetUpdateScope.visuals
+    );
+  }
+
+  /// Hidden open-file dialog card built under the dialog layer.
+  Widget getOpenFileDialog() {
+    return fWidgets.openFileCard;
+  }
+
+  /// Hidden output-directory dialog card built under the dialog layer.
+  Widget getOutputDirDialog() {
+    return fWidgets.outputDirCard;
+  }
+
+  /// Hidden unsaved-marks confirmation message box.
+  Widget getConfirmOpenBox() {
+    return fWidgets.confirmOpenBox;
+  }
+
   /// Crop overlay widget on the video viewport.
   Widget getCropOverlay() {
     return fWidgets.cropOverlay;
@@ -334,6 +365,7 @@ public:
     syncExportStatusBar(opt);
     syncScaleOptions(opt);
     syncRotateOptions(opt);
+    syncOutputDirOptions(opt);
     if (previewChanged && fTracker.getModel().previewActive) {
       syncZoom(fTracker.getModel());
     }
@@ -358,6 +390,9 @@ public:
 
 private:
   UiSystem fUi;
+  import yguilib.events.event_id : EventId;
+
+  EventId fVideoPresentedEvent;
   /// `MainModel` as shown by `update()` and by `syncModels()`.
   ModelTracker!MainModel fTracker;
   ModelTracker!MainModel fModelsTracker;
@@ -368,6 +403,13 @@ private:
   bool fScaleWidthFocusRequested;
   /// Video transform of the full preview for the current export options.
   VideoTransform fPreview;
+
+  void syncOutputDirOptions(const OptionsModel opt) {
+    if (auto cbModel = fWidgets.overlays.getUseOutputDirModel()) {
+      cbModel.setChecked(opt.useOutputDir);
+    }
+    updateTextEditText(fWidgets.overlays.getOutputDirTracker(), opt.outputDir);
+  }
 
   void syncWidgets() {
     const auto m = fTracker.getModel();
@@ -575,10 +617,19 @@ private:
     auto sw = fWidgets.videoContentSwitcher.components.switcher;
     assert(sw !is null, "videoContentSwitcher lacks SwitcherComponent");
     const bool showVideo =
-      m.hasVideo && fWidgets.videoSurface.components.videoSurface !is null;
+      m.hasMedia && m.hasVideo &&
+      fWidgets.videoSurface.components.videoSurface !is null;
     const string targetName = showVideo
       ? "videoSurface"
-      : (!m.hasVideo ? "noVideoLabel" : null);
+      : (!m.hasMedia || !m.hasVideo ? "noVideoLabel" : null);
+    if (!m.hasMedia) {
+      updateCaption(
+        fWidgets.noVideoLabel,
+        "No file opened — press Ctrl+O or click Open"
+      );
+    } else if (!m.hasVideo) {
+      updateCaption(fWidgets.noVideoLabel, "No video");
+    }
     const bool wantNone = (targetName.length == 0);
     if (sw.tracker.getModel().selectNone != wantNone ||
         sw.tracker.getModel().activeName != targetName) {

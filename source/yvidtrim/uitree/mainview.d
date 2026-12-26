@@ -13,6 +13,10 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.controls.combobox : ComboBoxSelection;
+import yguilib.controls.file_dialog : FileDialogBuilder, FileDialogMode,
+  FileDialogResult, FileFilter, FileTypeIcon, videoFileIcon;
+import yguilib.controls.message_box : MessageBoxBuilder, MessageBoxButtons,
+  MessageBoxIcon, MessageBoxResult;
 import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
   ScrollbarModel, ScrollPos;
 import yguilib.controls.tabcontrol : TabIndex;
@@ -123,6 +127,18 @@ struct MainEvents {
   ViewEventDef!ScrollPos videoScrollX, videoScrollY;
   /// View event emitted when the video viewport is laid out at a new size.
   ViewEventDef!(ScrollableArea.AppEventViewValue) viewportResized;
+  /// View event emitted when the open-file dialog finishes.
+  ViewEventDef!FileDialogResult openFileResult;
+  /// View event emitted when the confirm-open message box finishes.
+  ViewEventDef!MessageBoxResult confirmOpenResult;
+  /// View event emitted when the output-directory dialog finishes.
+  ViewEventDef!FileDialogResult outputDirResult;
+  /// View event emitted when the Options "Browse..." output dir button clicks.
+  EventId outputDirBrowse;
+  /// View event emitted when the Options output dir text field commits.
+  ViewEventDef!TextEditPayload outputDirEdited;
+  /// View event emitted when the Options "always use output dir" toggles.
+  EventId useOutputDirToggle;
 }
 
 /// Mutable state drawn by the `cropOverlay` `CustomDraw` layer.
@@ -185,6 +201,9 @@ struct MainViewWidgets {
   Widget muteButton;
   Widget fullscreenButton;
   Widget dialogLayer;
+  Widget openFileCard;
+  Widget outputDirCard;
+  Widget confirmOpenBox;
   OverlayWidgets overlays;
   Widget popupMenuLayer;
   Widget tooltipLayer;
@@ -241,7 +260,11 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.rotateAngleChanged = events.rotateAngleChanged.id;
   ovEvents.themeChanged = events.themeChanged.id;
   ovEvents.controlLookChanged = events.controlLookChanged.id;
+  ovEvents.useOutputDirToggle = events.useOutputDirToggle;
+  ovEvents.outputDirEdited = events.outputDirEdited.id;
+  ovEvents.outputDirBrowse = events.outputDirBrowse;
   widgets.overlays = buildOverlays(ui, ovEvents);
+  buildFileDialogs(ui, widgets, events);
   return widgets;
 }
 
@@ -306,6 +329,63 @@ CropOverlayGeometry computeCropOverlayGeometry(
 }
 
 private:
+
+void buildFileDialogs(
+  UiSystem ui,
+  ref MainViewWidgets widgets,
+  in MainEvents events
+) {
+  static immutable string[] videoPatterns = [
+    "*.mp4", "*.mkv", "*.mov", "*.webm", "*.avi", "*.m4v", "*.ts", "*.mts",
+    "*.m2ts", "*.flv", "*.wmv", "*.mpg", "*.mpeg", "*.ogv", "*.3gp",
+  ];
+  static immutable string[] videoSuffixes = [
+    ".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".ts", ".mts",
+    ".m2ts", ".flv", ".wmv", ".mpg", ".mpeg", ".ogv", ".3gp",
+  ];
+  static immutable FileFilter[] filters = [
+    FileFilter("Video files", videoPatterns),
+    FileFilter("All files", ["*"]),
+  ];
+  static immutable FileTypeIcon[] typeIcons = [
+    FileTypeIcon(videoSuffixes, videoFileIcon),
+  ];
+
+  FileDialogBuilder openB;
+  widgets.openFileCard = openB
+    .namePrefix("openFile")
+    .mode(FileDialogMode.openFile)
+    .title("Open Video File")
+    .acceptText("Open")
+    .filters(filters)
+    .typeIcons(typeIcons)
+    .event(events.openFileResult.id)
+    .build(ui, widgets.dialogLayer);
+
+  FileDialogBuilder outB;
+  widgets.outputDirCard = outB
+    .namePrefix("outputDir")
+    .mode(FileDialogMode.selectDirectory)
+    .title("Select Output Directory")
+    .acceptText("Select")
+    .newFolderButton(true)
+    .event(events.outputDirResult.id)
+    .build(ui, widgets.dialogLayer);
+
+  MessageBoxBuilder confirmB;
+  widgets.confirmOpenBox = confirmB
+    .namePrefix("confirmOpen")
+    .title("Unexported Marks")
+    .message(
+      "In/Out marks have been edited and not exported.\n"
+      ~ "Open another file anyway?"
+    )
+    .buttons(MessageBoxButtons.yesNo)
+    .defaultButton(2)
+    .icon(MessageBoxIcon.question)
+    .event(events.confirmOpenResult.id)
+    .build(ui, widgets.dialogLayer);
+}
 
 enum statusTextColor = ThemeColor.fromRole(ColorRole.textMuted);
 enum cropDimColor = ColorF(0.0f, 0.0f, 0.0f, 0.40f);
@@ -739,7 +819,8 @@ void addUtilityButtons(
 ) {
   const icons = style.icons;
   const float w = style.buttonWidth;
-  const TransportBtnSpec[8] specs = [
+  const TransportBtnSpec[9] specs = [
+    TransportBtnSpec("btnOpen", icons.openFile, w, cmds.openFile),
     TransportBtnSpec("btnSaveFrame", icons.saveFrame, w, cmds.saveFrame),
     TransportBtnSpec("btnMute", icons.volume, w, cmds.mute),
     TransportBtnSpec("btnPreview", icons.preview, w, cmds.preview),

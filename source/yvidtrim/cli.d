@@ -161,10 +161,16 @@ CliParseResult parseCliArgsWithHooks(
     return res;
   }
 
+  if (args.length == 1) {
+    res.action = CliAction.run;
+    res.exitCode = 0;
+    return res;
+  }
+
   if (args.length != 2 || args[1].length == 0) {
     return exitErrorResult(
-      "Error: expected exactly one <media-file> argument.\n"
-      ~ "Usage: yvidtrim [options] <media-file>\n"
+      "Error: expected at most one <media-file> argument.\n"
+      ~ "Usage: yvidtrim [options] [media-file]\n"
     );
   }
 
@@ -266,7 +272,7 @@ string formatHelpText(T)(T options) {
 
   auto buf = appender!string();
   defaultGetoptFormatter(
-    buf, "Usage: yvidtrim [options] <media-file>", options
+    buf, "Usage: yvidtrim [options] [media-file]", options
   );
   return buf.data;
 }
@@ -310,7 +316,7 @@ unittest {
   auto rHelp = parseCliArgs(["yvidtrim", "--help"]);
   assert(rHelp.action == CliAction.exitOk);
   assert(rHelp.exitCode == 0);
-  assert(rHelp.outputText.canFind("Usage: yvidtrim [options] <media-file>"));
+  assert(rHelp.outputText.canFind("Usage: yvidtrim [options] [media-file]"));
   assert(rHelp.outputText.canFind("--output"));
   assert(rHelp.outputText.canFind("--output-dir"));
   assert(rHelp.outputText.canFind("--overwrite"));
@@ -341,9 +347,10 @@ unittest {
   assert(rTutorial.options.inputPath == "clip.mp4");
 
   auto rTutorialOnly = parseCliArgs(["yvidtrim", "--tutorial"]);
-  assert(rTutorialOnly.action == CliAction.exitError);
-  assert(rTutorialOnly.exitCode == 1);
-  assert(rTutorialOnly.errorText.canFind("<media-file>"));
+  assert(rTutorialOnly.action == CliAction.run);
+  assert(rTutorialOnly.exitCode == 0);
+  assert(rTutorialOnly.options.showTutorial);
+  assert(rTutorialOnly.options.inputPath.length == 0);
 
   auto rSw = parseCliArgs(["yvidtrim", "--sw-decode", "clip.mp4"]);
   assert(rSw.action == CliAction.run);
@@ -413,9 +420,9 @@ unittest {
   assert(rVerIgnoresBadDir.outputText == about ~ "\n");
 
   auto rMissing = parseCliArgs(["yvidtrim"]);
-  assert(rMissing.action == CliAction.exitError);
-  assert(rMissing.exitCode == 1);
-  assert(rMissing.errorText.canFind("<media-file>"));
+  assert(rMissing.action == CliAction.run);
+  assert(rMissing.exitCode == 0);
+  assert(rMissing.options.inputPath.length == 0);
 
   auto rExtra = parseCliArgs(["yvidtrim", "a.mp4", "b.mp4"]);
   assert(rExtra.action == CliAction.exitError);

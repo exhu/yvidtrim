@@ -105,6 +105,16 @@ class Window {
     return fTitle;
   }
 
+  /// Updates the window title.
+  void setTitle(string title) {
+    import std.string : toStringz;
+
+    fTitle = title;
+    if (handle !is null) {
+      yguilib_sdl3_set_window_title(handle, title.toStringz);
+    }
+  }
+
   /// Returns whether the window is in fullscreen mode.
   bool isFullscreen() const {
     return fFullscreen;

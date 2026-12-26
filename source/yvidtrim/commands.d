@@ -17,6 +17,8 @@ import yvidtrim.assets : defaultKeyBindingsJson;
 struct YvidtrimCommands {
   /// Quits the application.
   CommandDef quit;
+  /// Opens a video file via the file dialog.
+  CommandDef openFile;
   /// Toggles audio mute.
   CommandDef mute;
   /// Toggles fullscreen.
@@ -112,6 +114,7 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
   auto reg = ui.getCommands();
   const cmds = reg.registerSet!YvidtrimCommands("yvidtrim.cmd", [
     CommandInfo("quit", "Quit"),
+    CommandInfo("openFile", "Open video file"),
     CommandInfo("mute", "Toggle sound mute", true),
     CommandInfo("fullscreen", "Toggle fullscreen", true),
     CommandInfo("viewMode", "Cycle viewport UI"),
@@ -257,6 +260,7 @@ unittest {
   assert(reg.shortcutText(cmds.jumpTo.id) == "G");
   assert(reg.shortcutText(cmds.resetMarks.id) == "R");
   assert(reg.shortcutText(cmds.saveFrame.id) == "Ctrl+S");
+  assert(reg.shortcutText(cmds.openFile.id) == "Ctrl+O");
   assert(reg.shortcutText(cmds.scaleOptions.id) == "S");
   assert(reg.shortcutText(cmds.help.id) == "? / Shift+/");
   assert(reg.label(cmds.markIn.id) == "Set Mark In");

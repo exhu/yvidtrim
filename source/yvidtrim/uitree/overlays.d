@@ -15,6 +15,7 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.controls.checkbox : CheckboxBuilder;
+import yguilib.controls.checkbox_model : CheckboxStateModel;
 import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder,
   TextDialogBuilder, TextDialogWidgets;
@@ -128,6 +129,7 @@ string helpShortcutsText(UiSystem ui) {
     ~ "EXPORT, INFO & OVERLAYS\n"
     ~ line(c.dumpPlan, "Dump ffmpeg export commands to stdout")
     ~ line(c.exportCut, "Dump commands to stdout and run the export")
+    ~ line(c.openFile, "Open a video file")
     ~ line(c.saveFrame, "Save the displayed frame as PNG (crop, scale)")
     ~ line(c.options, "Open Export Options popup")
     ~ line(c.scaleOptions, "Enable Scale and edit the output width")
@@ -192,6 +194,9 @@ struct OverlayWidgets {
   Widget optionsKeepAudioCheckbox;
   Widget optionsExportDumpsCheckbox;
   Widget optionsReencodeCheckbox;
+  Widget optionsUseOutputDirCheckbox;
+  Widget optionsOutputDirEdit;
+  Widget optionsOutputDirBrowseBtn;
   Widget optionsUiScaleLabel;
   Widget optionsUiScaleAdjustBtn;
   Widget optionsContainerCombo;
@@ -319,6 +324,16 @@ struct OverlayWidgets {
     return fUiScaleEditTracker.get;
   }
 
+  /// Tracked output directory edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getOutputDirTracker() return {
+    return fOutputDirTracker.get;
+  }
+
+  /// Model of the "Always use specified output directory" checkbox.
+  CheckboxStateModel getUseOutputDirModel() {
+    return fUseOutputDirModel;
+  }
+
   /// Options dialog tabbed panel (initialized by `buildOverlays`).
   ref TabbedPanel getOptionsTabs() return {
     return fOptionsTabs.get;
@@ -341,6 +356,8 @@ private:
   Nullable!(ModelTracker!TextEditModel) fScaleWEditTracker;
   Nullable!(ModelTracker!TextEditModel) fScaleHEditTracker;
   Nullable!(ModelTracker!TextEditModel) fUiScaleEditTracker;
+  Nullable!(ModelTracker!TextEditModel) fOutputDirTracker;
+  CheckboxStateModel fUseOutputDirModel;
 }
 
 /// Event ids wired into the modal overlay cards.
@@ -368,6 +385,9 @@ struct OverlayEvents {
   EventId rotateAngleChanged;
   EventId themeChanged;
   EventId controlLookChanged;
+  EventId useOutputDirToggle;
+  EventId outputDirEdited;
+  EventId outputDirBrowse;
 }
 
 /**
@@ -1136,6 +1156,8 @@ void buildOptionsOverlay(
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, ow.optionsBasicPage, RectF(0, 0, optionsInnerWidth, 28.0f));
 
+  buildOutputDirSection(ui, ow.optionsBasicPage, events, ow);
+
   ow.optionsCropPage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsCropPage");
   buildCropSection(ui, ow.optionsCropPage, events, ow);
@@ -1156,6 +1178,77 @@ void buildOptionsOverlay(
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsAppearancePage");
   buildThemeSection(ui, ow.optionsAppearancePage, events, ow);
   buildUiScaleSection(ui, ow.optionsAppearancePage, events, ow);
+}
+
+void buildOutputDirSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  ow.fUseOutputDirModel = new CheckboxStateModel();
+  CheckboxBuilder useCb;
+  ow.optionsUseOutputDirCheckbox = useCb
+    .name("optionsUseOutputDirCheckbox")
+    .text("Always use specified output directory")
+    .model(ow.fUseOutputDirModel)
+    .activation(ActivationOptions.fromAction(events.useOutputDirToggle))
+    .accessKey('a')
+    .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
+    .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+
+  auto row = buildOptionsRow(ui, parent, "optionsOutputDirRow");
+  auto label = WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsOutputDirLabel")
+    .rect(RectF(0, 0, 74.0f, 20.0f))
+    .autoSize()
+    .text("Output dir:")
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  ow.fOutputDirTracker = ModelTracker!TextEditModel.from(tracker);
+  TextInputBuilder eb;
+  ow.optionsOutputDirEdit = eb
+    .name("optionsOutputDirEdit")
+    .tracker(ow.getOutputDirTracker())
+    .editedEvent(events.outputDirEdited)
+    .contextMenu(false)
+    .sizing(SizeOptions().withFractionWidth(1.0f))
+    .build(ui, row, RectF(0, 0, 260.0f, numberFieldHeight));
+  label.components.accessKey =
+    AccessKey.focusing('o', ow.optionsOutputDirEdit);
+
+  ButtonBuilder browseBtn;
+  ow.optionsOutputDirBrowseBtn = browseBtn
+    .name("optionsOutputDirBrowseBtn")
+    .text("Browse...")
+    .sizing(SizeOptions()
+      .withAutoWidth()
+      .withMinWidth(84.0f)
+      .withFixedHeight(numberFieldHeight))
+    .radius(4.0f)
+    .padding(4.0f, 10.0f)
+    .fontSize(12.5f)
+    .activation(ActivationOptions.fromAction(events.outputDirBrowse))
+    .accessKey('b')
+    .build(ui, row, RectF(0, 0, 84.0f, numberFieldHeight));
+
+  WidgetBuilder.make(ui)
+    .parent(parent)
+    .name("optionsOutputDirHint")
+    .rect(RectF(0, 0, optionsInnerWidth, 20.0f))
+    .fractionWidth(1.0f)
+    .autoHeight()
+    .text("Overridden by CLI -o / -d options when provided.")
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
+    .fontSize(12.0f)
+    .textAlign(TextLabel.Alignment.left)
+    .multiline(true)
+    .build();
 }
 
 // The UI scale dialog is compact: at 400% an 800x480 window is only 200x120.
@@ -1781,7 +1874,7 @@ unittest {
   }
 
   check(ow.jumpCard, "co");
-  check(ow.optionsBasicPage, "krd");
+  check(ow.optionsBasicPage, "krdaob");
   check(ow.optionsCropPage, "csxywhp");
   check(ow.optionsScalePage, "swhkp");
   check(ow.optionsRotatePage, "hvr");

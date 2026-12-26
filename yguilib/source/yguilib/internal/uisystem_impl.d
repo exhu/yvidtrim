@@ -336,6 +336,12 @@ class UiSystemImpl : UiSystem {
     }
   }
 
+  override void setWindowTitle(string title) {
+    if (fMainWindow !is null) {
+      fMainWindow.setTitle(title);
+    }
+  }
+
   override Window getMainWindow() {
     return fMainWindow;
   }

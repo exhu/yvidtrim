@@ -811,6 +811,8 @@ unittest {
     override void setFullscreen(bool enabled) {
       fFullscreen = enabled;
     }
+    override void setWindowTitle(string title) {
+    }
     override string dumpInfo() {
       return "{}";
     }
