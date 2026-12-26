@@ -382,26 +382,6 @@ Nullable!size_t rowFromPrefix(
   return Nullable!size_t.init;
 }
 
-/// Returns a size like `17 B`, `3 KB` or `1.2 GB` (units of 1024).
-string sizeTextFromBytes(ulong bytes) {
-  import std.algorithm.searching : endsWith;
-  import std.format : format;
-
-  static immutable string[] units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
-  double value = bytes;
-  size_t unit = 0;
-  // Not 1024: `1023.7 KB` would be rounded to `1024 KB`.
-  while (value >= 1023.5 && unit + 1 < units.length) {
-    value /= 1024;
-    unit += 1;
-  }
-  string text = format("%.*f", value < 9.95 ? 1 : 0, value);
-  if (text.endsWith(".0")) {
-    text = text[0 .. $ - 2];
-  }
-  return text ~ " " ~ units[unit];
-}
-
 /// Returns the date of `unixTime` in `zone`: `12-24` in `currentYear`, else
 /// `2025-12-24`.
 string dateTextFromTime(
@@ -648,18 +628,6 @@ unittest {
   assert(rowFromPrefix(entries, rows, "a").get() == 0);
   assert(rowFromPrefix(entries, rows, ".g").isNull);
   assert(rowFromPrefix(entries, rows, "").isNull);
-}
-
-unittest {
-  assert(sizeTextFromBytes(0) == "0 B");
-  assert(sizeTextFromBytes(1023) == "1023 B");
-  assert(sizeTextFromBytes(1024) == "1 KB");
-  assert(sizeTextFromBytes(3 * 1024 + 10) == "3 KB");
-  assert(sizeTextFromBytes(1536) == "1.5 KB");
-  assert(sizeTextFromBytes(10_200) == "10 KB");
-  assert(sizeTextFromBytes(1024 * 1024 - 1) == "1 MB");
-  assert(sizeTextFromBytes(1_288_490_189) == "1.2 GB");
-  assert(sizeTextFromBytes(ulong.max) == "16 EB");
 }
 
 unittest {

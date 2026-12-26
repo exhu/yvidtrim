@@ -6,6 +6,7 @@
 module yguilib.controls.internal.file_dialog_view;
 
 import std.typecons : Nullable, nullable;
+import yguilib.common : formatByteSize;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.checkbox_model : CheckboxStateModel;
@@ -19,8 +20,7 @@ import yguilib.controls.internal.common : decArrowIcon, incArrowIcon,
 import yguilib.controls.internal.composite_view :
   ensureViewWidgetRegistered, findEntry;
 import yguilib.controls.internal.file_dialog_model : dateTextFromTime,
-  FileDialogModel, FileDialogStatus, FileSortColumn, NewFolderModel,
-  sizeTextFromBytes;
+  FileDialogModel, FileDialogStatus, FileSortColumn, NewFolderModel;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.controls.resize_grip : ResizeGripBuilder,
@@ -393,7 +393,7 @@ final class FileRowProvider : VirtListProvider {
     showIcon(parts[0], *item, isEnabled);
     updateCaption(parts[1], item.label);
     updateCaption(
-      parts[2], item.size.isNull ? "" : sizeTextFromBytes(item.size.get)
+      parts[2], item.size.isNull ? "" : formatByteSize(item.size.get)
     );
     updateCaption(parts[3], item.modTime.isNull
       ? "" : localDateText(item.modTime.get));

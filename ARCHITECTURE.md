@@ -31,7 +31,7 @@ yvidtrim/
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
 │   │   ├── uisystem.d, model.d, model_registry.d, settings.d, timers.d
-│   │   ├── style.d, theme.d
+│   │   ├── style.d, theme.d, common.d # Theme; formatByteSize
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
