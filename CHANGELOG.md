@@ -9,6 +9,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-26
+
+### Added
+
+- `.mkv` and `.mov` output containers in the `yvidtrim` Options Encode tab.
+- Optional video and audio codec selection in the `yvidtrim` Options Encode
+  tab, with codecs constrained to the chosen container (`x264`, `x265`, `vp9`,
+  `av1`, `prores`; `aac`, `opus`, `pcm`, `flac`), CRF quality control, ProRes
+  profile selection (`lt`, `proxy`, `standard`), and audio bitrate selection.
+- `yguilib.common.formatByteSize` helper using IEC binary units.
+
+### Changed
+
+- `yvidtrim` uses any non-empty configured output directory for the current
+  session; the "always use output dir" checkbox now controls whether it is
+  persisted and loaded across launches (CLI `-d` still overrides).
+
 ## [0.28.0] - 2026-12-26
 
 ### Changed
