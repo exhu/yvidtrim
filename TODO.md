@@ -1,9 +1,18 @@
-- file open dialog (and a button on the main screen, CTRL+O key?), present file
+- make light, high contrast default yguilib theme (and yvidtrim's as well)
+- implement yes/no (ok/cancel), informational, warning dialogs (as available in win32 MessageBox, i.e. all options and vector icons) in yguilib, add tab to guidemo for demo
+- implement file and directory only selection dialogs in yguilib (add demo tab to guidemo):
+select file to open/save with suffix filter (e.g. "All (*)", "Video containers (*.mov;*.webm;*.mkv)"),
+select directory dialog (shows files of the selected directory, but only directory is selectable). Support optional display of vector icons defining the known type of file (e.g. a symbolic video icon), or generic file/folder icon. A dialogs may have optional "new directory" creation button. Design code so that open dialog can have a preview pane.
+- yvidtrim: file open dialog (and a button on the main screen, CTRL+O key? which
+  key shortcut would be ok to not clash with trimming functions?), present file
   selection dialog when launched without a file, save recently open directory in
-  settings, allow file filter on common video container suffixes.
+  settings to use when launched without a file, allow file filter on common video container suffixes, add output directory setting to settings dialog,
+  add a on/off setting to always use specified path for output (overriden by cli option) saved in settings.
+  Ask confirmation before showing file open dialog if in/out marks are edited.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - codec selection
+- preview video files in file open dialog
 
 - excessive helpers in registry.d, think if they are necessary, because they
 just wrap a function call, e.g.
