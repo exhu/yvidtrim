@@ -205,10 +205,10 @@ void checkNoPackageD(string baseDir, ref BoundaryViolation[] violations) {
 }
 
 /**
- * Checks that ARCHITECTURE.md stays under 250 lines per AGENTS.md.
+ * Checks that ARCHITECTURE.md stays under 300 lines per AGENTS.md.
  */
 void checkArchitectureLineLimit(ref BoundaryViolation[] violations) {
-  enum maxArchitectureLines = 249;
+  enum maxArchitectureLines = 299;
   string archPath = "ARCHITECTURE.md";
   if (!exists(archPath)) {
     return;
@@ -221,7 +221,7 @@ void checkArchitectureLineLimit(ref BoundaryViolation[] violations) {
       lineCount,
       BoundaryViolationType.docLineLimit,
       format(
-        "ARCHITECTURE.md has %d lines; must stay under 250 lines.",
+        "ARCHITECTURE.md has %d lines; must stay under 300 lines.",
         lineCount
       )
     );

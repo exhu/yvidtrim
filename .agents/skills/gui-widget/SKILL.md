@@ -85,7 +85,10 @@ Page class (see `source/guidemo/view.d`).
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
 - Synchronize state in `View.update()` using `ModelTracker!M.update()`.
-  Observed state lives in a `VersionedModel` (see `AGENTS.md`).
+  Observed state lives in a `VersionedModel` (see `AGENTS.md`). Shared models
+  are changed in event handlers, `Controller.update()` and timers, never in
+  `updateView()` or a view's `update()`, which copy models to widgets. A view
+  may change there only a model that nothing else reads.
 - Wire the View to its Controller as described in
   [Controllers](#controllers-wiring-events--timers).
 
@@ -134,7 +137,8 @@ events, or synchronize dynamic children via `WidgetArrayProvider`,
   - The view controller handles the internal event (identity-mapped or renamed
     at the root by `viewEvents`), then sends the declared one from the root
     with `passViewEvent`. It does not change the model: the user's controller
-    does, and the view shows the change in its `update()`.
+    does, and the view shows the change in its `update()`. (`TabControl` is
+    an exception: its controller selects the pressed tab itself.)
   - Use plain `renameIds` when renaming a child event is all that is needed.
 - For keys of a control, set a `KeyEvents` component
   (`yguilib.widgets.input_comp`) instead of writing a `WidgetSystem`: each
@@ -168,9 +172,18 @@ Use for generic per-widget behavior or animation that any widget can have
 - Built-in widget look (colors, sizes, radii, paddings, `*Style` structs)
   lives in `yguilib.style`, not in `yguilib.common` or per module; app
   widgets may still define their own `*Style`.
+- **Colors & relief**: colors are `ThemeColor`s (`yguilib.theme`) looked up
+  when painted: use a `ColorRole`, `ThemeColor.fromPair(dark, light)` for a
+  one-off color (`light` serves both light themes), and a plain `ColorF` only
+  for what must look the same in all themes (e.g. over the video). Raised and
+  sunken faces set `Background.relief` (`reliefRaised`, `reliefSunken` in
+  `yguilib.style`), which only the painter turns into shading
+  (`ControlLook.relief`; `flat` ignores it).
 - **User / application extensions**: `CustomDraw` and custom components
   (`WidgetComponents.set`/`get`/`has` via `WidgetBuilder.component(...)`) are
   for application-defined extensions, not `yguilib`-provided widgets.
+  `CustomDraw` resolves colors with `ui.getTheme().colorFrom(...)`; never
+  copy a resolved color into a widget.
 - Define `final class MyComponent : WidgetComponent`.
 - Process visible widgets with the component in a `WidgetSystem` across
   `SystemPhase.event | SystemPhase.preLayout | SystemPhase.postLayout`
@@ -203,6 +216,13 @@ Use for generic per-widget behavior or animation that any widget can have
   (`SystemPhase.update`).
   Any `Effects.update` or `requestUpdate()` broadcasts to all active
   controllers (pull model): shared models need no targeted wakeups.
+  Change shared models here (or in event handlers / timers), never in
+  `updateView()` or a view's `update()`, which copy models to widgets.
+  Request `Effects.update` (`requestUpdate()`) if other controllers may depend
+  on the change, or only `Effects.view` if just your own view shows it.
+- One-time requests in a model (scroll to X, items inserted): the model numbers
+  them and each view remembers the last one it applied; views never clear them
+  (examples: `VirtListModel`, `ScrollableTextBoxModel`).
 - Phase 2b, due timers, then requested frames: `onTimer` and `onFrame` of
   `Controller` and `WidgetSystem`.
 
@@ -292,9 +312,9 @@ void buildHeader(UiRegistry registry) {
     .gap(12.0f)
     .justify(JustifyContent.start)
     .alignItems(AlignItems.center)
-    .roundBg(ColorF(0.11f, 0.13f, 0.17f, 1.0f))
+    .roundBg(ThemeColor.fromRole(ColorRole.surface))
     .bgRadius(6.0f)
-    .border(ColorF(0.22f, 0.25f, 0.32f, 1.0f))
+    .border(ThemeColor.fromRole(ColorRole.border))
     .borderWidth(1.0f)
     .build();
 
@@ -313,7 +333,7 @@ void buildHeader(UiRegistry registry) {
     .name("headerTitle")
     .autoSize()
     .text("Title Text")
-    .textColor(ColorF(1.0f, 1.0f, 1.0f, 1.0f))
+    .textColor(ThemeColor.fromRole(ColorRole.text))
     .fontSize(16.0f)
     .build();
 }
@@ -327,9 +347,9 @@ struct MyWidgetStyle {
   float width = 120.0f;
   float height = 32.0f;
   float cornerRadius = 6.0f;
-  ColorF bg = ColorF(0.18f, 0.20f, 0.25f, 1.0f);
-  ColorF border = ColorF(0.30f, 0.35f, 0.45f, 1.0f);
-  ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ThemeColor bg = ThemeColor.fromRole(ColorRole.controlBg);
+  ThemeColor border = ThemeColor.fromRole(ColorRole.controlBorder);
+  ThemeColor text = ThemeColor.fromRole(ColorRole.text);
 }
 
 struct MyWidgetBuilder {
@@ -484,7 +504,7 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
 ```
 
 If modules were added, moved, or data flow changed, update `ARCHITECTURE.md`
-(keep it under 250 lines).
+(keep it under 300 lines).
 
 ---
 

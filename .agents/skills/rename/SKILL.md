@@ -41,7 +41,7 @@ git-tracked files, excluding `.agents/skills/`.
    ```
 
 If modules were added, moved, or data flow changed, update `ARCHITECTURE.md`
-(keep it under 250 lines).
+(keep it under 300 lines).
 
 Matching is by identifier text, not by semantics: unrelated symbols with the
 same name match too, so always read the preview. A literal suffix counts as an

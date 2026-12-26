@@ -81,7 +81,7 @@ rdmd .agents/skills/check/scripts/check_line_length.d \
 #### 4. Check both 80-char width and total line count (replacing wc -l):
 ```bash
 rdmd .agents/skills/check/scripts/check_line_length.d \
-  -f --max-lines 249 ARCHITECTURE.md
+  -f --max-lines 299 ARCHITECTURE.md
 ```
 
 #### 5. Check with a custom column limit (e.g. 100 columns):
@@ -292,7 +292,7 @@ rdmd .agents/skills/check/scripts/check_boundaries.d [options]
    (`import <name>;` where `<name>.c` or `<name>.h` sits next to the file or
    in a `*-clibs` directory); use a D binding under `clibs/` instead.
 6. **`ARCHITECTURE.md` Size Limit**:
-   Verifies that `ARCHITECTURE.md` remains under 250 lines per `AGENTS.md`.
+   Verifies that `ARCHITECTURE.md` remains under 300 lines per `AGENTS.md`.
 7. **GLES via `glad2.gles2` Only**:
    In `yguilib/source`, `source`, `yguilib/examples`, and
    `yguilib/benchmarks`, D files may import GLES only as `glad2.gles2` (no

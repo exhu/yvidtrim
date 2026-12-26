@@ -122,8 +122,8 @@ Key collection difference (`collect_visible.d`):
 
 ### 4. Key or click swallowed / reaches wrong target
 - Run `inspect_pipeline.d --phase capture` and check capture priorities
-  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`KeyActivation` `0`,
-  `KeyEvents` `1`, `CommandKey` `100`).
+  (`PopupMenu` `-200`, `Focus` `-100`, `TextEdit`/`TextView` `0`, `KeyEvents`
+  `1`, `KeyActivation` `2`, `CommandKey` `100`).
 - Control keys (scroll keys, Ctrl+Tab) come from `KeyEvents` components:
   `KeyEventsSystem` runs in the capture pass (`keyEventsCapturePriority`, only
   `capturesFocused` around the focus) and after controllers (`-60`). Check
@@ -142,6 +142,14 @@ Key collection difference (`collect_visible.d`):
   processed on the **next** event-loop step. If the receiving view controller's
   `updateView()` returns `false` and no widget was marked dirty, no Frame 2
   will render.
+
+### 6. Control shows the old value until the next update
+- A shared model was changed in `updateView()` or a view's `update()`:
+  `updateView()` runs from the oldest controller on, and the standard controls
+  are the oldest, so they have already read the model. Move the change to an
+  event handler, `Controller.update()` or a timer (see `gui-widget`).
+- The change was made in a timer or handler that returned only `Effects.view`:
+  other controllers sync only on `Effects.update` or `requestUpdate()`.
 
 ## Single-Frame Repro Recipe
 

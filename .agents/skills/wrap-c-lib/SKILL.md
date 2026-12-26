@@ -127,7 +127,7 @@ writes the linker `.rsp` files consumed by DUB (`lflags`):
   under `source/<proj>/clibs/<libname>.d` via `sourcePaths`.
 
 ### 7. Update Docs, Build and Verify
-- Add the new wrapper to `ARCHITECTURE.md` (keep it under 250 lines).
+- Add the new wrapper to `ARCHITECTURE.md` (keep it under 300 lines).
 - Reconfigure, run the static checks, build, and run the tests (timeout):
 ```bash
 rdmd .agents/skills/build-and-test/scripts/run_verify.d --reconfigure --checks

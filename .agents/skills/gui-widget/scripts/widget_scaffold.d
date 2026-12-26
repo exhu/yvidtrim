@@ -137,7 +137,8 @@ string inlineTemplatePart1() {
 module __MOD__;
 
 import yguilib.events.event_id : EventId;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -151,9 +152,9 @@ struct __NAME__Style {
   float height = 36.0f;
   float cornerRadius = 6.0f;
   float fontSize = 13.0f;
-  ColorF bg = ColorF(0.14f, 0.16f, 0.22f, 1.0f);
-  ColorF border = ColorF(0.28f, 0.32f, 0.42f, 1.0f);
-  ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ThemeColor bg = ThemeColor.fromRole(ColorRole.controlBg);
+  ThemeColor border = ThemeColor.fromRole(ColorRole.controlBorder);
+  ThemeColor text = ThemeColor.fromRole(ColorRole.text);
 }
 
 /// Fluent builder constructing a __NAME__ widget tree.
@@ -282,7 +283,8 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
-import yguilib.render.render_types : ColorF, RectF;
+import yguilib.render.render_types : RectF;
+import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget,
   WidgetUpdateScope;
@@ -329,9 +331,9 @@ struct __NAME__Style {
   float height = 36.0f;
   float cornerRadius = 6.0f;
   float fontSize = 13.0f;
-  ColorF bg = ColorF(0.14f, 0.16f, 0.22f, 1.0f);
-  ColorF border = ColorF(0.28f, 0.32f, 0.42f, 1.0f);
-  ColorF text = ColorF(0.95f, 0.95f, 0.95f, 1.0f);
+  ThemeColor bg = ThemeColor.fromRole(ColorRole.controlBg);
+  ThemeColor border = ThemeColor.fromRole(ColorRole.controlBorder);
+  ThemeColor text = ThemeColor.fromRole(ColorRole.text);
 }
 
 /// Shows the __NAME__Model of each bound __NAME__ root.
