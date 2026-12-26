@@ -27,7 +27,7 @@ colour, with optional wrap/multiline.
 |-------|------|--------|
 | 1. Selectable read-only text | `message-box-01.md` | done |
 | 2. Message box control | `message-box-02.md` | done |
-| 3. Guidemo tab, docs | `message-box-03.md` | pending |
+| 3. Guidemo tab, docs | `message-box-03.md` | done |
 
 ## Verification
 - `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`
