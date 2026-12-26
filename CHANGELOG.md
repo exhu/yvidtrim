@@ -9,6 +9,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-26
+
+### Changed
+
+- The `yguilib` dialog header Close button uses red danger styling
+  (`DialogStyle.closeButtonColors`, `closeButtonPressed`,
+  `closeButtonStyle()`) and symmetric padding so its X icon visibly sinks on
+  press.
+
+### Fixed
+
+- `yguilib` refreshes the cached unclipped widget list after layout, so widgets
+  created during `SystemPhase.layout` are immediately visible to `postLayout`
+  and subsequent visuals-only passes.
+
 ## [0.27.0] - 2026-12-26
 
 ### Added
