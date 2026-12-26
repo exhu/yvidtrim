@@ -49,6 +49,9 @@ final class MessageBoxPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
+    if (pageChanged) {
+      page.syncCheckboxes();
+    }
     Widget box = page.getBox();
     if (box !is null &&
         !isPageActive(demoTracker.getModel(), DemoPage.messageBox)) {
@@ -155,10 +158,11 @@ unittest {
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
+  import yguilib.widgets.icon_comp : VectorIcon;
   import yguilib.widgets.widget_view : passViewEvent;
 
   auto ui = makeHeadlessUiSystem();
-  registerStandardControls(ui);
+  auto controls = registerStandardControls(ui);
   registerGuidemoCommands(ui);
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.messageBox;
@@ -217,8 +221,28 @@ unittest {
   pickItem(events.buttonsChanged, MessageBoxButtons.okCancel);
   pickItem(events.iconChanged, MessageBoxIcon.error);
   pickItem(events.defaultChanged, 1);
-  send(events.helpToggle);
-  send(events.longToggle);
+  // Each checkbox shows its option after one pass of the event loop: all
+  // `update()` calls, then `updateView()` from the oldest controller on.
+  bool hasMark(string name) {
+    Widget cb = find(page.getRootWidget(), name);
+    return cb.getChildren()[0].components.icon.getIcon() != VectorIcon.init;
+  }
+
+  void toggleInOnePass(EventId id) {
+    ctrl.handleEvent(ViewAppEventBuilder(id).build());
+    ctrl.update();
+    controls.checkbox.updateView();
+    ctrl.updateView();
+  }
+
+  assert(!hasMark("messageBoxHelpCb") && !hasMark("messageBoxLongCb"));
+  toggleInOnePass(events.helpToggle);
+  assert(hasMark("messageBoxHelpCb"));
+  toggleInOnePass(events.helpToggle);
+  assert(!hasMark("messageBoxHelpCb"));
+  toggleInOnePass(events.helpToggle);
+  toggleInOnePass(events.longToggle);
+  assert(hasMark("messageBoxHelpCb") && hasMark("messageBoxLongCb"));
   const m = pageTracker.getModel();
   assert(m.buttons == MessageBoxButtons.okCancel);
   assert(m.icon == MessageBoxIcon.error && m.defaultButton == 2);
