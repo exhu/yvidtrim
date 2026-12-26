@@ -3,6 +3,7 @@ module yguilib.controls.internal.control_events;
 import yguilib.controls.checkbox_view : CheckboxEvents;
 import yguilib.controls.combobox : ComboBoxEvents;
 import yguilib.controls.dialog : DialogEvents;
+import yguilib.controls.message_box : MessageBoxEvents;
 import yguilib.controls.popup_menu : PopupMenuEvents;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxEvents;
 import yguilib.controls.scrollbars : ScrollbarEvents;
@@ -26,6 +27,7 @@ void registerControlEvents(EventRegistry registry) {
   registry.registerSet!CheckboxEvents("yguilib.checkbox");
   registry.registerSet!ComboBoxEvents("yguilib.combobox");
   registry.registerSet!DialogEvents("yguilib.dialog");
+  registry.registerSet!MessageBoxEvents("yguilib.messagebox");
   registry.registerSet!PopupMenuEvents("yguilib.popupmenu");
   registry.registerSet!ScrollableTextBoxEvents("yguilib.scrollabletextbox");
   registry.registerSet!ScrollbarEvents("yguilib.scrollbar");
@@ -41,6 +43,7 @@ unittest {
   registerControlEvents(registry);
   assert(registry.hasSet!CheckboxEvents());
   assert(registry.hasSet!DialogEvents());
+  assert(registry.hasSet!MessageBoxEvents());
   assert(registry.hasSet!PopupMenuEvents());
   assert(registry.hasSet!ScrollableTextBoxEvents());
   assert(registry.hasSet!ScrollbarEvents());

@@ -614,6 +614,30 @@ struct DialogStyle {
   float closeButtonFontSize = 12.5f;
 }
 
+/// Visual styling and sizing of the message box.
+struct MessageBoxStyle {
+  /// Side of the icon square.
+  float iconSize = 40.0f;
+  /// Outline width rounding the corners of the icon shapes; it narrows the
+  /// cut-outs by as much.
+  float iconStrokeWidth = 1.0f;
+  /// Gap between the icon and the text.
+  float iconGap = 14.0f;
+  /// Width the message text wraps at.
+  float textMaxWidth = 420.0f;
+  /// Width of the narrowest box.
+  float minWidth = 320.0f;
+  /// Gap between the buttons.
+  float buttonGap = 8.0f;
+  float buttonMinWidth = 80.0f;
+  float buttonHeight = 30.0f;
+  ThemeColor textColor = fromRole(ColorRole.text);
+  ThemeColor infoColor = fromRole(ColorRole.accent);
+  ThemeColor questionColor = fromRole(ColorRole.accent);
+  ThemeColor warningColor = fromRole(ColorRole.warning);
+  ThemeColor errorColor = fromRole(ColorRole.danger);
+}
+
 /// Default popup menu backdrop colour: fully transparent (no background).
 enum defaultPopupMenuBackdropColor = ThemeColor(ColorF(0, 0, 0, 0));
 

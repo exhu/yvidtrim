@@ -26,7 +26,7 @@ colour, with optional wrap/multiline.
 | Phase | File | Status |
 |-------|------|--------|
 | 1. Selectable read-only text | `message-box-01.md` | done |
-| 2. Message box control | `message-box-02.md` | pending |
+| 2. Message box control | `message-box-02.md` | done |
 | 3. Guidemo tab, docs | `message-box-03.md` | pending |
 
 ## Verification
