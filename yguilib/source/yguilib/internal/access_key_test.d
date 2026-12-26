@@ -14,6 +14,8 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.checkbox_model : CheckboxStateModel;
 import yguilib.controls.dialog : closeDialog, DialogCardBuilder, showDialog;
+import yguilib.controls.message_box : MessageBoxBuilder, MessageBoxButtons,
+  MessageBoxEvents, MessageBoxResult;
 import yguilib.controls.options : ActivationOptions, ControlOptions;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
@@ -566,4 +568,71 @@ unittest {
   label.components.accessKey = AccessKey.activating('z', null);
   t.altDown();
   assert(label.components.accessKey.isShown && underline().empty());
+}
+
+// Alt+letter in a message box gives the same result as the plain letter, for
+// every button set. OK and Cancel have neither.
+unittest {
+  import std.traits : EnumMembers;
+
+  /// Records the results of the message boxes.
+  static final class ResultController : DefaultController {
+    MessageBoxResult[] results;
+    MessageBoxEvents events;
+
+    this(UiSystemImpl ui) {
+      assert(ui !is null, "ui must not be null");
+      super(ui);
+      events = ui.getEvents().set!MessageBoxEvents();
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      if (events.result.matches(ev)) {
+        results ~= events.result.payload(ev);
+        return HandleResult.consumed();
+      }
+      return super.handleEvent(ev);
+    }
+  }
+
+  auto t = AccessKeyTestBed("test_access_key_message_box");
+  scope (exit) t.destroy();
+  auto ctrl = new ResultController(t.ui);
+  t.ui.pushController(ctrl);
+
+  foreach (buttons; EnumMembers!MessageBoxButtons) {
+    MessageBoxBuilder b;
+    Widget card = b.buttons(buttons).helpButton(true)
+      .build(t.ui, t.layers.dialogLayer);
+
+    /// Shows the box and returns the results of pressing `key`.
+    MessageBoxResult[] resultsFromKey(char key, ushort mods) {
+      showDialog(t.ui, card);
+      t.step();
+      ctrl.results = null;
+      t.tapWithMods(key, mods);
+      closeDialog(t.ui, card);
+      t.step();
+      return ctrl.results;
+    }
+
+    size_t working = 0;
+    foreach (i; 0 .. 26) {
+      const char key = cast(char)('a' + i);
+      const plain = resultsFromKey(key, Keymod.none);
+      assert(resultsFromKey(key, Keymod.lalt) == plain);
+      assert(plain.length <= 1);
+      working += plain.length;
+    }
+    Widget row = card.getChildren()[$ - 1];
+    size_t withKey = 0;
+    foreach (button; row.getChildren()) {
+      const bool isPlain = button.name == "messageBoxOkBtn" ||
+        button.name == "messageBoxCancelBtn";
+      assert((button.components.accessKey is null) == isPlain, button.name);
+      withKey += !isPlain;
+    }
+    assert(working == withKey);
+    t.ui.releaseWidget(card);
+  }
 }

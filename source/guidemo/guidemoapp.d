@@ -52,6 +52,8 @@
  *    - Nested modal dialogs on the shared dialog layer: dialog B hides
  *      dialog A and restates its context; closing B shows A again; Esc or
  *      Close closes the top dialog; backdrop click closes or is ignored.
+ *    - Access keys (`AccessKey`): Alt+letter for buttons, a checkbox and
+ *      the label of a text field; two buttons share a letter.
  * 10. commands/context.d, commands/registry.d, commands/bindings_json.d &
  *     ViewportCapture:
  *    - Game-like arena (Page 16): persistent captured viewport mode,
@@ -82,6 +84,7 @@
  *   While a popup menu is open it takes every key ([Esc] closes it).
  *   While a Page 15 dialog is open, [Esc] closes the top dialog.
  *   While a Page 17 message box is open, letter keys press its buttons.
+ *   In both, holding [Alt] underlines the letters that work with it.
  *   [Tab]/[Shift+Tab] Move focus inside the focus group
  *   [F6]/[Shift+F6] Move focus to the next / previous focus group
  *                 ("pages" tab bar, page "content", Page 9 button cards)

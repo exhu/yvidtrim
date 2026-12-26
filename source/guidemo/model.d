@@ -234,6 +234,10 @@ final class DialogsPageModel : VersionedModel {
   string lastEvent = "none";
   /// File name chosen in the nested dialog; empty until one is chosen.
   string fileName = "";
+  /// Committed text of the title field of the first dialog.
+  string title = "My clip";
+  /// State of the "Keep subtitles" checkbox of the first dialog.
+  bool keepSubtitles = false;
   /// Whether a backdrop click closes the top dialog (else it is ignored).
   bool backdropCloses = true;
 }

@@ -8,7 +8,8 @@
  *      `- buttons  one push button per `MessageBoxResult`
  *
  * `build` returns a hidden card for `showDialog`; it can be shown again.
- * Buttons, letter keys (Y N, A R I, T C, H), Esc and Close all end in one
+ * Buttons, letter keys (Y N, A R I, T C, H; also with Alt, which underlines
+ * them, see `AccessKey`), Esc and Close all end in one
  * `MessageBoxEvents.result` view event sent from the card, after the box is
  * closed; Help leaves it open. Enter presses the default button unless
  * another button has the focus. Ctrl+C copies the selected message text, or
@@ -376,9 +377,12 @@ private:
           .withFixedHeight(look.buttonHeight))
         .activation(
           ActivationOptions.fromAction(pressFromResult(events, result)))
-        .defaultButton(i == chosen)
-        .build(ui, row,
-          RectF(0, 0, look.buttonMinWidth, look.buttonHeight));
+        .defaultButton(i == chosen);
+      const Keycode letter = letterFromResult(result);
+      if (letter != Keycode.unknown) {
+        b.accessKey(cast(char) letter);
+      }
+      b.build(ui, row, RectF(0, 0, look.buttonMinWidth, look.buttonHeight));
     }
   }
 
@@ -581,8 +585,9 @@ Nullable!MessageBoxResult resultFromPress(
   return Nullable!MessageBoxResult.init;
 }
 
-/// Letter key of `result`; `Keycode.unknown` if it has none. OK and Cancel
-/// have none.
+/// Letter key of `result`, alone or with Alt; `Keycode.unknown` if it has
+/// none. OK and Cancel have none: they have Enter and Esc, and the C of Cancel
+/// would clash with Continue.
 Keycode letterFromResult(MessageBoxResult result) {
   final switch (result) {
   case MessageBoxResult.ok:

@@ -3,7 +3,7 @@
 | Phase | File | Status |
 |---|---|---|
 | 1. yguilib core | [access-keys-01.md](access-keys-01.md) | done |
-| 2. Message boxes, guidemo | [access-keys-02.md](access-keys-02.md) | not started |
+| 2. Message boxes, guidemo | [access-keys-02.md](access-keys-02.md) | done |
 | 3. yvidtrim, docs | [access-keys-03.md](access-keys-03.md) | not started |
 
 ## Context

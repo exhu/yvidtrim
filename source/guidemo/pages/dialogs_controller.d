@@ -18,6 +18,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
+import yguilib.widgets.text_edit_comp : TextEditPayload;
 
 /// Parameters for constructing DialogsPageController.
 alias DialogsPageControllerParams =
@@ -49,6 +50,9 @@ final class DialogsPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
+    if (pageChanged) {
+      page.syncModels();
+    }
     if (!isPageActive(demoTracker.getModel(), DemoPage.dialogs)) {
       // The dialog layer is shared: close this page's dialogs with it.
       closeDialog(getUiSystem(), page.getFileDialog());
@@ -99,10 +103,35 @@ final class DialogsPageController : DefaultController {
     if (id == fEvents.backdropToggle) {
       return toggleBackdrop();
     }
-    return super.handleEvent(ev);
+    return handleExportControl(ev);
   }
 
 private:
+  /// Events of the title field, checkbox and "Check" buttons of dialog A.
+  HandleResult handleExportControl(AppEvent ev) {
+    const EventId id = ev.getView().id;
+    if (id == fEvents.titleEdited) {
+      auto m = tracker.edit();
+      m.title = ev.getView().payload.get!TextEditPayload().text;
+      m.lastEvent = "A: title \"" ~ m.title ~ "\"";
+      tracker.commit(m);
+      return updated();
+    }
+    if (id == fEvents.keepToggle) {
+      auto m = tracker.edit();
+      m.keepSubtitles = !m.keepSubtitles;
+      m.lastEvent = m.keepSubtitles
+        ? "A: keep subtitles on" : "A: keep subtitles off";
+      tracker.commit(m);
+      return updated();
+    }
+    if (id == fEvents.checkAudio || id == fEvents.checkVideo) {
+      logEvent(id == fEvents.checkAudio ? "A: check audio" : "A: check video");
+      return updated();
+    }
+    return super.handleEvent(ev);
+  }
+
   /// Dialog cancel (Esc) from one of this page's dialogs closes the top
   /// dialog; other owners' cancels pass through.
   HandleResult cancelDialog(AppEvent ev) {
@@ -210,12 +239,14 @@ unittest {
   import guidemo.view : DemoView, createHeaderTabsModel;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
   const cmds = registerGuidemoCommands(ui);
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.dialogs;
@@ -367,4 +398,117 @@ unittest {
   ctrl.update();
   ctrl.updateView();
   assertTop(null);
+}
+
+// The access keys of both dialogs in the full demo, through the event loop:
+// the controls respond and their events are logged.
+unittest {
+  import guidemo.demo_ui : buildDemoUi;
+  import std.logger : sharedLog;
+  import yguilib.app : App;
+  import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+  import yguilib.uisystem : runQueuedEvents;
+  import yguilib.widgets.input_comp : AccessKey;
+
+  // `App` replaces the logger.
+  auto prevLog = sharedLog;
+  scope (exit) sharedLog = prevLog;
+  // The window is never created: it only gives the systems the widget tree.
+  auto app = App.makeAppWithTitleWh("dialogs_access_keys", 1280, 720);
+  auto ui = app.getUi();
+  auto demo = buildDemoUi(ui, DemoPage.dialogs);
+  app.withRootWidget(demo.view.getRootWidget());
+  const events = ui.getEvents().set!DialogsPageEvents();
+
+  Widget find(Widget w, string name) {
+    if (w.name == name) {
+      return w;
+    }
+    foreach (child; w.getChildren()) {
+      if (auto found = find(child, name)) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  Widget named(string name) {
+    Widget w = find(demo.view.getRootWidget(), name);
+    assert(w !is null, name);
+    return w;
+  }
+
+  void send(AppEvent ev) {
+    ui.sendAppEvent(ev);
+    runQueuedEvents(ui);
+  }
+
+  /// Presses and releases Alt+`key`, a lower-case letter.
+  void alt(char key) {
+    const k = AppEvent.KeyData(
+      1, cast(Keycode) key, cast(Scancode)(Scancode.a + (key - 'a')),
+      Keymod.lalt, false
+    );
+    send(AppEvent.keyEvent(AppEvent.Kind.keyDown, k));
+    send(AppEvent.keyEvent(AppEvent.Kind.keyUp, k));
+  }
+
+  void assertLogged(string event) {
+    import std.algorithm.searching : startsWith;
+
+    const string log =
+      named("dialogsLogLabel").components.textLabel.caption;
+    assert(log.startsWith("Last event: " ~ event ~ "\n"), log);
+  }
+
+  send(ViewAppEventBuilder(events.openExport).build());
+  assert(activeDialog(ui).name == "dialogsExportCard");
+
+  // The label focuses the field; its edit is committed by the next key.
+  auto field = named("dialogsTitleEdit");
+  assert(field.components.textEdit.getDisplayText() == "My clip");
+  field.components.textEdit.measurer = (string s) => s.length * 8.0f;
+  assert(named("dialogsTitleLabel").components.accessKey.action ==
+    AccessKey.Action.focus);
+  alt('t');
+  assert(ui.getFocusedWidget() is field);
+  assertLogged("A: opened");
+  send(AppEvent.textEvent(
+    AppEvent.Kind.textInput, AppEvent.TextData(1, "!")
+  ));
+  const string typed = field.components.textEdit.getDisplayText();
+  assert(typed != "My clip");
+
+  // Two buttons share C: it moves the focus and presses none.
+  alt('c');
+  assert(ui.getFocusedWidget() is named("dialogsCheckAudioBtn"));
+  assertLogged("A: title \"" ~ typed ~ "\"");
+  assert(field.components.textEdit.tracker.getModel().text == typed);
+  alt('c');
+  assert(ui.getFocusedWidget() is named("dialogsCheckVideoBtn"));
+  assertLogged("A: title \"" ~ typed ~ "\"");
+  send(ViewAppEventBuilder(events.checkAudio).build());
+  assertLogged("A: check audio");
+  foreach (kind; [AppEvent.Kind.keyDown, AppEvent.Kind.keyUp]) {
+    send(AppEvent.keyEvent(kind, AppEvent.KeyData(
+      1, Keycode.return_, Scancode.return_, 0, false
+    )));
+  }
+  assertLogged("A: check video");
+
+  alt('k');
+  assertLogged("A: keep subtitles on");
+  assert(ui.getFocusedWidget() is named("dialogsKeepCb"));
+  alt('k');
+  assertLogged("A: keep subtitles off");
+
+  // Dialog B has its own keys; those of A are off while it is hidden.
+  alt('f');
+  assert(activeDialog(ui).name == "dialogsFileCard");
+  alt('k');
+  assertLogged("B: opened (A hidden)");
+  alt('u');
+  assert(activeDialog(ui).name == "dialogsExportCard");
+  assertLogged("B: chose " ~ dialogsSampleFileName ~ ", A shown");
 }

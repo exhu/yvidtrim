@@ -2,7 +2,8 @@
  * dialogs_page.d - Page 15 showcase for nested modal dialogs
  * (`yguilib.controls.dialog`) on the shared dialog layer: an "Export
  * settings" dialog opens a nested file name dialog that hides it and
- * restates its context; closing the nested one shows the first again.
+ * restates its context; closing the nested one shows the first again. The
+ * controls of both dialogs have access keys (Alt+letter, `AccessKey`).
  *
  * ```
  * dialogLayer (backdrop)
@@ -15,8 +16,11 @@ module guidemo.pages.dialogs_page;
 import guidemo.common : bodyTextColor, hintTextColor, makeSectionCard;
 import guidemo.model : DialogsPageModel;
 import yguilib.controls.button : ButtonBuilder;
+import yguilib.controls.checkbox : CheckboxBuilder;
+import yguilib.controls.checkbox_model : CheckboxStateModel;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.dialog : DialogCardBuilder, DialogHeaderBuilder;
+import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
 import yguilib.render.render_types : RectF;
@@ -24,7 +28,9 @@ import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption;
 import yguilib.widgets.builder : WidgetBuilder;
+import yguilib.widgets.input_comp : AccessKey;
 import yguilib.widgets.layout_comp : AlignItems, JustifyContent;
+import yguilib.widgets.text_edit_comp : TextEditModel;
 
 /// Event ids emitted by the Page 15 widgets and dialogs.
 struct DialogsPageEvents {
@@ -33,6 +39,11 @@ struct DialogsPageEvents {
   EventId openFile;
   EventId chooseFile;
   EventId close;
+  /// The title field of dialog A was edited (`TextEditPayload`).
+  EventId titleEdited;
+  EventId keepToggle;
+  EventId checkAudio;
+  EventId checkVideo;
 }
 
 /// File name picked by the nested dialog's "Use" button.
@@ -43,7 +54,8 @@ final class DialogsPage {
   @disable this();
 
   /// Constructs DialogsPage with an externally created `modelTracker`.
-  /// The dialogs are built on `ui.getDialogLayer()`, which must exist.
+  /// The dialogs are built on `ui.getDialogLayer()`, which must exist, as
+  /// must the standard controls.
   this(
     UiSystem ui,
     Widget parent,
@@ -55,6 +67,9 @@ final class DialogsPage {
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!DialogsPageEvents("guidemo.dialogs");
     tracker = ModelTracker!DialogsPageModel.from(modelTracker);
+    titleTracker = ModelTracker!TextEditModel(new TextEditModel());
+    keepModel = new CheckboxStateModel();
+    copyToControlModels(tracker.getModel(), titleTracker, keepModel);
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("dialogsPage")
@@ -71,6 +86,13 @@ final class DialogsPage {
     assert(root !is null);
     assert(exportCard !is null);
     assert(fileCard !is null);
+    assert(keepModel !is null);
+  }
+
+  /// Sets the models of the title field and the checkbox from the page model.
+  /// Call from `Controller.update()`, never from `updateView()`.
+  void syncModels() {
+    copyToControlModels(tracker.getModel(), titleTracker, keepModel);
   }
 
   /// Syncs the log label and the export dialog's file label from the model.
@@ -130,6 +152,24 @@ final class DialogsPage {
   }
 
 private:
+  /// Static, as the constructor calls it before the invariant holds.
+  static void copyToControlModels(
+    const DialogsPageModel m,
+    ref ModelTracker!TextEditModel titleTracker,
+    CheckboxStateModel keepModel
+  ) {
+    keepModel.setChecked(m.keepSubtitles);
+    if (titleTracker.getModel().text == m.title) {
+      return;
+    }
+    auto edit = titleTracker.edit();
+    edit.text = m.title;
+    edit.cursor = m.title.length;
+    edit.selStart = m.title.length;
+    edit.selEnd = m.title.length;
+    titleTracker.commit(edit);
+  }
+
   /// `formatLog` without the invariant check (usable while building).
   string getLogText() {
     import std.format : format;
@@ -159,7 +199,7 @@ private:
     auto card = makeSectionCard(
       ui,
       root,
-      RectF(20, 68, 605, 300),
+      RectF(20, 68, 605, 360),
       "1. Nested dialogs (one visible at a time)",
       "dialogsOpenCard"
     );
@@ -176,7 +216,7 @@ private:
     makeInfoLabel(
       card,
       "dialogsHint",
-      RectF(16, 90, 570, 196),
+      RectF(16, 90, 570, 256),
       "- \"Export settings...\" opens dialog A; its \"Choose file name...\"\n" ~
         "  opens dialog B, which hides A and restates the context.\n" ~
         "- Closing B (Close, Esc, \"Use\" or the backdrop) shows A again.\n" ~
@@ -184,7 +224,11 @@ private:
         "- A backdrop click closes the top dialog or is ignored\n" ~
         "  (\"Toggle backdrop click\"); it never reaches the page.\n" ~
         "- Tab / Shift+Tab move focus inside the visible dialog.\n" ~
-        "- Enter presses the default button \"Use\" of dialog B."
+        "- Enter presses the default button \"Use\" of dialog B.\n" ~
+        "- Hold Alt in a dialog to underline the access keys. In A, Alt+T\n" ~
+        "  focuses the title, Alt+K toggles the checkbox, Alt+F presses\n" ~
+        "  \"Choose file name...\"; Alt+C moves between the two \"Check\"\n" ~
+        "  buttons that share it. In B, Alt+U presses \"Use\"."
     );
   }
 
@@ -192,7 +236,7 @@ private:
     auto card = makeSectionCard(
       ui,
       root,
-      RectF(655, 68, 605, 300),
+      RectF(655, 68, 605, 360),
       "Events",
       "dialogsLogCard"
     );
@@ -204,11 +248,12 @@ private:
     );
   }
 
-  /// Builds dialog A: header, explanation, file label, button row.
+  /// Builds dialog A: header, explanation, file label, title field, checkbox,
+  /// button row.
   void buildExportDialog() {
     DialogCardBuilder cb;
     exportCard = cb.name("dialogsExportCard")
-      .size(520.0f, 230.0f)
+      .size(520.0f, 270.0f)
       .build(ui, ui.getDialogLayer());
     DialogHeaderBuilder hb;
     hb.name("dialogsExportHeader")
@@ -225,12 +270,71 @@ private:
       "dialogsExportFile",
       getExportFileText()
     );
+    buildTitleRow();
+    buildKeepRow();
     auto row = makeButtonRow(exportCard, "dialogsExportButtons");
+    buildCheckButton(
+      row, "dialogsCheckAudioBtn", "Check audio", fEvents.checkAudio
+    );
+    buildCheckButton(
+      row, "dialogsCheckVideoBtn", "Check video", fEvents.checkVideo
+    );
     ButtonBuilder choose;
     choose.name("dialogsChooseFileBtn")
       .text("Choose file name...").sizing(SizeOptions.fixed(190.0f, 34.0f))
       .activation(ActivationOptions.fromAction(fEvents.openFile))
+      .accessKey('f')
       .build(ui, row, RectF(0, 0, 190, 34));
+  }
+
+  /// Builds the title field of dialog A; its label has the access key.
+  void buildTitleRow() {
+    auto row = makeRow(
+      exportCard, "dialogsTitleRow", 32.0f, JustifyContent.start
+    );
+    auto label = WidgetBuilder.make(ui)
+      .parent(row)
+      .name("dialogsTitleLabel")
+      .autoSize()
+      .text("Title")
+      .textColor(bodyTextColor)
+      .fontSize(14.0f)
+      .build();
+    TextInputBuilder b;
+    auto field = b.name("dialogsTitleEdit")
+      .tracker(titleTracker)
+      .editedEvent(fEvents.titleEdited)
+      .contextMenu(false)
+      .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(32.0f))
+      .build(ui, row, RectF(0, 0, 420, 32));
+    label.components.accessKey = AccessKey.focusing('t', field);
+  }
+
+  void buildKeepRow() {
+    auto row = makeRow(
+      exportCard, "dialogsKeepRow", 28.0f, JustifyContent.start
+    );
+    CheckboxBuilder b;
+    b.name("dialogsKeepCb")
+      .text("Keep subtitles")
+      .model(keepModel)
+      .activation(ActivationOptions.fromAction(fEvents.keepToggle))
+      .accessKey('k')
+      .build(ui, row, RectF(0, 0, 150, 28));
+  }
+
+  /// Builds one of the buttons of dialog A that share the access key C.
+  void buildCheckButton(
+    Widget row, string btnName, string caption, EventId event
+  ) {
+    ButtonBuilder b;
+    b.name(btnName)
+      .text(caption)
+      .sizing(SizeOptions()
+        .withAutoWidth().withMinWidth(110.0f).withFixedHeight(34.0f))
+      .activation(ActivationOptions.fromAction(event))
+      .accessKey('c')
+      .build(ui, row, RectF(0, 0, 110, 34));
   }
 
   /// Builds dialog B, whose text restates the context of dialog A.
@@ -256,6 +360,7 @@ private:
       .sizing(SizeOptions.fixed(190.0f, 34.0f))
       .activation(ActivationOptions.fromAction(fEvents.chooseFile))
       .defaultButton(true)
+      .accessKey('u')
       .build(ui, row, RectF(0, 0, 190, 34));
   }
 
@@ -277,15 +382,22 @@ private:
 
   /// Builds a right-aligned, full-width button row in a dialog card.
   Widget makeButtonRow(Widget card, string rowName) {
+    return makeRow(card, rowName, 34.0f, JustifyContent.end);
+  }
+
+  /// Builds a full-width row in a dialog card.
+  Widget makeRow(
+    Widget card, string rowName, float height, JustifyContent justify
+  ) {
     return WidgetBuilder.make(ui)
       .parent(card)
       .name(rowName)
-      .rect(RectF(0, 0, card.rect.width - 32.0f, 34.0f))
+      .rect(RectF(0, 0, card.rect.width - 32.0f, height))
       .fractionWidth(1.0f)
-      .fixedHeight(34.0f)
+      .fixedHeight(height)
       .flexRow()
       .gap(10.0f)
-      .justify(JustifyContent.end)
+      .justify(justify)
       .alignItems(AlignItems.center)
       .build();
   }
@@ -310,6 +422,8 @@ private:
   UiSystem ui;
   const DialogsPageEvents fEvents;
   ModelTracker!DialogsPageModel tracker;
+  ModelTracker!TextEditModel titleTracker;
+  CheckboxStateModel keepModel;
   Widget root;
   Widget logLabel;
   Widget exportCard;
@@ -321,10 +435,12 @@ private:
 
 // The page builds both hidden dialogs on the dialog layer, all named.
 unittest {
+  import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.uisystem : makeHeadlessUiSystem;
 
   auto ui = makeHeadlessUiSystem();
+  registerStandardControls(ui);
   auto parent = WidgetBuilder.make(ui)
     .name("testRoot")
     .rect(RectF(0, 0, 1280, 720))
