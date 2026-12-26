@@ -1,6 +1,7 @@
 /**
  * Full re-encode export path: one ffmpeg step using ffmpeg's default codecs
- * for the chosen container. `yvidtrim.smartcut` is the path without
+ * for the chosen container, or the explicitly selected video/audio codecs and
+ * quality/bitrate/profile. `yvidtrim.smartcut` is the path without
  * re-encoding; both produce a `SmartCutPlan` run by the same `ExportRunner`.
  */
 module yvidtrim.reencode;
@@ -14,6 +15,8 @@ import yvidtrim.smartcut.planner : appendFaststart, CutRange,
 enum ReencodeContainer {
   mp4,
   webm,
+  mkv,
+  mov,
 }
 
 /// File extension, with its dot, of `container`.
@@ -23,7 +26,287 @@ string extensionFromContainer(ReencodeContainer container) nothrow @safe @nogc {
       return ".mp4";
     case ReencodeContainer.webm:
       return ".webm";
+    case ReencodeContainer.mkv:
+      return ".mkv";
+    case ReencodeContainer.mov:
+      return ".mov";
   }
+}
+
+/// Selectable video encoders for re-encoded exports.
+enum VideoCodec {
+  x264,
+  x265,
+  vp9,
+  av1,
+  prores,
+}
+
+/// Selectable audio encoders for re-encoded exports.
+enum AudioCodec {
+  aac,
+  opus,
+  pcm,
+  flac,
+}
+
+/// Profile of the `prores_ks` video encoder.
+enum ProresProfile {
+  lt,
+  proxy,
+  standard,
+}
+
+/// CRF range and default quality value of a video codec.
+struct VideoQualityRange {
+  bool hasCrf;
+  int minCrf;
+  int maxCrf;
+  int defaultCrf;
+}
+
+/// Minimum and maximum allowed audio bitrate in kbit/s.
+enum int minAudioBitrateKbps = 16;
+enum int maxAudioBitrateKbps = 2048;
+
+/// Allowed video codecs for `container`.
+const(VideoCodec)[] videoCodecsForContainer(
+  ReencodeContainer container
+) pure nothrow @safe @nogc {
+  static immutable VideoCodec[] mp4Codecs = [VideoCodec.x264, VideoCodec.x265];
+  static immutable VideoCodec[] webmCodecs = [VideoCodec.vp9, VideoCodec.av1];
+  static immutable VideoCodec[] mkvCodecs = [
+    VideoCodec.vp9, VideoCodec.av1, VideoCodec.prores,
+  ];
+  static immutable VideoCodec[] movCodecs = [VideoCodec.prores];
+
+  final switch (container) {
+    case ReencodeContainer.mp4:
+      return mp4Codecs;
+    case ReencodeContainer.webm:
+      return webmCodecs;
+    case ReencodeContainer.mkv:
+      return mkvCodecs;
+    case ReencodeContainer.mov:
+      return movCodecs;
+  }
+}
+
+/// Allowed audio codecs for `container`.
+const(AudioCodec)[] audioCodecsForContainer(
+  ReencodeContainer container
+) pure nothrow @safe @nogc {
+  static immutable AudioCodec[] mp4Codecs = [AudioCodec.aac];
+  static immutable AudioCodec[] webmCodecs = [AudioCodec.opus];
+  static immutable AudioCodec[] mkvCodecs = [
+    AudioCodec.opus, AudioCodec.pcm, AudioCodec.flac,
+  ];
+  static immutable AudioCodec[] movCodecs = [AudioCodec.pcm];
+
+  final switch (container) {
+    case ReencodeContainer.mp4:
+      return mp4Codecs;
+    case ReencodeContainer.webm:
+      return webmCodecs;
+    case ReencodeContainer.mkv:
+      return mkvCodecs;
+    case ReencodeContainer.mov:
+      return movCodecs;
+  }
+}
+
+/// Default video codec for `container`.
+VideoCodec defaultVideoCodec(
+  ReencodeContainer container
+) pure nothrow @safe @nogc {
+  final switch (container) {
+    case ReencodeContainer.mp4:
+      return VideoCodec.x264;
+    case ReencodeContainer.webm:
+      return VideoCodec.vp9;
+    case ReencodeContainer.mkv:
+      return VideoCodec.av1;
+    case ReencodeContainer.mov:
+      return VideoCodec.prores;
+  }
+}
+
+/// Default audio codec for `container`.
+AudioCodec defaultAudioCodec(
+  ReencodeContainer container
+) pure nothrow @safe @nogc {
+  final switch (container) {
+    case ReencodeContainer.mp4:
+      return AudioCodec.aac;
+    case ReencodeContainer.webm:
+      return AudioCodec.opus;
+    case ReencodeContainer.mkv:
+      return AudioCodec.opus;
+    case ReencodeContainer.mov:
+      return AudioCodec.pcm;
+  }
+}
+
+/// True when `codec` is supported in `container`.
+bool isVideoCodecAllowed(
+  ReencodeContainer container, VideoCodec codec
+) pure nothrow @safe @nogc {
+  foreach (allowed; videoCodecsForContainer(container)) {
+    if (allowed == codec) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// True when `codec` is supported in `container`.
+bool isAudioCodecAllowed(
+  ReencodeContainer container, AudioCodec codec
+) pure nothrow @safe @nogc {
+  foreach (allowed; audioCodecsForContainer(container)) {
+    if (allowed == codec) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// ffmpeg encoder name of `codec`.
+string ffmpegVideoCodecName(VideoCodec codec) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case VideoCodec.x264:
+      return "libx264";
+    case VideoCodec.x265:
+      return "libx265";
+    case VideoCodec.vp9:
+      return "libvpx-vp9";
+    case VideoCodec.av1:
+      return "libsvtav1";
+    case VideoCodec.prores:
+      return "prores_ks";
+  }
+}
+
+/// ffmpeg encoder name of `codec`.
+string ffmpegAudioCodecName(AudioCodec codec) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case AudioCodec.aac:
+      return "aac";
+    case AudioCodec.opus:
+      return "libopus";
+    case AudioCodec.pcm:
+      return "pcm_s16le";
+    case AudioCodec.flac:
+      return "flac";
+  }
+}
+
+/// ffmpeg `-profile:v` value for `profile`.
+string ffmpegProresProfileValue(
+  ProresProfile profile
+) pure nothrow @safe @nogc {
+  final switch (profile) {
+    case ProresProfile.lt:
+      return "1";
+    case ProresProfile.proxy:
+      return "0";
+    case ProresProfile.standard:
+      return "2";
+  }
+}
+
+/// Display label of `codec`.
+string captionFromVideoCodec(VideoCodec codec) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case VideoCodec.x264:
+      return "x264";
+    case VideoCodec.x265:
+      return "x265";
+    case VideoCodec.vp9:
+      return "VP9";
+    case VideoCodec.av1:
+      return "AV1";
+    case VideoCodec.prores:
+      return "ProRes";
+  }
+}
+
+/// Display label of `codec`.
+string captionFromAudioCodec(AudioCodec codec) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case AudioCodec.aac:
+      return "AAC";
+    case AudioCodec.opus:
+      return "Opus";
+    case AudioCodec.pcm:
+      return "PCM";
+    case AudioCodec.flac:
+      return "FLAC";
+  }
+}
+
+/// Display label of `profile`.
+string captionFromProresProfile(
+  ProresProfile profile
+) pure nothrow @safe @nogc {
+  final switch (profile) {
+    case ProresProfile.lt:
+      return "LT";
+    case ProresProfile.proxy:
+      return "Proxy";
+    case ProresProfile.standard:
+      return "Standard";
+  }
+}
+
+/// CRF range and default for `codec`; `hasCrf` is false for ProRes.
+VideoQualityRange videoQualityRange(
+  VideoCodec codec
+) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case VideoCodec.x264:
+      return VideoQualityRange(true, 0, 51, 23);
+    case VideoCodec.x265:
+      return VideoQualityRange(true, 0, 51, 28);
+    case VideoCodec.vp9:
+      return VideoQualityRange(true, 0, 63, 31);
+    case VideoCodec.av1:
+      return VideoQualityRange(true, 0, 63, 31);
+    case VideoCodec.prores:
+      return VideoQualityRange(false, 0, 0, 0);
+  }
+}
+
+/// Default bitrate in kbit/s for `codec`, or 0 for lossless codecs.
+int audioBitrateDefault(AudioCodec codec) pure nothrow @safe @nogc {
+  final switch (codec) {
+    case AudioCodec.aac:
+      return 128;
+    case AudioCodec.opus:
+      return 96;
+    case AudioCodec.pcm:
+      return 0;
+    case AudioCodec.flac:
+      return 0;
+  }
+}
+
+/// Clamps `value` to the valid CRF range of `codec`.
+int clampVideoCrf(VideoCodec codec, int value) pure nothrow @safe @nogc {
+  import std.algorithm : clamp;
+
+  const range = videoQualityRange(codec);
+  if (!range.hasCrf) {
+    return 0;
+  }
+  return clamp(value, range.minCrf, range.maxCrf);
+}
+
+/// Clamps `kbps` to `[minAudioBitrateKbps, maxAudioBitrateKbps]`.
+int clampAudioBitrate(int kbps) pure nothrow @safe @nogc {
+  import std.algorithm : clamp;
+
+  return clamp(kbps, minAudioBitrateKbps, maxAudioBitrateKbps);
 }
 
 /// Turn of the rotate filter of a re-encoded export.
@@ -68,6 +351,18 @@ struct ReencodeRequest {
   /// When true, turns the (cropped) video by `rotateAngle`.
   bool rotateEnabled;
   RotateAngle rotateAngle;
+  /// When true, explicitly selects `videoCodec` and its quality/profile flags.
+  bool videoCodecEnabled;
+  VideoCodec videoCodec = VideoCodec.x264;
+  /// CRF quality value when `videoCodecEnabled` and the codec uses CRF.
+  int videoCrf = 23;
+  /// Profile emitted when `videoCodecEnabled` and `videoCodec == prores`.
+  ProresProfile proresProfile = ProresProfile.lt;
+  /// When true, explicitly selects `audioCodec` and its bitrate flag.
+  bool audioCodecEnabled;
+  AudioCodec audioCodec = AudioCodec.aac;
+  /// Target audio bitrate in kbit/s for lossy codecs.
+  int audioBitrateKbps = 128;
 
   /// Sets the probed media container and stream metadata.
   ref ReencodeRequest withMediaInfo(MediaInfo v) return {
@@ -150,6 +445,32 @@ struct ReencodeRequest {
     rotateAngle = angle;
     return this;
   }
+
+  /// Sets explicit video codec selection and CRF quality.
+  ref ReencodeRequest withVideoCodec(
+    bool enabled, VideoCodec codec, int crf
+  ) return {
+    videoCodecEnabled = enabled;
+    videoCodec = codec;
+    videoCrf = crf;
+    return this;
+  }
+
+  /// Sets the ProRes profile used when `videoCodec == VideoCodec.prores`.
+  ref ReencodeRequest withProresProfile(ProresProfile profile) return {
+    proresProfile = profile;
+    return this;
+  }
+
+  /// Sets explicit audio codec selection and bitrate in kbit/s.
+  ref ReencodeRequest withAudioCodec(
+    bool enabled, AudioCodec codec, int bitrateKbps
+  ) return {
+    audioCodecEnabled = enabled;
+    audioCodec = codec;
+    audioBitrateKbps = bitrateKbps;
+    return this;
+  }
 }
 
 /// Builds the single-step re-encode plan for `req` (paths must be set).
@@ -178,6 +499,7 @@ SmartCutPlan buildReencodePlan(in ReencodeRequest req) {
   }
   argv ~= ["-t", formatSecondsUs(durUs)];
   appendStreamMaps(argv, req, audio);
+  appendCodecFlags(argv, req, audio);
   if (audio == AudioMode.copyTrimmed) {
     appendAudioTrim(argv, durUs);
   }
@@ -307,8 +629,7 @@ void appendAudioTrim(ref string[] argv, long durUs) {
   ];
 }
 
-/// Selects the streams to output; no codec or quality flags on purpose, only
-/// the stream copy of `audio`.
+/// Selects the streams to output; codec/quality flags are added separately.
 void appendStreamMaps(
   ref string[] argv, in ReencodeRequest req, AudioMode audio
 ) {
@@ -323,6 +644,36 @@ void appendStreamMaps(
     argv ~= ["-map", audio == AudioMode.copyTrimmed ? "1:a?" : "0:a?"];
     if (audio != AudioMode.encode) {
       argv ~= ["-c:a", "copy"];
+    }
+  }
+}
+
+/// Appends explicit `-c:v`/`-c:a` and quality/profile/bitrate flags.
+void appendCodecFlags(
+  ref string[] argv, in ReencodeRequest req, AudioMode audio
+) {
+  import std.conv : to;
+
+  if (req.mediaInfo.hasVideo() && req.videoCodecEnabled) {
+    argv ~= ["-c:v", ffmpegVideoCodecName(req.videoCodec)];
+    if (req.videoCodec == VideoCodec.prores) {
+      argv ~= ["-profile:v", ffmpegProresProfileValue(req.proresProfile)];
+    } else {
+      const int crf = clampVideoCrf(req.videoCodec, req.videoCrf);
+      argv ~= ["-crf", crf.to!string];
+      if (req.videoCodec == VideoCodec.vp9) {
+        argv ~= ["-b:v", "0"];
+      }
+    }
+  }
+  const bool encodeAudio = req.mediaInfo.hasAudio()
+    && (!req.mediaInfo.hasVideo() || req.keepAudio)
+    && audio == AudioMode.encode;
+  if (encodeAudio && req.audioCodecEnabled) {
+    argv ~= ["-c:a", ffmpegAudioCodecName(req.audioCodec)];
+    if (audioBitrateDefault(req.audioCodec) > 0) {
+      const int kbps = clampAudioBitrate(req.audioBitrateKbps);
+      argv ~= ["-b:a", kbps.to!string ~ "k"];
     }
   }
 }
@@ -377,6 +728,8 @@ version (unittest) {
 unittest {
   assert(extensionFromContainer(ReencodeContainer.mp4) == ".mp4");
   assert(extensionFromContainer(ReencodeContainer.webm) == ".webm");
+  assert(extensionFromContainer(ReencodeContainer.mkv) == ".mkv");
+  assert(extensionFromContainer(ReencodeContainer.mov) == ".mov");
 
   const mp4 = buildReencodePlan(makeRequest(makeInfo(true, true), "/o.mp4"));
   assert(mp4.mode == SmartCutPlan.Mode.ffmpegDefaults);
@@ -537,4 +890,92 @@ unittest {
   req.withExplicitOutput("/out/noext");
   assert(resolveOutputPathWithCheck(req, (string p) => false)
     == "/out/noext.webm");
+}
+
+// Explicit video/audio codec selection, CRF, ProRes profiles, and bitrates.
+unittest {
+  import std.algorithm.searching : canFind;
+
+  auto mp4 = makeRequest(makeInfo(true, true), "/o.mp4");
+  mp4.withVideoCodec(true, VideoCodec.x264, 23)
+    .withAudioCodec(true, AudioCodec.aac, 128);
+  assert(buildReencodePlan(mp4).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv", "-t", "2.000000",
+    "-map", "0:v:0", "-map", "0:a?",
+    "-c:v", "libx264", "-crf", "23",
+    "-c:a", "aac", "-b:a", "128k",
+    "-movflags", "+faststart", "/o.mp4",
+  ]);
+
+  auto x265 = makeRequest(makeInfo(true, true), "/o.mp4");
+  x265.withVideoCodec(true, VideoCodec.x265, 99);
+  assert(canFind(buildReencodePlan(x265).steps[0].argv,
+    ["-c:v", "libx265", "-crf", "51"]));
+
+  auto vp9 = makeRequest(makeInfo(true, true), "/o.mkv");
+  vp9.withVideoCodec(true, VideoCodec.vp9, 31)
+    .withAudioCodec(true, AudioCodec.opus, 96);
+  assert(buildReencodePlan(vp9).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv", "-t", "2.000000",
+    "-map", "0:v:0", "-map", "0:a?",
+    "-c:v", "libvpx-vp9", "-crf", "31", "-b:v", "0",
+    "-c:a", "libopus", "-b:a", "96k",
+    "/o.mkv",
+  ]);
+
+  auto av1 = makeRequest(makeInfo(true, true), "/o.mkv");
+  av1.withVideoCodec(true, VideoCodec.av1, 31)
+    .withAudioCodec(true, AudioCodec.flac, 96);
+  assert(canFind(buildReencodePlan(av1).steps[0].argv,
+    ["-c:v", "libsvtav1", "-crf", "31", "-c:a", "flac"]));
+  assert(!canFind(buildReencodePlan(av1).steps[0].argv, "-b:a"));
+
+  auto mov = makeRequest(makeInfo(true, true), "/o.mov");
+  mov.withVideoCodec(true, VideoCodec.prores, 23)
+    .withProresProfile(ProresProfile.lt)
+    .withAudioCodec(true, AudioCodec.pcm, 128);
+  assert(buildReencodePlan(mov).steps[0].argv == [
+    "ffmpeg", "-y", "-ss", "1.000000", "-i", "/v/in.mkv", "-t", "2.000000",
+    "-map", "0:v:0", "-map", "0:a?",
+    "-c:v", "prores_ks", "-profile:v", "1",
+    "-c:a", "pcm_s16le",
+    "-movflags", "+faststart", "/o.mov",
+  ]);
+  mov.withProresProfile(ProresProfile.proxy);
+  assert(canFind(buildReencodePlan(mov).steps[0].argv, ["-profile:v", "0"]));
+  mov.withProresProfile(ProresProfile.standard);
+  assert(canFind(buildReencodePlan(mov).steps[0].argv, ["-profile:v", "2"]));
+
+  // Copy audio takes precedence over explicit audio codec selection.
+  MediaInfo info = makeInfo(true, true);
+  info.streams[1].codecName = "aac";
+  auto copy = makeRequest(info, "/o.mkv");
+  copy.withCopyAudio(true).withAudioCodec(true, AudioCodec.opus, 96);
+  const copyArgv = buildReencodePlan(copy).steps[0].argv;
+  assert(canFind(copyArgv, ["-c:a", "copy"]));
+  assert(!canFind(copyArgv, "libopus"));
+
+  // Audio-only media ignores video codec flags and still applies audio codec.
+  auto audioOnly = makeRequest(makeInfo(false, true), "/o.mkv");
+  audioOnly.withVideoCodec(true, VideoCodec.av1, 31)
+    .withAudioCodec(true, AudioCodec.opus, 96);
+  const aoArgv = buildReencodePlan(audioOnly).steps[0].argv;
+  assert(!canFind(aoArgv, "-c:v"));
+  assert(canFind(aoArgv, ["-c:a", "libopus", "-b:a", "96k"]));
+
+  // Container codec lists and defaults match plan.
+  assert(isVideoCodecAllowed(ReencodeContainer.mp4, VideoCodec.x264));
+  assert(!isVideoCodecAllowed(ReencodeContainer.mp4, VideoCodec.av1));
+  assert(isVideoCodecAllowed(ReencodeContainer.mkv, VideoCodec.prores));
+  assert(isVideoCodecAllowed(ReencodeContainer.mov, VideoCodec.prores));
+  assert(!isVideoCodecAllowed(ReencodeContainer.mov, VideoCodec.av1));
+  assert(isAudioCodecAllowed(ReencodeContainer.mkv, AudioCodec.opus));
+  assert(isAudioCodecAllowed(ReencodeContainer.mkv, AudioCodec.pcm));
+  assert(isAudioCodecAllowed(ReencodeContainer.mkv, AudioCodec.flac));
+  assert(isAudioCodecAllowed(ReencodeContainer.mov, AudioCodec.pcm));
+  assert(!isAudioCodecAllowed(ReencodeContainer.mov, AudioCodec.opus));
+  assert(defaultVideoCodec(ReencodeContainer.mkv) == VideoCodec.av1);
+  assert(defaultAudioCodec(ReencodeContainer.mkv) == AudioCodec.opus);
+  assert(defaultVideoCodec(ReencodeContainer.mov) == VideoCodec.prores);
+  assert(defaultAudioCodec(ReencodeContainer.mov) == AudioCodec.pcm);
 }

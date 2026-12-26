@@ -26,6 +26,9 @@ import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleSize, StepMode,
   ViewportUiMode;
 import yvidtrim.preview : previewTransformFromOptions;
+import yvidtrim.reencode : audioBitrateDefault, audioCodecsForContainer,
+  captionFromAudioCodec, captionFromVideoCodec, ProresProfile,
+  VideoCodec, videoCodecsForContainer, videoQualityRange;
 import yvidtrim.smartcut.runner : ExportStatus;
 import yvidtrim.uitree.busy_indicator : advanceBusyAngle;
 import yvidtrim.uitree.mainview : CropOverlayState, MainEvents,
@@ -367,6 +370,7 @@ public:
     const bool previewChanged = preview != fPreview;
     fPreview = preview;
     syncContainerCombo(opt);
+    syncCodecOptions(opt);
     syncCropOptions(opt);
     syncExportStatusBar(opt);
     syncScaleOptions(opt);
@@ -471,6 +475,9 @@ private:
     const size_t idx = cast(size_t) tab;
     if (tab != OptionsTab.encode) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsVideoCodecCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsProresProfileCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsAudioCodecCombo);
     }
     if (tab != OptionsTab.rotate) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
@@ -490,6 +497,9 @@ private:
     Widget target = cardForOverlay(kind);
     if (kind != OverlayKind.options) {
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsContainerCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsVideoCodecCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsProresProfileCombo);
+      closeComboBoxMenu(fUi, fWidgets.overlays.optionsAudioCodecCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsRotateCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsThemeCombo);
       closeComboBoxMenu(fUi, fWidgets.overlays.optionsControlLookCombo);
@@ -748,6 +758,80 @@ private:
     auto ed = fWidgets.overlays.getContainerTracker().edit();
     ed.selected = index;
     fWidgets.overlays.getContainerTracker().commit(ed);
+  }
+
+  void syncCodecOptions(const OptionsModel opt) {
+    const auto m = fTracker.getModel();
+    const bool videoOn = opt.reencode && m.hasVideo && opt.videoCodecEnabled;
+    const auto vList = videoCodecsForContainer(opt.reencodeContainer);
+    string[] vItems;
+    size_t vSel = 0;
+    foreach (i, c; vList) {
+      vItems ~= captionFromVideoCodec(c);
+      if (c == opt.videoCodec) {
+        vSel = i;
+      }
+    }
+    syncComboItemsAndSelection(
+      fWidgets.overlays.getVideoCodecTracker(), vItems, vSel
+    );
+    updateInputEnabled(fWidgets.overlays.optionsVideoCodecCombo, videoOn);
+
+    const bool isProres = opt.videoCodec == VideoCodec.prores;
+    const bool hasCrf = videoQualityRange(opt.videoCodec).hasCrf;
+    updateVisibility(fWidgets.overlays.optionsVideoQualityLabel, !isProres);
+    updateVisibility(fWidgets.overlays.optionsVideoQualityEdit, !isProres);
+    updateVisibility(fWidgets.overlays.optionsProresProfileLabel, isProres);
+    updateVisibility(fWidgets.overlays.optionsProresProfileCombo, isProres);
+    updateInputEnabled(
+      fWidgets.overlays.optionsVideoQualityEdit, videoOn && hasCrf
+    );
+    updateInputEnabled(
+      fWidgets.overlays.optionsProresProfileCombo, videoOn && isProres
+    );
+    updateTextEditInt(fWidgets.overlays.getVideoQualityTracker(), opt.videoCrf);
+    selectComboItem(
+      fWidgets.overlays.getProresProfileTracker(),
+      cast(size_t) opt.proresProfile
+    );
+
+    const bool audioOn = opt.reencode && opt.keepAudio && m.hasAudio
+      && !opt.copyAudio && opt.audioCodecEnabled;
+    const auto aList = audioCodecsForContainer(opt.reencodeContainer);
+    string[] aItems;
+    size_t aSel = 0;
+    foreach (i, c; aList) {
+      aItems ~= captionFromAudioCodec(c);
+      if (c == opt.audioCodec) {
+        aSel = i;
+      }
+    }
+    syncComboItemsAndSelection(
+      fWidgets.overlays.getAudioCodecTracker(), aItems, aSel
+    );
+    updateInputEnabled(fWidgets.overlays.optionsAudioCodecCombo, audioOn);
+    const bool hasBitrate = audioBitrateDefault(opt.audioCodec) > 0;
+    updateInputEnabled(
+      fWidgets.overlays.optionsAudioBitrateEdit, audioOn && hasBitrate
+    );
+    updateTextEditInt(
+      fWidgets.overlays.getAudioBitrateTracker(), opt.audioBitrateKbps
+    );
+  }
+
+  static void syncComboItemsAndSelection(
+    ref ModelTracker!ComboBoxModel tracker,
+    const string[] items,
+    size_t selected
+  ) {
+    const auto cur = tracker.getModel();
+    if (cur.items == items && cur.selected == selected) {
+      return;
+    }
+    auto ed = tracker.edit();
+    ed.items = items.dup;
+    ed.selected = selected;
+    tracker.commit(ed);
   }
 
   void syncRotateOptions(const OptionsModel opt) {
@@ -1894,9 +1978,15 @@ unittest {
       } else if (id == quitTid) {
         auto ow = view.fWidgets.overlays;
         const row = ow.optionsContainerCombo.getParent();
+        const float pageW = ow.optionsEncodePage.rect.width + 0.5f;
+        const vRow = ow.optionsVideoCodecCombo.getParent();
+        const aRow = ow.optionsAudioCodecCombo.getParent();
         encodeComboFits = ow.optionsContainerCombo.rect.x
-          + ow.optionsContainerCombo.rect.width - row.rect.x
-          <= ow.optionsEncodePage.rect.width + 0.5f;
+          + ow.optionsContainerCombo.rect.width - row.rect.x <= pageW
+          && ow.optionsVideoQualityEdit.rect.x
+          + ow.optionsVideoQualityEdit.rect.width - vRow.rect.x <= pageW
+          && ow.optionsAudioBitrateEdit.rect.x
+          + ow.optionsAudioBitrateEdit.rect.width - aRow.rect.x <= pageW;
         auto tabs = optionsTabsContainer(ui, ow);
         const vp = tabs.getParent();
         const children = tabs.getChildren();

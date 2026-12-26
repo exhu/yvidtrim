@@ -75,6 +75,10 @@ struct YvidtrimCommands {
   CommandDef reencode;
   /// Toggles copying the source audio stream when re-encoding.
   CommandDef copyAudio;
+  /// Toggles explicit video codec selection when re-encoding.
+  CommandDef videoCodec;
+  /// Toggles explicit audio codec selection when re-encoding.
+  CommandDef audioCodec;
   /// Toggles video cropping.
   CommandDef crop;
   /// Toggles padding cropped video to even dimensions.
@@ -149,6 +153,8 @@ YvidtrimCommands registerYvidtrimCommands(UiSystem ui) {
     CommandInfo("exportButtonDumps", "Export button dumps plan", true),
     CommandInfo("reencode", "Reencode", true),
     CommandInfo("copyAudio", "Copy original audio stream", true),
+    CommandInfo("videoCodec", "Video codec", true),
+    CommandInfo("audioCodec", "Audio codec", true),
     CommandInfo("crop", "Crop video", true),
     CommandInfo("cropPadEven", "Pad crop to even dimensions", true),
     CommandInfo("cropSelect", "Select crop area"),

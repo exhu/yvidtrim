@@ -104,6 +104,12 @@ struct MainEvents {
   EventId uiScaleDown, uiScaleUp, uiScaleCancel, uiScaleConfirm;
   /// View event emitted when the Options rotation combobox changes.
   ViewEventDef!ComboBoxSelection rotateAngleChanged;
+  /// View events emitted by the Options Encode tab codec/quality controls.
+  ViewEventDef!ComboBoxSelection videoCodecChanged;
+  ViewEventDef!ComboBoxSelection proresProfileChanged;
+  ViewEventDef!ComboBoxSelection audioCodecChanged;
+  ViewEventDef!TextEditPayload videoQualityEdited;
+  ViewEventDef!TextEditPayload audioBitrateEdited;
   /// View event emitted when the Options theme combobox changes.
   ViewEventDef!ComboBoxSelection themeChanged;
   /// View event emitted when the Options control look combobox changes.
@@ -247,6 +253,11 @@ MainViewWidgets makeMainViewWidgets(
   ovEvents.jumpConfirm = events.jumpConfirm;
   ovEvents.exportAction = events.exportAction;
   ovEvents.optionsTabSwitch = events.optionsTabSwitch.id;
+  ovEvents.videoCodecChanged = events.videoCodecChanged.id;
+  ovEvents.proresProfileChanged = events.proresProfileChanged.id;
+  ovEvents.audioCodecChanged = events.audioCodecChanged.id;
+  ovEvents.videoQualityEdited = events.videoQualityEdited.id;
+  ovEvents.audioBitrateEdited = events.audioBitrateEdited.id;
   ovEvents.cropXEdited = events.cropXEdited.id;
   ovEvents.cropYEdited = events.cropYEdited.id;
   ovEvents.cropWEdited = events.cropWEdited.id;

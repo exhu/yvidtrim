@@ -1,10 +1,3 @@
-- yvidtrim: codec selection: add to options dialog's Encode tab video and audio
-codec selection (combobox with checkbox and labels, add mkv container to
-container combobox): mp4: x264, x265 for video, aac for audio; mkv: vp9, av1, prores,
-opus, pcm, flac.  Quality or bitrate selection (mkv: audio: opus 96 kbit, video:
-av1, quality 31 as default?). Support only most popular combinatins necessary,
-anything extra special can be always done via editing exported ffmpeg command
-line, and launching it manually later without yvidtrim.
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
 - playback speed filter (slowmotion/quick play, no sound)

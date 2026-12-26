@@ -39,8 +39,10 @@ import yvidtrim.media.shuttle : kDwellDelayMs, ShuttleController,
 import yvidtrim.model : CropRect, MainModel, OptionsModel, OptionsTab,
   OverlayKind, ScaleAxis, ScaleSize, StepMode, tutorialPageCount,
   ViewportUiMode;
-import yvidtrim.reencode : buildReencodePlan, extensionFromContainer,
-  ReencodeContainer, ReencodeRequest, RotateAngle;
+import yvidtrim.reencode : audioBitrateDefault, audioCodecsForContainer,
+  buildReencodePlan, clampAudioBitrate, clampVideoCrf,
+  extensionFromContainer, ProresProfile, ReencodeContainer, ReencodeRequest,
+  RotateAngle, videoCodecsForContainer, videoQualityRange;
 import yvidtrim.preview : previewTransformFromOptions;
 import yvidtrim.screenshot : buildScreenshotArgv, ScreenshotRequest,
   ScreenshotRunner;
@@ -763,6 +765,10 @@ private:
       toggleReencode();
     } else if (id == fCommands.copyAudio.id) {
       toggleCopyAudio();
+    } else if (id == fCommands.videoCodec.id) {
+      toggleVideoCodec();
+    } else if (id == fCommands.audioCodec.id) {
+      toggleAudioCodec();
     } else if (id == fCommands.crop.id) {
       toggleCrop();
     } else if (id == fCommands.cropPadEven.id) {
@@ -851,6 +857,26 @@ private:
     }
     if (fEvents.rotateAngleChanged.matches(ev)) {
       setRotateAngle(fEvents.rotateAngleChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.videoCodecChanged.matches(ev)) {
+      setVideoCodec(fEvents.videoCodecChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.proresProfileChanged.matches(ev)) {
+      setProresProfile(fEvents.proresProfileChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.audioCodecChanged.matches(ev)) {
+      setAudioCodec(fEvents.audioCodecChanged.payload(ev).index);
+      return true;
+    }
+    if (fEvents.videoQualityEdited.matches(ev)) {
+      handleVideoQualityEdited(fEvents.videoQualityEdited.payload(ev).text);
+      return true;
+    }
+    if (fEvents.audioBitrateEdited.matches(ev)) {
+      handleAudioBitrateEdited(fEvents.audioBitrateEdited.payload(ev).text);
       return true;
     }
     if (fEvents.themeChanged.matches(ev)) {
@@ -1112,7 +1138,12 @@ private:
         .withScale(opt.scaleEnabled, opt.outputScaleSize())
         .withScalePadEven(opt.scalePadEven)
         .withFlip(opt.flipHorizontal, opt.flipVertical)
-        .withRotate(opt.rotateEnabled, opt.rotateAngle);
+        .withRotate(opt.rotateEnabled, opt.rotateAngle)
+        .withVideoCodec(opt.videoCodecEnabled, opt.videoCodec, opt.videoCrf)
+        .withProresProfile(opt.proresProfile)
+        .withAudioCodec(
+          opt.audioCodecEnabled, opt.audioCodec, opt.audioBitrateKbps
+        );
       return buildReencodePlan(rr);
     }
     SmartCutRequest req;
@@ -1446,6 +1477,20 @@ private:
   void toggleCopyAudio() {
     auto opt = fOptionsTracker.edit();
     opt.copyAudio = !opt.copyAudio;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleVideoCodec() {
+    auto opt = fOptionsTracker.edit();
+    opt.videoCodecEnabled = !opt.videoCodecEnabled;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void toggleAudioCodec() {
+    auto opt = fOptionsTracker.edit();
+    opt.audioCodecEnabled = !opt.audioCodecEnabled;
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
@@ -2074,6 +2119,79 @@ private:
     }
     auto opt = fOptionsTracker.edit();
     opt.reencodeContainer = container;
+    opt.normalizeCodecsForContainer();
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void setVideoCodec(size_t index) {
+    const auto list = videoCodecsForContainer(
+      fOptionsTracker.getModel().reencodeContainer
+    );
+    if (index >= list.length) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.videoCodec = list[index];
+    const auto q = videoQualityRange(opt.videoCodec);
+    if (q.hasCrf) {
+      opt.videoCrf = q.defaultCrf;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void setProresProfile(size_t index) {
+    if (index > cast(size_t) ProresProfile.max) {
+      return;
+    }
+    const profile = cast(ProresProfile) index;
+    if (fOptionsTracker.getModel().proresProfile == profile) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.proresProfile = profile;
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void setAudioCodec(size_t index) {
+    const auto list = audioCodecsForContainer(
+      fOptionsTracker.getModel().reencodeContainer
+    );
+    if (index >= list.length) {
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.audioCodec = list[index];
+    const int kbps = audioBitrateDefault(opt.audioCodec);
+    if (kbps > 0) {
+      opt.audioBitrateKbps = kbps;
+    }
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void handleVideoQualityEdited(string text) {
+    const auto parsed = parseCropInt(text);
+    if (parsed.isNull) {
+      fView.syncExportOptions(fOptionsTracker.getModel());
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.videoCrf = clampVideoCrf(opt.videoCodec, parsed.get);
+    fOptionsTracker.commit(opt);
+    syncOptionsCommandState();
+  }
+
+  void handleAudioBitrateEdited(string text) {
+    const auto parsed = parseCropInt(text);
+    if (parsed.isNull) {
+      fView.syncExportOptions(fOptionsTracker.getModel());
+      return;
+    }
+    auto opt = fOptionsTracker.edit();
+    opt.audioBitrateKbps = clampAudioBitrate(parsed.get);
     fOptionsTracker.commit(opt);
     syncOptionsCommandState();
   }
@@ -2093,6 +2211,13 @@ private:
     cmdState.setEnabled(fCommands.copyAudio.id, opt.reencode
       && opt.keepAudio && hasVideo && fMediaInfo.hasAudio());
     cmdState.setChecked(fCommands.copyAudio.id, opt.copyAudio);
+    cmdState.setEnabled(fCommands.videoCodec.id, opt.reencode && hasVideo);
+    cmdState.setChecked(fCommands.videoCodec.id, opt.videoCodecEnabled);
+    cmdState.setEnabled(
+      fCommands.audioCodec.id,
+      opt.reencode && opt.keepAudio && fMediaInfo.hasAudio() && !opt.copyAudio
+    );
+    cmdState.setChecked(fCommands.audioCodec.id, opt.audioCodecEnabled);
     cmdState.setEnabled(fCommands.crop.id, hasSize);
     cmdState.setChecked(fCommands.crop.id, opt.cropEnabled);
     cmdState.setEnabled(fCommands.cropPadEven.id, hasSize);
@@ -4061,6 +4186,50 @@ unittest {
   assert(!combo.inputEnabled);
   const after = ctrl.buildCurrentExportPlan();
   assert(after.mode == before.mode && after.outputPath == before.outputPath);
+
+  // Codec selection: container switches preserve valid codecs and reset
+  // invalid ones; copyAudio disables audio codec selection.
+  import yvidtrim.reencode : AudioCodec, VideoCodec;
+
+  ctrl.handleEvent(fireForTest(cmds.reencode));
+  ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
+    .widget(combo).viewWidget(combo)
+    .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mkv)).build());
+  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.mkv);
+  assert(optTracker.getModel().videoCodec == VideoCodec.vp9);
+  assert(optTracker.getModel().videoCrf == 31);
+  assert(optTracker.getModel().audioCodec == AudioCodec.opus);
+  assert(optTracker.getModel().audioBitrateKbps == 96);
+  ctrl.handleEvent(fireForTest(cmds.videoCodec));
+  ctrl.handleEvent(fireForTest(cmds.audioCodec));
+  assert(state.getChecked(cmds.videoCodec.id));
+  assert(!state.getEnabled(cmds.audioCodec.id)); // copyAudio is still checked
+  auto mkvArgv = ctrl.buildCurrentExportPlan().steps[0].argv;
+  assert(mkvArgv.canFind(["-c:v", "libvpx-vp9", "-crf", "31", "-b:v", "0"]));
+  assert(mkvArgv.canFind(["-c:a", "copy"]));
+  ctrl.handleEvent(fireForTest(cmds.copyAudio));
+  assert(state.getEnabled(cmds.audioCodec.id));
+  mkvArgv = ctrl.buildCurrentExportPlan().steps[0].argv;
+  assert(mkvArgv.canFind(["-c:a", "libopus", "-b:a", "96k"]));
+  // Switch to .mov: ProRes LT (default) + PCM.
+  ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
+    .widget(combo).viewWidget(combo)
+    .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mov)).build());
+  assert(optTracker.getModel().proresProfile == ProresProfile.lt);
+  auto movArgv = ctrl.buildCurrentExportPlan().steps[0].argv;
+  assert(movArgv.canFind(["-c:v", "prores_ks", "-profile:v", "1"]));
+  assert(movArgv.canFind(["-c:a", "pcm_s16le"]));
+  ctrl.handleEvent(events.proresProfileChanged.make(
+    null, ComboBoxSelection(cast(size_t) ProresProfile.standard)
+  ));
+  assert(ctrl.buildCurrentExportPlan().steps[0].argv
+    .canFind(["-profile:v", "2"]));
+  // Switching to .mp4 resets both to x264 / aac defaults.
+  ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
+    .widget(combo).viewWidget(combo)
+    .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mp4)).build());
+  assert(optTracker.getModel().videoCodec == VideoCodec.x264);
+  assert(optTracker.getModel().audioCodec == AudioCodec.aac);
   ctrl.onPop();
 }
 

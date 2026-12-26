@@ -5,7 +5,10 @@ import yguilib.model : VersionedModel;
 import yguilib.render.render_types : PointF;
 import yvidtrim.zoom : ZoomState;
 import yvidtrim.media.geometry : FrameSize, PixelAspect, squarePixelSize;
-import yvidtrim.reencode : isQuarterTurn, ReencodeContainer, RotateAngle;
+import yvidtrim.reencode : AudioCodec, audioBitrateDefault,
+  defaultAudioCodec, defaultVideoCodec, isAudioCodecAllowed,
+  isQuarterTurn, isVideoCodecAllowed, ProresProfile, ReencodeContainer,
+  RotateAngle, VideoCodec, videoQualityRange;
 import yvidtrim.smartcut.runner : ExportStatus;
 
 /// Active tab page in the Export Options dialog.
@@ -177,6 +180,15 @@ final class OptionsModel : VersionedModel {
   bool reencode;
   /// When true, a re-encoded export stream-copies the source audio.
   bool copyAudio;
+  /// When true, a re-encoded export explicitly passes `videoCodec` flags.
+  bool videoCodecEnabled;
+  VideoCodec videoCodec = VideoCodec.x264;
+  int videoCrf = 23;
+  ProresProfile proresProfile = ProresProfile.lt;
+  /// When true, a re-encoded export explicitly passes `audioCodec` flags.
+  bool audioCodecEnabled;
+  AudioCodec audioCodec = AudioCodec.aac;
+  int audioBitrateKbps = 128;
   /// Configured output directory (used when `useOutputDir` is true).
   string outputDir;
   /// When true, export and saveFrame use `outputDir` unless CLI overrides.
@@ -218,6 +230,24 @@ final class OptionsModel : VersionedModel {
   bool requiresReencode() const nothrow @safe @nogc {
     return reencode || cropEnabled || scaleEnabled || flipHorizontal
       || flipVertical || rotateEnabled;
+  }
+
+  /// Replaces codecs not valid for `reencodeContainer` with its defaults.
+  void normalizeCodecsForContainer() pure nothrow @safe @nogc {
+    if (!isVideoCodecAllowed(reencodeContainer, videoCodec)) {
+      videoCodec = defaultVideoCodec(reencodeContainer);
+      const q = videoQualityRange(videoCodec);
+      if (q.hasCrf) {
+        videoCrf = q.defaultCrf;
+      }
+    }
+    if (!isAudioCodecAllowed(reencodeContainer, audioCodec)) {
+      audioCodec = defaultAudioCodec(reencodeContainer);
+      const int kbps = audioBitrateDefault(audioCodec);
+      if (kbps > 0) {
+        audioBitrateKbps = kbps;
+      }
+    }
   }
 
   /// True when the enabled rotation swaps width and height.
@@ -438,4 +468,27 @@ unittest {
   auto main = new MainModel();
   assert(!main.cropSelectionActive);
   assert(main.optionsTab == OptionsTab.basic);
+}
+
+unittest {
+  auto opts = new OptionsModel();
+  assert(!opts.videoCodecEnabled && !opts.audioCodecEnabled);
+  assert(opts.videoCodec == VideoCodec.x264 && opts.videoCrf == 23);
+  assert(opts.proresProfile == ProresProfile.lt);
+  assert(opts.audioCodec == AudioCodec.aac && opts.audioBitrateKbps == 128);
+
+  opts.reencodeContainer = ReencodeContainer.mkv;
+  opts.normalizeCodecsForContainer();
+  assert(opts.videoCodec == VideoCodec.av1 && opts.videoCrf == 31);
+  assert(opts.audioCodec == AudioCodec.opus && opts.audioBitrateKbps == 96);
+
+  opts.reencodeContainer = ReencodeContainer.mov;
+  opts.normalizeCodecsForContainer();
+  assert(opts.videoCodec == VideoCodec.prores);
+  assert(opts.audioCodec == AudioCodec.pcm);
+
+  opts.reencodeContainer = ReencodeContainer.mp4;
+  opts.normalizeCodecsForContainer();
+  assert(opts.videoCodec == VideoCodec.x264 && opts.videoCrf == 23);
+  assert(opts.audioCodec == AudioCodec.aac && opts.audioBitrateKbps == 128);
 }

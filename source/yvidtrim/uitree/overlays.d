@@ -48,8 +48,10 @@ import yguilib.widgets.text_edit_comp : TextEditModel;
 import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
   FlexDirection, Insets, JustifyContent, SizingMode;
 import yvidtrim.commands : YvidtrimCommands;
-import yvidtrim.reencode : extensionFromContainer, ReencodeContainer,
-  RotateAngle;
+import yvidtrim.reencode : AudioCodec, audioCodecsForContainer,
+  captionFromAudioCodec, captionFromProresProfile, captionFromVideoCodec,
+  defaultAudioCodec, defaultVideoCodec, extensionFromContainer, ProresProfile,
+  ReencodeContainer, RotateAngle, VideoCodec, videoCodecsForContainer;
 import yvidtrim.uitree.tutorial : buildTutorial, TutorialEvents,
   TutorialWidgets;
 import yvidtrim.version_info : yvidtrimAboutText;
@@ -225,6 +227,16 @@ struct OverlayWidgets {
   Widget optionsRotateCheckbox;
   Widget optionsRotateCombo;
   Widget optionsEncodePage;
+  Widget optionsVideoCodecCheckbox;
+  Widget optionsVideoCodecCombo;
+  Widget optionsVideoQualityLabel;
+  Widget optionsVideoQualityEdit;
+  Widget optionsProresProfileLabel;
+  Widget optionsProresProfileCombo;
+  Widget optionsAudioCodecCheckbox;
+  Widget optionsAudioCodecCombo;
+  Widget optionsAudioBitrateLabel;
+  Widget optionsAudioBitrateEdit;
   Widget optionsCopyAudioCheckbox;
   Widget optionsAppearancePage;
   Widget optionsThemeCombo;
@@ -273,6 +285,31 @@ struct OverlayWidgets {
   /// items follow the `ReencodeContainer` members.
   ref ModelTracker!ComboBoxModel getContainerTracker() return {
     return fContainerTracker.get;
+  }
+
+  /// Tracked video codec combobox model (initialized by `buildOverlays`).
+  ref ModelTracker!ComboBoxModel getVideoCodecTracker() return {
+    return fVideoCodecTracker.get;
+  }
+
+  /// Tracked ProRes profile combobox model (initialized by `buildOverlays`).
+  ref ModelTracker!ComboBoxModel getProresProfileTracker() return {
+    return fProresProfileTracker.get;
+  }
+
+  /// Tracked audio codec combobox model (initialized by `buildOverlays`).
+  ref ModelTracker!ComboBoxModel getAudioCodecTracker() return {
+    return fAudioCodecTracker.get;
+  }
+
+  /// Tracked video quality (CRF) edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getVideoQualityTracker() return {
+    return fVideoQualityTracker.get;
+  }
+
+  /// Tracked audio bitrate edit model (initialized by `buildOverlays`).
+  ref ModelTracker!TextEditModel getAudioBitrateTracker() return {
+    return fAudioBitrateTracker.get;
   }
 
   /// Tracked rotation combobox model (initialized by `buildOverlays`);
@@ -352,6 +389,11 @@ struct OverlayWidgets {
 private:
   Nullable!TabbedPanel fOptionsTabs;
   Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fVideoCodecTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fProresProfileTracker;
+  Nullable!(ModelTracker!ComboBoxModel) fAudioCodecTracker;
+  Nullable!(ModelTracker!TextEditModel) fVideoQualityTracker;
+  Nullable!(ModelTracker!TextEditModel) fAudioBitrateTracker;
   Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
   Nullable!(ModelTracker!ComboBoxModel) fThemeTracker;
   Nullable!(ModelTracker!ComboBoxModel) fControlLookTracker;
@@ -393,6 +435,11 @@ struct OverlayEvents {
   EventId uiScaleCancel;
   EventId uiScaleConfirm;
   EventId optionsTabSwitch;
+  EventId videoCodecChanged;
+  EventId proresProfileChanged;
+  EventId audioCodecChanged;
+  EventId videoQualityEdited;
+  EventId audioBitrateEdited;
   EventId rotateAngleChanged;
   EventId themeChanged;
   EventId controlLookChanged;
@@ -884,9 +931,15 @@ void buildRotateSection(
   ow.optionsRotateCombo.update(WidgetUpdateScope.visuals);
 }
 
-/// Builds the Encode page: the container combobox, which starts disabled
-/// (re-encoding is off by default), and the audio copy checkbox.
-void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
+/// Builds the Encode page: the container combobox, optional video/audio codec
+/// and quality/profile/bitrate controls (disabled while re-encoding is off),
+/// and the audio copy checkbox.
+void buildEncodeSection(
+  UiSystem ui,
+  Widget parent,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
   auto row = buildOptionsRow(ui, parent, "optionsContainerRow");
 
@@ -919,6 +972,9 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
   ow.optionsContainerCombo.inputEnabled = false;
   ow.optionsContainerCombo.update(WidgetUpdateScope.visuals);
 
+  buildVideoCodecRow(ui, parent, cmds, events, ow);
+  buildAudioCodecRow(ui, parent, cmds, events, ow);
+
   CheckboxBuilder cb;
   ow.optionsCopyAudioCheckbox = cb
     .name("optionsCopyAudioCheckbox")
@@ -927,6 +983,124 @@ void buildEncodeSection(UiSystem ui, Widget parent, ref OverlayWidgets ow) {
     .accessKey('c')
     .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(28.0f))
     .build(ui, parent, RectF(0, 0, optionsInnerWidth, 28.0f));
+}
+
+void buildVideoCodecRow(
+  UiSystem ui,
+  Widget parent,
+  in YvidtrimCommands cmds,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  auto row = buildOptionsRow(ui, parent, "optionsVideoCodecRow");
+  CheckboxBuilder cb;
+  ow.optionsVideoCodecCheckbox = cb
+    .name("optionsVideoCodecCheckbox")
+    .text("Video codec:")
+    .activation(ActivationOptions.fromCommand(cmds.videoCodec))
+    .accessKey('v')
+    .sizing(SizeOptions().withAutoWidth().withFixedHeight(28.0f))
+    .build(ui, row, RectF(0, 0, 120.0f, 28.0f));
+
+  auto codecModel = new ComboBoxModel();
+  foreach (codec; videoCodecsForContainer(ReencodeContainer.mp4)) {
+    codecModel.items ~= captionFromVideoCodec(codec);
+  }
+  auto codecTracker = ModelTracker!ComboBoxModel(codecModel);
+  ow.fVideoCodecTracker = ModelTracker!ComboBoxModel.from(codecTracker);
+  ComboBoxBuilder combo;
+  ow.optionsVideoCodecCombo = combo
+    .name("optionsVideoCodecCombo")
+    .tracker(ow.getVideoCodecTracker())
+    .changedEvent(events.videoCodecChanged)
+    .sizing(SizeOptions().withAutoWidth())
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsVideoCodecCombo);
+  ow.optionsVideoCodecCombo.inputEnabled = false;
+  ow.optionsVideoCodecCombo.update(WidgetUpdateScope.visuals);
+
+  ow.optionsVideoQualityEdit = buildNumberField(
+    ui, row, "optionsVideoQuality", "CRF:", 'q', events.videoQualityEdited,
+    ow.fVideoQualityTracker
+  );
+  ow.optionsVideoQualityLabel = row.getChildren()[$ - 2];
+  ow.optionsVideoQualityEdit.inputEnabled = false;
+  ow.optionsVideoQualityEdit.update(WidgetUpdateScope.visuals);
+
+  ow.optionsProresProfileLabel = WidgetBuilder.make(ui)
+    .parent(row)
+    .name("optionsProresProfileLabel")
+    .rect(RectF(0, 0, 48.0f, 20.0f))
+    .autoSize()
+    .visible(false)
+    .text("Profile:")
+    .textColor(ThemeColor.fromRole(ColorRole.textMuted))
+    .fontSize(12.5f)
+    .textAlign(TextLabel.Alignment.left)
+    .build();
+
+  auto profModel = new ComboBoxModel();
+  foreach (prof; EnumMembers!ProresProfile) {
+    profModel.items ~= captionFromProresProfile(prof);
+  }
+  auto profTracker = ModelTracker!ComboBoxModel(profModel);
+  ow.fProresProfileTracker = ModelTracker!ComboBoxModel.from(profTracker);
+  ComboBoxBuilder profCombo;
+  ow.optionsProresProfileCombo = profCombo
+    .name("optionsProresProfileCombo")
+    .tracker(ow.getProresProfileTracker())
+    .changedEvent(events.proresProfileChanged)
+    .sizing(SizeOptions().withAutoWidth())
+    .options(ControlOptions().withVisible(false))
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsProresProfileCombo);
+  ow.optionsProresProfileLabel.components.accessKey =
+    AccessKey.focusing('p', ow.optionsProresProfileCombo);
+  ow.optionsProresProfileCombo.inputEnabled = false;
+  ow.optionsProresProfileCombo.update(WidgetUpdateScope.visuals);
+}
+
+void buildAudioCodecRow(
+  UiSystem ui,
+  Widget parent,
+  in YvidtrimCommands cmds,
+  in OverlayEvents events,
+  ref OverlayWidgets ow
+) {
+  auto row = buildOptionsRow(ui, parent, "optionsAudioCodecRow");
+  CheckboxBuilder cb;
+  ow.optionsAudioCodecCheckbox = cb
+    .name("optionsAudioCodecCheckbox")
+    .text("Audio codec:")
+    .activation(ActivationOptions.fromCommand(cmds.audioCodec))
+    .accessKey('a')
+    .sizing(SizeOptions().withAutoWidth().withFixedHeight(28.0f))
+    .build(ui, row, RectF(0, 0, 120.0f, 28.0f));
+
+  auto codecModel = new ComboBoxModel();
+  foreach (codec; audioCodecsForContainer(ReencodeContainer.mp4)) {
+    codecModel.items ~= captionFromAudioCodec(codec);
+  }
+  auto codecTracker = ModelTracker!ComboBoxModel(codecModel);
+  ow.fAudioCodecTracker = ModelTracker!ComboBoxModel.from(codecTracker);
+  ComboBoxBuilder combo;
+  ow.optionsAudioCodecCombo = combo
+    .name("optionsAudioCodecCombo")
+    .tracker(ow.getAudioCodecTracker())
+    .changedEvent(events.audioCodecChanged)
+    .sizing(SizeOptions().withAutoWidth())
+    .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
+  applyComboPadding(ow.optionsAudioCodecCombo);
+  ow.optionsAudioCodecCombo.inputEnabled = false;
+  ow.optionsAudioCodecCombo.update(WidgetUpdateScope.visuals);
+
+  ow.optionsAudioBitrateEdit = buildNumberField(
+    ui, row, "optionsAudioBitrate", "Bitrate (k):", 'b',
+    events.audioBitrateEdited, ow.fAudioBitrateTracker
+  );
+  ow.optionsAudioBitrateLabel = row.getChildren()[$ - 2];
+  ow.optionsAudioBitrateEdit.inputEnabled = false;
+  ow.optionsAudioBitrateEdit.update(WidgetUpdateScope.visuals);
 }
 
 /// Builds the column holding the controls of one Options tab.
@@ -1205,7 +1379,7 @@ void buildOptionsOverlay(
 
   ow.optionsEncodePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsEncodePage");
-  buildEncodeSection(ui, ow.optionsEncodePage, ow);
+  buildEncodeSection(ui, ow.optionsEncodePage, events, ow);
 
   ow.optionsAppearancePage =
     buildOptionsPage(ui, ow.optionsPageSwitcher, "optionsAppearancePage");
@@ -1809,6 +1983,15 @@ unittest {
   assert(ow.optionsCopyAudioCheckbox.getParent() is ow.optionsEncodePage);
   assert(ow.optionsContainerCombo.getParent().getParent()
     is ow.optionsEncodePage);
+  assert(ow.optionsVideoCodecCombo.getParent().getParent()
+    is ow.optionsEncodePage);
+  assert(ow.optionsAudioCodecCombo.getParent().getParent()
+    is ow.optionsEncodePage);
+  assert(ow.getContainerTracker().getModel().items
+    == [".mp4", ".webm", ".mkv", ".mov"]);
+  assert(ow.getProresProfileTracker().getModel().items
+    == ["LT", "Proxy", "Standard"]);
+  assert(!ow.optionsProresProfileCombo.visible);
 
   // The shown dialog scopes focus to its Close button and text box.
   showDialog(ui, ow.helpCard);
@@ -1942,7 +2125,7 @@ unittest {
   check(ow.optionsCropPage, "csxywhp");
   check(ow.optionsScalePage, "swhkp");
   check(ow.optionsRotatePage, "hvr");
-  check(ow.optionsEncodePage, "fc");
+  check(ow.optionsEncodePage, "fvqpabc");
   check(ow.optionsAppearancePage, "tcoa");
   check(ow.uiScaleCard, "co");
   check(ow.exportCard, "c");
@@ -1965,6 +2148,9 @@ unittest {
   checkFocuses(ow.optionsCropHEdit, "optionsCropHLabel");
   checkFocuses(ow.optionsScaleWEdit, "optionsScaleWLabel");
   checkFocuses(ow.optionsContainerCombo, "optionsContainerLabel");
+  checkFocuses(ow.optionsVideoQualityEdit, "optionsVideoQualityLabel");
+  checkFocuses(ow.optionsProresProfileCombo, "optionsProresProfileLabel");
+  checkFocuses(ow.optionsAudioBitrateEdit, "optionsAudioBitrateLabel");
   checkFocuses(ow.optionsThemeCombo, "optionsThemeLabel");
   checkFocuses(ow.optionsControlLookCombo, "optionsControlLookLabel");
   checkFocuses(ow.optionsMouseOpenActionCombo, "optionsMouseOpenActionLabel");
