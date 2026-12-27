@@ -6,7 +6,7 @@ import std.array : Appender;
 import yguilib.events.event_id : EventId;
 import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.internal.frame_stats : telemetryEndFrame, telemetryLayout,
-  telemetryNowNs, telemetryRender;
+  telemetryNoOpUpdate, telemetryNowNs, telemetryPreLayout, telemetryRender;
 import yguilib.events.app_event : AppEvent;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : RectF;
@@ -241,6 +241,7 @@ final class WidgetSystemPipeline {
     }
     checkMissedUpdates(window);
     if (!updateAndRenderTree(window)) {
+      telemetryNoOpUpdate();
       if (window.hasPendingScreenshot()) {
         import std.logger : tracef;
 
@@ -323,10 +324,13 @@ private:
   }
 
   void runPreLayoutPhase(ref WidgetSystemContext ctx) {
+    const long startNs = telemetryNowNs();
+    uint unclippedRecollects = 0;
     foreach (s; preLayoutSystems) {
       s.preLayout(ctx);
       if (ctx.unclippedDirty) {
         ctx.unclippedDirty = false;
+        unclippedRecollects++;
         fLastUnclippedWidgets = collector.collectVisibleWithRenderer(
           ctx.root,
           ctx.renderer,
@@ -335,6 +339,7 @@ private:
         ctx.unclippedWidgets = fLastUnclippedWidgets;
       }
     }
+    telemetryPreLayout(startNs, unclippedRecollects);
   }
 
   void runLayoutAndPostLayoutPhases(ref WidgetSystemContext ctx) {
