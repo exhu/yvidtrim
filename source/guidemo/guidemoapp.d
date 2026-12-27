@@ -143,9 +143,8 @@ void main() {
   );
   demo.view.update();
   infof("ui = %s", app.getUi().dumpInfo());
-  infof("root = %s", app.getUi().getMainWindow().rootWidget.dumpTree(true));
   infof(
-    "root simple = %s",
+    "root = %s",
     app.getUi().getMainWindow().rootWidget.dumpSimpleTree(true)
   );
   app.run();
