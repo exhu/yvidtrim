@@ -3,18 +3,18 @@
  */
 module guidemo.pages.button_controller;
 
-import guidemo.common : PageControllerParams, syncPageStatus;
+import guidemo.common : PageModelParams, syncPageStatusHandle;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_page : ButtonPage, ButtonPageEvents;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiSystem;
 
 /// Parameters for constructing ButtonPageController.
 alias ButtonPageControllerParams =
-  PageControllerParams!(ButtonPage, ModelTracker!ButtonPageModel);
+  PageModelParams!(ButtonPage, ModelHandle!ButtonPageModel);
 
 /// Controller handling Page 3 button action and reset events.
 final class ButtonPageController : DefaultController {
@@ -26,39 +26,25 @@ final class ButtonPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!ButtonPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.page = params.page;
-    this.tracker = ModelTracker!ButtonPageModel.from(params.getTrackers());
-    syncPageStatus(
-      this.demoTracker,
-      DemoPage.button,
-      page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatusHandle(fDemo, DemoPage.button, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.button,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+  override void onModelsChanged() {
+    syncPageStatusHandle(fDemo, DemoPage.button, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -68,55 +54,53 @@ final class ButtonPageController : DefaultController {
 
     const EventId id = ev.getView().id;
     if (id == fEvents.countAction) {
-      auto model = tracker.edit();
-      model.buttonClickCount += 1;
-      tracker.commit(model);
-      return HandleResult.consumedUpdate();
+      fModel.mutate((m) { m.buttonClickCount += 1; });
+      return HandleResult.consumed();
     }
     if (id == fEvents.countReset) {
-      auto model = tracker.edit();
-      model.buttonClickCount = 0;
-      tracker.commit(model);
-      return HandleResult.consumedUpdate();
+      fModel.mutate((m) { m.buttonClickCount = 0; });
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
 
 private:
   const ButtonPageEvents fEvents;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!ButtonPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!ButtonPageModel fModel;
   ButtonPage page;
 }
 
 unittest {
+  import std.algorithm.searching : canFind;
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = new Widget(ui.nextWidgetId());
-  auto standaloneDemo = ModelTracker!DemoModel(new DemoModel());
-  auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page = new ButtonPage(ui, root, pageTracker);
+  auto demoHandle = store.createShared!DemoModel();
+  auto pageHandle = store.createShared!ButtonPageModel();
+  auto page = new ButtonPage(ui, root, pageHandle.reader());
   ButtonPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(standaloneDemo)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new ButtonPageController(params);
+  ui.pushController(ctrl);
 
   const events = ui.getEvents().set!ButtonPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
-  assert(hrInc.effects.update);
   assert(hrInc.consume);
-  assert(pageTracker.getModel().buttonClickCount == 1);
+  assert(pageHandle.get().buttonClickCount == 1);
 
   auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
   assert(hrReset.consume);
-  assert(pageTracker.getModel().buttonClickCount == 0);
+  assert(pageHandle.get().buttonClickCount == 0);
 
   // Unrelated event is not consumed
   const otherEv = ui.getEvents().register("test.button.other");
@@ -125,36 +109,33 @@ unittest {
   assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
-  // Phase 2 update() detects activePage changes and syncs status
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto pageTracker2 = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page2 = new ButtonPage(ui, root, pageTracker2);
+  // ModelStore notifications sync status when activePage changes
+  auto demoHandle2 = store.createShared!DemoModel();
+  auto pageHandle2 = store.createShared!ButtonPageModel();
+  auto page2 = new ButtonPage(ui, root, pageHandle2.reader());
   ButtonPageControllerParams params2;
   params2.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker2)
+    .withDemo(demoHandle2)
+    .withModels(pageHandle2)
     .withPage(page2);
   auto ctrl2 = new ButtonPageController(params2);
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.button;
-  demoTracker.commit(dm);
-  assert(ctrl2.update() == Effects.withView());
-  assert(ctrl2.update() == Effects());
-  ctrl2.updateView();
+  ui.pushController(ctrl2);
+  demoHandle2.mutate((dm) { dm.activePage = DemoPage.button; });
+  runQueuedEvents(ui);
+  assert(demoHandle2.get().statusText.canFind("Clicks: 0"));
 }
 
-// End-to-end App test: verifies single-pass update (no update-after-update)
-// and same-frame DemoView status bar sync when DemoController is below page.
+// End-to-end App test: verifies same-frame DemoView status bar sync
+// when DemoController is below page.
 unittest {
   import std.algorithm.searching : canFind;
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.app : App;
+  import yguilib.controller : Effects;
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.model : ModelTracker;
-  import yguilib.timers : TimerId, invalidTimerId;
-  import yguilib.timers : TimerMode;
+  import yguilib.timers : TimerId, TimerMode, invalidTimerId;
   import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.widget : Widget;
 
@@ -179,7 +160,6 @@ unittest {
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.button;
   auto demoHandle = store.registerShared(demoModel);
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
   auto tabsHandle = store.registerShared(createHeaderTabsModel(0));
   auto pagesModel = new SwitcherModel();
   auto pagesHandle = store.registerShared(pagesModel);
@@ -201,17 +181,18 @@ unittest {
     .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(params);
 
-  auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page = new ButtonPage(ui, demoView.getContentWidget(), pageTracker);
+  auto pageHandle = store.createShared!ButtonPageModel();
+  auto page = new ButtonPage(
+    ui, demoView.getContentWidget(), pageHandle.reader()
+  );
   ButtonPageControllerParams pageParams;
   pageParams.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto btnCtrl = new ButtonPageController(pageParams);
 
   final class HarnessController : DefaultController {
-    int updateCount = 0;
     TimerId checkTimer = invalidTimerId;
     bool passed = false;
 
@@ -233,18 +214,12 @@ unittest {
       stopTimer(checkTimer);
     }
 
-    override Effects update() {
-      updateCount++;
-      return Effects();
-    }
-
     override Effects onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != checkTimer) {
         return Effects();
       }
-      // Updates are broadcast, so wait until the click reached the label.
       auto lbl = findByName(root, "statusLabel");
-      if (updateCount >= 1 && lbl !is null &&
+      if (lbl !is null &&
           lbl.components.textLabel !is null &&
           lbl.components.textLabel.caption.canFind("Clicks: 1")) {
         passed = true;
@@ -263,7 +238,6 @@ unittest {
   app.run();
 
   assert(harness.passed);
-  assert(harness.updateCount >= 1);
   auto statusLbl = findByName(root, "statusLabel");
   assert(statusLbl !is null && statusLbl.components.textLabel !is null);
   assert(statusLbl.components.textLabel.caption.canFind("Clicks: 1"));

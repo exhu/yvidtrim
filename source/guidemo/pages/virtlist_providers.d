@@ -10,7 +10,7 @@ import guidemo.common : bodyTextColor, frameBorderColor, hintTextColor,
 import guidemo.pages.virtlist_items : HorizontalItemData, HorizontalItemKind,
   HorizontalItemsModel, VerticalItemData, VerticalItemKind,
   VerticalItemsModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -27,11 +27,11 @@ import yguilib.widgets.virtlist_comp : VirtListProvider;
 final class VerticalMediaProvider : VirtListProvider {
   @disable this();
 
-  /// Constructs the provider bound to `ui` reading rows from `itemsTracker`.
-  this(UiSystem ui, ref ModelTracker!VerticalItemsModel itemsTracker) {
+  /// Constructs the provider bound to `ui` reading rows from `itemsReader`.
+  this(UiSystem ui, ModelReader!VerticalItemsModel itemsReader) {
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
-    this.itemsTracker = ModelTracker!VerticalItemsModel.from(itemsTracker);
+    fItemsReader = itemsReader;
   }
 
   invariant {
@@ -62,7 +62,7 @@ final class VerticalMediaProvider : VirtListProvider {
 
   override void updateWidgetAt(Widget w, size_t index) {
     dropStaleAnimations();
-    const auto items = itemsTracker.getModel().items;
+    const auto items = fItemsReader.get().items;
     if (w is null || index >= items.length) {
       return;
     }
@@ -159,7 +159,7 @@ final class VerticalMediaProvider : VirtListProvider {
 private:
   /// Clears video animation state after the items model was reset.
   void dropStaleAnimations() {
-    const size_t gen = itemsTracker.getModel().resetGeneration;
+    const size_t gen = fItemsReader.get().resetGeneration;
     if (gen == seenResetGeneration) {
       return;
     }
@@ -568,7 +568,7 @@ private:
   }
 
   UiSystem ui;
-  ModelTracker!VerticalItemsModel itemsTracker;
+  ModelReader!VerticalItemsModel fItemsReader;
   size_t seenResetGeneration = 0;
   VerticalRowRefs[Widget] rowRefs;
   VideoAnimState[Widget] activeVideos;
@@ -607,12 +607,11 @@ private:
 final class HorizontalStripProvider : VirtListProvider {
   @disable this();
 
-  /// Constructs the provider bound to `ui` reading cards from
-  /// `itemsTracker`.
-  this(UiSystem ui, ref ModelTracker!HorizontalItemsModel itemsTracker) {
+  /// Constructs the provider bound to `ui` reading cards from `itemsReader`.
+  this(UiSystem ui, ModelReader!HorizontalItemsModel itemsReader) {
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
-    this.itemsTracker = ModelTracker!HorizontalItemsModel.from(itemsTracker);
+    fItemsReader = itemsReader;
   }
 
   invariant {
@@ -641,7 +640,7 @@ final class HorizontalStripProvider : VirtListProvider {
   }
 
   override void updateWidgetAt(Widget w, size_t index) {
-    const auto items = itemsTracker.getModel().items;
+    const auto items = fItemsReader.get().items;
     if (w is null || index >= items.length) {
       return;
     }
@@ -935,7 +934,7 @@ private:
   }
 
   UiSystem ui;
-  ModelTracker!HorizontalItemsModel itemsTracker;
+  ModelReader!HorizontalItemsModel fItemsReader;
   HorizontalCardRefs[Widget] cardRefs;
 
   static final class HorizontalCardRefs {
@@ -969,11 +968,11 @@ unittest {
   rows.resetItems(24);
   auto cards = new HorizontalItemsModel();
   cards.resetItems(24);
-  auto rowsTracker = ModelTracker!VerticalItemsModel(rows);
-  auto cardsTracker = ModelTracker!HorizontalItemsModel(cards);
+  auto rowsReader = ModelReader!VerticalItemsModel(rows);
+  auto cardsReader = ModelReader!HorizontalItemsModel(cards);
   VirtListProvider[] providers;
-  providers ~= new VerticalMediaProvider(ui, rowsTracker);
-  providers ~= new HorizontalStripProvider(ui, cardsTracker);
+  providers ~= new VerticalMediaProvider(ui, rowsReader);
+  providers ~= new HorizontalStripProvider(ui, cardsReader);
   foreach (provider; providers) {
     auto w = provider.createWidget(null);
     foreach (i; 0 .. 24) {

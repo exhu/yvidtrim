@@ -17,7 +17,7 @@ import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
   VirtListWidgetView, virtListWidgetViewName;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader, ModelStore;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -52,37 +52,37 @@ enum size_t hListDefaultCount = 1200;
 /// Default (and maximum) horizontal VirtList viewport width in pixels.
 enum float hViewportDefaultWidth = 583.0f;
 
-/// Trackers shared between VirtListPage and VirtListPageController.
-struct VirtListPageTrackers {
-  ModelTracker!VirtListPageModel page;
-  ModelTracker!VirtListModel vList;
-  ModelTracker!VirtListModel hList;
-  ModelTracker!VerticalItemsModel vItems;
-  ModelTracker!HorizontalItemsModel hItems;
+/// Live widget/provider counters read by the controller for telemetry sync.
+struct VirtListWidgetCounts {
+  size_t vActiveWidgets = 0;
+  size_t vPooledWidgets = 0;
+  size_t hActiveWidgets = 0;
+  size_t hPooledWidgets = 0;
+  size_t recycledStopsCount = 0;
+  size_t activeVideosCount = 0;
+}
 
-  /// Creates trackers with default models.
-  static VirtListPageTrackers make() {
+/// Models shared between VirtListPage and VirtListPageController.
+struct VirtListPageModels {
+  ModelHandle!VirtListPageModel page;
+  ModelHandle!VirtListModel vList;
+  ModelHandle!VirtListModel hList;
+  ModelHandle!VerticalItemsModel vItems;
+  ModelHandle!HorizontalItemsModel hItems;
+
+  /// Creates and registers default models in `store`.
+  static VirtListPageModels make(ModelStore store) {
+    assert(store !is null, "store must not be null");
     auto vItems = new VerticalItemsModel();
     vItems.resetItems(vListDefaultCount);
     auto hItems = new HorizontalItemsModel();
     hItems.resetItems(hListDefaultCount);
-    return VirtListPageTrackers(
-      ModelTracker!VirtListPageModel(new VirtListPageModel()),
-      ModelTracker!VirtListModel(VirtListModel.withCount(vListDefaultCount)),
-      ModelTracker!VirtListModel(VirtListModel.withCount(hListDefaultCount)),
-      ModelTracker!VerticalItemsModel(vItems),
-      ModelTracker!HorizontalItemsModel(hItems)
-    );
-  }
-
-  /// Copies `other` with independent per-holder versions.
-  static VirtListPageTrackers from(ref VirtListPageTrackers other) {
-    return VirtListPageTrackers(
-      ModelTracker!VirtListPageModel.from(other.page),
-      ModelTracker!VirtListModel.from(other.vList),
-      ModelTracker!VirtListModel.from(other.hList),
-      ModelTracker!VerticalItemsModel.from(other.vItems),
-      ModelTracker!HorizontalItemsModel.from(other.hItems)
+    return VirtListPageModels(
+      store.createShared!VirtListPageModel(),
+      store.registerShared(VirtListModel.withCount(vListDefaultCount)),
+      store.registerShared(VirtListModel.withCount(hListDefaultCount)),
+      store.registerShared(vItems),
+      store.registerShared(hItems)
     );
   }
 }
@@ -91,26 +91,30 @@ struct VirtListPageTrackers {
 final class VirtListPage {
   @disable this();
 
-  /// Constructs VirtListPage sharing models with `trackers`.
-  this(UiSystem ui, Widget parent, ref VirtListPageTrackers trackers) {
+  /// Constructs VirtListPage sharing models with `models`.
+  this(UiSystem ui, Widget parent, VirtListPageModels models) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!VirtListPageEvents("guidemo.virtList");
-    tracker = ModelTracker!VirtListPageModel.from(trackers.page);
-    vListTracker = ModelTracker!VirtListModel.from(trackers.vList);
-    hListTracker = ModelTracker!VirtListModel.from(trackers.hList);
+    fPageReader = models.page.reader();
+    fVListHandle = models.vList;
+    fHListHandle = models.hList;
     root = new Widget(ui.nextWidgetId());
     root.name = "virtListPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
 
-    vProvider = new VerticalMediaProvider(ui, trackers.vItems);
-    hProvider = new HorizontalStripProvider(ui, trackers.hItems);
+    vProvider = new VerticalMediaProvider(ui, models.vItems.reader());
+    hProvider = new HorizontalStripProvider(ui, models.hItems.reader());
 
     buildVerticalSection();
     buildHorizontalSection();
-    syncTelemetry();
+    if (!fPageReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(
+        fPageReader.getSlotId(), root, &update
+      );
+    }
   }
 
   invariant {
@@ -121,65 +125,32 @@ final class VirtListPage {
 
   /// Syncs widgets from the page model when it changed.
   void update() {
-    if (!tracker.update()) {
+    if (!fPageReader.changed()) {
       return;
     }
-    applyHorizontalViewportWidth(tracker.getModel().hViewportWidth);
+    applyHorizontalViewportWidth(fPageReader.get().hViewportWidth);
     updateTelemetryLabels();
   }
 
-  /// Synchronizes live VirtList metrics and provider counters into page model.
-  /// Returns true if the page model changed.
-  bool syncTelemetry() {
-    const auto vm = vListTracker.getModel();
-    const auto hm = hListTracker.getModel();
+  /// Returns live VirtList widget and provider counters.
+  VirtListWidgetCounts getWidgetCounts() {
     const VirtListComponent vComp = findVirtListComponent(vListRoot);
     const VirtListComponent hComp = findVirtListComponent(hListRoot);
-    const size_t vAct = (vComp !is null) ? vComp.getActiveWidgetsCount() : 0;
-    const size_t vPool = (vComp !is null) ? vComp.getPooledWidgetsCount() : 0;
-    const size_t hAct = (hComp !is null) ? hComp.getActiveWidgetsCount() : 0;
-    const size_t hPool = (hComp !is null) ? hComp.getPooledWidgetsCount() : 0;
-    const size_t stops = vProvider.getRecycledStopCount();
-    const size_t videos = vProvider.getActiveVideoCount();
-
-    const auto cur = tracker.getModel();
-    if (cur.vItemsCount == vm.itemsCount &&
-        cur.vFirstVisible == vm.firstVisibleIndex &&
-        cur.vVisibleCount == vm.visibleItemsCount &&
-        cur.vActiveWidgets == vAct &&
-        cur.vPooledWidgets == vPool &&
-        cur.hItemsCount == hm.itemsCount &&
-        cur.hFirstVisible == hm.firstVisibleIndex &&
-        cur.hVisibleCount == hm.visibleItemsCount &&
-        cur.hActiveWidgets == hAct &&
-        cur.hPooledWidgets == hPool &&
-        cur.recycledStopsCount == stops &&
-        cur.activeVideosCount == videos) {
-      return false;
-    }
-
-    auto ed = tracker.edit();
-    ed.vItemsCount = vm.itemsCount;
-    ed.vFirstVisible = vm.firstVisibleIndex;
-    ed.vVisibleCount = vm.visibleItemsCount;
-    ed.vActiveWidgets = vAct;
-    ed.vPooledWidgets = vPool;
-    ed.hItemsCount = hm.itemsCount;
-    ed.hFirstVisible = hm.firstVisibleIndex;
-    ed.hVisibleCount = hm.visibleItemsCount;
-    ed.hActiveWidgets = hAct;
-    ed.hPooledWidgets = hPool;
-    ed.recycledStopsCount = stops;
-    ed.activeVideosCount = videos;
-    tracker.commit(ed);
-    return true;
+    return VirtListWidgetCounts(
+      (vComp !is null) ? vComp.getActiveWidgetsCount() : 0,
+      (vComp !is null) ? vComp.getPooledWidgetsCount() : 0,
+      (hComp !is null) ? hComp.getActiveWidgetsCount() : 0,
+      (hComp !is null) ? hComp.getPooledWidgetsCount() : 0,
+      vProvider.getRecycledStopCount(),
+      vProvider.getActiveVideoCount()
+    );
   }
 
   /// Returns the status bar text for this page.
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     return format(
       "Vert: %d (vis %d) | Horiz: %d (vis %d) | Videos: %d | Stops: %d",
       m.vItemsCount,
@@ -239,7 +210,7 @@ private:
   void updateTelemetryLabels() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     updateCaption(
       vTelemetryLabel,
       format(
@@ -316,7 +287,7 @@ private:
     VirtListBuilder vb;
     vListRoot = vb
       .name("verticalMediaVirtList")
-      .modelTracker(vListTracker)
+      .modelHandle(fVListHandle)
       .provider(vProvider)
       .event(fEvents.vertChanged)
       .direction(FlexDirection.column)
@@ -418,7 +389,7 @@ private:
     VirtListBuilder hb;
     hListRoot = hb
       .name("horizontalStripVirtList")
-      .modelTracker(hListTracker)
+      .modelHandle(fHListHandle)
       .provider(hProvider)
       .event(fEvents.horizChanged)
       .direction(FlexDirection.row)
@@ -569,9 +540,9 @@ private:
   UiSystem ui;
   const VirtListPageEvents fEvents;
   Widget root;
-  ModelTracker!VirtListPageModel tracker;
-  ModelTracker!VirtListModel vListTracker;
-  ModelTracker!VirtListModel hListTracker;
+  ModelReader!VirtListPageModel fPageReader;
+  ModelHandle!VirtListModel fVListHandle;
+  ModelHandle!VirtListModel fHListHandle;
   VerticalMediaProvider vProvider;
   HorizontalStripProvider hProvider;
   Widget vListRoot;

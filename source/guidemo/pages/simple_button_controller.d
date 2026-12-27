@@ -4,18 +4,18 @@
  */
 module guidemo.pages.simple_button_controller;
 
-import guidemo.common : PageControllerParams, syncPageStatus;
+import guidemo.common : PageModelParams, syncPageStatusHandle;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
   SimpleButtonPageEvents;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing SimpleButtonPageController.
 alias SimpleButtonPageControllerParams =
-  PageControllerParams!(SimpleButtonPage, ModelTracker!SimpleButtonPageModel);
+  PageModelParams!(SimpleButtonPage, ModelHandle!SimpleButtonPageModel);
 
 /// Controller counting button clicks and toggling the target button.
 final class SimpleButtonPageController : DefaultController {
@@ -27,40 +27,25 @@ final class SimpleButtonPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!SimpleButtonPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker =
-      ModelTracker!SimpleButtonPageModel.from(params.getTrackers());
-    this.page = params.page;
-    syncPageStatus(
-      this.demoTracker,
-      DemoPage.simpleButton,
-      page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatusHandle(fDemo, DemoPage.simpleButton, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.simpleButton,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+  override void onModelsChanged() {
+    syncPageStatusHandle(fDemo, DemoPage.simpleButton, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -70,21 +55,21 @@ final class SimpleButtonPageController : DefaultController {
 
     const EventId id = ev.getView().id;
     if (id == fEvents.toggle) {
-      auto m = tracker.edit();
-      m.targetEnabled = !m.targetEnabled;
-      m.lastAction = m.targetEnabled ? "enable" : "disable";
-      tracker.commit(m);
-      return HandleResult.consumedUpdate();
+      fModel.mutate((m) {
+        m.targetEnabled = !m.targetEnabled;
+        m.lastAction = m.targetEnabled ? "enable" : "disable";
+      });
+      return HandleResult.consumed();
     }
     const string action = actionFromEventId(id);
     if (action.length == 0) {
       return super.handleEvent(ev);
     }
-    auto m = tracker.edit();
-    m.clickCount++;
-    m.lastAction = action;
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) {
+      m.clickCount++;
+      m.lastAction = action;
+    });
+    return HandleResult.consumed();
   }
 
 private:
@@ -112,30 +97,32 @@ private:
   }
 
   const SimpleButtonPageEvents fEvents;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!SimpleButtonPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!SimpleButtonPageModel fModel;
   SimpleButtonPage page;
 }
 
 unittest {
+  import std.algorithm.searching : canFind;
   import guidemo.pages.simple_button_page : simpleBtnDisabledFocusGroup,
     simpleBtnSizingFocusGroup, simpleBtnStylesFocusGroup;
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = new Widget(ui.nextWidgetId());
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto pageTracker =
-    ModelTracker!SimpleButtonPageModel(new SimpleButtonPageModel());
-  auto page = new SimpleButtonPage(ui, root, pageTracker);
+  auto demoHandle = store.createShared!DemoModel();
+  auto pageHandle = store.createShared!SimpleButtonPageModel();
+  auto page = new SimpleButtonPage(ui, root, pageHandle.reader());
   SimpleButtonPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new SimpleButtonPageController(params);
+  ui.pushController(ctrl);
   assert(page.getPrimaryButton().inputEnabled);
   assert(page.getTargetButton().inputEnabled);
   assert(page.getToggleButton().inputEnabled);
@@ -146,17 +133,15 @@ unittest {
   assert(ctrl.handleEvent(primaryEv).consume);
   auto dangerEv = ViewAppEventBuilder(events.danger).build();
   const hrDanger = ctrl.handleEvent(dangerEv);
-  assert(hrDanger.effects.update);
   assert(hrDanger.consume);
-  assert(pageTracker.getModel().clickCount == 2);
-  assert(pageTracker.getModel().lastAction == "danger");
+  assert(pageHandle.get().clickCount == 2);
+  assert(pageHandle.get().lastAction == "danger");
 
-  // Toggle disables the target button after updateView.
+  // Toggle disables the target button after queued drain.
   auto toggleEv = ViewAppEventBuilder(events.toggle).build();
   assert(ctrl.handleEvent(toggleEv).consume);
-  assert(!pageTracker.getModel().targetEnabled);
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  assert(!pageHandle.get().targetEnabled);
+  runQueuedEvents(ui);
   assert(!page.getTargetButton().inputEnabled);
   assert(page.formatTargetState() == "Target button: disabled");
   assert(page.formatStatus() ==
@@ -164,12 +149,11 @@ unittest {
 
   // Toggling again re-enables it; target clicks count.
   ctrl.handleEvent(toggleEv);
-  ctrl.update();
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getTargetButton().inputEnabled);
   auto targetEv = ViewAppEventBuilder(events.target).build();
   assert(ctrl.handleEvent(targetEv).consume);
-  assert(pageTracker.getModel().clickCount == 3);
+  assert(pageHandle.get().clickCount == 3);
   assert(page.formatStats() == "Clicks: 3 | Last action: target");
 
   // Unrelated event is not consumed.
@@ -179,12 +163,10 @@ unittest {
   assert(hrOther == HandleResult.nothing());
   assert(!hrOther.consume);
 
-  // Phase 2 update() detects DemoModel.activePage change.
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.simpleButton;
-  demoTracker.commit(dm);
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  // ModelStore notifications sync status when activePage changes.
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.simpleButton; });
+  runQueuedEvents(ui);
+  assert(demoHandle.get().statusText.canFind("Clicks: 3"));
 
   // Each section card is a named focus group of its buttons.
   ui.focusWidget(page.getPrimaryButton());

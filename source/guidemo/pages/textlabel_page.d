@@ -6,7 +6,7 @@ module guidemo.pages.textlabel_page;
 import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
   hintTextColor, makeSectionCard, noteBgColor, tintBg, tintLine, tintText;
 import guidemo.model : TextLabelPageModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiSystem;
@@ -20,16 +20,16 @@ import yguilib.widgets.layout_comp : Dimension, Insets, Size, SizingMode;
 final class TextLabelPage {
   @disable this();
 
-  /// Constructs TextLabelPage with an externally created `modelTracker`.
+  /// Constructs TextLabelPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!TextLabelPageModel modelTracker
+    ModelReader!TextLabelPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    tracker = ModelTracker!TextLabelPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "textLabelPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -39,6 +39,9 @@ final class TextLabelPage {
     buildEllipsisSection();
     buildMultilineSection();
     buildPlaygroundSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -47,11 +50,11 @@ final class TextLabelPage {
 
   /// Syncs widgets from the page model when it changed.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     if (interactiveLabelWidget !is null &&
         interactiveLabelWidget.components.textLabel !is null) {
       auto tl = interactiveLabelWidget.components.textLabel;
@@ -77,7 +80,7 @@ final class TextLabelPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     const string alignStr = alignmentToString(m.labelAlignment);
     return format(
       "[M] Multiline: %s | [E] Ellipsis: %s | [L] Align: %s | " ~
@@ -557,7 +560,7 @@ private:
   }
 
   UiSystem ui;
-  ModelTracker!TextLabelPageModel tracker;
+  ModelReader!TextLabelPageModel fReader;
   Widget root;
   Widget interactiveLabelWidget;
   Widget interactiveStatusWidget;

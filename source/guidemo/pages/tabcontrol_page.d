@@ -14,7 +14,7 @@ import yguilib.controls.options : ActivationOptions, ControlOptions,
 import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabsModel;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader, ModelStore;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : TabControlStyle, WidgetColors;
 import yguilib.theme : ColorRole, ThemeColor;
@@ -49,26 +49,17 @@ string[] getDefaultDynamicTabNames() {
   ];
 }
 
-/// Trackers shared between TabControlPage and TabControlPageController.
-struct TabControlPageTrackers {
-  ModelTracker!TabControlPageModel page;
-  ModelTracker!TabsModel dynamicTabs;
+/// Models shared between TabControlPage and TabControlPageController.
+struct TabControlPageModels {
+  ModelHandle!TabControlPageModel page;
+  ModelHandle!TabsModel dynamicTabs;
 
-  /// Creates trackers with default models.
-  static TabControlPageTrackers make() {
-    return TabControlPageTrackers(
-      ModelTracker!TabControlPageModel(new TabControlPageModel()),
-      ModelTracker!TabsModel(
-        new TabsModel(getDefaultDynamicTabNames(), 0)
-      )
-    );
-  }
-
-  /// Copies `other` with independent per-holder versions.
-  static TabControlPageTrackers from(ref TabControlPageTrackers other) {
-    return TabControlPageTrackers(
-      ModelTracker!TabControlPageModel.from(other.page),
-      ModelTracker!TabsModel.from(other.dynamicTabs)
+  /// Creates and registers default models in `store`.
+  static TabControlPageModels make(ModelStore store) {
+    assert(store !is null, "store must not be null");
+    return TabControlPageModels(
+      store.createShared!TabControlPageModel(),
+      store.registerShared(new TabsModel(getDefaultDynamicTabNames(), 0))
     );
   }
 }
@@ -77,22 +68,23 @@ struct TabControlPageTrackers {
 final class TabControlPage {
   @disable this();
 
-  /// Constructs TabControlPage sharing models with `trackers`.
-  this(UiSystem ui, Widget parent, ref TabControlPageTrackers trackers) {
+  /// Constructs TabControlPage sharing models with `models`.
+  this(UiSystem ui, Widget parent, TabControlPageModels models) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!TabControlPageEvents(
       "guidemo.tabControl"
     );
-    tracker = ModelTracker!TabControlPageModel.from(trackers.page);
-    dynamicTabsTracker = ModelTracker!TabsModel.from(trackers.dynamicTabs);
+    fPageReader = models.page.reader();
+    fDynamicTabsReader = models.dynamicTabs.reader();
+    fDynamicTabsHandle = models.dynamicTabs;
     root = new Widget(ui.nextWidgetId());
     root.name = "tabControlPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
 
-    verticalTabsTracker = ModelTracker!TabsModel(
+    fVerticalTabsHandle = ui.getModelStore().registerShared(
       new TabsModel(
         ["Video Track", "Audio Track", "Subtitles", "Chapters"],
         0
@@ -103,6 +95,13 @@ final class TabControlPage {
     buildDynamicSection();
     buildVerticalSection();
     buildArchitectureSection();
+    auto store = ui.getModelStore();
+    if (!fPageReader.getSlotId().isNull) {
+      store.watchWidgetView(fPageReader.getSlotId(), root, &update);
+    }
+    if (!fDynamicTabsReader.getSlotId().isNull) {
+      store.watchWidgetView(fDynamicTabsReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -113,13 +112,13 @@ final class TabControlPage {
   void update() {
     import std.format : format;
 
-    const bool pageChanged = tracker.update();
-    const bool tabsChanged = dynamicTabsTracker.update();
+    const bool pageChanged = fPageReader.changed();
+    const bool tabsChanged = fDynamicTabsReader.changed();
     if (!pageChanged && !tabsChanged) {
       return;
     }
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
 
     updateCaption(
       eventLogLabel,
@@ -139,7 +138,7 @@ final class TabControlPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     return format(
       "SubTab: %d | VertTab: %d | DynTabs: %d | LastEv: %s(%d)",
       m.subTab,
@@ -179,7 +178,7 @@ private:
   void updateDynamicStatus(float viewportWidth) {
     import std.format : format;
 
-    const auto dm = dynamicTabsTracker.getModel();
+    const auto dm = fDynamicTabsReader.get();
     updateCaption(
       dynamicStatusLabel,
       format(
@@ -363,7 +362,7 @@ private:
     TabControlBuilder b;
     dynamicTabControl = b
       .name("dynamicTabControl")
-      .modelTracker(dynamicTabsTracker)
+      .modelHandle(fDynamicTabsHandle)
       .event(fEvents.dynamicTabSwitch)
       .buttonSize(108.0f, 30.0f)
       .gap(8.0f)
@@ -558,7 +557,7 @@ private:
 
     TabControlBuilder b;
     b.name("verticalTabControl")
-      .modelTracker(verticalTabsTracker)
+      .modelHandle(fVerticalTabsHandle)
       .event(fEvents.verticalTabSwitch)
       .direction(FlexDirection.column)
       .alignItems(AlignItems.start)
@@ -664,11 +663,12 @@ private:
 
   UiSystem ui;
   const TabControlPageEvents fEvents;
-  ModelTracker!TabControlPageModel tracker;
+  ModelReader!TabControlPageModel fPageReader;
   Widget root;
 
-  ModelTracker!TabsModel dynamicTabsTracker;
-  ModelTracker!TabsModel verticalTabsTracker;
+  ModelReader!TabsModel fDynamicTabsReader;
+  ModelHandle!TabsModel fDynamicTabsHandle;
+  ModelHandle!TabsModel fVerticalTabsHandle;
 
   Widget dynamicTabControl;
   Widget eventLogLabel;
@@ -716,7 +716,7 @@ unittest {
   registerTabControl(ui);
   auto parent = new Widget(ui.nextWidgetId());
   parent.rect = RectF(0, 0, 1280, 720);
-  auto trackers = TabControlPageTrackers.make();
+  auto trackers = TabControlPageModels.make(ui.getModelStore());
   auto page = new TabControlPage(ui, parent, trackers);
 
   // Verify mutation buttons have Tooltip components

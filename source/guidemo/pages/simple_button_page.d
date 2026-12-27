@@ -13,7 +13,7 @@ import yguilib.style : ButtonStyle, WidgetColors;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_sync : updateCaption, updateInputEnabled;
@@ -41,11 +41,11 @@ enum string simpleBtnSizingFocusGroup = "buttonSizing";
 final class SimpleButtonPage {
   @disable this();
 
-  /// Constructs SimpleButtonPage with an externally created `modelTracker`.
+  /// Constructs SimpleButtonPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!SimpleButtonPageModel modelTracker
+    ModelReader!SimpleButtonPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -53,7 +53,7 @@ final class SimpleButtonPage {
     fEvents = ui.getEvents().registerSet!SimpleButtonPageEvents(
       "guidemo.simpleButton"
     );
-    tracker = ModelTracker!SimpleButtonPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "simpleButtonPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -62,6 +62,9 @@ final class SimpleButtonPage {
     buildStylesSection();
     buildDisabledSection();
     buildSizingSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -70,25 +73,25 @@ final class SimpleButtonPage {
 
   /// Syncs labels and the target button enabled state from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
     updateCaption(statsLabel, formatStats());
     updateCaption(stateLabel, formatTargetState());
-    updateInputEnabled(targetBtn, tracker.getModel().targetEnabled);
+    updateInputEnabled(targetBtn, fReader.get().targetEnabled);
   }
 
   /// Returns the click counter text shown in the styles section.
   string formatStats() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format("Clicks: %d | Last action: %s", m.clickCount, m.lastAction);
   }
 
   /// Returns the target button state text shown in the disabled section.
   string formatTargetState() {
-    return tracker.getModel().targetEnabled
+    return fReader.get().targetEnabled
       ? "Target button: enabled"
       : "Target button: disabled";
   }
@@ -97,7 +100,7 @@ final class SimpleButtonPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format(
       "Clicks: %d | Last: %s | Target: %s",
       m.clickCount,
@@ -184,7 +187,7 @@ private:
     targetBtn = target.style(primaryStyle()).name("simpleBtnTarget")
       .text("Target").sizing(SizeOptions.fixed(130.0f, 38.0f))
       .activation(ActivationOptions.fromAction(fEvents.target))
-      .enabled(tracker.getModel().targetEnabled)
+      .enabled(fReader.get().targetEnabled)
       .build(ui, row, RectF(0, 0, 130, 38));
 
     ButtonBuilder toggle;
@@ -311,7 +314,7 @@ private:
 
   UiSystem ui;
   const SimpleButtonPageEvents fEvents;
-  ModelTracker!SimpleButtonPageModel tracker;
+  ModelReader!SimpleButtonPageModel fReader;
   Widget root;
   Widget primaryBtn;
   Widget targetBtn;

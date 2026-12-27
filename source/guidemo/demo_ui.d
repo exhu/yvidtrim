@@ -46,13 +46,13 @@ import guidemo.pages.popupmenu_controller : PopupMenuPageController;
 import guidemo.pages.popupmenu_page : PopupMenuPage;
 import guidemo.pages.scrollbars_controller : ScrollbarsPageController;
 import guidemo.pages.scrollbars_page : ScrollbarsPage,
-  ScrollbarsPageTrackers;
+  ScrollbarsPageModels;
 import guidemo.pages.simple_button_controller :
   SimpleButtonPageController;
 import guidemo.pages.simple_button_page : SimpleButtonPage;
 import guidemo.pages.tabcontrol_controller : TabControlPageController;
 import guidemo.pages.tabcontrol_page : TabControlPage,
-  TabControlPageTrackers;
+  TabControlPageModels;
 import guidemo.pages.textedit_controller : TextEditPageController;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageTrackers;
 import guidemo.pages.textlabel_controller : TextLabelPageController;
@@ -61,7 +61,7 @@ import guidemo.pages.video_controller : VideoPageController,
   VideoPageControllerParams;
 import guidemo.pages.video_page : VideoPage, VideoPageTrackers;
 import guidemo.pages.virtlist_controller : VirtListPageController;
-import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
+import guidemo.pages.virtlist_page : VirtListPage, VirtListPageModels;
 import guidemo.shimmer_system : ShimmerSystem;
 import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
 
@@ -116,7 +116,7 @@ DemoUi buildDemoUi(UiSystem ui, DemoPage startPage) {
 
   auto demoTracker = ModelTracker!DemoModel(demoModel);
   Widget[] pageRoots = registerDemoPages(
-    ui, demoTracker, demoView.getPagesWidget(), hoverBtnController
+    ui, demoHandle, demoTracker, demoView.getPagesWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(ui);
@@ -130,6 +130,7 @@ private:
 /// root widgets indexed by `DemoPage`.
 Widget[] registerDemoPages(
   UiSystem ui,
+  ModelHandle!DemoModel demoHandle,
   ref ModelTracker!DemoModel demoTracker,
   Widget rootWidget,
   HoverButtonController hoverBtnController
@@ -141,38 +142,39 @@ Widget[] registerDemoPages(
   assert(rootWidget !is null, "rootWidget must not be null");
   assert(hoverBtnController !is null, "hoverBtnController must not be null");
 
+  auto store = ui.getModelStore();
   Widget[] roots;
-  roots ~= registerLayoutPainterPage(ui, demoTracker, rootWidget);
-  roots ~= registerTextLabelPage(ui, demoTracker, rootWidget);
-  roots ~= registerButtonPage(ui, demoTracker, rootWidget, hoverBtnController);
-  roots ~= registerButtonSystemPage(ui, demoTracker, rootWidget);
+  roots ~= registerLayoutPainterPage(ui, demoHandle, rootWidget);
+  roots ~= registerTextLabelPage(ui, demoHandle, rootWidget);
+  roots ~= registerButtonPage(ui, demoHandle, rootWidget, hoverBtnController);
+  roots ~= registerButtonSystemPage(ui, demoHandle, rootWidget);
 
-  auto tabTrackers = TabControlPageTrackers.make();
-  roots ~= registerTrackedPage!(TabControlPage, TabControlPageController)(
+  auto tabModels = TabControlPageModels.make(store);
+  roots ~= registerModelPage!(TabControlPage, TabControlPageController)(
     ui,
-    demoTracker,
+    demoHandle,
     rootWidget,
-    tabTrackers
+    tabModels
   ).getRootWidget();
 
-  auto scrollTrackers = ScrollbarsPageTrackers.make();
-  roots ~= registerTrackedPage!(ScrollbarsPage, ScrollbarsPageController)(
+  auto scrollModels = ScrollbarsPageModels.make(store);
+  roots ~= registerModelPage!(ScrollbarsPage, ScrollbarsPageController)(
     ui,
-    demoTracker,
+    demoHandle,
     rootWidget,
-    scrollTrackers
+    scrollModels
   ).getRootWidget();
 
-  auto virtListTrackers = VirtListPageTrackers.make();
-  roots ~= registerTrackedPage!(VirtListPage, VirtListPageController)(
+  auto virtListModels = VirtListPageModels.make(store);
+  roots ~= registerModelPage!(VirtListPage, VirtListPageController)(
     ui,
-    demoTracker,
+    demoHandle,
     rootWidget,
-    virtListTrackers
+    virtListModels
   ).getRootWidget();
 
-  roots ~= registerKnobPage(ui, demoTracker, rootWidget);
-  roots ~= registerSimpleButtonPage(ui, demoTracker, rootWidget);
+  roots ~= registerKnobPage(ui, demoHandle, rootWidget);
+  roots ~= registerSimpleButtonPage(ui, demoHandle, rootWidget);
   roots ~= registerCanvasPage(ui, demoTracker, rootWidget);
   roots ~= registerGamepadPage(ui, demoTracker, rootWidget);
   roots ~= registerVideoPage(ui, demoTracker, rootWidget);
@@ -255,45 +257,94 @@ P registerSimplePage(P, C, M)(
   );
 }
 
+/**
+ * Creates the view `P(ui, parent, models)`, params and controller `C`
+ * sharing `models`, and pushes the controller. Returns the created view.
+ */
+P registerModelPage(P, C, H)(
+  UiSystem ui,
+  ModelHandle!DemoModel demo,
+  Widget rootWidget,
+  H models
+) {
+  import guidemo.common : PageModelParams;
+
+  assert(ui !is null, "UiSystem must not be null");
+  assert(rootWidget !is null, "rootWidget must not be null");
+  auto page = new P(ui, rootWidget, models);
+  PageModelParams!(P, H) params;
+  params.withUi(ui)
+    .withDemo(demo)
+    .withModels(models)
+    .withPage(page);
+  ui.pushController(new C(params));
+  return page;
+}
+
+/**
+ * Creates a shared `M` in `ModelStore`, view `P(ui, parent, reader)`, params
+ * and controller `C` with the handle, and pushes the controller. Returns the
+ * created view.
+ */
+P registerSimpleModelPage(P, C, M)(
+  UiSystem ui,
+  ModelHandle!DemoModel demo,
+  Widget rootWidget
+) {
+  import guidemo.common : PageModelParams;
+
+  assert(ui !is null, "UiSystem must not be null");
+  assert(rootWidget !is null, "rootWidget must not be null");
+  auto handle = ui.getModelStore().createShared!M();
+  auto page = new P(ui, rootWidget, handle.reader());
+  PageModelParams!(P, ModelHandle!M) params;
+  params.withUi(ui)
+    .withDemo(demo)
+    .withModels(handle)
+    .withPage(page);
+  ui.pushController(new C(params));
+  return page;
+}
+
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerLayoutPainterPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget
 ) {
-  return registerSimplePage!(
+  return registerSimpleModelPage!(
     LayoutPainterPage,
     LayoutPainterPageController,
     LayoutPainterPageModel
-  )(ui, demoTracker, rootWidget).getRootWidget();
+  )(ui, demoHandle, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerTextLabelPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget
 ) {
-  return registerSimplePage!(
+  return registerSimpleModelPage!(
     TextLabelPage,
     TextLabelPageController,
     TextLabelPageModel
-  )(ui, demoTracker, rootWidget).getRootWidget();
+  )(ui, demoHandle, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerButtonPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget,
   HoverButtonController hoverBtnController
 ) {
   assert(hoverBtnController !is null, "hoverBtnController must not be null");
-  auto page = registerSimplePage!(
+  auto page = registerSimpleModelPage!(
     ButtonPage,
     ButtonPageController,
     ButtonPageModel
-  )(ui, demoTracker, rootWidget);
+  )(ui, demoHandle, rootWidget);
   page.registerWithController(hoverBtnController);
   return page.getRootWidget();
 }
@@ -301,40 +352,40 @@ Widget registerButtonPage(
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerButtonSystemPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget
 ) {
-  return registerSimplePage!(
+  return registerSimpleModelPage!(
     ButtonSystemPage,
     ButtonSystemPageController,
     ButtonSystemPageModel
-  )(ui, demoTracker, rootWidget).getRootWidget();
+  )(ui, demoHandle, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerKnobPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget
 ) {
-  return registerSimplePage!(KnobPage, KnobPageController, KnobPageModel)(
-    ui,
-    demoTracker,
-    rootWidget
-  ).getRootWidget();
+  return registerSimpleModelPage!(
+    KnobPage,
+    KnobPageController,
+    KnobPageModel
+  )(ui, demoHandle, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.
 Widget registerSimpleButtonPage(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget rootWidget
 ) {
-  return registerSimplePage!(
+  return registerSimpleModelPage!(
     SimpleButtonPage,
     SimpleButtonPageController,
     SimpleButtonPageModel
-  )(ui, demoTracker, rootWidget).getRootWidget();
+  )(ui, demoHandle, rootWidget).getRootWidget();
 }
 
 /// Creates the page and pushes its controller. Returns the page root.

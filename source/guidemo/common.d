@@ -8,6 +8,7 @@ import guidemo.model : DemoModel, DemoPage;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : ColorF, lerpColor, RectF;
 import yguilib.style : darkPalette, lightPalette;
 import yguilib.theme : ColorRole, ThemeColor;
@@ -140,6 +141,57 @@ private:
   Nullable!T fTrackers;
 }
 
+/**
+ * Parameters for constructing a model-driven page controller.
+ *
+ * `P` is the page view class; `H` is a `ModelHandle!M` or a `<Page>Models`
+ * struct holding handles.
+ */
+struct PageModelParams(P, H) {
+  UiSystem ui;
+  P page;
+
+  /// Returns the shared demo model handle (must be set via `withDemo`).
+  ModelHandle!DemoModel getDemo() {
+    return fDemo.get;
+  }
+
+  /// Returns the page model handle(s) (must be set via `withModels`).
+  H getModels() {
+    return fModels.get;
+  }
+
+  /// Sets the UI system.
+  ref PageModelParams withUi(UiSystem ui) return {
+    this.ui = ui;
+    return this;
+  }
+
+  /// Sets the shared demo model handle.
+  ref PageModelParams withDemo(ModelHandle!DemoModel demo) return {
+    fDemo = demo;
+    return this;
+  }
+
+  /// Sets the page model handle(s).
+  ref PageModelParams withModels(H models) return {
+    fModels = models;
+    return this;
+  }
+
+  /// Sets the page view.
+  ref PageModelParams withPage(P page) return {
+    this.page = page;
+    return this;
+  }
+
+private:
+  import std.typecons : Nullable;
+
+  Nullable!(ModelHandle!DemoModel) fDemo;
+  Nullable!H fModels;
+}
+
 /// Returns true if `ev` matches `targetKey` (case-insensitive for ASCII
 /// letters) or `targetScan`.
 bool isKey(in AppEvent ev, Keycode targetKey, Scancode targetScan) {
@@ -230,6 +282,25 @@ bool syncPageStatus(
   return true;
 }
 
+/// Synchronizes the shared `DemoModel.statusText` for an active page using
+/// `ModelHandle`. Returns true if `statusText` was updated.
+bool syncPageStatusHandle(
+  ref ModelHandle!DemoModel demo,
+  DemoPage page,
+  string statusDetails
+) {
+  const auto m = demo.get();
+  if (!isPageActive(m, page)) {
+    return false;
+  }
+  const string statusText = formatPageStatus(page, statusDetails);
+  if (m.statusText == statusText) {
+    return false;
+  }
+  demo.mutate((dm) { dm.statusText = statusText; });
+  return true;
+}
+
 unittest {
   auto demoModel = new DemoModel();
   auto tracker = ModelTracker!DemoModel(demoModel);
@@ -252,6 +323,25 @@ unittest {
   tracker.commit(m);
   assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
   assert(tracker.getModel().statusText == expectedStatus);
+}
+
+unittest {
+  import yguilib.model_store : ModelStore;
+
+  auto store = new ModelStore();
+  auto demo = store.createShared!DemoModel();
+  const string expectedStatus = formatPageStatus(
+    DemoPage.layoutPainter,
+    "status"
+  );
+
+  assert(syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+  assert(demo.get().statusText == expectedStatus);
+  assert(!syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+
+  demo.mutate((m) { m.activePage = DemoPage.textLabel; });
+  assert(!syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+  assert(demo.get().statusText == expectedStatus);
 }
 
 // markFocusGroup makes a non-focusable named group root

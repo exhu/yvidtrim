@@ -3,22 +3,22 @@
  */
 module guidemo.pages.layout_painter_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageStatus;
+import guidemo.common : PageModelParams, isKey, syncPageStatusHandle;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.timers : AnimationTimer, AnimationWrapMode, FrameTime;
 import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
   JustifyContent;
 
 /// Parameters for constructing LayoutPainterPageController.
-alias LayoutPainterPageControllerParams = PageControllerParams!(
+alias LayoutPainterPageControllerParams = PageModelParams!(
   LayoutPainterPage,
-  ModelTracker!LayoutPainterPageModel
+  ModelHandle!LayoutPainterPageModel
 );
 
 /// Controller handling Page 1 keyboard shortcuts and alpha pulse animation.
@@ -30,75 +30,54 @@ final class LayoutPainterPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.page = params.page;
-    this.tracker = ModelTracker!LayoutPainterPageModel.from(
-      params.getTrackers()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
     alphaTimer.start(1.2f, AnimationWrapMode.pingPong);
-    const bool onPage = isPageActive(
-      this.demoTracker.getModel(),
-      DemoPage.layoutPainter
-    );
+    const bool onPage = isPageActive(fDemo.get(), DemoPage.layoutPainter);
     alphaTimer.setPaused(!onPage);
     wasOnPage1 = onPage;
     syncAlphaPulse();
-    syncPageStatus(
-      this.demoTracker,
-      DemoPage.layoutPainter,
-      page.formatStatus()
-    );
+    syncPageStatusHandle(fDemo, DemoPage.layoutPainter, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override void updateView() {
-    page.update();
-  }
-
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
+  override void onModelsChanged() {
     syncAlphaPulse();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.layoutPainter,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
+    syncPageStatusHandle(fDemo, DemoPage.layoutPainter, page.formatStatus());
   }
 
   override Effects onFrame(in FrameTime time) {
     syncAlphaPulse();
-    if (!isPageActive(demoTracker.getModel(), DemoPage.layoutPainter) ||
+    if (!isPageActive(fDemo.get(), DemoPage.layoutPainter) ||
         alphaTimer.getPaused()) {
       return Effects();
     }
 
     alphaTimer.update(time.dtSec);
-    auto model = tracker.edit();
-    model.alphaValue = alphaTimer.map(0.2f, 1.0f);
-    tracker.commit(model);
-    return Effects.withView();
+    const float nextAlpha = alphaTimer.map(0.2f, 1.0f);
+    if (fModel.get().alphaValue != nextAlpha) {
+      fModel.mutate((m) { m.alphaValue = nextAlpha; });
+    }
+    return Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    const bool onPage1 = isPageActive(
-      demoTracker.getModel(),
-      DemoPage.layoutPainter
-    );
+    const bool onPage1 = isPageActive(fDemo.get(), DemoPage.layoutPainter);
 
     if (ev.getKind() == AppEvent.Kind.keyDown && onPage1) {
       if (handlePageKey(ev)) {
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     }
 
@@ -107,8 +86,8 @@ final class LayoutPainterPageController : DefaultController {
 
 private:
   bool handlePageKey(in AppEvent ev) {
-    auto model = tracker.edit();
     bool handled = true;
+    auto model = fModel.edit();
     if (isKey(ev, Keycode.t, Scancode.t)) {
       model.textSampleIndex = (model.textSampleIndex + 1) % 3;
     } else if (isKey(ev, Keycode.d, Scancode.d)) {
@@ -134,15 +113,12 @@ private:
     } else {
       handled = false;
     }
-    tracker.commit(model);
+    fModel.commit(model);
     return handled;
   }
 
   void syncAlphaPulse() {
-    const bool onPage1 = isPageActive(
-      demoTracker.getModel(),
-      DemoPage.layoutPainter
-    );
+    const bool onPage1 = isPageActive(fDemo.get(), DemoPage.layoutPainter);
     if (onPage1 != wasOnPage1) {
       alphaTimer.setPaused(!onPage1);
       wasOnPage1 = onPage1;
@@ -155,31 +131,30 @@ private:
   /// The pulse never ends, so it does not redraw at the full display rate.
   enum uint alphaPulseMaxFps = 30;
 
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!LayoutPainterPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!LayoutPainterPageModel fModel;
   LayoutPainterPage page;
   AnimationTimer alphaTimer;
   bool wasOnPage1 = true;
 }
 
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
-  auto demoModel = new DemoModel();
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
+  auto store = ui.getModelStore();
+  auto demoHandle = store.createShared!DemoModel();
   auto root = new Widget(ui.nextWidgetId());
-  auto pageTracker = ModelTracker!LayoutPainterPageModel(
-    new LayoutPainterPageModel()
-  );
-  auto page = new LayoutPainterPage(ui, root, pageTracker);
+  auto pageHandle = store.createShared!LayoutPainterPageModel();
+  auto page = new LayoutPainterPage(ui, root, pageHandle.reader());
   LayoutPainterPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new LayoutPainterPageController(params);
+  ui.pushController(ctrl);
 
   AppEvent makeKeyDown(Keycode k, Scancode sc) {
     return AppEvent.keyEvent(
@@ -192,13 +167,10 @@ unittest {
 
   // Page 1 active: [D] toggles FlexDirection and consumes event
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD.effects.update);
   assert(hrD.consume);
-  assert(pageTracker.getModel().direction == FlexDirection.column);
-  assert(ctrl.update() == Effects.withView());
-  assert(ctrl.update() == Effects());
-  ctrl.updateView();
-  assert(demoTracker.getModel().statusText.length > 0);
+  assert(pageHandle.get().direction == FlexDirection.column);
+  runQueuedEvents(ui);
+  assert(demoHandle.get().statusText.length > 0);
 
   // Page 1 active: [M] is unrelated and must not be consumed or trigger update
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
@@ -206,25 +178,24 @@ unittest {
   assert(!hrM.consume);
 
   // Page 1 alpha pulse animates in onFrame
-  const float alphaBefore = pageTracker.getModel().alphaValue;
-  assert(ctrl.onFrame(FrameTime(0, 0.016f)).view);
-  assert(pageTracker.getModel().alphaValue != alphaBefore);
+  const float alphaBefore = pageHandle.get().alphaValue;
+  assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
+  assert(pageHandle.get().alphaValue != alphaBefore);
 
   // Switch away from Page 1: shortcuts ignored and pulse stopped
-  auto dm = demoTracker.edit();
-  dm.activePage = 1;
-  demoTracker.commit(dm);
+  demoHandle.mutate((dm) { dm.activePage = 1; });
+  runQueuedEvents(ui);
   assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
 
   auto hrD2 = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
   assert(hrD2 == HandleResult.nothing());
   assert(!hrD2.consume);
-  assert(pageTracker.getModel().direction == FlexDirection.column);
+  assert(pageHandle.get().direction == FlexDirection.column);
 
-  // Switch back to Page 1: update() restarts the pulse
-  dm = demoTracker.edit();
-  dm.activePage = 0;
-  demoTracker.commit(dm);
-  assert(ctrl.update() == Effects.withView());
-  assert(ctrl.onFrame(FrameTime(0, 0.016f)).view);
+  // Switch back to Page 1: onModelsChanged restarts the pulse
+  demoHandle.mutate((dm) { dm.activePage = 0; });
+  runQueuedEvents(ui);
+  const float alphaBefore2 = pageHandle.get().alphaValue;
+  ctrl.onFrame(FrameTime(0, 0.016f));
+  assert(pageHandle.get().alphaValue != alphaBefore2);
 }

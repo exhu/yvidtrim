@@ -13,7 +13,7 @@ import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader, ModelStore;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.style : ScrollbarStyle;
 import yguilib.uisystem : UiSystem;
@@ -43,27 +43,20 @@ struct ScrollbarsPageEvents {
 /// Default playground scrollbar width in pixels.
 enum float playgroundDefaultWidth = 570.0f;
 
-/// Trackers shared between ScrollbarsPage and ScrollbarsPageController.
-struct ScrollbarsPageTrackers {
-  ModelTracker!ScrollbarsPageModel page;
-  ModelTracker!ScrollbarModel playground;
+/// Models shared between ScrollbarsPage and ScrollbarsPageController.
+struct ScrollbarsPageModels {
+  ModelHandle!ScrollbarsPageModel page;
+  ModelHandle!ScrollbarModel playground;
 
-  /// Creates trackers with default models.
-  static ScrollbarsPageTrackers make() {
-    return ScrollbarsPageTrackers(
-      ModelTracker!ScrollbarsPageModel(new ScrollbarsPageModel()),
-      ModelTracker!ScrollbarModel(
+  /// Creates and registers default models in `store`.
+  static ScrollbarsPageModels make(ModelStore store) {
+    assert(store !is null, "store must not be null");
+    return ScrollbarsPageModels(
+      store.createShared!ScrollbarsPageModel(),
+      store.registerShared(
         new ScrollbarModel().withRange(0, 1000).withValue(200)
           .withVisibleSize(200).withStepSize(50)
       )
-    );
-  }
-
-  /// Copies `other` with independent per-holder versions.
-  static ScrollbarsPageTrackers from(ref ScrollbarsPageTrackers other) {
-    return ScrollbarsPageTrackers(
-      ModelTracker!ScrollbarsPageModel.from(other.page),
-      ModelTracker!ScrollbarModel.from(other.playground)
     );
   }
 }
@@ -72,38 +65,40 @@ struct ScrollbarsPageTrackers {
 final class ScrollbarsPage {
   @disable this();
 
-  /// Constructs ScrollbarsPage sharing models with `trackers`.
-  this(UiSystem ui, Widget parent, ref ScrollbarsPageTrackers trackers) {
+  /// Constructs ScrollbarsPage sharing models with `models`.
+  this(UiSystem ui, Widget parent, ScrollbarsPageModels models) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!ScrollbarsPageEvents(
       "guidemo.scrollbars"
     );
-    tracker = ModelTracker!ScrollbarsPageModel.from(trackers.page);
-    playgroundTracker = ModelTracker!ScrollbarModel.from(trackers.playground);
+    fPageReader = models.page.reader();
+    fPlaygroundReader = models.playground.reader();
+    fPlaygroundHandle = models.playground;
     root = new Widget(ui.nextWidgetId());
     root.name = "scrollbarsPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
 
-    hScrollTracker = ModelTracker!ScrollbarModel(
+    auto store = ui.getModelStore();
+    fHScrollHandle = store.registerShared(
       new ScrollbarModel().withRange(0, 542).withVisibleSize(538)
         .withStepSize(36)
     );
-    vScrollTracker = ModelTracker!ScrollbarModel(
+    fVScrollHandle = store.registerShared(
       new ScrollbarModel().withRange(0, 364).withVisibleSize(176)
         .withStepSize(24)
     );
-    liveTracker = ModelTracker!ScrollbarModel(
+    fLiveHandle = store.registerShared(
       new ScrollbarModel().withRange(0, 1000).withValue(250)
         .withVisibleSize(150).withStepSize(25)
     );
-    releaseTracker = ModelTracker!ScrollbarModel(
+    fReleaseHandle = store.registerShared(
       new ScrollbarModel().withRange(0, 1000).withValue(250)
         .withVisibleSize(150).withStepSize(25).withReportOnReleaseOnly(true)
     );
-    jumpTracker = ModelTracker!ScrollbarModel(
+    fJumpHandle = store.registerShared(
       new ScrollbarModel().withRange(0, 1000).withValue(250)
         .withVisibleSize(150).withStepSize(25)
         .withTrackClick(ScrollbarTrackClick.jump)
@@ -113,6 +108,12 @@ final class ScrollbarsPage {
     buildReportingModeSection();
     buildPlaygroundSection();
     buildArchitectureSection();
+    if (!fPageReader.getSlotId().isNull) {
+      store.watchWidgetView(fPageReader.getSlotId(), root, &update);
+    }
+    if (!fPlaygroundReader.getSlotId().isNull) {
+      store.watchWidgetView(fPlaygroundReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -121,13 +122,13 @@ final class ScrollbarsPage {
 
   /// Syncs widgets from the page and playground models when they changed.
   void update() {
-    const bool pageChanged = tracker.update();
-    const bool playgroundChanged = playgroundTracker.update();
+    const bool pageChanged = fPageReader.changed();
+    const bool playgroundChanged = fPlaygroundReader.changed();
     if (!pageChanged && !playgroundChanged) {
       return;
     }
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     updateViewport(m.hScroll, m.vScroll);
     updateReportingLabels();
     applyPlaygroundWidth(m.playgroundBarWidth);
@@ -140,7 +141,7 @@ final class ScrollbarsPage {
   void updatePlaygroundStatus(long playgroundValue) {
     import std.format : format;
 
-    const auto pm = playgroundTracker.getModel();
+    const auto pm = fPlaygroundReader.get();
     const double ratio = cast(double) pm.visibleSize /
       cast(double) ((pm.max - pm.min) + pm.visibleSize);
     updateCaption(
@@ -152,7 +153,7 @@ final class ScrollbarsPage {
         pm.min,
         pm.max,
         pm.visibleSize,
-        tracker.getModel().playgroundBarWidth,
+        fPageReader.get().playgroundBarWidth,
         ratio * 100.0
       )
     );
@@ -162,7 +163,7 @@ final class ScrollbarsPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     return format(
       "Viewport: (%d,%d) | Live: %d (%d) | Rel: %d (%d)",
       m.hScroll,
@@ -217,7 +218,7 @@ private:
   void updateReportingLabels() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fPageReader.get();
     updateCaption(
       liveStatusLabel,
       format(
@@ -279,14 +280,14 @@ private:
 
     ScrollbarBuilder vb;
     vb.name("sbViewportVBar")
-      .modelTracker(vScrollTracker)
+      .modelHandle(fVScrollHandle)
       .event(fEvents.vertScroll)
       .direction(FlexDirection.column)
       .build(ui, card, RectF(564, 40, 22, 178));
 
     ScrollbarBuilder hb;
     hb.name("sbViewportHBar")
-      .modelTracker(hScrollTracker)
+      .modelHandle(fHScrollHandle)
       .event(fEvents.horizScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 224, 540, 22));
@@ -372,7 +373,7 @@ private:
 
     ScrollbarBuilder lb;
     lb.name("sbLiveBar")
-      .modelTracker(liveTracker)
+      .modelHandle(fLiveHandle)
       .event(fEvents.liveScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 58, 580, 24));
@@ -394,7 +395,7 @@ private:
 
     ScrollbarBuilder rb;
     rb.name("sbReleaseBar")
-      .modelTracker(releaseTracker)
+      .modelHandle(fReleaseHandle)
       .event(fEvents.releaseScroll)
       .direction(FlexDirection.row)
       .style(amberStyle)
@@ -416,7 +417,7 @@ private:
 
     ScrollbarBuilder jb;
     jb.name("sbJumpBar")
-      .modelTracker(jumpTracker)
+      .modelHandle(fJumpHandle)
       .event(fEvents.jumpScroll)
       .direction(FlexDirection.row)
       .build(ui, card, RectF(16, 162, 580, 24));
@@ -480,7 +481,7 @@ private:
     ScrollbarBuilder pb;
     playgroundScrollbar = pb
       .name("sbPlaygroundBar")
-      .modelTracker(playgroundTracker)
+      .modelHandle(fPlaygroundHandle)
       .event(fEvents.playgroundScroll)
       .direction(FlexDirection.row)
       .style(emeraldStyle)
@@ -695,15 +696,16 @@ private:
 
   UiSystem ui;
   const ScrollbarsPageEvents fEvents;
-  ModelTracker!ScrollbarsPageModel tracker;
+  ModelReader!ScrollbarsPageModel fPageReader;
   Widget root;
 
-  ModelTracker!ScrollbarModel hScrollTracker;
-  ModelTracker!ScrollbarModel vScrollTracker;
-  ModelTracker!ScrollbarModel liveTracker;
-  ModelTracker!ScrollbarModel releaseTracker;
-  ModelTracker!ScrollbarModel jumpTracker;
-  ModelTracker!ScrollbarModel playgroundTracker;
+  ModelHandle!ScrollbarModel fHScrollHandle;
+  ModelHandle!ScrollbarModel fVScrollHandle;
+  ModelHandle!ScrollbarModel fLiveHandle;
+  ModelHandle!ScrollbarModel fReleaseHandle;
+  ModelHandle!ScrollbarModel fJumpHandle;
+  ModelReader!ScrollbarModel fPlaygroundReader;
+  ModelHandle!ScrollbarModel fPlaygroundHandle;
 
   Widget viewportArea;
   Widget viewportStatusLabel;

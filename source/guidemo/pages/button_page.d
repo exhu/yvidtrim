@@ -10,7 +10,7 @@ import guidemo.hover_button : HoverAnimConfig, HoverButtonBuilder,
   HoverButtonConfig, HoverButtonController, createHoverButton;
 import guidemo.model : ButtonPageModel;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
@@ -31,17 +31,17 @@ struct ButtonPageEvents {
 final class ButtonPage {
   @disable this();
 
-  /// Constructs ButtonPage with an externally created `modelTracker`.
+  /// Constructs ButtonPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!ButtonPageModel modelTracker
+    ModelReader!ButtonPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!ButtonPageEvents("guidemo.button");
-    tracker = ModelTracker!ButtonPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "buttonPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -51,6 +51,9 @@ final class ButtonPage {
     buildGradientPlaySection();
     buildActionCounterSection();
     buildArchitectureSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -61,7 +64,7 @@ final class ButtonPage {
   void update() {
     import std.format : format;
 
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
 
@@ -69,7 +72,7 @@ final class ButtonPage {
       counterLabel,
       format(
         "Button Action Invocations: %d clicks",
-        tracker.getModel().buttonClickCount
+        fReader.get().buttonClickCount
       )
     );
   }
@@ -78,7 +81,7 @@ final class ButtonPage {
   string formatStatus() {
     import std.format : format;
 
-    return format("Clicks: %d", tracker.getModel().buttonClickCount);
+    return format("Clicks: %d", fReader.get().buttonClickCount);
   }
 
   /// Returns the page root widget.
@@ -573,7 +576,7 @@ private:
 
   UiSystem ui;
   const ButtonPageEvents fEvents;
-  ModelTracker!ButtonPageModel tracker;
+  ModelReader!ButtonPageModel fReader;
   Widget root;
   Widget counterLabel;
   Widget[] managedButtons;
@@ -585,8 +588,8 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   auto parent = new Widget(ui.nextWidgetId());
-  auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
-  auto page = new ButtonPage(ui, parent, pageTracker);
+  auto pageHandle = ui.getModelStore().createShared!ButtonPageModel();
+  auto page = new ButtonPage(ui, parent, pageHandle.reader());
 
   assert(page.managedButtons.length > 0);
   bool foundLongCaption = false;

@@ -48,7 +48,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-04.md](uisystem-pipeline-phase3-04.md):
   `yguilib` utils (`DebugDrawController`, `UiScaleController`), `helloworld`,
   and `guidemo` shell (`DemoView`, `DemoController`, `HoverButtonController`).
-- **Phase 05** (`pending`) —
+- **Phase 05** (`done`) —
   [uisystem-pipeline-phase3-05.md](uisystem-pipeline-phase3-05.md):
   `guidemo` pages 1-9 migration to `ModelHandle` / `ModelReader` & `ModelStore`.
 - **Phase 06** (`pending`) —

@@ -9,7 +9,7 @@ import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
   hintTextColor, makeSectionCard, noteBgColor, tintBg, tintHoverBg, tintLine,
   tintPressBg;
 import guidemo.model : LayoutPainterPageModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -25,16 +25,16 @@ import yguilib.widgets.layout_comp : AlignItems, Anchor, Dimension,
 final class LayoutPainterPage {
   @disable this();
 
-  /// Constructs LayoutPainterPage with an externally created `modelTracker`.
+  /// Constructs LayoutPainterPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!LayoutPainterPageModel modelTracker
+    ModelReader!LayoutPainterPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    tracker = ModelTracker!LayoutPainterPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "layoutPainterPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -44,6 +44,9 @@ final class LayoutPainterPage {
     buildSizingSection();
     buildAnchorSection();
     buildFlexPlayground();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -52,11 +55,11 @@ final class LayoutPainterPage {
 
   /// Syncs widgets from the page model when it changed.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     // 1. Update animated alpha chip (only visual dirty, no flex re-layout!)
     if (alphaChip !is null && alphaChip.components.background !is null) {
       Background chipBg = alphaChip.components.background;
@@ -101,7 +104,7 @@ final class LayoutPainterPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     const string dirStr = m.direction == FlexDirection.row ? "row" : "col";
     string justStr;
     final switch (m.justify) {
@@ -783,7 +786,7 @@ private:
   }
 
   UiSystem ui;
-  ModelTracker!LayoutPainterPageModel tracker;
+  ModelReader!LayoutPainterPageModel fReader;
   Widget root;
   Widget alphaChip;
   Widget autoLabelWidget;

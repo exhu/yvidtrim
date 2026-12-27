@@ -3,19 +3,19 @@
  */
 module guidemo.pages.textlabel_controller;
 
-import guidemo.common : PageControllerParams, isKey, syncPageStatus;
+import guidemo.common : PageModelParams, isKey, syncPageStatusHandle;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.widgets.drawing_comp : TextLabel;
 
 /// Parameters for constructing TextLabelPageController.
 alias TextLabelPageControllerParams =
-  PageControllerParams!(TextLabelPage, ModelTracker!TextLabelPageModel);
+  PageModelParams!(TextLabelPage, ModelHandle!TextLabelPageModel);
 
 /// Controller handling Page 2 keyboard shortcuts for TextLabel options.
 final class TextLabelPageController : DefaultController {
@@ -26,46 +26,32 @@ final class TextLabelPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.page = params.page;
-    this.tracker = ModelTracker!TextLabelPageModel.from(params.getTrackers());
-    syncPageStatus(
-      this.demoTracker,
-      DemoPage.textLabel,
-      page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatusHandle(fDemo, DemoPage.textLabel, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.textLabel,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+  override void onModelsChanged() {
+    syncPageStatusHandle(fDemo, DemoPage.textLabel, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown &&
-        isPageActive(demoTracker.getModel(), DemoPage.textLabel)) {
+        isPageActive(fDemo.get(), DemoPage.textLabel)) {
       if (handlePageKey(ev)) {
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     }
     return super.handleEvent(ev);
@@ -73,7 +59,7 @@ final class TextLabelPageController : DefaultController {
 
 private:
   bool handlePageKey(in AppEvent ev) {
-    auto model = tracker.edit();
+    auto model = fModel.edit();
     bool handled = true;
     if (isKey(ev, Keycode.m, Scancode.m)) {
       model.labelMultiline = !model.labelMultiline;
@@ -88,33 +74,32 @@ private:
     } else {
       handled = false;
     }
-    tracker.commit(model);
+    fModel.commit(model);
     return handled;
   }
 
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!TextLabelPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!TextLabelPageModel fModel;
   TextLabelPage page;
 }
 
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
-  auto demoModel = new DemoModel();
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
+  auto store = ui.getModelStore();
+  auto demoHandle = store.createShared!DemoModel();
   auto root = new Widget(ui.nextWidgetId());
-  auto pageTracker = ModelTracker!TextLabelPageModel(
-    new TextLabelPageModel()
-  );
-  auto page = new TextLabelPage(ui, root, pageTracker);
+  auto pageHandle = store.createShared!TextLabelPageModel();
+  auto page = new TextLabelPage(ui, root, pageHandle.reader());
   TextLabelPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new TextLabelPageController(params);
+  ui.pushController(ctrl);
 
   AppEvent makeKeyDown(Keycode k, Scancode sc) {
     return AppEvent.keyEvent(
@@ -127,25 +112,21 @@ unittest {
   auto hrIgnored = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
   assert(hrIgnored == HandleResult.nothing());
   assert(!hrIgnored.consume);
-  assert(pageTracker.getModel().labelMultiline);
+  assert(pageHandle.get().labelMultiline);
 
   // Switch to Page 2 (activePage == DemoPage.textLabel)
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.textLabel;
-  demoTracker.commit(dm);
-
-  assert(ctrl.update() == Effects.withView());
-  assert(ctrl.update() == Effects());
-  ctrl.updateView();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.textLabel; });
+  runQueuedEvents(ui);
+  assert(demoHandle.get().statusText.length > 0);
 
   auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrM.effects.update);
   assert(hrM.consume);
-  assert(!pageTracker.getModel().labelMultiline);
+  assert(!pageHandle.get().labelMultiline);
 
   auto hrL = ctrl.handleEvent(makeKeyDown(Keycode.l, Scancode.l));
   assert(hrL.consume);
-  assert(pageTracker.getModel().labelAlignment == TextLabel.Alignment.center);
+  assert(pageHandle.get().labelAlignment == TextLabel.Alignment.center);
+  runQueuedEvents(ui);
 
   // Unrelated key [D] is not consumed
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));

@@ -8,7 +8,7 @@ import guidemo.common : highlightTextColor, hintTextColor, makeSectionCard,
   tintBg, tintLine;
 import guidemo.model : KnobPageModel;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -28,23 +28,26 @@ struct KnobPageEvents {
 final class KnobPage {
   @disable this();
 
-  /// Constructs KnobPage with an externally created `modelTracker`.
+  /// Constructs KnobPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!KnobPageModel modelTracker
+    ModelReader!KnobPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!KnobPageEvents("guidemo.knob");
-    tracker = ModelTracker!KnobPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "knobPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
 
     buildDragValueSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -53,7 +56,7 @@ final class KnobPage {
 
   /// Syncs the value label and drag highlight from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
     updateCaption(valueLabel, formatValue());
@@ -63,7 +66,7 @@ final class KnobPage {
   string formatValue() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format("%.2f%s", m.value, m.dragging ? "  (dragging)" : "");
   }
 
@@ -71,7 +74,7 @@ final class KnobPage {
   string formatStatus() {
     import std.format : format;
 
-    return format("Value: %.2f", tracker.getModel().value);
+    return format("Value: %.2f", fReader.get().value);
   }
 
   /// Returns the page root widget.
@@ -142,7 +145,7 @@ private:
 
   UiSystem ui;
   const KnobPageEvents fEvents;
-  ModelTracker!KnobPageModel tracker;
+  ModelReader!KnobPageModel fReader;
   Widget root;
   Widget valueBoxWidget;
   Widget valueLabel;

@@ -13,7 +13,7 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : ButtonStyle;
 import yguilib.uisystem : UiSystem;
@@ -34,11 +34,11 @@ struct ButtonSystemPageEvents {
 final class ButtonSystemPage {
   @disable this();
 
-  /// Constructs ButtonSystemPage with an externally created `modelTracker`.
+  /// Constructs ButtonSystemPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!ButtonSystemPageModel modelTracker
+    ModelReader!ButtonSystemPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -46,7 +46,7 @@ final class ButtonSystemPage {
     fEvents = ui.getEvents().registerSet!ButtonSystemPageEvents(
       "guidemo.buttonSystem"
     );
-    tracker = ModelTracker!ButtonSystemPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "buttonSystemPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -56,6 +56,9 @@ final class ButtonSystemPage {
     buildGradientPlaySection();
     buildActionCounterSection();
     buildArchitectureSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -66,7 +69,7 @@ final class ButtonSystemPage {
   void update() {
     import std.format : format;
 
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
 
@@ -74,7 +77,7 @@ final class ButtonSystemPage {
       counterLabel,
       format(
         "Button Action Invocations: %d clicks",
-        tracker.getModel().buttonClickCount
+        fReader.get().buttonClickCount
       )
     );
   }
@@ -83,7 +86,7 @@ final class ButtonSystemPage {
   string formatStatus() {
     import std.format : format;
 
-    return format("Clicks: %d", tracker.getModel().buttonClickCount);
+    return format("Clicks: %d", fReader.get().buttonClickCount);
   }
 
   /// Returns the page root widget.
@@ -543,7 +546,7 @@ private:
 
   UiSystem ui;
   const ButtonSystemPageEvents fEvents;
-  ModelTracker!ButtonSystemPageModel tracker;
+  ModelReader!ButtonSystemPageModel fReader;
   Widget root;
   Widget counterLabel;
 }
@@ -579,10 +582,8 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   auto parent = new Widget(ui.nextWidgetId());
-  auto pageTracker = ModelTracker!ButtonSystemPageModel(
-    new ButtonSystemPageModel()
-  );
-  auto page = new ButtonSystemPage(ui, parent, pageTracker);
+  auto pageHandle = ui.getModelStore().createShared!ButtonSystemPageModel();
+  auto page = new ButtonSystemPage(ui, parent, pageHandle.reader());
 
   size_t buttonCount = 0;
   bool foundLongCaption = false;
