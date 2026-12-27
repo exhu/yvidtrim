@@ -81,7 +81,7 @@ must pass `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`.
 - **03** (`plans/uisystem-pipeline-phase2-03.md`) — `done`:
   `EventLoop` bounded convergence, Phase 3 write guard, idle wakeups, and
   integration tests.
-- **04** (`plans/uisystem-pipeline-phase2-04.md`) — `pending`:
+- **04** (`plans/uisystem-pipeline-phase2-04.md`) — `done`:
   Migrate system models (`Theme`, `UiSettings`, `CommandState`,
   `CommandBindings`), remove `syncTheme()`, and migrate `PressActionSystem`.
 - **05** (`plans/uisystem-pipeline-phase2-05.md`) — `pending`:

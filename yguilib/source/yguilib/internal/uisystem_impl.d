@@ -26,7 +26,6 @@ import yguilib.model_registry : ModelRegistry;
 import yguilib.model_store : ModelStore;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.object_registry : ObjectRegistry;
-import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
 import yguilib.style : makeThemeModel;
 import yguilib.theme : ColorRole, ThemeModel;
@@ -69,19 +68,28 @@ class UiSystemImpl : UiSystem {
   this(Window w) {
     fModelStore = new ModelStore();
     fMainWindow = w;
-    fThemeTracker = ModelTracker!ThemeModel(makeThemeModel());
-    fThemeTracker.update();
+    fTheme = makeThemeModel();
+    fModelStore.registerSystem(fTheme);
     fSettings = new UiSettingsModel();
+    fModelStore.registerSystem(fSettings);
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
     fModels = new ModelRegistry();
     fCommands = new CommandRegistry(fEvents, &sendAppEvent);
+    fModelStore.registerSystem(fCommands.getStateModel());
+    fModelStore.registerSystem(fCommands.getBindingsModel());
+    fModelStore.watchSystemView(fTheme.getSlotId(), &onThemeModelChanged);
     fInputContexts = new InputContextStack();
     messageBus = MessageBus(this);
     pipeline = new WidgetSystemPipeline(this);
     focusSystem = new FocusSystem();
-    pipeline.registerSystem(focusSystem);
     inputSystem = new InputSystem(this);
+    fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
+    fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
+    fWidgetViews = new ObjectRegistry!WidgetView();
+    fLoop = new EventLoop(this);
+    // All invariant fields are now initialized before any onRegister(this).
+    pipeline.registerSystem(focusSystem);
     pipeline.registerSystem(inputSystem);
     pipeline.registerSystem(new LayoutSystem());
     pipeline.registerSystem(new VirtListSystem(this));
@@ -115,18 +123,15 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(new TextEditSystem(fEvents));
     pipeline.registerSystem(new TextViewSystem());
     pipeline.registerSystem(new VideoSystem());
-    fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
     pipeline.registerSystem(fCommandKeySystem);
     registerControlEvents(fEvents);
     registerControlModels(fModels);
-    fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
-    fWidgetViews = new ObjectRegistry!WidgetView();
-    fLoop = new EventLoop(this);
     applyClearColor();
   }
 
   invariant {
     assert(fModelStore !is null);
+    assert(fTheme !is null);
     assert(fSettings !is null);
     assert(fEvents !is null);
     assert(fModels !is null);
@@ -142,7 +147,7 @@ class UiSystemImpl : UiSystem {
   }
 
   override ThemeModel getTheme() {
-    return fThemeTracker.getSharedModel();
+    return fTheme;
   }
 
   override ModelStore getModelStore() {
@@ -509,8 +514,8 @@ class UiSystemImpl : UiSystem {
     // Declared before window/controller cleanup so disposeAll() runs last.
     scope (exit) fModelStore.disposeAll();
 
-    // A theme set before the loop must show from the first frame.
-    fLoop.syncTheme();
+    // Models committed before the loop must show from the first frame.
+    fLoop.flushInitialModels();
     if (fMainWindow !is null) {
       fMainWindow.create();
     }
@@ -666,10 +671,6 @@ package(yguilib):
       fModelStore.hasDirtySlots();
   }
 
-  bool updateThemeTracker() {
-    return fThemeTracker.update();
-  }
-
   void applyClearColor() {
     if (fMainWindow !is null) {
       fMainWindow.setClearColor(
@@ -752,7 +753,7 @@ package(yguilib):
       return fLoop.runStepWithoutWait();
     }
 
-    /// Test helper: runs Phase 3 (updateView, syncTheme, renderIfNeeded).
+    /// Test helper: runs Phase 3 (updateView, renderIfNeeded).
     void presentForTest() {
       fLoop.presentOnly();
     }
@@ -850,9 +851,17 @@ private:
     return JSONValue(winJson);
   }
 
+  void onThemeModelChanged() {
+    applyClearColor();
+    pipeline.notifyThemeChanged(fMainWindow);
+    if (fMainWindow !is null && fMainWindow.rootWidget !is null) {
+      fMainWindow.rootWidget.update(WidgetUpdateScope.visuals);
+    }
+  }
+
   EventLoop fLoop;
   ModelStore fModelStore;
-  ModelTracker!ThemeModel fThemeTracker;
+  ThemeModel fTheme;
   UiSettingsModel fSettings;
   EventRegistry fEvents;
   ModelRegistry fModels;

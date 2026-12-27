@@ -68,7 +68,7 @@ final class EventLoop {
   /// Compiled only under `version (unittest)` as a template so downstream app
   /// tests (`yvidtrim_test`, `guidemo_test`) link cleanly against `libyguilib`.
   version (unittest) void runQueuedSteps()() {
-    // Step 0 always runs (handles queued events, syncTheme, dirty tree).
+    // Step 0 always runs (handles queued events, dirty models, dirty tree).
     // Step 1 drains follow-up events or updates queued during step 0.
     foreach (i; 0 .. 2) {
       if (i > 0 && !fHost.hasPendingQueuedWork()) {
@@ -101,19 +101,6 @@ final class EventLoop {
     LoopStep step;
     flushUpdatesPhase(step);
     runDirtyViews(step);
-  }
-
-  /// Syncs `ThemeModel` changes into the clear color, systems, and root tree.
-  void syncTheme() {
-    if (!fHost.updateThemeTracker()) {
-      return;
-    }
-    fHost.applyClearColor();
-    Window win = fHost.getMainWindow();
-    fHost.getSystemPipeline().notifyThemeChanged(win);
-    if (win !is null && win.rootWidget !is null) {
-      win.rootWidget.update(WidgetUpdateScope.visuals);
-    }
   }
 
   /// Milliseconds until the next due timer, frame, or pending system update;
@@ -550,7 +537,6 @@ private:
   /// Updates the dirty views and renders. Returns true if it swapped buffers.
   bool renderIfNeeded(ref LoopStep step) {
     runDirtyViews(step);
-    syncTheme();
     Window win = fHost.getMainWindow();
     auto pipeline = fHost.getSystemPipeline();
     const bool treeNeedsRender = win !is null &&

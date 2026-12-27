@@ -4737,3 +4737,193 @@ unittest {
   assert(sys.modelCalls == 1);
   assert(sys.preLayoutCalls == 2);
 }
+
+// CommandStateModel wakeup on clean tree: disabling or checking a command
+// wakes PressActionSystem, updates the bound button, and triggers a render
+// pass even when the widget tree is completely clean.
+unittest {
+  import yguilib.commands.registry : CommandDef, CommandInfo;
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.options : ActivationOptions;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  struct CmdTestSet {
+    CommandDef action;
+    CommandDef toggle;
+  }
+
+  static final class RenderSpy : WidgetSystem {
+    int renders = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.render;
+    }
+
+    override void render(ref WidgetSystemContext ctx) {
+      renders++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(200, 120, "test_cmd_state_wakeup");
+  win.create();
+  scope (exit) win.destroy();
+
+  auto ui = new UiSystemImpl(win);
+  const cmds = ui.getCommands().registerSet!CmdTestSet("cmdwake", [
+    CommandInfo("action", "Action", false),
+    CommandInfo("toggle", "Toggle", true),
+  ]);
+  auto root = new Widget(ui.nextWidgetId());
+  root.rect = RectF(0, 0, 200, 120);
+  win.rootWidget = root;
+
+  ButtonBuilder ab;
+  Widget actionBtn = ab.text("Act")
+    .activation(ActivationOptions.fromCommand(cmds.action))
+    .build(ui, root, RectF(10, 10, 80, 30));
+  ButtonBuilder tb;
+  Widget toggleBtn = tb.text("Tog")
+    .activation(ActivationOptions.fromCommand(cmds.toggle))
+    .build(ui, root, RectF(10, 50, 80, 30));
+
+  auto spy = new RenderSpy();
+  ui.registerWidgetSystem(spy);
+  ui.getSystemPipeline().updateAndRender(win);
+  assert(!root.isTreeDirty());
+  assert(actionBtn.inputEnabled);
+  assert(!toggleBtn.components.stateLook.isChecked);
+
+  // Disable command on a clean tree.
+  int prevRenders = spy.renders;
+  ui.getCommands().getStateModel().setEnabled(cmds.action.id, false);
+  assert(ui.stepForTest());
+  assert(!actionBtn.inputEnabled);
+  assert(spy.renders == prevRenders + 1);
+  assert(!root.isTreeDirty());
+
+  // Check command on a clean tree.
+  prevRenders = spy.renders;
+  ui.getCommands().getStateModel().setChecked(cmds.toggle.id, true);
+  assert(ui.stepForTest());
+  assert(toggleBtn.components.stateLook.isChecked);
+  assert(spy.renders == prevRenders + 1);
+  assert(!root.isTreeDirty());
+}
+
+// System models (ThemeModel, UiSettingsModel, CommandStateModel,
+// CommandBindingsModel) are registered in ModelStore, discoverable via
+// findSystemSlot!T(), and wake subscribed controllers and views.
+unittest {
+  import yguilib.commands.registry : CommandBindingsModel, CommandDef,
+    CommandInfo, CommandStateModel, InputBinding, InputTrigger;
+  import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
+  import yguilib.model_store : ModelStore;
+  import yguilib.settings : MouseOpenAction, UiSettingsModel;
+  import yguilib.theme : ThemeKind, ThemeModel;
+
+  struct SysCmdSet {
+    CommandDef ping;
+  }
+
+  static final class WatchCtrl : DefaultController {
+    int modelCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onModelsChanged() {
+      modelCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+
+  assert(ui.getTheme().isRegisteredInStore());
+  assert(ui.getSettings().isRegisteredInStore());
+  assert(ui.getCommands().getStateModel().isRegisteredInStore());
+  assert(ui.getCommands().getBindingsModel().isRegisteredInStore());
+
+  const themeSlot = store.findSystemSlot!ThemeModel();
+  const settingsSlot = store.findSystemSlot!UiSettingsModel();
+  const cmdStateSlot = store.findSystemSlot!CommandStateModel();
+  const cmdBindSlot = store.findSystemSlot!CommandBindingsModel();
+  assert(!themeSlot.isNull);
+  assert(!settingsSlot.isNull);
+  assert(!cmdStateSlot.isNull);
+  assert(!cmdBindSlot.isNull);
+
+  const cmds = ui.getCommands().registerSet!SysCmdSet("sysvis", [
+    CommandInfo("ping", "Ping", false),
+  ]);
+
+  auto ctrl = new WatchCtrl(ui);
+  ui.pushController(ctrl);
+  store.watchController(themeSlot, ctrl);
+  store.watchController(settingsSlot, ctrl);
+  store.watchController(cmdStateSlot, ctrl);
+  store.watchController(cmdBindSlot, ctrl);
+
+  int viewCalls = 0;
+  store.watchSystemView(themeSlot, () { viewCalls++; });
+  store.watchSystemView(settingsSlot, () { viewCalls++; });
+  store.watchSystemView(cmdStateSlot, () { viewCalls++; });
+  store.watchSystemView(cmdBindSlot, () { viewCalls++; });
+
+  ui.getTheme().setKind(ThemeKind.dark);
+  assert(ui.stepForTest());
+  assert(ctrl.modelCalls == 1 && viewCalls == 1);
+
+  ui.getSettings().setMouseOpenAction(MouseOpenAction.singleClick);
+  assert(ui.stepForTest());
+  assert(ctrl.modelCalls == 2 && viewCalls == 2);
+
+  ui.getCommands().getStateModel().setEnabled(cmds.ping.id, false);
+  assert(ui.stepForTest());
+  assert(ctrl.modelCalls == 3 && viewCalls == 3);
+
+  const chord = KeyChord(Keycode.p, Scancode.p, Keymod.none);
+  const binding = InputBinding(
+    InputTrigger.fromKey(chord), cmds.ping.id, "", false, false
+  );
+  ui.getCommands().rebindCommand(binding, false);
+  assert(ui.stepForTest());
+  assert(ctrl.modelCalls == 4 && viewCalls == 4);
+}
+
+// Theme set before mainEventLoop() runs onThemeChanged and sets clear color
+// before frame 0 renders.
+unittest {
+  import yguilib.style : darkPalette;
+  import yguilib.theme : ColorRole, ThemeKind;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static final class ThemeSpy : WidgetSystem {
+    int themeChanges = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.none;
+    }
+
+    override void onThemeChanged(ref WidgetSystemContext ctx) {
+      themeChanges++;
+    }
+  }
+
+  auto win = new Window(120, 80, "test_theme_before_loop");
+  auto ui = new UiSystemImpl(win);
+  auto spy = new ThemeSpy();
+  ui.registerWidgetSystem(spy);
+  ui.getTheme().setKind(ThemeKind.dark);
+  ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+  ui.mainEventLoop();
+  assert(spy.themeChanges == 1);
+  assert(
+    win.getClearColor() == darkPalette.colorFromRole(ColorRole.windowBg)
+  );
+}

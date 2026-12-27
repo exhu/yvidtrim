@@ -5,7 +5,7 @@
 module yguilib.widgets.internal.press_action_system;
 
 import yguilib.commands.registry : CommandPayload, CommandPhase,
-  CommandSource;
+  CommandSource, CommandStateModel;
 import yguilib.events.app_event : ViewAppEventBuilder;
 import yguilib.timers : FrameTime, invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.input_comp : PressAction, PressState, PressTrigger;
@@ -50,6 +50,12 @@ final class PressActionSystem : WidgetSystem {
       stopRepeat();
     }
     super.onRegister(newHost);
+    if (host !is null && host.getModelStore() !is null) {
+      const slot = host.getModelStore().findSystemSlot!CommandStateModel();
+      if (!slot.isNull) {
+        host.getModelStore().watchSystem(slot, this);
+      }
+    }
   }
 
   override void onUnregister() {
@@ -105,6 +111,12 @@ final class PressActionSystem : WidgetSystem {
     if (isPressedBySource(repeating, repeatSource)) {
       fire(repeating, action, true);
     }
+  }
+
+  override bool onModelsChanged(ref WidgetSystemContext ctx) {
+    stopStaleRepeat();
+    syncCommandStates(ctx.getPreLayoutWidgets());
+    return true;
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
