@@ -9,6 +9,40 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-27
+
+### Added
+
+- `yguilib` `ModelStore`, `ModelHandle!T`, and `ModelReader!T` for reactive
+  model tracking with bounded dirty convergence and selective wakeup of
+  subscribed controllers, widget systems, and views.
+- `yguilib` `WindowMetricsModel` and `EventLoop` extracted from
+  `UiSystemImpl`.
+- `yguilib` `preLayout` and no-op update telemetry counters in `FrameStats`.
+- `yguilib` architecture overview doc
+  (`documentation/yguilib-architecture-overview.md`).
+
+### Changed
+
+- Simplified the `yguilib` `UiSystem` event loop and update pipeline with
+  `LoopStep`, symmetric sync, uniform quit handling, system-only update
+  wakeups, and debug guards against mutating registered models during
+  presentation.
+- Collapsed the `Controller` contract (`onModelsChanged()`, void-returning
+  `updateView()` and `WidgetView.update()`) and retired `ModelTracker`,
+  `Effects`, and `HandleResult`.
+- Migrated `yguilib` widget systems, composite controls, utils, `guidemo`,
+  `helloworld`, and `yvidtrim` to `ModelStore`, `ModelHandle`/`ModelReader`,
+  and `WindowMetricsModel`.
+
+### Fixed
+
+- `yguilib` assert on quit from using disposed models after the main loop.
+- `yguilib` endless recursion when dumping widgets that hold store models
+  (marked `ModelStore` back-links as `@SerIgnore`).
+- `guidemo` startup log now dumps only the simple widget tree instead of the
+  full (~28 MB) tree.
+
 ## [0.29.0] - 2026-12-26
 
 ### Added
