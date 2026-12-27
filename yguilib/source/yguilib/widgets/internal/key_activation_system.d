@@ -507,13 +507,15 @@ unittest {
   WidgetSystemContext ctx;
   ctx.host = f.host;
 
-  /// Number of update requests since the last call.
+  /// Number of system update requests since the last call, asserting no
+  /// `AppEvent.Kind.update` was posted.
   size_t takeUpdates() {
-    size_t n = 0;
     foreach (ref ev; f.host.sentEvents) {
-      n += ev.getKind() == AppEvent.Kind.update;
+      assert(ev.getKind() != AppEvent.Kind.update);
     }
     f.host.sentEvents = null;
+    const size_t n = f.host.systemUpdateRequests;
+    f.host.systemUpdateRequests = 0;
     return n;
   }
 

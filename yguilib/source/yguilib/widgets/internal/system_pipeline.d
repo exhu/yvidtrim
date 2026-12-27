@@ -117,8 +117,8 @@ final class WidgetSystemPipeline {
 
     foreach (s; captureSystems) {
       const SystemEventResult res = s.handleCaptureEvent(event, ctx);
-      if (res.requestUpdateView) {
-        aggregate.requestUpdateView = true;
+      if (res.requestPipelinePass) {
+        aggregate.requestPipelinePass = true;
       }
       if (res.consumed) {
         aggregate.consumed = true;
@@ -138,8 +138,8 @@ final class WidgetSystemPipeline {
 
     foreach (s; eventSystems) {
       const SystemEventResult res = s.handleEvent(event, ctx);
-      if (res.requestUpdateView) {
-        aggregate.requestUpdateView = true;
+      if (res.requestPipelinePass) {
+        aggregate.requestPipelinePass = true;
       }
       if (res.consumed) {
         aggregate.consumed = true;
@@ -620,7 +620,7 @@ unittest {
   AppEvent ev;
   auto res = pipeline.handleEvent(ev, null);
   assert(res.consumed);
-  assert(res.requestUpdateView);
+  assert(res.requestPipelinePass);
   assert(e1.wasCalled);
   assert(e2.wasCalled);
   assert(!e3.wasCalled); // stopped early because e2 consumed it
@@ -682,7 +682,7 @@ unittest {
 
   AppEvent ev;
   const SystemEventResult res = pipeline.handleCaptureEvent(ev, null);
-  assert(res.consumed && res.requestUpdateView);
+  assert(res.consumed && res.requestPipelinePass);
   assert(log == ["cap:b", "cap:a", "cap:c"]);
 
   log = null;
@@ -722,7 +722,7 @@ unittest {
     AppEvent.SystemData(b, w, 7)
   );
   const SystemEventResult res = pipeline.runSystemEvent(ev, null);
-  assert(res.consumed && res.requestUpdateView);
+  assert(res.consumed && res.requestPipelinePass);
   assert(a.received.length == 0);
   assert(b.received.length == 1);
   assert(b.received[0].widget is w);
@@ -731,7 +731,7 @@ unittest {
   // Stale event for a system unregistered after posting: dropped.
   pipeline.unregisterSystem(b);
   const SystemEventResult stale = pipeline.runSystemEvent(ev, null);
-  assert(!stale.consumed && !stale.requestUpdateView);
+  assert(!stale.consumed && !stale.requestPipelinePass);
   assert(b.received.length == 1);
   assert(a.received.length == 0);
 }

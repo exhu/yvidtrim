@@ -18,6 +18,13 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
   /// Posts `ev` to the event queue (callable from any thread).
   void sendAppEvent(AppEvent ev);
 
+  /**
+   * Requests Phase 2 `SystemPhase.update` on widget systems without waking
+   * controllers (used for widget-internal state such as hover/press changes
+   * watched by `StateLookSystem`). Main-thread only.
+   */
+  void requestSystemUpdate();
+
   /// Returns the current theme (never null). `getTheme().colorFrom(c)` gives
   /// the color to draw; `setKind` switches the theme. Main-thread only.
   ThemeModel getTheme();
@@ -126,7 +133,9 @@ enum SystemPhase : uint {
 /// Result of handling an AppEvent in a WidgetSystem.
 struct SystemEventResult {
   bool consumed;
-  bool requestUpdateView;
+  /// Run the widget pipeline (`preLayout` -> `layout` -> `render`) in
+  /// Phase 3 even when no widget has been marked dirty yet.
+  bool requestPipelinePass;
 }
 
 /// Shared per-window context passed to WidgetSystem lifecycle methods.
@@ -454,15 +463,15 @@ unittest {
   customSys.onRegister(null);
   customSys.onWindowClosed(null);
   auto res = customSys.handleEvent(ev, ctx);
-  assert(!res.consumed && !res.requestUpdateView);
+  assert(!res.consumed && !res.requestPipelinePass);
   res = customSys.handleCaptureEvent(ev, ctx);
-  assert(!res.consumed && !res.requestUpdateView);
+  assert(!res.consumed && !res.requestPipelinePass);
   assert(customSys.getCapturePriority() == 42);
   res = customSys.handleSystemEvent(
     AppEvent.SystemData(customSys, null, 1),
     ctx
   );
-  assert(!res.consumed && !res.requestUpdateView);
+  assert(!res.consumed && !res.requestPipelinePass);
   customSys.update(ctx);
   customSys.onTimer(ctx, 1, 0.016f);
   customSys.onFrame(ctx, FrameTime(0, 0.016f));

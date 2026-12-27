@@ -1747,7 +1747,7 @@ unittest {
   f.focus();
   f.comp.draft.resetWithText("hello world", 11, 6);
   const copy = clipKey(Keycode.c, Scancode.c, Keymod.lctrl, false);
-  assert(copy.consumed && !copy.requestUpdateView);
+  assert(copy.consumed && !copy.requestPipelinePass);
   assert(f.host.getClipboardText() == "world");
   assert(f.comp.getDisplayText() == "hello world");
 
@@ -1760,7 +1760,7 @@ unittest {
   f.comp.draft.resetWithText("hello world", 5, 0);
   f.host.sentEvents = null;
   const cut = clipKey(Keycode.x, Scancode.x, Keymod.rctrl, false);
-  assert(cut.consumed && cut.requestUpdateView);
+  assert(cut.consumed && cut.requestPipelinePass);
   assert(f.host.getClipboardText() == "hello");
   assert(f.comp.getDisplayText() == " world");
 
@@ -1768,12 +1768,12 @@ unittest {
   const paste = clipKey(
     Keycode.v, Scancode.v, Keymod.lctrl | Keymod.caps, false
   );
-  assert(paste.consumed && paste.requestUpdateView);
+  assert(paste.consumed && paste.requestPipelinePass);
   assert(f.comp.getDisplayText() == "hello world");
 
   // A repeat is consumed as a no-op.
   const rep = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, true);
-  assert(rep.consumed && !rep.requestUpdateView);
+  assert(rep.consumed && !rep.requestPipelinePass);
   assert(f.comp.getDisplayText() == "hello world");
 
   // Ctrl+Insert copies; Shift+Delete cuts.
@@ -1793,7 +1793,7 @@ unittest {
   const cutEmpty = clipKey(
     Keycode.delete_, Scancode.delete_, Keymod.rshift, false
   );
-  assert(cutEmpty.consumed && !cutEmpty.requestUpdateView);
+  assert(cutEmpty.consumed && !cutEmpty.requestPipelinePass);
   assert(f.comp.getDisplayText() == " world");
 
   // Shift+Insert pastes.
@@ -1805,7 +1805,7 @@ unittest {
   // An empty clipboard paste is consumed as a no-op.
   f.host.setClipboardText("");
   const pasteEmpty = clipKey(Keycode.v, Scancode.v, Keymod.lctrl, false);
-  assert(pasteEmpty.consumed && !pasteEmpty.requestUpdateView);
+  assert(pasteEmpty.consumed && !pasteEmpty.requestPipelinePass);
   assert(f.comp.getDisplayText() == "hello world");
 
   // An edit outside the active modal root ignores clipboard shortcuts.

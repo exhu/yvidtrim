@@ -269,6 +269,10 @@ version (unittest) {
       queue ~= ev;
     }
 
+    override void requestSystemUpdate() {
+      inner.requestSystemUpdate();
+    }
+
     override ThemeModel getTheme() {
       return inner.getTheme();
     }

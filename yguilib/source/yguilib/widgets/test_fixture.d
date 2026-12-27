@@ -162,6 +162,7 @@ class MockWidgetSystemHost : WidgetSystemHost {
   }
 
   AppEvent[] sentEvents;
+  size_t systemUpdateRequests = 0;
   ObjectRegistry!WidgetViewController controllers;
   ObjectRegistry!WidgetView views;
   /// Registry of the ids made by `evId`.
@@ -189,6 +190,10 @@ class MockWidgetSystemHost : WidgetSystemHost {
 
   override void sendAppEvent(AppEvent ev) {
     sentEvents ~= ev;
+  }
+
+  override void requestSystemUpdate() {
+    systemUpdateRequests++;
   }
 
   override ThemeModel getTheme() {

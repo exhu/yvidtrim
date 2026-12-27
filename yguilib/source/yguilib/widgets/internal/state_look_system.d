@@ -22,8 +22,8 @@ package(yguilib):
  * difference.
  *
  * - `update` notices a hover or press: a changed `HoverState` or `PressState`
- *   requests an update, which does not run the layout phases while nothing is
- *   dirty.
+ *   calls `requestSystemUpdate()`, which wakes `SystemPhase.update` without
+ *   waking controllers or running the layout phases while nothing is dirty.
  * - `preLayout` and `postLayout` notice the other changes, and widgets that
  *   have just appeared.
  * - Frames are requested while some widget animates (0% CPU when idle).

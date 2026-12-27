@@ -286,6 +286,10 @@ class UiSystemImpl : UiSystem {
     messageBus.send(ev);
   }
 
+  override void requestSystemUpdate() {
+    fPendingSystemUpdate = true;
+  }
+
   override TimerId startControllerTimer(
     Controller target,
     uint intervalMs,
@@ -615,6 +619,9 @@ package(yguilib):
   int getNextWaitTimeoutMs() const {
     import std.algorithm.comparison : min;
 
+    if (fPendingSystemUpdate) {
+      return 0;
+    }
     const long nowNs = timerService.getNowNs();
     const int timerMs = timerService.nextWaitTimeoutMs(nowNs);
     const int frameMs = frameClock.nextWaitTimeoutMs(nowNs);
@@ -630,7 +637,7 @@ package(yguilib):
   }
 
   bool hasPendingQueuedWork() {
-    return messageBus.hasPending();
+    return messageBus.hasPending() || fPendingSystemUpdate;
   }
 
   bool runStepBody() {
@@ -811,6 +818,9 @@ private:
   }
 
   void waitForEventsIfIdle() {
+    if (fPendingSystemUpdate) {
+      return;
+    }
     if (!messageBus.prepareToWait()) {
       return;
     }
@@ -890,7 +900,7 @@ private:
       event,
       fMainWindow
     );
-    step.pipelinePass |= captured.requestUpdateView;
+    step.pipelinePass |= captured.requestPipelinePass;
     if (captured.consumed) {
       return;
     }
@@ -902,7 +912,7 @@ private:
     step.pipelinePass |= pipeline.handleEvent(
       event,
       fMainWindow
-    ).requestUpdateView;
+    ).requestPipelinePass;
     if (event.getKind() == AppEvent.Kind.windowClose ||
         event.getKind() == AppEvent.Kind.appQuit) {
       step.keepRunning = false;
@@ -961,7 +971,7 @@ private:
         step.pipelinePass |= pipeline.runSystemEvent(
           event,
           fMainWindow
-        ).requestUpdateView;
+        ).requestPipelinePass;
         continue;
       }
       dispatchDiscreteEvent(event, step);
@@ -972,6 +982,10 @@ private:
   }
 
   void flushUpdatesPhase(ref LoopStep step) {
+    if (fPendingSystemUpdate) {
+      step.systemUpdate = true;
+      fPendingSystemUpdate = false;
+    }
     if (!step.broadcastUpdate && !step.systemUpdate) {
       return;
     }
@@ -1147,6 +1161,7 @@ private:
   Widget[TypeInfo_Class] layerWidgets;
   uint fNextWidgetId = 1;
   bool fHeadlessFullscreen = false;
+  bool fPendingSystemUpdate = false;
   string fHeadlessClipboard;
   SystemCursor fSystemCursor = SystemCursor.default_;
 }
@@ -2711,7 +2726,7 @@ private:
 
 // Dispatch order: capture -> controllers -> bubble. A capture consume skips
 // controllers and bubble; a controller consume skips bubble; otherwise all
-// three run. requestUpdateView of either pass requests a render.
+// three run. requestPipelinePass of either pass requests a render.
 unittest {
   string[] log;
   auto ui = new UiSystemImpl(null);
@@ -5060,4 +5075,146 @@ unittest {
   assert(calls == 1);
   assert(c1.viewCalls == 0);
   assert(c2.viewCalls == 0);
+}
+
+// Hover and press wake StateLookSystem via requestSystemUpdate() without
+// calling update() or updateView() on active controllers.
+unittest {
+  import yguilib.controls.button : ButtonBuilder;
+  import yguilib.controls.checkbox_view : registerCheckbox;
+  import yguilib.controls.options : ActivationOptions;
+  import yguilib.render.render_types : ColorF, RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.widget_view : WidgetViewControllerBase;
+
+  static final class CountingCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      assert(ui !is null);
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  static final class CountingViewCtrl : WidgetViewControllerBase {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      assert(ui !is null);
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(200, 100, "hover_isolation_test");
+  window.create();
+  scope (exit) window.destroy();
+  auto ui = new UiSystemImpl(window);
+  registerCheckbox(ui);
+  auto root = WidgetBuilder.make(ui)
+    .name("root").rect(RectF(0, 0, 200, 100)).build();
+  window.rootWidget = root;
+  const clicked = ui.getEvents().register("test.hover.iso.clicked");
+  ButtonBuilder hb;
+  hb.activation(ActivationOptions.fromAction(clicked))
+    .hoverColors(ColorF(1, 0, 0, 1), ColorF(1, 1, 0, 1))
+    .build(ui, root, RectF(10, 10, 80, 30));
+  auto looks = ui.findWidgetSystem!StateLookSystem();
+  ui.pipeline.updateAndRender(window);
+
+  auto ctrl = new CountingCtrl(ui);
+  auto viewCtrl = new CountingViewCtrl(ui);
+  ui.pushController(ctrl);
+  ui.pushController(viewCtrl);
+
+  ui.sendAppEvent(AppEvent.mouseEvent(
+    AppEvent.Kind.mouseMotion, AppEvent.MouseData(0, 20, 20, 0, 0, 0, 0)
+  ));
+  assert(ui.stepForTest());
+  assert(looks.isAnyAnimating());
+  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
+  assert(viewCtrl.updateCalls == 0 && viewCtrl.viewCalls == 0);
+
+  ui.sendAppEvent(AppEvent.mouseEvent(
+    AppEvent.Kind.mouseButtonDown, AppEvent.MouseData(0, 20, 20, 0, 0, 0, 1)
+  ));
+  assert(ui.stepForTest());
+  assert(looks.isAnyAnimating());
+  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
+  assert(viewCtrl.updateCalls == 0 && viewCtrl.viewCalls == 0);
+}
+
+// requestSystemUpdate() idle/wake contract: idle wait timeout is -1,
+// becomes 0 when requested, runs SystemPhase.update once without waking
+// controllers, then returns to -1.
+unittest {
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static final class UpdateCountSystem : WidgetSystem {
+    int calls = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.update;
+    }
+
+    override void update(ref WidgetSystemContext ctx) {
+      calls++;
+    }
+  }
+
+  static final class NoWakeCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto sys = new UpdateCountSystem();
+  ui.registerWidgetSystem(sys);
+  auto ctrl = new NoWakeCtrl(ui);
+  ui.pushController(ctrl);
+
+  assert(ui.getNextWaitTimeoutMs() == -1);
+  ui.requestSystemUpdate();
+  assert(ui.getNextWaitTimeoutMs() == 0);
+  assert(ui.hasPendingQueuedWork());
+
+  assert(ui.runEventLoopStep());
+  assert(sys.calls == 1);
+  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
+  assert(ui.getNextWaitTimeoutMs() == -1);
+  assert(!ui.hasPendingQueuedWork());
 }

@@ -107,7 +107,8 @@ PressState pressStateFromWidget(Widget w) {
 /// flag `flag` (`"byMouse"` or `"byKey"`).
 struct PressMark(string flag) {
   /// Moves the mark to `next` (null = none). When that changes something,
-  /// requests an update through `host` (allowed to be null: no request).
+  /// calls `requestSystemUpdate()` on `host` (allowed to be null: no
+  /// request).
   void moveTo(PressState next, WidgetSystemHost host) {
     if (next is fState) {
       return;
@@ -120,7 +121,7 @@ struct PressMark(string flag) {
       __traits(getMember, fState, flag) = true;
     }
     if (host !is null) {
-      host.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+      host.requestSystemUpdate();
     }
   }
 
@@ -147,7 +148,8 @@ HoverState hoverStateFromWidget(Widget w) {
 /// The one `HoverState` that is hovered.
 struct HoverMark {
   /// Moves the mark to `next` (null = none). When that changes something,
-  /// requests an update through `host` (allowed to be null: no request).
+  /// calls `requestSystemUpdate()` on `host` (allowed to be null: no
+  /// request).
   void moveTo(HoverState next, WidgetSystemHost host) {
     if (next is fState) {
       return;
@@ -161,7 +163,7 @@ struct HoverMark {
       fState.wasEntered = true;
     }
     if (host !is null) {
-      host.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+      host.requestSystemUpdate();
     }
   }
 

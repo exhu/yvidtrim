@@ -1565,7 +1565,7 @@ unittest {
 
   auto res = inputSys.handleEvent(motion, ctx);
   assert(!res.consumed);
-  assert(!res.requestUpdateView);
+  assert(!res.requestPipelinePass);
 
   // postLayout triggers refreshHover
   inputSys.postLayout(ctx);
@@ -2553,14 +2553,13 @@ unittest {
     mouse(AppEvent.Kind.mouseButtonDown, 10, 1);
     assert(state.byMouse && state.isPressed() && !state.byKey);
   }
-  /// Asserts the flag and the number of update requests since the last call.
+  /// Asserts the flag and the number of system update requests since the last
+  /// call, with no `AppEvent.Kind.update` posted.
   void check(bool pressed, size_t updates) {
     assert(state.byMouse == pressed);
-    assert(host.sentEvents.length == updates);
-    foreach (ref ev; host.sentEvents) {
-      assert(ev.getKind() == AppEvent.Kind.update);
-    }
-    host.sentEvents = null;
+    assert(host.systemUpdateRequests == updates);
+    assert(host.sentEvents.length == 0);
+    host.systemUpdateRequests = 0;
   }
 
   // Drag off, return, release.
@@ -2648,11 +2647,14 @@ unittest {
 
   move(10);
   assert(state.isHovered && state.wasEntered);
-  assert(host.sentEvents.length == 1);
+  assert(host.systemUpdateRequests == 1);
+  assert(host.sentEvents.length == 0);
   move(12);
-  assert(host.sentEvents.length == 1);
+  assert(host.systemUpdateRequests == 1);
+  assert(host.sentEvents.length == 0);
   move(40);
   assert(!state.isHovered);
+  assert(host.sentEvents.length == 0);
 
   // Disabled, then enabled again below a resting pointer.
   move(10);

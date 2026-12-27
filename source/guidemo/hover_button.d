@@ -678,6 +678,7 @@ unittest {
     override void sendAppEvent(AppEvent ev) {
       sentEvents ~= ev;
     }
+    override void requestSystemUpdate() {}
     override TimerId startControllerTimer(
       Controller target,
       uint intervalMs,

@@ -635,7 +635,7 @@ version (unittest) {
       }
       const SystemEventResult res = fs.handleEvent(ev, ctx);
       return SystemEventResult(
-        res.consumed, res.requestUpdateView || cap.requestUpdateView
+        res.consumed, res.requestPipelinePass || cap.requestPipelinePass
       );
     }
 
@@ -706,7 +706,7 @@ unittest {
   AppEvent ev;
   auto res = fs.handleEvent(ev, ctx);
   assert(!res.consumed);
-  assert(!res.requestUpdateView);
+  assert(!res.requestPipelinePass);
   assert(fs.getFocusedWidget() is null);
   assert(!fs.getFocusVisible());
 }
@@ -968,7 +968,7 @@ unittest {
     AppEvent.Kind.mouseMotion,
     AppEvent.MouseData(1, 115, 15, 0, 0, 0, 0, false, 0)
   ));
-  assert(!res.consumed && !res.requestUpdateView);
+  assert(!res.consumed && !res.requestPipelinePass);
   assert(tb.fs.getFocusedWidget() is a);
 }
 
@@ -1035,7 +1035,7 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.a, Scancode.a, 0, false)
   ));
-  assert(!res.consumed && res.requestUpdateView);
+  assert(!res.consumed && res.requestPipelinePass);
   assert(tb.fs.getFocusedWidget() is null);
 }
 
@@ -1081,7 +1081,7 @@ unittest {
     AppEvent.Kind.mouseButtonDown,
     AppEvent.MouseData(1, 10, 10, 0, 0, 0, 1, true, 1)
   ));
-  assert(res.requestUpdateView);
+  assert(res.requestPipelinePass);
   assert(!tb.fs.getFocusVisible());
   assert(a.getDirty());
   tb.fs.focusWidget(a);
