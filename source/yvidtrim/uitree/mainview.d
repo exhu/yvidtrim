@@ -490,6 +490,7 @@ void buildViewport(
 
   auto swModel = new SwitcherModel();
   swModel.selectName(stream !is null ? "videoSurface" : "noVideoLabel");
+  ui.getModelStore().registerForWidget(widgets.videoViewport, swModel);
   auto swTracker = ModelTracker!SwitcherModel(swModel);
 
   widgets.videoContentSwitcher = WidgetBuilder.make(ui)

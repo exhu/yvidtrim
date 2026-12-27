@@ -8,16 +8,18 @@ control automatic view/controller updates with explicit ownership and lifetimes.
 Based on reading `yguilib/`, `source/yvidtrim/`, and `source/guidemo/` as of
 the current tree. All proposed APIs are design sketches (not yet implemented).
 
-> **Status:** **Phase 1 (Part 1 / Tier 1) is implemented** via
-> `plans/uisystem-pipeline-phase1.md` (phases 01-04): `LoopStep`, symmetric
+> **Status:** **Phase 1 (Tier 1) and Phase 2 (Tier 2) are implemented** via
+> `plans/uisystem-pipeline-phase1.md` (phases 01-04) and
+> `plans/uisystem-pipeline-phase2.md` (phases 01-05): `LoopStep`, symmetric
 > pre/post-timed `flushUpdatesPhase()`, uniform `Effects.quit` stop behavior,
-> `WidgetSystemHost.requestSystemUpdate()` (hover/press wakes `StateLookSystem`
-> without broadcasting to controllers), `SystemEventResult.requestPipelinePass`
-> (renamed from `requestUpdateView`), `EventLoop` extracted to
-> `yguilib/source/yguilib/internal/event_loop.d`, integration tests moved to
-> `yguilib/source/yguilib/internal/uisystem_test.d`, and
-> `runQueuedSteps`/`runQueuedEvents` gated under `version (unittest)`.
-> Phases 2 and 3 (Tiers 2 and 3) remain proposed.
+> `WidgetSystemHost.requestSystemUpdate()`,
+> `SystemEventResult.requestPipelinePass`, `EventLoop`
+> (`yguilib/source/yguilib/internal/event_loop.d`), `ModelStore`
+> (`yguilib/source/yguilib/model_store.d`) with
+> `ModelHandle!T`/`ModelReader!T`, `removeController`, selective
+> `onModelsChanged` wakeups (system models, `PressActionSystem`,
+> `SwitcherSystem`, `TextEditSystem`), and registered production models.
+> Phase 3 (Tier 3) remains proposed.
 
 ---
 

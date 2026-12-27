@@ -4927,3 +4927,122 @@ unittest {
     win.getClearColor() == darkPalette.colorFromRole(ColorRole.windowBg)
   );
 }
+
+// Registered SwitcherModel & TextEditModel wake their systems via
+// onModelsChanged on a clean tree without Effects.update; hover
+// (requestSystemUpdate) runs StateLookSystem only.
+unittest {
+  import yguilib.controls.text_input : TextInputBuilder;
+  import yguilib.model : ModelTracker;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.builder : WidgetBuilder;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+  import yguilib.widgets.text_edit_comp : TextEditModel;
+
+  static final class UpdateSpy : WidgetSystem {
+    int updates = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.update;
+    }
+
+    override void update(ref WidgetSystemContext ctx) {
+      updates++;
+    }
+  }
+
+  static final class CtrlSpy : DefaultController {
+    int updates = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updates++;
+      return Effects();
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(300, 200, "test_sw_te_model_wakeup");
+  win.create();
+  scope (exit) win.destroy();
+
+  auto ui = new UiSystemImpl(win);
+  auto root = WidgetBuilder.make(ui)
+    .name("root")
+    .rect(RectF(0, 0, 300, 200))
+    .build();
+  win.rootWidget = root;
+
+  auto swModel = new SwitcherModel();
+  swModel.selectNone = true;
+  ui.getModelStore().registerForWidget(root, swModel);
+  auto swTracker = ModelTracker!SwitcherModel(swModel);
+
+  auto box = WidgetBuilder.make(ui)
+    .parent(root)
+    .name("swBox")
+    .rect(RectF(0, 0, 120, 60))
+    .switcher(swTracker)
+    .switcherHideWhenEmpty(true)
+    .build();
+  auto childA = WidgetBuilder.make(ui)
+    .parent(box)
+    .name("childA")
+    .rect(RectF(0, 0, 120, 60))
+    .build();
+
+  auto teModel = new TextEditModel();
+  teModel.text = "alpha";
+  ui.getModelStore().registerForWidget(root, teModel);
+  auto teTracker = ModelTracker!TextEditModel(teModel);
+
+  TextInputBuilder tb;
+  auto edit = tb.name("edit")
+    .tracker(teTracker)
+    .contextMenu(false)
+    .build(ui, root, RectF(0, 80, 120, 30));
+
+  auto sysSpy = new UpdateSpy();
+  ui.registerWidgetSystem(sysSpy);
+  auto ctrlSpy = new CtrlSpy(ui);
+  ui.pushController(ctrlSpy);
+
+  ui.getSystemPipeline().updateAndRender(win);
+  assert(!box.visible && !childA.visible);
+  assert(edit.components.textEdit.getDisplayText() == "alpha");
+  assert(!root.isTreeDirty());
+
+  // 1. Committing SwitcherModel reveals hideWhenEmpty switcher in one step.
+  auto sm = swTracker.edit();
+  sm.selectName("childA");
+  swTracker.commit(sm);
+  assert(ui.stepForTest());
+  assert(box.visible && childA.visible);
+  assert(ctrlSpy.updates == 0);
+  assert(!root.isTreeDirty());
+
+  // 2. Committing TextEditModel refreshes the widget in one step.
+  auto tm = teTracker.edit();
+  tm.text = "beta";
+  tm.cursor = 4;
+  tm.selStart = 4;
+  tm.selEnd = 4;
+  teTracker.commit(tm);
+  assert(ui.stepForTest());
+  assert(edit.components.textEdit.getDisplayText() == "beta");
+  assert(ctrlSpy.updates == 0);
+  assert(!root.isTreeDirty());
+
+  // 3. Hover (requestSystemUpdate) wakes StateLookSystem only.
+  const int prevSysUpdates = sysSpy.updates;
+  ui.requestSystemUpdate();
+  assert(ui.stepForTest());
+  assert(sysSpy.updates == prevSysUpdates + 1);
+  assert(ctrlSpy.updates == 0);
+}

@@ -61,6 +61,7 @@ final class CanvasPage {
     root.name = "canvasPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
+    ui.getModelStore().registerForWidget(root, swModel);
 
     // logs an error and returns null on failure; drawImages handles it
     sampleImage = Image.loadFromMemory(sampleImagePng);
@@ -73,6 +74,12 @@ final class CanvasPage {
     assert(root !is null);
   }
 
+  /// Selects the slot 7 card from the model in `slot7Switcher`.
+  /// Call from `Controller.update()`, never from `updateView()`.
+  void syncModels() {
+    syncSlot7();
+  }
+
   /**
    * Marks the animated custom-draw widgets dirty when the model changed.
    * Returns true if they were invalidated.
@@ -81,7 +88,6 @@ final class CanvasPage {
     if (!tracker.update()) {
       return false;
     }
-    syncSlot7();
     strokesWidget.update(WidgetUpdateScope.visuals);
     transformsWidget.update(WidgetUpdateScope.visuals);
     // the blits rotate and a [P] request is consumed by the draw
@@ -1211,6 +1217,7 @@ unittest {
   m = tracker.edit();
   m.slot7 = CanvasSlot7.interop;
   tracker.commit(m);
+  page.syncModels();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is interopCard);
   assert(
@@ -1220,6 +1227,7 @@ unittest {
   m = tracker.edit();
   m.slot7 = CanvasSlot7.offscreen;
   tracker.commit(m);
+  page.syncModels();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is offscreenCard);
   assert(
@@ -1229,6 +1237,7 @@ unittest {
   m = tracker.edit();
   m.slot7 = CanvasSlot7.patterns;
   tracker.commit(m);
+  page.syncModels();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is patternsCard);
   assert(
@@ -1238,6 +1247,7 @@ unittest {
   m = tracker.edit();
   m.slot7 = CanvasSlot7.text;
   tracker.commit(m);
+  page.syncModels();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is textCard);
 

@@ -79,6 +79,24 @@ final class TextEditPage {
     root.name = "textEditPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
+    import yguilib.model_store : ModelStore;
+
+    auto store = ui.getModelStore();
+    static void registerTracker(
+      ModelStore s,
+      Widget owner,
+      ref ModelTracker!TextEditModel tr
+    ) {
+      if (!tr.getModel().isRegisteredInStore()) {
+        auto m = tr.edit();
+        s.registerForWidget(owner, m);
+        tr.commit(m);
+      }
+    }
+    registerTracker(store, root, this.trackers.any);
+    registerTracker(store, root, this.trackers.timecode);
+    registerTracker(store, root, this.trackers.fileName);
+    registerTracker(store, root, this.trackers.clipboard);
 
     auto anyW = buildEditSection(
       EditSection(

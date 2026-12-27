@@ -129,6 +129,10 @@ final class FileDialogEntry {
     pathText = new TextEditModel();
     nameText = new TextEditModel();
     folderName = new TextEditModel();
+    auto store = ui.getModelStore();
+    store.registerForWidget(card, pathText);
+    store.registerForWidget(card, nameText);
+    store.registerForWidget(card, folderName);
     filterModel = new ComboBoxModel();
     hiddenModel = new CheckboxStateModel();
     listModel = new VirtListModel();

@@ -73,6 +73,7 @@ final class DemoView {
     UiLayers layers = layersBuilder.build(this.ui);
     view = layers.root;
     content = layers.content;
+    ui.getModelStore().registerForWidget(content, swModel);
 
     buildHeader(this.ui);
     buildStatusBar();

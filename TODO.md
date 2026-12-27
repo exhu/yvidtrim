@@ -1,5 +1,5 @@
-- implement phases 2-3 of @documentation/uisystem-pipeline-simplification.md
-  (phase 1 done)
+- implement phase 3 of @documentation/uisystem-pipeline-simplification.md
+  (phases 1-2 done)
 - reevaluate after pipeline simplification: remove boilerplate (@documentation/cut-boilerplate-tips.md)
 partially done: updateView returns void. Other points are debatable.
 

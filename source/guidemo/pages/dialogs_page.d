@@ -69,7 +69,8 @@ final class DialogsPage {
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!DialogsPageEvents("guidemo.dialogs");
     tracker = ModelTracker!DialogsPageModel.from(modelTracker);
-    titleTracker = ModelTracker!TextEditModel(new TextEditModel());
+    auto titleModel = new TextEditModel();
+    titleTracker = ModelTracker!TextEditModel(titleModel);
     keepModel = new CheckboxStateModel();
     copyToControlModels(tracker.getModel(), titleTracker, keepModel);
     root = WidgetBuilder.make(ui)
@@ -77,6 +78,7 @@ final class DialogsPage {
       .name("dialogsPage")
       .rect(RectF(0, 0, 1280, 720))
       .build();
+    ui.getModelStore().registerForWidget(root, titleModel);
 
     buildOpenSection();
     buildLogSection();

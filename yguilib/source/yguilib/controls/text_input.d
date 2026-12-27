@@ -327,6 +327,9 @@ struct TextInputBuilder {
       .cursorCapture(CursorCapture.capture)
       .component(comp)
       .build();
+    if (auto sys = ui.findWidgetSystem!TextEditSystem()) {
+      sys.watchWidget(w);
+    }
     if (fContextMenu) {
       attachContextMenu(ui, w);
     }

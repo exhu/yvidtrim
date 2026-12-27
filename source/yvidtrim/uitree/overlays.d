@@ -559,7 +559,9 @@ void buildJumpOverlay(
     .closeEvent(nullEventId)
     .build(ui, ow.jumpCard);
 
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  auto jumpModel = new TextEditModel();
+  ui.getModelStore().registerForWidget(ow.jumpCard, jumpModel);
+  auto tracker = ModelTracker!TextEditModel(jumpModel);
   ow.fJumpEditTracker = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
   ow.jumpEdit = eb.name("jumpEdit")
@@ -685,7 +687,9 @@ Widget buildNumberField(
     .textAlign(TextLabel.Alignment.left)
     .build();
 
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  auto fieldModel = new TextEditModel();
+  ui.getModelStore().registerForWidget(row, fieldModel);
+  auto tracker = ModelTracker!TextEditModel(fieldModel);
   trackerSlot = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
   Widget edit = eb.name(namePrefix ~ "Edit")
@@ -1425,7 +1429,9 @@ void buildOutputDirSection(
     .textAlign(TextLabel.Alignment.left)
     .build();
 
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  auto outDirModel = new TextEditModel();
+  ui.getModelStore().registerForWidget(row, outDirModel);
+  auto tracker = ModelTracker!TextEditModel(outDirModel);
   ow.fOutputDirTracker = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
   ow.optionsOutputDirEdit = eb
@@ -1569,7 +1575,9 @@ void buildUiScaleOverlay(
     "uiScaleDownBtn", "-", events.uiScaleDown,
     uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
   ));
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
+  auto uiScaleModel = new TextEditModel();
+  ui.getModelStore().registerForWidget(ow.uiScaleCard, uiScaleModel);
+  auto tracker = ModelTracker!TextEditModel(uiScaleModel);
   ow.fUiScaleEditTracker = ModelTracker!TextEditModel.from(tracker);
   TextInputBuilder eb;
   ow.uiScaleEdit = eb.name("uiScaleEdit")

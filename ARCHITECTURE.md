@@ -30,8 +30,8 @@ yvidtrim/
 ├── yguilib/               # Independent GUI library (no yvidtrim dependency)
 │   ├── source/yguilib/
 │   │   ├── app.d, window.d, controller.d # App; Window (GL); Controllers
-│   │   ├── uisystem.d, model.d, model_registry.d, settings.d, timers.d
-│   │   ├── style.d, theme.d, common.d # Theme; formatByteSize
+│   │   ├── uisystem.d, model.d, model_store.d, model_registry.d, settings.d
+│   │   ├── timers.d, style.d, theme.d, common.d # Theme; formatByteSize
 │   │   ├── clibs/         # extern(C) D bindings for yguilib-clibs
 │   │   ├── commands/      # registry, context, bindings_json; internal/
 │   │   ├── controls/      # Reusable UI controls
@@ -168,13 +168,16 @@ selection and sends `FileDialogEvents.result` once closed.
 ```
 EventLoop.runStep() (internal/event_loop.d; LoopStep state, uniform quit):
   ├─► 1. drainEventsPhase(): capture -> ctrls -> bubble; systemUpdate wakes
-  │        SystemPhase.update only (hover/press -> StateLook, no ctrl broadcast)
-  ├─► 2. flushUpdatesPhase(): Controller.update() (if broadcast) + SystemPhase
+  │        SystemPhase.update only (StateLookSystem; no ctrl/system scan)
+  ├─► 2. flushUpdatesPhase(): bounded convergence draining ModelStore dirty
+  │        slots (ModelHandle/ModelReader lifetimes, removeController cleanup)
+  │        to subscribed systems (onModelsChanged), controllers, and views;
+  │        runs broadcast Controller.update()/SystemPhase.update when requested
   ├─► 3. runTimedPhase(): TimerService.onTimer, FrameClock.onFrame -> Effects
   ├─► 4. flushUpdatesPhase(): same-step sync for timed Effects.update (O(1))
   ▼
-  5. presentPhase(): dirty Controller.updateView() (oldest first) -> View.update
-       └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
+  5. presentPhase(): dirty Controller.updateView() (oldest first) + watched
+       ModelStore views -> tracker.update(), widget.update(scope)
 ```
 
 ### 3. Layout & Render Pipeline Pass

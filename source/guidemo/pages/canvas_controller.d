@@ -68,6 +68,7 @@ final class CanvasPageController : DefaultController {
   override Effects update() {
     const bool demoChanged = demoTracker.update();
     const bool pageChanged = tracker.update();
+    page.syncModels();
     syncAnimTimer();
     const bool statusChanged = syncPageStatus(
       demoTracker,

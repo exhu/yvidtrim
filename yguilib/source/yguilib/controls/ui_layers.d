@@ -80,9 +80,11 @@ struct DialogLayerBuilder {
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
     const string layerName = fSpec.resolvedName();
-    auto b = fSpec.startSwitcherLayer(
+    auto started = fSpec.startSwitcherLayer(
       ui, parent, ui.getEvents().set!UiLayerEvents().dialogBackdropDown
-    ).flexColumn()
+    );
+    auto b = started.builder
+      .flexColumn()
       .justify(JustifyContent.center)
       .alignItems(AlignItems.center)
       // While visible, the layer is the focus scope and its only group.
@@ -90,7 +92,7 @@ struct DialogLayerBuilder {
       .focusSkip(true)
       .focusGroupName(layerName)
       .component(new DialogLayerComponent());
-    return finishLayer!DialogLayerComponent(ui, b);
+    return finishLayer!DialogLayerComponent(ui, b, started.switcherModel);
   }
 
 private:
@@ -128,10 +130,12 @@ struct PopupMenuLayerBuilder {
   /// `ui`. Asserts that no other live popup menu layer is registered.
   Widget build(UiSystem ui, Widget parent) {
     assert(ui !is null, "ui must not be null");
-    auto b = fSpec.startSwitcherLayer(
+    auto started = fSpec.startSwitcherLayer(
       ui, parent, ui.getEvents().set!UiLayerEvents().popupMenuBackdropDown
-    ).component(new PopupMenuLayerComponent());
-    return finishLayer!PopupMenuLayerComponent(ui, b);
+    );
+    auto b = started.builder
+      .component(new PopupMenuLayerComponent());
+    return finishLayer!PopupMenuLayerComponent(ui, b, started.switcherModel);
   }
 
 private:
@@ -309,9 +313,14 @@ struct OverlayLayerSpec {
     return orDefault(fName, fDefaultName);
   }
 
+  struct SwitcherLayerStart {
+    WidgetBuilder builder;
+    SwitcherModel switcherModel;
+  }
+
   /// Starts a hidden, hittable, full-window switcher overlay layer.
   /// `parent` is allowed to be null.
-  WidgetBuilder startSwitcherLayer(
+  SwitcherLayerStart startSwitcherLayer(
     UiSystem ui,
     Widget parent,
     EventId defaultBackdropEvent
@@ -334,7 +343,7 @@ struct OverlayLayerSpec {
     if (!clickEvent.isNull) {
       b.onMouseDown(clickEvent);
     }
-    return b;
+    return SwitcherLayerStart(b, switcherModel);
   }
 
 private:
@@ -344,10 +353,16 @@ private:
   EventChoice fMouseDownEvent;
 }
 
-/// Builds `b` and registers the layer with `ui` as the layer for its
-/// component `C`, which `b` must set.
-Widget finishLayer(C)(UiSystem ui, WidgetBuilder b) {
+/// Builds `b`, registers `swModel` for the layer widget, subscribes
+/// `SwitcherSystem`, and registers the layer with `ui` for component `C`.
+Widget finishLayer(C)(UiSystem ui, WidgetBuilder b, SwitcherModel swModel) {
+  import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+
   Widget layer = b.build();
+  ui.getModelStore().registerForWidget(layer, swModel);
+  if (auto sys = ui.findWidgetSystem!SwitcherSystem()) {
+    sys.watchWidget(layer);
+  }
   ui.registerLayerWidget!C(layer);
   return layer;
 }

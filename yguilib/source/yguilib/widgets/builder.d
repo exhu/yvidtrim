@@ -953,9 +953,14 @@ final class WidgetBuilder {
 
   /// Attaches a `SwitcherComponent` tracking `tracker`'s `SwitcherModel`.
   WidgetBuilder switcher(ref ModelTracker!SwitcherModel tracker) {
+    import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+
     fWidget.components.switcher = new SwitcherComponent(
       ModelTracker!SwitcherModel.from(tracker)
     );
+    if (auto sys = fUi.findWidgetSystem!SwitcherSystem()) {
+      sys.watchWidget(fWidget);
+    }
     return this;
   }
 

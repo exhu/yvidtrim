@@ -10,8 +10,10 @@ import std.math : floor;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.events.keyboard : Keycode, Keymod, Scancode;
+import yguilib.internal.allochelpers : ReusableArray;
 import yguilib.internal.common : absContentRect, hitTestTopmost,
   scopeRootFromRoot;
+import yguilib.model_store : ModelSlotId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.timers : invalidTimerId, TimerId, TimerMode;
 import yguilib.widgets.widget : isEffectivelyEnabled, Widget, WidgetUpdateScope;
@@ -36,17 +38,34 @@ final class TextEditSystem : WidgetSystem {
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.capture | SystemPhase.event | SystemPhase.update |
-      SystemPhase.preLayout;
+    return SystemPhase.capture | SystemPhase.event | SystemPhase.preLayout;
   }
 
   override void onUnregister() {
+    fWatched.clear();
     stopBlink();
     stopTextInput();
     endDrag();
     focused = null;
     needsRefresh = false;
     super.onUnregister();
+  }
+
+  /// Subscribes `w` (allowed to be null) to `onModelsChanged` when its
+  /// `TextEditModel` is registered in the host's `ModelStore`.
+  package(yguilib) void watchWidget(Widget w) {
+    if (w is null || w.getReleased() || w.components.textEdit is null ||
+        host is null || host.getModelStore() is null) {
+      return;
+    }
+    const ModelSlotId slot =
+      w.components.textEdit.tracker.getModel().getSlotId();
+    if (slot.isNull) {
+      return;
+    }
+    if (fWatched.addUnique(w)) {
+      host.getModelStore().watchSystem(slot, this);
+    }
   }
 
   /**
@@ -132,8 +151,16 @@ final class TextEditSystem : WidgetSystem {
     return SystemEventResult(consumed, false);
   }
 
-  override void update(ref WidgetSystemContext ctx) {
-    syncModels(ctx);
+  override bool onModelsChanged(ref WidgetSystemContext ctx) {
+    if (focused !is null) {
+      syncModel(focused, ctx);
+    }
+    foreach (w; fWatched[]) {
+      if (w !is null && !w.getReleased() && w !is focused) {
+        syncModel(w, ctx);
+      }
+    }
+    return false;
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
@@ -162,6 +189,9 @@ final class TextEditSystem : WidgetSystem {
   }
 
   override void onWidgetReleased(Widget w) {
+    if (w !is null) {
+      unwatchWidget(w);
+    }
     if (w !is null && w is dragEdit) {
       endDrag();
     }
@@ -468,13 +498,39 @@ private:
   /// Syncs every visible text edit and the focused one with its model.
   void syncModels(ref WidgetSystemContext ctx) {
     if (focused !is null) {
+      watchWidget(focused);
       syncModel(focused, ctx);
     }
     foreach (ref vw; ctx.getPreLayoutWidgets()) {
-      if (vw.widget !is null && vw.widget !is focused) {
-        syncModel(vw.widget, ctx);
+      if (vw.widget !is null && vw.widget.components.textEdit !is null) {
+        watchWidget(vw.widget);
+        if (vw.widget !is focused) {
+          syncModel(vw.widget, ctx);
+        }
       }
     }
+  }
+
+  void unwatchWidget(Widget w) {
+    if (!fWatched.removeFirst(w)) {
+      return;
+    }
+    if (w.components.textEdit is null || host is null ||
+        host.getModelStore() is null) {
+      return;
+    }
+    const ModelSlotId slot =
+      w.components.textEdit.tracker.getModel().getSlotId();
+    if (slot.isNull || !host.getModelStore().isAlive(slot)) {
+      return;
+    }
+    foreach (other; fWatched[]) {
+      if (other.components.textEdit !is null &&
+          other.components.textEdit.tracker.getModel().getSlotId() == slot) {
+        return;
+      }
+    }
+    host.getModelStore().unwatchSystem(slot, this);
   }
 
   /// Shows a new model version; during a session only a changed model
@@ -781,6 +837,7 @@ private:
   /// Window SDL text input was started on; null when stopped.
   Window textInputWindow;
   TimerId blinkTimerId = invalidTimerId;
+  ReusableArray!Widget fWatched;
 }
 
 /// True when `w` (allowed to be null) is a live, enabled text edit.
@@ -1203,7 +1260,7 @@ version (unittest) {
         m.selStart = 0;
         m.selEnd = 0;
       });
-      sys.update(ctx);
+      sys.preLayout(ctx);
     }
   }
 }
@@ -1214,7 +1271,7 @@ unittest {
   auto f = new EditFixture("hello");
   assert((f.sys.getPhases() & SystemPhase.capture) != 0);
   assert((f.sys.getPhases() & SystemPhase.event) != 0);
-  assert((f.sys.getPhases() & SystemPhase.update) != 0);
+  assert((f.sys.getPhases() & SystemPhase.update) == 0);
   assert((f.sys.getPhases() & SystemPhase.preLayout) != 0);
 
   // Nothing focused: text and keys pass through.
@@ -1277,14 +1334,14 @@ unittest {
   p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "hello!");
 
-  // The controller accepts: the update phase shows the new model text.
+  // The controller accepts: preLayout/onModelsChanged shows the new model text.
   f.editModel((TextEditModel m) {
     m.text = p.text;
     m.cursor = p.cursor;
     m.selStart = p.selStart;
     m.selEnd = p.selEnd;
   });
-  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
   assert(f.comp.getDisplayText() == "hello!" && !f.comp.isEditing());
   f.sys.onUnregister();
 }
@@ -1357,7 +1414,7 @@ unittest {
     m.selEnd = 4;
     m.cursor = 1;
   });
-  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
   f.key(Keycode.right, Scancode.right, shift);
   assert(f.comp.draft.anchor == 4 && f.comp.draft.cursor == 2);
   f.sys.onUnregister();
@@ -1423,7 +1480,7 @@ unittest {
     m.selStart = 1;
     m.selEnd = 1;
   });
-  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
   assert(f.comp.isEditing() && f.comp.getDisplayText() == "new");
   assert(f.comp.draft.cursor == 1);
 
@@ -1462,7 +1519,6 @@ unittest {
     m.selStart = sel[1];
     m.selEnd = sel[2];
   });
-  f.sys.update(f.ctx);
   f.sys.preLayout(f.ctx);
   assert(f.comp.isEditing() && f.comp.getDisplayText() == "abcde");
   assert(f.comp.draft.anchor == 5 && f.comp.draft.cursor == 4);
@@ -1479,7 +1535,7 @@ unittest {
     m.selStart = 1;
     m.selEnd = 1;
   });
-  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
   assert(f.comp.draft.cursor == 1);
 
   // A model text change during a session replaces the draft.
@@ -1491,7 +1547,7 @@ unittest {
     m.selStart = 2;
     m.selEnd = 2;
   });
-  f.sys.update(f.ctx);
+  f.sys.preLayout(f.ctx);
   assert(f.comp.isEditing() && f.comp.getDisplayText() == "zz");
   f.sys.onUnregister();
 }
@@ -1891,4 +1947,37 @@ unittest {
   f.host.clearFocus();
   f.send(AppEvent(AppEvent.Kind.update));
   assert(f.countNamed("yguilib.textedit.edited") == 0);
+}
+
+// ModelStore-driven onModelsChanged syncs watched text edits without
+// SystemPhase.update, and onWidgetReleased unwatches the slot.
+unittest {
+  import yguilib.model_store : ModelStore;
+
+  auto f = new EditFixture("init");
+  auto store = new ModelStore();
+  f.host.modelStore = store;
+  store.registerForWidget(f.edit, f.model);
+  f.sys.watchWidget(f.edit);
+  assert((f.sys.getPhases() & SystemPhase.update) == 0);
+
+  f.editModel((TextEditModel m) {
+    m.text = "updated";
+    m.cursor = 7;
+    m.selStart = 7;
+    m.selEnd = 7;
+  });
+  assert(!f.sys.onModelsChanged(f.ctx));
+  assert(f.comp.getDisplayText() == "updated");
+
+  f.sys.onWidgetReleased(f.edit);
+  f.editModel((TextEditModel m) {
+    m.text = "ignored";
+    m.cursor = 7;
+    m.selStart = 7;
+    m.selEnd = 7;
+  });
+  assert(!f.sys.onModelsChanged(f.ctx));
+  assert(f.comp.getDisplayText() == "updated");
+  f.sys.onUnregister();
 }

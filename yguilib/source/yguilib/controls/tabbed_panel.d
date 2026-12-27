@@ -243,6 +243,7 @@ struct TabbedPanelBuilder {
       .gap(fStyle.panelGap)
       .alignItems(AlignItems.stretch)
       .build();
+    ui.getModelStore().registerForWidget(root, switcherModel);
 
     const ev = ui.getEvents().set!TabControlEvents();
     const EventId targetEvent = fEvent.resolve(ui.getEvents(), ev.switched.id);

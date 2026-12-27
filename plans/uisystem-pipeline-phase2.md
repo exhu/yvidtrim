@@ -84,7 +84,7 @@ must pass `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`.
 - **04** (`plans/uisystem-pipeline-phase2-04.md`) — `done`:
   Migrate system models (`Theme`, `UiSettings`, `CommandState`,
   `CommandBindings`), remove `syncTheme()`, and migrate `PressActionSystem`.
-- **05** (`plans/uisystem-pipeline-phase2-05.md`) — `pending`:
+- **05** (`plans/uisystem-pipeline-phase2-05.md`) — `done`:
   Migrate `SwitcherSystem` & `TextEditSystem` (drop `SystemPhase.update`),
   register their models, update docs & `TODO.md`.
 

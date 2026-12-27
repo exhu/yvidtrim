@@ -5,6 +5,8 @@
  */
 module yguilib.widgets.internal.switcher_system;
 
+import yguilib.internal.allochelpers : ReusableArray;
+import yguilib.model_store : ModelSlotId;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.widget_sync : assignIfChanged;
 import yguilib.widgets.switcher_comp : SwitcherComponent;
@@ -93,7 +95,8 @@ void selectSwitcherChild(
 }
 
 /// Built-in system syncing `SwitcherComponent` widgets from their tracked
-/// `SwitcherModel` in `update` and `preLayout`, and cleaning up on release.
+/// `SwitcherModel` in `onModelsChanged` and `preLayout`, and cleaning up on
+/// release.
 final class SwitcherSystem : WidgetSystem {
   /// Execution priority (before DataSystem=0 and LayoutSystem=0).
   enum int switcherSystemPriority = -50;
@@ -106,11 +109,38 @@ final class SwitcherSystem : WidgetSystem {
   }
 
   override SystemPhase getPhases() const nothrow @safe {
-    return SystemPhase.update | SystemPhase.preLayout;
+    return SystemPhase.preLayout;
   }
 
-  override void update(ref WidgetSystemContext ctx) {
-    syncTree(ctx.root);
+  override void onUnregister() {
+    fWatched.clear();
+    super.onUnregister();
+  }
+
+  /// Subscribes `w` (allowed to be null) to `onModelsChanged` when its
+  /// `SwitcherModel` is registered in the host's `ModelStore`.
+  package(yguilib) void watchWidget(Widget w) {
+    if (w is null || w.getReleased() || w.components.switcher is null ||
+        host is null || host.getModelStore() is null) {
+      return;
+    }
+    const ModelSlotId slot =
+      w.components.switcher.tracker.getModel().getSlotId();
+    if (slot.isNull) {
+      return;
+    }
+    if (fWatched.addUnique(w)) {
+      host.getModelStore().watchSystem(slot, this);
+    }
+  }
+
+  override bool onModelsChanged(ref WidgetSystemContext ctx) {
+    foreach (w; fWatched[]) {
+      if (w !is null && !w.getReleased()) {
+        syncSwitcher(w);
+      }
+    }
+    return false;
   }
 
   override void preLayout(ref WidgetSystemContext ctx) {
@@ -123,6 +153,7 @@ final class SwitcherSystem : WidgetSystem {
     if (w is null) {
       return;
     }
+    unwatchWidget(w);
     // Called before `w` is detached, so its parent is still the switcher.
     Widget parent = w.getParent();
     if (parent is null || parent.getReleased() ||
@@ -133,15 +164,38 @@ final class SwitcherSystem : WidgetSystem {
   }
 
 private:
+  void unwatchWidget(Widget w) {
+    if (!fWatched.removeFirst(w)) {
+      return;
+    }
+    if (w.components.switcher is null || host is null ||
+        host.getModelStore() is null) {
+      return;
+    }
+    const ModelSlotId slot =
+      w.components.switcher.tracker.getModel().getSlotId();
+    if (slot.isNull || !host.getModelStore().isAlive(slot)) {
+      return;
+    }
+    foreach (other; fWatched[]) {
+      if (other.components.switcher !is null &&
+          other.components.switcher.tracker.getModel().getSlotId() == slot) {
+        return;
+      }
+    }
+    host.getModelStore().unwatchSystem(slot, this);
+  }
+
   /// Walks all live widgets from `w` (including hidden `hideWhenEmpty`
   /// switchers) so model changes can reveal a hidden switcher on the same
   /// frame. Returns true if any widget's visibility changed.
-  static bool syncTree(Widget w) {
+  bool syncTree(Widget w) {
     if (w is null || w.getReleased()) {
       return false;
     }
     bool changed = false;
     if (w.components.switcher !is null) {
+      watchWidget(w);
       changed = syncSwitcher(w);
     }
     foreach (child; w.getChildren()) {
@@ -151,17 +205,21 @@ private:
     }
     return changed;
   }
+
+  ReusableArray!Widget fWatched;
 }
 
 ////// TESTS /////
 
-// SwitcherSystem syncs children in update/preLayout, supports hideWhenEmpty
+// SwitcherSystem syncs children via preLayout (unregistered model) and
+// onModelsChanged (ModelStore-registered model), supports hideWhenEmpty
 // (including waking a hidden container), newly added children, and release.
 unittest {
   import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelStore;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.switcher_comp : SwitcherModel;
-  import yguilib.widgets.test_fixture : WidgetFixture;
+  import yguilib.widgets.test_fixture : MockWidgetSystemHost, WidgetFixture;
 
   auto fix = new WidgetFixture();
   auto root = fix.makeRootWithRect(RectF(0, 0, 400, 300));
@@ -180,20 +238,20 @@ unittest {
 
   auto sys = new SwitcherSystem();
   assert(sys.getPriority() == SwitcherSystem.switcherSystemPriority);
-  assert(sys.getPhases() == (SystemPhase.update | SystemPhase.preLayout));
+  assert(sys.getPhases() == SystemPhase.preLayout);
 
   WidgetSystemContext ctx;
   ctx.root = root;
 
   // Initial selectNone: hides children and hides container.
-  sys.update(ctx);
+  sys.preLayout(ctx);
   assert(!box.visible && !a.visible && !b.visible);
 
   // Select "beta" while container is hidden -> wakes container and shows b.
   auto m = tracker.edit();
   m.selectName("beta");
   tracker.commit(m);
-  sys.update(ctx);
+  sys.preLayout(ctx);
   assert(box.visible && !a.visible && b.visible);
 
   // Adding a new child later: preLayout hides it automatically and flags
@@ -220,6 +278,41 @@ unittest {
   m = tracker.edit();
   m.clearSelection();
   tracker.commit(m);
-  sys.update(ctx);
+  sys.preLayout(ctx);
   assert(box.visible && !a.visible && !c.visible);
+
+  // ModelStore-registered switcher: onModelsChanged wakes hidden container
+  // without tree walk, and onWidgetReleased unwatches the slot.
+  auto host = new MockWidgetSystemHost();
+  auto store = new ModelStore();
+  host.modelStore = store;
+  auto regSys = new SwitcherSystem();
+  regSys.onRegister(host);
+
+  auto regBox = fix.makeChildWithRect(root, RectF(0, 0, 400, 300));
+  auto r0 = fix.makeChildWithRect(regBox, RectF(0, 0, 100, 80));
+  auto r1 = fix.makeChildWithRect(regBox, RectF(0, 0, 100, 80));
+  r0.name = "r0";
+  r1.name = "r1";
+  auto regModel = new SwitcherModel();
+  regModel.selectNone = true;
+  store.registerForWidget(regBox, regModel);
+  auto regTr = ModelTracker!SwitcherModel(regModel);
+  auto regComp =
+    new SwitcherComponent(ModelTracker!SwitcherModel.from(regTr));
+  regComp.hideWhenEmpty = true;
+  regBox.components.switcher = regComp;
+
+  regSys.watchWidget(regBox);
+  assert(!regSys.onModelsChanged(ctx));
+  assert(!regBox.visible && !r0.visible && !r1.visible);
+
+  auto rm = regTr.edit();
+  rm.selectName("r1");
+  regTr.commit(rm);
+  assert(!regSys.onModelsChanged(ctx));
+  assert(regBox.visible && !r0.visible && r1.visible);
+
+  regSys.onWidgetReleased(regBox);
+  regSys.onUnregister();
 }
