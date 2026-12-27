@@ -95,11 +95,12 @@ yvidtrim/
   uses `package(<root_pkg>):`/`private:`; scoped imports defer heavy stdlib.
 
 ## Primary Data Flows
+Introduction: documentation/yguilib-architecture-overview.md.
 ### 1. Phased Main Event Loop & Input Dispatch
 ```
 [SDL3 Event / Background Thread Wake]
   ▼ (wait_event if idle, then drain SDL via poll_event -> MessageBus)
-Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
+Phase 1: EventLoop.drainEventsPhase()  (pointer input: logical units)
   ├─► Kind.widgetSystem (any thread) ──► target.handleSystemEvent, no ctrls
   └─► dispatchDiscreteEvent: each pass stops on consume, ends the event
         1. capture: pipeline.handleCaptureEvent() (by capturePriority)
@@ -109,7 +110,7 @@ Phase 1: UiSystemImpl.drainMessageBus()  (pointer input: logical units)
            ├─► TextEdit/TextViewSystem (0) ──► text/IME, commit, copy
            ├─► KeyEvents (1; bubble -60; typed|any), KeyActivation (2: Enter)
            └─► CommandKeySystem (100) ──► key/mouse/gamepad ctx bindings
-        2. controllers newest-to-oldest: handleEvent() ──► dirtyViews etc.
+        2. controllers newest-to-oldest: handleEvent() ──► model commits
         3. bubble: pipeline.handleEvent() (mouse, hover, click focus)
            ├─► InputSystem (0) ──► MouseEvent (incl. wheel) via View renameIds
            │     └─► PressActionSystem (also from keys) ──► event/command
