@@ -71,7 +71,7 @@ EventLoop.runStepBody():
 Each sub-phase is self-contained, fits a single fresh subagent context, and
 must pass `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`.
 
-- **01** (`plans/uisystem-pipeline-phase2-01.md`) — `pending`:
+- **01** (`plans/uisystem-pipeline-phase2-01.md`) — `done`:
   `yguilib.model_store` (`ModelStore`, `ModelSlotId`, `ModelHandle!T`,
   `ModelReader!T`) + `VersionedModel` back-link.
 - **02** (`plans/uisystem-pipeline-phase2-02.md`) — `pending`:

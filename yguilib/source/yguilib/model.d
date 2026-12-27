@@ -1,5 +1,7 @@
 module yguilib.model;
 
+import yguilib.model_store : ModelSlotId, ModelStore, nullModelSlotId;
+
 alias ModelVersion = size_t;
 
 
@@ -21,6 +23,16 @@ abstract class VersionedModel {
     return fModelVersion;
   }
 
+  /// Returns the store slot id, or `nullModelSlotId` when unregistered.
+  ModelSlotId getSlotId() const nothrow @safe @nogc {
+    return fSlot;
+  }
+
+  /// Returns true when this model is registered in a `ModelStore`.
+  bool isRegisteredInStore() const nothrow @safe @nogc {
+    return fStore !is null && !fSlot.isNull;
+  }
+
   /// mark dirty
   void edit() {
     assert(!editStarted, "contains previously undeclared changes");
@@ -32,7 +44,14 @@ abstract class VersionedModel {
     assert(editStarted, "changes not previously declared");
     fModelVersion += 1;
     editStarted = false;
+    if (fStore !is null) {
+      fStore.markDirty(fSlot.index);
+    }
   }
+
+package(yguilib):
+  ModelStore fStore; // allowed to be null when unregistered/standalone
+  ModelSlotId fSlot = nullModelSlotId;
 
 private:
   ModelVersion fModelVersion = 1;
