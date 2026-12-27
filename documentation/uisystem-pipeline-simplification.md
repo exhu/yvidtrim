@@ -37,11 +37,18 @@ harder to follow than necessary:
 
 ### Summary of Recommended Tiers
 
-| Tier | Scope | Main Payoff | Risk |
-|---|---|---|---|
-| **1. Explicit Loop Pipeline** | `uisystem_impl.d`, `system.d`, `press_support.d` | Single `LoopStep` state, symmetric timer/frame sync, no hover broadcast storm, clear naming | Low |
-| **2. `ModelStore` + Ownership** | `yguilib.model`, `model_store.d`, `uisystem_impl.d`, systems, controls | Automatic dirty tracking, selective controller/view/system wakeups, compile-time read/write split, explicit widget/controller lifetimes | Medium |
-| **3. `Controller` Contract Collapse** | `controller.d`, composite controls, `yvidtrim`, `guidemo` | Drop `Effects`, `HandleResult`, `AppEvent.Kind.update`, `syncModels()` dual trackers, and forwarding `updateView()` | Medium-High |
+- **Tier 1 — Explicit Loop Pipeline** (`uisystem_impl.d`, `system.d`,
+  `press_support.d`) — *Low risk*:
+  Single `LoopStep` state, symmetric timer/frame sync, no hover broadcast
+  storm, clear naming, extracted `EventLoop` + test split.
+- **Tier 2 — `ModelStore` + Ownership** (`yguilib.model`, `model_store.d`,
+  `uisystem_impl.d`, systems, controls) — *Medium risk*:
+  Automatic dirty tracking, selective controller/view/system wakeups,
+  compile-time read/write split, explicit widget/controller lifetimes.
+- **Tier 3 — `Controller` Contract Collapse** (`controller.d`, composite
+  controls, `yvidtrim`, `guidemo`) — *Medium-High risk*:
+  Drop `Effects`, `HandleResult`, `AppEvent.Kind.update`, `syncModels()` dual
+  trackers, and forwarding `updateView()`.
 
 **Recommendation:** Execute **Tier 1** first (immediate clarity, small diff),
 then **Tier 2** (the highest architectural payoff: explicit ownership,
@@ -185,11 +192,11 @@ runEventLoopStep() (uisystem_impl.d:1098)
    - `updateView()` runs oldest-to-newest (`uisystem_impl.d:1066-1071`).
      Standard composite controllers are pushed first (oldest), while app and
      page controllers are pushed later (newest).
-   - If an app view mutates a child control model (`TabsModel`, `ScrollbarModel`,
-     `SwitcherModel`, `TextEditModel`, `CheckboxModel`) inside `updateView()`,
-     the composite control has already run `updateView()` and stays stale for a
-     frame (demonstrated by the `Reader`/`Writer` test at `uisystem_impl.d:
-     1549`).
+   - If an app view mutates a child control model (`TabsModel`,
+     `ScrollbarModel`, `SwitcherModel`, `TextEditModel`, `CheckboxModel`)
+     inside `updateView()`, the composite control has already run
+     `updateView()` and stays stale for a frame (demonstrated by the
+     `Reader`/`Writer` test at `uisystem_impl.d:1549`).
    - To work around this, `MainView` (`yvidtrim/view.d:117-118,213-229`) and
      `DemoView` (`guidemo/view.d:57-58,94-98`) maintain **two separate
      `ModelTracker`s on the same model** (`fTracker` + `fModelsTracker`) and
@@ -201,7 +208,8 @@ runEventLoopStep() (uisystem_impl.d:1098)
        requestUpdate();
      }
      ```
-     forcing a second full loop step whenever a page updates `DemoModel.statusText`.
+     forcing a second full loop step whenever a page updates
+     `DemoModel.statusText`.
    - `TabbedPanel.selectTab()` (`tabbed_panel.d:62`) stores a `UiSystem fUi`
      reference solely to post `AppEvent.makeNoRepeatUpdate()` after committing
      `TabsModel`.
@@ -276,7 +284,7 @@ runEventLoopStep():
        if (!step.keepRunning) return false
   2. flushUpdatesPhase(step)       // If broadcastUpdate or systemUpdate
        if (!step.keepRunning) return false
-  3. runTimedPhase(step)           // Due timers (onTimer), then frames (onFrame)
+  3. runTimedPhase(step)           // Due timers (onTimer), frames (onFrame)
        if (!step.keepRunning) return false
   4. flushUpdatesPhase(step)       // O(1) no-op unless timed work requested it
        if (!step.keepRunning) return false
@@ -339,7 +347,7 @@ Replace `host.sendAppEvent(AppEvent.makeNoRepeatUpdate())` in `PressMark` and
 
 ---
 
-## 3. Part 2: Architectural Simplification — Shared Model Registry (`ModelStore`), Automatic Updates & Explicit Lifetimes
+## 3. Part 2: `ModelStore`, Automatic Updates & Explicit Lifetimes
 
 The user's deeper question is whether moving shared `VersionedModel`s into a
 system-managed registry can simplify the **overall** architecture:
@@ -361,7 +369,7 @@ and tracks **live `VersionedModel` instances**, their **owners**, their
 
 ### 3.2 Comparing Three Architectural Options
 
-#### Option A: Minimal Dirty-Epoch Hook on `VersionedModel` (No Instance Registry)
+#### Option A: Minimal Dirty-Epoch Hook on `VersionedModel`
 
 - `UiSystem` holds a tiny `ModelEpoch { ulong current; }` object.
 - Models created via `ui.createModel!M(...)` store a pointer to `ModelEpoch`;
@@ -371,24 +379,26 @@ and tracks **live `VersionedModel` instances**, their **owners**, their
   `Effects.update` and loops up to `maxSyncPasses` (e.g., 4) until the epoch
   stabilizes.
 
-| Pros | Cons |
-|---|---|
-| Tiny diff; removes `Effects.update` and `requestUpdate()` immediately | Still broadcasts `update()` to **all** controllers on any change |
-| Fixes `onTimer`/`onFrame` and `CommandStateModel` missed wakeups | Does **not** enforce read-only views or single-writer ownership |
-| Isolated unit tests keep working (`epoch is null`) | No lifetime tracking or automatic cleanup on widget/controller teardown |
+- **Pros:** tiny diff, removes `Effects.update` and `requestUpdate()`, fixes
+  `onTimer`/`onFrame` and `CommandStateModel` missed wakeups, isolated unit
+  tests keep working (`epoch is null`).
+- **Cons:** still broadcasts `update()` to **all** controllers on any change,
+  does **not** enforce read-only views or single-writer ownership, and adds
+  no lifetime tracking or automatic cleanup on widget/controller teardown.
 
-#### Option B (Recommended Core): `ModelStore` with Explicit Handles, Scoped Lifetimes & Selective Wakeups
+#### Option B (Recommended): `ModelStore` with Handles & Selective Wakeups
 
 `UiSystem` owns a `ModelStore` that manages registered model slots, separates
 write handles from read-only handles, binds every model and subscription to an
 explicit lifetime owner, and wakes **only** the controllers, views, and widget
 systems that watch a model that actually committed.
 
-#### Option C (Full Evolution): Option B + Decoupled Views & Simplified `Controller` Interface
+#### Option C (Full): Option B + Decoupled Views & Simplified `Controller`
 
 Builds on Option B to remove the remaining boilerplate from `Controller`:
 - Views bind directly to `ModelStore` slots, retiring `Controller.updateView()`
-  (30 of ~33 production controllers today are 1-line `view.update()` forwarders).
+  (30 of ~33 production controllers today are 1-line `view.update()`
+  forwarders).
 - `ui.requestQuit()` replaces `Effects.quit`.
 - `Effects` and `HandleResult` collapse to `bool handleEvent(in AppEvent ev)`
   and `void` for `onModelsChanged()`, `onTimer()`, and `onFrame()`.
@@ -400,18 +410,25 @@ Builds on Option B to remove the remaining boilerplate from `Controller`:
 
 Every model registered in `ModelStore` declares who owns its lifetime:
 
-| Owner Scope | Creation API | Disposed Automatically When | Typical Models |
-|---|---|---|---|
-| **System** | `store.createSystem!M(...)` | `UiSystem` teardown | `ThemeModel`, `UiSettingsModel`, `CommandStateModel`, `CommandBindingsModel`, optional `WindowMetricsModel` |
-| **App / Explicit** | `store.createShared!M(...)` | `store.dispose(handle)` or `UiSystem` teardown | `MainModel`, `OptionsModel`, `DemoModel`, page models |
-| **Controller** | `store.createForController!M(ctrl, ...)` | `popController()` / `removeController(ctrl)` | Dialog controller state, transient tool state |
-| **Widget** | `store.createForWidget!M(widget, ...)` | `releaseWidget(widget)` | Internal `TabsModel`, `ScrollbarModel`, `SwitcherModel`, `TextEditModel`, `CheckboxModel`, `VirtListModel` |
+- **System** (`store.createSystem!M(...)`): disposed on `UiSystem` teardown.
+  Models: `ThemeModel`, `UiSettingsModel`, `CommandStateModel`,
+  `CommandBindingsModel`, optional `WindowMetricsModel`.
+- **App / Explicit** (`store.createShared!M(...)`): disposed on explicit
+  `store.dispose(handle)` or `UiSystem` teardown.
+  Models: `MainModel`, `OptionsModel`, `DemoModel`, page models.
+- **Controller** (`store.createForController!M(ctrl, ...)`): disposed on
+  `popController()` / `removeController(ctrl)`.
+  Models: dialog controller state, transient tool state.
+- **Widget** (`store.createForWidget!M(widget, ...)`): disposed on
+  `releaseWidget(widget)`.
+  Models: internal `TabsModel`, `ScrollbarModel`, `SwitcherModel`,
+  `TextEditModel`, `CheckboxModel`, `VirtListModel`.
 
 Every **subscription** (controller watch, view watch, widget system watch) also
 records its observer owner (`Controller`, `Widget`, `WidgetSystem`). When:
 - `releaseWidget(w)` runs -> `store.onWidgetReleased(w)` disposes all models
   owned by `w` and drops all subscriptions owned by `w`.
-- `popController()` / `removeController(c)` runs -> `store.onControllerRemoved(c)`
+- `popController()` / `removeController(c)` -> `store.onControllerRemoved(c)`
   disposes all models owned by `c` and drops all subscriptions owned by `c`.
 - `unregisterWidgetSystem(s)` runs -> `store.onSystemUnregistered(s)` drops all
   subscriptions owned by `s`.
@@ -487,13 +504,23 @@ A key design question is whether controllers/views should **look up** shared
 models globally (`ui.getModelStore().find!DemoModel("demo")`) or **receive**
 `ModelReader!T` / `ModelHandle!T` explicitly in constructors.
 
-| Aspect | Global Named Lookup (Service Locator) | Explicit Handles Backed by `ModelStore` |
-|---|---|---|
-| Constructor boilerplate | Lowest (`PageControllerParams` drops `demoTracker`) | Low (`ModelReader!DemoModel` passed directly, no `Nullable` + `.from()` dance!) |
-| Dependency visibility | Hidden inside method bodies | 100% explicit in constructor signatures |
-| Multi-instance models (`ScrollbarModel` x 10) | Awkward (requires synthetic unique names) | Natural (each instance has its own anonymous `ModelSlotId`) |
-| Write-access discipline | Anyone who looks up the name can mutate | Only the holder of `ModelHandle!T` can mutate; readers get `ModelReader!T` |
-| Isolated testing | Must populate a mock registry | Pass handles/readers directly |
+- **Constructor boilerplate:**
+  - *Global lookup:* lowest (`PageControllerParams` drops `demoTracker`).
+  - *Explicit handles:* low (`ModelReader!DemoModel` passed directly; no
+    `Nullable` + `.from()` dance).
+- **Dependency visibility:**
+  - *Global lookup:* hidden inside method bodies.
+  - *Explicit handles:* 100% explicit in constructor signatures.
+- **Multi-instance models (`ScrollbarModel` x 10):**
+  - *Global lookup:* awkward (requires synthetic unique names).
+  - *Explicit handles:* natural (anonymous `ModelSlotId` per instance).
+- **Write-access discipline:**
+  - *Global lookup:* anyone looking up the name can mutate.
+  - *Explicit handles:* only `ModelHandle!T` mutates; readers get
+    `ModelReader!T`.
+- **Isolated testing:**
+  - *Global lookup:* must populate a mock registry.
+  - *Explicit handles:* pass handles/readers directly.
 
 **Recommendation:** Use **explicit handle/reader passing** as the default for
 app and control models (notice that `ModelReader!T` is a plain copyable struct
@@ -520,17 +547,17 @@ ModelStore internals (main-thread only; debug-asserts main thread):
   //   SmallBuffer!(WidgetSystem, 2) systems;      // system syncs (Phase 3)
 ```
 
-When `ModelStore.markDirty(uint slotIndex)` is called from `VersionedModel.commit()`:
+When `ModelStore.markDirty(slotIndex)` runs from `VersionedModel.commit()`:
 1. Debug-assert main thread (when `MessageBus` has a bound main thread).
 2. Debug-assert `fPhase != Phase.presentViews` for shared models (catches any
    accidental shared-model write during Phase 3 `updateView()` at runtime too!).
-3. If `!fSlots[slotIndex].dirty`: set `dirty = true` and `fDirtySlots.push(slotIndex)`.
+3. If `!fSlots[slotIndex].dirty`: mark dirty and push to `fDirtySlots`.
 
 Now trace the **clean 2-invariant loop**:
 
 ```
   PHASE 1: Input & Events (Mutate models from external events)
-    drainSdlEvents() -> MessageBus -> Capture -> Controllers.handleEvent -> Bubble
+    drainSdlEvents -> MessageBus -> Capture -> Controllers -> Bubble
 
   PHASE 2: Timed Work & Model Convergence (Model -> Model ONLY; no view sync)
     2a. runModelConvergence():            // if ModelStore has dirty slots
@@ -543,13 +570,13 @@ Now trace the **clean 2-invariant loop**:
               step.dirtySystems
             if !store.hasDirtySlots(): break
           assert(!store.hasDirtySlots(), "Cyclic model update detected")
-    2b. runTimedWork():                   // TimerService.onTimer, FrameClock.onFrame
+    2b. runTimedWork():                   // TimerService & FrameClock
     2c. if store.hasDirtySlots():
-          runModelConvergence()           // timed mutations converge SAME STEP!
+          runModelConvergence()           // timed mutations converge SAME STEP
 
   PHASE 3: Presentation (Model -> Widget ONLY; order-independent!)
     3a. For each unique View in step.dirtyViews:
-          view.update()                   // reads finalized models, marks widgets
+          view.update()                   // reads models, marks widgets dirty
     3b. For each dirty WidgetSystem (or if step.systemUpdate / pipelinePass
         / treeNeedsRender):
           pipeline.updateAndRender(fMainWindow)
@@ -622,8 +649,9 @@ Look at what this two-phase invariant guarantees:
 3. **Window metrics & input mode state (`MainController`, `InputModesPage`)**:
    - Today `MainController` intercepts `windowResized`/`windowExposed`/
      `windowDisplayScaleChanged`/`windowEnterFullscreen`/`windowLeaveFullscreen`
-     to copy values into `MainModel` and clamp overlays; `InputModesPageController`
-     manually polls `getInputMode()` and `getInputContexts()` on every `update()`.
+     to copy values into `MainModel` and clamp overlays;
+     `InputModesPageController` manually polls `getInputMode()` and
+     `getInputContexts()` on every `update()`.
    - Optional follow-up: expose system-owned `WindowMetricsModel` and
      `InputStateModel` in `ModelStore` so controllers and views observe window
      size/scale/fullscreen/input-mode through the exact same mechanism instead
@@ -633,7 +661,7 @@ Look at what this two-phase invariant guarantees:
    - Compare before and after if Option C is adopted on top of Option B:
      ```d
      // Before (yguilib/controller.d):
-     HandleResult handleEvent(AppEvent ev);     // Effects{update,view,quit} + consume
+     HandleResult handleEvent(AppEvent ev);     // Effects + consume
      Effects      update();                     // asserts !eff.update
      Effects      onTimer(TimerId id, float dt);// eff.update delayed 1 step
      Effects      onFrame(in FrameTime time);   // eff.update delayed 1 step
@@ -641,7 +669,7 @@ Look at what this two-phase invariant guarantees:
 
      // After (Option C):
      bool handleEvent(in AppEvent ev);          // true = consumed
-     void onModelsChanged();                    // only called when watched models changed
+     void onModelsChanged();                    // only on watched changes
      void onTimer(TimerId id, float dt);
      void onFrame(in FrameTime time);
      // Quit via ui.requestQuit(); views bound directly via ModelStore!
@@ -660,7 +688,7 @@ Look at what this two-phase invariant guarantees:
 
 ### 4.1 `ButtonPageController` (`source/guidemo/pages/button_controller.d`)
 
-**Before (manual trackers, manual `update()` broadcast, `requestUpdate()` ping-pong):**
+**Before (manual trackers, broadcast `update()`, `requestUpdate()` ping-pong):**
 ```d
 override Effects update() {
   const bool demoChanged = demoTracker.update();
@@ -692,7 +720,7 @@ override HandleResult handleEvent(AppEvent ev) {
 }
 ```
 
-**After (Option B + C: `ModelStore` handles automatic view sync & convergence):**
+**After (Option B + C: `ModelStore` drives view sync & convergence):**
 ```d
 // In ctor:
 //   ui.getModelStore().watchController(this, demoModel.slot());
@@ -723,8 +751,7 @@ all 10 composite controllers, each returning `Effects.withView()`, which runs
 **After:** Each composite control registers a per-widget (or per-view)
 subscription on its bound `VersionedModel` in `ModelStore` owned by the
 composite's root `Widget`.
-- `WidgetViewControllerBase.update()` and `WidgetViewControllerBase.updateView()`
-  disappear.
+- `WidgetViewControllerBase.update()` and `updateView()` disappear.
 - Only the specific composite control whose model actually committed runs its
   view sync.
 - `releaseWidget(controlRoot)` automatically drops the subscription (and
@@ -733,7 +760,7 @@ composite's root `Widget`.
 ### 4.3 `MainController` / `MainView` (`source/yvidtrim/`)
 
 **Before:**
-- `MainView` holds two trackers on `MainModel` (`fTracker` and `fModelsTracker`),
+- `MainView` holds two trackers on `MainModel` (`fTracker`, `fModelsTracker`),
   plus `fThemeTracker` and `fSettingsTracker`.
 - `MainController` also holds `fModelTracker`, `fOptionsTracker`,
   `fThemeTracker`, `fSettingsTracker`, and must call `fView.syncModels()` inside
@@ -748,9 +775,9 @@ composite's root `Widget`.
   `OptionsModel`, `ThemeModel`, `UiSettingsModel` — no `fModelsTracker`, no
   dual-tracker sync dance, and compile-time protection against mutating shared
   models in `MainView.update()`.
-- Derived control-model writes (syncing `MainModel` -> timeline `ScrollbarModel`,
-  options `TabsModel`, overlay `SwitcherModel`) run in Phase 2 (`onModelsChanged`
-  or a dedicated Phase 2 derivation hook), and `ModelStore` convergence
+- Derived control-model writes (`MainModel` -> timeline `ScrollbarModel`,
+  options `TabsModel`, overlay `SwitcherModel`) run in Phase 2
+  (`onModelsChanged` or a dedicated Phase 2 derivation hook), and `ModelStore`
   automatically schedules only the changed child control views for Phase 3 of
   the **same** frame — including after `onTimer` ticks.
 
@@ -807,9 +834,10 @@ the codebase cleaner even if later phases are deferred.
    step (eliminating `applyTimedEffects` deferral to next step).
 3. Make `Effects.quit` stop remaining callbacks uniformly in `update()`,
    `onTimer()`, and `onFrame()`.
-4. Add `requestSystemUpdate()` on `WidgetSystemHost` (or direct `StateLookSystem`
-   wakeup) and remove `makeNoRepeatUpdate()` from `PressMark` / `HoverMark` so
-   mouse hover stops broadcasting to all controllers and composite views.
+4. Add `requestSystemUpdate()` on `WidgetSystemHost` (or direct
+   `StateLookSystem` wakeup) and remove `makeNoRepeatUpdate()` from `PressMark`
+   / `HoverMark` so mouse hover stops broadcasting to all controllers and
+   composite views.
 5. Rename `SystemEventResult.requestUpdateView` -> `requestPipelinePass`.
 6. Extract internal `EventLoop` helper from `UiSystemImpl` and move the ~3,590
    lines of inline integration tests to `yguilib/internal/uisystem_test.d`.
