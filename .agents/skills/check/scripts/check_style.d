@@ -14,7 +14,6 @@
  *    consecutive capital letters in symbol names,
  *    no get/set prefix on function names,
  *    and constructor count / <= 3 parameter constraints
- *  - D: override HandleResult handleEvent calls super.handleEvent
  *  - D: classes that call startTimer also call stopTimer
  */
 module check_style;
@@ -676,73 +675,6 @@ bool overlapsSpans(
 }
 
 /**
- * Returns the index of the `(` in `override HandleResult handleEvent(` when
- * that declaration starts at pos, or the source length otherwise.
- */
-size_t handleEventParenAt(string source, size_t pos) {
-  if (!isWordAt(source, pos, "override")) {
-    return source.length;
-  }
-  size_t p = skipSpaces(source, pos + "override".length);
-  if (!isWordAt(source, p, "HandleResult")) {
-    return source.length;
-  }
-  p = skipSpaces(source, p + "HandleResult".length);
-  if (!isWordAt(source, p, "handleEvent")) {
-    return source.length;
-  }
-  p = skipSpaces(source, p + "handleEvent".length);
-  if (p < source.length && source[p] == '(') {
-    return p;
-  }
-  return source.length;
-}
-
-/**
- * Checks that every `override HandleResult handleEvent` body calls
- * super.handleEvent so unhandled events fall through to the base class.
- * The controller and internal directories define that fallback and are
- * skipped. The body is found on the full file, so overlap with diff spans is
- * decided on the whole function.
- */
-void checkHandleEventFallback(
-  string filePath,
-  string content,
-  const FileSpan[] diffSpans,
-  ref Issue[] issues
-) {
-  if (filePath.endsWith("yguilib/source/yguilib/controller.d")
-    || filePath.canFind("yguilib/source/yguilib/internal/")) {
-    return;
-  }
-  size_t p = 0;
-  while (p < content.length) {
-    const size_t next = skipIgnored(content, p);
-    if (next > p) {
-      p = next;
-      continue;
-    }
-    const size_t paren = handleEventParenAt(content, p);
-    if (paren < content.length) {
-      const size_t parenEnd = bracketBlockEnd(content, paren, '(', ')');
-      const size_t bodyOpen = nextBodyStart(content, parenEnd);
-      if (bodyOpen < content.length && content[bodyOpen] == '{') {
-        const size_t bodyEnd = braceBlockEnd(content, bodyOpen);
-        const size_t declLine = lineNumberAt(content, p);
-        const size_t endLine = lineNumberAt(content, bodyEnd - 1);
-        if (overlapsSpans(filePath, declLine, endLine, diffSpans)
-          && !hasCodeCall(content, bodyOpen, bodyEnd, "super.handleEvent")) {
-          issues ~= Issue(filePath, declLine, 1, IssueLevel.error,
-            "override HandleResult handleEvent must return "
-            ~ "super.handleEvent(ev) for unhandled events.");
-        }
-      }
-    }
-    p++;
-  }
-}
-
-/**
  * A class declaration with a body: its name, the 1-based line of the
  * declaration, and the body span [open, close) in the source.
  */
@@ -1187,9 +1119,8 @@ void checkFileContent(
     }
   }
 
-  // Whole-file rules need the full body of each function or class
+  // Whole-file rules need the full body of each class
   if (isD) {
-    checkHandleEventFallback(filePath, content, diffSpans, issues);
     checkClassTimerPairs(filePath, content, diffSpans, issues);
   }
 }
@@ -1246,9 +1177,8 @@ int main(string[] args) {
       ~ "  10 constructor constraints (D)\n"
       ~ "  11 no public import re-exports (D)\n"
       ~ "  12 no out parameters (D)\n"
-      ~ "  13 handleEvent falls through to super.handleEvent (D)\n"
-      ~ "  14 startTimer paired with stopTimer (D)\n"
-      ~ "  15 no get/set prefix on function names (D)\n\n"
+      ~ "  13 startTimer paired with stopTimer (D)\n"
+      ~ "  14 no get/set prefix on function names (D)\n\n"
       ~ "Options:",
       helpInfo.options
     );

@@ -534,7 +534,7 @@ void drawArrow(
 version (unittest) {
   import yguilib.app : App;
   import yguilib.commands.registry : CommandPayload;
-  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.scrollbars : ScrollbarModel;
   import yguilib.events.app_event : AppEvent;
   import yguilib.model_store : ModelHandle;
@@ -565,21 +565,20 @@ version (unittest) {
       fWaitTicks = 0;
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       enum uint maxWaitTicks = 500;
       if (fIsReady !is null && !fIsReady()) {
         assert(++fWaitTicks < maxWaitTicks, "waited too long");
-        return Effects();
+        return;
       }
       fIsReady = null;
       if (fSteps.length == 0) {
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
-        return Effects();
+        return;
       }
       auto step = fSteps[0];
       fSteps = fSteps[1 .. $];
       step();
-      return Effects();
     }
 
   private:

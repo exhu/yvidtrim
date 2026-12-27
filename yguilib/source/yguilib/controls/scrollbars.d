@@ -7,7 +7,6 @@ module yguilib.controls.scrollbars;
 import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable, nullable;
-import yguilib.controller : HandleResult;
 import yguilib.controls.button : ArrowButtonSpec, buildArrowButton;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
@@ -976,18 +975,19 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
     fEvents = getUiSystem().getEvents().set!ScrollbarEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
-      return super.handleEvent(ev);
+      return false;
     }
 
-    auto sbv =
-      findOwningView!ScrollbarWidgetView(views, ev.getView().viewWidget);
+    auto sbv = findOwningView!ScrollbarWidgetView(
+      views, cast(Widget) ev.getView().viewWidget
+    );
     if (sbv !is null && handleScrollbarViewEvent(sbv, ev)) {
       emitDragChanges();
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   /// Unregisters `viewWidget` (also on release), emitting the drag end
@@ -1538,7 +1538,7 @@ unittest {
       )
       .build()
   );
-  assert(ctrl.handleEvent(tcDispatched).consume);
+  assert(ctrl.handleEvent(tcDispatched));
 
   // ratio = 25 / (100 + 25) = 0.2 -> thumb width = 200 * 0.2 = 40
   assert(abs(thumb.rect.width - 40.0f) < 0.1f);
@@ -1550,7 +1550,7 @@ unittest {
     sb,
     ViewAppEventBuilder(sbEv.inc).widget(incBtn).build()
   );
-  assert(ctrl.handleEvent(incEv).consume);
+  assert(ctrl.handleEvent(incEv));
   assert(model.value == 10);
   assert(decBtn.inputEnabled);
   assert(ui.sentEvents.length == 1);

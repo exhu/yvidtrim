@@ -11,7 +11,7 @@ import guidemo.pages.virtlist_items : HorizontalItemsModel,
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageEvents,
   VirtListPageModels, VirtListWidgetCounts, hListDefaultCount,
   hViewportDefaultWidth, vListDefaultCount;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.virtlist : VirtListModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -87,36 +87,32 @@ final class VirtListPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.virtList, page.formatStatus());
   }
 
-  override Effects onTimer(TimerId id, float dt) {
+  override void onTimer(TimerId id, float dt) {
     if (id == invalidTimerId || id != animTimerId) {
-      return Effects();
+      return;
     }
     syncTelemetry();
     syncAnimTimer();
     if (!isPageActive(fDemo.get(), DemoPage.virtList) ||
         !page.hasActiveVideos()) {
-      return Effects();
+      return;
     }
     page.tickAnimations(dt);
-    return Effects();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
     if (id == fEvents.vertChanged || id == fEvents.horizChanged) {
       syncTelemetry();
       syncAnimTimer();
-      return HandleResult.consumed();
+      return true;
     }
 
-    if (handleVerticalAction(id) || handleHorizontalAction(id)) {
-      return HandleResult.consumed();
-    }
-    return super.handleEvent(ev);
+    return handleVerticalAction(id) || handleHorizontalAction(id);
   }
 
 private:
@@ -402,32 +398,32 @@ unittest {
   // Insert, remove, expand, and horizontal mutations update counts
   const events = ui.getEvents().set!VirtListPageEvents();
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.insertAbove).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.insertAbove).build())
   );
   runQueuedEvents(ui);
   assert(models.page.get().vItemsCount == 10001);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.insertHere).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.insertHere).build())
   );
   runQueuedEvents(ui);
   assert(models.page.get().vItemsCount == 10002);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.removeHere).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.removeHere).build())
   );
   runQueuedEvents(ui);
   assert(models.page.get().vItemsCount == 10001);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build())
   );
   findWidgetView!VirtListWidgetView(ui, virtListWidgetViewName).update();
 
   assert(
     ctrl.handleEvent(
       ViewAppEventBuilder(events.horizInsert).build()
-    ).consume
+    )
   );
   runQueuedEvents(ui);
   assert(models.page.get().hItemsCount == 1201);
@@ -435,20 +431,20 @@ unittest {
   assert(
     ctrl.handleEvent(
       ViewAppEventBuilder(events.horizRemove).build()
-    ).consume
+    )
   );
   runQueuedEvents(ui);
   assert(models.page.get().hItemsCount == 1200);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.horizNarrow).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.horizNarrow).build())
   );
   assert(models.page.get().hViewportWidth == 513.0f);
   runQueuedEvents(ui);
   assert(page.getHorizontalListRoot().rect.width == 513.0f);
 
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.horizReset).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.horizReset).build())
   );
   assert(models.hItems.get().getItemsLength() == hListDefaultCount);
   runQueuedEvents(ui);
@@ -456,7 +452,7 @@ unittest {
 
   // Toggle count resets the vertical items model
   assert(
-    ctrl.handleEvent(ViewAppEventBuilder(events.toggleCount).build()).consume
+    ctrl.handleEvent(ViewAppEventBuilder(events.toggleCount).build())
   );
   assert(models.vItems.get().getItemsLength() == vListSmallCount);
   assert(models.vList.get().itemsCount == vListSmallCount);
@@ -465,11 +461,7 @@ unittest {
 
   // Unrelated event is not consumed
   const otherEvId = ui.getEvents().register("test.virtList.other");
-  auto hrOther = ctrl.handleEvent(
-    ViewAppEventBuilder(otherEvId).build()
-  );
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(ViewAppEventBuilder(otherEvId).build()));
 
   // Switching activePage to DemoPage.virtList triggers onModelsChanged
   demoHandle.mutate((dm) { dm.activePage = DemoPage.virtList; });
@@ -529,14 +521,14 @@ unittest {
       stopTimer(pollId);
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != pollId) {
-        return Effects();
+        return;
       }
       if (step == 0) {
         target.fDemo.mutate((dm) { dm.activePage = DemoPage.virtList; });
         step = 1;
-        return Effects();
+        return;
       }
       if (step == 1) {
         target.syncTelemetry();
@@ -544,7 +536,7 @@ unittest {
         const auto m = models.page.get();
         if (m.activeVideosCount > 0 &&
             getUiSystem().isTimerActive(target.animTimerId)) {
-          assert(target.onTimer(target.animTimerId, 0.05f) == Effects());
+          target.onTimer(target.animTimerId, 0.05f);
           const jumpEv =
             getUiSystem().getEvents().set!VirtListPageEvents().jump5000;
           getUiSystem().sendAppEvent(
@@ -552,7 +544,7 @@ unittest {
           );
           step = 2;
         }
-        return Effects();
+        return;
       }
       if (step == 2) {
         target.syncTelemetry();
@@ -564,14 +556,13 @@ unittest {
           });
           step = 3;
         }
-        return Effects();
+        return;
       }
       if (step == 3 && !getUiSystem().isTimerActive(target.animTimerId)) {
         passed = true;
         stopTimer(pollId);
-        return Effects.withQuit();
+        requestQuit();
       }
-      return Effects();
     }
   }
 

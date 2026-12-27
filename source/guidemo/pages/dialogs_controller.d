@@ -10,7 +10,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
 import guidemo.pages.dialogs_page : DialogsPage, DialogsPageEvents,
   dialogsSampleFileName;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.ui_layers : UiLayerEvents;
 import yguilib.events.app_event : AppEvent;
@@ -64,9 +64,9 @@ final class DialogsPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.dialogs, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.openExport) {
@@ -95,7 +95,7 @@ final class DialogsPageController : DefaultController {
 
 private:
   /// Events of the title field, checkbox and "Check" buttons of dialog A.
-  HandleResult handleExportControl(AppEvent ev) {
+  bool handleExportControl(in AppEvent ev) {
     const EventId id = ev.getView().id;
     if (id == fEvents.titleEdited) {
       const string text = ev.getView().payload.get!TextEditPayload().text;
@@ -103,7 +103,7 @@ private:
         m.title = text;
         m.lastEvent = "A: title \"" ~ text ~ "\"";
       });
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.keepToggle) {
       fModel.mutate((m) {
@@ -111,22 +111,22 @@ private:
         m.lastEvent = m.keepSubtitles
           ? "A: keep subtitles on" : "A: keep subtitles off";
       });
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.checkAudio || id == fEvents.checkVideo) {
       logEvent(id == fEvents.checkAudio ? "A: check audio" : "A: check video");
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   /// Dialog cancel (Esc) from one of this page's dialogs closes the top
   /// dialog; other owners' cancels pass through.
-  HandleResult cancelDialog(AppEvent ev) {
-    Widget from = ev.getView().widget;
+  bool cancelDialog(in AppEvent ev) {
+    const Widget from = ev.getView().widget;
     if (from is null ||
         (from !is page.getExportDialog() && from !is page.getFileDialog())) {
-      return super.handleEvent(ev);
+      return false;
     }
     return closeTop("Esc");
   }
@@ -138,55 +138,55 @@ private:
       (top is page.getExportDialog() || top is page.getFileDialog());
   }
 
-  HandleResult openDialog(Widget dialog, string description) {
+  bool openDialog(Widget dialog, string description) {
     showDialog(getUiSystem(), dialog);
     logEvent(description);
-    return updated();
+    return true;
   }
 
   /// Closes the top dialog (if it is this page's) and logs `how`.
-  HandleResult closeTop(string how) {
+  bool closeTop(string how) {
     if (!ownsTopDialog()) {
-      return HandleResult.consumed();
+      return true;
     }
     Widget top = activeDialog(getUiSystem());
     closeDialog(getUiSystem(), top);
     logEvent(dialogLetter(top) ~ ": closed by " ~ how ~ getShownSuffix());
-    return updated();
+    return true;
   }
 
   /// Backdrop mouse-down on the shared dialog layer: other owners' dialogs
   /// are left to their controllers.
-  HandleResult backdropDown(AppEvent ev) {
+  bool backdropDown(in AppEvent ev) {
     if (!ownsTopDialog()) {
-      return super.handleEvent(ev);
+      return false;
     }
     if (fModel.get().backdropCloses) {
       return closeTop("backdrop");
     }
     logEvent(dialogLetter(activeDialog(getUiSystem())) ~ ": backdrop ignored");
-    return updated();
+    return true;
   }
 
   /// Stores the sample file name and closes dialog B, showing A again.
-  HandleResult chooseFile() {
+  bool chooseFile() {
     closeDialog(getUiSystem(), page.getFileDialog());
     const string suffix = getShownSuffix();
     fModel.mutate((m) {
       m.fileName = dialogsSampleFileName;
       m.lastEvent = "B: chose " ~ dialogsSampleFileName ~ suffix;
     });
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult toggleBackdrop() {
+  bool toggleBackdrop() {
     fModel.mutate((m) {
       m.backdropCloses = !m.backdropCloses;
       m.lastEvent = m.backdropCloses
         ? "backdrop click closes"
         : "backdrop click ignored";
     });
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Returns "A" or "B" for one of this page's dialogs.
@@ -202,10 +202,6 @@ private:
 
   void logEvent(string description) {
     fModel.mutate((m) { m.lastEvent = description; });
-  }
-
-  static HandleResult updated() {
-    return HandleResult.consumed();
   }
 
   const DialogsPageEvents fEvents;
@@ -277,20 +273,19 @@ unittest {
 
   // Dispatches like the event loop: the page controller first; while a
   // dialog is shown the blocking context keeps raw input from both controllers.
-  HandleResult dispatch(AppEvent ev) {
+  bool dispatch(AppEvent ev) {
     if ((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
         ui.hasBlockingInputContext()) {
-      return HandleResult.nothing();
+      return false;
     }
-    const HandleResult r = ctrl.handleEvent(ev);
-    return r.consume ? r : demoCtrl.handleEvent(ev);
+    return ctrl.handleEvent(ev) || demoCtrl.handleEvent(ev);
   }
 
   const events = ui.getEvents().set!DialogsPageEvents();
   const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
   const backdropDownEv = ui.getEvents().set!UiLayerEvents().dialogBackdropDown;
 
-  HandleResult view(EventId id) {
+  bool view(EventId id) {
     return dispatch(ViewAppEventBuilder(id).build());
   }
 
@@ -302,12 +297,12 @@ unittest {
   // Esc as the event loop delivers it: blocked for the controllers while a
   // dialog is shown, where the dialog layer sends a cancel from the top
   // dialog instead.
-  HandleResult pressEsc() {
-    const HandleResult r = dispatch(esc);
+  bool pressEsc() {
+    const bool r = dispatch(esc);
     if (!ui.hasBlockingInputContext()) {
       return r;
     }
-    assert(!r.consume);
+    assert(!r);
     return dispatch(
       ViewAppEventBuilder(dialogCancelEv).widget(activeDialog(ui)).build()
     );
@@ -340,11 +335,11 @@ unittest {
   // Esc closes the top dialog only, without quitting.
   view(events.openExport);
   view(events.openFile);
-  assert(pressEsc().consume);
+  assert(pressEsc());
   assertTop(a);
   assert(pageHandle.get().lastEvent == "B: closed by Esc, A shown");
   // A cancel that is not from this page's dialogs is left alone.
-  assert(!view(dialogCancelEv).consume);
+  assert(!view(dialogCancelEv));
   assertTop(a);
   assert(!demoHandle.get().quitRequested);
 
@@ -368,7 +363,7 @@ unittest {
   view(backdropDownEv);
   assertTop(a);
   assert(pageHandle.get().lastEvent == "A: backdrop ignored");
-  assert(pressEsc().consume);
+  assert(pressEsc());
   assertTop(null);
 
   runQueuedEvents(ui);
@@ -392,7 +387,7 @@ unittest {
   ).command == cmds.quit.id);
   assert(dispatch(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
-  ))).consume);
+  ))));
   assert(demoHandle.get().quitRequested);
 }
 

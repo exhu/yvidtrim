@@ -3,7 +3,7 @@ import yguilib.widgets.widget : Widget, ViewComponent;
 import yguilib.widgets.system : WidgetSystemHost;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, nullEventId;
-import yguilib.controller : DefaultController, Effects;
+import yguilib.controller : DefaultController;
 import yguilib.uisystem : UiRegistry, UiSystem;
 
 // TODO implement code first approach, without symbolic bindings
@@ -277,12 +277,11 @@ unittest {
   auto ctrl = new TestViewController(ui);
   auto view = new TestView();
   assert(ctrl.getControllerName() == "TestViewController");
-  assert(ctrl.update() == Effects());
+  ctrl.onModelsChanged();
 
   // Deduplicated registration on controller and view
   ctrl.registerWidgetView(view);
   ctrl.registerWidgetView(view);
-  ctrl.updateView();
   assert(view.updateCalls == 0);
 
   auto w1 = ui.makeWidget();
@@ -333,7 +332,6 @@ unittest {
   assert(!view.isWidgetRegistered(w1));
 
   ctrl.unregisterWidgetView(view);
-  ctrl.updateView();
   assert(view.updateCalls == 0);
 }
 

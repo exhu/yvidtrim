@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonSystemPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_system_page : ButtonSystemPage,
   ButtonSystemPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model_store : ModelHandle;
@@ -47,21 +47,21 @@ final class ButtonSystemPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.buttonSystem, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
     if (id == fEvents.countAction) {
       fModel.mutate((m) { m.buttonClickCount += 1; });
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.countReset) {
       fModel.mutate((m) { m.buttonClickCount = 0; });
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -94,20 +94,18 @@ unittest {
   const events = ui.getEvents().set!ButtonSystemPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
-  assert(hrInc.consume);
+  assert(hrInc);
   assert(pageHandle.get().buttonClickCount == 1);
 
   auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
-  assert(hrReset.consume);
+  assert(hrReset);
   assert(pageHandle.get().buttonClickCount == 0);
 
   // Page 3 event is not consumed
   const otherEv = ui.getEvents().register("test.buttonSystem.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
-  auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(evOther));
 
   // ModelStore notifications sync status when activePage changes
   auto demoHandle2 = store.createShared!DemoModel();

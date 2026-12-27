@@ -19,7 +19,6 @@
  */
 module yguilib.controls.text_input;
 
-import yguilib.controller : HandleResult;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   assertEventRegistered, attachRenamedView, orDefault, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ModelHandleBinding,
@@ -101,11 +100,11 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
     fEvents = ui.getEvents().set!TextInputEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       return handleViewEvent(ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   override void onWidgetReleased(Widget w) {
@@ -126,7 +125,7 @@ final class TextInputWidgetViewController : WidgetViewControllerBase {
 private:
   TextInputEvents fEvents;
 
-  HandleResult handleViewEvent(AppEvent ev) {
+  bool handleViewEvent(in AppEvent ev) {
     const id = ev.getView().id;
     if (id == fEvents.mouseDown) {
       return handleMouseDown(ev);
@@ -137,21 +136,21 @@ private:
     if (id == fEvents.menuClosed) {
       return handleMenuClosed(ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
-  HandleResult handleMouseDown(AppEvent ev) {
-    Widget target = ev.getView().viewWidget;
+  bool handleMouseDown(in AppEvent ev) {
+    Widget target = cast(Widget) ev.getView().viewWidget;
     if (!isOwnedTextInput(target)) {
-      return super.handleEvent(ev);
+      return false;
     }
     const auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != rightMouseButton) {
-      return HandleResult.consumed();
+      return true;
     }
     PopupMenu menu = findContextMenu();
     if (menu is null) {
-      return HandleResult.consumed();
+      return true;
     }
     if (getUiSystem().getFocusedWidget() !is target) {
       getUiSystem().focusWidget(target);
@@ -159,33 +158,33 @@ private:
     syncMenuEnabled(menu, target);
     menuTarget = target;
     menu.open(PointF(val.windowX, val.windowY));
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleMenuAction(AppEvent ev) {
+  bool handleMenuAction(in AppEvent ev) {
     PopupMenu menu = findContextMenu();
     if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
-      return super.handleEvent(ev);
+      return false;
     }
     const size_t idx = ev.getView().payload.get!MenuItem().index;
     if (idx >= menu.getItemCount() || !isOwnedTextInput(menuTarget)) {
-      return HandleResult.consumed();
+      return true;
     }
     const ClipboardAction action = clipboardActionFromItemId(menu.itemId(idx));
     auto sys = getUiSystem().findWidgetSystem!TextEditSystem();
     if (sys !is null) {
       sys.applyClipboardAction(menuTarget, action);
     }
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleMenuClosed(AppEvent ev) {
+  bool handleMenuClosed(in AppEvent ev) {
     PopupMenu menu = findContextMenu();
     if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
-      return super.handleEvent(ev);
+      return false;
     }
     menuTarget = null;
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Syncs Cut/Copy/Paste enabled flags from `target`'s selection and the
@@ -758,7 +757,7 @@ unittest {
   rawEdit.components.textEdit.draft.selectAll();
   assert(!ctrl.handleEvent(
     makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false)
-  ).consume);
+  ));
   assert(ui.getSystemPipeline().handleCaptureEvent(
     makeKeyDown(Keycode.c, Scancode.c, Keymod.lctrl, false),
     null
@@ -819,11 +818,11 @@ unittest {
   assert(menu.getRootWidget().getParent() is layer);
 
   // Left click internal event is consumed without opening the menu.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 1, 20, 20)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 1, 20, 20)));
   assert(!menu.isOpen());
 
   // Right click with no selection and empty clipboard: all 3 items disabled.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)));
   assert(ui.getFocusedWidget() is input);
   assert(menu.isOpen());
   assert(!menu.getItemEnabled(cutMenuIndex));
@@ -835,7 +834,7 @@ unittest {
   startFocusSession(ui, input);
   auto comp = input.components.textEdit;
   comp.draft.resetWithText("abcdef", 4, 1);
-  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)));
   assert(menu.isOpen());
   assert(menu.getItemEnabled(cutMenuIndex));
   assert(menu.getItemEnabled(copyMenuIndex));
@@ -848,13 +847,13 @@ unittest {
     .viewWidget(menu.getRootWidget())
     .payload(MenuItem(copyMenuIndex))
     .build();
-  assert(ctrl.handleEvent(copyEv).consume);
+  assert(ctrl.handleEvent(copyEv));
   assert(ui.getClipboardText() == "bcd");
   assert(comp.getDisplayText() == "abcdef");
   menu.close();
 
   // Right-click again: now Paste is enabled too; activate Cut.
-  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)));
   assert(menu.getItemEnabled(pasteMenuIndex));
   auto cutEv =
     ViewAppEventBuilder(ui.getEvents().set!TextInputEvents().menuAction)
@@ -862,20 +861,20 @@ unittest {
     .viewWidget(menu.getRootWidget())
     .payload(MenuItem(cutMenuIndex))
     .build();
-  assert(ctrl.handleEvent(cutEv).consume);
+  assert(ctrl.handleEvent(cutEv));
   assert(ui.getClipboardText() == "bcd");
   assert(comp.getDisplayText() == "aef");
   menu.close();
 
   // Right-click and activate Paste (re-inserts "bcd" at index 1).
-  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)).consume);
+  assert(ctrl.handleEvent(makeMouseDownViewEv(ui, input, 3, 25, 25)));
   auto pasteEv = ViewAppEventBuilder(
     ui.getEvents().set!TextInputEvents().menuAction)
     .widget(menu.getRootWidget())
     .viewWidget(menu.getRootWidget())
     .payload(MenuItem(pasteMenuIndex))
     .build();
-  assert(ctrl.handleEvent(pasteEv).consume);
+  assert(ctrl.handleEvent(pasteEv));
   assert(comp.getDisplayText() == "abcdef");
   assert(ui.getFocusedWidget() is input);
 

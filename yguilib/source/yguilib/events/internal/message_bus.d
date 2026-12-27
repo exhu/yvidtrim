@@ -392,18 +392,18 @@ unittest {
   while (!bus.get().isNull) {}
 
   // Send motion, then update (without noRepeat), then motion, then
-  // makeNoRepeat(update): must suppress the duplicate update!
+  // makeNoRepeat(appQuit): must suppress the duplicate appQuit!
   bus.send(AppEvent.mouseEvent(
     AppEvent.Kind.mouseMotion,
     AppEvent.MouseData(1, 10.0f, 20.0f)
   ));
-  bus.send(AppEvent(AppEvent.Kind.update));
+  bus.send(AppEvent(AppEvent.Kind.appQuit));
   bus.send(AppEvent.mouseEvent(
     AppEvent.Kind.mouseMotion,
     AppEvent.MouseData(1, 30.0f, 40.0f)
   ));
-  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.appQuit));
+  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.appQuit));
   assert(bus.length == 3);
 
   // Payloaded noRepeat deduplication behind other events
@@ -508,8 +508,8 @@ unittest {
   bus.setStatsEnabled(true);
   assert(bus.getStatsEnabled());
 
-  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.appQuit));
+  bus.send(AppEvent.makeNoRepeat(AppEvent.Kind.appQuit));
   bus.send(AppEvent.userEvent(AppEvent.UserData(EventId(1))));
 
   auto stats = bus.getQueueStats();

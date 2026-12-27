@@ -147,7 +147,7 @@ unittest {
   )));
 
   // Non-key events never match.
-  assert(!f12.matchesKeyDown(AppEvent(AppEvent.Kind.update)));
+  assert(!f12.matchesKeyDown(AppEvent(AppEvent.Kind.windowRedraw)));
 
   // Extra or missing modifiers do not match.
   assert(!f12.matchesKeyDown(

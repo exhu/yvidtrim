@@ -12,7 +12,7 @@ import std.datetime.systime : SysTime;
 import yguilib.commands.context : globalInputContext;
 import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
   KeyBinding;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.uisystem : UiSystem;
@@ -117,13 +117,13 @@ final class ScreenshotController : DefaultController {
     assert(fPrefix.length > 0);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (fCommands.capture.matches(ev) &&
         fCommands.capture.payload(ev).phase == CommandPhase.press) {
       requestScreenshotNow();
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -278,9 +278,7 @@ unittest {
 
   dispatchKey(ui, Keycode.f12, Scancode.f12, Keymod.lctrl);
   dispatchKey(ui, Keycode.a, Scancode.a, 0);
-  const HandleResult closeRes =
-    ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose));
-  assert(!closeRes.isQuit());
+  assert(!ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose)));
   assert(ui.screenshotPaths.length == 2);
 }
 

@@ -12,7 +12,7 @@ module yguilib.utils.debugdraw;
 import yguilib.commands.context : globalInputContext;
 import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
   KeyBinding;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.model_store : ModelSlotId;
@@ -177,13 +177,13 @@ final class DebugDrawController : DefaultController {
     return DebugDrawState(true, idx, hidden, fTargets[idx].name);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (fCommands.cycle.matches(ev) &&
         fCommands.cycle.payload(ev).phase == CommandPhase.press) {
       cycleMode();
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   override void onModelsChanged() {
@@ -321,10 +321,7 @@ unittest {
 
   dispatchKey(ui, Keycode.f12, Scancode.f12, 0);
   assert(ctrl.getState().getLabel() == "off");
-  const HandleResult closeRes =
-    ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose));
-  assert(!closeRes.consume);
-  assert(!closeRes.isQuit());
+  assert(!ctrl.handleEvent(AppEvent(AppEvent.Kind.windowClose)));
 
   pressCycle(ui);
   assert(ctrl.getState().getLabel() == "all");

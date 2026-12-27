@@ -17,7 +17,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : CanvasPageModel, CanvasSlot7, DemoModel, DemoPage;
 import guidemo.pages.canvas_page : CanvasPage;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model_store : ModelHandle;
@@ -78,42 +78,41 @@ final class CanvasPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.canvas, page.formatStatus());
   }
 
-  override Effects onTimer(TimerId id, float dt) {
+  override void onTimer(TimerId id, float dt) {
     import std.math : PI;
 
     if (id == invalidTimerId || id != animTimerId) {
-      return Effects();
+      return;
     }
     syncAnimTimer();
     if (!wantsAnimation()) {
-      return Effects();
+      return;
     }
     fModel.mutate((m) {
       m.dashOffset = (m.dashOffset + dt * canvasDashSpeed) % 1000.0f;
       m.rotation = (m.rotation + dt * canvasRotationSpeed) % (2 * PI);
     });
-    return Effects();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown
         && isPageActive(fDemo.get(), DemoPage.canvas)
         && isKey(ev, Keycode.space, Scancode.space)) {
       fModel.mutate((m) { m.animating = !m.animating; });
       syncAnimTimer();
-      return HandleResult.consumed();
+      return true;
     }
     if (ev.getKind() == AppEvent.Kind.keyDown
         && isPageActive(fDemo.get(), DemoPage.canvas)
         && isKey(ev, Keycode.i, Scancode.i)) {
       fModel.mutate((m) { m.slot7 = nextSlot7(m.slot7); });
-      return HandleResult.consumed();
+      return true;
     }
     if (ev.getKind() == AppEvent.Kind.keyDown
         && isPageActive(fDemo.get(), DemoPage.canvas)
         && isKey(ev, Keycode.p, Scancode.p)) {
       requestOffscreenSave();
-      return HandleResult.consumed();
+      return true;
     }
     if (ev.getKind() == AppEvent.Kind.keyDown
         && isPageActive(fDemo.get(), DemoPage.canvas)
@@ -121,9 +120,9 @@ final class CanvasPageController : DefaultController {
       fModel.mutate((m) {
         m.hardShadowBlur = nextShadowBlur(m.hardShadowBlur);
       });
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -202,7 +201,7 @@ unittest {
   // Page inactive: no timer, [Space] not consumed
   assert(!ui.isTimerActive(ctrl.animTimerId));
   auto hrHidden = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
-  assert(!hrHidden.consume);
+  assert(!hrHidden);
   assert(pageHandle.get().animating);
 
   // Page active: timer starts and ticks advance the model
@@ -216,11 +215,11 @@ unittest {
 
   // [Space] pauses: timer stops, ticks are ignored
   auto hrSpace = ctrl.handleEvent(makeKeyDown(Keycode.space, Scancode.space));
-  assert(hrSpace.consume);
+  assert(hrSpace);
   assert(!pageHandle.get().animating);
   assert(!ui.isTimerActive(ctrl.animTimerId));
   const float rot = pageHandle.get().rotation;
-  assert(ctrl.onTimer(ctrl.animTimerId, 0.5f) == Effects());
+  ctrl.onTimer(ctrl.animTimerId, 0.5f);
   assert(pageHandle.get().rotation == rot);
   runQueuedEvents(ui);
   assert(demoHandle.get().statusText.length > 0);
@@ -233,7 +232,7 @@ unittest {
   // [I] cycles images -> offscreen -> patterns -> text -> interop -> images
   assert(pageHandle.get().slot7 == CanvasSlot7.images);
   auto hrI = ctrl.handleEvent(makeKeyDown(Keycode.i, Scancode.i));
-  assert(hrI.consume);
+  assert(hrI);
   assert(pageHandle.get().slot7 == CanvasSlot7.offscreen);
   runQueuedEvents(ui);
   assert(demoHandle.get().statusText.length > 0);
@@ -251,7 +250,7 @@ unittest {
     import std.algorithm.searching : endsWith, startsWith;
 
     auto hrP = ctrl.handleEvent(makeKeyDown(Keycode.p, Scancode.p));
-    assert(hrP.consume);
+    assert(hrP);
     assert(pageHandle.get().slot7 == CanvasSlot7.offscreen);
     assert(pageHandle.get().offscreenSaveSerial == 1);
     const string p = pageHandle.get().offscreenSavePath;
@@ -264,7 +263,7 @@ unittest {
   // [S] cycles the hard shadow blur 0, 2, .., 16 and wraps to 0
   assert(pageHandle.get().hardShadowBlur == 0);
   auto hrS = ctrl.handleEvent(makeKeyDown(Keycode.s, Scancode.s));
-  assert(hrS.consume);
+  assert(hrS);
   assert(pageHandle.get().hardShadowBlur == 2);
   foreach (_; 0 .. 7) {
     ctrl.handleEvent(makeKeyDown(Keycode.s, Scancode.s));
@@ -281,7 +280,7 @@ unittest {
   // Unrelated event is not consumed
   const otherEvId = ui.getEvents().register("test.canvas.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
-  assert(!ctrl.handleEvent(otherEv).consume);
+  assert(!ctrl.handleEvent(otherEv));
 
   demoHandle.mutate((dm) { dm.activePage = DemoPage.canvas; });
   runQueuedEvents(ui);

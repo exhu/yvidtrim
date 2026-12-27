@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, MessageBoxPageModel;
 import guidemo.pages.messagebox_page : MessageBoxPage, MessageBoxPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.dialog : closeDialog, showDialog;
 import yguilib.controls.message_box : MessageBoxButtons, MessageBoxEvents,
@@ -60,14 +60,14 @@ final class MessageBoxPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.messageBox, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.show) {
       showDialog(getUiSystem(), page.rebuildBox());
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.buttonsChanged || id == fEvents.iconChanged ||
         id == fEvents.defaultChanged) {
@@ -81,11 +81,11 @@ final class MessageBoxPageController : DefaultController {
         ev.getView().widget is page.getBox()) {
       return logResult(ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
-  HandleResult pick(EventId id, size_t index) {
+  bool pick(EventId id, size_t index) {
     fModel.mutate((m) {
       if (id == fEvents.buttonsChanged) {
         m.buttons = cast(MessageBoxButtons) index;
@@ -95,10 +95,10 @@ private:
         m.defaultButton = cast(int) index + 1;
       }
     });
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult toggle(EventId id) {
+  bool toggle(EventId id) {
     fModel.mutate((m) {
       if (id == fEvents.helpToggle) {
         m.helpButton = !m.helpButton;
@@ -106,18 +106,18 @@ private:
         m.longMessage = !m.longMessage;
       }
     });
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult logResult(AppEvent ev) {
+  bool logResult(in AppEvent ev) {
     import std.conv : to;
 
     const string result = fBoxEvents.result.payload(ev).to!string;
     if (fModel.get().lastResult == result) {
-      return HandleResult.consumed();
+      return true;
     }
     fModel.mutate((m) { m.lastResult = result; });
-    return HandleResult.consumed();
+    return true;
   }
 
   const MessageBoxPageEvents fEvents;
@@ -250,7 +250,7 @@ unittest {
   // Another owner's result is left alone.
   const boxEvents = ui.getEvents().set!MessageBoxEvents();
   assert(!ctrl.handleEvent(ViewAppEventBuilder(boxEvents.result.id)
-    .widget(demoView.getContentWidget()).build()).consume);
+    .widget(demoView.getContentWidget()).build()));
 
   // "Show" again replaces the box; switching pages closes it.
   send(events.show);

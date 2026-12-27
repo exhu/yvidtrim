@@ -400,7 +400,7 @@ private:
 version (unittest) {
   import yguilib.commands.registry : CommandDef, CommandInfo, GamepadBinding,
     MouseBinding;
-  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controller : DefaultController;
   import yguilib.events.keyboard : KeyChord, Keycode, Keymod;
   import yguilib.events.mouse : MouseChord;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
@@ -427,7 +427,7 @@ private:
       super(ui);
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       switch (ev.getKind()) {
       case AppEvent.Kind.keyDown:
         keys++;

@@ -2,7 +2,7 @@ module helloworld.controller;
 
 import helloworld.model : HelloModel, helloTextPalette;
 import helloworld.view : HelloEvents, HelloView;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiSystem;
@@ -28,15 +28,15 @@ public:
     assert(view !is null);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view &&
         ev.getView().id == view.events.cycleColor) {
       fHandle.mutate((m) {
         m.colorIndex = (m.colorIndex + 1) % helloTextPalette.length;
       });
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -60,7 +60,7 @@ unittest {
     auto ev = ViewAppEventBuilder(ui.getEvents().set!HelloEvents().cycleColor)
       .build();
     auto hr = ctrl.handleEvent(ev);
-    assert(hr.consume);
+    assert(hr);
     runQueuedEvents(ui);
     assert(
       label.components.textLabel.color ==
@@ -71,5 +71,5 @@ unittest {
   const auto closeEv = AppEvent.makeNoRepeat(AppEvent.Kind.windowClose);
   const auto closeHr = ctrl.handleEvent(closeEv);
   // Not consumed: the dispatcher's default quits.
-  assert(!closeHr.consume);
+  assert(!closeHr);
 }

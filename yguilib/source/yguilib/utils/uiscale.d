@@ -11,7 +11,7 @@ module yguilib.utils.uiscale;
 
 import yguilib.commands.bindings_json : bindDefaultBindingsJson;
 import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.uisystem : UiSystem;
 
@@ -180,24 +180,24 @@ final class UiScaleController : DefaultController {
     }
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (fCommands.up.matches(ev)) {
       if (fCommands.up.payload(ev).phase == CommandPhase.press) {
         setPercent(stepUiScalePercent(fPercent, 1));
-        return HandleResult.consumed();
+        return true;
       }
     } else if (fCommands.down.matches(ev)) {
       if (fCommands.down.payload(ev).phase == CommandPhase.press) {
         setPercent(stepUiScalePercent(fPercent, -1));
-        return HandleResult.consumed();
+        return true;
       }
     } else if (fCommands.reset.matches(ev)) {
       if (fCommands.reset.payload(ev).phase == CommandPhase.press) {
         setPercent(defaultUiScalePercent);
-        return HandleResult.consumed();
+        return true;
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -279,7 +279,7 @@ unittest {
     def.id = binding.command;
     assert(ctrl.handleEvent(def.make(null, CommandPayload(
       CommandPhase.press, false, CommandSource.key
-    ))).consume);
+    ))));
   }
 
   assert(ctrl.getPercent() == 100 && changes.length == 0);

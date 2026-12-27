@@ -14,7 +14,6 @@
 module yguilib.controls.resize_grip;
 
 import std.algorithm.comparison : clamp, max, min;
-import yguilib.controller : HandleResult;
 import yguilib.controls.internal.common : EventChoice, orDefault,
   registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
@@ -109,25 +108,25 @@ final class ResizeGripWidgetViewController : WidgetViewControllerBase {
     clampAllToParentBounds();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     pruneStaleState();
     if (ev.getKind() == AppEvent.Kind.windowResized) {
       clampAllToParentBounds();
-      return super.handleEvent(ev);
+      return false;
     }
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (!isOwnEvent(id)) {
-      return super.handleEvent(ev);
+      return false;
     }
-    ResizeGripEntry e = entryOf(ev.getView().widget);
+    ResizeGripEntry e = entryOf(cast(Widget) ev.getView().widget);
     if (e is null || e.target.getReleased()) {
-      return super.handleEvent(ev);
+      return false;
     }
     handleGripEvent(e, id, ev);
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -693,7 +692,7 @@ unittest {
       AppEvent.Kind.windowResized, AppEvent.WindowData(1, 600, 400)
     )
   );
-  assert(!res.consume);
+  assert(!res);
   const float margin = 2.0f * DialogStyle.init.resizeMargin;
   assert(panel.components.size.width.value == 600.0f - margin);
   assert(panel.components.size.height.value == 400.0f - margin);

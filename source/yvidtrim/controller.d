@@ -7,7 +7,7 @@ module yvidtrim.controller;
 import std.math : abs;
 import std.path : baseName, dirName;
 import yguilib.commands.registry : CommandPayload, CommandPhase, CommandSource;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.combobox : ComboBoxEvents, ComboBoxSelection;
 import yguilib.controls.dialog : showDialog;
 import yguilib.controls.file_dialog : FileDialogResult, showFileDialog;
@@ -433,51 +433,51 @@ public:
     }
   }
 
-  override Effects onTimer(TimerId id, float dt) {
+  override void onTimer(TimerId id, float dt) {
     if (id == invalidTimerId) {
-      return Effects();
+      return;
     }
     if (id == fShuttleTimerId) {
       fShuttle.onShuttleTick(cast(double) dt);
       syncFromShuttle();
-      return Effects();
+      return;
     }
     if (id == fDwellTimerId) {
       fDwellTimerId = invalidTimerId;
       fShuttle.onDwellTimer();
       syncFromShuttle();
-      return Effects();
+      return;
     }
     if (id == fAudioUiTimerId) {
       fShuttle.onAudioUiTick();
       syncFromShuttle();
-      return Effects();
+      return;
     }
     if (id == fBusyDelayTimerId) {
-      return handleBusyDelayTimer();
+      handleBusyDelayTimer();
+      return;
     }
     if (id == fBusyAnimTimerId) {
-      return handleBusyAnimTimer(dt);
+      handleBusyAnimTimer(dt);
+      return;
     }
     if (id == fStatusTimerId) {
       fStatusTimerId = invalidTimerId;
       setStatusMessage("");
-      return Effects();
     }
-    return Effects();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown
         && fModel.get().cropSelectionActive) {
       const auto kd = ev.getKeyData();
       if (kd.key == Keycode.return_ || kd.key == Keycode.kpEnter) {
         confirmCropSelection();
-        return HandleResult.consumed();
+        return true;
       }
       if (kd.key == Keycode.escape) {
         cancelCropSelection();
-        return HandleResult.consumed();
+        return true;
       }
     }
     if (ev.getKind() == AppEvent.Kind.view) {
@@ -486,13 +486,13 @@ public:
       }
       if (fEvents.optionsTabSwitch.matches(ev)) {
         setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
-        return HandleResult.consumed();
+        return true;
       }
       if (handleViewEvent(ev)) {
-        return HandleResult.consumed();
+        return true;
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   /// Restores the UI scale from before the adjustment dialog and returns to
@@ -581,7 +581,7 @@ private:
   ZoomState fZoomBeforePreview;
 
   /// Handles a command event (fired by a key binding or a button).
-  HandleResult handleCommand(AppEvent ev) {
+  bool handleCommand(in AppEvent ev) {
     const CommandPayload payload = ev.getView().payload.get!CommandPayload();
     const EventId id = ev.getView().id;
     if (payload.phase == CommandPhase.release) {
@@ -589,16 +589,16 @@ private:
     } else if (fModel.get().cropSelectionActive
         && id == fCommands.dumpPlan.id) {
       confirmCropSelection();
-      return HandleResult.consumed();
+      return true;
     } else if (fModel.get().cropSelectionActive
         && id == fCommands.escape.id) {
       cancelCropSelection();
-      return HandleResult.consumed();
+      return true;
     } else if (isExportDumpRequest(id, payload)) {
       dumpPlanToStdout();
     } else if (id == fCommands.quit.id) {
       getUiSystem().requestQuit();
-      return HandleResult.consumed();
+      return true;
     } else if (id == fCommands.escape.id) {
       return handleEscapeCommand();
     } else if (!handlePlaybackCommand(id, payload)
@@ -607,20 +607,20 @@ private:
         && !handleViewCommand(id)
         && !handleZoomCommand(id)
         && !handleOverlayCommand(id)) {
-      return HandleResult.nothing();
+      return false;
     }
     syncFromShuttle();
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
-  HandleResult handleEscapeCommand() {
+  bool handleEscapeCommand() {
     if (fModel.get().activeOverlay == OverlayKind.none
         && getUiSystem().isFullscreen()) {
       applyFullscreen(false);
-      return HandleResult.consumed();
+      return true;
     }
-    return HandleResult.nothing();
+    return false;
   }
 
   /// Dialog cancel (Esc while an overlay is shown): closes the overlay, the
@@ -2571,24 +2571,22 @@ private:
     fBusyVisible = false;
   }
 
-  Effects handleBusyDelayTimer() {
+  void handleBusyDelayTimer() {
     fBusyDelayTimerId = invalidTimerId;
     if (!fShuttle.getState().seekPending) {
-      return Effects();
+      return;
     }
     fBusyVisible = true;
     syncRepeatTimer(fBusyAnimTimerId, true, busyAnimIntervalMs);
     syncModelFromShuttle();
-    return Effects();
   }
 
-  Effects handleBusyAnimTimer(float dt) {
+  void handleBusyAnimTimer(float dt) {
     if (!fBusyVisible || !fShuttle.getState().seekPending) {
       stopTimer(fBusyAnimTimerId);
-      return Effects();
+      return;
     }
     fView.advanceBusyIndicator(dt);
-    return Effects();
   }
 
   void syncRepeatTimer(ref TimerId id, bool active, uint intervalMs) {
@@ -2708,7 +2706,7 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -2723,26 +2721,24 @@ unittest {
   }
 
   // `x` is intentionally unused and must remain unhandled.
-  auto xRes = sendKey(
+  assert(!sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.x, Scancode.x, 0, false)
-  );
-  assert(xRes == HandleResult.nothing());
-  assert(!xRes.consume);
+  ));
 
   // Space toggles play -> +1x, then pause -> 0x.
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
-  ).consume);
+  ));
   assert(shuttle.getState().playing && shuttle.getState().speed == 1.0);
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.space, Scancode.space, 0, false)
-  ).consume);
+  ));
   assert(!shuttle.getState().playing && shuttle.getState().speed == 0.0);
 
   // J / L shuttle and timer lifecycle.
   assert(sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.l, Scancode.l, 0, false)
-  ).consume);
+  ));
   assert(shuttle.getState().speed == 1.0);
   assert(ctrl.fShuttleTimerId == invalidTimerId);
   foreach (_; 0 .. 3) {
@@ -2864,7 +2860,7 @@ unittest {
   auto qRes = sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.q, Scancode.q, 0, false)
   );
-  assert(qRes.consume);
+  assert(qRes);
 
   ctrl.onPop();
   assert(ctrl.fShuttleTimerId == invalidTimerId);
@@ -2929,7 +2925,7 @@ unittest {
     .withKeyframes(KeyframeIndex.init);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3010,7 +3006,7 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3025,8 +3021,8 @@ unittest {
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
-  HandleResult dispatch(AppEvent ev) {
-    HandleResult res;
+  bool dispatch(AppEvent ev) {
+    bool res = false;
     if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
         ui.hasBlockingInputContext())) {
       res = ev.isKeyboardEvent()
@@ -3036,11 +3032,11 @@ unittest {
     return res;
   }
 
-  HandleResult dispatchView(EventId id) {
+  bool dispatchView(EventId id) {
     return dispatch(ViewAppEventBuilder(id).build());
   }
 
-  HandleResult dispatchCommand(CommandDef def) {
+  bool dispatchCommand(CommandDef def) {
     return dispatch(fireForTest(def));
   }
 
@@ -3056,9 +3052,9 @@ unittest {
   assert(ui.hasBlockingInputContext());
 
   // The modal barrier blocks player keys and `?` while Help is open.
-  assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
+  assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)));
   assert(!shuttle.getState().playing);
-  assert(!dispatch(question).consume);
+  assert(!dispatch(question));
   assert(modelTracker.get().activeOverlay == OverlayKind.help);
   // Opening Help again while it is open is a no-op.
   ctrl.handleEvent(fireForTest(cmds.help));
@@ -3088,7 +3084,7 @@ unittest {
   dispatch(ctrlAltI);
   assert(!shuttle.getState().playing);
   assert(modelTracker.get().activeOverlay == OverlayKind.info);
-  assert(!dispatch(ctrlAltI).consume);
+  assert(!dispatch(ctrlAltI));
   assert(modelTracker.get().activeOverlay == OverlayKind.info);
   dispatchView(events.overlayClose);
   assert(modelTracker.get().activeOverlay == OverlayKind.none);
@@ -3116,7 +3112,7 @@ unittest {
   assert(!modelTracker.get().exportFinished);
   assert(ui.hasBlockingInputContext());
 
-  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)));
   dispatchView(dialogCancelEv);
   dispatchView(events.overlayBackdropClick);
   assert(modelTracker.get().activeOverlay == OverlayKind.exportLog);
@@ -3253,7 +3249,7 @@ unittest {
     .withOutputDir("/tmp/yvidtrim_test_outdir");
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3326,7 +3322,7 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3338,16 +3334,15 @@ unittest {
 
   // M key and Mute button toggle mute on shuttle, host, and model.
   assert(!modelTracker.get().muted && !host.isMuted);
-  assert(sendKey(keyEv(Keycode.m, Scancode.m, 0)).consume);
+  assert(sendKey(keyEv(Keycode.m, Scancode.m, 0)));
   assert(modelTracker.get().muted && host.isMuted);
-  assert(ctrl.handleEvent(fireForTest(cmds.mute))
-    .consume);
+  assert(ctrl.handleEvent(fireForTest(cmds.mute)));
   assert(!modelTracker.get().muted && !host.isMuted);
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
-  HandleResult dispatch(AppEvent ev) {
-    HandleResult res;
+  bool dispatch(AppEvent ev) {
+    bool res = false;
     if (!((ev.isKeyboardEvent() || ev.isMouseEvent()) &&
         ui.hasBlockingInputContext())) {
       res = ev.isKeyboardEvent()
@@ -3359,24 +3354,22 @@ unittest {
 
   // F and Full button toggle fullscreen; Esc exits fullscreen after overlays.
   assert(!ui.isFullscreen() && !modelTracker.get().fullscreen);
-  assert(dispatch(keyEv(Keycode.f, Scancode.f, 0)).consume);
+  assert(dispatch(keyEv(Keycode.f, Scancode.f, 0)));
   assert(ui.isFullscreen() && modelTracker.get().fullscreen);
 
   // Esc (as dialog cancel) dismisses Help first, keeping fullscreen.
-  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
-    .consume);
+  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)));
   assert(modelTracker.get().activeOverlay == OverlayKind.help);
-  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)));
   assert(modelTracker.get().activeOverlay == OverlayKind.help);
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()));
   assert(modelTracker.get().activeOverlay == OverlayKind.none);
   assert(ui.isFullscreen() && modelTracker.get().fullscreen);
 
   // Esc with no overlay exits fullscreen; next Esc is unhandled.
-  assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
+  assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)));
   assert(!ui.isFullscreen() && !modelTracker.get().fullscreen);
-  auto escPlain = dispatch(keyEv(Keycode.escape, Scancode.escape, 0));
-  assert(escPlain == HandleResult.nothing());
+  assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)));
 
   // Full button and WM fullscreen events sync model state via
   // WindowMetricsModel.
@@ -3384,7 +3377,6 @@ unittest {
 
   assert(
     ctrl.handleEvent(fireForTest(cmds.fullscreen))
-      .consume
   );
   assert(ui.isFullscreen() && modelTracker.get().fullscreen);
   ui.pushController(ctrl);
@@ -3403,35 +3395,33 @@ unittest {
 
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
   assert(modelTracker.get().viewportUiMode == ViewportUiMode.full);
-  assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)).consume);
+  assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)));
   assert(shuttle.getState().playing);
 
-  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)));
   assert(modelTracker.get().viewportUiMode == ViewportUiMode.videoOnly);
   assert(shuttle.getState().playing);
 
-  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)));
   assert(modelTracker.get().viewportUiMode
     == ViewportUiMode.videoTimeTopLeft);
 
-  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)));
   assert(
     modelTracker.get().viewportUiMode
       == ViewportUiMode.videoTimeBottomRight
   );
 
   // Help overlay blocks V while open; closing restores V cycling back to full.
-  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
-    .consume);
+  assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)));
   assert(modelTracker.get().activeOverlay == OverlayKind.help);
-  auto blockedV = dispatch(keyEv(Keycode.v, Scancode.v, 0));
-  assert(blockedV == HandleResult.nothing());
+  assert(!dispatch(keyEv(Keycode.v, Scancode.v, 0)));
   assert(
     modelTracker.get().viewportUiMode
       == ViewportUiMode.videoTimeBottomRight
   );
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
-  assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()));
+  assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)));
   assert(modelTracker.get().viewportUiMode == ViewportUiMode.full);
 
   ctrl.onPop();
@@ -3505,7 +3495,7 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3533,7 +3523,7 @@ unittest {
   auto keySys = keyEventsSystem(ui);
 
   // Capture -> controllers (with modal barrier) -> bubble (keySys).
-  HandleResult dispatch(AppEvent ev) {
+  bool dispatch(AppEvent ev) {
     WidgetSystemContext ctx;
     ctx.host = ui;
     ctx.root = view.getRootWidget();
@@ -3546,26 +3536,25 @@ unittest {
     collect(ctx.root);
     if (keySys.handleCaptureEvent(ev, ctx).consumed) {
       runQueuedEvents(ui);
-      return HandleResult.consumed();
+      return true;
     }
     const bool blocked = (ev.isKeyboardEvent() || ev.isMouseEvent()) &&
       ui.hasBlockingInputContext();
     if (!blocked) {
-      auto res = ev.isKeyboardEvent()
+      const bool res = ev.isKeyboardEvent()
         ? dispatchKeyForTest(ctrl, ui, ev) : ctrl.handleEvent(ev);
-      if (res.consume) {
-        return res;
+      if (res) {
+        return true;
       }
     }
-    auto stbRes = stbCtrl.handleEvent(ev);
-    if (stbRes.consume) {
-      return stbRes;
+    if (stbCtrl.handleEvent(ev)) {
+      return true;
     }
     if (keySys.handleEvent(ev, ctx).consumed) {
       runQueuedEvents(ui);
-      return HandleResult.consumed();
+      return true;
     }
-    return HandleResult.nothing();
+    return false;
   }
 
   Widget dialogLayer = findByName(view.getRootWidget(), "dialogLayer");
@@ -3596,29 +3585,29 @@ unittest {
 
   // Open Help overlay and confirm j/k/Up/Down/PgDn/PgUp/Ctrl+Home/End scroll.
   assert(
-    dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift)).consume
+    dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
   );
   view.syncForTest();
   assert(dialogLayer.visible && helpCard.visible);
   // As the loop does after the key: applies the pending scroll to top.
   stbv.update();
-  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
+  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)));
   assert(area.components.scrollableArea.offset.y == 24.0f);
   assert(shuttle.getState().speed == 0.0);
 
-  assert(dispatch(keyEv(Keycode.down, Scancode.down, 0)).consume);
+  assert(dispatch(keyEv(Keycode.down, Scancode.down, 0)));
   assert(area.components.scrollableArea.offset.y == 48.0f);
-  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
+  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)));
   assert(area.components.scrollableArea.offset.y == 24.0f);
-  assert(dispatch(keyEv(Keycode.up, Scancode.up, 0)).consume);
+  assert(dispatch(keyEv(Keycode.up, Scancode.up, 0)));
   assert(area.components.scrollableArea.offset.y == 0.0f);
-  assert(dispatch(keyEv(Keycode.pagedown, Scancode.pagedown, 0)).consume);
+  assert(dispatch(keyEv(Keycode.pagedown, Scancode.pagedown, 0)));
   assert(area.components.scrollableArea.offset.y == 400.0f);
-  assert(dispatch(keyEv(Keycode.pageup, Scancode.pageup, 0)).consume);
+  assert(dispatch(keyEv(Keycode.pageup, Scancode.pageup, 0)));
   assert(area.components.scrollableArea.offset.y == 0.0f);
-  assert(dispatch(keyEv(Keycode.end, Scancode.end, Keymod.ctrl)).consume);
+  assert(dispatch(keyEv(Keycode.end, Scancode.end, Keymod.ctrl)));
   assert(area.components.scrollableArea.offset.y == 600.0f);
-  assert(dispatch(keyEv(Keycode.home, Scancode.home, Keymod.ctrl)).consume);
+  assert(dispatch(keyEv(Keycode.home, Scancode.home, Keymod.ctrl)));
   assert(area.components.scrollableArea.offset.y == 0.0f);
 
   // Wheel view event over helpBox scrolls (dispatched by InputSystem).
@@ -3635,16 +3624,16 @@ import yguilib.widgets.widget : Widget;
         )
       ))
       .build()
-  ).consume);
+  ));
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
   // Close Help: j/k now control J-K-L shuttle rather than scrolling Help.
-  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
+  assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()));
   view.syncForTest();
   assert(!dialogLayer.visible && !helpCard.visible);
-  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
+  assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)));
   assert(shuttle.getState().speed == -1.0);
-  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)).consume);
+  assert(dispatch(keyEv(Keycode.k, Scancode.k, 0)));
   assert(shuttle.getState().speed == 0.0);
   assert(area.components.scrollableArea.offset.y == 40.0f);
 
@@ -3708,7 +3697,7 @@ unittest {
     .withKeyframes(kf);
   auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3849,13 +3838,12 @@ unittest {
       .withKeyframes(KeyframeIndex.init);
     auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
     assert(sbTracker.get().max == 10_000);
     assert(sbTracker.get().value == 0);
-    sbCtrl.update();
 
     ctrl.handleEvent(fireForTest(cmds.playPause));
     assert(ctrl.fAudioUiTimerId != invalidTimerId);
@@ -3937,7 +3925,7 @@ unittest {
       .withKeyframes(kf);
     auto ctrl = new MainController(cp);
 
-  HandleResult sendKey(AppEvent ev) {
+  bool sendKey(AppEvent ev) {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
@@ -3946,7 +3934,6 @@ unittest {
     ctrl.handleEvent(fireForTest(cmds.shuttleJ));
     assert(shuttle.getState().speed == -2.0);
     assert(ctrl.fShuttleTimerId != invalidTimerId);
-    sbCtrl.update();
 
     // First tick dispatches keyframe seek to 10s and moves thumb to 17.0s.
     ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f);
@@ -4587,12 +4574,12 @@ unittest {
   const res1 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(1))
   );
-  assert(res1.consume);
+  assert(res1);
   assert(mt.get().optionsTab == OptionsTab.crop);
   const res0 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(0))
   );
-  assert(res0.consume);
+  assert(res0);
   assert(mt.get().optionsTab == OptionsTab.basic);
 
   // Ctrl+Tab / Ctrl+Shift+Tab switch export options tabs when open, and are

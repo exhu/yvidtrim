@@ -13,7 +13,7 @@ import std.algorithm.searching : canFind, endsWith, startsWith;
 import std.array : array;
 import std.file : exists, mkdir, rmdirRecurse, tempDir, write;
 import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.dialog : activeDialog, isDialogOpen;
 import yguilib.controls.file_dialog : FileDialogBuilder, FileDialogEvents,
   FileDialogMode, FileDialogResult, fileDialogWidgetViewName, FileFilter,
@@ -48,12 +48,12 @@ final class ResultRecorder : DefaultController {
     fEvents = ui.getEvents().set!FileDialogEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (fEvents.result.matches(ev)) {
       results ~= fEvents.result.payload(ev);
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:

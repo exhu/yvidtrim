@@ -7,7 +7,7 @@ module guidemo.pages.knob_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
 import guidemo.pages.knob_page : KnobPage, KnobPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model_store : ModelHandle;
@@ -51,9 +51,9 @@ final class KnobPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.knob, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
@@ -65,13 +65,13 @@ final class KnobPageController : DefaultController {
       const auto val =
         ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
       if (val.relX == 0.0f) {
-        return HandleResult.consumed();
+        return true;
       }
       fModel.mutate((m) { m.value += val.relX * knobSensitivity; });
     } else {
-      return super.handleEvent(ev);
+      return false;
     }
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -104,7 +104,7 @@ unittest {
 
   const events = ui.getEvents().set!KnobPageEvents();
   auto downEv = ViewAppEventBuilder(events.down).build();
-  assert(ctrl.handleEvent(downEv).consume);
+  assert(ctrl.handleEvent(downEv));
   assert(knobHandle.get().dragging);
 
   // Locked drag: local coords stay at the press point, deltas in relX/relY.
@@ -114,7 +114,7 @@ unittest {
   auto dragEv = ViewAppEventBuilder(events.drag)
     .payload(dragVal)
     .build();
-  assert(ctrl.handleEvent(dragEv).consume);
+  assert(ctrl.handleEvent(dragEv));
   assert(isClose(knobHandle.get().value, 25.0f * knobSensitivity));
 
   // Negative relX beyond any widget/window bound keeps accumulating.
@@ -142,7 +142,7 @@ unittest {
   assert(knobHandle.get().value == before);
 
   auto upEv = ViewAppEventBuilder(events.up).build();
-  assert(ctrl.handleEvent(upEv).consume);
+  assert(ctrl.handleEvent(upEv));
   assert(!knobHandle.get().dragging);
 
   // View reflects the model after queued drain.
@@ -152,9 +152,7 @@ unittest {
   // Unrelated event is not consumed.
   const otherEvId = ui.getEvents().register("test.knob.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
-  auto hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(otherEv));
 
   // ModelStore notifications sync status when activePage changes.
   demoHandle.mutate((dm) { dm.activePage = DemoPage.knob; });

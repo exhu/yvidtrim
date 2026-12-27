@@ -18,7 +18,6 @@
 module yguilib.controls.message_box;
 
 import std.typecons : Nullable, nullable;
-import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.dialog : closeDialog, DialogCardBuilder,
   DialogHeaderBuilder, isDialogOpen;
@@ -139,23 +138,23 @@ final class MessageBoxWidgetViewController : WidgetViewControllerBase {
     fDialogEvents = ui.getEvents().set!DialogLayerEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     const Nullable!MessageBoxResult pressed = resultFromPress(fEvents, id);
     if (pressed.isNull && id != fEvents.copy && id != fEvents.resized &&
         id != fDialogEvents.cancel) {
-      return super.handleEvent(ev);
+      return false;
     }
-    MessageBoxEntry e = entryAbove(ev.getView().widget);
+    MessageBoxEntry e = entryAbove(cast(Widget) ev.getView().widget);
     if (e is null) {
-      return super.handleEvent(ev);
+      return false;
     }
     // A second press may be queued behind the one that closed the box.
     if (!isDialogOpen(getUiSystem(), e.card)) {
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.resized) {
       enableResizeReflow(e);
@@ -166,7 +165,7 @@ final class MessageBoxWidgetViewController : WidgetViewControllerBase {
     } else if (!e.dismiss.isNull) {
       choose(e, e.dismiss.get);
     }
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -778,7 +777,7 @@ version (unittest) {
           evs = ui.takeQueuedForTest()) {
         foreach (ev; evs) {
           if (ev.getKind() == AppEvent.Kind.view &&
-              !ctrl.handleEvent(ev).consume) {
+              !ctrl.handleEvent(ev)) {
             result ~= ev;
           }
         }

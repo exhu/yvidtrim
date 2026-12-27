@@ -444,7 +444,6 @@ unittest {
 }
 
 unittest {
-  import yguilib.controller : HandleResult;
   import yguilib.widgets.test_fixture : RecordingUiSystem;
   import yguilib.events.app_event : AppEvent;
   import yguilib.widgets.widget_view : findWidgetView, WidgetViewBase,
@@ -461,7 +460,7 @@ unittest {
       super(uiSystem);
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       return super.handleEvent(ev);
     }
   }

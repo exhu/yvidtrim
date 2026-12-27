@@ -19,7 +19,7 @@ import guidemo.pages.video_producer : SyntheticFrameSource,
   SyntheticVideoFormat;
 import guidemo.pages.video_transport : TransportState, VideoTransport,
   VideoTransportParams;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -94,21 +94,21 @@ final class VideoPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.video, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown
         && isPageActive(fDemo.get(), DemoPage.video)
         && isKey(ev, Keycode.c, Scancode.c)) {
       fModel.mutate((m) { m.mirrorFit = nextVideoFit(m.mirrorFit); });
-      return HandleResult.consumed();
+      return true;
     }
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     if (handleTransport(ev.getView().id) || handleStream(ev)) {
       syncModel();
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -252,11 +252,11 @@ unittest {
 
   const events = ui.getEvents().set!VideoPageEvents();
   bool sendAction(EventId id) {
-    return ctrl.handleEvent(ViewAppEventBuilder(id).build()).consume;
+    return ctrl.handleEvent(ViewAppEventBuilder(id).build());
   }
 
   bool sendEv(AppEvent ev) {
-    return ctrl.handleEvent(ev).consume;
+    return ctrl.handleEvent(ev);
   }
 
   // Play/Pause toggles the clock and `playing`.
@@ -360,16 +360,16 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.c, Scancode.c)
   );
-  assert(!ctrl.handleEvent(keyC).consume, "page inactive");
+  assert(!ctrl.handleEvent(keyC), "page inactive");
   assert(m.mirrorFit == VideoFit.cover);
   // Set activePage directly on the model to avoid running onModelsChanged
   // (which would start the producer thread).
   (cast(DemoModel) demoHandle.get()).activePage = DemoPage.video;
-  assert(ctrl.handleEvent(keyC).consume);
+  assert(ctrl.handleEvent(keyC));
   assert(m.mirrorFit == VideoFit.stretch);
-  assert(ctrl.handleEvent(keyC).consume);
+  assert(ctrl.handleEvent(keyC));
   assert(m.mirrorFit == VideoFit.contain);
-  assert(ctrl.handleEvent(keyC).consume);
+  assert(ctrl.handleEvent(keyC));
   assert(m.mirrorFit == VideoFit.cover);
 
   // Leaving the page pauses; no producer was started.
@@ -427,11 +427,11 @@ unittest {
 
   const events = ui.getEvents().set!VideoPageEvents();
   bool sendAction(EventId id) {
-    return ctrl.handleEvent(ViewAppEventBuilder(id).build()).consume;
+    return ctrl.handleEvent(ViewAppEventBuilder(id).build());
   }
 
   bool sendEv(AppEvent ev) {
-    return ctrl.handleEvent(ev).consume;
+    return ctrl.handleEvent(ev);
   }
 
   assert(sendEv(events.seek.make(null, ScrollPos(59_920))));

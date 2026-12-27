@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model_store : ModelHandle;
@@ -47,14 +47,14 @@ final class TextLabelPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.textLabel, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown &&
         isPageActive(fDemo.get(), DemoPage.textLabel)) {
       if (handlePageKey(ev)) {
-        return HandleResult.consumed();
+        return true;
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -109,9 +109,7 @@ unittest {
   }
 
   // When on Page 1 (activePage == 0), Page 2 shortcuts are ignored
-  auto hrIgnored = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrIgnored == HandleResult.nothing());
-  assert(!hrIgnored.consume);
+  assert(!ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m)));
   assert(pageHandle.get().labelMultiline);
 
   // Switch to Page 2 (activePage == DemoPage.textLabel)
@@ -119,17 +117,13 @@ unittest {
   runQueuedEvents(ui);
   assert(demoHandle.get().statusText.length > 0);
 
-  auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrM.consume);
+  assert(ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m)));
   assert(!pageHandle.get().labelMultiline);
 
-  auto hrL = ctrl.handleEvent(makeKeyDown(Keycode.l, Scancode.l));
-  assert(hrL.consume);
+  assert(ctrl.handleEvent(makeKeyDown(Keycode.l, Scancode.l)));
   assert(pageHandle.get().labelAlignment == TextLabel.Alignment.center);
   runQueuedEvents(ui);
 
   // Unrelated key [D] is not consumed
-  auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD == HandleResult.nothing());
-  assert(!hrD.consume);
+  assert(!ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d)));
 }

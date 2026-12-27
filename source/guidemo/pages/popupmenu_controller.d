@@ -9,7 +9,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
 import guidemo.pages.popupmenu_page : PopupMenuDemoCommands, PopupMenuPage,
   PopupMenuPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
@@ -66,9 +66,9 @@ final class PopupMenuPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.popupMenu, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.editAreaDown) {
@@ -95,55 +95,55 @@ final class PopupMenuPageController : DefaultController {
     if (id == fCommands.wordWrap.id) {
       return toggleWordWrap();
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
   /// Opens `menu` at the pointer on a right press; other buttons are
   /// consumed without effect.
-  HandleResult openOnRightPress(
+  bool openOnRightPress(
     PopupMenu menu,
     string menuName,
     in AppEvent ev
   ) {
     const auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.buttons != menuMouseButton) {
-      return HandleResult.consumed();
+      return true;
     }
     menu.open(PointF(val.windowX, val.windowY));
     actedSinceOpen = false;
     logEvent(menuName ~ ": opened", false);
-    return updated();
+    return true;
   }
 
-  HandleResult logAction(PopupMenu menu, string menuName, in AppEvent ev) {
+  bool logAction(PopupMenu menu, string menuName, in AppEvent ev) {
     const size_t index = ev.getView().payload.get!MenuItem().index;
     actedSinceOpen = true;
     logEvent(menuName ~ ": " ~ menu.itemId(index), true);
-    return updated();
+    return true;
   }
 
   /// Logs a close without an activation (the action is kept otherwise).
-  HandleResult logClosed(string menuName) {
+  bool logClosed(string menuName) {
     if (actedSinceOpen) {
       actedSinceOpen = false;
-      return HandleResult.consumed();
+      return true;
     }
     logEvent(menuName ~ ": closed", false);
-    return updated();
+    return true;
   }
 
-  HandleResult toggleClipboard() {
+  bool toggleClipboard() {
     fModel.mutate((m) {
       m.clipboardHasText = !m.clipboardHasText;
       m.lastEvent = m.clipboardHasText
         ? "clipboard: has text"
         : "clipboard: empty";
     });
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult toggleWordWrap() {
+  bool toggleWordWrap() {
     fModel.mutate((m) {
       m.wordWrap = !m.wordWrap;
       m.lastEvent = m.wordWrap ? "wordWrap: ON" : "wordWrap: OFF";
@@ -153,7 +153,7 @@ private:
       fCommands.wordWrap.id, fModel.get().wordWrap
     );
     actedSinceOpen = true;
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Records `description` as the last event; counts it when `activation`.
@@ -164,10 +164,6 @@ private:
         m.activations++;
       }
     });
-  }
-
-  static HandleResult updated() {
-    return HandleResult.consumed();
   }
 
   const PopupMenuPageEvents fEvents;
@@ -232,9 +228,7 @@ version (unittest) {
         AppEvent next = queue[0];
         queue = queue[1 .. $];
         foreach_reverse (c; stack.dup) {
-          const HandleResult r = c.handleEvent(next);
-          quitSeen = quitSeen || r.isQuit();
-          if (r.consume) {
+          if (c.handleEvent(next)) {
             break;
           }
         }
@@ -641,7 +635,7 @@ unittest {
   demoHandle.mutate((dm) { dm.activePage = DemoPage.textEdit; });
   drainModels(ui, ctrl);
   assert(!file.isOpen() && ui.stack.length == 2);
-  ui.send(AppEvent(AppEvent.Kind.update));
+  ui.send(AppEvent(AppEvent.Kind.windowRedraw));
   assert(pageHandle.get().lastEvent == "file: closed");
 
   // Without an open menu Esc (bound to quit) quits guidemo.

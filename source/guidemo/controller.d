@@ -3,7 +3,7 @@
  */
 module guidemo.controller;
 
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.model_store : ModelHandle;
@@ -107,28 +107,28 @@ final class DemoController : DefaultController {
     }
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       if (handleHeaderTabEvent(ev)) {
-        return HandleResult.consumed();
+        return true;
       }
       if (fCommands.quit.matches(ev)) {
         return handleQuit();
       }
       if (fCommands.toggleTheme.matches(ev)) {
         toggleTheme();
-        return HandleResult.consumed();
+        return true;
       }
       if (fCommands.toggleControlLook.matches(ev)) {
         toggleControlLook();
-        return HandleResult.consumed();
+        return true;
       }
       if (handlePageCommand(ev)) {
-        return HandleResult.consumed();
+        return true;
       }
     }
 
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -159,10 +159,10 @@ private:
   }
 
   /// Handles the quit command: flags the model and requests quit.
-  HandleResult handleQuit() {
+  bool handleQuit() {
     fDemo.mutate((m) { m.quitRequested = true; });
     getUiSystem().requestQuit();
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Handles the page switching commands (go to page N).
@@ -253,18 +253,14 @@ unittest {
   // Page-specific view events must not be consumed by DemoController
   const otherEv = ui.getEvents().register("test.demo.other");
   auto evSub = ViewAppEventBuilder(otherEv).build();
-  auto hrSub = demoCtrl.handleEvent(evSub);
-  assert(hrSub == HandleResult.nothing());
+  assert(!demoCtrl.handleEvent(evSub));
 
   // Page-specific key events must not be consumed by DemoController
-  auto hrD = demoCtrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD == HandleResult.nothing());
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d)));
 
   // F1/F12 are left to the yguilib.utils debug draw/screenshot controllers
-  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f1, Scancode.f1)).consume);
-  assert(
-    !demoCtrl.handleEvent(makeKeyDown(Keycode.f12, Scancode.f12)).consume
-  );
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f1, Scancode.f1)));
+  assert(!demoCtrl.handleEvent(makeKeyDown(Keycode.f12, Scancode.f12)));
 
   // Header TabControl switch event verification
   import yguilib.controls.tabcontrol : TabIndex;
@@ -272,7 +268,7 @@ unittest {
   const headerEv = ui.getEvents().set!DemoEvents().headerTabSwitch;
   auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
-  assert(hrHeader.consume);
+  assert(hrHeader);
   runQueuedEvents(ui);
   assert(demoHandle.get().activePage == 3);
   assert(tabsHandle.get().activeTab == 3);
@@ -280,7 +276,7 @@ unittest {
 
   // Page commands (the key 6 selects page 6, [0] page 10)
   assert(bound(makeKeyDown(Keycode.key6, Scancode.key6), cmds.goPage6));
-  assert(demoCtrl.handleEvent(fire(cmds.goPage6)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.goPage6)));
   runQueuedEvents(ui);
   assert(demoHandle.get().activePage == 5);
   assert(tabsHandle.get().activeTab == 5);
@@ -351,11 +347,11 @@ unittest {
   ));
   assert(!bound(makeKeyDown(Keycode.t, Scancode.t), cmds.toggleTheme));
   assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)));
   assert(ui.getTheme().getKind() == ThemeKind.dark);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)));
   assert(ui.getTheme().getKind() == ThemeKind.light);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleTheme)));
   assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
 
   // Ctrl+Shift+T switches the look of the controls, not the theme.
@@ -365,9 +361,9 @@ unittest {
   assert(bound(lookKey, cmds.toggleControlLook));
   assert(!bound(lookKey, cmds.toggleTheme));
   assert(ui.getTheme().getLook() == ControlLook.relief);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)));
   assert(ui.getTheme().getLook() == ControlLook.flat);
-  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)).consume);
+  assert(demoCtrl.handleEvent(fire(cmds.toggleControlLook)));
   assert(ui.getTheme().getLook() == ControlLook.relief);
   assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
 
@@ -375,6 +371,6 @@ unittest {
   assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));
   assert(bound(makeKeyDown(Keycode.escape, Scancode.escape), cmds.quit));
   assert(!demoHandle.get().quitRequested);
-  assert(demoCtrl.handleEvent(fire(cmds.quit)) == HandleResult.consumed());
+  assert(demoCtrl.handleEvent(fire(cmds.quit)));
   assert(demoHandle.get().quitRequested);
 }

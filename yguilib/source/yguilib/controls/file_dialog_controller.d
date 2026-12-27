@@ -5,7 +5,6 @@
 module yguilib.controls.file_dialog_controller;
 
 import std.typecons : Nullable, nullable;
-import yguilib.controller : HandleResult;
 import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.dialog : activeDialog, closeDialog, isDialogOpen,
   showDialog;
@@ -46,7 +45,7 @@ final class FileDialogWidgetViewController : WidgetViewControllerBase {
     fDialogEvents = ui.getEvents().set!DialogLayerEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (const result = dirReadResultFromEvent(ev, fEvents.directoryRead)) {
       FileDialogEntry e = entryFromRead(result.number);
       // Otherwise it is late: replaced by another read, closed or released.
@@ -54,18 +53,18 @@ final class FileDialogWidgetViewController : WidgetViewControllerBase {
         finishRead(e, result.listing);
         refresh(e);
       }
-      return HandleResult.consumed();
+      return true;
     }
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
-    FileDialogEntry e = entryAbove(ev.getView().widget);
+    FileDialogEntry e = entryAbove(cast(Widget) ev.getView().widget);
     if (e is null || !isOwnEvent(ev.getView().id)) {
-      return super.handleEvent(ev);
+      return false;
     }
     // An event may be queued behind the one that closed or covered the dialog.
     if (!isDialogOpen(getUiSystem(), e.card)) {
-      return HandleResult.consumed();
+      return true;
     }
     Widget top = activeDialog(getUiSystem());
     if (top is e.card) {
@@ -74,7 +73,7 @@ final class FileDialogWidgetViewController : WidgetViewControllerBase {
       handleFolderEvent(e, ev);
     }
     refresh(e);
-    return HandleResult.consumed();
+    return true;
   }
 
 package(yguilib):

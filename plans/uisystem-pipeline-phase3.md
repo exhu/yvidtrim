@@ -63,7 +63,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-08.md](uisystem-pipeline-phase3-08.md):
   Retire `ModelTracker!T` completely (`SwitcherComponent`, `TextEditComponent`,
   `PressAction`, builders, `yguilib.model`).
-- **Phase 09** (`pending`) —
+- **Phase 09** (`done`) —
   [uisystem-pipeline-phase3-09.md](uisystem-pipeline-phase3-09.md):
   Collapse `Controller` contract & retire `Effects`, `HandleResult`,
   `AppEvent.Kind.update`, and `check_style.d` rule 13.

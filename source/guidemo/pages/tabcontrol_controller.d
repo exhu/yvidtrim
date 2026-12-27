@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
 import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
   TabControlPageModels, getDefaultDynamicTabNames;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -62,9 +62,9 @@ final class TabControlPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.tabControl, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
@@ -74,16 +74,10 @@ final class TabControlPageController : DefaultController {
       import yguilib.controls.tabcontrol : TabIndex;
 
       const size_t idx = ev.getView().payload.get!TabIndex().index;
-      if (handleTabSwitch(id, idx)) {
-        return HandleResult.consumed();
-      }
-      return super.handleEvent(ev);
+      return handleTabSwitch(id, idx);
     }
 
-    if (handleMutation(id)) {
-      return HandleResult.consumed();
-    }
-    return super.handleEvent(ev);
+    return handleMutation(id);
   }
 
 private:
@@ -233,54 +227,52 @@ unittest {
     .payload(TabIndex(2))
     .build();
   auto hrSub = ctrl.handleEvent(evSub);
-  assert(hrSub.consume);
+  assert(hrSub);
   assert(models.page.get().subTab == 2);
 
   auto evDyn = ViewAppEventBuilder(events.dynamicTabSwitch)
     .payload(TabIndex(1))
     .build();
   auto hrDyn = ctrl.handleEvent(evDyn);
-  assert(hrDyn.consume);
+  assert(hrDyn);
   assert(models.page.get().dynamicTab == 1);
 
   auto evVert = ViewAppEventBuilder(events.verticalTabSwitch)
     .payload(TabIndex(3))
     .build();
   auto hrVert = ctrl.handleEvent(evVert);
-  assert(hrVert.consume);
+  assert(hrVert);
   assert(models.page.get().verticalTab == 3);
 
   // Mutation events are consumed
   auto evAdd = ViewAppEventBuilder(events.addTab).build();
   auto hrAdd = ctrl.handleEvent(evAdd);
-  assert(hrAdd.consume);
+  assert(hrAdd);
   assert(models.page.get().dynamicTabCount == 7);
   assert(models.dynamicTabs.get().tabNames.length == 7);
   assert(models.page.get().dynamicTab == 6);
 
   auto evRem = ViewAppEventBuilder(events.removeTab).build();
-  assert(ctrl.handleEvent(evRem).consume);
+  assert(ctrl.handleEvent(evRem));
   assert(models.page.get().dynamicTabCount == 6);
   assert(models.page.get().dynamicTab == 5);
 
   auto evNarrow = ViewAppEventBuilder(events.narrowViewport).build();
-  assert(ctrl.handleEvent(evNarrow).consume);
+  assert(ctrl.handleEvent(evNarrow));
   assert(models.page.get().viewportWidth == 510.0f);
   auto evWiden = ViewAppEventBuilder(events.widenViewport).build();
-  assert(ctrl.handleEvent(evWiden).consume);
+  assert(ctrl.handleEvent(evWiden));
   assert(models.page.get().viewportWidth == maxViewportWidth);
 
   auto evReset = ViewAppEventBuilder(events.resetTabs).build();
-  assert(ctrl.handleEvent(evReset).consume);
+  assert(ctrl.handleEvent(evReset));
   assert(models.page.get().dynamicTabCount == 6);
   assert(models.page.get().dynamicTab == 0);
 
   // Unrelated event is not consumed
   const otherEvId = ui.getEvents().register("test.tabControl.other");
   auto evOther = ViewAppEventBuilder(otherEvId).build();
-  auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(evOther));
 
   // ModelStore notifications sync status when activePage changes
   auto demoHandle2 = store.createShared!DemoModel();

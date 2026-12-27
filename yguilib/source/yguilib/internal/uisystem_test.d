@@ -12,8 +12,7 @@ import std.typecons : Nullable;
 import yguilib.clibs.sdl3;
 import yguilib.commands.context : capturedInputContext, dialogInputContext,
   InputContext, InputContextStack, InputMode;
-import yguilib.controller : Controller, DefaultController, Effects,
-  HandleResult;
+import yguilib.controller : Controller, DefaultController;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.internal.event_loop : EventLoop;
@@ -46,14 +45,15 @@ unittest {
     const EventId quitId;
     const(AppEvent)[] received;
 
-    override HandleResult handleEvent(in AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.user) {
         received ~= ev;
       }
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return HandleResult.nothing();
+      return false;
     }
   }
 
@@ -101,26 +101,22 @@ unittest {
       timerId = startTimer(10, TimerMode.repeat);
     }
 
-    override HandleResult handleEvent(in AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.appQuit) {
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return HandleResult.nothing();
+      return false;
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == timerId) {
         tickCalls++;
-        return Effects.withView();
-      }
-      return Effects();
-    }
-
-    override void updateView() {
-      viewTicks++;
-      if (viewTicks >= 2) {
-        stopTimer(timerId);
-        ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+        viewTicks++;
+        if (viewTicks >= 2) {
+          stopTimer(timerId);
+          ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
+        }
       }
     }
   }
@@ -158,9 +154,19 @@ unittest {
     int viewportWidth = 0;
     int viewportHeight = 0;
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == startId) {
-        return HandleResult.view();
+        updateCount++;
+        if (!sentResize) {
+          sentResize = true;
+          sendAppEvent(
+            AppEvent.windowEvent(
+              AppEvent.Kind.windowResized,
+              AppEvent.WindowData(0, 640, 480)
+            )
+          );
+        }
+        return false;
       }
       if (sentResize && !sawResized &&
           ev.getKind() == AppEvent.Kind.windowResized &&
@@ -171,29 +177,18 @@ unittest {
           viewportWidth = window.renderer.getViewportWidth();
           viewportHeight = window.renderer.getViewportHeight();
         }
-        return HandleResult.view();
+        if (!sentQuit) {
+          sentQuit = true;
+          sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
+        }
+        return false;
       }
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         received ~= ev;
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return super.handleEvent(ev);
-    }
-
-    override void updateView() {
-      updateCount++;
-      if (!sentResize) {
-        sentResize = true;
-        sendAppEvent(
-          AppEvent.windowEvent(
-            AppEvent.Kind.windowResized,
-            AppEvent.WindowData(0, 640, 480)
-          )
-        );
-      } else if (sawResized && !sentQuit) {
-        sentQuit = true;
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
-      }
+      return false;
     }
   }
 
@@ -230,28 +225,24 @@ unittest {
     const(AppEvent)[] received;
     int updateCount = 0;
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.windowExposed) {
         if (!sawExposed) {
           received ~= ev;
           sawExposed = true;
+          updateCount++;
+          sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
         }
       }
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
         received ~= ev;
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
 
     bool sawExposed = false;
-
-    override void updateView() {
-      updateCount++;
-      if (updateCount == 1) {
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
-      }
-    }
   }
 
   auto window = new Window(320, 240, "test_expose_window");
@@ -290,13 +281,14 @@ unittest {
       this.quitId = quit;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
         *log ~= name ~ ":handleEvent";
-        return HandleResult(Effects(), shouldConsume);
+        return shouldConsume;
       }
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
       return super.handleEvent(ev);
     }
@@ -354,182 +346,7 @@ unittest {
   }
 }
 
-// Verifies updateView ordering and batched view updates across stack.
-unittest {
-  class ViewOrderTestController : DefaultController {
-    string name;
-    string[]* log;
-    EventId pingId;
-    EventId quitId;
-    bool quitAfterUpdate;
-    this(UiSystem ui, string name, string[]* log, EventId ping, EventId quit) {
-      assert(ui !is null);
-      assert(log !is null);
-      super(ui);
-      this.name = name;
-      this.log = log;
-      this.pingId = ping;
-      this.quitId = quit;
-    }
-
-    override HandleResult handleEvent(AppEvent ev) {
-      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
-        return HandleResult.view();
-      }
-      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
-        return HandleResult.quit();
-      }
-      return super.handleEvent(ev);
-    }
-
-    override void updateView() {
-      *log ~= name ~ ":updateView";
-      if (quitAfterUpdate) {
-        sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
-      }
-    }
-  }
-
-  string[] log;
-  auto window = new Window(100, 100, "test_view_order");
-  auto ui = new UiSystemImpl(window);
-  const pingEv = ui.getEvents().register("test.viewOrder.ping");
-  const quitEv = ui.getEvents().register("test.viewOrder.quit");
-
-  auto cOldest = new ViewOrderTestController(
-    ui, "oldest", &log, pingEv, quitEv
-  );
-  auto cNewest = new ViewOrderTestController(
-    ui, "newest", &log, pingEv, quitEv
-  );
-  cNewest.quitAfterUpdate = true;
-
-  ui.pushController(cOldest);
-  ui.pushController(cNewest);
-
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
-
-  ui.mainEventLoop();
-
-  // "oldest:updateView" followed by "newest:updateView" for pingEv.
-  assert(log == [
-    "oldest:updateView",
-    "newest:updateView"
-  ]);
-}
-
-// `runQueuedEvents` does not call `updateView()` again in its second step, so
-// a view left stale by the order of the controllers stays stale, as in the
-// event loop.
-unittest {
-  import yguilib.controller : DefaultController;
-  import yguilib.uisystem : runQueuedEvents;
-
-  static struct Shared {
-    int written;
-    int shown;
-  }
-
-  static final class Reader : DefaultController {
-    Shared* data;
-
-    this(UiSystem ui, Shared* data) {
-      super(ui);
-      this.data = data;
-    }
-
-    override Effects update() {
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      data.shown = data.written;
-    }
-  }
-
-  static final class Writer : DefaultController {
-    Shared* data;
-
-    this(UiSystem ui, Shared* data) {
-      super(ui);
-      this.data = data;
-    }
-
-    override Effects update() {
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      data.written = 1;
-    }
-  }
-
-  auto ui = new UiSystemImpl(null);
-  Shared data;
-  // The reader is older, so its `updateView()` runs first.
-  ui.pushController(new Reader(ui, &data));
-  ui.pushController(new Writer(ui, &data));
-  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  runQueuedEvents(ui);
-  assert(data.written == 1);
-  assert(data.shown == 0);
-}
-
-// Verifies multiple Effects.update returns trigger Phase 2 update() on each.
-unittest {
-  class MultiUpdateTestController : DefaultController {
-    UiSystemImpl ui;
-    int* updateCount;
-    EventId pingId;
-    this(UiSystemImpl ui, int* count, EventId ping) {
-      assert(ui !is null);
-      assert(count !is null);
-      super(ui);
-      this.ui = ui;
-      this.updateCount = count;
-      this.pingId = ping;
-    }
-
-    override Effects update() {
-      (*updateCount)++;
-      if (*updateCount >= 2) {
-        ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
-      }
-      return Effects();
-    }
-
-    override HandleResult handleEvent(AppEvent ev) {
-      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == pingId) {
-        return HandleResult.update();
-      }
-      if (ev.getKind() == AppEvent.Kind.appQuit) {
-        return HandleResult.quit();
-      }
-      return super.handleEvent(ev);
-    }
-  }
-
-  int updateCount = 0;
-  auto window = new Window(100, 100, "test_multi_update");
-  auto ui = new UiSystemImpl(window);
-  const pingEv = ui.getEvents().register("test.multiUpdate.ping");
-
-  auto cOldest = new MultiUpdateTestController(ui, &updateCount, pingEv);
-  auto cNewest = new MultiUpdateTestController(ui, &updateCount, pingEv);
-
-  ui.pushController(cOldest);
-  ui.pushController(cNewest);
-
-  ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(pingEv)));
-
-  ui.mainEventLoop();
-
-  // Both controllers handled event 42 and returned Result.update.
-  // Phase 2 invoked update() once on each controller (1 increment each).
-  assert(updateCount == 2);
-}
-
-// Verifies Effects.quit immediately terminates event loop without propagation.
+// Verifies requestQuit() immediately terminates event loop without propagation.
 unittest {
   class QuitTestController : DefaultController {
     string name;
@@ -543,12 +360,13 @@ unittest {
       this.log = log;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       *log ~= name ~ ":handleEvent";
       if (shouldQuit) {
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return HandleResult.nothing();
+      return false;
     }
   }
 
@@ -588,20 +406,16 @@ unittest {
       super(ui);
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.mouseMotion) {
         motionPoints ~= PointF(ev.getMouse().x, ev.getMouse().y);
-        return HandleResult.consumed();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       timerCount++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
       viewCount++;
     }
   }
@@ -707,12 +521,6 @@ unittest {
   assert(ctrl.timerCount == 1);
   assert(sys.renderCount == 1);
 
-  // Phase 2a runs SystemPhase.update on update events without firing timers.
-  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  assert(ui.runEventLoopStep());
-  assert(sys.phaseUpdateCount == 1);
-  assert(sys.timerCount == 1);
-
   // Queue another 200 curved waypoints before deadline -> all 200 drain in one
   // step, and advancing clock fires timers once with a single render pass.
   ctrl.motionPoints = null;
@@ -761,13 +569,12 @@ unittest {
       super(ui);
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       times ~= time.nowNs;
       framesLeft--;
       if (framesLeft > 0) {
         requestFrame(displayFps);
       }
-      return Effects.withView();
     }
   }
 
@@ -1159,12 +966,8 @@ unittest {
       slowId = startTimer(25, TimerMode.repeat);
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       firedIds ~= id;
-      return Effects.withView();
-    }
-
-    override void updateView() {
       viewCount++;
     }
   }
@@ -1210,14 +1013,13 @@ unittest {
   assert(ctrl.firedIds[3] == ctrl.fastId);
   assert(ctrl.viewCount == 4);
 
-  // t = 50 ms: both fastId (40 ms) and slowId (50 ms) due in same step;
-  // updateView() must run at most once for this step.
+  // t = 50 ms: both fastId (40 ms) and slowId (50 ms) due in same step.
   fakeNowNs += 20_000_000L;
   assert(ui.runEventLoopStep());
   assert(ctrl.firedIds.length == 6);
   assert(ctrl.firedIds[4] == ctrl.fastId);
   assert(ctrl.firedIds[5] == ctrl.slowId);
-  assert(ctrl.viewCount == 5);
+  assert(ctrl.viewCount == 6);
 
   // popController() cancels all timers owned by this controller
   ui.popController();
@@ -1267,13 +1069,8 @@ unittest {
   auto sys = new MultiTimerSystem();
   ui.registerWidgetSystem(sys);
 
-  // No active timers: Phase 2a update(ctx) still runs when needModelUpdate
+  // No active timers: idle timeout is -1.
   assert(ui.getNextWaitTimeoutMs() == -1);
-  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  assert(ui.runEventLoopStep());
-  assert(sys.updateCalls == 1);
-  assert(sys.firedIds.length == 0);
-
   // Start two independent timers on the system
   sys.startBothTimers();
   assert(sys.t1 != invalidTimerId);
@@ -1286,13 +1083,13 @@ unittest {
   fakeNowNs += 10_000_000L;
   assert(ui.runEventLoopStep());
   assert(sys.firedIds == [sys.t1]);
-  assert(sys.updateCalls == 1);
+  assert(sys.updateCalls == 0);
 
   // t = 25 ms: both t1 (20 ms) and t2 (25 ms) fire with distinct TimerIds
   fakeNowNs += 15_000_000L;
   assert(ui.runEventLoopStep());
   assert(sys.firedIds == [sys.t1, sys.t1, sys.t2]);
-  assert(sys.updateCalls == 1);
+  assert(sys.updateCalls == 0);
 
   // unregisterWidgetSystem() cancels all timers owned by the system
   ui.unregisterWidgetSystem(sys);
@@ -1327,11 +1124,12 @@ unittest {
       *popLog ~= name ~ ":onPop";
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == quitId) {
-        return HandleResult.quit();
+        requestQuit();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
     EventId quitId;
   }
@@ -1425,9 +1223,9 @@ unittest {
       super(ui);
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       seen ~= ev.getKind();
-      return HandleResult.consumed();
+      return true;
     }
   }
 
@@ -1573,17 +1371,17 @@ private:
       this.consumeId = consumeId;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       seen ~= ev.getKind();
       if (ev.getKind() == AppEvent.Kind.user) {
         *log ~= "controller";
-        return HandleResult(Effects(), ev.getUser().id == consumeId);
+        return ev.getUser().id == consumeId;
       }
       if (consumeQuit && (ev.getKind() == AppEvent.Kind.appQuit ||
           ev.getKind() == AppEvent.Kind.windowClose)) {
-        return HandleResult.consumed();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
   }
 }
@@ -1606,7 +1404,7 @@ unittest {
     AppEvent.userEvent(AppEvent.UserData(capEv)), step
   );
   assert(log == ["capture"]);
-  assert(step.keepRunning && step.pipelinePass);
+  assert(!ui.getEventLoopForTest().isQuitRequested() && step.pipelinePass);
 
   log = null;
   step = EventLoop.LoopStep.init;
@@ -1614,7 +1412,7 @@ unittest {
     AppEvent.userEvent(AppEvent.UserData(ctrlEv)), step
   );
   assert(log == ["capture", "controller"]);
-  assert(step.keepRunning && !step.pipelinePass);
+  assert(!ui.getEventLoopForTest().isQuitRequested() && !step.pipelinePass);
 
   log = null;
   step = EventLoop.LoopStep.init;
@@ -1622,7 +1420,7 @@ unittest {
     AppEvent.userEvent(AppEvent.UserData(bubEv)), step
   );
   assert(log == ["capture", "controller", "bubble"]);
-  assert(step.keepRunning && step.pipelinePass);
+  assert(!ui.getEventLoopForTest().isQuitRequested() && step.pipelinePass);
   ui.popController();
 }
 
@@ -1695,7 +1493,8 @@ unittest {
   EventLoop.LoopStep step;
 
   ui.getEventLoopForTest().dispatchDiscreteEvent(AppEvent(AppEvent.Kind.appQuit), step);
-  assert(!step.keepRunning);
+  assert(ui.getEventLoopForTest().isQuitRequested());
+  ui.getEventLoopForTest().resetQuitRequested();
   step = EventLoop.LoopStep.init;
   ui.getEventLoopForTest().dispatchDiscreteEvent(
     AppEvent.windowEvent(
@@ -1703,12 +1502,13 @@ unittest {
       AppEvent.WindowData(0, 0, 0)
     ), step
   );
-  assert(!step.keepRunning);
+  assert(ui.getEventLoopForTest().isQuitRequested());
 
   ctrl.consumeQuit = true;
+  ui.getEventLoopForTest().resetQuitRequested();
   step = EventLoop.LoopStep.init;
   ui.getEventLoopForTest().dispatchDiscreteEvent(AppEvent(AppEvent.Kind.appQuit), step);
-  assert(step.keepRunning);
+  assert(!ui.getEventLoopForTest().isQuitRequested());
   step = EventLoop.LoopStep.init;
   ui.getEventLoopForTest().dispatchDiscreteEvent(
     AppEvent.windowEvent(
@@ -1716,7 +1516,7 @@ unittest {
       AppEvent.WindowData(0, 0, 0)
     ), step
   );
-  assert(step.keepRunning);
+  assert(!ui.getEventLoopForTest().isQuitRequested());
   assert(ctrl.seen == [
     AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
     AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
@@ -2158,12 +1958,12 @@ unittest {
       this.expected = expected;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == expected) {
         hits++;
-        return HandleResult.consumed();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
   }
 
@@ -2358,7 +2158,7 @@ unittest {
 // Ctrl+Tab in the event loop steps: the page switches once and one tab-switch
 // event is sent.
 unittest {
-  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.tabbed_panel : TabbedPanelBuilder;
   import yguilib.controls.tabcontrol : registerTabControl, TabIndex;
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
@@ -2374,12 +2174,12 @@ unittest {
       this.switched = switched;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == switched) {
         indexes ~= ev.getView().payload.get!TabIndex().index;
-        return HandleResult.consumedUpdate();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
   }
 
@@ -2469,20 +2269,13 @@ unittest {
       super(ui);
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() != AppEvent.Kind.view) {
-        return HandleResult.nothing();
+        return false;
       }
       ++moves;
-      return HandleResult.consumedUpdate();
-    }
-
-    override Effects update() {
-      return Effects(false, true);
-    }
-
-    override void updateView() {
       label.update(WidgetUpdateScope.visuals);
+      return true;
     }
   }
 
@@ -2566,7 +2359,7 @@ unittest {
 // before the controllers, an unfocused one only what they leave, and a held
 // key scrolls once per repeat.
 unittest {
-  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.scrollable_textbox : registerScrollableTextBox,
     ScrollableTextBoxBuilder, ScrollableTextBoxModel;
   import yguilib.controls.scrollbars : registerScrollbars, ScrollPos;
@@ -2588,16 +2381,16 @@ import yguilib.settings : UiSettingsModel;
       this.scrolled = scrolled;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == scrolled) {
         offsets ~= ev.getView().payload.get!ScrollPos().offset;
-        return HandleResult.consumedUpdate();
+        return true;
       }
       if (ev.getKind() == AppEvent.Kind.keyDown && consumesKeys) {
         keys++;
-        return HandleResult.consumed();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
   }
 
@@ -2783,11 +2576,6 @@ import yguilib.settings : UiSettingsModel;
     this(UiSystem ui) {
       super(ui);
     }
-
-    override Effects update() {
-      panel.get.selectTab(wanted);
-      return Effects();
-    }
   }
 
   yguilib_sdl3_init();
@@ -2858,7 +2646,6 @@ import yguilib.settings : UiSettingsModel;
     }
   }
 
-  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   step();
   assert(!pages[0].visible && pages[1].visible && !pages[2].visible);
   assert(isActiveOnly(tabs, 1));
@@ -2868,14 +2655,12 @@ import yguilib.settings : UiSettingsModel;
   auto edit = tabsHandle.edit();
   edit.activeTab = 2;
   tabsHandle.commit(edit);
-  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   step();
   assert(!pages[0].visible && !pages[1].visible && pages[2].visible);
   assert(isActiveOnly(tabs, 2));
 
   settle();
-  selecting.wanted = 1;
-  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
+  selecting.panel.get.selectTab(1);
   step();
   assert(isActiveOnly(selecting.panel.get.tabControl, 1));
 
@@ -2885,7 +2670,6 @@ import yguilib.settings : UiSettingsModel;
   more.tabNames = ["A", "B", "C", "D", "E", "F", "G"];
   more.activeTab = 6;
   tabsHandle.commit(more);
-  ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   // Then the layout reports of the render and of the appearing arrows.
   settle();
   const viewport = view.scrollViewport(tabs);
@@ -2894,158 +2678,6 @@ import yguilib.settings : UiSettingsModel;
   assert(offset > 0.0f);
   assert(tab.rect.x + tab.rect.width <=
     offset + viewport.rect.width + 0.5f);
-}
-
-// Verifies broadcast update() (requestUpdate(), Effects.update from one
-// handleEvent, timer Effects), updateView() only for requesters, and the
-// update() assert.
-unittest {
-  import core.exception : AssertError;
-  import std.exception : assertThrown;
-
-  final class TargetCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
-    EventId bothEv;
-
-    this(UiSystem ui, EventId bothEv) {
-      assert(ui !is null);
-      super(ui);
-      this.bothEv = bothEv;
-    }
-
-    override HandleResult handleEvent(AppEvent ev) {
-      if (ev.getKind() == AppEvent.Kind.user && ev.getUser().id == bothEv) {
-        return HandleResult(Effects.withUpdate() | Effects.withView(), true);
-      }
-      return super.handleEvent(ev);
-    }
-
-    override Effects update() {
-      updateCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
-    }
-  }
-
-  // 1. requestUpdate() from one controller updates all active controllers
-  //    once per step.
-  {
-    auto ui = new UiSystemImpl(null);
-    const ev = ui.getEvents().register("test.effects.both");
-    auto cA = new TargetCtrl(ui, ev);
-    auto cB = new TargetCtrl(ui, ev);
-    ui.pushController(cA);
-    ui.pushController(cB);
-
-    cA.requestUpdate();
-    assert(ui.runEventLoopStep());
-    assert(cA.updateCalls == 1);
-    assert(cB.updateCalls == 1);
-
-    // Duplicate requests in one step still run update() once.
-    cA.requestUpdate();
-    cB.requestUpdate();
-    assert(ui.runEventLoopStep());
-    assert(cA.updateCalls == 2);
-    assert(cB.updateCalls == 2);
-
-    // 2. Effects.update + view from one handleEvent broadcasts update() but
-    //    calls updateView() only on the controller that requested view.
-    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev)));
-    assert(ui.runEventLoopStep());
-    assert(cA.updateCalls == 3);
-    assert(cA.viewCalls == 0);
-    assert(cB.updateCalls == 3);
-    assert(cB.viewCalls == 1);
-  }
-
-  // 3. Timer Effects: withUpdate broadcasts update() next step, withView runs
-  //    updateView, withQuit exits the loop.
-  {
-    import yguilib.timers : invalidTimerId;
-
-    final class TimerEffectsCtrl : DefaultController {
-      int step = 0;
-      int updateCalls = 0;
-      int viewCalls = 0;
-      TimerId tid = invalidTimerId;
-
-      this(UiSystem ui) {
-        assert(ui !is null);
-        super(ui);
-      }
-
-      override void onPush() {
-        tid = startTimer(10, TimerMode.repeat);
-      }
-
-      override Effects onTimer(TimerId id, float dt) {
-        if (id != tid) {
-          return Effects();
-        }
-        step++;
-        if (step == 1) {
-          return Effects.withUpdate() | Effects.withView();
-        }
-        stopTimer(tid);
-        return Effects.withQuit();
-      }
-
-      override Effects update() {
-        updateCalls++;
-        return Effects();
-      }
-
-      override void updateView() {
-        viewCalls++;
-      }
-    }
-
-    auto ui = new UiSystemImpl(null);
-    long fakeNowNs = 1_000_000_000L;
-    ui.timerClock(() => fakeNowNs);
-    auto tc = new TimerEffectsCtrl(ui);
-    auto other = new TargetCtrl(ui, EventId.init);
-    ui.pushController(other);
-    ui.pushController(tc);
-
-    fakeNowNs += 10_000_000L;
-    assert(ui.runEventLoopStep());
-    assert(tc.step == 1);
-    assert(tc.updateCalls == 1);
-    assert(other.updateCalls == 1);
-    assert(tc.viewCalls == 1);
-    assert(other.viewCalls == 0);
-
-    // Next step fires the timer again, which returns Effects.withQuit().
-    fakeNowNs += 10_000_000L;
-    assert(!ui.runEventLoopStep());
-    assert(tc.step == 2);
-  }
-
-  // 4. Controller.update() returning Effects.withUpdate() asserts.
-  {
-    final class BadUpdateCtrl : DefaultController {
-      this(UiSystem ui) {
-        assert(ui !is null);
-        super(ui);
-      }
-
-      override Effects update() {
-        return Effects.withUpdate();
-      }
-    }
-
-    auto ui = new UiSystemImpl(null);
-    auto bad = new BadUpdateCtrl(ui);
-    ui.pushController(bad);
-    bad.requestUpdate();
-    assertThrown!AssertError(ui.runEventLoopStep());
-  }
 }
 
 // Composite controls (ScrollableTextBox, Scrollbar, TabControl, VirtList,
@@ -3573,11 +3205,18 @@ unittest {
   assert(!root.isTreeDirty());
 }
 
-// Same-step Effects.update from onTimer: both controllers update and render
-// in a single step with one pipeline render pass.
+// Same-step model convergence from onTimer: committing a model in onTimer
+// runs onModelsChanged(), view callbacks, and one pipeline render pass in
+// the same step.
 unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelHandle, ModelStore;
   import yguilib.timers : invalidTimerId;
   import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static class StepModel : VersionedModel {
+    int count = 0;
+  }
 
   static final class RenderSpySystem : WidgetSystem {
     int renders = 0;
@@ -3593,52 +3232,41 @@ unittest {
 
   static final class TimerUpdaterCtrl : DefaultController {
     TimerId tid = invalidTimerId;
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
+    ModelHandle!StepModel model;
     Widget root;
 
-    this(UiSystem ui, Widget root) {
+    this(UiSystem ui, Widget root, ModelHandle!StepModel model) {
       super(ui);
       this.root = root;
+      this.model = model;
     }
 
     override void onPush() {
       tid = startTimer(10, TimerMode.oneShot);
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == tid) {
-        return Effects.withUpdate();
+        model.mutate((StepModel m) { m.count++; });
       }
-      return Effects();
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
       root.update(WidgetUpdateScope.visuals);
     }
   }
 
   static final class FollowerCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
@@ -3655,8 +3283,14 @@ unittest {
   window.rootWidget = root;
   auto spy = new RenderSpySystem();
   ui.registerWidgetSystem(spy);
+  ModelStore store = ui.getModelStore();
+  auto model = store.createShared!StepModel();
   auto follower = new FollowerCtrl(ui);
-  auto timerCtrl = new TimerUpdaterCtrl(ui, root);
+  auto timerCtrl = new TimerUpdaterCtrl(ui, root, model);
+  int viewCalls = 0;
+  store.watchController(model.getSlotId(), timerCtrl);
+  store.watchController(model.getSlotId(), follower);
+  store.watchSystemView(model.getSlotId(), () { viewCalls++; });
   ui.pushController(follower);
   ui.pushController(timerCtrl);
 
@@ -3665,65 +3299,66 @@ unittest {
 
   fakeNowNs += 10_000_000L;
   assert(ui.stepForTest());
-  assert(timerCtrl.updateCalls == 1);
-  assert(follower.updateCalls == 1);
-  assert(timerCtrl.viewCalls == 1);
-  assert(follower.viewCalls == 1);
+  assert(timerCtrl.modelCalls == 1);
+  assert(follower.modelCalls == 1);
+  assert(viewCalls == 1);
   assert(spy.renders == 1);
 }
 
-// Same-step Effects.update from onFrame runs Controller.update() and
-// downstream updateView() in the same step.
+// Same-step model convergence from onFrame runs onModelsChanged() and view
+// callbacks in the same step.
 unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelHandle, ModelStore;
   import yguilib.timers : displayFps;
+
+  static class FrameModel : VersionedModel {
+    int tick = 0;
+  }
 
   static final class FrameUpdaterCtrl : DefaultController {
     int frameCalls = 0;
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
+    ModelHandle!FrameModel model;
 
-    this(UiSystem ui) {
+    this(UiSystem ui, ModelHandle!FrameModel model) {
       super(ui);
+      this.model = model;
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       frameCalls++;
-      return Effects.withUpdate();
+      model.mutate((FrameModel m) { m.tick++; });
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
   static final class DownstreamCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
   auto ui = new UiSystemImpl(null);
   long fakeNowNs = 1_000_000_000L;
   ui.timerClock(() => fakeNowNs);
+  ModelStore store = ui.getModelStore();
+  auto model = store.createShared!FrameModel();
   auto down = new DownstreamCtrl(ui);
-  auto fc = new FrameUpdaterCtrl(ui);
+  auto fc = new FrameUpdaterCtrl(ui, model);
+  int viewCalls = 0;
+  store.watchController(model.getSlotId(), fc);
+  store.watchController(model.getSlotId(), down);
+  store.watchSystemView(model.getSlotId(), () { viewCalls++; });
   ui.pushController(down);
   ui.pushController(fc);
 
@@ -3731,32 +3366,23 @@ unittest {
   fakeNowNs += 20_000_000L;
   assert(ui.stepForTest());
   assert(fc.frameCalls == 1);
-  assert(fc.updateCalls == 1);
-  assert(down.updateCalls == 1);
-  assert(fc.viewCalls == 1);
-  assert(down.viewCalls == 1);
+  assert(fc.modelCalls == 1);
+  assert(down.modelCalls == 1);
+  assert(viewCalls == 1);
 }
 
-// Uniform quit: Effects.withQuit() from update() stops older controllers,
-// skips pipeline update phase, skips due timers/frames, and skips updateView().
+// Uniform quit: requestQuit() from onModelsChanged() stops older controllers,
+// skips due timers/frames, and skips view callbacks.
 unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore;
   import yguilib.timers : displayFps, invalidTimerId;
-  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
 
-  static final class UpdateSpySystem : WidgetSystem {
-    int updates = 0;
-
-    override SystemPhase getPhases() const nothrow @safe {
-      return SystemPhase.update;
-    }
-
-    override void update(ref WidgetSystemContext ctx) {
-      updates++;
-    }
+  static class QuitStepModel : VersionedModel {
+    int v = 0;
   }
 
-  static final class QuitInUpdateCtrl : DefaultController {
-    int viewCalls = 0;
+  static final class QuitInModelsCtrl : DefaultController {
     int timerCalls = 0;
     int frameCalls = 0;
     TimerId tid = invalidTimerId;
@@ -3769,67 +3395,57 @@ unittest {
       tid = startTimer(10, TimerMode.oneShot);
     }
 
-    override Effects update() {
-      return Effects.withView() | Effects.withQuit();
+    override void onModelsChanged() {
+      requestQuit();
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       timerCalls++;
-      return Effects();
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       frameCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
     }
   }
 
   static final class OlderCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects.withView();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
   auto ui = new UiSystemImpl(null);
   long fakeNowNs = 1_000_000_000L;
   ui.timerClock(() => fakeNowNs);
-  auto spy = new UpdateSpySystem();
-  ui.registerWidgetSystem(spy);
+  ModelStore store = ui.getModelStore();
+  auto model = store.createShared!QuitStepModel();
   auto older = new OlderCtrl(ui);
-  auto quitter = new QuitInUpdateCtrl(ui);
+  auto quitter = new QuitInModelsCtrl(ui);
+  int viewCalls = 0;
+  store.watchController(model.getSlotId(), older);
+  store.watchController(model.getSlotId(), quitter);
+  store.watchSystemView(model.getSlotId(), () { viewCalls++; });
   ui.pushController(older);
   ui.pushController(quitter);
 
   ui.requestControllerFrame(quitter, displayFps);
-  quitter.requestUpdate();
+  model.mutate((QuitStepModel m) { m.v = 1; });
   fakeNowNs += 20_000_000L;
   assert(!ui.stepForTest());
-  assert(older.updateCalls == 0);
-  assert(spy.updates == 0);
+  assert(older.modelCalls == 0);
   assert(quitter.timerCalls == 0);
   assert(quitter.frameCalls == 0);
-  assert(quitter.viewCalls == 0);
-  assert(older.viewCalls == 0);
+  assert(viewCalls == 0);
 }
 
-// Uniform quit: Effects.withQuit() from onTimer() stops remaining due timers
-// and skips due onFrame() callbacks and updateView().
+// Uniform quit: requestQuit() from onTimer() stops remaining due timers
+// and skips due onFrame() callbacks.
 unittest {
   import yguilib.timers : displayFps, invalidTimerId;
 
@@ -3838,7 +3454,6 @@ unittest {
     TimerId t2 = invalidTimerId;
     int timerCalls = 0;
     int frameCalls = 0;
-    int viewCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
@@ -3849,18 +3464,13 @@ unittest {
       t2 = startTimer(10, TimerMode.oneShot);
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       timerCalls++;
-      return Effects.withView() | Effects.withQuit();
+      requestQuit();
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       frameCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
     }
   }
 
@@ -3875,30 +3485,24 @@ unittest {
   assert(!ui.stepForTest());
   assert(tc.timerCalls == 1);
   assert(tc.frameCalls == 0);
-  assert(tc.viewCalls == 0);
 }
 
-// Uniform quit: Effects.withQuit() from onFrame() stops remaining due
-// onFrame() callbacks and skips updateView().
+// Uniform quit: requestQuit() from onFrame() stops remaining due
+// onFrame() callbacks.
 unittest {
   import yguilib.timers : displayFps;
 
   static final class FrameQuitCtrl : DefaultController {
     int* sharedCalls;
-    int viewCalls = 0;
 
     this(UiSystem ui, int* sharedCalls) {
       super(ui);
       this.sharedCalls = sharedCalls;
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       (*sharedCalls)++;
-      return Effects.withView() | Effects.withQuit();
-    }
-
-    override void updateView() {
-      viewCalls++;
+      requestQuit();
     }
   }
 
@@ -3916,12 +3520,10 @@ unittest {
   fakeNowNs += 20_000_000L;
   assert(!ui.stepForTest());
   assert(calls == 1);
-  assert(c1.viewCalls == 0);
-  assert(c2.viewCalls == 0);
 }
 
 // Hover and press wake StateLookSystem via requestSystemUpdate() without
-// calling update() or updateView() on active controllers.
+// waking controllers via onModelsChanged().
 unittest {
   import yguilib.controls.button : ButtonBuilder;
   import yguilib.controls.checkbox_view : registerCheckbox;
@@ -3931,40 +3533,28 @@ unittest {
   import yguilib.widgets.widget_view : WidgetViewControllerBase;
 
   static final class CountingCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       assert(ui !is null);
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
   static final class CountingViewCtrl : WidgetViewControllerBase {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       assert(ui !is null);
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
@@ -3996,16 +3586,16 @@ unittest {
   ));
   assert(ui.stepForTest());
   assert(looks.isAnyAnimating());
-  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
-  assert(viewCtrl.updateCalls == 0 && viewCtrl.viewCalls == 0);
+  assert(ctrl.modelCalls == 0);
+  assert(viewCtrl.modelCalls == 0);
 
   ui.sendAppEvent(AppEvent.mouseEvent(
     AppEvent.Kind.mouseButtonDown, AppEvent.MouseData(0, 20, 20, 0, 0, 0, 1)
   ));
   assert(ui.stepForTest());
   assert(looks.isAnyAnimating());
-  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
-  assert(viewCtrl.updateCalls == 0 && viewCtrl.viewCalls == 0);
+  assert(ctrl.modelCalls == 0);
+  assert(viewCtrl.modelCalls == 0);
 }
 
 // requestSystemUpdate() idle/wake contract: idle wait timeout is -1,
@@ -4027,20 +3617,14 @@ unittest {
   }
 
   static final class NoWakeCtrl : DefaultController {
-    int updateCalls = 0;
-    int viewCalls = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
     }
 
-    override Effects update() {
-      updateCalls++;
-      return Effects();
-    }
-
-    override void updateView() {
-      viewCalls++;
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
@@ -4057,7 +3641,7 @@ unittest {
 
   assert(ui.runEventLoopStep());
   assert(sys.calls == 1);
-  assert(ctrl.updateCalls == 0 && ctrl.viewCalls == 0);
+  assert(ctrl.modelCalls == 0);
   assert(ui.getNextWaitTimeoutMs() == -1);
   assert(!ui.hasPendingQueuedWork());
 }
@@ -4284,11 +3868,6 @@ unittest {
     override void onModelsChanged() {
       modelChanges++;
     }
-
-    override Effects update() {
-      legacyUpdates++;
-      return Effects();
-    }
   }
 
   auto ui = new UiSystemImpl(null);
@@ -4443,16 +4022,14 @@ unittest {
       this.model = model;
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       timerCalls++;
       model.mutate((TimedModel m) { m.count++; });
-      return Effects();
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       frameCalls++;
       model.mutate((TimedModel m) { m.count++; });
-      return Effects();
     }
   }
 
@@ -4515,56 +4092,26 @@ unittest {
 }
 
 // Phase 3 write guard: committing a ModelStore-registered model inside
-// Controller.updateView() or a ViewWatch callback throws AssertError in debug.
+// a ViewWatch callback throws AssertError in debug.
 unittest {
   debug {
     import core.exception : AssertError;
     import std.exception : assertThrown;
     import yguilib.model : VersionedModel;
-    import yguilib.model_store : ModelHandle, ModelStore;
+    import yguilib.model_store : ModelStore;
 
     static class GuardModel : VersionedModel {
       int val;
     }
 
-    static final class BadViewCtrl : DefaultController {
-      ModelHandle!GuardModel model;
-
-      this(UiSystem ui, ModelHandle!GuardModel model) {
-        super(ui);
-        this.model = model;
-      }
-
-      override Effects update() {
-        return Effects.withView();
-      }
-
-      override void updateView() {
-        model.mutate((GuardModel m) { m.val++; });
-      }
-    }
-
-    // Case 1: Controller.updateView() commits a registered model.
-    {
-      auto ui = new UiSystemImpl(null);
-      ModelStore store = ui.getModelStore();
-      auto m = store.createShared!GuardModel();
-      ui.pushController(new BadViewCtrl(ui, m));
-      ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-      assertThrown!AssertError(ui.stepForTest());
-    }
-
-    // Case 2: ViewWatch callback commits a registered model.
-    {
-      auto ui = new UiSystemImpl(null);
-      ModelStore store = ui.getModelStore();
-      auto m = store.createShared!GuardModel();
-      store.watchSystemView(m.getSlotId(), () {
-        m.mutate((GuardModel gm) { gm.val++; });
-      });
-      m.mutate((GuardModel gm) { gm.val = 1; });
-      assertThrown!AssertError(ui.stepForTest());
-    }
+    auto ui = new UiSystemImpl(null);
+    ModelStore store = ui.getModelStore();
+    auto m = store.createShared!GuardModel();
+    store.watchSystemView(m.getSlotId(), () {
+      m.mutate((GuardModel gm) { gm.val++; });
+    });
+    m.mutate((GuardModel gm) { gm.val = 1; });
+    assertThrown!AssertError(ui.stepForTest());
   }
 }
 
@@ -4931,15 +4478,14 @@ unittest {
   }
 
   static final class CtrlSpy : DefaultController {
-    int updates = 0;
+    int modelCalls = 0;
 
     this(UiSystem ui) {
       super(ui);
     }
 
-    override Effects update() {
-      updates++;
-      return Effects();
+    override void onModelsChanged() {
+      modelCalls++;
     }
   }
 
@@ -5000,7 +4546,7 @@ unittest {
   swHandle.commit(sm);
   assert(ui.stepForTest());
   assert(box.visible && childA.visible);
-  assert(ctrlSpy.updates == 0);
+  assert(ctrlSpy.modelCalls == 0);
   assert(!root.isTreeDirty());
 
   // 2. Committing TextEditModel refreshes the widget in one step.
@@ -5012,7 +4558,7 @@ unittest {
   teHandle.commit(tm);
   assert(ui.stepForTest());
   assert(edit.components.textEdit.getDisplayText() == "beta");
-  assert(ctrlSpy.updates == 0);
+  assert(ctrlSpy.modelCalls == 0);
   assert(!root.isTreeDirty());
 
   // 3. Hover (requestSystemUpdate) wakes StateLookSystem only.
@@ -5020,7 +4566,7 @@ unittest {
   ui.requestSystemUpdate();
   assert(ui.stepForTest());
   assert(sysSpy.updates == prevSysUpdates + 1);
-  assert(ctrlSpy.updates == 0);
+  assert(ctrlSpy.modelCalls == 0);
 }
 
 // ui.requestQuit() stops remaining callbacks in handleEvent, onModelsChanged,
@@ -5047,13 +4593,13 @@ unittest {
       this.calls = calls;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       (*calls)++;
       if (mode == "handleEvent" && !didQuit) {
         didQuit = true;
         getUiSystem().requestQuit();
       }
-      return HandleResult.nothing();
+      return false;
     }
 
     override void onModelsChanged() {
@@ -5064,22 +4610,20 @@ unittest {
       }
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       (*calls)++;
       if (mode == "onTimer" && !didQuit) {
         didQuit = true;
         getUiSystem().requestQuit();
       }
-      return Effects();
     }
 
-    override Effects onFrame(in FrameTime time) {
+    override void onFrame(in FrameTime time) {
       (*calls)++;
       if (mode == "onFrame" && !didQuit) {
         didQuit = true;
         getUiSystem().requestQuit();
       }
-      return Effects();
     }
   }
 
@@ -5281,40 +4825,16 @@ unittest {
   assert(watcher.changes == 5);
 }
 
-// Phase 03: Kind.update no longer broadcasts updateView() on
-// WidgetViewControllerBase, and committing a control model wakes only that
-// control's view callback.
+// Committing a control model wakes only that control's view callback.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars, ScrollbarBuilder,
     ScrollbarModel, ScrollbarWidgetView, scrollbarWidgetViewName;
   import yguilib.render.render_types : RectF;
-  import yguilib.widgets.widget_view : findWidgetView,
-    WidgetViewControllerBase;
-
-  static final class SpyViewController : WidgetViewControllerBase {
-    int updateCalls = 0;
-    int updateViewCalls = 0;
-
-    this(UiSystem ui) {
-      super(ui);
-    }
-
-    override Effects update() {
-      updateCalls++;
-      return super.update();
-    }
-
-    override void updateView() {
-      updateViewCalls++;
-      super.updateView();
-    }
-  }
+  import yguilib.widgets.widget_view : findWidgetView;
 
   auto ui = new UiSystemImpl(null);
   auto sbCtrl = registerScrollbars(ui);
   ui.pushController(sbCtrl);
-  auto spy = new SpyViewController(ui);
-  ui.pushController(spy);
 
   auto sbView = findWidgetView!ScrollbarWidgetView(
     ui, scrollbarWidgetViewName
@@ -5340,17 +4860,9 @@ unittest {
   ui.getModelStore().watchWidgetView(h1.getSlotId(), sb1, () { sb1Wakes++; });
   ui.getModelStore().watchWidgetView(h2.getSlotId(), sb2, () { sb2Wakes++; });
 
-  // Kind.update calls update(), which returns Effects() (no updateView()).
-  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
-  assert(ui.stepForTest());
-  assert(spy.updateCalls == 1);
-  assert(spy.updateViewCalls == 0);
-  assert(sb1Wakes == 0 && sb2Wakes == 0);
-
-  // Committing m1 wakes ONLY sb1's view callback, not sb2's or updateView().
+  // Committing m1 wakes ONLY sb1's view callback, not sb2's.
   h1.mutate((ScrollbarModel m) { m.withValue(50); });
   assert(ui.stepForTest());
   assert(sb1Wakes == 1);
   assert(sb2Wakes == 0);
-  assert(spy.updateViewCalls == 0);
 }

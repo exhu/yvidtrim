@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TextEditPageModel;
 import guidemo.pages.textedit_page : TextEditPage, TextEditPageEvents,
   TextEditPageModels;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.widgets.text_edit_comp : TextEditModel, TextEditPayload,
   TextSelection;
 import yguilib.events.app_event : AppEvent;
@@ -59,9 +59,9 @@ final class TextEditPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.textEdit, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.anyEdited) {
@@ -88,7 +88,7 @@ final class TextEditPageController : DefaultController {
     if (id == fEvents.clipboardSelection) {
       return storeSelection(fModels.clipboard, ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -97,24 +97,24 @@ private:
     return ev.getView().payload.get!TextEditPayload();
   }
 
-  HandleResult handleAnyEdited(TextEditPayload p) {
+  bool handleAnyEdited(TextEditPayload p) {
     commitPayload(fModels.any, p);
     logEvent("any: accepted \"" ~ p.text ~ "\"", true);
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleTimecodeEdited(TextEditPayload p) {
+  bool handleTimecodeEdited(TextEditPayload p) {
     if (!isTimecodeText(p.text)) {
       // The edit model is left untouched, so the field reverts.
       logEvent("timecode: rejected \"" ~ p.text ~ "\"", false);
-      return HandleResult.consumed();
+      return true;
     }
     commitPayload(fModels.timecode, p);
     logEvent("timecode: accepted \"" ~ p.text ~ "\"", true);
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleFileNameEdited(TextEditPayload p) {
+  bool handleFileNameEdited(TextEditPayload p) {
     auto s = sanitizedFileName(p);
     const bool stripped = s.text.length != p.text.length;
     commitPayload(fModels.fileName, s);
@@ -124,17 +124,17 @@ private:
         : "file name: accepted \"" ~ p.text ~ "\"",
       true
     );
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleClipboardEdited(TextEditPayload p) {
+  bool handleClipboardEdited(TextEditPayload p) {
     commitPayload(fModels.clipboard, p);
     logEvent("textInput: accepted \"" ~ p.text ~ "\"", true);
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Stores cursor and selection of a selection event in `h`'s model.
-  HandleResult storeSelection(
+  bool storeSelection(
     ref ModelHandle!TextEditModel h,
     in AppEvent ev
   ) {
@@ -144,7 +144,7 @@ private:
       m.selStart = sel.selStart;
       m.selEnd = sel.selEnd;
     });
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Commits text, cursor and selection of `p` to `h`'s model.
@@ -245,7 +245,7 @@ unittest {
 
   // Any text: accepted and committed with its selection.
   const hr = ctrl.handleEvent(editedEv(events.anyEdited, "abc", 2));
-  assert(hr.consume);
+  assert(hr);
   assert(models.any.get().text == "abc");
   assert(models.any.get().cursor == 2);
   assert(models.page.get().accepted == 1);
@@ -256,7 +256,7 @@ unittest {
   const tcVersion = models.timecode.get().getModelVersion();
   assert(ctrl.handleEvent(
     editedEv(events.timecodeEdited, "01:x2", 3)
-  ).consume);
+  ));
   assert(models.timecode.get().text == "01:02.5");
   assert(models.timecode.get().getModelVersion() == tcVersion);
   assert(models.page.get().rejected == 1);
@@ -276,7 +276,7 @@ unittest {
   // Composite TextInput: accepted and committed.
   assert(ctrl.handleEvent(
     editedEv(events.clipboardEdited, "pasted", 6)
-  ).consume);
+  ));
   assert(models.clipboard.get().text == "pasted");
   assert(models.clipboard.get().cursor == 6);
   assert(models.page.get().lastEvent == "textInput: accepted \"pasted\"");
@@ -286,7 +286,7 @@ unittest {
   auto selEv = ViewAppEventBuilder(events.anySelection)
     .payload(TextSelection(1, 1, 3))
     .build();
-  assert(ctrl.handleEvent(selEv).consume);
+  assert(ctrl.handleEvent(selEv));
   assert(models.any.get().cursor == 1);
   assert(models.any.get().selStart == 1 && models.any.get().selEnd == 3);
   assert(models.any.get().text == "abc");
@@ -302,8 +302,7 @@ unittest {
   // Unrelated events pass through.
   const otherEvId = ui.getEvents().register("test.textEdit.other");
   auto other = ViewAppEventBuilder(otherEvId).build();
-  const hrOther = ctrl.handleEvent(other);
-  assert(hrOther == HandleResult.nothing() && !hrOther.consume);
+  assert(!ctrl.handleEvent(other));
 
   // Status follows DemoModel.activePage.
   demoHandle.mutate((dm) { dm.activePage = DemoPage.textEdit; });

@@ -6,7 +6,7 @@ module guidemo.pages.button_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_page : ButtonPage, ButtonPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model_store : ModelHandle;
@@ -47,21 +47,21 @@ final class ButtonPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.button, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
     if (id == fEvents.countAction) {
       fModel.mutate((m) { m.buttonClickCount += 1; });
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.countReset) {
       fModel.mutate((m) { m.buttonClickCount = 0; });
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -94,20 +94,18 @@ unittest {
   const events = ui.getEvents().set!ButtonPageEvents();
   auto evInc = ViewAppEventBuilder(events.countAction).build();
   auto hrInc = ctrl.handleEvent(evInc);
-  assert(hrInc.consume);
+  assert(hrInc);
   assert(pageHandle.get().buttonClickCount == 1);
 
   auto evReset = ViewAppEventBuilder(events.countReset).build();
   auto hrReset = ctrl.handleEvent(evReset);
-  assert(hrReset.consume);
+  assert(hrReset);
   assert(pageHandle.get().buttonClickCount == 0);
 
   // Unrelated event is not consumed
   const otherEv = ui.getEvents().register("test.button.other");
   auto evOther = ViewAppEventBuilder(otherEv).build();
-  auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(evOther));
 
   // ModelStore notifications sync status when activePage changes
   auto demoHandle2 = store.createShared!DemoModel();
@@ -133,7 +131,6 @@ unittest {
   import guidemo.controller : DemoController, DemoControllerParams;
   import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.app : App;
-  import yguilib.controller : Effects;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.timers : TimerId, TimerMode, invalidTimerId;
   import yguilib.widgets.switcher_comp : SwitcherModel;
@@ -214,9 +211,9 @@ unittest {
       stopTimer(checkTimer);
     }
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != checkTimer) {
-        return Effects();
+        return;
       }
       auto lbl = findByName(root, "statusLabel");
       if (lbl !is null &&
@@ -224,9 +221,8 @@ unittest {
           lbl.components.textLabel.caption.canFind("Clicks: 1")) {
         passed = true;
         stopTimer(checkTimer);
-        return Effects.withQuit();
+        requestQuit();
       }
-      return Effects();
     }
   }
 

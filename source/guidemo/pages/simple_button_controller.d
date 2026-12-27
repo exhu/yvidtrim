@@ -8,7 +8,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
   SimpleButtonPageEvents;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model_store : ModelHandle;
@@ -48,9 +48,9 @@ final class SimpleButtonPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.simpleButton, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const EventId id = ev.getView().id;
@@ -59,17 +59,17 @@ final class SimpleButtonPageController : DefaultController {
         m.targetEnabled = !m.targetEnabled;
         m.lastAction = m.targetEnabled ? "enable" : "disable";
       });
-      return HandleResult.consumed();
+      return true;
     }
     const string action = actionFromEventId(id);
     if (action.length == 0) {
-      return super.handleEvent(ev);
+      return false;
     }
     fModel.mutate((m) {
       m.clickCount++;
       m.lastAction = action;
     });
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -130,16 +130,16 @@ unittest {
   // Style buttons count clicks and record the last action.
   const events = ui.getEvents().set!SimpleButtonPageEvents();
   auto primaryEv = ViewAppEventBuilder(events.primary).build();
-  assert(ctrl.handleEvent(primaryEv).consume);
+  assert(ctrl.handleEvent(primaryEv));
   auto dangerEv = ViewAppEventBuilder(events.danger).build();
   const hrDanger = ctrl.handleEvent(dangerEv);
-  assert(hrDanger.consume);
+  assert(hrDanger);
   assert(pageHandle.get().clickCount == 2);
   assert(pageHandle.get().lastAction == "danger");
 
   // Toggle disables the target button after queued drain.
   auto toggleEv = ViewAppEventBuilder(events.toggle).build();
-  assert(ctrl.handleEvent(toggleEv).consume);
+  assert(ctrl.handleEvent(toggleEv));
   assert(!pageHandle.get().targetEnabled);
   runQueuedEvents(ui);
   assert(!page.getTargetButton().inputEnabled);
@@ -152,16 +152,14 @@ unittest {
   runQueuedEvents(ui);
   assert(page.getTargetButton().inputEnabled);
   auto targetEv = ViewAppEventBuilder(events.target).build();
-  assert(ctrl.handleEvent(targetEv).consume);
+  assert(ctrl.handleEvent(targetEv));
   assert(pageHandle.get().clickCount == 3);
   assert(page.formatStats() == "Clicks: 3 | Last action: target");
 
   // Unrelated event is not consumed.
   const otherEvId = ui.getEvents().register("test.simpleButton.other");
   auto otherEv = ViewAppEventBuilder(otherEvId).build();
-  auto hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(otherEv));
 
   // ModelStore notifications sync status when activePage changes.
   demoHandle.mutate((dm) { dm.activePage = DemoPage.simpleButton; });

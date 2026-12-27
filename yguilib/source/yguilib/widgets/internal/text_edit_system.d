@@ -1438,7 +1438,7 @@ unittest {
   f.send(textInputEv("d"));
   const TimerId blinkId = f.sys.getBlinkTimer();
   f.host.clearFocus();
-  assert(!f.send(AppEvent(AppEvent.Kind.update)).consumed);
+  assert(!f.send(AppEvent(AppEvent.Kind.windowRedraw)).consumed);
   auto p = f.onlyPayload("yguilib.textedit.edited");
   assert(p.text == "abcd");
   assert(!f.comp.isEditing() && !f.comp.hasFocus);
@@ -1939,7 +1939,7 @@ unittest {
 
   f.key(Keycode.return_, Scancode.return_, 0);
   f.host.clearFocus();
-  f.send(AppEvent(AppEvent.Kind.update));
+  f.send(AppEvent(AppEvent.Kind.windowRedraw));
   assert(f.countNamed("yguilib.textedit.edited") == 0);
 }
 

@@ -9,7 +9,7 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, FileDialogsPageModel;
 import guidemo.pages.filedialog_page : FileDialogsPage, FileDialogsPageEvents;
 import guidemo.pages.filedialog_preview : safeTextFromPath;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.file_dialog : FileDialogEvents, FileDialogMode,
   FileDialogResult, showFileDialog;
 import yguilib.events.app_event : AppEvent;
@@ -58,9 +58,9 @@ final class FileDialogsPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.fileDialogs, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.openFile) {
@@ -80,20 +80,20 @@ final class FileDialogsPageController : DefaultController {
         ev.getView().widget is page.getDialog()) {
       return logResult(fDialogEvents.result.payload(ev));
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
   /// `fileName` is allowed to be null.
-  HandleResult showWithMode(FileDialogMode mode, string fileName) {
+  bool showWithMode(FileDialogMode mode, string fileName) {
     Widget dialog = page.rebuildDialog(mode);
     showFileDialog(
       getUiSystem(), dialog, fModel.get().directory, fileName
     );
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult toggle(EventId id) {
+  bool toggle(EventId id) {
     fModel.mutate((m) {
       if (id == fEvents.newFolderToggle) {
         m.newFolderButton = !m.newFolderButton;
@@ -101,10 +101,10 @@ private:
         m.previewPane = !m.previewPane;
       }
     });
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult logResult(in FileDialogResult result) {
+  bool logResult(in FileDialogResult result) {
     import std.path : dirName;
 
     const FileDialogMode mode = page.getDialogMode();
@@ -116,13 +116,13 @@ private:
         ? result.path : dirName(result.path);
     }
     if (model.lastResult == text && model.directory == directory) {
-      return HandleResult.consumed();
+      return true;
     }
     fModel.mutate((m) {
       m.lastResult = text;
       m.directory = directory;
     });
-    return HandleResult.consumed();
+    return true;
   }
 
   /// The path comes first, so that the status bar shows it.
@@ -287,7 +287,7 @@ unittest {
   // Another owner's result is left alone.
   assert(!ctrl.handleEvent(ViewAppEventBuilder(dialogEvents.result.id)
     .widget(demoView.getContentWidget())
-    .payload(FileDialogResult(false, null, 0)).build()).consume);
+    .payload(FileDialogResult(false, null, 0)).build()));
 
   // Switching pages closes the dialog.
   send(events.openFile);

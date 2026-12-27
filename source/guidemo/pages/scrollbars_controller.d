@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
 import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageEvents,
   ScrollbarsPageModels, playgroundDefaultWidth;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
@@ -58,15 +58,15 @@ final class ScrollbarsPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.scrollbars, page.formatStatus());
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     if (handleScrollEvent(ev) || handleMutation(ev.getView().id)) {
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -230,34 +230,34 @@ unittest {
   auto evHScroll = ViewAppEventBuilder(events.horizScroll)
     .payload(ScrollPos(120))
     .build();
-  assert(ctrl.handleEvent(evHScroll).consume);
+  assert(ctrl.handleEvent(evHScroll));
   assert(models.page.get().hScroll == 120);
 
   auto evLive = ViewAppEventBuilder(events.liveScroll)
     .payload(ScrollPos(480))
     .build();
-  assert(ctrl.handleEvent(evLive).consume);
+  assert(ctrl.handleEvent(evLive));
   assert(models.page.get().liveValue == 480);
   assert(models.page.get().liveEventCount == 1);
   auto evJump = ViewAppEventBuilder(events.jumpScroll)
     .payload(ScrollPos(610))
     .build();
-  assert(ctrl.handleEvent(evJump).consume);
+  assert(ctrl.handleEvent(evJump));
   assert(models.page.get().jumpValue == 610);
   assert(models.page.get().jumpEventCount == 1);
 
   // Playground mutations edit the shared handles
   auto evVisDec = ViewAppEventBuilder(events.visDec).build();
-  assert(ctrl.handleEvent(evVisDec).consume);
+  assert(ctrl.handleEvent(evVisDec));
   assert(models.playground.get().visibleSize == 100);
   auto evRange = ViewAppEventBuilder(events.rangeToggle).build();
-  assert(ctrl.handleEvent(evRange).consume);
+  assert(ctrl.handleEvent(evRange));
   assert(models.playground.get().max == 10000);
   auto evNarrow = ViewAppEventBuilder(events.narrowBar).build();
-  assert(ctrl.handleEvent(evNarrow).consume);
+  assert(ctrl.handleEvent(evNarrow));
   assert(models.page.get().playgroundBarWidth == 495.0f);
   auto evReset = ViewAppEventBuilder(events.resetBar).build();
-  assert(ctrl.handleEvent(evReset).consume);
+  assert(ctrl.handleEvent(evReset));
   assert(models.playground.get().max == 1000);
   assert(models.playground.get().visibleSize == 200);
   assert(models.page.get().playgroundBarWidth == playgroundDefaultWidth);
@@ -266,9 +266,7 @@ unittest {
   // Unrelated event is not consumed
   const otherEvId = ui.getEvents().register("test.scrollbars.other");
   auto evOther = ViewAppEventBuilder(otherEvId).build();
-  auto hrOther = ctrl.handleEvent(evOther);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(evOther));
 
   // ModelStore notifications sync status when activePage changes
   auto demoHandle2 = store.createShared!DemoModel();

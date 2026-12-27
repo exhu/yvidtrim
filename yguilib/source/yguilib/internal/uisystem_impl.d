@@ -15,8 +15,7 @@ import yguilib.internal.memstats : logMemStats;
 import yguilib.widgets.internal.key_activation_system : KeyActivationSystem;
 import yguilib.timers : FrameTime, TimerId, TimerIntervalMs, TimerMode;
 import yguilib.uisystem;
-import yguilib.controller : Controller, DefaultController, Effects,
-  HandleResult;
+import yguilib.controller : Controller;
 import yguilib.internal.controller_stack : ControllerStackStorage;
 import yguilib.controls.internal.control_events : registerControlEvents;
 import yguilib.controls.internal.control_models : registerControlModels;
@@ -558,8 +557,7 @@ class UiSystemImpl : UiSystem {
     fModelStore.bindMainThread();
     scope (exit) fModelStore.unbindMainThread();
 
-    // Runs until quit (a controller's Effects.quit, or an unconsumed
-    // windowClose/appQuit).
+    // Runs until quit (requestQuit(), or an unconsumed windowClose/appQuit).
     while (fLoop.runStep()) {
     }
     messageBus.logStats();
@@ -798,7 +796,7 @@ package(yguilib):
       return fLoop.runStepWithoutWait();
     }
 
-    /// Test helper: runs Phase 3 (updateView, renderIfNeeded).
+    /// Test helper: runs Phase 3 (view callbacks, renderIfNeeded).
     void presentForTest() {
       fLoop.presentOnly();
     }

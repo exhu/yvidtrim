@@ -7,7 +7,6 @@ module yguilib.controls.virtlist;
 import std.algorithm.comparison : clamp, max, min;
 import std.math.rounding : round;
 import std.typecons : Nullable;
-import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   emitViewPayloadEvent, identityEventMap, registerWidgetViewPair,
   resolveOptionalEvent;
@@ -728,29 +727,26 @@ final class VirtListWidgetViewController : WidgetViewControllerBase {
     fEvents = getUiSystem().getEvents().set!VirtListEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     if (auto vlv = findOwningView!VirtListWidgetView(
-        views, ev.getView().viewWidget
+        views, cast(Widget) ev.getView().viewWidget
       )) {
       const RootEventResult rootRes = handleRootEvent(vlv, ev);
-      if (rootRes.handled) {
-        return HandleResult.consumed();
-      }
-      return super.handleEvent(ev);
+      return rootRes.handled;
     }
 
     foreach (v; views) {
       if (auto vlv = cast(VirtListWidgetView) v) {
         if (handleOwnedScrollbarEvent(vlv, ev)) {
-          return HandleResult.consumed();
+          return true;
         }
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -1307,31 +1303,32 @@ private:
       this.tracker = tracker;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.view &&
           ev.getView().id == getUiSystem().getEvents().find("myListChanged")) {
         externalEvents++;
         advanceStage();
-        return HandleResult.nothing();
+        return false;
       }
       if (ev.getKind() == AppEvent.Kind.user
           && ev.getUser().id == quitEventId) {
-        return HandleResult.consumedQuit();
+        requestQuit();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
 
     EventId quitEventId;
 
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == invalidTimerId || id != timerId) {
-        return Effects();
+        return;
       }
       if (stage == 2) {
         if (tracker.get().scrollOffsetCross <= 0.0f) {
           retries++;
           assert(retries < 30, "Timed out waiting for cross scroll offset");
-          return Effects();
+          return;
         }
         retries = 0;
         const size_t anchorBefore = vp.components.virtList.getAnchorIndex();
@@ -1342,15 +1339,14 @@ private:
         provider.mainOverrides[anchorBefore + 3] = 88.0f;
         tracker.commit(m);
         stage = 3;
-        requestUpdate();
-        return Effects();
+        return;
       }
       if (stage == 3) {
         const auto vc = vp.components.virtList;
         if (vc.itemsCount != 10003) {
           retries++;
           assert(retries < 30, "Timed out waiting for VirtList layout update");
-          return Effects();
+          return;
         }
         assert(tracker.get().itemsCount == 10003);
         assert(vc.getAnchorIndex() >= 50);
@@ -1360,7 +1356,6 @@ private:
           AppEvent.userEvent(AppEvent.UserData(quitEventId))
         );
       }
-      return Effects();
     }
 
     void advanceStage() {
@@ -1478,7 +1473,7 @@ unittest {
     .payload(ScrollPos(240))
     .build();
   auto hr = ctrl.handleEvent(sbEv);
-  assert(hr.consume);
+  assert(hr);
 
   // Model insert/remove/update/scrollToIndex synchronization
   auto mEdit = vHandle.edit();
@@ -1592,9 +1587,7 @@ unittest {
     .widget(listRoot)
     .viewWidget(listRoot)
     .build();
-  auto hr = vlCtrl.handleEvent(unknownEv);
-  assert(hr == HandleResult.nothing());
-  assert(!hr.consume);
+  assert(!vlCtrl.handleEvent(unknownEv));
 
   // 3. Rebinding existing registered VirtList syncs new model count
   auto reboundModel = VirtListModel.withCount(42);

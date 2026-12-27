@@ -30,7 +30,7 @@ module yguilib.controls.popup_menu;
 import std.typecons : Nullable;
 import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
   CommandSource;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.internal.common : EventChoice, FaceSpec, applyFace,
   checkmarkFromSide, emitViewEvent, emitViewPayloadEvent, identityEventMap,
   orDefault;
@@ -722,15 +722,15 @@ final class PopupMenuController : DefaultController {
     assert(menu !is null);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (handleInputEvent(ev)) {
-      return consumedResult();
+      return true;
     }
     if (ev.getKind() == AppEvent.Kind.view && isOwnEvent(ev)) {
       handleOwnEvent(ev);
-      return consumedResult();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
   /**
@@ -775,10 +775,6 @@ final class PopupMenuController : DefaultController {
   }
 
 private:
-  static HandleResult consumedResult() {
-    return HandleResult.consumed();
-  }
-
   /// True for the menu's row events and the layer's backdrop event.
   bool isOwnEvent(in AppEvent ev) {
     if (menu.isBackdropEvent(ev)) {
@@ -1470,7 +1466,7 @@ version (unittest) {
       reg = ui.getEvents();
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       seen ~= ev;
       if (ev.getKind() == AppEvent.Kind.view &&
           ev.getView().id == reg.find("targetDown") && menu !is null) {
@@ -1480,7 +1476,7 @@ version (unittest) {
           menu.open(PointF(val.windowX, val.windowY));
         }
       }
-      return super.handleEvent(ev);
+      return false;
     }
 
     /// Names of the recorded view events, in order.
@@ -1613,7 +1609,7 @@ version (unittest) {
         ev.isMouseEvent()) && ui.hasBlockingInputContext();
       if (!inputBlocked) {
         foreach_reverse (c; ui.stack.dup) {
-          if (c.handleEvent(ev).consume) {
+          if (c.handleEvent(ev)) {
             return;
           }
         }
@@ -2147,11 +2143,10 @@ unittest {
 
   menu.open(PointF(20, 20));
   auto ctrl = menu.menuController;
-  assert(!ctrl.handleEvent(layerEvent(layer, "somethingElse")).consume);
-  assert(!ctrl.handleEvent(layerEvent(menu.getRootWidget(), "menuBackdrop"))
-    .consume);
+  assert(!ctrl.handleEvent(layerEvent(layer, "somethingElse")));
+  assert(!ctrl.handleEvent(layerEvent(menu.getRootWidget(), "menuBackdrop")));
   assert(menu.isOpen());
-  assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")).consume);
+  assert(ctrl.handleEvent(layerEvent(layer, "menuBackdrop")));
   assert(!menu.isOpen() && !layer.visible);
   assert(ui.queue.length == 1 &&
     ui.queue[0].getView().id == ui.getEvents().set!PopupMenuEvents().closed.id);
@@ -2164,7 +2159,7 @@ unittest {
   assert(menu2.getRootWidget().getParent() is quiet);
   menu2.open(PointF(20, 20));
   assert(quiet.components.mouseEvent is null);
-  assert(!menu2.menuController.handleEvent(layerEvent(quiet, "")).consume);
+  assert(!menu2.menuController.handleEvent(layerEvent(quiet, "")));
   assert(menu2.isOpen());
   menu2.close();
 }

@@ -17,7 +17,7 @@ import yguilib.commands.bindings_json : exportBindingOverridesJson,
 import yguilib.commands.context : InputMode, capturedInputContext;
 import yguilib.commands.registry : CommandPayload, CommandPhase,
   CommandSource, InputBinding, InputTrigger;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.gamepad : GamepadAxis, GamepadButton;
@@ -84,21 +84,20 @@ final class InputModesPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.inputModes, page.formatStatus());
   }
 
-  override Effects onTimer(TimerId id, float dt) {
+  override void onTimer(TimerId id, float dt) {
     if (id != animTimer) {
-      return Effects();
+      return;
     }
     const float dtSec = clampFloat(dt, 0.0f, 0.1f);
     stepArenaSimulation(dtSec);
     if (!needsAnimation()) {
       stopAnimTimer();
     }
-    return Effects();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (!isPageActive(fDemo.get(), DemoPage.inputModes)) {
-      return super.handleEvent(ev);
+      return false;
     }
     const auto kind = ev.getKind();
     if (kind == AppEvent.Kind.keyDown) {
@@ -110,7 +109,7 @@ final class InputModesPageController : DefaultController {
     if (kind == AppEvent.Kind.view) {
       return handleViewEvent(ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -119,10 +118,10 @@ private:
   enum float stickDeadzone = 0.15f;
   enum float arenaMargin = 20.0f;
 
-  HandleResult handleKeyDown(in AppEvent ev) {
+  bool handleKeyDown(in AppEvent ev) {
     const auto k = ev.getKeyData();
     if (k.repeat) {
-      return super.handleEvent(ev);
+      return false;
     }
     const KeyChord enterKey = KeyChord(
       Keycode.return_, Scancode.return_, Keymod.none
@@ -131,12 +130,12 @@ private:
         getUiSystem().getFocusedWidget() is page.getArenaViewport() &&
         getUiSystem().getCapturedWidget() is null) {
       getUiSystem().enterCapturedMode(page.getArenaViewport());
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
-  HandleResult handleGamepadAxis(in AppEvent ev) {
+  bool handleGamepadAxis(in AppEvent ev) {
     const auto a = ev.getGamepadAxis();
     const float val = absFloat(a.normalized) < stickDeadzone
       ? 0.0f
@@ -168,23 +167,23 @@ private:
       }
       break;
     default:
-      return super.handleEvent(ev);
+      return false;
     }
     if (changed) {
       ensureAnimTimer();
     }
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleViewEvent(in AppEvent ev) {
+  bool handleViewEvent(in AppEvent ev) {
     const EventId id = ev.getView().id;
     if (id == fEvents.viewportEnter) {
       setCapturedState(true);
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.viewportLeave) {
       setCapturedState(false);
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.viewportMove) {
       return handleViewportRelativeMove(ev);
@@ -192,34 +191,34 @@ private:
     if (id == fEvents.enterCaptureBtn) {
       closeActiveOverlay();
       getUiSystem().enterCapturedMode(page.getArenaViewport());
-      return HandleResult.consumed();
+      return true;
     }
     if (handleOverlayButtonEvents(id)) {
-      return HandleResult.consumed();
+      return true;
     }
     if (fEvents.rebindCaptured.matches(ev)) {
       if (fPage.get().rebindTargetIndex >= 0) {
         applyRebindTrigger(fEvents.rebindCaptured.payload(ev));
       }
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.rebindCancelled) {
       cancelRebindListening(true);
-      return HandleResult.consumed();
+      return true;
     }
     if (handleRebindButtonEvents(id)) {
-      return HandleResult.consumed();
+      return true;
     }
     if (handleArenaCommandEvent(ev)) {
-      return HandleResult.consumed();
+      return true;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
-  HandleResult handleViewportRelativeMove(in AppEvent ev) {
+  bool handleViewportRelativeMove(in AppEvent ev) {
     const auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.relX == 0.0f && val.relY == 0.0f) {
-      return HandleResult.consumed();
+      return true;
     }
     fPage.mutate((m) {
       m.aimX = clampFloat(
@@ -229,7 +228,7 @@ private:
         m.aimY + val.relY, arenaMargin, arenaHeight - arenaMargin
       );
     });
-    return HandleResult.consumed();
+    return true;
   }
 
   bool handleOverlayButtonEvents(EventId id) {
@@ -889,7 +888,7 @@ unittest {
   // Enter capture via button event.
   assert(ctrl.handleEvent(
     ViewAppEventBuilder(events.enterCaptureBtn).build()
-  ).consume);
+  ));
   assert(ui.getCapturedWidget() is page.getArenaViewport());
   assert(ui.getInputMode() == InputMode.capturedViewport);
   assert(ui.hasInputContext(capturedInputContext));
@@ -943,7 +942,7 @@ unittest {
   auto axisEv = AppEvent.gamepadAxisEvent(
     AppEvent.GamepadAxisData(1, GamepadAxis.leftX, 16384, 0.5f)
   );
-  assert(ctrl.handleEvent(axisEv).consume);
+  assert(ctrl.handleEvent(axisEv));
   assert(pageHandle.get().padLeftX == 0.5f);
 
   // Leave capture.

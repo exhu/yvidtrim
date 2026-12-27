@@ -7,7 +7,7 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
 import yguilib.model_store : ModelHandle;
@@ -57,11 +57,11 @@ final class LayoutPainterPageController : DefaultController {
     syncPageStatus(fDemo, DemoPage.layoutPainter, page.formatStatus());
   }
 
-  override Effects onFrame(in FrameTime time) {
+  override void onFrame(in FrameTime time) {
     syncAlphaPulse();
     if (!isPageActive(fDemo.get(), DemoPage.layoutPainter) ||
         alphaTimer.getPaused()) {
-      return Effects();
+      return;
     }
 
     alphaTimer.update(time.dtSec);
@@ -69,19 +69,18 @@ final class LayoutPainterPageController : DefaultController {
     if (fModel.get().alphaValue != nextAlpha) {
       fModel.mutate((m) { m.alphaValue = nextAlpha; });
     }
-    return Effects();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     const bool onPage1 = isPageActive(fDemo.get(), DemoPage.layoutPainter);
 
     if (ev.getKind() == AppEvent.Kind.keyDown && onPage1) {
       if (handlePageKey(ev)) {
-        return HandleResult.consumed();
+        return true;
       }
     }
 
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -167,29 +166,25 @@ unittest {
 
   // Page 1 active: [D] toggles FlexDirection and consumes event
   auto hrD = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD.consume);
+  assert(hrD);
   assert(pageHandle.get().direction == FlexDirection.column);
   runQueuedEvents(ui);
   assert(demoHandle.get().statusText.length > 0);
 
   // Page 1 active: [M] is unrelated and must not be consumed or trigger update
-  auto hrM = ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m));
-  assert(hrM == HandleResult.nothing());
-  assert(!hrM.consume);
+  assert(!ctrl.handleEvent(makeKeyDown(Keycode.m, Scancode.m)));
 
   // Page 1 alpha pulse animates in onFrame
   const float alphaBefore = pageHandle.get().alphaValue;
-  assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
+  ctrl.onFrame(FrameTime(0, 0.016f));
   assert(pageHandle.get().alphaValue != alphaBefore);
 
   // Switch away from Page 1: shortcuts ignored and pulse stopped
   demoHandle.mutate((dm) { dm.activePage = 1; });
   runQueuedEvents(ui);
-  assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
+  ctrl.onFrame(FrameTime(0, 0.016f));
 
-  auto hrD2 = ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d));
-  assert(hrD2 == HandleResult.nothing());
-  assert(!hrD2.consume);
+  assert(!ctrl.handleEvent(makeKeyDown(Keycode.d, Scancode.d)));
   assert(pageHandle.get().direction == FlexDirection.column);
 
   // Switch back to Page 1: onModelsChanged restarts the pulse

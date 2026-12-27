@@ -272,7 +272,7 @@ string errorTextFromErrno(uint code) {
 }
 
 version (unittest) {
-  import yguilib.controller : DefaultController, HandleResult;
+  import yguilib.controller : DefaultController;
 
   /// Collects the answers to `eventId`.
   final class ResultCollector : DefaultController {
@@ -285,11 +285,11 @@ version (unittest) {
     const EventId eventId;
     const(DirReadResult)[] results;
 
-    override HandleResult handleEvent(in AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (const result = dirReadResultFromEvent(ev, eventId)) {
         results ~= *result;
       }
-      return HandleResult.nothing();
+      return false;
     }
   }
 

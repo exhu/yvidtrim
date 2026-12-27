@@ -10,10 +10,8 @@ alias ModelVersion = size_t;
 /// through `ModelHandle!T` (read/write) or `ModelReader!T` (read-only).
 ///
 /// A shared model (read by a controller or by another view) is changed in event
-/// handlers, `Controller.update()` and timers, never in
-/// `Controller.updateView()`: readers that have already run would keep showing
-/// the old values. The writer requests `Effects.update` if other controllers
-/// may depend on the change, or only `Effects.view` if just its view shows it.
+/// handlers, `onModelsChanged()`, timers, and frames, never in a view callback
+/// (Phase 3): readers that have already run would keep showing the old values.
 /// A view may change a model in its `update()` only while the model is private
 /// to it (display state that nothing else reads).
 ///

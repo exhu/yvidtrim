@@ -7,7 +7,6 @@
  */
 module yguilib.controls.scrollable_textbox;
 
-import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.internal.common : ControlBase, EventChoice, FaceSpec,
   applyFace, emitViewPayloadEvent, identityEventMap, registerWidgetViewPair;
 import yguilib.controls.internal.composite_view : ModelHandleBinding,
@@ -888,15 +887,12 @@ public:
     super.onWidgetReleased(w);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view
         && ev.getView().viewWidget !is null) {
-      auto viewRes = handleViewEvent(ev);
-      if (viewRes.consume || viewRes.effects != Effects()) {
-        return viewRes;
-      }
+      return handleViewEvent(ev);
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
@@ -904,9 +900,9 @@ private:
   /// Box the context menu was opened for, or null.
   Widget menuTarget;
 
-  HandleResult handleViewEvent(AppEvent ev) {
+  bool handleViewEvent(in AppEvent ev) {
     if (auto stbv = findOwningView!ScrollableTextBoxWidgetView(
-        views, ev.getView().viewWidget
+        views, cast(Widget) ev.getView().viewWidget
       )) {
       if (ev.getView().id == fEvents.areaChanged) {
         return handleAreaChangedEvent(stbv, ev);
@@ -918,12 +914,12 @@ private:
         return handleMouseWheelViewEvent(stbv, ev);
       }
       if (ev.getView().id == fEvents.selectAll) {
-        stbv.selectAll(ev.getView().viewWidget);
-        return HandleResult.consumed();
+        stbv.selectAll(cast(Widget) ev.getView().viewWidget);
+        return true;
       }
       if (ev.getView().id == fEvents.copy) {
-        copySelection(stbv, ev.getView().viewWidget);
-        return HandleResult.consumed();
+        copySelection(stbv, cast(Widget) ev.getView().viewWidget);
+        return true;
       }
       return handleScrollKeyViewEvent(stbv, ev);
     }
@@ -932,15 +928,17 @@ private:
     }
     if (ev.getView().id == fEvents.menuClosed) {
       menuTarget = null;
-      return HandleResult.consumed();
+      return true;
     }
 
     if (ev.getView().id != fEvents.scroll) {
-      return HandleResult.nothing();
+      return false;
     }
     foreach (v; views) {
       if (auto stbv = cast(ScrollableTextBoxWidgetView) v) {
-        Widget root = stbv.findRootForScrollbar(ev.getView().viewWidget);
+        Widget root = stbv.findRootForScrollbar(
+          cast(Widget) ev.getView().viewWidget
+        );
         if (root !is null) {
           if (
             stbv.applyScrollbarOffset(
@@ -949,48 +947,48 @@ private:
           ) {
             emitScrolledEvent(stbv, root);
           }
-          return HandleResult.consumed();
+          return true;
         }
       }
     }
-    return HandleResult.nothing();
+    return false;
   }
 
   /// Activates the box; a right press also opens the context menu.
-  HandleResult handleMouseDown(
+  bool handleMouseDown(
     ScrollableTextBoxWidgetView stbv,
-    AppEvent ev
+    in AppEvent ev
   ) {
-    Widget root = ev.getView().viewWidget;
+    Widget root = cast(Widget) ev.getView().viewWidget;
     stbv.activateWidget(root);
     const val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     PopupMenu menu = findContextMenu();
     if (val.buttons != rightMouseButton || menu is null ||
         !stbv.hasContextMenu(root)) {
-      return HandleResult.consumed();
+      return true;
     }
     menu.setItemEnabled(copyMenuIndex, stbv.selectedText(root).length > 0);
     menuTarget = root;
     menu.open(PointF(val.windowX, val.windowY));
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleMenuAction(AppEvent ev) {
+  bool handleMenuAction(in AppEvent ev) {
     PopupMenu menu = findContextMenu();
     if (menu is null || ev.getView().viewWidget !is menu.getRootWidget()) {
-      return HandleResult.nothing();
+      return false;
     }
     const size_t idx = ev.getView().payload.get!MenuItem().index;
     auto stbv = findOwningView!ScrollableTextBoxWidgetView(views, menuTarget);
     if (stbv is null || idx >= menu.getItemCount()) {
-      return HandleResult.consumed();
+      return true;
     }
     if (idx == copyMenuIndex) {
       copySelection(stbv, menuTarget);
-      return HandleResult.consumed();
+      return true;
     }
     stbv.selectAll(menuTarget);
-    return HandleResult.consumed();
+    return true;
   }
 
   /// Copies the selection of `root`; without one the clipboard is kept.
@@ -1013,15 +1011,16 @@ private:
     return null;
   }
 
-  HandleResult handleAreaChangedEvent(
+  bool handleAreaChangedEvent(
     ScrollableTextBoxWidgetView stbv,
-    AppEvent ev
+    in AppEvent ev
   ) {
     auto val = ev.getView().payload.get!(ScrollableArea.AppEventViewValue)();
-    if (stbv.handleScrollChanged(ev.getView().viewWidget, val)) {
-      emitScrolledEvent(stbv, ev.getView().viewWidget);
+    Widget vw = cast(Widget) ev.getView().viewWidget;
+    if (stbv.handleScrollChanged(vw, val)) {
+      emitScrolledEvent(stbv, vw);
     }
-    return HandleResult.consumed();
+    return true;
   }
 
   void emitScrolledEvent(ScrollableTextBoxWidgetView stbv, Widget root) {
@@ -1041,28 +1040,28 @@ private:
     );
   }
 
-  HandleResult handleMouseWheelViewEvent(
+  bool handleMouseWheelViewEvent(
     ScrollableTextBoxWidgetView stbv,
-    AppEvent ev
+    in AppEvent ev
   ) {
     auto val = ev.getView().payload.get!(MouseEvent.AppEventViewValue)();
     if (val.relY == 0.0f) {
-      return HandleResult.nothing();
+      return false;
     }
-    Widget root = ev.getView().viewWidget;
+    Widget root = cast(Widget) ev.getView().viewWidget;
     const bool changed = stbv.scrollByWheel(root, val.relY);
     if (changed) {
       emitScrolledEvent(stbv, root);
     }
-    return HandleResult.consumed();
+    return true;
   }
 
-  /// Scrolls for the event of a scroll key; nothing for other events.
-  HandleResult handleScrollKeyViewEvent(
+  /// Scrolls for the event of a scroll key; false for other events.
+  bool handleScrollKeyViewEvent(
     ScrollableTextBoxWidgetView stbv,
-    AppEvent ev
+    in AppEvent ev
   ) {
-    Widget root = ev.getView().viewWidget;
+    Widget root = cast(Widget) ev.getView().viewWidget;
     const EventId id = ev.getView().id;
     bool changed = false;
     if (id == fEvents.lineDown) {
@@ -1078,13 +1077,13 @@ private:
     } else if (id == fEvents.toBottom) {
       changed = stbv.scrollToBottom(root);
     } else {
-      return HandleResult.nothing();
+      return false;
     }
     if (!changed) {
-      return HandleResult.consumed();
+      return true;
     }
     emitScrolledEvent(stbv, root);
-    return HandleResult.consumed();
+    return true;
   }
 }
 
@@ -1620,7 +1619,7 @@ unittest {
   }
 
   // Controller itself no longer handles raw keyDown events.
-  assert(!ctrl.handleEvent(keyDown(Keycode.j, Scancode.j, 0, false)).consume);
+  assert(!ctrl.handleEvent(keyDown(Keycode.j, Scancode.j, 0, false)));
 
   // j and Down scroll down by lineStep (20), including key repeat.
   assert(pressKey(Keycode.j, Scancode.j, 0, false));
@@ -1668,7 +1667,7 @@ unittest {
     inputSys.handleEventAndUpdateView(wheelEv, vis);
     bool consumed = false;
     foreach (sent; ui.sentEvents) {
-      if (ctrl.handleEvent(sent).consume) {
+      if (ctrl.handleEvent(sent)) {
         consumed = true;
       }
     }
@@ -1930,7 +1929,7 @@ unittest {
       ? keySys.handleCaptureEvent(jDown, ctx)
       : keySys.handleEvent(jDown, ctx)).consumed;
     foreach (sent; ui.sentEvents) {
-      assert(ctrl.handleEvent(sent).consume);
+      assert(ctrl.handleEvent(sent));
     }
     return consumed;
   }
@@ -2159,7 +2158,6 @@ unittest {
       ))
       .build()
   );
-  sbCtrl.update();
   sbv.update();
   const float initialThumbY = thumb.rect.y;
 

@@ -9,7 +9,7 @@ version (unittest):
 package(yguilib):
 
 import yguilib.commands.registry : CommandDef, CommandInfo, KeyBinding;
-import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.checkbox : CheckboxBuilder;
 import yguilib.controls.checkbox_model : CheckboxStateModel;
@@ -46,7 +46,7 @@ final class RecordingController : DefaultController {
     super(ui);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       ids ~= ev.getView().id;
     } else if (ev.getKind() == AppEvent.Kind.user) {
@@ -55,7 +55,7 @@ final class RecordingController : DefaultController {
         ev.getKind() == AppEvent.Kind.textInput) {
       inputs++;
     }
-    return super.handleEvent(ev);
+    return false;
   }
 }
 
@@ -341,7 +341,6 @@ unittest {
   assert(t.takeIds().length == 0);
 
   model.setEnabled(false);
-  t.ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   t.step();
   assert(t.tap('k') == [cmds.other.id]);
 }
@@ -584,12 +583,12 @@ unittest {
       events = ui.getEvents().set!MessageBoxEvents();
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (events.result.matches(ev)) {
         results ~= events.result.payload(ev);
-        return HandleResult.consumed();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
   }
 

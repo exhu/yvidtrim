@@ -44,12 +44,10 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
 
   /**
    * Starts a timer owned by `target` (must not be null), firing on the main
-   * thread during Phase 2b of the event loop (after Phase 1 input drain and
-   * Phase 2a model-sync `update()`, and before Phase 3 `updateView()` and
-   * rendering).
+   * thread during Phase 2 of the event loop (after Phase 1 input drain and
+   * model convergence, and before Phase 3 view callbacks and rendering).
    *
-   * When due in Phase 2b, `UiSystem` calls `target.onTimer(id, dt)`. If it
-   * returns `true`, `target.updateView()` is scheduled for Phase 3.
+   * When due in Phase 2, `UiSystem` calls `target.onTimer(id, dt)`.
    * Automatically cancelled when `target` is popped from the controller
    * list (`UiSystem.popController`).
    *

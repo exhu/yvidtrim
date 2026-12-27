@@ -101,7 +101,6 @@ unittest {
   import core.exception : AssertError;
   import std.exception : assertThrown;
   import yguilib.events.app_event : AppEvent;
-  import yguilib.controller : Effects, HandleResult;
   import yguilib.timers : FrameTime, TimerId;
   import yguilib.widgets.widget : Widget;
 
@@ -117,26 +116,17 @@ unittest {
       this.log = log;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
-      return HandleResult.nothing();
-    }
-
-    override void updateView() {
-    }
-
-    override Effects update() {
-      return Effects();
+    override bool handleEvent(in AppEvent ev) {
+      return false;
     }
 
     override void onModelsChanged() {
     }
 
-    override Effects onTimer(TimerId id, float dt) {
-      return Effects();
+    override void onTimer(TimerId id, float dt) {
     }
 
-    override Effects onFrame(in FrameTime time) {
-      return Effects();
+    override void onFrame(in FrameTime time) {
     }
 
     override void onPush() {
@@ -247,7 +237,6 @@ unittest {
 unittest {
   import core.exception : AssertError;
   import std.exception : assertThrown;
-  import yguilib.controller : Effects, HandleResult;
   import yguilib.events.app_event : AppEvent;
   import yguilib.timers : FrameTime, TimerId;
   import yguilib.widgets.widget : Widget;
@@ -263,14 +252,12 @@ unittest {
       this.log = log;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
-      return HandleResult.nothing();
+    override bool handleEvent(in AppEvent ev) {
+      return false;
     }
-    override void updateView() {}
-    override Effects update() { return Effects(); }
     override void onModelsChanged() {}
-    override Effects onTimer(TimerId id, float dt) { return Effects(); }
-    override Effects onFrame(in FrameTime time) { return Effects(); }
+    override void onTimer(TimerId id, float dt) {}
+    override void onFrame(in FrameTime time) {}
     override void onPush() {}
     override void onPop() {
       *log ~= name ~ ":onPop";

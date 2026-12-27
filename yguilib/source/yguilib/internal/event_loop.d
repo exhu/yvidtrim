@@ -8,7 +8,7 @@ package(yguilib):
 import std.logger : warningf;
 import std.typecons : Nullable;
 import yguilib.clibs.sdl3;
-import yguilib.controller : Controller, Effects;
+import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.internal.sdl_events : appEventFromSdlEvent,
   eventInLogicUnits;
@@ -135,32 +135,14 @@ final class EventLoop {
     return min(timerMs, frameMs);
   }
 
-  alias ControllerDirtyList = SmallBuffer!(Controller, 16);
-
   struct LoopStep {
-    bool keepRunning = true;
-    /// Phase 2: run Controller.update() on all active controllers and
-    /// SystemPhase.update on widget systems.
-    bool broadcastUpdate = false;
     /// Phase 2: run SystemPhase.update only.
     bool systemUpdate = false;
     /// Phase 3: run widget pipeline even when rootWidget is not yet dirty.
     bool pipelinePass = false;
     /// True when FrameClock ran at least one onFrame callback in this step.
     bool frameRan = false;
-    ControllerDirtyList dirtyViews;
     SmallBuffer!(ViewWatch, 16) dirtyViewCallbacks;
-
-    void applyEffects(Controller ctrl, in Effects eff) {
-      assert(ctrl !is null);
-      broadcastUpdate |= eff.update;
-      if (eff.view) {
-        dirtyViews.addUnique(ctrl);
-      }
-      if (eff.quit) {
-        keepRunning = false;
-      }
-    }
   }
 
   /**
@@ -195,7 +177,7 @@ final class EventLoop {
       return;
     }
 
-    if (dispatchToControllers(event, step)) {
+    if (dispatchToControllers(event)) {
       return;
     }
 
@@ -205,7 +187,7 @@ final class EventLoop {
     ).requestPipelinePass;
     if (event.getKind() == AppEvent.Kind.windowClose ||
         event.getKind() == AppEvent.Kind.appQuit) {
-      step.keepRunning = false;
+      requestQuit();
     }
   }
 
@@ -217,19 +199,19 @@ private:
     }
     LoopStep step;
     drainEventsPhase(step);
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return false;
     }
     flushUpdatesPhase(step);
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return false;
     }
     runTimedPhase(step);
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return false;
     }
     flushUpdatesPhase(step);
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return false;
     }
     presentPhase(step);
@@ -314,10 +296,9 @@ private:
 
   /**
    * Runs `handleEvent` on controllers from newest to oldest, stopping on
-   * `consume` or quit; records effects in `step`. Returns true if handled
-   * (consumed or quit).
+   * consume or quit. Returns true if handled (consumed or quit).
    */
-  bool dispatchToControllers(AppEvent event, ref LoopStep step) {
+  bool dispatchToControllers(in AppEvent event) {
     const bool inputBlocked = (event.isKeyboardEvent() ||
       event.isMouseEvent() || event.isGamepadEvent()) &&
       fHost.hasBlockingInputContext();
@@ -333,9 +314,8 @@ private:
         continue;
       }
 
-      const Controller.HandleResult result = c.handleEvent(event);
-      step.applyEffects(c, result.effects);
-      if (!step.keepRunning || fQuitRequested || result.consume) {
+      const bool consumed = c.handleEvent(event);
+      if (fQuitRequested || consumed) {
         return true;
       }
     }
@@ -357,10 +337,6 @@ private:
       }
       processed++;
       AppEvent event = nullableEvent.get();
-      if (event.getKind() == AppEvent.Kind.update) {
-        step.broadcastUpdate = true;
-        continue;
-      }
       if (event.getKind() == AppEvent.Kind.widgetSystem) {
         // Routed straight to its system; controllers never see it.
         step.pipelinePass |= pipeline.runSystemEvent(
@@ -370,7 +346,7 @@ private:
         continue;
       }
       dispatchDiscreteEvent(event, step);
-      if (!step.keepRunning || fQuitRequested) {
+      if (fQuitRequested) {
         return;
       }
     }
@@ -382,38 +358,16 @@ private:
       fPendingSystemUpdate = false;
     }
     ModelStore store = fHost.getModelStore();
-    if (!step.broadcastUpdate && !step.systemUpdate &&
-        !store.hasDirtySlots()) {
+    if (!step.systemUpdate && !store.hasDirtySlots()) {
       return;
     }
-    const bool runControllers = step.broadcastUpdate;
     const bool runSystemUpdate = step.systemUpdate;
-    step.broadcastUpdate = false;
     step.systemUpdate = false;
-    if (runControllers) {
-      SmallBuffer!(Controller, 16) activeBuf;
-      fHost.snapshotControllers(activeBuf);
-      foreach_reverse (c; activeBuf[]) {
-        if (c is null) {
-          continue;
-        }
-        const Effects eff = c.update();
-        assert(
-          !eff.update,
-          "Controller.update() must not return Effects.update; " ~
-            "call requestUpdate() instead"
-        );
-        step.applyEffects(c, eff);
-        if (!step.keepRunning || fQuitRequested) {
-          return;
-        }
-      }
-    }
     runModelConvergence(step);
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return;
     }
-    if (runControllers || runSystemUpdate) {
+    if (runSystemUpdate) {
       fHost.getSystemPipeline().runUpdatePhase(fHost.getMainWindow());
     }
   }
@@ -444,7 +398,7 @@ private:
       if (!subscribedCtrls.empty) {
         fHost.snapshotControllers(activeBuf);
         foreach_reverse (c; activeBuf[]) {
-          if (!step.keepRunning || fQuitRequested) {
+          if (fQuitRequested) {
             return;
           }
           if (c !is null && subscribedCtrls.contains(c)) {
@@ -474,16 +428,16 @@ private:
     Window win = fHost.getMainWindow();
     auto pipeline = fHost.getSystemPipeline();
     fHost.fireDueTimers(nowNs, (TimerEntry entry, float dt) {
-      if (!step.keepRunning || fQuitRequested) {
+      if (fQuitRequested) {
         return;
       }
       if (auto ctrl = cast(Controller) entry.owner) {
-        step.applyEffects(ctrl, ctrl.onTimer(entry.id, dt));
+        ctrl.onTimer(entry.id, dt);
       } else if (auto sys = cast(WidgetSystem) entry.owner) {
         pipeline.runSystemTimer(sys, win, entry.id, dt);
       }
     });
-    if (!step.keepRunning || fQuitRequested) {
+    if (fQuitRequested) {
       return;
     }
     runRequestedFrames(step);
@@ -500,11 +454,11 @@ private:
     step.frameRan = fHost.runDueFrames(
       nowNs,
       (Object owner, in FrameTime time) {
-        if (!step.keepRunning || fQuitRequested) {
+        if (fQuitRequested) {
           return;
         }
         if (auto ctrl = cast(Controller) owner) {
-          step.applyEffects(ctrl, ctrl.onFrame(time));
+          ctrl.onFrame(time);
         } else if (auto sys = cast(WidgetSystem) owner) {
           pipeline.runSystemFrame(sys, win, time);
         }
@@ -538,15 +492,6 @@ private:
     store.setInPresentViews(true);
     scope (exit) store.setInPresentViews(false);
 
-    if (!step.dirtyViews.empty) {
-      SmallBuffer!(Controller, 16) activeBuf;
-      fHost.snapshotControllers(activeBuf);
-      foreach (c; activeBuf[]) {
-        if (c !is null && step.dirtyViews.contains(c)) {
-          c.updateView();
-        }
-      }
-    }
     foreach (ref watch; step.dirtyViewCallbacks[]) {
       if (isViewWatchAlive(watch)) {
         watch.callback();

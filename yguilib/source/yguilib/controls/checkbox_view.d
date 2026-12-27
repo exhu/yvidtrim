@@ -16,7 +16,6 @@ module yguilib.controls.checkbox_view;
 
 import yguilib.commands.registry : CommandPayload, CommandPhase,
   CommandSource;
-import yguilib.controller : HandleResult;
 import yguilib.controls.checkbox_model : CheckboxModel;
 import yguilib.controls.internal.common : checkmarkFromSide,
   registerWidgetViewPair;
@@ -125,15 +124,15 @@ final class CheckboxWidgetViewController : WidgetViewControllerBase {
     fEvents = ui.getEvents().set!CheckboxEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view ||
         ev.getView().id != fEvents.press) {
-      return super.handleEvent(ev);
+      return false;
     }
-    Widget root = ev.getView().viewWidget;
+    Widget root = cast(Widget) ev.getView().viewWidget;
     auto view = findOwningView!CheckboxWidgetView(views, root);
     if (view is null || !view.isBound(root)) {
-      return super.handleEvent(ev);
+      return false;
     }
     // It may have been disabled after the event was queued.
     if (isEffectivelyEnabled(root)) {
@@ -148,7 +147,7 @@ final class CheckboxWidgetViewController : WidgetViewControllerBase {
           .build()
       );
     }
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -427,7 +426,7 @@ version (unittest) package(yguilib) {
           evs = ui.takeQueuedForTest()) {
         foreach (ev; evs) {
           if (ev.getKind() == AppEvent.Kind.view &&
-              !ctrl.handleEvent(ev).consume) {
+              !ctrl.handleEvent(ev)) {
             result ~= ev;
           }
         }
@@ -447,7 +446,7 @@ unittest {
   f.view.update();
 
   f.model.setChecked(true);
-  f.ctrl.updateView();
+  f.view.update();
   f.showChanges();
   assert(box.components.background.color == f.style.checkedBoxBg);
   assert(box.components.border.color == f.style.checkedBoxBorder);

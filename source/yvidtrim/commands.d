@@ -192,7 +192,7 @@ version (unittest) {
   import yguilib.events.keyboard : Keycode, Keymod, Scancode;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
-  import yguilib.controller : Controller, HandleResult;
+  import yguilib.controller : Controller;
   import yguilib.events.app_event : AppEvent;
 
   /// Returns the event of a command as fired by a button press.
@@ -207,7 +207,7 @@ version (unittest) {
   /// command event handled by `ctrl`; otherwise the key reaches `ctrl`
   /// itself unless the modal barrier holds it back. Returns the result of
   /// the last event `ctrl` handled.
-  HandleResult dispatchKeyForTest(
+  bool dispatchKeyForTest(
     Controller ctrl, UiSystem ui, in AppEvent key
   ) {
     import yguilib.commands.context : globalInputContext;
@@ -222,11 +222,10 @@ version (unittest) {
     const bool fires = contextActive
       && ui.getCommands().getStateModel().getEnabled(b.command);
     if (!fires) {
-      return ui.hasBlockingInputContext()
-        ? HandleResult.nothing() : ctrl.handleEvent(key);
+      return ui.hasBlockingInputContext() ? false : ctrl.handleEvent(key);
     }
     if (down && key.getKeyData().repeat && !b.repeat) {
-      return HandleResult.consumed();
+      return true;
     }
     const payload = CommandPayload(
       down ? CommandPhase.press : CommandPhase.release,

@@ -403,7 +403,6 @@ unittest {
 // event; also verify selectTab() syncs both models and visibility
 // synchronously.
 unittest {
-  import yguilib.controller : HandleResult;
   import yguilib.controls.tabcontrol : registerTabControl,
     TabControlWidgetView, tabControlWidgetViewName,
     TabIndex;
@@ -471,8 +470,7 @@ unittest {
   assert(pressEv.getView().payload.get!TabIndex().index == 2);
   press.unregister();
 
-  HandleResult hr = ctrl.handleEvent(pressEv);
-  assert(hr.consume);
+  assert(ctrl.handleEvent(pressEv));
   assert(panel.tabs.get().activeTab == 2);
   assert(panel.switcher.get().activeIndex == 2);
 
@@ -483,7 +481,7 @@ unittest {
   assert(ui.sentEvents[0].getView().payload.get!TabIndex().index == 2);
 
   // The view sync and SwitcherSystem flip page visibility to page2.
-  ctrl.updateView();
+  view.update();
   swSys.preLayout(swCtx);
   assert(!page0.visible && !page1.visible && page2.visible);
 
@@ -549,14 +547,13 @@ unittest {
   ui.sentEvents = null;
   assert(keySys.handleEvent(ctrlTab, ctx).consumed);
   assert(ui.sentEvents.length == 1);
-  assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
+  assert(ctrl.handleEvent(ui.sentEvents[0]));
   assert(panel.tabs.get().activeTab == 1);
   assert(panel.switcher.get().activeIndex == 1);
   assert(ui.sentEvents.length == 2);
   assert(ui.sentEvents[1].getView().id == customEv);
   assert(ui.sentEvents[1].getView().payload.get!TabIndex().index == 1);
 
-  ctrl.updateView();
   swSys.preLayout(ctx);
   assert(!page0.visible && page1.visible);
 
@@ -571,9 +568,8 @@ unittest {
   );
   ui.sentEvents = null;
   assert(keySys.handleEvent(ctrlShiftTab, ctx).consumed);
-  assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
+  assert(ctrl.handleEvent(ui.sentEvents[0]));
   assert(panel.tabs.get().activeTab == 0);
-  ctrl.updateView();
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
 
@@ -747,9 +743,7 @@ unittest {
   ui.takeQueuedForTest();
 
   assert(panel.selectTab(2));
-  foreach (ev; ui.takeQueuedForTest()) {
-    assert(ev.getKind() != AppEvent.Kind.update);
-  }
+  ui.takeQueuedForTest();
   runQueuedEvents(ui);
   assert(tc.components.widgetArray.modelChanged);
   assert(panel.switcher.get().activeIndex == 2);

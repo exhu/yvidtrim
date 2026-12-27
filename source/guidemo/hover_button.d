@@ -50,7 +50,7 @@ module guidemo.hover_button;
 
 import std.math : PI, abs, sin;
 import guidemo.common : lerpThemeColor, tintBg, tintHoverBg, tintPressBg;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController;
 import yguilib.widgets.drawing_comp : applyBgAndBorderColors, applyRelief,
   Background, Border, TextLabel;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
@@ -421,27 +421,26 @@ final class HoverButtonController : DefaultController {
     removeButton(w);
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       const ptrdiff_t idx = findEntryIndex(ev.getView().viewWidget);
       if (idx >= 0) {
         return handleButtonEvent(entries[idx], ev);
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
-  override Effects onFrame(in FrameTime time) {
+  override void onFrame(in FrameTime time) {
     stepAnimation(time.dtSec);
     flushDirtyVisuals();
     if (isAnyAnimating()) {
       requestFrame(displayFps);
     }
-    return Effects();
   }
 
 private:
-  ptrdiff_t findEntryIndex(Widget viewWidget) const {
+  ptrdiff_t findEntryIndex(const Widget viewWidget) const {
     if (viewWidget is null) {
       return -1;
     }
@@ -487,7 +486,7 @@ private:
     }
   }
 
-  HandleResult handleButtonEvent(ref ButtonEntry entry, in AppEvent ev) {
+  bool handleButtonEvent(ref ButtonEntry entry, in AppEvent ev) {
     bool consumed = false;
     const EventId id = ev.getView().id;
 
@@ -523,10 +522,10 @@ private:
       if (isAnyAnimating()) {
         requestFrame(displayFps);
       }
-      return HandleResult.consumed();
+      return true;
     }
 
-    return super.handleEvent(ev);
+    return false;
   }
 
   void triggerAction(ref ButtonEntry entry) {
@@ -918,14 +917,12 @@ unittest {
     .viewWidget(btnRoot)
     .payload(MouseEvent.AppEventViewValue.packLocal(10.0f, 10.0f, 0, true))
     .build();
-  auto res = controller.handleEvent(enterEv);
-  assert(!res.effects.update && !res.effects.view && !res.effects.quit);
-  assert(res.consume);
+  assert(controller.handleEvent(enterEv));
   assert(controller.entries[0].isHovered);
   assert(testUi.isFrameRequested(controller));
 
   // Advance animation step and apply visual state immediately
-  assert(controller.onFrame(FrameTime(0, 0.016f)) == Effects());
+  controller.onFrame(FrameTime(0, 0.016f));
   assert(controller.entries[0].hoverProgress > 0.0f);
   assert(!controller.entries[0].visualDirty);
 
@@ -970,7 +967,7 @@ unittest {
 
   gradController.handleEvent(enterEv);
   assert(gradController.isAnyAnimating());
-  assert(gradController.onFrame(FrameTime(0, 0.016f)) == Effects());
+  gradController.onFrame(FrameTime(0, 0.016f));
   assert(gradController.entries[0].animPhase > 0.0f);
 
   // Test mouseMove with cursor coordinate calculation
@@ -981,8 +978,7 @@ unittest {
     .payload(moveVal)
     .build();
   auto moveRes = gradController.handleEvent(moveEv);
-  assert(!moveRes.effects.view);
-  assert(moveRes.consume);
+  assert(moveRes);
 
   // Test 5: Sub-frame curved sweep (enter + leave before tick) latches hover
   // pulse on all 3 touched buttons so every button visibly lights up and fades.

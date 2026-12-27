@@ -16,7 +16,6 @@
 module yguilib.controls.combobox;
 
 import std.typecons : Nullable;
-import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
@@ -160,7 +159,7 @@ final class ComboBoxWidgetViewController : WidgetViewControllerBase {
     fEvents = ui.getEvents().set!ComboBoxEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       const id = ev.getView().id;
       if (id == fEvents.press) {
@@ -170,22 +169,22 @@ final class ComboBoxWidgetViewController : WidgetViewControllerBase {
         return handleMenuAction(ev);
       }
     }
-    return super.handleEvent(ev);
+    return false;
   }
 
 private:
   ComboBoxEvents fEvents;
 
-  HandleResult handlePress(AppEvent ev) {
-    Widget target = ev.getView().viewWidget;
+  bool handlePress(in AppEvent ev) {
+    Widget target = cast(Widget) ev.getView().viewWidget;
     auto view = findOwningView!ComboBoxWidgetView(views, target);
     ComboBoxEntry e = view is null ? null : findEntry(view.entries, target);
     if (e is null) {
-      return super.handleEvent(ev);
+      return false;
     }
     const ComboBoxModel m = e.handle.get();
     if (!isEffectivelyEnabled(target) || m.items.length == 0) {
-      return HandleResult.consumed();
+      return true;
     }
     const PointF origin = absOriginOf(target);
     // The drop-down is at least as wide as the button.
@@ -196,27 +195,27 @@ private:
     if (m.selected < m.items.length) {
       e.menu.setHighlighted(Nullable!size_t(m.selected));
     }
-    return HandleResult.consumed();
+    return true;
   }
 
-  HandleResult handleMenuAction(AppEvent ev) {
+  bool handleMenuAction(in AppEvent ev) {
     ComboBoxEntry e;
     foreach (v; views) {
       if (auto cv = cast(ComboBoxWidgetView) v) {
-        e = cv.findEntryByPanel(ev.getView().viewWidget);
+        e = cv.findEntryByPanel(cast(Widget) ev.getView().viewWidget);
         if (e !is null) {
           break;
         }
       }
     }
     if (e is null) {
-      return super.handleEvent(ev);
+      return false;
     }
     const size_t index = ev.getView().payload.get!MenuItem().index;
     const ComboBoxModel m = e.handle.get();
     if (!isEffectivelyEnabled(e.widget) || index >= m.items.length
         || index == m.selected) {
-      return HandleResult.consumed();
+      return true;
     }
     auto edit = e.handle.edit();
     edit.selected = index;
@@ -225,7 +224,7 @@ private:
     emitViewPayloadEvent(
       getUiSystem(), e.changedEvent, e.widget, ComboBoxSelection(index)
     );
-    return HandleResult.consumed();
+    return true;
   }
 }
 

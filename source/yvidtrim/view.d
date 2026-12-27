@@ -1909,7 +1909,7 @@ version (unittest) {
 unittest {
   import yguilib.app : App;
   import yguilib.render.render_types : RectF;
-  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.controls.tabcontrol : TabControlEvents, TabIndex;
   import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
@@ -1953,7 +1953,7 @@ unittest {
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == openTid) {
         auto m = modelTracker.edit();
         m.activeOverlay = OverlayKind.options;
@@ -2006,7 +2006,6 @@ unittest {
         finalActiveIndex = ow.getOptionsTabs().switcher.get().activeIndex;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
-      return Effects();
     }
   }
   import yguilib.widgets.system : SystemPhase, WidgetSystem,
@@ -2182,7 +2181,7 @@ unittest {
 // The jump card is sized by its content, so nothing is cut off.
 unittest {
   import yguilib.app : App;
-  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.events.app_event : AppEvent;
   import yguilib.timers : invalidTimerId, TimerId, TimerMode;
@@ -2214,7 +2213,7 @@ unittest {
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       if (id == openTid) {
         auto m = modelTracker.edit();
         m.activeOverlay = OverlayKind.jumpTo;
@@ -2228,7 +2227,6 @@ unittest {
           + last.rect.height <= card.rect.y + card.rect.height + 0.5f;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
-      return Effects();
     }
   }
 
@@ -2270,7 +2268,7 @@ unittest {
 // at 400% scale (200x120 logical units).
 unittest {
   import yguilib.app : App;
-  import yguilib.controller : DefaultController, Effects;
+  import yguilib.controller : DefaultController;
   import yguilib.controls.register : registerStandardControls;
   import yguilib.events.app_event : AppEvent;
   import yguilib.timers : TimerId, TimerMode;
@@ -2306,9 +2304,8 @@ unittest {
     override void onPush() {
       startTimer(30, TimerMode.oneShot);
     }
-    override Effects onTimer(TimerId id, float dt) {
+    override void onTimer(TimerId id, float dt) {
       sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
-      return Effects();
     }
   }
   ui.pushController(new QuitCtrl(ui));

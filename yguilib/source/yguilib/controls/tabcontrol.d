@@ -7,7 +7,6 @@ module yguilib.controls.tabcontrol;
 import std.algorithm.comparison : clamp, max, min;
 import std.math.algebraic : abs;
 import std.typecons : Nullable;
-import yguilib.controller : HandleResult;
 import yguilib.controls.button : ArrowButtonSpec, buildArrowButton,
   ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, ControlOptions,
@@ -1074,33 +1073,34 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
     fEvents = getUiSystem().getEvents().set!TabControlEvents();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view || ev.getView().viewWidget is null) {
-      return super.handleEvent(ev);
+      return false;
     }
 
-    auto tcv =
-      findOwningView!TabControlWidgetView(views, ev.getView().viewWidget);
+    auto tcv = findOwningView!TabControlWidgetView(
+      views, cast(Widget) ev.getView().viewWidget
+    );
     if (tcv is null) {
-      return super.handleEvent(ev);
+      return false;
     }
 
     const id = ev.getView().id;
+    Widget root = cast(Widget) ev.getView().viewWidget;
     if (id == fEvents.scrollLeft) {
-      tcv.scrollPrev(ev.getView().viewWidget);
-      return HandleResult.consumed();
+      tcv.scrollPrev(root);
+      return true;
     }
     if (id == fEvents.scrollRight) {
-      tcv.scrollNext(ev.getView().viewWidget);
-      return HandleResult.consumed();
+      tcv.scrollNext(root);
+      return true;
     }
     if (id == fEvents.scrollChanged) {
       const val = ev.getView().payload.get!(ScrollableArea.AppEventViewValue)();
-      tcv.handleScrollChanged(ev.getView().viewWidget, val);
-      return HandleResult.consumed();
+      tcv.handleScrollChanged(root, val);
+      return true;
     }
     if (id == fEvents.nextTab || id == fEvents.prevTab) {
-      Widget root = ev.getView().viewWidget;
       const int step = id == fEvents.nextTab ? 1 : -1;
       const auto tabIdx = tcv.cycleTab(root, step);
       if (!tabIdx.isNull) {
@@ -1108,21 +1108,20 @@ final class TabControlWidgetViewController : WidgetViewControllerBase {
           getUiSystem(), fEvents.switched.id, root, tabIdx.get()
         );
       }
-      return HandleResult.consumed();
+      return true;
     }
     if (id == fEvents.buttonPress) {
       const size_t tabIdx = ev.getView().payload.get!TabIndex().index;
-      Widget root = ev.getView().viewWidget;
       if (tabIdx < tcv.tabsCount(root)) {
         tcv.selectTab(root, tabIdx);
         TabControlWidgetView.passTabSwitched(
           getUiSystem(), fEvents.switched.id, root, tabIdx
         );
       }
-      return HandleResult.consumed();
+      return true;
     }
 
-    return super.handleEvent(ev);
+    return false;
   }
 
   /// Selects the active tab of changed `TabsModel`s in their linked
@@ -1685,8 +1684,7 @@ unittest {
 
   // Controller consumes internal press, updates model, and queues the public
   // tab-switch event on ui
-  HandleResult hr = ctrl.handleEvent(rawEv);
-  assert(hr.consume);
+  assert(ctrl.handleEvent(rawEv));
   assert(model.activeTab == 2);
 
   assert(ui.sentEvents.length == 1);
@@ -1731,8 +1729,7 @@ unittest {
     .build();
   registeredView.translateEventForViewWidget(rightEv, tabRoot);
   assert(rightEv.getView().id == tcEv.scrollRight);
-  HandleResult hrRight = ctrl.handleEvent(rightEv);
-  assert(hrRight.consume);
+  assert(ctrl.handleEvent(rightEv));
 
   auto sa = scrollViewport.components.scrollableArea;
   // Next origin > 0 is Tab 1 at x = 128
@@ -1750,8 +1747,7 @@ unittest {
     .widget(leftBtn)
     .build();
   registeredView.translateEventForViewWidget(leftEv, tabRoot);
-  HandleResult hrLeft = ctrl.handleEvent(leftEv);
-  assert(hrLeft.consume);
+  assert(ctrl.handleEvent(leftEv));
 
   // Origin strictly less than 164 is Tab 1 at x = 128
   assert(sa.offset.x == 128.0f);
@@ -1776,8 +1772,7 @@ unittest {
     .payload(resizeVal)
     .build();
   registeredView.translateEventForViewWidget(changeEv, tabRoot);
-  HandleResult hrChange = ctrl.handleEvent(changeEv);
-  assert(hrChange.consume);
+  assert(ctrl.handleEvent(changeEv));
 
   // Tab 0 is at 0 (dist 70), Tab 1 is at 128 (dist 58). Nearest is 128!
   assert(sa.offset.x == 128.0f);
@@ -2036,8 +2031,7 @@ unittest {
 
   // Controller consumes buttonPress, updates model, and queues public event;
   // provider swaps rest colours
-  HandleResult hr = ctrl.handleEvent(sent);
-  assert(hr.consume);
+  assert(ctrl.handleEvent(sent));
   assert(model.activeTab == 2);
   assert(ui.sentEvents.length == 1);
   const pubEv = ui.sentEvents[0];
@@ -2105,9 +2099,7 @@ unittest {
     .widget(root1)
     .viewWidget(root1)
     .build();
-  HandleResult hrOther = ctrl.handleEvent(otherEv);
-  assert(hrOther == HandleResult.nothing());
-  assert(!hrOther.consume);
+  assert(!ctrl.handleEvent(otherEv));
   assert(m1.activeTab == 2);
 
   // 3. Unknown child widget press does not translate to tab 0
@@ -2117,8 +2109,7 @@ unittest {
     .build();
   view.translateEventForViewWidget(unknownChildEv, root1);
   assert(unknownChildEv.getView().id == tcEv.buttonPress);
-  HandleResult hrUnknown = ctrl.handleEvent(unknownChildEv);
-  assert(!hrUnknown.consume);
+  assert(!ctrl.handleEvent(unknownChildEv));
   assert(m1.activeTab == 2);
   ui.releaseWidget(root1);
 
@@ -2220,13 +2211,13 @@ unittest {
       fEvId = evId;
     }
 
-    override HandleResult handleEvent(AppEvent ev) {
+    override bool handleEvent(in AppEvent ev) {
       if (ev.getKind() == AppEvent.Kind.view && ev.getView().id == fEvId) {
         receivedIndex = ev.getView().payload.get!TabIndex().index;
         handledCount++;
-        return HandleResult.consumedUpdate();
+        return true;
       }
-      return super.handleEvent(ev);
+      return false;
     }
 
   private:
@@ -2235,7 +2226,7 @@ unittest {
 
   void dispatchTopDown(Controller[] stack, AppEvent ev) {
     foreach_reverse (c; stack) {
-      if (c.handleEvent(ev).consume) {
+      if (c.handleEvent(ev)) {
         return;
       }
     }
@@ -2368,7 +2359,7 @@ unittest {
       .build();
     view.translateEventForViewWidget(ev, root);
     ui.sentEvents = null;
-    assert(ctrl.handleEvent(ev).consume);
+    assert(ctrl.handleEvent(ev));
     assert(ui.sentEvents.length == 1);
     assert(ui.sentEvents[0].getView().payload.get!TabIndex().index == 1);
     return ui.sentEvents[0];
@@ -2430,18 +2421,15 @@ unittest {
   assert(pressEv.getView().id == tcEv.buttonPress);
   assert(pressEv.getView().viewWidget is tabRoot);
 
-  HandleResult hr = ctrl.handleEvent(pressEv);
-  assert(hr.consume);
+  assert(ctrl.handleEvent(pressEv));
   assert(tabsModel.activeTab == 2);
   assert(switcherModel.activeIndex == 2);
   assert(ui.sentEvents.length == 0);
 
-  // A tab set by the app reaches the switcher in onModelsChanged(), not
-  // updateView().
+  // A tab set by the app reaches the switcher in onModelsChanged().
   auto edit = tabsHandle.edit();
   edit.activeTab = 1;
   tabsHandle.commit(edit);
-  ctrl.updateView();
   assert(switcherModel.activeIndex == 2);
   ctrl.onModelsChanged();
   assert(switcherModel.activeIndex == 1);
@@ -2492,7 +2480,7 @@ unittest {
     ).consumed;
     if (ui.sentEvents.length > 0) {
       assert(ui.sentEvents.length == 1);
-      assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
+      assert(ctrl.handleEvent(ui.sentEvents[0]));
     }
     return consumed;
   }
@@ -2688,10 +2676,7 @@ unittest {
   tabsHandle.mutate((TabsModel m) {
     m.activeTab = 2;
   });
-  const queued = ui.takeQueuedForTest();
-  foreach (ev; queued) {
-    assert(ev.getKind() != AppEvent.Kind.update);
-  }
+  ui.takeQueuedForTest();
   runQueuedEvents(ui);
   assert(tc.components.widgetArray.modelChanged);
   assert(swModel.activeIndex == 2);

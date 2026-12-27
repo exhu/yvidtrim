@@ -11,8 +11,6 @@ import yguilib.widgets.system : WidgetSystem;
 /// which propagated up the controller stack.
 struct AppEvent {
   enum Kind {
-    /// Triggers a Phase 2 Controller.update() model-sync pass.
-    update,
     /// User defined global events.
     user,
     /// Events that are produced by uisystem controls.
@@ -497,12 +495,6 @@ struct AppEvent {
     return ev;
   }
 
-  /// Constructs a `noRepeat` broadcast update event (Phase 2a `update()`
-  /// on all active controllers).
-  static AppEvent makeNoRepeatUpdate() {
-    return makeNoRepeat(Kind.update);
-  }
-
   /// Constructs window events with WindowData payload.
   static AppEvent windowEvent(Kind kind, WindowData data) {
     assert(isWindowKind(kind));
@@ -598,7 +590,6 @@ package(yguilib):
       return false;
     }
     final switch (getKind()) {
-    case Kind.update:
     case Kind.appQuit:
       return true;
     case Kind.user:
@@ -809,8 +800,8 @@ unittest {
   AppEvent quitEv = AppEvent(AppEvent.Kind.appQuit);
   assert(quitEv.getKind() == AppEvent.Kind.appQuit);
 
-  AppEvent updateEv = AppEvent(AppEvent.Kind.update);
-  assert(updateEv.getKind() == AppEvent.Kind.update);
+  AppEvent redrawEv = AppEvent(AppEvent.Kind.windowRedraw);
+  assert(redrawEv.getKind() == AppEvent.Kind.windowRedraw);
 
   AppEvent enterEv = AppEvent.windowEvent(
     AppEvent.Kind.windowMouseEnter,
@@ -853,14 +844,14 @@ unittest {
   }
 
   // makeNoRepeat sets noRepeat flag
-  AppEvent nrUpdate = AppEvent.makeNoRepeat(AppEvent.Kind.update);
-  assert(nrUpdate.getKind() == AppEvent.Kind.update);
-  assert(nrUpdate.getNoRepeat());
-  assert(!updateEv.getNoRepeat());
+  AppEvent nrRedraw = AppEvent.makeNoRepeat(AppEvent.Kind.windowRedraw);
+  assert(nrRedraw.getKind() == AppEvent.Kind.windowRedraw);
+  assert(nrRedraw.getNoRepeat());
+  assert(!redrawEv.getNoRepeat());
 
   // equalsContent compares kind, value payloads, and object identity
   assert(quitEv.equalsContent(AppEvent(AppEvent.Kind.appQuit)));
-  assert(!quitEv.equalsContent(updateEv));
+  assert(!quitEv.equalsContent(redrawEv));
   assert(ev.equalsContent(AppEvent.windowEvent(
     AppEvent.Kind.windowDisplayScaleChanged,
     AppEvent.WindowData(1, 640, 480, 2.0f)
@@ -926,7 +917,7 @@ unittest {
   assert(!ev.equalsContent(
     AppEvent.widgetSystemEvent(SystemData(sysA, w, 4))
   ));
-  assert(!ev.equalsContent(AppEvent(AppEvent.Kind.update)));
+  assert(!ev.equalsContent(AppEvent(AppEvent.Kind.windowRedraw)));
 
   // A null widget is allowed.
   const AppEvent noWidget = AppEvent.widgetSystemEvent(
@@ -1071,5 +1062,5 @@ unittest {
     AppEvent.GamepadAxisData(3, GamepadAxis.leftY, 16384, 0.5f)
   )));
 
-  assert(!AppEvent(AppEvent.Kind.update).isGamepadEvent());
+  assert(!AppEvent(AppEvent.Kind.windowRedraw).isGamepadEvent());
 }
