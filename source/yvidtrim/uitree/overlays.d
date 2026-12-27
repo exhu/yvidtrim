@@ -26,7 +26,7 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
 import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId, nullEventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
@@ -261,119 +261,119 @@ struct OverlayWidgets {
 
   TutorialWidgets tutorial;
 
-  /// Tracked Help text box model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollableTextBoxModel getHelpTextBoxTracker() return {
-    return fHelpTextBoxTracker.get;
+  /// Help text box model handle (initialized by `buildOverlays`).
+  ModelHandle!ScrollableTextBoxModel getHelpTextBoxHandle() const {
+    return cast() fHelpTextBoxHandle.get;
   }
 
-  /// Tracked Info text box model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollableTextBoxModel getInfoTextBoxTracker() return {
-    return fInfoTextBoxTracker.get;
+  /// Info text box model handle (initialized by `buildOverlays`).
+  ModelHandle!ScrollableTextBoxModel getInfoTextBoxHandle() const {
+    return cast() fInfoTextBoxHandle.get;
   }
 
-  /// Tracked jump-to-timecode edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getJumpEditTracker() return {
-    return fJumpEditTracker.get;
+  /// Jump-to-timecode edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getJumpEditHandle() const {
+    return cast() fJumpEditHandle.get;
   }
 
-  /// Tracked Export log text model (initialized by `buildOverlays`).
-  ref ModelTracker!ScrollableTextBoxModel getExportLogTracker() return {
-    return fExportLogTracker.get;
+  /// Export log text model handle (initialized by `buildOverlays`).
+  ModelHandle!ScrollableTextBoxModel getExportLogHandle() const {
+    return cast() fExportLogHandle.get;
   }
 
-  /// Tracked container combobox model (initialized by `buildOverlays`);
+  /// Container combobox model handle (initialized by `buildOverlays`);
   /// items follow the `ReencodeContainer` members.
-  ref ModelTracker!ComboBoxModel getContainerTracker() return {
-    return fContainerTracker.get;
+  ModelHandle!ComboBoxModel getContainerHandle() const {
+    return cast() fContainerHandle.get;
   }
 
-  /// Tracked video codec combobox model (initialized by `buildOverlays`).
-  ref ModelTracker!ComboBoxModel getVideoCodecTracker() return {
-    return fVideoCodecTracker.get;
+  /// Video codec combobox model handle (initialized by `buildOverlays`).
+  ModelHandle!ComboBoxModel getVideoCodecHandle() const {
+    return cast() fVideoCodecHandle.get;
   }
 
-  /// Tracked ProRes profile combobox model (initialized by `buildOverlays`).
-  ref ModelTracker!ComboBoxModel getProresProfileTracker() return {
-    return fProresProfileTracker.get;
+  /// ProRes profile combobox model handle (initialized by `buildOverlays`).
+  ModelHandle!ComboBoxModel getProresProfileHandle() const {
+    return cast() fProresProfileHandle.get;
   }
 
-  /// Tracked audio codec combobox model (initialized by `buildOverlays`).
-  ref ModelTracker!ComboBoxModel getAudioCodecTracker() return {
-    return fAudioCodecTracker.get;
+  /// Audio codec combobox model handle (initialized by `buildOverlays`).
+  ModelHandle!ComboBoxModel getAudioCodecHandle() const {
+    return cast() fAudioCodecHandle.get;
   }
 
-  /// Tracked video quality (CRF) edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getVideoQualityTracker() return {
-    return fVideoQualityTracker.get;
+  /// Video quality (CRF) edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getVideoQualityHandle() const {
+    return cast() fVideoQualityHandle.get;
   }
 
-  /// Tracked audio bitrate edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getAudioBitrateTracker() return {
-    return fAudioBitrateTracker.get;
+  /// Audio bitrate edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getAudioBitrateHandle() const {
+    return cast() fAudioBitrateHandle.get;
   }
 
-  /// Tracked rotation combobox model (initialized by `buildOverlays`);
+  /// Rotation combobox model handle (initialized by `buildOverlays`);
   /// items follow the `RotateAngle` members.
-  ref ModelTracker!ComboBoxModel getRotateAngleTracker() return {
-    return fRotateTracker.get;
+  ModelHandle!ComboBoxModel getRotateAngleHandle() const {
+    return cast() fRotateHandle.get;
   }
 
-  /// Tracked theme combobox model (initialized by `buildOverlays`);
+  /// Theme combobox model handle (initialized by `buildOverlays`);
   /// items follow the `ThemeKind` members.
-  ref ModelTracker!ComboBoxModel getThemeTracker() return {
-    return fThemeTracker.get;
+  ModelHandle!ComboBoxModel getThemeHandle() const {
+    return cast() fThemeHandle.get;
   }
 
-  /// Tracked control look combobox model (initialized by `buildOverlays`);
+  /// Control look combobox model handle (initialized by `buildOverlays`);
   /// items follow the `ControlLook` members.
-  ref ModelTracker!ComboBoxModel getControlLookTracker() return {
-    return fControlLookTracker.get;
+  ModelHandle!ComboBoxModel getControlLookHandle() const {
+    return cast() fControlLookHandle.get;
   }
 
-  /// Tracked mouse open action combobox model (initialized by
+  /// Mouse open action combobox model handle (initialized by
   /// `buildOverlays`); items follow the `MouseOpenAction` members.
-  ref ModelTracker!ComboBoxModel getMouseOpenActionTracker() return {
-    return fMouseOpenActionTracker.get;
+  ModelHandle!ComboBoxModel getMouseOpenActionHandle() const {
+    return cast() fMouseOpenActionHandle.get;
   }
 
-  /// Tracked crop X edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getCropLeftTracker() return {
-    return fCropXEditTracker.get;
+  /// Crop X edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getCropLeftHandle() const {
+    return cast() fCropXEditHandle.get;
   }
 
-  /// Tracked crop Y edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getCropTopTracker() return {
-    return fCropYEditTracker.get;
+  /// Crop Y edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getCropTopHandle() const {
+    return cast() fCropYEditHandle.get;
   }
 
-  /// Tracked crop W edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getCropWidthTracker() return {
-    return fCropWEditTracker.get;
+  /// Crop W edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getCropWidthHandle() const {
+    return cast() fCropWEditHandle.get;
   }
 
-  /// Tracked crop H edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getCropHeightTracker() return {
-    return fCropHEditTracker.get;
+  /// Crop H edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getCropHeightHandle() const {
+    return cast() fCropHEditHandle.get;
   }
 
-  /// Tracked scale W edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getScaleWidthTracker() return {
-    return fScaleWEditTracker.get;
+  /// Scale W edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getScaleWidthHandle() const {
+    return cast() fScaleWEditHandle.get;
   }
 
-  /// Tracked scale H edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getScaleHeightTracker() return {
-    return fScaleHEditTracker.get;
+  /// Scale H edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getScaleHeightHandle() const {
+    return cast() fScaleHEditHandle.get;
   }
 
-  /// Tracked UI scale edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getUiScaleTracker() return {
-    return fUiScaleEditTracker.get;
+  /// UI scale edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getUiScaleHandle() const {
+    return cast() fUiScaleEditHandle.get;
   }
 
-  /// Tracked output directory edit model (initialized by `buildOverlays`).
-  ref ModelTracker!TextEditModel getOutputDirTracker() return {
-    return fOutputDirTracker.get;
+  /// Output directory edit model handle (initialized by `buildOverlays`).
+  ModelHandle!TextEditModel getOutputDirHandle() const {
+    return cast() fOutputDirHandle.get;
   }
 
   /// Model of the "Always use specified output directory" checkbox.
@@ -388,28 +388,28 @@ struct OverlayWidgets {
 
 private:
   Nullable!TabbedPanel fOptionsTabs;
-  Nullable!(ModelTracker!ComboBoxModel) fContainerTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fVideoCodecTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fProresProfileTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fAudioCodecTracker;
-  Nullable!(ModelTracker!TextEditModel) fVideoQualityTracker;
-  Nullable!(ModelTracker!TextEditModel) fAudioBitrateTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fRotateTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fThemeTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fControlLookTracker;
-  Nullable!(ModelTracker!ComboBoxModel) fMouseOpenActionTracker;
-  Nullable!(ModelTracker!ScrollableTextBoxModel) fHelpTextBoxTracker;
-  Nullable!(ModelTracker!ScrollableTextBoxModel) fInfoTextBoxTracker;
-  Nullable!(ModelTracker!TextEditModel) fJumpEditTracker;
-  Nullable!(ModelTracker!ScrollableTextBoxModel) fExportLogTracker;
-  Nullable!(ModelTracker!TextEditModel) fCropXEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fCropYEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fCropWEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fCropHEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fScaleWEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fScaleHEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fUiScaleEditTracker;
-  Nullable!(ModelTracker!TextEditModel) fOutputDirTracker;
+  Nullable!(ModelHandle!ComboBoxModel) fContainerHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fVideoCodecHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fProresProfileHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fAudioCodecHandle;
+  Nullable!(ModelHandle!TextEditModel) fVideoQualityHandle;
+  Nullable!(ModelHandle!TextEditModel) fAudioBitrateHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fRotateHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fThemeHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fControlLookHandle;
+  Nullable!(ModelHandle!ComboBoxModel) fMouseOpenActionHandle;
+  Nullable!(ModelHandle!ScrollableTextBoxModel) fHelpTextBoxHandle;
+  Nullable!(ModelHandle!ScrollableTextBoxModel) fInfoTextBoxHandle;
+  Nullable!(ModelHandle!TextEditModel) fJumpEditHandle;
+  Nullable!(ModelHandle!ScrollableTextBoxModel) fExportLogHandle;
+  Nullable!(ModelHandle!TextEditModel) fCropXEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fCropYEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fCropWEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fCropHEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fScaleWEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fScaleHEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fUiScaleEditHandle;
+  Nullable!(ModelHandle!TextEditModel) fOutputDirHandle;
   CheckboxStateModel fUseOutputDirModel;
 }
 
@@ -486,17 +486,17 @@ void buildHelpOverlay(
   in OverlayEvents events,
   ref OverlayWidgets ow
 ) {
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
-    ScrollableTextBoxModel.withText(helpShortcutsText(ui))
+  auto handle = ui.getModelStore().registerForWidget(
+    layer, ScrollableTextBoxModel.withText(helpShortcutsText(ui))
   );
-  ow.fHelpTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
+  ow.fHelpTextBoxHandle = handle;
   TextDialogBuilder tdb;
   TextDialogWidgets dw = tdb.namePrefix("help")
     .title("Keyboard Shortcuts")
     .size(640.0f, 480.0f)
     .closeEvent(events.close)
     .headerButton("Show tutorial", events.tutorialStart)
-    .modelTracker(ow.getHelpTextBoxTracker())
+    .modelHandle(ow.getHelpTextBoxHandle())
     .build(ui, layer);
   ow.helpCard = dw.card;
   ow.helpTextBox = dw.textBox;
@@ -508,16 +508,16 @@ void buildInfoOverlay(
   EventId closeEvent,
   ref OverlayWidgets ow
 ) {
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
-    ScrollableTextBoxModel.withText("")
+  auto handle = ui.getModelStore().registerForWidget(
+    layer, ScrollableTextBoxModel.withText("")
   );
-  ow.fInfoTextBoxTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
+  ow.fInfoTextBoxHandle = handle;
   TextDialogBuilder tdb;
   TextDialogWidgets dw = tdb.namePrefix("info")
     .title("Media Information")
     .size(640.0f, 460.0f)
     .closeEvent(closeEvent)
-    .modelTracker(ow.getInfoTextBoxTracker())
+    .modelHandle(ow.getInfoTextBoxHandle())
     .build(ui, layer);
   ow.infoCard = dw.card;
   ow.infoTextBox = dw.textBox;
@@ -560,12 +560,11 @@ void buildJumpOverlay(
     .build(ui, ow.jumpCard);
 
   auto jumpModel = new TextEditModel();
-  ui.getModelStore().registerForWidget(ow.jumpCard, jumpModel);
-  auto tracker = ModelTracker!TextEditModel(jumpModel);
-  ow.fJumpEditTracker = ModelTracker!TextEditModel.from(tracker);
+  auto handle = ui.getModelStore().registerForWidget(ow.jumpCard, jumpModel);
+  ow.fJumpEditHandle = handle;
   TextInputBuilder eb;
   ow.jumpEdit = eb.name("jumpEdit")
-    .tracker(ow.getJumpEditTracker())
+    .modelHandle(ow.getJumpEditHandle())
     .editedEvent(events.jumpEdited)
     .contextMenu(false)
     .sizing(SizeOptions().withFractionWidth(1.0f))
@@ -674,7 +673,7 @@ Widget buildNumberField(
   string labelText,
   char accessKey,
   EventId editedEvent,
-  ref Nullable!(ModelTracker!TextEditModel) trackerSlot
+  ref Nullable!(ModelHandle!TextEditModel) handleSlot
 ) {
   auto label = WidgetBuilder.make(ui)
     .parent(row)
@@ -688,12 +687,11 @@ Widget buildNumberField(
     .build();
 
   auto fieldModel = new TextEditModel();
-  ui.getModelStore().registerForWidget(row, fieldModel);
-  auto tracker = ModelTracker!TextEditModel(fieldModel);
-  trackerSlot = ModelTracker!TextEditModel.from(tracker);
+  auto handle = ui.getModelStore().registerForWidget(row, fieldModel);
+  handleSlot = handle;
   TextInputBuilder eb;
   Widget edit = eb.name(namePrefix ~ "Edit")
-    .tracker(trackerSlot.get())
+    .modelHandle(handleSlot.get())
     .editedEvent(editedEvent)
     .contextMenu(false)
     .build(ui, row, RectF(0, 0, numberFieldWidth, numberFieldHeight));
@@ -778,19 +776,19 @@ void buildCropSection(
 
   ow.optionsCropXEdit = buildNumberField(
     ui, fieldsRow, "optionsCropX", "X", 'x', events.cropXEdited,
-    ow.fCropXEditTracker
+    ow.fCropXEditHandle
   );
   ow.optionsCropYEdit = buildNumberField(
     ui, fieldsRow, "optionsCropY", "Y", 'y', events.cropYEdited,
-    ow.fCropYEditTracker
+    ow.fCropYEditHandle
   );
   ow.optionsCropWEdit = buildNumberField(
     ui, fieldsRow, "optionsCropW", "W", 'w', events.cropWEdited,
-    ow.fCropWEditTracker
+    ow.fCropWEditHandle
   );
   ow.optionsCropHEdit = buildNumberField(
     ui, fieldsRow, "optionsCropH", "H", 'h', events.cropHEdited,
-    ow.fCropHEditTracker
+    ow.fCropHEditHandle
   );
 
   ow.optionsCropWarnLabel =
@@ -827,11 +825,11 @@ void buildScaleSection(
   auto fieldsRow = buildOptionsRow(ui, parent, "optionsScaleFieldsRow");
   ow.optionsScaleWEdit = buildNumberField(
     ui, fieldsRow, "optionsScaleW", "W", 'w', events.scaleWEdited,
-    ow.fScaleWEditTracker
+    ow.fScaleWEditHandle
   );
   ow.optionsScaleHEdit = buildNumberField(
     ui, fieldsRow, "optionsScaleH", "H", 'h', events.scaleHEdited,
-    ow.fScaleHEditTracker
+    ow.fScaleHEditHandle
   );
   ow.optionsScaleSourceLabel = WidgetBuilder.make(ui)
     .parent(fieldsRow)
@@ -921,12 +919,11 @@ void buildRotateSection(
   foreach (angle; EnumMembers!RotateAngle) {
     model.items ~= captionFromRotateAngle(angle);
   }
-  auto tracker = ModelTracker!ComboBoxModel(model);
-  ow.fRotateTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ow.fRotateHandle = ui.getModelStore().registerForWidget(row, model);
   ComboBoxBuilder combo;
   ow.optionsRotateCombo = combo
     .name("optionsRotateCombo")
-    .tracker(ow.getRotateAngleTracker())
+    .modelHandle(ow.getRotateAngleHandle())
     .changedEvent(events.rotateAngleChanged)
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
@@ -962,12 +959,11 @@ void buildEncodeSection(
   foreach (container; EnumMembers!ReencodeContainer) {
     model.items ~= extensionFromContainer(container);
   }
-  auto tracker = ModelTracker!ComboBoxModel(model);
-  ow.fContainerTracker = ModelTracker!ComboBoxModel.from(tracker);
+  ow.fContainerHandle = ui.getModelStore().registerForWidget(row, model);
   ComboBoxBuilder combo;
   ow.optionsContainerCombo = combo
     .name("optionsContainerCombo")
-    .tracker(ow.getContainerTracker())
+    .modelHandle(ow.getContainerHandle())
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
   applyComboPadding(ow.optionsContainerCombo);
@@ -1010,12 +1006,11 @@ void buildVideoCodecRow(
   foreach (codec; videoCodecsForContainer(ReencodeContainer.mp4)) {
     codecModel.items ~= captionFromVideoCodec(codec);
   }
-  auto codecTracker = ModelTracker!ComboBoxModel(codecModel);
-  ow.fVideoCodecTracker = ModelTracker!ComboBoxModel.from(codecTracker);
+  ow.fVideoCodecHandle = ui.getModelStore().registerForWidget(row, codecModel);
   ComboBoxBuilder combo;
   ow.optionsVideoCodecCombo = combo
     .name("optionsVideoCodecCombo")
-    .tracker(ow.getVideoCodecTracker())
+    .modelHandle(ow.getVideoCodecHandle())
     .changedEvent(events.videoCodecChanged)
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
@@ -1025,7 +1020,7 @@ void buildVideoCodecRow(
 
   ow.optionsVideoQualityEdit = buildNumberField(
     ui, row, "optionsVideoQuality", "CRF:", 'q', events.videoQualityEdited,
-    ow.fVideoQualityTracker
+    ow.fVideoQualityHandle
   );
   ow.optionsVideoQualityLabel = row.getChildren()[$ - 2];
   ow.optionsVideoQualityEdit.inputEnabled = false;
@@ -1047,12 +1042,13 @@ void buildVideoCodecRow(
   foreach (prof; EnumMembers!ProresProfile) {
     profModel.items ~= captionFromProresProfile(prof);
   }
-  auto profTracker = ModelTracker!ComboBoxModel(profModel);
-  ow.fProresProfileTracker = ModelTracker!ComboBoxModel.from(profTracker);
+  ow.fProresProfileHandle = ui.getModelStore().registerForWidget(
+    row, profModel
+  );
   ComboBoxBuilder profCombo;
   ow.optionsProresProfileCombo = profCombo
     .name("optionsProresProfileCombo")
-    .tracker(ow.getProresProfileTracker())
+    .modelHandle(ow.getProresProfileHandle())
     .changedEvent(events.proresProfileChanged)
     .sizing(SizeOptions().withAutoWidth())
     .options(ControlOptions().withVisible(false))
@@ -1085,12 +1081,11 @@ void buildAudioCodecRow(
   foreach (codec; audioCodecsForContainer(ReencodeContainer.mp4)) {
     codecModel.items ~= captionFromAudioCodec(codec);
   }
-  auto codecTracker = ModelTracker!ComboBoxModel(codecModel);
-  ow.fAudioCodecTracker = ModelTracker!ComboBoxModel.from(codecTracker);
+  ow.fAudioCodecHandle = ui.getModelStore().registerForWidget(row, codecModel);
   ComboBoxBuilder combo;
   ow.optionsAudioCodecCombo = combo
     .name("optionsAudioCodecCombo")
-    .tracker(ow.getAudioCodecTracker())
+    .modelHandle(ow.getAudioCodecHandle())
     .changedEvent(events.audioCodecChanged)
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
@@ -1100,7 +1095,7 @@ void buildAudioCodecRow(
 
   ow.optionsAudioBitrateEdit = buildNumberField(
     ui, row, "optionsAudioBitrate", "Bitrate (k):", 'b',
-    events.audioBitrateEdited, ow.fAudioBitrateTracker
+    events.audioBitrateEdited, ow.fAudioBitrateHandle
   );
   ow.optionsAudioBitrateLabel = row.getChildren()[$ - 2];
   ow.optionsAudioBitrateEdit.inputEnabled = false;
@@ -1162,12 +1157,12 @@ struct AppearanceComboSpec {
   EventId changedEvent;
 }
 
-/// Builds the row of `spec`; `tracker` holds the items.
+/// Builds the row of `spec`; `handle` holds the items.
 Widget buildAppearanceCombo(
   UiSystem ui,
   Widget parent,
   in AppearanceComboSpec spec,
-  ref ModelTracker!ComboBoxModel tracker
+  ModelHandle!ComboBoxModel handle
 ) {
   auto row = buildOptionsRow(ui, parent, spec.name ~ "Row");
   auto label = WidgetBuilder.make(ui)
@@ -1184,7 +1179,7 @@ Widget buildAppearanceCombo(
   ComboBoxBuilder builder;
   Widget combo = builder
     .name(spec.name ~ "Combo")
-    .tracker(tracker)
+    .modelHandle(handle)
     .changedEvent(spec.changedEvent)
     .sizing(SizeOptions().withAutoWidth())
     .build(ui, row, RectF(0, 0, containerComboWidth, 28.0f));
@@ -1204,40 +1199,42 @@ void buildThemeSection(
   foreach (kind; EnumMembers!ThemeKind) {
     themes.items ~= captionFromThemeKind(kind);
   }
-  ow.fThemeTracker = ModelTracker!ComboBoxModel(themes);
+  ow.fThemeHandle = ui.getModelStore().registerForWidget(parent, themes);
   ow.optionsThemeCombo = buildAppearanceCombo(
     ui, parent,
     AppearanceComboSpec(
       "optionsTheme", "Theme:", 't', events.themeChanged
     ),
-    ow.getThemeTracker()
+    ow.getThemeHandle()
   );
 
   auto looks = new ComboBoxModel();
   foreach (look; EnumMembers!ControlLook) {
     looks.items ~= captionFromControlLook(look);
   }
-  ow.fControlLookTracker = ModelTracker!ComboBoxModel(looks);
+  ow.fControlLookHandle = ui.getModelStore().registerForWidget(parent, looks);
   ow.optionsControlLookCombo = buildAppearanceCombo(
     ui, parent,
     AppearanceComboSpec(
       "optionsControlLook", "Controls:", 'c', events.controlLookChanged
     ),
-    ow.getControlLookTracker()
+    ow.getControlLookHandle()
   );
 
   auto openActions = new ComboBoxModel();
   foreach (action; EnumMembers!MouseOpenAction) {
     openActions.items ~= captionFromMouseOpenAction(action);
   }
-  ow.fMouseOpenActionTracker = ModelTracker!ComboBoxModel(openActions);
+  ow.fMouseOpenActionHandle = ui.getModelStore().registerForWidget(
+    parent, openActions
+  );
   ow.optionsMouseOpenActionCombo = buildAppearanceCombo(
     ui, parent,
     AppearanceComboSpec(
       "optionsMouseOpenAction", "Open in file dialogs:", 'o',
       events.mouseOpenActionChanged
     ),
-    ow.getMouseOpenActionTracker()
+    ow.getMouseOpenActionHandle()
   );
 }
 
@@ -1407,6 +1404,7 @@ void buildOutputDirSection(
   ref OverlayWidgets ow
 ) {
   ow.fUseOutputDirModel = new CheckboxStateModel();
+  ui.getModelStore().registerForWidget(ow.optionsCard, ow.fUseOutputDirModel);
   CheckboxBuilder useCb;
   ow.optionsUseOutputDirCheckbox = useCb
     .name("optionsUseOutputDirCheckbox")
@@ -1430,13 +1428,11 @@ void buildOutputDirSection(
     .build();
 
   auto outDirModel = new TextEditModel();
-  ui.getModelStore().registerForWidget(row, outDirModel);
-  auto tracker = ModelTracker!TextEditModel(outDirModel);
-  ow.fOutputDirTracker = ModelTracker!TextEditModel.from(tracker);
+  ow.fOutputDirHandle = ui.getModelStore().registerForWidget(row, outDirModel);
   TextInputBuilder eb;
   ow.optionsOutputDirEdit = eb
     .name("optionsOutputDirEdit")
-    .tracker(ow.getOutputDirTracker())
+    .modelHandle(ow.getOutputDirHandle())
     .editedEvent(events.outputDirEdited)
     .contextMenu(false)
     .sizing(SizeOptions().withFractionWidth(1.0f))
@@ -1576,12 +1572,12 @@ void buildUiScaleOverlay(
     uiScaleStepWidth, uiScaleStepHeight, 22.0f, 6.0f
   ));
   auto uiScaleModel = new TextEditModel();
-  ui.getModelStore().registerForWidget(ow.uiScaleCard, uiScaleModel);
-  auto tracker = ModelTracker!TextEditModel(uiScaleModel);
-  ow.fUiScaleEditTracker = ModelTracker!TextEditModel.from(tracker);
+  ow.fUiScaleEditHandle = ui.getModelStore().registerForWidget(
+    ow.uiScaleCard, uiScaleModel
+  );
   TextInputBuilder eb;
   ow.uiScaleEdit = eb.name("uiScaleEdit")
-    .tracker(ow.fUiScaleEditTracker.get())
+    .modelHandle(ow.fUiScaleEditHandle.get())
     .editedEvent(events.uiScaleEdited)
     .contextMenu(false)
     .build(ui, steps, RectF(0, 0, uiScaleValueWidth, numberFieldHeight));
@@ -1659,10 +1655,9 @@ void buildExportHeader(UiSystem ui, ref OverlayWidgets ow) {
 }
 
 void buildExportLog(UiSystem ui, ref OverlayWidgets ow) {
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
-    ScrollableTextBoxModel.withText("")
+  ow.fExportLogHandle = ui.getModelStore().registerForWidget(
+    ow.exportCard, ScrollableTextBoxModel.withText("")
   );
-  ow.fExportLogTracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
 
   ScrollableTextBoxStyle style;
   style.scrollbarThickness = 16.0f;
@@ -1671,7 +1666,7 @@ void buildExportLog(UiSystem ui, ref OverlayWidgets ow) {
 
   ow.exportLogBox = ScrollableTextBoxBuilder()
     .name("exportLogBox")
-    .modelTracker(ow.getExportLogTracker())
+    .modelHandle(ow.getExportLogHandle())
     .style(style)
     .followTail(true)
     .event(nullEventId)
@@ -1966,15 +1961,15 @@ unittest {
   assert(ow.optionsAppearancePage.name == "optionsAppearancePage");
   assert(ow.optionsThemeCombo.getParent().getParent()
     is ow.optionsAppearancePage);
-  assert(ow.getThemeTracker().getModel().items
+  assert(ow.getThemeHandle().get().items
     == ["Dark", "Light", "Light, high contrast"]);
   assert(ow.optionsControlLookCombo.getParent().getParent()
     is ow.optionsAppearancePage);
-  assert(ow.getControlLookTracker().getModel().items
+  assert(ow.getControlLookHandle().get().items
     == ["3D relief", "Flat"]);
   assert(ow.optionsMouseOpenActionCombo.getParent().getParent()
     is ow.optionsAppearancePage);
-  assert(ow.getMouseOpenActionTracker().getModel().items
+  assert(ow.getMouseOpenActionHandle().get().items
     == ["Double-click", "Single-click"]);
   assert(ow.optionsUiScaleAdjustBtn.name == "optionsUiScaleAdjustBtn");
   assert(ow.optionsUiScaleAdjustBtn.components.pressAction.event
@@ -1995,9 +1990,9 @@ unittest {
     is ow.optionsEncodePage);
   assert(ow.optionsAudioCodecCombo.getParent().getParent()
     is ow.optionsEncodePage);
-  assert(ow.getContainerTracker().getModel().items
+  assert(ow.getContainerHandle().get().items
     == [".mp4", ".webm", ".mkv", ".mov"]);
-  assert(ow.getProresProfileTracker().getModel().items
+  assert(ow.getProresProfileHandle().get().items
     == ["LT", "Proxy", "Standard"]);
   assert(!ow.optionsProresProfileCombo.visible);
 

@@ -7,7 +7,6 @@ import std.stdio : stderr, stdout, write, writeln;
 import yguilib.app : App;
 import yguilib.controls.register : registerStandardControls;
 import yguilib.controls.scrollbars : ScrollbarModel;
-import yguilib.model : ModelTracker;
 import yguilib.settings : MouseOpenAction;
 import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder;
@@ -108,12 +107,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   } else {
     initialModel.uiScalePercent = loadUiScalePercent(configPath);
   }
-  auto modelTracker = ModelTracker!MainModel(initialModel);
+  auto mainHandle = app.getUi().getModelStore().registerShared(initialModel);
 
   void storeUiScale(int percent) {
-    auto m = modelTracker.edit();
-    m.uiScalePercent = percent;
-    modelTracker.commit(m);
+    mainHandle.mutate((m) {
+      m.uiScalePercent = percent;
+    });
     if (configPath.length > 0) {
       saveUiScalePercent(configPath, percent);
     }
@@ -198,16 +197,18 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     }
   }
 
-  auto sbTracker = ModelTracker!ScrollbarModel(makeInitialScrollbarModel(info));
+  auto sbHandle = app.getUi().getModelStore().registerShared(
+    makeInitialScrollbarModel(info)
+  );
   auto initOpts = new OptionsModel();
   initOpts.outputDir = initialOutputDir;
   initOpts.useOutputDir = initialUseOutputDir;
-  auto optionsTracker = ModelTracker!OptionsModel(initOpts);
+  auto optionsHandle = app.getUi().getModelStore().registerShared(initOpts);
 
   MainViewParams vp;
   vp.withUi(app.getUi())
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(mainHandle.reader())
+    .withScrollbarHandle(sbHandle)
     .withEvents(events)
     .withStream(hasMedia && info.hasVideo() ? session.getStream() : null);
   auto view = new MainView(vp);
@@ -224,9 +225,9 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   auto shuttle = makeShuttle(session, info, kf);
   MainControllerParams cp;
   cp.withUi(app.getUi())
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
-    .withOptionsTracker(optionsTracker)
+    .withModelHandle(mainHandle)
+    .withScrollbarHandle(sbHandle)
+    .withOptionsHandle(optionsHandle)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -253,7 +254,6 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
   app.getUi().pushController(uiScale);
   app.getUi().pushController(screenshots);
   app.getUi().pushController(debugDraw);
-  view.update();
 
   // Only now, so that a failed start does not use up the tutorial.
   if (tutorialPending) {

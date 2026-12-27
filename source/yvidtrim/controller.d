@@ -18,7 +18,7 @@ import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.settings : MouseOpenAction, UiSettingsModel;
 import yguilib.theme : ControlLook, ThemeKind, ThemeModel;
@@ -129,24 +129,24 @@ struct MainControllerParams {
   /// True to show the open-file dialog immediately on startup.
   bool openOnStartup;
 
-  /// Tracked main application model (must be set via `withModelTracker`).
-  ref ModelTracker!MainModel getModelTracker() return {
-    return fModelTracker.get;
+  /// Main application model handle (must be set via `withModelHandle`).
+  ModelHandle!MainModel getModelHandle() const {
+    return cast() fModelHandle.get;
   }
 
-  /// Tracked scrollbar model (must be set via `withScrollbarTracker`).
-  ref ModelTracker!ScrollbarModel getScrollbarTracker() return {
-    return fScrollbarTracker.get;
+  /// Scrollbar model handle (must be set via `withScrollbarHandle`).
+  ModelHandle!ScrollbarModel getScrollbarHandle() const {
+    return cast() fScrollbarHandle.get;
   }
 
-  /// True when an external `OptionsModel` tracker was provided.
-  bool hasOptionsTracker() const {
-    return !fOptionsTracker.isNull;
+  /// True when an external `OptionsModel` handle was provided.
+  bool hasOptionsHandle() const {
+    return !fOptionsHandle.isNull;
   }
 
-  /// Tracked export options model (must be set via `withOptionsTracker`).
-  ref ModelTracker!OptionsModel getOptionsTracker() return {
-    return fOptionsTracker.get;
+  /// Export options model handle (must be set via `withOptionsHandle`).
+  ModelHandle!OptionsModel getOptionsHandle() const {
+    return cast() fOptionsHandle.get;
   }
 
   /// Sets the UI system (non-null).
@@ -155,19 +155,17 @@ struct MainControllerParams {
     return this;
   }
 
-  /// Sets the main model tracker.
-  ref MainControllerParams withModelTracker(
-    ref ModelTracker!MainModel v
-  ) return {
-    fModelTracker = ModelTracker!MainModel.from(v);
+  /// Sets the main model handle.
+  ref MainControllerParams withModelHandle(ModelHandle!MainModel v) return {
+    fModelHandle = v;
     return this;
   }
 
-  /// Sets the scrollbar model tracker.
-  ref MainControllerParams withScrollbarTracker(
-    ref ModelTracker!ScrollbarModel v
+  /// Sets the scrollbar model handle.
+  ref MainControllerParams withScrollbarHandle(
+    ModelHandle!ScrollbarModel v
   ) return {
-    fScrollbarTracker = ModelTracker!ScrollbarModel.from(v);
+    fScrollbarHandle = v;
     return this;
   }
 
@@ -243,11 +241,11 @@ struct MainControllerParams {
     return this;
   }
 
-  /// Sets the export options model tracker.
-  ref MainControllerParams withOptionsTracker(
-    ref ModelTracker!OptionsModel v
+  /// Sets the export options model handle.
+  ref MainControllerParams withOptionsHandle(
+    ModelHandle!OptionsModel v
   ) return {
-    fOptionsTracker = ModelTracker!OptionsModel.from(v);
+    fOptionsHandle = v;
     return this;
   }
 
@@ -308,9 +306,9 @@ struct MainControllerParams {
 private:
   import std.typecons : Nullable;
 
-  Nullable!(ModelTracker!MainModel) fModelTracker;
-  Nullable!(ModelTracker!ScrollbarModel) fScrollbarTracker;
-  Nullable!(ModelTracker!OptionsModel) fOptionsTracker;
+  Nullable!(ModelHandle!MainModel) fModelHandle;
+  Nullable!(ModelHandle!ScrollbarModel) fScrollbarHandle;
+  Nullable!(ModelHandle!OptionsModel) fOptionsHandle;
 }
 
 /// Main application controller coordinating input, shuttle, view, and exit.
@@ -324,13 +322,19 @@ public:
     assert(params.view !is null, "MainView must not be null");
     assert(params.shuttle !is null, "ShuttleController must not be null");
     super(params.ui);
-    fModelTracker = ModelTracker!MainModel.from(params.getModelTracker());
-    fScrollbarTracker = ModelTracker!ScrollbarModel.from(
-      params.getScrollbarTracker()
+    auto store = params.ui.getModelStore();
+    fModel = params.getModelHandle();
+    fScrollbar = params.getScrollbarHandle();
+    fOptions = params.hasOptionsHandle()
+      ? params.getOptionsHandle()
+      : store.registerForController(this, new OptionsModel());
+    fMainSeen = fModel.reader();
+    fOptionsSeen = fOptions.reader();
+    fThemeSeen = ModelReader!ThemeModel(params.ui.getTheme());
+    fSettingsSeen = ModelReader!UiSettingsModel(params.ui.getSettings());
+    fMetricsSeen = ModelReader!WindowMetricsModel(
+      params.ui.getWindowMetrics()
     );
-    fOptionsTracker = params.hasOptionsTracker()
-      ? ModelTracker!OptionsModel.from(params.getOptionsTracker())
-      : ModelTracker!OptionsModel(new OptionsModel());
     fEvents = params.events;
     fCommands =
       params.ui.getCommands().getEventRegistry().set!YvidtrimCommands();
@@ -345,8 +349,6 @@ public:
     fOutputDir = params.outputDir;
     fOverwrite = params.overwrite;
     fUiScale = params.uiScale;
-    fThemeTracker = ModelTracker!ThemeModel(params.ui.getTheme());
-    fSettingsTracker = ModelTracker!UiSettingsModel(params.ui.getSettings());
     fThemeStore = params.themeStore;
     fControlLookStore = params.controlLookStore;
     fMouseOpenActionStore = params.mouseOpenActionStore;
@@ -365,6 +367,27 @@ public:
     syncFullscreenModel(getUiSystem().isFullscreen());
     syncOptionsCommandState();
     syncFromShuttle();
+
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    if (!fOptions.getSlotId().isNull) {
+      store.watchController(fOptions.getSlotId(), this);
+    }
+    if (!fThemeSeen.getSlotId().isNull) {
+      store.watchController(fThemeSeen.getSlotId(), this);
+    }
+    if (!fSettingsSeen.getSlotId().isNull) {
+      store.watchController(fSettingsSeen.getSlotId(), this);
+    }
+    if (!fMetricsSeen.getSlotId().isNull) {
+      store.watchController(fMetricsSeen.getSlotId(), this);
+    }
+    fMainSeen.changed();
+    fOptionsSeen.changed();
+    fThemeSeen.changed();
+    fSettingsSeen.changed();
+    fMetricsSeen.changed();
     if (params.openOnStartup) {
       showOpenFileDialog();
     }
@@ -390,21 +413,24 @@ public:
     }
   }
 
-  override Effects update() {
-    const bool mainDirty = fModelTracker.update();
-    const bool optDirty = fOptionsTracker.update();
-    const bool themeDirty = fThemeTracker.update();
-    const bool settingsDirty = fSettingsTracker.update();
-    if (optDirty) {
+  override void onModelsChanged() {
+    if (fMetricsSeen.changed()) {
+      const auto wm = fMetricsSeen.get();
+      syncPixelScalingFromValue(wm.getPixelScaling());
+      syncFullscreenModel(wm.isFullscreen());
+    }
+    if (fOptionsSeen.changed()) {
       syncOptionsCommandState();
     }
-    fView.syncModels();
-    return (mainDirty || optDirty || themeDirty || settingsDirty)
-      ? Effects.withView() : Effects();
-  }
-
-  override void updateView() {
-    fView.update();
+    if (fMainSeen.changed()) {
+      fView.syncDerivedModels(fModel.get());
+    }
+    if (fThemeSeen.changed()) {
+      fView.syncThemeCombos();
+    }
+    if (fSettingsSeen.changed()) {
+      fView.syncSettingsCombos();
+    }
   }
 
   override Effects onTimer(TimerId id, float dt) {
@@ -413,22 +439,19 @@ public:
     }
     if (id == fShuttleTimerId) {
       fShuttle.onShuttleTick(cast(double) dt);
-      return syncFromShuttle()
-        ? (Effects.withUpdate() | Effects.withView())
-        : Effects.withView();
+      syncFromShuttle();
+      return Effects();
     }
     if (id == fDwellTimerId) {
       fDwellTimerId = invalidTimerId;
       fShuttle.onDwellTimer();
-      return syncFromShuttle()
-        ? (Effects.withUpdate() | Effects.withView())
-        : Effects.withView();
+      syncFromShuttle();
+      return Effects();
     }
     if (id == fAudioUiTimerId) {
       fShuttle.onAudioUiTick();
-      return syncFromShuttle()
-        ? (Effects.withUpdate() | Effects.withView())
-        : Effects.withView();
+      syncFromShuttle();
+      return Effects();
     }
     if (id == fBusyDelayTimerId) {
       return handleBusyDelayTimer();
@@ -439,33 +462,22 @@ public:
     if (id == fStatusTimerId) {
       fStatusTimerId = invalidTimerId;
       setStatusMessage("");
-      return Effects.withUpdate() | Effects.withView();
+      return Effects();
     }
     return Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (ev.getKind() == AppEvent.Kind.windowEnterFullscreen
-        || ev.getKind() == AppEvent.Kind.windowLeaveFullscreen) {
-      syncFullscreenModel(ev.getKind() == AppEvent.Kind.windowEnterFullscreen);
-      return forwardWindowRedrawEvent(ev);
-    }
-    if (ev.getKind() == AppEvent.Kind.windowResized
-        || ev.getKind() == AppEvent.Kind.windowExposed
-        || ev.getKind() == AppEvent.Kind.windowDisplayScaleChanged) {
-      syncPixelScaling();
-      return forwardWindowRedrawEvent(ev);
-    }
     if (ev.getKind() == AppEvent.Kind.keyDown
-        && fModelTracker.getModel().cropSelectionActive) {
+        && fModel.get().cropSelectionActive) {
       const auto kd = ev.getKeyData();
       if (kd.key == Keycode.return_ || kd.key == Keycode.kpEnter) {
         confirmCropSelection();
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
       if (kd.key == Keycode.escape) {
         cancelCropSelection();
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     }
     if (ev.getKind() == AppEvent.Kind.view) {
@@ -474,10 +486,10 @@ public:
       }
       if (fEvents.optionsTabSwitch.matches(ev)) {
         setOptionsTab(fEvents.optionsTabSwitch.payload(ev).index);
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
       if (handleViewEvent(ev)) {
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     }
     return super.handleEvent(ev);
@@ -486,7 +498,7 @@ public:
   /// Restores the UI scale from before the adjustment dialog and returns to
   /// Options; a no-op unless that dialog is open.
   void cancelUiScaleAdjust() {
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+    if (fModel.get().activeOverlay != OverlayKind.uiScale) {
       return;
     }
     setUiScale(fUiScaleBeforeAdjust);
@@ -504,9 +516,15 @@ public:
   }
 
 private:
-  ModelTracker!MainModel fModelTracker;
-  ModelTracker!ScrollbarModel fScrollbarTracker;
-  ModelTracker!OptionsModel fOptionsTracker;
+  alias WindowMetricsModel = typeof(UiSystem.init.getWindowMetrics());
+  ModelHandle!MainModel fModel;
+  ModelHandle!ScrollbarModel fScrollbar;
+  ModelHandle!OptionsModel fOptions;
+  ModelReader!MainModel fMainSeen;
+  ModelReader!OptionsModel fOptionsSeen;
+  ModelReader!ThemeModel fThemeSeen;
+  ModelReader!UiSettingsModel fSettingsSeen;
+  ModelReader!WindowMetricsModel fMetricsSeen;
   const MainEvents fEvents;
   const YvidtrimCommands fCommands;
   const DialogLayerEvents fDialogEvents;
@@ -520,10 +538,6 @@ private:
   string fOutputDir;
   bool fOverwrite;
   UiScaleController fUiScale;
-  /// The view shows the theme, so its changes need a view update.
-  ModelTracker!ThemeModel fThemeTracker;
-  /// The view shows global UI settings, so changes need a view update.
-  ModelTracker!UiSettingsModel fSettingsTracker;
   /// May be null: the theme is not saved.
   void delegate(ThemeKind) fThemeStore;
   /// May be null: the control look is not saved.
@@ -566,32 +580,25 @@ private:
   /// Zoom to return to when the full preview ends.
   ZoomState fZoomBeforePreview;
 
-  HandleResult forwardWindowRedrawEvent(AppEvent ev) {
-    auto res = super.handleEvent(ev);
-    if (res.effects == Effects()) {
-      return HandleResult(Effects.withView(), res.consume);
-    }
-    return res;
-  }
-
   /// Handles a command event (fired by a key binding or a button).
   HandleResult handleCommand(AppEvent ev) {
     const CommandPayload payload = ev.getView().payload.get!CommandPayload();
     const EventId id = ev.getView().id;
     if (payload.phase == CommandPhase.release) {
       handleShuttleRelease(id);
-    } else if (fModelTracker.getModel().cropSelectionActive
+    } else if (fModel.get().cropSelectionActive
         && id == fCommands.dumpPlan.id) {
       confirmCropSelection();
-      return HandleResult.consumedUpdate();
-    } else if (fModelTracker.getModel().cropSelectionActive
+      return HandleResult.consumed();
+    } else if (fModel.get().cropSelectionActive
         && id == fCommands.escape.id) {
       cancelCropSelection();
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     } else if (isExportDumpRequest(id, payload)) {
       dumpPlanToStdout();
     } else if (id == fCommands.quit.id) {
-      return HandleResult.consumedQuit();
+      getUiSystem().requestQuit();
+      return HandleResult.consumed();
     } else if (id == fCommands.escape.id) {
       return handleEscapeCommand();
     } else if (!handlePlaybackCommand(id, payload)
@@ -603,15 +610,15 @@ private:
       return HandleResult.nothing();
     }
     syncFromShuttle();
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   /// Esc without a shown dialog (the barrier is off): leaves fullscreen.
   HandleResult handleEscapeCommand() {
-    if (fModelTracker.getModel().activeOverlay == OverlayKind.none
+    if (fModel.get().activeOverlay == OverlayKind.none
         && getUiSystem().isFullscreen()) {
       applyFullscreen(false);
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     return HandleResult.nothing();
   }
@@ -619,7 +626,7 @@ private:
   /// Dialog cancel (Esc while an overlay is shown): closes the overlay, the
   /// Export one only once the export finished.
   void handleOverlayCancel() {
-    const auto m = fModelTracker.getModel();
+    const auto m = fModel.get();
     if (m.activeOverlay == OverlayKind.uiScale) {
       cancelUiScaleAdjust();
     } else if (m.activeOverlay == OverlayKind.help
@@ -676,7 +683,7 @@ private:
   /// The step buttons follow the step mode; the keys always step a frame.
   void stepWithMode(int dir, in CommandPayload payload) {
     const StepMode mode = payload.source == CommandSource.key
-      ? StepMode.frame : fModelTracker.getModel().stepMode;
+      ? StepMode.frame : fModel.get().stepMode;
     final switch (mode) {
     case StepMode.frame:
       fShuttle.stepFrames(dir);
@@ -691,9 +698,9 @@ private:
   }
 
   void cycleStepMode() {
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.stepMode = cast(StepMode) ((m.stepMode + 1) % (StepMode.max + 1));
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   bool handleStepCommand(EventId id, in CommandPayload payload) {
@@ -832,7 +839,7 @@ private:
       return true;
     }
     if (id == fEvents.overlayClose || id == fEvents.overlayBackdropClick) {
-      const auto ov = fModelTracker.getModel().activeOverlay;
+      const auto ov = fModel.get().activeOverlay;
       if (ov == OverlayKind.uiScale) {
         cancelUiScaleAdjust();
       } else if (ov == OverlayKind.help || ov == OverlayKind.info
@@ -966,7 +973,7 @@ private:
     if (fEvents.uiScaleEdited.matches(ev)) {
       handleUiScaleEdited(fEvents.uiScaleEdited.payload(ev).text);
     } else if (ev.getView().id == fEvents.uiScaleAdjust) {
-      fUiScaleBeforeAdjust = fModelTracker.getModel().uiScalePercent;
+      fUiScaleBeforeAdjust = fModel.get().uiScalePercent;
       openOverlay(OverlayKind.uiScale);
     } else if (ev.getView().id == fEvents.uiScaleDown) {
       stepUiScale(-1);
@@ -988,7 +995,7 @@ private:
   void handleUiScaleEdited(string text) {
     import std.string : chomp, strip;
 
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+    if (fModel.get().activeOverlay != OverlayKind.uiScale) {
       return;
     }
     const auto parsed = parseCropInt(text.strip.chomp("%"));
@@ -999,18 +1006,18 @@ private:
 
   void stepUiScale(int direction) {
     setUiScale(stepUiScalePercent(
-      fModelTracker.getModel().uiScalePercent, direction
+      fModel.get().uiScalePercent, direction
     ));
   }
 
   /// Returns from the UI scale dialog to Options, keeping the current scale.
   void finishUiScaleAdjust() {
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.uiScale) {
+    if (fModel.get().activeOverlay != OverlayKind.uiScale) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.activeOverlay = OverlayKind.options;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void setUiScale(int percent) {
@@ -1023,12 +1030,12 @@ private:
     const OptionsTab nextTab = index <= cast(size_t) OptionsTab.max
       ? cast(OptionsTab) index
       : OptionsTab.basic;
-    if (fModelTracker.getModel().optionsTab == nextTab) {
+    if (fModel.get().optionsTab == nextTab) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.optionsTab = nextTab;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   bool handleCropViewEvent(AppEvent ev) {
@@ -1062,13 +1069,13 @@ private:
     }
     const EventId id = ev.getView().id;
     if (id == fEvents.cropApply) {
-      if (fModelTracker.getModel().cropSelectionActive) {
+      if (fModel.get().cropSelectionActive) {
         confirmCropSelection();
       }
       return true;
     }
     if (id == fEvents.cropCancel) {
-      if (fModelTracker.getModel().cropSelectionActive) {
+      if (fModel.get().cropSelectionActive) {
         cancelCropSelection();
       }
       return true;
@@ -1101,14 +1108,14 @@ private:
     if (fOutputDir.length > 0) {
       return fOutputDir;
     }
-    return fOptionsTracker.getModel().outputDir;
+    return fOptions.get().outputDir;
   }
 
   /// Plans the export of the marked range: a re-encode when the options ask
   /// for it, a smart cut otherwise.
   SmartCutPlan buildCurrentExportPlan() const {
     const auto st = fShuttle.getState();
-    const auto opt = fOptionsTracker.getModel();
+    const auto opt = fOptions.get();
     const bool useReencode = opt.requiresReencode();
     MediaInfo infoCopy = cloneMediaInfo(fMediaInfo);
     const string outPath = resolveOutputPath(
@@ -1171,46 +1178,46 @@ private:
   }
 
   void ensureInfoTextPopulated() {
-    if (fModelTracker.getModel().infoText.length > 0
+    if (fModel.get().infoText.length > 0
         || fMediaInfo.path.length == 0) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.infoText =
       formatMediaInfoText(fMediaInfo, fKeyframes)
       ~ "\n\n"
       ~ yvidtrimVersionBanner();
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   bool isExportRunning() const {
-    const auto m = fModelTracker.getModel();
+    const auto m = fModel.get();
     return m.activeOverlay == OverlayKind.exportLog && !m.exportFinished;
   }
 
   /// Opens the `kind` overlay; a no-op while it is already open or an
   /// export runs (overlays close via dialog cancel, Close or backdrop).
   void openOverlay(OverlayKind kind) {
-    if (isExportRunning() || fModelTracker.getModel().activeOverlay == kind) {
+    if (isExportRunning() || fModel.get().activeOverlay == kind) {
       return;
     }
     fShuttle.pause();
     fView.resetOverlayScroll(kind);
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.activeOverlay = kind;
     if (kind == OverlayKind.tutorial) {
       m.tutorialPage = 0;
     }
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   /// Shows the next or previous tutorial page. Next on the last page closes
   /// the tutorial, previous on the first one does nothing.
   void stepTutorialPage(bool isNext) {
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.tutorial) {
+    if (fModel.get().activeOverlay != OverlayKind.tutorial) {
       return;
     }
-    const size_t page = fModelTracker.getModel().tutorialPage;
+    const size_t page = fModel.get().tutorialPage;
     if (isNext && page + 1 >= tutorialPageCount) {
       closeOverlay();
       return;
@@ -1218,14 +1225,14 @@ private:
     if (!isNext && page == 0) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.tutorialPage = isNext ? page + 1 : page - 1;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   /// Opens the jump-to-timecode dialog preset with the current position.
   void openJumpOverlay() {
-    if (isExportRunning() || !fModelTracker.getModel().hasVideo) {
+    if (isExportRunning() || !fModel.get().hasVideo) {
       return;
     }
     setJumpText(formatTimestampMs(fShuttle.getState().positionUs));
@@ -1237,7 +1244,7 @@ private:
   /// jump: it also happens when the focus leaves the field, for example to
   /// Cancel. Ignored after the dialog closed.
   void handleJumpEdited(string text) {
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.jumpTo) {
+    if (fModel.get().activeOverlay != OverlayKind.jumpTo) {
       return;
     }
     setJumpText(text);
@@ -1251,19 +1258,19 @@ private:
   }
 
   void setJumpError(string error) {
-    if (fModelTracker.getModel().jumpError == error) {
+    if (fModel.get().jumpError == error) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.jumpError = error;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   /// OK of the jump dialog: a valid timecode or frame number seeks (clamped
   /// to the media) and closes the dialog; otherwise the dialog stays open
   /// with the entered text and shows the reason.
   void confirmJump() {
-    if (fModelTracker.getModel().activeOverlay != OverlayKind.jumpTo) {
+    if (fModel.get().activeOverlay != OverlayKind.jumpTo) {
       return;
     }
     const parsed = parseJumpTimecode(fJumpText);
@@ -1280,9 +1287,9 @@ private:
   }
 
   void closeOverlay() {
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.activeOverlay = OverlayKind.none;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void startExportOverlay() {
@@ -1306,7 +1313,7 @@ private:
       fView.appendExportLogLines(warnLines);
     }
 
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.activeOverlay = OverlayKind.exportLog;
     m.exportStatus = ExportStatus.running;
     m.exportTitle = "Export: " ~ baseName(plan.outputPath);
@@ -1316,13 +1323,13 @@ private:
     m.exportProgress = 0.0;
     m.exportProgressText = "0%  Starting...";
     m.exportFinished = false;
-    fModelTracker.commit(m);
+    fModel.commit(m);
 
     fExportRunner.start(plan);
   }
 
   void handleExportActionButton() {
-    const auto m = fModelTracker.getModel();
+    const auto m = fModel.get();
     if (m.activeOverlay != OverlayKind.exportLog) {
       return;
     }
@@ -1344,7 +1351,7 @@ private:
     const bool finished = snap.status == ExportStatus.succeeded
       || snap.status == ExportStatus.failed
       || snap.status == ExportStatus.cancelled;
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.exportStatus = snap.status;
     if (snap.stepCount > 0 && snap.stepDescription.length > 0) {
       m.exportStepTitle = format(
@@ -1357,7 +1364,7 @@ private:
       m.exportProgressText = snap.progressText;
     }
     m.exportFinished = finished;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void postExportWakeEvent() nothrow {
@@ -1397,7 +1404,7 @@ private:
       cloneMediaInfo(fMediaInfo), fMediaInfo.path, path, ptsUs, fOverwrite
     );
     fScreenshotRunner.start(
-      buildScreenshotArgv(req, fOptionsTracker.getModel()), path
+      buildScreenshotArgv(req, fOptions.get()), path
     );
   }
 
@@ -1422,12 +1429,12 @@ private:
   }
 
   void setStatusMessage(string text) {
-    if (fModelTracker.getModel().statusMessage == text) {
+    if (fModel.get().statusMessage == text) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.statusMessage = text;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void postScreenshotWakeEvent() nothrow {
@@ -1448,9 +1455,9 @@ private:
   }
 
   void toggleExportButtonDumps() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.exportButtonDumpsPlan = !opt.exportButtonDumpsPlan;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1459,42 +1466,42 @@ private:
     return id == fCommands.exportCut.id
       && payload.source != CommandSource.key
       && fMediaInfo.hasVideo()
-      && fOptionsTracker.getModel().exportButtonDumpsPlan;
+      && fOptions.get().exportButtonDumpsPlan;
   }
 
   void toggleKeepAudio() {
     if (!fMediaInfo.hasVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.keepAudio = !opt.keepAudio;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void toggleCopyAudio() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.copyAudio = !opt.copyAudio;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void toggleVideoCodec() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.videoCodecEnabled = !opt.videoCodecEnabled;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void toggleAudioCodec() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.audioCodecEnabled = !opt.audioCodecEnabled;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void toggleReencode() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.reencode = !opt.reencode;
     if (!opt.reencode) {
       opt.cropEnabled = false;
@@ -1503,13 +1510,13 @@ private:
       opt.flipVertical = false;
       opt.rotateEnabled = false;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   /// True when there is a video of known size to crop or scale.
   bool hasSizedVideo() const {
-    const auto opt = fOptionsTracker.getModel();
+    const auto opt = fOptions.get();
     return fMediaInfo.hasVideo() && opt.sourceWidth > 0 && opt.sourceHeight > 0;
   }
 
@@ -1519,7 +1526,7 @@ private:
       return;
     }
     const auto size = vs.orientedSize();
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.sourceWidth = size.w;
     opt.sourceHeight = size.h;
     opt.sourceSar = vs.orientedSar();
@@ -1528,19 +1535,19 @@ private:
     } else {
       opt.cropRect = opt.cropRect.clampToVideo(size.w, size.h);
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
   }
 
   void toggleCrop() {
     if (!hasSizedVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropEnabled = !opt.cropEnabled;
     if (opt.cropEnabled) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1548,21 +1555,21 @@ private:
     if (!hasSizedVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropPadEven = !opt.cropPadEven;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void handleCropFieldEdited(CropAxis axis, string text) {
-    if (!hasSizedVideo() || !fOptionsTracker.getModel().cropEnabled) {
+    if (!hasSizedVideo() || !fOptions.get().cropEnabled) {
       return;
     }
     const auto parsed = parseCropInt(text);
     if (parsed.isNull) {
       return;
     }
-    const auto cur = fOptionsTracker.getModel();
+    const auto cur = fOptions.get();
     CropRect next = cur.cropRect;
     final switch (axis) {
     case CropAxis.x: next.x = parsed.get; break;
@@ -1571,9 +1578,9 @@ private:
     case CropAxis.h: next.h = parsed.get; break;
     }
     next = next.clampToVideo(cur.sourceWidth, cur.sourceHeight);
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropRect = next;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1581,24 +1588,24 @@ private:
     if (!hasSizedVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.scaleEnabled = !opt.scaleEnabled;
     if (opt.scaleEnabled) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   /// Enables scaling and opens Options on the Scale tab, ready for typing
   /// the width.
   void openScaleOptions() {
-    const m = fModelTracker.getModel();
+    const m = fModel.get();
     if (!hasSizedVideo() || isExportRunning() || m.cropSelectionActive
         || m.activeOverlay != OverlayKind.none) {
       return;
     }
-    if (!fOptionsTracker.getModel().scaleEnabled) {
+    if (!fOptions.get().scaleEnabled) {
       toggleScale();
     }
     setOptionsTab(OptionsTab.scale);
@@ -1610,9 +1617,9 @@ private:
     if (!hasSizedVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.setScaleKeepAspect(!opt.scaleKeepAspect);
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1620,9 +1627,9 @@ private:
     if (!hasSizedVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.scalePadEven = !opt.scalePadEven;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1630,12 +1637,12 @@ private:
     if (!fMediaInfo.hasVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.flipHorizontal = !opt.flipHorizontal;
     if (opt.flipHorizontal) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1643,12 +1650,12 @@ private:
     if (!fMediaInfo.hasVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.flipVertical = !opt.flipVertical;
     if (opt.flipVertical) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -1656,30 +1663,30 @@ private:
     if (!fMediaInfo.hasVideo()) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.rotateEnabled = !opt.rotateEnabled;
     if (opt.rotateEnabled) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   /// Applies the rotation chosen by combobox item `index`.
   void setRotateAngle(size_t index) {
     const angle = cast(RotateAngle) index;
-    if (fOptionsTracker.getModel().rotateAngle == angle) {
+    if (fOptions.get().rotateAngle == angle) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.rotateAngle = angle;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   /// Applies and saves the theme chosen in the options.
   void setTheme(ThemeKind kind) {
-    auto theme = fThemeTracker.getSharedModel();
+    auto theme = getUiSystem().getTheme();
     if (theme.getKind() == kind) {
       return;
     }
@@ -1691,7 +1698,7 @@ private:
 
   /// Applies and saves the look of the controls chosen in the options.
   void setControlLook(ControlLook look) {
-    auto theme = fThemeTracker.getSharedModel();
+    auto theme = getUiSystem().getTheme();
     if (theme.getLook() == look) {
       return;
     }
@@ -1703,7 +1710,7 @@ private:
 
   /// Applies and saves the mouse open action chosen in the options.
   void setMouseOpenAction(MouseOpenAction action) {
-    auto settings = fSettingsTracker.getSharedModel();
+    auto settings = getUiSystem().getSettings();
     if (settings.getMouseOpenAction() == action) {
       return;
     }
@@ -1716,49 +1723,49 @@ private:
   /// Applies the committed text of a scale field; non-positive or
   /// non-numeric text is ignored, so the field reverts.
   void handleScaleFieldEdited(ScaleAxis axis, string text) {
-    if (!hasSizedVideo() || !fOptionsTracker.getModel().scaleEnabled) {
+    if (!hasSizedVideo() || !fOptions.get().scaleEnabled) {
       return;
     }
     const auto parsed = parseCropInt(text);
     if (parsed.isNull || parsed.get < 1) {
       return;
     }
-    const auto cur = fOptionsTracker.getModel();
+    const auto cur = fOptions.get();
     const ScaleSize size = cur.outputScaleSize();
     const int shown = axis == ScaleAxis.w ? size.w : size.h;
     // Retyping the shown value still makes its axis lead the aspect.
     if (parsed.get == shown && cur.scaleDriver == axis) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.setScaleDimension(axis, parsed.get);
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void startCropSelection() {
     // Restarting would overwrite the snapshot that cancel restores.
-    if (!hasSizedVideo() || fModelTracker.getModel().cropSelectionActive) {
+    if (!hasSizedVideo() || fModel.get().cropSelectionActive) {
       return;
     }
     // The area is selected on the source picture.
     leavePreview();
-    const auto opt = fOptionsTracker.getModel();
+    const auto opt = fOptions.get();
     fCropSnapEnabled = opt.cropEnabled;
     fCropSnapRect = opt.cropRect;
     fCropDrag = CropDragState.init;
     fPanActive = false;
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.activeOverlay = OverlayKind.none;
     m.cropSelectionActive = true;
     // Confirm and cancel reopen Options on this tab.
     m.optionsTab = OptionsTab.crop;
-    fModelTracker.commit(m);
+    fModel.commit(m);
     syncPreviewCommandState();
   }
 
   void togglePreview() {
-    if (fModelTracker.getModel().previewActive) {
+    if (fModel.get().previewActive) {
       leavePreview();
     } else {
       enterPreview();
@@ -1767,18 +1774,18 @@ private:
 
   /// Shows the video as exported, at 100%.
   void enterPreview() {
-    if (!hasSizedVideo() || fModelTracker.getModel().cropSelectionActive) {
+    if (!hasSizedVideo() || fModel.get().cropSelectionActive) {
       return;
     }
     fPanActive = false;
-    fZoomBeforePreview = fModelTracker.getModel().zoom;
+    fZoomBeforePreview = fModel.get().zoom;
     setPreviewActive(true);
     setZoom(ZoomState(false, 1.0f));
   }
 
   /// Shows the source again, at the zoom used before the preview.
   void leavePreview() {
-    if (!fModelTracker.getModel().previewActive) {
+    if (!fModel.get().previewActive) {
       return;
     }
     fPanActive = false;
@@ -1787,14 +1794,14 @@ private:
   }
 
   void setPreviewActive(bool active) {
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.previewActive = active;
-    fModelTracker.commit(m);
+    fModel.commit(m);
     syncPreviewCommandState();
   }
 
   void syncPreviewCommandState() {
-    const auto m = fModelTracker.getModel();
+    const auto m = fModel.get();
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setEnabled(
       fCommands.preview.id, hasSizedVideo() && !m.cropSelectionActive
@@ -1804,47 +1811,47 @@ private:
 
   void confirmCropSelection() {
     fCropDrag = CropDragState.init;
-    const auto cur = fOptionsTracker.getModel();
+    const auto cur = fOptions.get();
     const bool full = cur.cropRect.isFullFrame(
       cur.sourceWidth, cur.sourceHeight
     );
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropEnabled = !full;
     if (!full) {
       opt.reencode = true;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.cropSelectionActive = false;
     m.activeOverlay = OverlayKind.options;
-    fModelTracker.commit(m);
+    fModel.commit(m);
     syncPreviewCommandState();
   }
 
   void cancelCropSelection() {
     fCropDrag = CropDragState.init;
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropEnabled = fCropSnapEnabled;
     opt.cropRect = fCropSnapRect;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.cropSelectionActive = false;
     m.activeOverlay = OverlayKind.options;
-    fModelTracker.commit(m);
+    fModel.commit(m);
     syncPreviewCommandState();
   }
 
   void handleCropMouseDown(in MouseEvent.AppEventViewValue val) {
-    if (!fModelTracker.getModel().cropSelectionActive) {
+    if (!fModel.get().cropSelectionActive) {
       return;
     }
     if (val.buttons != 1) {
       startPan(val);
       return;
     }
-    const auto opt = fOptionsTracker.getModel();
+    const auto opt = fOptions.get();
     if (opt.sourceWidth <= 0 || opt.sourceHeight <= 0) {
       return;
     }
@@ -1877,12 +1884,12 @@ private:
     const CropRect next = applyCropDrag(
       fCropDrag, PointF(val.localX, val.localY)
     );
-    if (next == fOptionsTracker.getModel().cropRect) {
+    if (next == fOptions.get().cropRect) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropRect = next;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
   }
 
   /// A tap outside the crop frame cycles the viewport UI mode like a tap
@@ -1897,8 +1904,8 @@ private:
   }
 
   ZoomGeometry zoomGeometry() {
-    const auto m = fModelTracker.getModel();
-    const auto opt = fOptionsTracker.getModel();
+    const auto m = fModel.get();
+    const auto opt = fOptions.get();
     if (m.previewActive) {
       return ZoomGeometry(
         m.viewportSize, previewTransformFromOptions(opt).displaySize,
@@ -1913,7 +1920,7 @@ private:
 
   /// Applies a zoom or pan change; a new scale ends the pointer drags.
   void setZoom(ZoomState next) {
-    const ZoomState current = fModelTracker.getModel().zoom;
+    const ZoomState current = fModel.get().zoom;
     if (next == current) {
       return;
     }
@@ -1921,9 +1928,9 @@ private:
       fPanActive = false;
       fCropDrag.active = false;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.zoom = next;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   bool handleZoomCommand(EventId id) {
@@ -1932,7 +1939,7 @@ private:
     } else if (id == fCommands.zoomFit.id) {
       setZoom(ZoomState.init);
     } else if (id == fCommands.zoomToggle.id) {
-      setZoom(fModelTracker.getModel().zoom.fit
+      setZoom(fModel.get().zoom.fit
         ? ZoomState(false, 1.0f) : ZoomState.init);
     } else if (id == fCommands.zoomIn.id) {
       stepZoom(1, videoAreaCenter());
@@ -1946,7 +1953,7 @@ private:
 
   PointF videoAreaCenter() {
     const PointF area =
-      scrollLayout(fModelTracker.getModel().zoom, zoomGeometry()).area;
+      scrollLayout(fModel.get().zoom, zoomGeometry()).area;
     return PointF(area.x * 0.5f, area.y * 0.5f);
   }
 
@@ -1956,7 +1963,7 @@ private:
     if (!g.isValid()) {
       return;
     }
-    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const ZoomState zoom = fModel.get().zoom;
     const float scale = nextZoomStep(effectiveScale(zoom, g), direction);
     setZoom(zoomAt(zoom, g, scale, anchor));
   }
@@ -2018,7 +2025,7 @@ private:
     }
     const PointF delta = PointF(pos.x - fPanLast.x, pos.y - fPanLast.y);
     fPanLast = pos;
-    setZoom(panBy(fModelTracker.getModel().zoom, zoomGeometry(), delta));
+    setZoom(panBy(fModel.get().zoom, zoomGeometry(), delta));
   }
 
   /// One ladder step per wheel notch; smooth scrolling adds up to notches.
@@ -2048,7 +2055,7 @@ private:
         || (val.pinchScale == 1.0f && val.relX == 0.0f && val.relY == 0.0f)) {
       return;
     }
-    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const ZoomState zoom = fModel.get().zoom;
     const float scale = effectiveScale(zoom, g) * val.pinchScale;
     const PointF anchor = PointF(val.localX - val.relX, val.localY - val.relY);
     setZoom(panBy(
@@ -2062,17 +2069,17 @@ private:
       return;
     }
     fCropDrag.active = false;
-    if (fOptionsTracker.getModel().cropRect != fCropDrag.startRect) {
-      auto opt = fOptionsTracker.edit();
+    if (fOptions.get().cropRect != fCropDrag.startRect) {
+      auto opt = fOptions.edit();
       opt.cropRect = fCropDrag.startRect;
-      fOptionsTracker.commit(opt);
+      fOptions.commit(opt);
     }
   }
 
   void scrollVideo(PanAxis axis, long offset) {
     import std.math : lround;
 
-    const ZoomState zoom = fModelTracker.getModel().zoom;
+    const ZoomState zoom = fModel.get().zoom;
     const ZoomGeometry g = zoomGeometry();
     // The bar reports whole units: keep the fraction of an unmoved axis.
     if (lround(panRange(zoom, g, axis).offset) != offset) {
@@ -2082,60 +2089,63 @@ private:
 
   void setViewportSize(PointF size) {
     syncPixelScaling();
-    if (fModelTracker.getModel().viewportSize == size) {
+    if (fModel.get().viewportSize == size) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.viewportSize = size;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void syncMediaStreams() {
-    if (fModelTracker.getModel().hasAudio == fMediaInfo.hasAudio()) {
+    if (fModel.get().hasAudio == fMediaInfo.hasAudio()) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.hasAudio = fMediaInfo.hasAudio();
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void syncPixelScaling() {
-    const float scaling = getUiSystem().getPixelScaling();
-    if (fModelTracker.getModel().pixelScaling == scaling) {
+    syncPixelScalingFromValue(getUiSystem().getPixelScaling());
+  }
+
+  void syncPixelScalingFromValue(float scaling) {
+    if (fModel.get().pixelScaling == scaling) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.pixelScaling = scaling;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   /// Applies the container chosen by combobox item `index`.
   void setReencodeContainer(size_t index) {
     const container = cast(ReencodeContainer) index;
-    if (fOptionsTracker.getModel().reencodeContainer == container) {
+    if (fOptions.get().reencodeContainer == container) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.reencodeContainer = container;
     opt.normalizeCodecsForContainer();
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void setVideoCodec(size_t index) {
     const auto list = videoCodecsForContainer(
-      fOptionsTracker.getModel().reencodeContainer
+      fOptions.get().reencodeContainer
     );
     if (index >= list.length) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.videoCodec = list[index];
     const auto q = videoQualityRange(opt.videoCodec);
     if (q.hasCrf) {
       opt.videoCrf = q.defaultCrf;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
@@ -2144,59 +2154,59 @@ private:
       return;
     }
     const profile = cast(ProresProfile) index;
-    if (fOptionsTracker.getModel().proresProfile == profile) {
+    if (fOptions.get().proresProfile == profile) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.proresProfile = profile;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void setAudioCodec(size_t index) {
     const auto list = audioCodecsForContainer(
-      fOptionsTracker.getModel().reencodeContainer
+      fOptions.get().reencodeContainer
     );
     if (index >= list.length) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.audioCodec = list[index];
     const int kbps = audioBitrateDefault(opt.audioCodec);
     if (kbps > 0) {
       opt.audioBitrateKbps = kbps;
     }
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void handleVideoQualityEdited(string text) {
     const auto parsed = parseCropInt(text);
     if (parsed.isNull) {
-      fView.syncExportOptions(fOptionsTracker.getModel());
+      fView.syncExportOptions(fOptions.get());
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.videoCrf = clampVideoCrf(opt.videoCodec, parsed.get);
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   void handleAudioBitrateEdited(string text) {
     const auto parsed = parseCropInt(text);
     if (parsed.isNull) {
-      fView.syncExportOptions(fOptionsTracker.getModel());
+      fView.syncExportOptions(fOptions.get());
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.audioBitrateKbps = clampAudioBitrate(parsed.get);
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     syncOptionsCommandState();
   }
 
   /// Mirrors `OptionsModel` into the command states and the view.
   void syncOptionsCommandState() {
-    const auto opt = fOptionsTracker.getModel();
+    const auto opt = fOptions.get();
     const bool hasVideo = fMediaInfo.hasVideo();
     const bool hasSize = hasSizedVideo();
     auto cmdState = getUiSystem().getCommands().getStateModel();
@@ -2241,7 +2251,7 @@ private:
   /// Disables playback, stepping, mark, zoom, info and export commands when
   /// no media file is open.
   void syncMediaCommandState() {
-    const bool hasMedia = fModelTracker.getModel().hasMedia;
+    const bool hasMedia = fModel.get().hasMedia;
     const bool hasVideo = hasMedia && fMediaInfo.hasVideo();
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setEnabled(fCommands.playPause.id, hasMedia);
@@ -2279,7 +2289,7 @@ private:
       setStatusMessage("Cannot open another file while exporting.");
       return;
     }
-    if (fModelTracker.getModel().hasMedia && fShuttle.shouldDumpOnExit()) {
+    if (fModel.get().hasMedia && fShuttle.shouldDumpOnExit()) {
       Widget box = fView.getConfirmOpenBox();
       if (box !is null) {
         showDialog(getUiSystem(), box);
@@ -2305,16 +2315,16 @@ private:
     if (card is null) {
       return;
     }
-    const string startDir = fOptionsTracker.getModel().outputDir;
+    const string startDir = fOptions.get().outputDir;
     showFileDialog(getUiSystem(), card, startDir, null);
   }
 
   void toggleUseOutputDir() {
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     const bool next = !opt.useOutputDir;
     const string currentDir = opt.outputDir;
     opt.useOutputDir = next;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     if (fUseOutputDirStore !is null) {
       fUseOutputDirStore(next);
     }
@@ -2325,13 +2335,13 @@ private:
   }
 
   void setSavedOutputDir(string dir) {
-    if (fOptionsTracker.getModel().outputDir == dir) {
+    if (fOptions.get().outputDir == dir) {
       return;
     }
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     const bool persist = opt.useOutputDir;
     opt.outputDir = dir;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     if (persist && fOutputDirStore !is null) {
       fOutputDirStore(dir);
     }
@@ -2378,7 +2388,7 @@ private:
       .withHasVideo(fMediaInfo.hasVideo());
     fShuttle = new ShuttleController(shParams);
 
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.hasMedia = true;
     m.hasVideo = fMediaInfo.hasVideo();
     m.hasAudio = fMediaInfo.hasAudio();
@@ -2397,9 +2407,9 @@ private:
     m.fullPath = fMediaInfo.path;
     m.infoText = formatMediaInfoText(fMediaInfo, fKeyframes)
       ~ "\n\n" ~ yvidtrimVersionBanner();
-    fModelTracker.commit(m);
+    fModel.commit(m);
 
-    auto sb = fScrollbarTracker.edit();
+    auto sb = fScrollbar.edit();
     const auto freshSb = makeTimelineScrollbarModel(
       fMediaInfo.durationUs, fMediaInfo.frameDurationUs
     );
@@ -2408,9 +2418,9 @@ private:
     sb.value = freshSb.value;
     sb.visibleSize = freshSb.visibleSize;
     sb.stepSize = freshSb.stepSize;
-    fScrollbarTracker.commit(sb);
+    fScrollbar.commit(sb);
 
-    auto opt = fOptionsTracker.edit();
+    auto opt = fOptions.edit();
     opt.cropEnabled = false;
     opt.cropRect = CropRect.init;
     opt.scaleEnabled = false;
@@ -2419,7 +2429,7 @@ private:
     opt.sourceWidth = 0;
     opt.sourceHeight = 0;
     opt.sourceSar = typeof(opt.sourceSar).init;
-    fOptionsTracker.commit(opt);
+    fOptions.commit(opt);
     initCropOptionsFromMedia();
 
     getUiSystem().setWindowTitle("yvidtrim - " ~ baseName(fMediaInfo.path));
@@ -2456,19 +2466,19 @@ private:
     getUiSystem().getCommands().getStateModel().setChecked(
       fCommands.fullscreen.id, enabled
     );
-    if (fModelTracker.getModel().fullscreen == enabled) {
+    if (fModel.get().fullscreen == enabled) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.fullscreen = enabled;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void cycleViewportUiMode() {
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.viewportUiMode =
-      nextViewportUiMode(fModelTracker.getModel().viewportUiMode);
-    fModelTracker.commit(m);
+      nextViewportUiMode(fModel.get().viewportUiMode);
+    fModel.commit(m);
   }
 
   bool syncFromShuttle() {
@@ -2490,14 +2500,14 @@ private:
     const long visMs = maxMs > 40 ? maxMs / 40 : 1;
     const long stepMs = fdUs >= 1000 ? fdUs / 1000 : 1;
 
-    const auto sb = fScrollbarTracker.getModel();
+    const auto sb = fScrollbar.get();
     if (sb.min == 0 && sb.max == maxMs && sb.visibleSize == visMs
         && sb.stepSize == stepMs && sb.value == posMs) {
       return false;
     }
-    auto edit = fScrollbarTracker.edit();
+    auto edit = fScrollbar.edit();
     edit.updateMetrics(0, maxMs, visMs, stepMs, posMs);
-    fScrollbarTracker.commit(edit);
+    fScrollbar.commit(edit);
     return true;
   }
 
@@ -2506,7 +2516,7 @@ private:
     auto cmdState = getUiSystem().getCommands().getStateModel();
     cmdState.setChecked(fCommands.toggleLoop.id, st.loopEnabled);
     cmdState.setChecked(fCommands.mute.id, st.muted);
-    const auto cur = fModelTracker.getModel();
+    const auto cur = fModel.get();
     const bool hasVid = fShuttle.hasVideo();
     const long durUs = fShuttle.getDurationUs();
     const long fdUs = fShuttle.getFrameDurationUs();
@@ -2518,7 +2528,7 @@ private:
         && cur.seekBusy == fBusyVisible) {
       return;
     }
-    auto m = fModelTracker.edit();
+    auto m = fModel.edit();
     m.hasVideo = hasVid;
     m.playing = st.playing;
     m.speed = st.speed;
@@ -2530,7 +2540,7 @@ private:
     m.loopEnabled = st.loopEnabled;
     m.muted = st.muted;
     m.seekBusy = fBusyVisible;
-    fModelTracker.commit(m);
+    fModel.commit(m);
   }
 
   void syncTimers() {
@@ -2569,7 +2579,7 @@ private:
     fBusyVisible = true;
     syncRepeatTimer(fBusyAnimTimerId, true, busyAnimIntervalMs);
     syncModelFromShuttle();
-    return Effects.withUpdate() | Effects.withView();
+    return Effects();
   }
 
   Effects handleBusyAnimTimer(float dt) {
@@ -2578,7 +2588,7 @@ private:
       return Effects();
     }
     fView.advanceBusyIndicator(dt);
-    return Effects.withView();
+    return Effects();
   }
 
   void syncRepeatTimer(ref TimerId id, bool active, uint intervalMs) {
@@ -2678,19 +2688,19 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -2766,7 +2776,7 @@ unittest {
   );
   const TimerId dwellId = ctrl.fDwellTimerId;
   assert(dwellId != invalidTimerId);
-  assert(ctrl.onTimer(dwellId, 0.25f).view);
+  ctrl.onTimer(dwellId, 0.25f);
   assert(shuttle.getState().speed == 0.5);
   sendKey(
     keyEv(AppEvent.Kind.keyUp, Keycode.l, Scancode.l, 0, false)
@@ -2854,7 +2864,6 @@ unittest {
   auto qRes = sendKey(
     keyEv(AppEvent.Kind.keyDown, Keycode.q, Scancode.q, 0, false)
   );
-  assert(qRes.effects.quit);
   assert(qRes.consume);
 
   ctrl.onPop();
@@ -2900,19 +2909,19 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -2929,7 +2938,7 @@ unittest {
   assert(shuttle.getState().playing);
   assert(ctrl.fAudioUiTimerId != invalidTimerId);
   host.nowUs = 2_500_000;
-  assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
+  ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f);
   assert(shuttle.getState().positionUs == 2_500_000);
 
   ctrl.handleEvent(fireForTest(cmds.playPause));
@@ -2981,19 +2990,19 @@ unittest {
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -3011,8 +3020,8 @@ unittest {
     );
   }
 
-  assert(modelTracker.getModel().infoText.canFind("overlay_sample.mp4"));
-  assert(modelTracker.getModel().infoText.canFind(yvidtrimVersionBanner()));
+  assert(modelTracker.get().infoText.canFind("overlay_sample.mp4"));
+  assert(modelTracker.get().infoText.canFind(yvidtrimVersionBanner()));
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
@@ -3043,20 +3052,20 @@ unittest {
   assert(shuttle.getState().playing);
   dispatch(question);
   assert(!shuttle.getState().playing);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   assert(ui.hasBlockingInputContext());
 
   // The modal barrier blocks player keys and `?` while Help is open.
   assert(!dispatch(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(!shuttle.getState().playing);
   assert(!dispatch(question).consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   // Opening Help again while it is open is a no-op.
   ctrl.handleEvent(fireForTest(cmds.help));
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   // Esc arrives as the dialog layer's cancel event and closes Help.
   dispatchView(dialogCancelEv);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
   assert(!ui.hasBlockingInputContext());
 
   // Help button opens Help (a second press keeps it open), backdrop click
@@ -3064,11 +3073,11 @@ unittest {
   assert(ui.getDialogLayer().components.mouseEvent.mouseDown
     == events.overlayBackdropClick);
   dispatchCommand(cmds.help);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   ctrl.handleEvent(fireForTest(cmds.help));
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   dispatchView(events.overlayBackdropClick);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
 
   // Ctrl+Alt+I opens Info and pauses playback; while open it is blocked;
   // the Close button dismisses it.
@@ -3078,11 +3087,11 @@ unittest {
     Keymod.ctrl | Keymod.alt);
   dispatch(ctrlAltI);
   assert(!shuttle.getState().playing);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
+  assert(modelTracker.get().activeOverlay == OverlayKind.info);
   assert(!dispatch(ctrlAltI).consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.info);
+  assert(modelTracker.get().activeOverlay == OverlayKind.info);
   dispatchView(events.overlayClose);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
 
   // Export running -> Esc/cancel/backdrop do not dismiss -> Cancel ->
   // cancel closes.
@@ -3102,31 +3111,31 @@ unittest {
   }
   dispatchView(events.exportUpdate);
   assert(!shuttle.getState().playing);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
-  assert(modelTracker.getModel().exportProgress == 0.5);
-  assert(!modelTracker.getModel().exportFinished);
+  assert(modelTracker.get().activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.get().exportProgress == 0.5);
+  assert(!modelTracker.get().exportFinished);
   assert(ui.hasBlockingInputContext());
 
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
   dispatchView(dialogCancelEv);
   dispatchView(events.overlayBackdropClick);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.get().activeOverlay == OverlayKind.exportLog);
 
   // Clicking Cancel transitions to cancelled & finished ("Close" button).
   dispatchView(events.exportAction);
-  assert(modelTracker.getModel().exportStatus == ExportStatus.cancelled);
-  assert(modelTracker.getModel().exportFinished);
+  assert(modelTracker.get().exportStatus == ExportStatus.cancelled);
+  assert(modelTracker.get().exportFinished);
 
   // Cancel (Esc) now dismisses the Export overlay (as does Close).
   dispatchView(dialogCancelEv);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
   assert(!ui.hasBlockingInputContext());
 
   // G opens the jump dialog preset with the current time; Esc closes it.
   dispatch(keyEv(Keycode.g, Scancode.g, 0));
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.get().activeOverlay == OverlayKind.jumpTo);
   dispatchView(dialogCancelEv);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
 
   // Entering a text does not jump, so Cancel after it does not either; a
   // commit after the dialog closed is ignored. OK with a rejected entry keeps
@@ -3136,37 +3145,37 @@ unittest {
     return events.jumpEdited.make(null, TextEditPayload(text, 0, 0, 0));
   }
   string jumpText() {
-    return view.getOverlayWidgets().getJumpEditTracker().getModel().text;
+    return view.getOverlayWidgets().getJumpEditHandle().get().text;
   }
   const long beforeJump = shuttle.getState().positionUs;
   dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("1.5"));
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.get().activeOverlay == OverlayKind.jumpTo);
   dispatchView(events.overlayClose);
   dispatch(jumpEdit("1.5"));
   dispatchView(events.jumpConfirm);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
   assert(shuttle.getState().positionUs == beforeJump);
 
   dispatchCommand(cmds.jumpTo);
   dispatch(jumpEdit("60:60"));
-  assert(modelTracker.getModel().jumpError.length == 0);
+  assert(modelTracker.get().jumpError.length == 0);
   dispatchView(events.jumpConfirm);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.jumpTo);
-  assert(modelTracker.getModel().jumpError.length > 0);
+  assert(modelTracker.get().activeOverlay == OverlayKind.jumpTo);
+  assert(modelTracker.get().jumpError.length > 0);
   assert(jumpText() == "60:60");
   dispatch(jumpEdit("1.5"));
-  assert(modelTracker.getModel().jumpError.length == 0);
+  assert(modelTracker.get().jumpError.length == 0);
   dispatchView(events.jumpConfirm);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
   const long jumped = shuttle.getState().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
   dispatchCommand(cmds.jumpTo);
-  assert(modelTracker.getModel().jumpError.length == 0);
+  assert(modelTracker.get().jumpError.length == 0);
   // Frame 25 of the 25 fps fixture starts at 1 s.
   dispatch(jumpEdit("f25"));
   dispatchView(events.jumpConfirm);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
   const long framed = shuttle.getState().positionUs;
   assert(framed >= 1_000_000 && framed < 1_040_000);
   dispatchCommand(cmds.jumpTo);
@@ -3174,14 +3183,14 @@ unittest {
   dispatchView(events.jumpConfirm);
   assert(shuttle.getState().positionUs > jumped
     && shuttle.getState().positionUs <= shuttle.getDurationUs());
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
 
   // Ctrl+Enter starts export, pauses playback, and marks marks exported.
   sendKey(keyEv(Keycode.right, Scancode.right, 0));
   sendKey(keyEv(Keycode.i, Scancode.i, 0));
   assert(ctrl.shouldDumpOnExit());
   sendKey(keyEv(Keycode.return_, Scancode.return_, Keymod.ctrl));
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.exportLog);
+  assert(modelTracker.get().activeOverlay == OverlayKind.exportLog);
   assert(!ctrl.shouldDumpOnExit());
 
   ctrl.onPop();
@@ -3223,19 +3232,19 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -3297,19 +3306,19 @@ unittest {
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -3328,12 +3337,12 @@ unittest {
   }
 
   // M key and Mute button toggle mute on shuttle, host, and model.
-  assert(!modelTracker.getModel().muted && !host.isMuted);
+  assert(!modelTracker.get().muted && !host.isMuted);
   assert(sendKey(keyEv(Keycode.m, Scancode.m, 0)).consume);
-  assert(modelTracker.getModel().muted && host.isMuted);
+  assert(modelTracker.get().muted && host.isMuted);
   assert(ctrl.handleEvent(fireForTest(cmds.mute))
     .consume);
-  assert(!modelTracker.getModel().muted && !host.isMuted);
+  assert(!modelTracker.get().muted && !host.isMuted);
 
   // Dispatches like the event loop's controller pass, modal barrier
   // included, then syncs the view (shows/hides the overlay dialogs).
@@ -3349,76 +3358,81 @@ unittest {
   }
 
   // F and Full button toggle fullscreen; Esc exits fullscreen after overlays.
-  assert(!ui.isFullscreen() && !modelTracker.getModel().fullscreen);
+  assert(!ui.isFullscreen() && !modelTracker.get().fullscreen);
   assert(dispatch(keyEv(Keycode.f, Scancode.f, 0)).consume);
-  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
+  assert(ui.isFullscreen() && modelTracker.get().fullscreen);
 
   // Esc (as dialog cancel) dismisses Help first, keeping fullscreen.
   assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
     .consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   assert(!dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
-  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
+  assert(modelTracker.get().activeOverlay == OverlayKind.none);
+  assert(ui.isFullscreen() && modelTracker.get().fullscreen);
 
   // Esc with no overlay exits fullscreen; next Esc is unhandled.
   assert(dispatch(keyEv(Keycode.escape, Scancode.escape, 0)).consume);
-  assert(!ui.isFullscreen() && !modelTracker.getModel().fullscreen);
+  assert(!ui.isFullscreen() && !modelTracker.get().fullscreen);
   auto escPlain = dispatch(keyEv(Keycode.escape, Scancode.escape, 0));
   assert(escPlain == HandleResult.nothing());
 
-  // Full button and WM fullscreen events sync model state.
+  // Full button and WM fullscreen events sync model state via
+  // WindowMetricsModel.
+  import yguilib.uisystem : runQueuedEvents;
+
   assert(
     ctrl.handleEvent(fireForTest(cmds.fullscreen))
       .consume
   );
-  assert(ui.isFullscreen() && modelTracker.getModel().fullscreen);
-  auto leaveRes = ctrl.handleEvent(AppEvent.windowEvent(
+  assert(ui.isFullscreen() && modelTracker.get().fullscreen);
+  ui.pushController(ctrl);
+  ui.sendAppEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowLeaveFullscreen, AppEvent.WindowData(1, 1280, 720, 1.0f)
   ));
-  assert(leaveRes.effects.view);
-  assert(!modelTracker.getModel().fullscreen);
-  auto enterRes = ctrl.handleEvent(AppEvent.windowEvent(
+  runQueuedEvents(ui);
+  assert(!modelTracker.get().fullscreen);
+  ui.sendAppEvent(AppEvent.windowEvent(
     AppEvent.Kind.windowEnterFullscreen,
     AppEvent.WindowData(1, 1920, 1080, 1.0f)
   ));
-  assert(enterRes.effects.view);
-  assert(modelTracker.getModel().fullscreen);
+  runQueuedEvents(ui);
+  assert(modelTracker.get().fullscreen);
+  ui.popController();
 
   // V cycles all 4 ViewportUiMode states while preserving playback & overlays.
-  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.full);
+  assert(modelTracker.get().viewportUiMode == ViewportUiMode.full);
   assert(sendKey(keyEv(Keycode.space, Scancode.space, 0)).consume);
   assert(shuttle.getState().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.videoOnly);
+  assert(modelTracker.get().viewportUiMode == ViewportUiMode.videoOnly);
   assert(shuttle.getState().playing);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.getModel().viewportUiMode
+  assert(modelTracker.get().viewportUiMode
     == ViewportUiMode.videoTimeTopLeft);
 
   assert(sendKey(keyEv(Keycode.v, Scancode.v, 0)).consume);
   assert(
-    modelTracker.getModel().viewportUiMode
+    modelTracker.get().viewportUiMode
       == ViewportUiMode.videoTimeBottomRight
   );
 
   // Help overlay blocks V while open; closing restores V cycling back to full.
   assert(dispatch(keyEv(Keycode.question, Scancode.slash, Keymod.shift))
     .consume);
-  assert(modelTracker.getModel().activeOverlay == OverlayKind.help);
+  assert(modelTracker.get().activeOverlay == OverlayKind.help);
   auto blockedV = dispatch(keyEv(Keycode.v, Scancode.v, 0));
   assert(blockedV == HandleResult.nothing());
   assert(
-    modelTracker.getModel().viewportUiMode
+    modelTracker.get().viewportUiMode
       == ViewportUiMode.videoTimeBottomRight
   );
   assert(dispatch(ViewAppEventBuilder(dialogCancelEv).build()).consume);
   assert(dispatch(keyEv(Keycode.v, Scancode.v, 0)).consume);
-  assert(modelTracker.getModel().viewportUiMode == ViewportUiMode.full);
+  assert(modelTracker.get().viewportUiMode == ViewportUiMode.full);
 
   ctrl.onPop();
 }
@@ -3471,19 +3485,19 @@ unittest {
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   const dialogCancelEv = ui.getEvents().set!DialogLayerEvents().cancel;
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -3674,19 +3688,19 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)
@@ -3713,12 +3727,12 @@ unittest {
   // Fast seek presented before debounce delay never shows busy indicator.
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
   ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(2_000)));
-  assert(!modelTracker.getModel().seekBusy);
+  assert(!modelTracker.get().seekBusy);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
   const uint genFast = host.lastGeneration;
   ctrl.handleEvent(presentedEv(2_000_000, genFast));
-  assert(!modelTracker.getModel().seekBusy);
+  assert(!modelTracker.get().seekBusy);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
@@ -3729,16 +3743,16 @@ unittest {
   // Subsequent scrub while pending keeps the existing delay timer.
   ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(5_000)));
   assert(ctrl.fBusyDelayTimerId == delayId);
-  assert(ctrl.onTimer(delayId, 0.12f).view);
+  ctrl.onTimer(delayId, 0.12f);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
-  assert(modelTracker.getModel().seekBusy);
+  assert(modelTracker.get().seekBusy);
   assert(ctrl.fBusyAnimTimerId != invalidTimerId);
-  assert(ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f).view);
+  ctrl.onTimer(ctrl.fBusyAnimTimerId, 0.016f);
 
   // Matching presentation hides busy indicator and stops animation timer.
   const uint genSlow = host.lastGeneration;
   ctrl.handleEvent(presentedEv(5_000_000, genSlow));
-  assert(!modelTracker.getModel().seekBusy);
+  assert(!modelTracker.get().seekBusy);
   assert(ctrl.fBusyDelayTimerId == invalidTimerId);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
@@ -3746,10 +3760,10 @@ unittest {
   ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
   const TimerId endDelayId = ctrl.fBusyDelayTimerId;
   assert(endDelayId != invalidTimerId);
-  assert(ctrl.onTimer(endDelayId, 0.12f).view);
-  assert(modelTracker.getModel().seekBusy);
+  ctrl.onTimer(endDelayId, 0.12f);
+  assert(modelTracker.get().seekBusy);
   ctrl.handleEvent(eosEv(host.lastGeneration));
-  assert(!modelTracker.getModel().seekBusy);
+  assert(!modelTracker.get().seekBusy);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
 
   // Rewind -1x: presenting a frame resets busy even when deferred seek fires.
@@ -3757,17 +3771,17 @@ unittest {
   ctrl.handleEvent(presentedEv(4_000_000, host.lastGeneration));
   ctrl.handleEvent(fireForTest(cmds.shuttleJ));
   assert(ctrl.fShuttleTimerId != invalidTimerId);
-  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
+  ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f);
   const uint rewindGen1 = host.lastGeneration;
   const TimerId rewindDelay1 = ctrl.fBusyDelayTimerId;
   assert(rewindDelay1 != invalidTimerId);
   // Second tick while pending defers seek; delay timer shows busy.
-  assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f).view);
-  assert(ctrl.onTimer(rewindDelay1, 0.12f).view);
-  assert(modelTracker.getModel().seekBusy);
+  ctrl.onTimer(ctrl.fShuttleTimerId, 0.06f);
+  ctrl.onTimer(rewindDelay1, 0.12f);
+  assert(modelTracker.get().seekBusy);
   // Presentation hides busy and starts a fresh delay timer for catch-up seek.
   ctrl.handleEvent(presentedEv(3_940_000, rewindGen1));
-  assert(!modelTracker.getModel().seekBusy);
+  assert(!modelTracker.get().seekBusy);
   assert(ctrl.fBusyAnimTimerId == invalidTimerId);
   assert(ctrl.fBusyDelayTimerId != invalidTimerId);
   assert(host.lastGeneration > rewindGen1);
@@ -3815,19 +3829,19 @@ unittest {
 
     const cmds = registerYvidtrimCommands(ui);
     const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-    auto modelTracker = ModelTracker!MainModel(new MainModel());
-    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+    auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
     MainViewParams vp;
     vp.withUi(ui)
-      .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker)
+      .withMainReader(modelTracker.reader())
+      .withScrollbarHandle(sbTracker)
       .withEvents(events);
     auto view = new MainView(vp);
 
     MainControllerParams cp;
     cp.withUi(ui)
-      .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker)
+      .withModelHandle(modelTracker)
+      .withScrollbarHandle(sbTracker)
       .withEvents(events)
       .withView(view)
       .withShuttle(shuttle)
@@ -3839,16 +3853,16 @@ unittest {
     return dispatchKeyForTest(ctrl, ui, ev);
   }
 
-    assert(sbTracker.getModel().max == 10_000);
-    assert(sbTracker.getModel().value == 0);
+    assert(sbTracker.get().max == 10_000);
+    assert(sbTracker.get().value == 0);
     sbCtrl.update();
 
     ctrl.handleEvent(fireForTest(cmds.playPause));
     assert(ctrl.fAudioUiTimerId != invalidTimerId);
 
     host.nowUs = 1_500_000;
-    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
-    assert(sbTracker.getModel().value == 1_500);
+    ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f);
+    assert(sbTracker.get().value == 1_500);
     import yguilib.controls.scrollbars : ScrollbarWidgetView,
       scrollbarWidgetViewName;
     import yguilib.widgets.widget_view : findWidgetView;
@@ -3857,17 +3871,17 @@ unittest {
     ).update();
 
     host.nowUs = 4_250_000;
-    assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
-    assert(sbTracker.getModel().value == 4_250);
+    ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f);
+    assert(sbTracker.get().value == 4_250);
 
     // While dragging, controller does not overwrite ScrollbarModel.
     import yguilib.controls.scrollbars : DragState, ScrollPos;
 
     ctrl.handleEvent(events.timelineDrag.make(null, DragState(true)));
     ctrl.handleEvent(events.timelineSeek.make(null, ScrollPos(6_000)));
-    assert(sbTracker.getModel().value == 4_250);
+    assert(sbTracker.get().value == 4_250);
     ctrl.handleEvent(events.timelineDrag.make(null, DragState(false)));
-    assert(sbTracker.getModel().value == 6_000);
+    assert(sbTracker.get().value == 6_000);
 
     ctrl.onPop();
   }
@@ -3903,19 +3917,19 @@ unittest {
 
     const cmds = registerYvidtrimCommands(ui);
     const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-    auto modelTracker = ModelTracker!MainModel(new MainModel());
-    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+    auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
     MainViewParams vp;
     vp.withUi(ui)
-      .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker)
+      .withMainReader(modelTracker.reader())
+      .withScrollbarHandle(sbTracker)
       .withEvents(events);
     auto view = new MainView(vp);
 
     MainControllerParams cp;
     cp.withUi(ui)
-      .withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker)
+      .withModelHandle(modelTracker)
+      .withScrollbarHandle(sbTracker)
       .withEvents(events)
       .withView(view)
       .withShuttle(shuttle)
@@ -3935,19 +3949,19 @@ unittest {
     sbCtrl.update();
 
     // First tick dispatches keyframe seek to 10s and moves thumb to 17.0s.
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
+    ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f);
     const size_t seeksAfterFirst = host.seeks.length;
-    assert(sbTracker.getModel().value == 17_000);
+    assert(sbTracker.get().value == 17_000);
 
     // Subsequent ticks stay within the same 10s..20s GOP (no new seek),
     // yet ScrollbarModel still advances smoothly on every tick.
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
+    ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f);
     assert(host.seeks.length == seeksAfterFirst);
-    assert(sbTracker.getModel().value == 16_000);
+    assert(sbTracker.get().value == 16_000);
 
-    assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
+    ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f);
     assert(host.seeks.length == seeksAfterFirst);
-    assert(sbTracker.getModel().value == 15_000);
+    assert(sbTracker.get().value == 15_000);
 
     ctrl.onPop();
   }
@@ -3991,23 +4005,23 @@ unittest {
 
     const cmds = registerYvidtrimCommands(ui);
     const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-    auto modelTracker = ModelTracker!MainModel(new MainModel());
-    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
-    auto optTracker = ModelTracker!OptionsModel(new OptionsModel());
+    auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+    auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
+    auto optTracker = ui.getModelStore().registerShared(new OptionsModel());
     MainViewParams vp;
-    vp.withUi(ui).withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker).withEvents(events);
+    vp.withUi(ui).withMainReader(modelTracker.reader())
+      .withScrollbarHandle(sbTracker).withEvents(events);
     auto view = new MainView(vp);
 
     MainControllerParams cp;
-    cp.withUi(ui).withModelTracker(modelTracker)
-      .withScrollbarTracker(sbTracker).withOptionsTracker(optTracker)
+    cp.withUi(ui).withModelHandle(modelTracker)
+      .withScrollbarHandle(sbTracker).withOptionsHandle(optTracker)
       .withEvents(events).withView(view).withShuttle(shuttle)
       .withMediaInfo(info).withKeyframes(kf);
     auto ctrl = new MainController(cp);
 
     auto cmdState = ui.getCommands().getStateModel();
-    assert(optTracker.getModel().keepAudio);
+    assert(optTracker.get().keepAudio);
     assert(cmdState.getEnabled(cmds.keepAudio.id));
     assert(cmdState.getChecked(cmds.keepAudio.id));
 
@@ -4017,13 +4031,13 @@ unittest {
       AppEvent.KeyData(1, Keycode.comma, Scancode.comma, Keymod.ctrl, false)
     );
     dispatchKeyForTest(ctrl, ui, ctrlComma);
-    assert(modelTracker.getModel().activeOverlay == OverlayKind.options);
+    assert(modelTracker.get().activeOverlay == OverlayKind.options);
     view.syncForTest();
     assert(ui.hasBlockingInputContext());
 
     // Toggling keepAudio updates OptionsModel, CommandStateModel, and plan.
     ctrl.handleEvent(fireForTest(cmds.keepAudio));
-    assert(!optTracker.getModel().keepAudio);
+    assert(!optTracker.get().keepAudio);
     assert(!cmdState.getChecked(cmds.keepAudio.id));
     const planNoAudio = ctrl.buildCurrentExportPlan();
     assert(canFind(planNoAudio.steps[0].argv, "-an"));
@@ -4032,7 +4046,7 @@ unittest {
     ctrl.handleEvent(
       ViewAppEventBuilder(ui.getEvents().set!DialogLayerEvents().cancel).build()
     );
-    assert(modelTracker.getModel().activeOverlay == OverlayKind.none);
+    assert(modelTracker.get().activeOverlay == OverlayKind.none);
     view.syncForTest();
     assert(!ui.hasBlockingInputContext());
 
@@ -4062,14 +4076,14 @@ unittest {
     auto shuttleA = new ShuttleController(spA);
     const cmdsA = registerYvidtrimCommands(uiAudio);
     const evA = uiAudio.getEvents().registerSet!MainEvents("yvidtrim.main");
-    auto mtA = ModelTracker!MainModel(new MainModel());
-    auto sbA = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto mtA = uiAudio.getModelStore().registerShared(new MainModel());
+    auto sbA = uiAudio.getModelStore().registerShared(new ScrollbarModel());
     MainViewParams vpA;
-    vpA.withUi(uiAudio).withModelTracker(mtA)
-      .withScrollbarTracker(sbA).withEvents(evA);
+    vpA.withUi(uiAudio).withMainReader(mtA.reader())
+      .withScrollbarHandle(sbA).withEvents(evA);
     auto viewA = new MainView(vpA);
     MainControllerParams cpA;
-    cpA.withUi(uiAudio).withModelTracker(mtA).withScrollbarTracker(sbA)
+    cpA.withUi(uiAudio).withModelHandle(mtA).withScrollbarHandle(sbA)
       .withEvents(evA).withView(viewA).withShuttle(shuttleA)
       .withMediaInfo(audioInfo);
     auto ctrlA = new MainController(cpA);
@@ -4118,16 +4132,16 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto optTracker = ModelTracker!OptionsModel(new OptionsModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
+  auto optTracker = ui.getModelStore().registerShared(new OptionsModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker).withEvents(events);
+  vp.withUi(ui).withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker).withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker).withOptionsTracker(optTracker)
+  cp.withUi(ui).withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker).withOptionsHandle(optTracker)
     .withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex([0]));
@@ -4141,7 +4155,7 @@ unittest {
   assert(before.mode != SmartCutPlan.Mode.ffmpegDefaults);
 
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  assert(optTracker.getModel().reencode && combo.inputEnabled);
+  assert(optTracker.get().reencode && combo.inputEnabled);
   assert(ui.getCommands().getStateModel().getChecked(cmds.reencode.id));
   auto plan = ctrl.buildCurrentExportPlan();
   assert(plan.mode == SmartCutPlan.Mode.ffmpegDefaults);
@@ -4162,15 +4176,15 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
     .widget(combo).viewWidget(combo)
     .payload(ComboBoxSelection(1)).build());
-  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.webm);
+  assert(optTracker.get().reencodeContainer == ReencodeContainer.webm);
   plan = ctrl.buildCurrentExportPlan();
   assert(plan.outputPath[$ - 5 .. $] == ".webm");
 
   // Flips and rotation force a re-encode; the angle has its own event.
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  assert(!optTracker.getModel().requiresReencode());
+  assert(!optTracker.get().requiresReencode());
   ctrl.handleEvent(fireForTest(cmds.flipHorizontal));
-  assert(optTracker.getModel().reencode);
+  assert(optTracker.get().reencode);
   assert(state.getChecked(cmds.flipHorizontal.id));
   ctrl.handleEvent(fireForTest(cmds.flipVertical));
   ctrl.handleEvent(fireForTest(cmds.rotate));
@@ -4178,13 +4192,13 @@ unittest {
   ctrl.handleEvent(events.rotateAngleChanged.make(
     null, ComboBoxSelection(2)
   ));
-  assert(optTracker.getModel().rotateAngle == RotateAngle.ccw90);
-  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.webm);
+  assert(optTracker.get().rotateAngle == RotateAngle.ccw90);
+  assert(optTracker.get().reencodeContainer == ReencodeContainer.webm);
   assert(ctrl.buildCurrentExportPlan().steps[0].argv
     .canFind("transpose=2,hflip,vflip"));
 
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  assert(!optTracker.getModel().requiresReencode());
+  assert(!optTracker.get().requiresReencode());
   assert(!state.getChecked(cmds.rotate.id));
   assert(!combo.inputEnabled);
   const after = ctrl.buildCurrentExportPlan();
@@ -4198,11 +4212,11 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
     .widget(combo).viewWidget(combo)
     .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mkv)).build());
-  assert(optTracker.getModel().reencodeContainer == ReencodeContainer.mkv);
-  assert(optTracker.getModel().videoCodec == VideoCodec.vp9);
-  assert(optTracker.getModel().videoCrf == 31);
-  assert(optTracker.getModel().audioCodec == AudioCodec.opus);
-  assert(optTracker.getModel().audioBitrateKbps == 96);
+  assert(optTracker.get().reencodeContainer == ReencodeContainer.mkv);
+  assert(optTracker.get().videoCodec == VideoCodec.vp9);
+  assert(optTracker.get().videoCrf == 31);
+  assert(optTracker.get().audioCodec == AudioCodec.opus);
+  assert(optTracker.get().audioBitrateKbps == 96);
   ctrl.handleEvent(fireForTest(cmds.videoCodec));
   ctrl.handleEvent(fireForTest(cmds.audioCodec));
   assert(state.getChecked(cmds.videoCodec.id));
@@ -4218,7 +4232,7 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
     .widget(combo).viewWidget(combo)
     .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mov)).build());
-  assert(optTracker.getModel().proresProfile == ProresProfile.lt);
+  assert(optTracker.get().proresProfile == ProresProfile.lt);
   auto movArgv = ctrl.buildCurrentExportPlan().steps[0].argv;
   assert(movArgv.canFind(["-c:v", "prores_ks", "-profile:v", "1"]));
   assert(movArgv.canFind(["-c:a", "pcm_s16le"]));
@@ -4231,8 +4245,8 @@ unittest {
   ctrl.handleEvent(ViewAppEventBuilder(comboEvents.changed.id)
     .widget(combo).viewWidget(combo)
     .payload(ComboBoxSelection(cast(size_t) ReencodeContainer.mp4)).build());
-  assert(optTracker.getModel().videoCodec == VideoCodec.x264);
-  assert(optTracker.getModel().audioCodec == AudioCodec.aac);
+  assert(optTracker.get().videoCodec == VideoCodec.x264);
+  assert(optTracker.get().audioCodec == AudioCodec.aac);
   ctrl.onPop();
 }
 
@@ -4267,16 +4281,16 @@ unittest {
       .withLastPositionUs(4_960_000).withHasVideo(false);
     const cmdsA = registerYvidtrimCommands(uiA);
     const evA = uiA.getEvents().registerSet!MainEvents("yvidtrim.main");
-    auto mtA = ModelTracker!MainModel(new MainModel());
-    auto sbA = ModelTracker!ScrollbarModel(new ScrollbarModel());
-    auto optA = ModelTracker!OptionsModel(new OptionsModel());
+    auto mtA = uiA.getModelStore().registerShared(new MainModel());
+    auto sbA = uiA.getModelStore().registerShared(new ScrollbarModel());
+    auto optA = uiA.getModelStore().registerShared(new OptionsModel());
     MainViewParams vpA;
-    vpA.withUi(uiA).withModelTracker(mtA).withScrollbarTracker(sbA)
+    vpA.withUi(uiA).withMainReader(mtA.reader()).withScrollbarHandle(sbA)
       .withEvents(evA);
     auto viewA = new MainView(vpA);
     MainControllerParams cpA;
-    cpA.withUi(uiA).withModelTracker(mtA).withScrollbarTracker(sbA)
-      .withOptionsTracker(optA).withEvents(evA).withView(viewA)
+    cpA.withUi(uiA).withModelHandle(mtA).withScrollbarHandle(sbA)
+      .withOptionsHandle(optA).withEvents(evA).withView(viewA)
       .withShuttle(new ShuttleController(spA)).withMediaInfo(audioOnly);
     auto ctrlA = new MainController(cpA);
     const stA = uiA.getCommands().getStateModel();
@@ -4293,7 +4307,7 @@ unittest {
     }
     assert(!stA.getEnabled(cmdsA.preview.id));
     ctrlA.handleEvent(fireForTest(cmdsA.preview));
-    assert(!mtA.getModel().previewActive);
+    assert(!mtA.get().previewActive);
     ctrlA.onPop();
   }
 
@@ -4319,24 +4333,24 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
+  auto opt = ui.getModelStore().registerShared(new OptionsModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
-    .withOptionsTracker(opt).withEvents(events).withView(view)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
+    .withOptionsHandle(opt).withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
 
   // Initialized from primaryVideo().
-  assert(opt.getModel().sourceWidth == 400);
-  assert(opt.getModel().sourceHeight == 200);
-  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  assert(opt.get().sourceWidth == 400);
+  assert(opt.get().sourceHeight == 200);
+  assert(opt.get().cropRect == CropRect(0, 0, 400, 200));
   const cmdState = ui.getCommands().getStateModel();
   assert(cmdState.getEnabled(cmds.crop.id));
   assert(cmdState.getEnabled(cmds.cropPadEven.id));
@@ -4355,13 +4369,13 @@ unittest {
 
   // Checking Crop enables Re-encode; unchecking Re-encode clears Crop.
   ctrl.handleEvent(fireForTest(cmds.crop));
-  assert(opt.getModel().cropEnabled);
-  assert(opt.getModel().reencode);
+  assert(opt.get().cropEnabled);
+  assert(opt.get().reencode);
   assert(isShownChecked("optionsCropCheckbox"));
   assert(isShownChecked("optionsReencodeCheckbox"));
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  assert(!opt.getModel().reencode);
-  assert(!opt.getModel().cropEnabled);
+  assert(!opt.get().reencode);
+  assert(!opt.get().cropEnabled);
   assert(!isShownChecked("optionsCropCheckbox"));
 
   // Field editing: ignored while Crop is off; then invalid ignored and valid
@@ -4369,25 +4383,25 @@ unittest {
   ctrl.handleEvent(events.cropXEdited.make(
     null, TextEditPayload("50", true)
   ));
-  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  assert(opt.get().cropRect == CropRect(0, 0, 400, 200));
   ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(events.cropXEdited.make(
     null, TextEditPayload("bad", true)
   ));
-  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
+  assert(opt.get().cropRect == CropRect(0, 0, 400, 200));
   ctrl.handleEvent(events.cropXEdited.make(
     null, TextEditPayload("50", true)
   ));
-  assert(opt.getModel().cropRect == CropRect(50, 0, 350, 200));
-  assert(opt.getModel().cropEnabled);
+  assert(opt.get().cropRect == CropRect(50, 0, 350, 200));
+  assert(opt.get().cropEnabled);
   ctrl.handleEvent(events.cropXEdited.make(
     null, TextEditPayload("-10", true)
   ));
   ctrl.handleEvent(events.cropWEdited.make(
     null, TextEditPayload("9999", true)
   ));
-  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
-  assert(opt.getModel().cropEnabled);
+  assert(opt.get().cropRect == CropRect(0, 0, 400, 200));
+  assert(opt.get().cropEnabled);
   ctrl.handleEvent(fireForTest(cmds.crop));
 
   // Interactive selection: Esc restores snapshot and reopens Options.
@@ -4396,8 +4410,8 @@ unittest {
   view.syncForTest();
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.syncForTest();
-  assert(mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.none);
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
   ));
@@ -4407,15 +4421,15 @@ unittest {
   ctrl.handleEvent(events.cropMouseUp.make(
     null, MouseEvent.AppEventViewValue.packLocal(40.0f, 20.0f, 1, true)
   ));
-  assert(opt.getModel().cropRect == CropRect(40, 20, 360, 180));
+  assert(opt.get().cropRect == CropRect(40, 20, 360, 180));
   dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, false)
   ));
-  assert(!mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.options);
-  assert(opt.getModel().cropRect == CropRect(0, 0, 400, 200));
-  assert(!opt.getModel().cropEnabled);
+  assert(!mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.options);
+  assert(opt.get().cropRect == CropRect(0, 0, 400, 200));
+  assert(!opt.get().cropEnabled);
 
   // Interactive selection: Enter confirms crop, enables reencode, reopens Opts.
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
@@ -4433,30 +4447,30 @@ unittest {
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0, false)
   ));
-  assert(!mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.options);
-  assert(opt.getModel().cropRect == CropRect(0, 0, 301, 151));
-  assert(opt.getModel().cropEnabled);
-  assert(opt.getModel().reencode);
+  assert(!mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.options);
+  assert(opt.get().cropRect == CropRect(0, 0, 301, 151));
+  assert(opt.get().cropEnabled);
+  assert(opt.get().reencode);
 
   // Crop bar buttons: Cancel restores snapshot; Apply confirms; stray events
   // outside crop selection are no-ops.
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.syncForTest();
-  assert(mt.getModel().cropSelectionActive);
+  assert(mt.get().cropSelectionActive);
   ctrl.handleEvent(events.cropMouseDown.make(
     null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
   ));
   ctrl.handleEvent(events.cropMouseUp.make(
     null, MouseEvent.AppEventViewValue.packLocal(20.0f, 10.0f, 1, true)
   ));
-  assert(opt.getModel().cropRect == CropRect(20, 10, 281, 141));
+  assert(opt.get().cropRect == CropRect(20, 10, 281, 141));
   ctrl.handleEvent(ViewAppEventBuilder(events.cropCancel).build());
-  assert(!mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.options);
-  assert(mt.getModel().optionsTab == OptionsTab.crop);
-  assert(opt.getModel().cropRect == CropRect(0, 0, 301, 151));
-  assert(opt.getModel().cropEnabled);
+  assert(!mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.options);
+  assert(mt.get().optionsTab == OptionsTab.crop);
+  assert(opt.get().cropRect == CropRect(0, 0, 301, 151));
+  assert(opt.get().cropEnabled);
 
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.syncForTest();
@@ -4467,19 +4481,19 @@ unittest {
     null, MouseEvent.AppEventViewValue.packLocal(10.0f, 5.0f, 1, true)
   ));
   ctrl.handleEvent(ViewAppEventBuilder(events.cropApply).build());
-  assert(!mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.options);
-  assert(mt.getModel().optionsTab == OptionsTab.crop);
-  assert(opt.getModel().cropRect == CropRect(10, 5, 291, 146));
-  assert(opt.getModel().cropEnabled);
-  assert(opt.getModel().reencode);
+  assert(!mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.options);
+  assert(mt.get().optionsTab == OptionsTab.crop);
+  assert(opt.get().cropRect == CropRect(10, 5, 291, 146));
+  assert(opt.get().cropEnabled);
+  assert(opt.get().reencode);
 
   ctrl.closeOverlay();
   ctrl.handleEvent(ViewAppEventBuilder(events.cropApply).build());
   ctrl.handleEvent(ViewAppEventBuilder(events.cropCancel).build());
-  assert(!mt.getModel().cropSelectionActive);
-  assert(mt.getModel().activeOverlay == OverlayKind.none);
-  assert(opt.getModel().cropRect == CropRect(10, 5, 291, 146));
+  assert(!mt.get().cropSelectionActive);
+  assert(mt.get().activeOverlay == OverlayKind.none);
+  assert(opt.get().cropRect == CropRect(10, 5, 291, 146));
 
   // Restore cropRect(0, 0, 301, 151) for the export-plan check below.
   ctrl.handleEvent(events.cropXEdited.make(null, TextEditPayload("0", true)));
@@ -4489,7 +4503,7 @@ unittest {
 
   // cropPadEven and export plan integration.
   ctrl.handleEvent(fireForTest(cmds.cropPadEven));
-  assert(opt.getModel().cropPadEven);
+  assert(opt.get().cropPadEven);
   const plan = ctrl.buildCurrentExportPlan();
   assert(plan.mode == SmartCutPlan.Mode.ffmpegDefaults);
   assert(plan.steps.length == 1);
@@ -4503,31 +4517,31 @@ unittest {
   ctrl.handleEvent(events.scaleWEdited.make(
     null, TextEditPayload("200", true)
   ));
-  assert(opt.getModel().scaleW == 0 && !opt.getModel().scaleEnabled);
+  assert(opt.get().scaleW == 0 && !opt.get().scaleEnabled);
   ctrl.handleEvent(fireForTest(cmds.scale));
-  assert(opt.getModel().scaleEnabled && opt.getModel().reencode);
+  assert(opt.get().scaleEnabled && opt.get().reencode);
   ctrl.handleEvent(events.scaleWEdited.make(
     null, TextEditPayload("-5", true)
   ));
-  assert(opt.getModel().scaleW == 0);
+  assert(opt.get().scaleW == 0);
   ctrl.handleEvent(events.scaleWEdited.make(
     null, TextEditPayload("200", true)
   ));
-  assert(opt.getModel().outputScaleSize() == ScaleSize(200, 100));
+  assert(opt.get().outputScaleSize() == ScaleSize(200, 100));
   assert(ctrl.buildCurrentExportPlan().steps[0].argv.canFind(
     "scale=200:100,setsar=1"
   ));
   ctrl.handleEvent(fireForTest(cmds.scaleKeepAspect));
-  assert(!opt.getModel().scaleKeepAspect);
+  assert(!opt.get().scaleKeepAspect);
   assert(!cmdState.getChecked(cmds.scaleKeepAspect.id));
   ctrl.handleEvent(events.scaleHEdited.make(
     null, TextEditPayload("77", true)
   ));
-  assert(opt.getModel().outputScaleSize() == ScaleSize(200, 77));
+  assert(opt.get().outputScaleSize() == ScaleSize(200, 77));
   ctrl.handleEvent(fireForTest(cmds.scalePadEven));
-  assert(opt.getModel().scalePadEven);
+  assert(opt.get().scalePadEven);
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  assert(!opt.getModel().scaleEnabled);
+  assert(!opt.get().scaleEnabled);
   assert(ctrl.buildCurrentExportPlan().mode
     != SmartCutPlan.Mode.ffmpegDefaults);
 
@@ -4543,25 +4557,25 @@ unittest {
     view.syncForTest();
     dispatchKeyForTest(ctrl, ui, cKey);
     view.syncForTest();
-    assert(mt.getModel().cropSelectionActive);
-    assert(mt.getModel().activeOverlay == OverlayKind.none);
+    assert(mt.get().cropSelectionActive);
+    assert(mt.get().activeOverlay == OverlayKind.none);
     ctrl.handleEvent(events.cropMouseDown.make(
       null, MouseEvent.AppEventViewValue.packLocal(0.0f, 0.0f, 1, true)
     ));
     ctrl.handleEvent(events.cropMouseUp.make(
       null, MouseEvent.AppEventViewValue.packLocal(40.0f, 20.0f, 1, true)
     ));
-    assert(opt.getModel().cropRect == CropRect(40, 20, 261, 131));
+    assert(opt.get().cropRect == CropRect(40, 20, 261, 131));
     dispatchKeyForTest(ctrl, ui, cKey);
     dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
       AppEvent.Kind.keyDown,
       AppEvent.KeyData(1, confirmKey, Scancode.unknown, 0, false)
     ));
     view.syncForTest();
-    assert(!mt.getModel().cropSelectionActive);
-    assert(mt.getModel().activeOverlay == OverlayKind.options);
-    assert(mt.getModel().optionsTab == OptionsTab.crop);
-    assert(opt.getModel().cropRect == (confirmKey == Keycode.escape
+    assert(!mt.get().cropSelectionActive);
+    assert(mt.get().activeOverlay == OverlayKind.options);
+    assert(mt.get().optionsTab == OptionsTab.crop);
+    assert(opt.get().cropRect == (confirmKey == Keycode.escape
       ? CropRect(0, 0, 301, 151)
       : CropRect(40, 20, 261, 131)));
   }
@@ -4569,17 +4583,17 @@ unittest {
 
   // optionsTabSwitch switches MainModel.optionsTab between Basic and Crop
   // and consumes the event.
-  assert(mt.getModel().optionsTab == OptionsTab.basic);
+  assert(mt.get().optionsTab == OptionsTab.basic);
   const res1 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(1))
   );
   assert(res1.consume);
-  assert(mt.getModel().optionsTab == OptionsTab.crop);
+  assert(mt.get().optionsTab == OptionsTab.crop);
   const res0 = ctrl.handleEvent(
     events.optionsTabSwitch.make(null, TabIndex(0))
   );
   assert(res0.consume);
-  assert(mt.getModel().optionsTab == OptionsTab.basic);
+  assert(mt.get().optionsTab == OptionsTab.basic);
 
   // Ctrl+Tab / Ctrl+Shift+Tab switch export options tabs when open, and are
   // ignored once the dialog is closed.
@@ -4615,18 +4629,18 @@ unittest {
   );
   assert(keySys.handleEvent(ctrlTab, tabCtx).consumed);
   runQueuedEvents(ui);
-  assert(mt.getModel().optionsTab == OptionsTab.crop);
+  assert(mt.get().optionsTab == OptionsTab.crop);
   view.syncForTest();
   assert(keySys.handleEvent(ctrlShiftTab, tabCtx).consumed);
   runQueuedEvents(ui);
-  assert(mt.getModel().optionsTab == OptionsTab.basic);
+  assert(mt.get().optionsTab == OptionsTab.basic);
   view.syncForTest();
 
   // Closed options dialog does not intercept Ctrl+Tab.
   ctrl.closeOverlay();
   view.syncForTest();
   assert(!keySys.handleEvent(ctrlTab, tabCtx).consumed);
-  assert(mt.getModel().optionsTab == OptionsTab.basic);
+  assert(mt.get().optionsTab == OptionsTab.basic);
   ctrl.onPop();
 }
 
@@ -4665,27 +4679,27 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
+  auto opt = ui.getModelStore().registerShared(new OptionsModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
-    .withOptionsTracker(opt).withEvents(events).withView(view)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
+    .withOptionsHandle(opt).withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
-  view.syncExportOptions(opt.getModel());
+  view.syncExportOptions(opt.get());
 
   ScrollableArea.AppEventViewValue size;
   size.viewportSize = PointF(800, 450);
   ctrl.handleEvent(events.viewportResized.make(null, size));
   view.syncForTest();
-  assert(mt.getModel().viewportSize == PointF(800, 450));
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().viewportSize == PointF(800, 450));
+  assert(mt.get().zoom.fit);
   assert(view.getCropOverlayState().placement.fit == VideoFit.contain);
 
   void key(Keycode code, Scancode scan) {
@@ -4703,7 +4717,7 @@ unittest {
   }
 
   float scale() {
-    return mt.getModel().zoom.scale;
+    return mt.get().zoom.scale;
   }
 
   auto status = view.getStatusWidgets();
@@ -4711,10 +4725,10 @@ unittest {
   assert(status[1].components.textLabel.caption == "Smartcut");
   assert(status[2].components.tooltip.text == "The source has no audio track");
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  view.syncExportOptions(opt.getModel());
+  view.syncExportOptions(opt.get());
   assert(status[1].components.textLabel.caption == "Reencode");
   ctrl.handleEvent(fireForTest(cmds.reencode));
-  view.syncExportOptions(opt.getModel());
+  view.syncExportOptions(opt.get());
   assert(status[1].components.textLabel.caption == "Smartcut");
 
   // Fit is 0.5: '=' goes to the next ladder step, '1' to 100%, '2' to fit.
@@ -4723,16 +4737,16 @@ unittest {
   key(Keycode.minus, Scancode.minus);
   assert(isClose(scale(), 0.5f));
   key(cast(Keycode) '1', Scancode.unknown);
-  assert(!mt.getModel().zoom.fit && scale() == 1.0f);
+  assert(!mt.get().zoom.fit && scale() == 1.0f);
   assert(view.getCropOverlayState().placement.fit == VideoFit.zoom);
   key(cast(Keycode) '2', Scancode.unknown);
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().zoom.fit);
 
   // Wheel: one step per notch; fractions add up.
   auto notch = pointer(400, 225, 0);
   notch.relY = 0.5f;
   ctrl.handleEvent(events.videoWheel.make(null, notch));
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().zoom.fit);
   ctrl.handleEvent(events.videoWheel.make(null, notch));
   assert(isClose(scale(), 0.5f * 2.0f ^^ 0.25f));
 
@@ -4740,7 +4754,7 @@ unittest {
   key(cast(Keycode) '2', Scancode.unknown);
   auto pinch = pointer(400, 225, 0);
   ctrl.handleEvent(events.videoPinch.make(null, pinch));
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().zoom.fit);
   pinch.pinchScale = 1.5f;
   ctrl.handleEvent(events.videoPinch.make(null, pinch));
   assert(isClose(scale(), 0.75f));
@@ -4751,26 +4765,26 @@ unittest {
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(180, 100, 1)));
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(180, 100, 1)));
   view.syncForTest();
-  assert(isClose(mt.getModel().zoom.center.x, 0.45f));
+  assert(isClose(mt.get().zoom.center.x, 0.45f));
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(300, 300, 1)));
-  assert(isClose(mt.getModel().zoom.center.x, 0.45f), "released");
+  assert(isClose(mt.get().zoom.center.x, 0.45f), "released");
 
   // A press released in place cycles the UI mode; drags, pinches and
   // other buttons do not.
-  const modeBefore = mt.getModel().viewportUiMode;
+  const modeBefore = mt.get().viewportUiMode;
   ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(100, 100, 1)));
-  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
+  assert(mt.get().viewportUiMode == nextViewportUiMode(modeBefore));
   ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 1)));
   ctrl.handleEvent(events.videoMouseDrag.make(null, pointer(120, 100, 1)));
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(120, 100, 1)));
-  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
+  assert(mt.get().viewportUiMode == nextViewportUiMode(modeBefore));
   ctrl.handleEvent(events.videoMouseDown.make(null, pointer(100, 100, 2)));
   ctrl.handleEvent(events.videoMouseUp.make(null, pointer(100, 100, 2)));
-  assert(mt.getModel().viewportUiMode == nextViewportUiMode(modeBefore));
+  assert(mt.get().viewportUiMode == nextViewportUiMode(modeBefore));
   ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(0)));
   view.syncForTest();
-  assert(isClose(mt.getModel().zoom.center.x, 784.0f / 2 / 1600));
+  assert(isClose(mt.get().zoom.center.x, 784.0f / 2 / 1600));
   ctrl.handleEvent(events.videoScrollX.make(null, ScrollPos(408)));
   view.syncForTest();
 
@@ -4779,13 +4793,13 @@ unittest {
   ctrl.handleEvent(fireForTest(cmds.crop));
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.syncForTest();
-  const center = mt.getModel().zoom.center;
+  const center = mt.get().zoom.center;
   // A drag inside the full-frame crop rect moves nothing but is not a pan;
   // a middle drag pans.
   ctrl.handleEvent(events.cropMouseDown.make(null, pointer(100, 100, 2)));
   ctrl.handleEvent(events.cropMouseMove.make(null, pointer(120, 100, 2)));
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(120, 100, 2)));
-  assert(mt.getModel().zoom.center.x < center.x);
+  assert(mt.get().zoom.center.x < center.x);
   ctrl.handleEvent(events.cropWEdited.make(
     null, TextEditPayload("800", true)
   ));
@@ -4798,17 +4812,17 @@ unittest {
   ctrl.handleEvent(events.cropMouseMove.make(
     null, pointer(left + 700, 200, 1)
   ));
-  assert(opt.getModel().cropRect == CropRect(0, 0, 700, 900));
+  assert(opt.get().cropRect == CropRect(0, 0, 700, 900));
   // A pinch undoes what the first finger dragged.
   ctrl.handleEvent(events.videoPinch.make(null, pointer(400, 225, 0)));
-  assert(opt.getModel().cropRect == CropRect(0, 0, 800, 900));
+  assert(opt.get().cropRect == CropRect(0, 0, 800, 900));
   // Outside the crop rect a left drag pans.
-  const beforeX = mt.getModel().zoom.center.x;
+  const beforeX = mt.get().zoom.center.x;
   ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
   ctrl.handleEvent(events.cropMouseMove.make(null, pointer(740, 200, 1)));
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
-  assert(mt.getModel().zoom.center.x < beforeX);
-  assert(opt.getModel().cropRect == CropRect(0, 0, 800, 900));
+  assert(mt.get().zoom.center.x < beforeX);
+  assert(opt.get().cropRect == CropRect(0, 0, 800, 900));
   ctrl.onPop();
 }
 
@@ -4845,16 +4859,16 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
+  auto opt = ui.getModelStore().registerShared(new OptionsModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
-    .withOptionsTracker(opt).withEvents(events).withView(view)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
+    .withOptionsHandle(opt).withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
@@ -4893,13 +4907,13 @@ unittest {
 
   // A zoom to return to.
   key(Keycode.equals);
-  const before = mt.getModel().zoom;
+  const before = mt.get().zoom;
   assert(!before.fit && before.scale != 1.0f);
 
   key(Keycode.p);
-  assert(mt.getModel().previewActive);
+  assert(mt.get().previewActive);
   assert(state.getChecked(cmds.preview.id));
-  assert(mt.getModel().zoom == ZoomState(false, 1.0f));
+  assert(mt.get().zoom == ZoomState(false, 1.0f));
   assert(!view.getCropOverlay().visible);
   assert(view.getCropOverlayState().placement.fit == VideoFit.zoom);
   assert(zoomLabel.components.textLabel.caption == "100%");
@@ -4912,27 +4926,27 @@ unittest {
   assert(zoomLabel.components.textLabel.caption == "56%");
 
   key(Keycode.p);
-  assert(!mt.getModel().previewActive);
+  assert(!mt.get().previewActive);
   assert(!state.getChecked(cmds.preview.id));
-  assert(mt.getModel().zoom == before);
+  assert(mt.get().zoom == before);
   assert(view.getCropOverlay().visible);
 
   // Entering crop mode switches the preview off and disables it.
   key(Keycode.p);
   ctrl.handleEvent(fireForTest(cmds.cropSelect));
   view.syncForTest();
-  assert(!mt.getModel().previewActive);
-  assert(mt.getModel().zoom == before);
+  assert(!mt.get().previewActive);
+  assert(mt.get().zoom == before);
   assert(!state.getEnabled(cmds.preview.id));
   key(Keycode.p);
-  assert(!mt.getModel().previewActive);
+  assert(!mt.get().previewActive);
   ctrl.handleEvent(fireForTest(cmds.escape));
   closeDialogs();
   assert(state.getEnabled(cmds.preview.id));
 
   // The button works like the key.
   ctrl.handleEvent(fireForTest(cmds.preview));
-  assert(mt.getModel().previewActive);
+  assert(mt.get().previewActive);
   ctrl.onPop();
 }
 
@@ -4964,12 +4978,12 @@ unittest {
 
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
@@ -4992,8 +5006,8 @@ unittest {
 
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withModelHandle(modelTracker)
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withView(view)
     .withShuttle(new ShuttleController(sp))
@@ -5011,7 +5025,7 @@ unittest {
   }
 
   int scale() {
-    return modelTracker.getModel().uiScalePercent;
+    return modelTracker.get().uiScalePercent;
   }
 
   void click(EventId id) {
@@ -5020,7 +5034,7 @@ unittest {
   }
 
   OverlayKind overlay() {
-    return modelTracker.getModel().activeOverlay;
+    return modelTracker.get().activeOverlay;
   }
 
   // Typing is ignored outside the Adjust dialog.
@@ -5125,44 +5139,44 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
-  auto opt = ModelTracker!OptionsModel(new OptionsModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
+  auto opt = ui.getModelStore().registerShared(new OptionsModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
-    .withOptionsTracker(opt).withEvents(events).withView(view)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
+    .withOptionsHandle(opt).withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
-  view.syncExportOptions(opt.getModel());
+  view.syncExportOptions(opt.get());
   ScrollableArea.AppEventViewValue size;
   size.viewportSize = PointF(800, 450);
   ctrl.handleEvent(events.viewportResized.make(null, size));
   view.syncForTest();
 
   // The zoom button toggles between fit and 100%.
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().zoom.fit);
   ctrl.handleEvent(fireForTest(cmds.zoomToggle));
-  assert(!mt.getModel().zoom.fit && mt.getModel().zoom.scale == 1.0f);
+  assert(!mt.get().zoom.fit && mt.get().zoom.scale == 1.0f);
   ctrl.handleEvent(fireForTest(cmds.zoomToggle));
-  assert(mt.getModel().zoom.fit);
+  assert(mt.get().zoom.fit);
 
   // The step buttons follow the step mode; the keys always step a frame.
-  assert(mt.getModel().stepMode == StepMode.frame);
+  assert(mt.get().stepMode == StepMode.frame);
   ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
   assert(ctrl.fShuttle.getState().positionUs == 40_000);
   ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
-  assert(mt.getModel().stepMode == StepMode.halfSpeed);
+  assert(mt.get().stepMode == StepMode.halfSpeed);
   ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
   assert(ctrl.fShuttle.getState().speed == 0.5);
   ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
   assert(ctrl.fShuttle.getState().speed == 0.0);
   ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
-  assert(mt.getModel().stepMode == StepMode.second);
+  assert(mt.get().stepMode == StepMode.second);
   const long before = ctrl.fShuttle.getState().positionUs;
   ctrl.handleEvent(fireForTest(cmds.stepFrameFwd));
   assert(ctrl.fShuttle.getState().positionUs == before + 1_000_000);
@@ -5171,16 +5185,16 @@ unittest {
   )));
   assert(ctrl.fShuttle.getState().positionUs == before + 1_000_000 - 40_000);
   ctrl.handleEvent(fireForTest(cmds.cycleStepMode));
-  assert(mt.getModel().stepMode == StepMode.frame);
+  assert(mt.get().stepMode == StepMode.frame);
 
   // With the option on, the Export button dumps the plan, not the dialog.
   ctrl.handleEvent(fireForTest(cmds.exportButtonDumps));
-  assert(opt.getModel().exportButtonDumpsPlan);
+  assert(opt.get().exportButtonDumpsPlan);
   assert(ui.getCommands().getStateModel().getChecked(
     cmds.exportButtonDumps.id
   ));
   ctrl.handleEvent(fireForTest(cmds.exportCut));
-  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(mt.get().activeOverlay == OverlayKind.none);
 
   // A tap outside the crop frame cycles the viewport UI like the video.
   ctrl.handleEvent(fireForTest(cmds.zoomActual));
@@ -5198,16 +5212,16 @@ unittest {
       .withInside(true);
     return MouseEvent.AppEventViewValue.pack(p);
   }
-  const mode = mt.getModel().viewportUiMode;
+  const mode = mt.get().viewportUiMode;
   ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(700, 200, 1)));
-  assert(mt.getModel().viewportUiMode != mode);
+  assert(mt.get().viewportUiMode != mode);
   // A drag does not.
-  const moved = mt.getModel().viewportUiMode;
+  const moved = mt.get().viewportUiMode;
   ctrl.handleEvent(events.cropMouseDown.make(null, pointer(700, 200, 1)));
   ctrl.handleEvent(events.cropMouseMove.make(null, pointer(740, 200, 1)));
   ctrl.handleEvent(events.cropMouseUp.make(null, pointer(740, 200, 1)));
-  assert(mt.getModel().viewportUiMode == moved);
+  assert(mt.get().viewportUiMode == moved);
   ctrl.onPop();
 }
 
@@ -5242,10 +5256,10 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
 
@@ -5268,7 +5282,7 @@ unittest {
   }
 
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
     .withEvents(events).withView(view)
     .withShuttle(new ShuttleController(sp)).withMediaInfo(info)
     .withKeyframes(KeyframeIndex.init).withThemeStore(&storeTheme)
@@ -5387,10 +5401,10 @@ unittest {
 
   foreach (closeEv; [events.uiScaleConfirm, events.uiScaleCancel]) {
     click(events.uiScaleAdjust);
-    assert(mt.getModel().activeOverlay == OverlayKind.uiScale);
+    assert(mt.get().activeOverlay == OverlayKind.uiScale);
     click(closeEv);
-    assert(mt.getModel().activeOverlay == OverlayKind.options);
-    assert(mt.getModel().optionsTab == OptionsTab.appearance);
+    assert(mt.get().activeOverlay == OverlayKind.options);
+    assert(mt.get().optionsTab == OptionsTab.appearance);
     assert(ow.optionsAppearancePage.visible && ow.optionsCard.visible);
     assert(ui.getFocusedWidget() is ow.optionsThemeCombo);
   }
@@ -5432,14 +5446,14 @@ unittest {
 
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
     .withEvents(events).withView(view).withShuttle(shuttle)
     .withMediaInfo(info).withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
@@ -5456,7 +5470,7 @@ unittest {
   press(Keycode.r, Scancode.r);
   assert(shuttle.getState().markInUs == 0);
   assert(shuttle.getState().markOutUs == 9_960_000);
-  assert(mt.getModel().markInUs == 0);
+  assert(mt.get().markInUs == 0);
 
   // The input does not exist, so ffmpeg (or starting it) fails.
   dispatchKeyForTest(ctrl, ui, AppEvent.keyEvent(
@@ -5465,13 +5479,13 @@ unittest {
   ));
   ctrl.fScreenshotRunner.waitForCompletion();
   ctrl.handleEvent(ViewAppEventBuilder(events.screenshotDone).build());
-  assert(mt.getModel().statusMessage.startsWith("Screenshot failed: "));
+  assert(mt.get().statusMessage.startsWith("Screenshot failed: "));
   view.syncForTest();
   auto label = view.getRootWidget().findByName("statusMessageLabel");
   assert(label.visible);
 
-  assert(ctrl.onTimer(ctrl.fStatusTimerId, 4.0f).view);
-  assert(mt.getModel().statusMessage.length == 0);
+  ctrl.onTimer(ctrl.fStatusTimerId, 4.0f);
+  assert(mt.get().statusMessage.length == 0);
   view.syncForTest();
   assert(!label.visible);
 
@@ -5481,9 +5495,9 @@ unittest {
   foreach (_; 0 .. 2) {
     press(Keycode.s, Scancode.s);
     view.syncForTest();
-    assert(ctrl.fOptionsTracker.getModel().scaleEnabled);
-    assert(mt.getModel().activeOverlay == OverlayKind.options);
-    assert(mt.getModel().optionsTab == OptionsTab.scale);
+    assert(ctrl.fOptions.get().scaleEnabled);
+    assert(mt.get().activeOverlay == OverlayKind.options);
+    assert(mt.get().optionsTab == OptionsTab.scale);
     assert(ui.getFocusedWidget() is ow.optionsScaleWEdit);
     ctrl.closeOverlay();
     view.syncForTest();
@@ -5531,15 +5545,15 @@ unittest {
 
   const cmds = registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto mt = ModelTracker!MainModel(new MainModel());
-  auto sb = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto mt = ui.getModelStore().registerShared(new MainModel());
+  auto sb = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
-  vp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  vp.withUi(ui).withMainReader(mt.reader()).withScrollbarHandle(sb)
     .withEvents(events);
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
   MainControllerParams cp;
-  cp.withUi(ui).withModelTracker(mt).withScrollbarTracker(sb)
+  cp.withUi(ui).withModelHandle(mt).withScrollbarHandle(sb)
     .withEvents(events).withView(view).withShuttle(shuttle)
     .withMediaInfo(info).withKeyframes(KeyframeIndex([0]));
   auto ctrl = new MainController(cp);
@@ -5565,7 +5579,7 @@ unittest {
   /// Opens the dialog and replaces the text without committing it.
   void openAndType(string text) {
     send(fireForTest(cmds.jumpTo));
-    assert(mt.getModel().activeOverlay == OverlayKind.jumpTo);
+    assert(mt.get().activeOverlay == OverlayKind.jumpTo);
     assert(ui.getFocusedWidget() is ow.jumpEdit);
     press(Keycode.a, Scancode.a, Keymod.lctrl);
     send(AppEvent.textEvent(
@@ -5578,13 +5592,13 @@ unittest {
   const long start = shuttle.getState().positionUs;
   openAndType("1.5");
   press(Keycode.c, Scancode.c, Keymod.lalt);
-  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(mt.get().activeOverlay == OverlayKind.none);
   assert(shuttle.getState().positionUs == start);
 
   openAndType("1.5");
   press(Keycode.o, Scancode.o, Keymod.lalt);
   assert(edit.tracker.getModel().text == "1.5");
-  assert(mt.getModel().activeOverlay == OverlayKind.none);
+  assert(mt.get().activeOverlay == OverlayKind.none);
   const long jumped = shuttle.getState().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);
   // Alt+O is not `O`, which sets Mark Out.
@@ -5593,8 +5607,8 @@ unittest {
   // A rejected text keeps the dialog open.
   openAndType("60:60");
   press(Keycode.o, Scancode.o, Keymod.lalt);
-  assert(mt.getModel().activeOverlay == OverlayKind.jumpTo);
-  assert(mt.getModel().jumpError.length > 0);
+  assert(mt.get().activeOverlay == OverlayKind.jumpTo);
+  assert(mt.get().jumpError.length > 0);
   assert(shuttle.getState().positionUs == jumped);
 }
 
@@ -5612,17 +5626,17 @@ unittest {
 
   auto model = new MainModel();
   model.hasMedia = false;
-  auto mt = ModelTracker!MainModel(model);
-  auto sbt = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto mt = ui.getModelStore().registerShared(model);
+  auto sbt = ui.getModelStore().registerShared(new ScrollbarModel());
   auto optModel = new OptionsModel();
   optModel.outputDir = "/saved/out";
   optModel.useOutputDir = true;
-  auto ot = ModelTracker!OptionsModel(optModel);
+  auto ot = ui.getModelStore().registerShared(optModel);
 
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(mt)
-    .withScrollbarTracker(sbt)
+    .withMainReader(mt.reader())
+    .withScrollbarHandle(sbt)
     .withEvents(events)
     .withTransportStyle(TransportStyle.init);
   auto view = new MainView(vp);
@@ -5638,9 +5652,9 @@ unittest {
   bool savedUseOut;
   MainControllerParams cp;
   cp.withUi(ui)
-    .withModelTracker(mt)
-    .withScrollbarTracker(sbt)
-    .withOptionsTracker(ot)
+    .withModelHandle(mt)
+    .withScrollbarHandle(sbt)
+    .withOptionsHandle(ot)
     .withEvents(events)
     .withView(view)
     .withShuttle(shuttle)

@@ -3,6 +3,7 @@ module yguilib.widgets.builder;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.model : ModelTracker, VersionedModel;
 import yguilib.model_registry : ModelId;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, PointF, RectF, ReliefFill;
 import yguilib.style : BoxShadow, defaultBuilderBorderColor,
@@ -958,6 +959,18 @@ final class WidgetBuilder {
     fWidget.components.switcher = new SwitcherComponent(
       ModelTracker!SwitcherModel.from(tracker)
     );
+    if (auto sys = fUi.findWidgetSystem!SwitcherSystem()) {
+      sys.watchWidget(fWidget);
+    }
+    return this;
+  }
+
+  /// Attaches a `SwitcherComponent` backed by `handle`'s `SwitcherModel`.
+  WidgetBuilder switcherHandle(ModelHandle!SwitcherModel handle) {
+    import yguilib.widgets.internal.switcher_system : SwitcherSystem;
+
+    auto tracker = ModelTracker!SwitcherModel(handle.rawModel());
+    fWidget.components.switcher = new SwitcherComponent(tracker);
     if (auto sys = fUi.findWidgetSystem!SwitcherSystem()) {
       sys.watchWidget(fWidget);
     }

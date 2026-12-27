@@ -55,7 +55,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-06.md](uisystem-pipeline-phase3-06.md):
   `guidemo` pages 10-18 migration (incl. `InputModesPage` on `InputStateModel`)
   and `guidemo` cleanup.
-- **Phase 07** (`pending`) —
+- **Phase 07** (`done`) —
   [uisystem-pipeline-phase3-07.md](uisystem-pipeline-phase3-07.md):
   `yvidtrim` migration (`app.d`, `controller.d`, `view.d`, `uitree/*`,
   `WindowMetricsModel`).

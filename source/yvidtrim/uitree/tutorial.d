@@ -537,7 +537,7 @@ version (unittest) {
   import yguilib.controller : DefaultController, Effects;
   import yguilib.controls.scrollbars : ScrollbarModel;
   import yguilib.events.app_event : AppEvent;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.system : SystemPhase, WidgetSystem,
     WidgetSystemContext;
@@ -633,7 +633,7 @@ version (unittest) {
     App app;
     UiSystem ui;
     MainEvents events;
-    ModelTracker!MainModel model;
+    ModelHandle!MainModel model;
     ShuttleController shuttle;
     MainView view;
     StepController stepper;
@@ -655,8 +655,8 @@ version (unittest) {
       auto m = new MainModel();
       m.viewportUiMode = ViewportUiMode.videoOnly;
       m.hasVideo = true;
-      model = ModelTracker!MainModel(m);
-      auto scrollbar = ModelTracker!ScrollbarModel(new ScrollbarModel());
+      model = ui.getModelStore().registerShared(m);
+      auto scrollbar = ui.getModelStore().registerShared(new ScrollbarModel());
 
       MediaInfo info;
       info.path = "/tmp/tutorial_sample.mp4";
@@ -680,15 +680,15 @@ version (unittest) {
 
       MainViewParams vp;
       vp.withUi(ui)
-        .withModelTracker(model)
-        .withScrollbarTracker(scrollbar)
+        .withMainReader(model.reader())
+        .withScrollbarHandle(scrollbar)
         .withEvents(events);
       view = new MainView(vp);
       app.withRootWidget(view.getRootWidget());
       MainControllerParams cp;
       cp.withUi(ui)
-        .withModelTracker(model)
-        .withScrollbarTracker(scrollbar)
+        .withModelHandle(model)
+        .withScrollbarHandle(scrollbar)
         .withEvents(events)
         .withView(view)
         .withShuttle(shuttle)
@@ -704,7 +704,7 @@ version (unittest) {
     }
 
     OverlayKind overlay() {
-      return model.getModel().activeOverlay;
+      return model.get().activeOverlay;
     }
 
     void openTutorial() {
@@ -744,7 +744,7 @@ version (unittest) {
     void assertPage(size_t page) {
       assert(overlay() == OverlayKind.tutorial);
       assert(find("tutorialCard").visible && find("transportBar").visible);
-      assert(model.getModel().tutorialPage == page);
+      assert(model.get().tutorialPage == page);
       foreach (i; 0 .. tutorialPageCount) {
         assert(find(pageName(i)).visible == (i == page));
       }
@@ -757,7 +757,7 @@ version (unittest) {
     void assertClosed() {
       assert(overlay() == OverlayKind.none);
       assert(!find("tutorialCard").visible && !find("transportBar").visible);
-      assert(model.getModel().viewportUiMode == ViewportUiMode.videoOnly);
+      assert(model.get().viewportUiMode == ViewportUiMode.videoOnly);
       assert(!shuttle.getState().playing);
       assert(shuttle.getState().positionUs == 0);
     }

@@ -11,7 +11,7 @@ import yguilib.controls.options : SizeOptions;
 import yguilib.controls.scrollbars : ScrollbarBuilder, ScrollbarModel,
   ScrollbarTrackClick, ScrollbarWidgetView, scrollbarWidgetViewName;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
@@ -48,7 +48,7 @@ struct TimelineWidgets {
 TimelineWidgets buildTimelineBar(
   UiSystem ui,
   Widget parent,
-  ref ModelTracker!ScrollbarModel sbTracker,
+  ModelHandle!ScrollbarModel sbHandle,
   EventId seekEvent,
   EventId dragEvent
 ) {
@@ -67,7 +67,7 @@ TimelineWidgets buildTimelineBar(
   ScrollbarBuilder sb;
   Widget scrollbar = sb
     .name("timelineScrollbar")
-    .modelTracker(sbTracker)
+    .modelHandle(sbHandle)
     .event(seekEvent)
     .dragEvent(dragEvent)
     .direction(FlexDirection.row)
@@ -315,13 +315,13 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerScrollbars(ui));
-  auto sbTracker = ModelTracker!ScrollbarModel(
+  auto sbHandle = ui.getModelStore().registerShared(
     new ScrollbarModel().withRange(0, 60_000).withValue(0)
   );
 
   const seekEv = ui.getEvents().register("test.timeline.seek");
   const dragEv = ui.getEvents().register("test.timeline.drag");
-  auto tw = buildTimelineBar(ui, null, sbTracker, seekEv, dragEv);
+  auto tw = buildTimelineBar(ui, null, sbHandle, seekEv, dragEv);
   assert(tw.root !is null);
   assert(tw.scrollbar !is null);
   assert(tw.markerOverlay !is null);

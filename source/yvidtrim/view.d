@@ -7,7 +7,7 @@ import yguilib.controls.combobox : closeComboBoxMenu, ComboBoxModel;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.controls.scrollable_textbox : ScrollableTextBoxModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.settings : UiSettingsModel;
 import yguilib.theme : ThemeModel;
 import yguilib.uisystem : UiSystem;
@@ -50,14 +50,14 @@ struct MainViewParams {
   /// Look of the transport bar.
   TransportStyle transportStyle;
 
-  /// Tracked main application model (must be set via `withModelTracker`).
-  ref ModelTracker!MainModel getModelTracker() return {
-    return fModelTracker.get;
+  /// Read-only main application model reader (set via `withMainReader`).
+  ModelReader!MainModel getMainReader() const {
+    return cast() fMainReader.get;
   }
 
-  /// Tracked scrollbar model (must be set via `withScrollbarTracker`).
-  ref ModelTracker!ScrollbarModel getScrollbarTracker() return {
-    return fScrollbarTracker.get;
+  /// Timeline scrollbar model handle (set via `withScrollbarHandle`).
+  ModelHandle!ScrollbarModel getScrollbarHandle() const {
+    return cast() fScrollbarHandle.get;
   }
 
   /// Sets the UI system (non-null).
@@ -66,17 +66,17 @@ struct MainViewParams {
     return this;
   }
 
-  /// Sets the main model tracker.
-  ref MainViewParams withModelTracker(ref ModelTracker!MainModel v) return {
-    fModelTracker = ModelTracker!MainModel.from(v);
+  /// Sets the read-only main model reader.
+  ref MainViewParams withMainReader(ModelReader!MainModel v) return {
+    fMainReader = v;
     return this;
   }
 
-  /// Sets the scrollbar model tracker.
-  ref MainViewParams withScrollbarTracker(
-    ref ModelTracker!ScrollbarModel v
+  /// Sets the timeline scrollbar model handle.
+  ref MainViewParams withScrollbarHandle(
+    ModelHandle!ScrollbarModel v
   ) return {
-    fScrollbarTracker = ModelTracker!ScrollbarModel.from(v);
+    fScrollbarHandle = v;
     return this;
   }
 
@@ -101,8 +101,8 @@ struct MainViewParams {
 private:
   import std.typecons : Nullable;
 
-  Nullable!(ModelTracker!MainModel) fModelTracker;
-  Nullable!(ModelTracker!ScrollbarModel) fScrollbarTracker;
+  Nullable!(ModelReader!MainModel) fMainReader;
+  Nullable!(ModelHandle!ScrollbarModel) fScrollbarHandle;
 }
 
 /// Manages `MainViewWidgets` and synchronizes them with `MainModel`.
@@ -114,21 +114,29 @@ public:
   this(ref MainViewParams params) {
     assert(params.ui !is null, "UiSystem must not be null");
     fUi = params.ui;
-    fTracker = ModelTracker!MainModel.from(params.getModelTracker());
-    fModelsTracker = ModelTracker!MainModel.from(params.getModelTracker());
-    auto sbTracker = ModelTracker!ScrollbarModel.from(
-      params.getScrollbarTracker()
-    );
-    fThemeTracker = ModelTracker!ThemeModel(fUi.getTheme());
-    fSettingsTracker = ModelTracker!UiSettingsModel(fUi.getSettings());
+    fMainReader = params.getMainReader();
     fIcons = params.transportStyle.icons;
     fVideoPresentedEvent = params.events.videoPresented.id;
     fWidgets = makeMainViewWidgets(
-      fUi, params.stream, sbTracker, params.events, params.transportStyle
+      fUi, params.stream, params.getScrollbarHandle(), params.events,
+      params.transportStyle
     );
-    syncModels();
+    syncDerivedModels(fMainReader.get());
+    syncThemeCombos();
+    syncSettingsCombos();
     syncWidgets();
-    fTracker.update();
+    syncOverlaySizes();
+    fMainReader.changed();
+
+    auto store = fUi.getModelStore();
+    const auto mainSlot = fMainReader.getSlotId();
+    if (!mainSlot.isNull) {
+      store.watchWidgetView(mainSlot, fWidgets.root, &update);
+    }
+    const auto metricsSlot = fUi.getWindowMetrics().getSlotId();
+    if (!metricsSlot.isNull) {
+      store.watchWidgetView(metricsSlot, fWidgets.root, &syncOverlaySizes);
+    }
   }
 
   invariant {
@@ -207,33 +215,45 @@ public:
     assert(fWidgets.overlays.tutorial.header !is null);
   }
 
-  /// Copies `MainModel` and `ThemeModel` state into the models of the
-  /// controls: pages, dialogs, tabs, scrollbars, texts and comboboxes. Call
-  /// from `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    if (fModelsTracker.update()) {
-      const m = fModelsTracker.getModel();
-      syncVideoVisibility(m);
-      syncZoom(m);
-      syncUiScaleDialog(m.uiScalePercent);
-      syncTextBoxes(m);
-      syncOptionsTab(m.optionsTab);
-      syncDialogs(m.activeOverlay);
-    }
-    if (fThemeTracker.update()) {
-      syncThemeCombos();
-    }
-    if (fSettingsTracker.update()) {
-      syncSettingsCombos();
-    }
+  /// Phase 2 derived-model sync: copies `MainModel` state into the models
+  /// of the controls (pages, dialogs, tabs, scrollbars, texts). Call only
+  /// from `MainController.onModelsChanged()`, ctor, or `syncForTest()`.
+  void syncDerivedModels(const MainModel m) {
+    assert(m !is null, "MainModel must not be null");
+    syncVideoVisibility(m);
+    syncZoom(m);
+    syncUiScaleDialog(m.uiScalePercent);
+    syncTextBoxes(m);
+    syncOptionsTab(m.optionsTab);
+    syncDialogs(m.activeOverlay);
   }
 
-  /// Syncs widget state from `MainModel` and clamps overlay card sizes.
+  /// Syncs the theme and control-look combobox models from `ThemeModel`.
+  void syncThemeCombos() {
+    const ThemeModel theme = fUi.getTheme();
+    selectComboItem(
+      fWidgets.overlays.getThemeHandle(), cast(size_t) theme.getKind()
+    );
+    selectComboItem(
+      fWidgets.overlays.getControlLookHandle(),
+      cast(size_t) theme.getLook()
+    );
+  }
+
+  /// Syncs the mouse-open-action combobox model from `UiSettingsModel`.
+  void syncSettingsCombos() {
+    const UiSettingsModel settings = fUi.getSettings();
+    selectComboItem(
+      fWidgets.overlays.getMouseOpenActionHandle(),
+      cast(size_t) settings.getMouseOpenAction()
+    );
+  }
+
+  /// Phase 3 read-only view sync driven by `ModelStore`.
   void update() {
-    if (fTracker.update()) {
+    if (fMainReader.changed()) {
       syncWidgets();
     }
-    syncOverlaySizes();
   }
 
   /// Marks whether the timeline thumb is currently being dragged by the user.
@@ -262,8 +282,11 @@ public:
 
     /// Syncs as one pass of the event loop does.
     void syncForTest() {
-      syncModels();
+      syncDerivedModels(fMainReader.get());
+      syncThemeCombos();
+      syncSettingsCombos();
       update();
+      syncOverlaySizes();
     }
 
     /// Zoom label, mode label and audio icon of the status bar.
@@ -327,7 +350,7 @@ public:
 
   /// Clears the Export log.
   void clearExportLog() {
-    updateTextBoxContent(fWidgets.overlays.getExportLogTracker(), "");
+    updateTextBoxContent(fWidgets.overlays.getExportLogHandle(), "");
   }
 
   /// Appends `lines` to the Export log, which follows its end.
@@ -337,10 +360,10 @@ public:
     if (lines.length == 0) {
       return;
     }
-    const string old = fWidgets.overlays.getExportLogTracker().getModel().text;
+    const string old = fWidgets.overlays.getExportLogHandle().get().text;
     const string added = lines.join("\n");
     updateTextBoxContent(
-      fWidgets.overlays.getExportLogTracker(),
+      fWidgets.overlays.getExportLogHandle(),
       old.length == 0 ? added : old ~ "\n" ~ added
     );
   }
@@ -348,13 +371,15 @@ public:
   /// Resets the vertical scroll position of the Help or Info popup to top.
   void resetOverlayScroll(OverlayKind kind) {
     if (kind == OverlayKind.help) {
-      auto ed = fWidgets.overlays.getHelpTextBoxTracker().edit();
-      ed.requestScrollToTop();
-      fWidgets.overlays.getHelpTextBoxTracker().commit(ed);
+      auto h = fWidgets.overlays.getHelpTextBoxHandle();
+      h.mutate((ed) {
+        ed.requestScrollToTop();
+      });
     } else if (kind == OverlayKind.info) {
-      auto ed = fWidgets.overlays.getInfoTextBoxTracker().edit();
-      ed.requestScrollToTop();
-      fWidgets.overlays.getInfoTextBoxTracker().commit(ed);
+      auto h = fWidgets.overlays.getInfoTextBoxHandle();
+      h.mutate((ed) {
+        ed.requestScrollToTop();
+      });
     }
   }
 
@@ -376,20 +401,21 @@ public:
     syncScaleOptions(opt);
     syncRotateOptions(opt);
     syncOutputDirOptions(opt);
-    if (previewChanged && fTracker.getModel().previewActive) {
-      syncZoom(fTracker.getModel());
+    if (previewChanged && fMainReader.get().previewActive) {
+      syncZoom(fMainReader.get());
     }
   }
 
   /// Presets the jump-to-timecode field with text (also drops a pending
   /// edit draft, so the field shows text).
   void presetJumpText(string text) {
-    auto ed = fWidgets.overlays.getJumpEditTracker().edit();
-    ed.text = text;
-    ed.cursor = text.length;
-    ed.selStart = 0;
-    ed.selEnd = 0;
-    fWidgets.overlays.getJumpEditTracker().commit(ed);
+    auto h = fWidgets.overlays.getJumpEditHandle();
+    h.mutate((ed) {
+      ed.text = text;
+      ed.cursor = text.length;
+      ed.selStart = 0;
+      ed.selEnd = 0;
+    });
   }
 
   /// Makes the next opening of Options focus the Scale width field, with
@@ -403,11 +429,8 @@ private:
   import yguilib.events.event_id : EventId;
 
   EventId fVideoPresentedEvent;
-  /// `MainModel` as shown by `update()` and by `syncModels()`.
-  ModelTracker!MainModel fTracker;
-  ModelTracker!MainModel fModelsTracker;
-  ModelTracker!ThemeModel fThemeTracker;
-  ModelTracker!UiSettingsModel fSettingsTracker;
+  /// Read-only `MainModel` reader observed in `update()`.
+  ModelReader!MainModel fMainReader;
   TransportIcons fIcons;
   MainViewWidgets fWidgets;
   bool fScrubDragging;
@@ -419,11 +442,11 @@ private:
     if (auto cbModel = fWidgets.overlays.getUseOutputDirModel()) {
       cbModel.setChecked(opt.useOutputDir);
     }
-    updateTextEditText(fWidgets.overlays.getOutputDirTracker(), opt.outputDir);
+    updateTextEditText(fWidgets.overlays.getOutputDirHandle(), opt.outputDir);
   }
 
   void syncWidgets() {
-    const auto m = fTracker.getModel();
+    const auto m = fMainReader.get();
     syncCropOverlay(m);
     syncViewportUiMode(m);
     syncHudBadge(m);
@@ -449,17 +472,17 @@ private:
 
   void syncTextBoxes(const MainModel m) {
     if (m.helpText.length > 0) {
-      updateTextBoxContent(fWidgets.overlays.getHelpTextBoxTracker(),
+      updateTextBoxContent(fWidgets.overlays.getHelpTextBoxHandle(),
         m.helpText);
     }
-    updateTextBoxContent(fWidgets.overlays.getInfoTextBoxTracker(), m.infoText);
+    updateTextBoxContent(fWidgets.overlays.getInfoTextBoxHandle(), m.infoText);
   }
 
   void syncUiScaleDialog(int percent) {
     import std.conv : to;
 
     const string text = percent.to!string ~ "%";
-    updateTextEditText(fWidgets.overlays.getUiScaleTracker(), text);
+    updateTextEditText(fWidgets.overlays.getUiScaleHandle(), text);
     updateCaption(
       fWidgets.overlays.optionsUiScaleLabel, "UI scale: " ~ text
     );
@@ -522,7 +545,7 @@ private:
           fScaleWidthFocusRequested = false;
           focusScaleWidth();
         } else {
-          fUi.focusWidget(firstWidgetOfTab(fTracker.getModel().optionsTab));
+          fUi.focusWidget(firstWidgetOfTab(fMainReader.get().optionsTab));
         }
       } else if (kind == OverlayKind.tutorial) {
         fUi.focusWidget(fWidgets.overlays.tutorial.header);
@@ -534,12 +557,12 @@ private:
   /// replaces the width.
   void focusScaleWidth() {
     Widget field = fWidgets.overlays.optionsScaleWEdit;
-    auto tracker = &field.components.textEdit.tracker;
-    auto ed = tracker.edit();
-    ed.selStart = 0;
-    ed.selEnd = ed.text.length;
-    ed.cursor = ed.text.length;
-    tracker.commit(ed);
+    auto h = fWidgets.overlays.getScaleWidthHandle();
+    h.mutate((ed) {
+      ed.selStart = 0;
+      ed.selEnd = ed.text.length;
+      ed.cursor = ed.text.length;
+    });
     fUi.focusWidget(field);
   }
 
@@ -650,15 +673,15 @@ private:
       updateCaption(fWidgets.noVideoLabel, "No video");
     }
     const bool wantNone = (targetName.length == 0);
-    if (sw.tracker.getModel().selectNone != wantNone ||
-        sw.tracker.getModel().activeName != targetName) {
-      auto sm = sw.tracker.edit();
-      if (wantNone) {
-        sm.clearSelection();
-      } else {
-        sm.selectName(targetName);
-      }
-      sw.tracker.commit(sm);
+    auto h = fWidgets.videoContentHandle.get();
+    if (h.get().selectNone != wantNone || h.get().activeName != targetName) {
+      h.mutate((sm) {
+        if (wantNone) {
+          sm.clearSelection();
+        } else {
+          sm.selectName(targetName);
+        }
+      });
     }
   }
 
@@ -752,16 +775,17 @@ private:
     Widget combo = fWidgets.overlays.optionsContainerCombo;
     updateInputEnabled(combo, opt.reencode);
     const size_t index = cast(size_t) opt.reencodeContainer;
-    if (fWidgets.overlays.getContainerTracker().getModel().selected == index) {
+    auto h = fWidgets.overlays.getContainerHandle();
+    if (h.get().selected == index) {
       return;
     }
-    auto ed = fWidgets.overlays.getContainerTracker().edit();
-    ed.selected = index;
-    fWidgets.overlays.getContainerTracker().commit(ed);
+    h.mutate((ed) {
+      ed.selected = index;
+    });
   }
 
   void syncCodecOptions(const OptionsModel opt) {
-    const auto m = fTracker.getModel();
+    const auto m = fMainReader.get();
     const bool videoOn = opt.reencode && m.hasVideo && opt.videoCodecEnabled;
     const auto vList = videoCodecsForContainer(opt.reencodeContainer);
     string[] vItems;
@@ -773,7 +797,7 @@ private:
       }
     }
     syncComboItemsAndSelection(
-      fWidgets.overlays.getVideoCodecTracker(), vItems, vSel
+      fWidgets.overlays.getVideoCodecHandle(), vItems, vSel
     );
     updateInputEnabled(fWidgets.overlays.optionsVideoCodecCombo, videoOn);
 
@@ -789,9 +813,9 @@ private:
     updateInputEnabled(
       fWidgets.overlays.optionsProresProfileCombo, videoOn && isProres
     );
-    updateTextEditInt(fWidgets.overlays.getVideoQualityTracker(), opt.videoCrf);
+    updateTextEditInt(fWidgets.overlays.getVideoQualityHandle(), opt.videoCrf);
     selectComboItem(
-      fWidgets.overlays.getProresProfileTracker(),
+      fWidgets.overlays.getProresProfileHandle(),
       cast(size_t) opt.proresProfile
     );
 
@@ -807,7 +831,7 @@ private:
       }
     }
     syncComboItemsAndSelection(
-      fWidgets.overlays.getAudioCodecTracker(), aItems, aSel
+      fWidgets.overlays.getAudioCodecHandle(), aItems, aSel
     );
     updateInputEnabled(fWidgets.overlays.optionsAudioCodecCombo, audioOn);
     const bool hasBitrate = audioBitrateDefault(opt.audioCodec) > 0;
@@ -815,23 +839,23 @@ private:
       fWidgets.overlays.optionsAudioBitrateEdit, audioOn && hasBitrate
     );
     updateTextEditInt(
-      fWidgets.overlays.getAudioBitrateTracker(), opt.audioBitrateKbps
+      fWidgets.overlays.getAudioBitrateHandle(), opt.audioBitrateKbps
     );
   }
 
   static void syncComboItemsAndSelection(
-    ref ModelTracker!ComboBoxModel tracker,
+    ModelHandle!ComboBoxModel handle,
     const string[] items,
     size_t selected
   ) {
-    const auto cur = tracker.getModel();
+    const auto cur = handle.get();
     if (cur.items == items && cur.selected == selected) {
       return;
     }
-    auto ed = tracker.edit();
-    ed.items = items.dup;
-    ed.selected = selected;
-    tracker.commit(ed);
+    handle.mutate((ed) {
+      ed.items = items.dup;
+      ed.selected = selected;
+    });
   }
 
   void syncRotateOptions(const OptionsModel opt) {
@@ -839,43 +863,24 @@ private:
       fWidgets.overlays.optionsRotateCombo, opt.rotateEnabled
     );
     const size_t index = cast(size_t) opt.rotateAngle;
-    auto tracker = &fWidgets.overlays.getRotateAngleTracker();
-    if (tracker.getModel().selected == index) {
+    auto handle = fWidgets.overlays.getRotateAngleHandle();
+    if (handle.get().selected == index) {
       return;
     }
-    auto ed = tracker.edit();
-    ed.selected = index;
-    tracker.commit(ed);
-  }
-
-  void syncThemeCombos() {
-    const ThemeModel theme = fThemeTracker.getModel();
-    selectComboItem(
-      fWidgets.overlays.getThemeTracker(), cast(size_t) theme.getKind()
-    );
-    selectComboItem(
-      fWidgets.overlays.getControlLookTracker(),
-      cast(size_t) theme.getLook()
-    );
-  }
-
-  void syncSettingsCombos() {
-    const UiSettingsModel settings = fSettingsTracker.getModel();
-    selectComboItem(
-      fWidgets.overlays.getMouseOpenActionTracker(),
-      cast(size_t) settings.getMouseOpenAction()
-    );
+    handle.mutate((ed) {
+      ed.selected = index;
+    });
   }
 
   static void selectComboItem(
-    ref ModelTracker!ComboBoxModel tracker, size_t index
+    ModelHandle!ComboBoxModel handle, size_t index
   ) {
-    if (tracker.getModel().selected == index) {
+    if (handle.get().selected == index) {
       return;
     }
-    auto ed = tracker.edit();
-    ed.selected = index;
-    tracker.commit(ed);
+    handle.mutate((ed) {
+      ed.selected = index;
+    });
   }
 
   void syncCropOptions(const OptionsModel opt) {
@@ -898,11 +903,11 @@ private:
       updateReadOnly(w, !opt.cropEnabled);
     }
 
-    updateTextEditInt(fWidgets.overlays.getCropLeftTracker(), opt.cropRect.x);
-    updateTextEditInt(fWidgets.overlays.getCropTopTracker(), opt.cropRect.y);
-    updateTextEditInt(fWidgets.overlays.getCropWidthTracker(), opt.cropRect.w);
+    updateTextEditInt(fWidgets.overlays.getCropLeftHandle(), opt.cropRect.x);
+    updateTextEditInt(fWidgets.overlays.getCropTopHandle(), opt.cropRect.y);
+    updateTextEditInt(fWidgets.overlays.getCropWidthHandle(), opt.cropRect.w);
     updateTextEditInt(
-      fWidgets.overlays.getCropHeightTracker(), opt.cropRect.h
+      fWidgets.overlays.getCropHeightHandle(), opt.cropRect.h
     );
 
     // While scaling, the output size is checked on the Scale tab instead.
@@ -941,8 +946,8 @@ private:
     }
 
     const ScaleSize size = opt.outputScaleSize();
-    updateTextEditInt(fWidgets.overlays.getScaleWidthTracker(), size.w);
-    updateTextEditInt(fWidgets.overlays.getScaleHeightTracker(), size.h);
+    updateTextEditInt(fWidgets.overlays.getScaleWidthHandle(), size.w);
+    updateTextEditInt(fWidgets.overlays.getScaleHeightHandle(), size.h);
     updateCaption(
       fWidgets.overlays.optionsScaleSourceLabel,
       hasVideo ? formatScaleSource(opt) : ""
@@ -973,8 +978,8 @@ private:
     st.sourceWidth = opt.sourceWidth;
     st.sourceHeight = opt.sourceHeight;
     st.sourceSar = opt.sourceSar;
-    syncCropOverlay(fTracker.getModel());
-    syncZoom(fTracker.getModel());
+    syncCropOverlay(fMainReader.get());
+    syncZoom(fMainReader.get());
     fWidgets.cropOverlay.update(WidgetUpdateScope.visuals);
   }
 
@@ -1022,7 +1027,7 @@ private:
       fWidgets.statusModeLabel,
       opt.requiresReencode() ? "Reencode" : "Smartcut"
     );
-    const bool hasAudio = fTracker.getModel().hasAudio;
+    const bool hasAudio = fMainReader.get().hasAudio;
     const bool kept = hasAudio && opt.keepAudio;
     updateIcon(
       fWidgets.statusAudioIcon,
@@ -1044,10 +1049,10 @@ private:
     updateVisibility(fWidgets.videoScrollbarX, layout.barX);
     updateVisibility(fWidgets.videoScrollbarY, layout.barY);
     updateScrollModel(
-      fWidgets.videoScrollModelX, panRange(zoom, g, PanAxis.x)
+      fWidgets.videoScrollModelX.get(), panRange(zoom, g, PanAxis.x)
     );
     updateScrollModel(
-      fWidgets.videoScrollModelY, panRange(zoom, g, PanAxis.y)
+      fWidgets.videoScrollModelY.get(), panRange(zoom, g, PanAxis.y)
     );
   }
 
@@ -1132,47 +1137,47 @@ void updateInsets(Widget w, float right, float bottom) {
   }
 }
 
-void updateScrollModel(ScrollbarModel model, in PanRange range) {
+void updateScrollModel(ModelHandle!ScrollbarModel handle, in PanRange range) {
   import std.math : lround;
 
   const long maxOffset = lround(range.maxOffset);
   const long visible = range.visible > 1.0f ? lround(range.visible) : 1;
   const long step = visible > 10 ? visible / 10 : 1;
   const long offset = lround(range.offset);
+  const auto model = handle.get();
   if (model.max == maxOffset && model.visibleSize == visible
       && model.stepSize == step && model.value == offset) {
     return;
   }
-  auto tracker = ModelTracker!ScrollbarModel(model);
-  auto edit = tracker.edit();
-  edit.updateMetrics(0, maxOffset, visible, step, offset);
-  tracker.commit(edit);
+  handle.mutate((edit) {
+    edit.updateMetrics(0, maxOffset, visible, step, offset);
+  });
 }
 
 void updateTextEditInt(
-  ref ModelTracker!TextEditModel tracker,
+  ModelHandle!TextEditModel handle,
   int value
 ) {
   import std.conv : to;
 
-  updateTextEditText(tracker, to!string(value));
+  updateTextEditText(handle, to!string(value));
 }
 
-/// Shows `text` in the edit of `tracker` with the caret at its end; a no-op
+/// Shows `text` in the edit of `handle` with the caret at its end; a no-op
 /// when it already shows `text`.
 void updateTextEditText(
-  ref ModelTracker!TextEditModel tracker,
+  ModelHandle!TextEditModel handle,
   string text
 ) {
-  if (tracker.getModel().text == text) {
+  if (handle.get().text == text) {
     return;
   }
-  auto ed = tracker.edit();
-  ed.text = text;
-  ed.cursor = text.length;
-  ed.selStart = 0;
-  ed.selEnd = 0;
-  tracker.commit(ed);
+  handle.mutate((ed) {
+    ed.text = text;
+    ed.cursor = text.length;
+    ed.selStart = 0;
+    ed.selEnd = 0;
+  });
 }
 
 string formatSizeWarning(in ScaleSize size) {
@@ -1215,13 +1220,13 @@ void updateIcon(Widget w, in VectorIcon icon) {
 }
 
 void updateTextBoxContent(
-  ref ModelTracker!ScrollableTextBoxModel tracker,
+  ModelHandle!ScrollableTextBoxModel handle,
   string text
 ) {
-  if (tracker.getModel().text != text) {
-    auto edit = tracker.edit();
-    edit.text = text;
-    tracker.commit(edit);
+  if (handle.get().text != text) {
+    handle.mutate((edit) {
+      edit.text = text;
+    });
   }
 }
 
@@ -1361,13 +1366,13 @@ unittest {
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
@@ -1438,13 +1443,13 @@ unittest {
   auto stream = new VideoStream(new VideoFrameQueue(2), new SystemClock());
   auto initModel = new MainModel();
   initModel.hasVideo = true;
-  auto modelTracker = ModelTracker!MainModel(initModel);
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(initModel);
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events)
     .withStream(stream);
   auto view = new MainView(vp);
@@ -1477,13 +1482,13 @@ unittest {
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
@@ -1501,7 +1506,7 @@ unittest {
   assert(view.fWidgets.overlays.infoCard.visible);
   assert(!view.fWidgets.overlays.exportCard.visible);
   assert(activeDialog(ui) is view.fWidgets.overlays.infoCard);
-  assert(view.fWidgets.overlays.getInfoTextBoxTracker().getModel().text
+  assert(view.fWidgets.overlays.getInfoTextBoxHandle().get().text
     == "Stream #0: h264");
   assert(stbv.textView(view.fWidgets.overlays.infoTextBox)
     .components.textView.getText() == "Stream #0: h264");
@@ -1520,10 +1525,10 @@ unittest {
   // The log appends lines and clears.
   view.appendExportLogLines(["first", "second"]);
   view.appendExportLogLines(["third"]);
-  assert(view.fWidgets.overlays.getExportLogTracker().getModel().text
+  assert(view.fWidgets.overlays.getExportLogHandle().get().text
     == "first\nsecond\nthird");
   view.clearExportLog();
-  assert(view.fWidgets.overlays.getExportLogTracker().getModel().text == "");
+  assert(view.fWidgets.overlays.getExportLogHandle().get().text == "");
 
   // Switching overlays replaces the dialog instead of stacking it.
   assert(view.fWidgets.overlays.exportCard.visible);
@@ -1574,13 +1579,13 @@ unittest {
   import yvidtrim.commands : registerYvidtrimCommands;
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
 
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 
@@ -1728,11 +1733,11 @@ unittest {
   assert(view.fWidgets.overlays.optionsCropYEdit.inputEnabled);
   assert(view.fWidgets.overlays.optionsCropWEdit.inputEnabled);
   assert(view.fWidgets.overlays.optionsCropHEdit.inputEnabled);
-  assert(view.fWidgets.overlays.getCropLeftTracker().getModel().text == "10");
-  assert(view.fWidgets.overlays.getCropTopTracker().getModel().text == "20");
-  assert(view.fWidgets.overlays.getCropWidthTracker().getModel().text == "640");
+  assert(view.fWidgets.overlays.getCropLeftHandle().get().text == "10");
+  assert(view.fWidgets.overlays.getCropTopHandle().get().text == "20");
+  assert(view.fWidgets.overlays.getCropWidthHandle().get().text == "640");
   assert(
-    view.fWidgets.overlays.getCropHeightTracker().getModel().text == "480"
+    view.fWidgets.overlays.getCropHeightHandle().get().text == "480"
   );
   assert(!view.fWidgets.overlays.optionsCropWarnLabel.visible);
   assert(!view.fWidgets.overlays.optionsCropPadCheckbox.visible);
@@ -1845,8 +1850,8 @@ unittest {
   scaleOpt.sourceWidth = 1920;
   scaleOpt.sourceHeight = 1080;
   view.syncExportOptions(scaleOpt);
-  assert(ow.getScaleWidthTracker().getModel().text == "1920");
-  assert(ow.getScaleHeightTracker().getModel().text == "1080");
+  assert(ow.getScaleWidthHandle().get().text == "1920");
+  assert(ow.getScaleHeightHandle().get().text == "1080");
   assert(ow.optionsScaleSourceLabel.components.textLabel.caption
     == "Source: 1920x1080");
   assert(!ow.optionsScalePadCheckbox.visible);
@@ -1863,7 +1868,7 @@ unittest {
   view.syncExportOptions(scaleOpt);
   assert(ow.optionsScaleSourceLabel.components.textLabel.caption
     == "Source: 1920x1080, crop 301x151");
-  assert(ow.getScaleHeightTracker().getModel().text == "151");
+  assert(ow.getScaleHeightHandle().get().text == "151");
   assert(ow.optionsScaleWarnLabel.visible);
   assert(ow.optionsScalePadCheckbox.visible);
   assert(!ow.optionsCropWarnLabel.visible);
@@ -1920,12 +1925,12 @@ unittest {
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
@@ -2088,12 +2093,12 @@ unittest {
   registerYvidtrimCommands(ui);
   // The theme loaded at startup.
   ui.getTheme().setKind(ThemeKind.light);
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(ui.getEvents().registerSet!MainEvents("yvidtrim.main"));
   auto view = new MainView(vp);
   auto ow = view.fWidgets.overlays;
@@ -2189,12 +2194,12 @@ unittest {
   auto ui = app.getUi();
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(ui.getEvents().registerSet!MainEvents("yvidtrim.main"));
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
@@ -2282,12 +2287,12 @@ unittest {
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
   auto model = new MainModel();
   model.activeOverlay = OverlayKind.uiScale;
-  auto modelTracker = ModelTracker!MainModel(model);
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(model);
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
   app.withRootWidget(view.getRootWidget());
@@ -2336,12 +2341,12 @@ unittest {
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
   view.syncForTest();
@@ -2415,12 +2420,12 @@ unittest {
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto modelTracker = ModelTracker!MainModel(new MainModel());
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto modelTracker = ui.getModelStore().registerShared(new MainModel());
+  auto sbTracker = ui.getModelStore().registerShared(new ScrollbarModel());
   MainViewParams vp;
   vp.withUi(ui)
-    .withModelTracker(modelTracker)
-    .withScrollbarTracker(sbTracker)
+    .withMainReader(modelTracker.reader())
+    .withScrollbarHandle(sbTracker)
     .withEvents(events);
   auto view = new MainView(vp);
 

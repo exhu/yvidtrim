@@ -21,7 +21,8 @@ import yguilib.controls.scrollbars : DragState, ScrollbarBuilder,
   ScrollbarModel, ScrollPos;
 import yguilib.controls.tabcontrol : TabIndex;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
+import std.typecons : Nullable;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -175,15 +176,16 @@ struct MainViewWidgets {
   Widget content;
   Widget videoViewport;
   Widget videoContentSwitcher;
+  Nullable!(ModelHandle!SwitcherModel) videoContentHandle;
   Widget videoSurface;
   Widget noVideoLabel;
   Widget cropOverlay;
   CropOverlayState cropOverlayState;
   /// Reports the viewport size; has no looks.
   Widget videoSizeProbe;
-  /// Pan scrollbars of a zoomed video, and their models.
+  /// Pan scrollbars of a zoomed video, and their model handles.
   Widget videoScrollbarX, videoScrollbarY;
-  ScrollbarModel videoScrollModelX, videoScrollModelY;
+  Nullable!(ModelHandle!ScrollbarModel) videoScrollModelX, videoScrollModelY;
   Widget hudBadge;
   BusyIndicatorWidgets busyIndicator;
   Widget videoTimecodeOverlay;
@@ -225,7 +227,7 @@ struct MainViewWidgets {
 MainViewWidgets makeMainViewWidgets(
   UiSystem ui,
   VideoStream stream,
-  ref ModelTracker!ScrollbarModel sbTracker,
+  ModelHandle!ScrollbarModel sbHandle,
   in MainEvents events,
   in TransportStyle transportStyle
 ) {
@@ -236,7 +238,7 @@ MainViewWidgets makeMainViewWidgets(
 
   buildViewport(ui, widgets, stream, events);
   widgets.timeline = buildTimelineBar(
-    ui, widgets.content, sbTracker,
+    ui, widgets.content, sbHandle,
     events.timelineSeek.id, events.timelineDrag.id
   );
   const cmds = ui.getCommands().getEventRegistry().set!YvidtrimCommands();
@@ -490,8 +492,10 @@ void buildViewport(
 
   auto swModel = new SwitcherModel();
   swModel.selectName(stream !is null ? "videoSurface" : "noVideoLabel");
-  ui.getModelStore().registerForWidget(widgets.videoViewport, swModel);
-  auto swTracker = ModelTracker!SwitcherModel(swModel);
+  auto swHandle = ui.getModelStore().registerForWidget(
+    widgets.videoViewport, swModel
+  );
+  widgets.videoContentHandle = swHandle;
 
   widgets.videoContentSwitcher = WidgetBuilder.make(ui)
     .parent(widgets.videoViewport)
@@ -505,7 +509,7 @@ void buildViewport(
     .flexColumn()
     .justify(JustifyContent.center)
     .alignItems(AlignItems.center)
-    .switcher(swTracker)
+    .switcherHandle(swHandle)
     .build();
 
   widgets.videoSurface = makeVideoSurfaceWidget(
@@ -590,15 +594,19 @@ void buildVideoScrollbars(
   ref MainViewWidgets widgets,
   in MainEvents events
 ) {
-  widgets.videoScrollModelX = new ScrollbarModel();
-  widgets.videoScrollModelY = new ScrollbarModel();
+  widgets.videoScrollModelX = ui.getModelStore().registerForWidget(
+    widgets.videoViewport, new ScrollbarModel()
+  );
+  widgets.videoScrollModelY = ui.getModelStore().registerForWidget(
+    widgets.videoViewport, new ScrollbarModel()
+  );
   widgets.videoScrollbarX = makeVideoScrollbar(
     ui, widgets.videoViewport, FlexDirection.row,
-    widgets.videoScrollModelX, events.videoScrollX.id
+    widgets.videoScrollModelX.get(), events.videoScrollX.id
   );
   widgets.videoScrollbarY = makeVideoScrollbar(
     ui, widgets.videoViewport, FlexDirection.column,
-    widgets.videoScrollModelY, events.videoScrollY.id
+    widgets.videoScrollModelY.get(), events.videoScrollY.id
   );
 }
 
@@ -606,7 +614,7 @@ Widget makeVideoScrollbar(
   UiSystem ui,
   Widget parent,
   FlexDirection direction,
-  ScrollbarModel model,
+  ModelHandle!ScrollbarModel modelHandle,
   EventId changed
 ) {
   const bool isRow = direction == FlexDirection.row;
@@ -619,7 +627,7 @@ Widget makeVideoScrollbar(
   ScrollbarBuilder sb;
   Widget bar = sb
     .name(isRow ? "videoScrollbarX" : "videoScrollbarY")
-    .model(model)
+    .modelHandle(modelHandle)
     .event(changed)
     .direction(direction)
     .thickness(zoomBarSize)
@@ -1125,9 +1133,9 @@ unittest {
   registerStandardControls(ui);
   registerYvidtrimCommands(ui);
   const events = ui.getEvents().registerSet!MainEvents("yvidtrim.main");
-  auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+  auto sbHandle = ui.getModelStore().registerShared(new ScrollbarModel());
   auto widgets = makeMainViewWidgets(
-    ui, null, sbTracker, events, TransportStyle.init
+    ui, null, sbHandle, events, TransportStyle.init
   );
 
   assert(widgets.root !is null);
