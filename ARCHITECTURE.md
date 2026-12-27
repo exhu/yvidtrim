@@ -62,8 +62,8 @@ yvidtrim/
 │   │   │                  # text_edit_state, graphemes, focus*, key_events
 │   │   ├── video/         # frame (+VideoEos), frame_queue, clock, producer
 │   │   └── utils/, internal/  # debugdraw, screenshot, uiscale; UiSystemImpl,
-│   │                          # common, controller_stack, frame_clock, …
-│   │                          # dir_reader (daemon threads), user_dirs
+│   │                          # event_loop, controller_stack, frame_clock,
+│   │                          # common, dir_reader (daemon threads), user_dirs
 │   ├── yguilib-clibs/     # Private C wrappers: SDL3{,_ttf,_image}, fontconfig
 │   └── examples/, benchmarks/, assets/ # helloworld; textbench; import("")
 ├── yvidtrim-clibs/        # SDL3 audio, FFmpeg decode (VAAPI w/ sw fallback)
@@ -166,16 +166,15 @@ selection and sends `FileDialogEvents.result` once closed.
 
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
-Phase 2: UiSystemImpl.runPhase2Updates() (Effects { update, view, quit })
-  ├─► Phase 2a (if any update requested; pull model, broadcast):
-  │     ├─► Controller.update() on ALL active (view|quit; !update)
-  │     └─► SystemPhase.update: WidgetSystem.update(ctx)
-  ├─► Phase 2b (due timers in TimerService, then frames in FrameClock):
-  │     ├─► Controller.onTimer(id, dt), onFrame(time) ──► Effects
-  │     └─► WidgetSystem.onTimer(ctx, id, dt), onFrame(ctx, time)
+EventLoop.runStep() (internal/event_loop.d; LoopStep state, uniform quit):
+  ├─► 1. drainEventsPhase(): capture -> ctrls -> bubble; systemUpdate wakes
+  │        SystemPhase.update only (hover/press -> StateLook, no ctrl broadcast)
+  ├─► 2. flushUpdatesPhase(): Controller.update() (if broadcast) + SystemPhase
+  ├─► 3. runTimedPhase(): TimerService.onTimer, FrameClock.onFrame -> Effects
+  ├─► 4. flushUpdatesPhase(): same-step sync for timed Effects.update (O(1))
   ▼
-Phase 3: dirty Controller.updateView() (oldest first) ──► View.update()
-  └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
+  5. presentPhase(): dirty Controller.updateView() (oldest first) -> View.update
+       └─► tracker.update(), set fields ──► widget.update(scope) (UpdateChecker)
 ```
 
 ### 3. Layout & Render Pipeline Pass
