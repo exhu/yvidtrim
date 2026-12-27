@@ -479,24 +479,6 @@ class UiSystemImpl : UiSystem {
     w.release();
   }
 
-  /**
-   * Handles the queued events with the drain, update and render steps of the
-   * event loop, without waiting for SDL events or timers. Used by
-   * `runQueuedEvents`.
-   */
-  void runQueuedSteps() {
-    // The second batch holds the update that the first one requested.
-    foreach (_; 0 .. 2) {
-      // Fresh in each step, as in `runEventLoopStep`: views dirtied by one
-      // step are not updated again by the next.
-      EventStepLists lists;
-      const EventBatchResult batch = drainMessageBus(lists);
-      runPhase2Updates(lists, batch.updateRequested);
-      runPhase3Render(lists, batch.needRender);
-      lists.frameRan = false;
-    }
-  }
-
   override void mainEventLoop() {
     if (yguilib_sdl3_init() != 0) {
       throw new Exception("Failed to initialize SDL3");
@@ -647,12 +629,67 @@ package(yguilib):
     return controllers.activeOrNull();
   }
 
+  bool hasPendingQueuedWork() {
+    return messageBus.hasPending();
+  }
+
+  bool runStepBody() {
+    LoopStep step;
+    drainEventsPhase(step);
+    if (!step.keepRunning) {
+      return false;
+    }
+    flushUpdatesPhase(step);
+    if (!step.keepRunning) {
+      return false;
+    }
+    runTimedPhase(step);
+    if (!step.keepRunning) {
+      return false;
+    }
+    flushUpdatesPhase(step);
+    if (!step.keepRunning) {
+      return false;
+    }
+    presentPhase(step);
+    return true;
+  }
+
   version (unittest) {
+    /**
+     * Test-only helper: handles queued events with up to two non-blocking
+     * loop steps (without waiting for SDL events). Compiled only under
+     * `version (unittest)`; used by `runQueuedEvents`.
+     */
+    void runQueuedSteps()() {
+      // Step 0 always runs (handles queued events, syncTheme, dirty tree).
+      // Step 1 drains follow-up events or updates queued during step 0.
+      foreach (i; 0 .. 2) {
+        if (i > 0 && !hasPendingQueuedWork()) {
+          break;
+        }
+        if (!runStepBody()) {
+          break;
+        }
+      }
+    }
+
+    /// Test helper: runs one non-blocking loop step without waiting for SDL.
+    bool stepForTest() {
+      return runStepBody();
+    }
+
+    /// Test helper: runs Phase 3 (updateView, syncTheme, renderIfNeeded).
+    void presentForTest() {
+      LoopStep step;
+      presentPhase(step);
+    }
+
     /// Test helper: dispatches `ev` through the capture, controller and
     /// bubble passes like the main loop does.
     void dispatchForTest(AppEvent ev) {
-      EventStepLists lists;
-      dispatchDiscreteEvent(ev, lists);
+      LoopStep step;
+      dispatchDiscreteEvent(ev, step);
     }
 
     /// Test helper: removes and returns the queued events.
@@ -733,17 +770,29 @@ private:
   }
   alias ControllerDirtyList = SmallBuffer!(Controller, 16);
 
-  struct EventStepLists {
-    ControllerDirtyList dirtyViews;
-    /// Requested frames ran in this step.
-    bool frameRan;
-  }
-
-  struct EventBatchResult {
+  struct LoopStep {
     bool keepRunning = true;
-    /// Some source asked for Phase 2a `update()` on all controllers.
-    bool updateRequested = false;
-    bool needRender = false;
+    /// Phase 2: run Controller.update() on all active controllers and
+    /// SystemPhase.update on widget systems.
+    bool broadcastUpdate = false;
+    /// Phase 2: run SystemPhase.update only (wired in Phase 02).
+    bool systemUpdate = false;
+    /// Phase 3: run widget pipeline even when rootWidget is not yet dirty.
+    bool pipelinePass = false;
+    /// True when FrameClock ran at least one onFrame callback in this step.
+    bool frameRan = false;
+    ControllerDirtyList dirtyViews;
+
+    void applyEffects(Controller ctrl, in Effects eff) {
+      assert(ctrl !is null);
+      broadcastUpdate |= eff.update;
+      if (eff.view) {
+        dirtyViews.addUnique(ctrl);
+      }
+      if (eff.quit) {
+        keepRunning = false;
+      }
+    }
   }
 
   void enqueueSdlEvent(in yguilib_sdl3_Event sdlEv) {
@@ -819,24 +868,19 @@ private:
   /**
    * Dispatches a discrete event in three passes:
    * 1. capture: `SystemPhase.capture` widget systems; consumed -> done.
-   * 2. controllers from newest (active) to oldest, stopping on `consume`.
-   *    Blocking barrier: while `hasBlockingInputContext()`, raw input events
-   *    (keyboard, text, mouse, wheel) skip all controllers.
+   * 2. controllers from newest (active) to oldest, stopping on `consume` or
+   *    quit. Blocking barrier: while `hasBlockingInputContext()`, raw input
+   *    events (keyboard, text, mouse, wheel) skip all controllers.
    * 3. bubble: `SystemPhase.event` widget systems, unless a controller
-   *    consumed the event.
+   *    consumed the event or quit was requested.
    * Without a consuming controller, `windowClose`/`appQuit` then quit.
-   * Returns EventBatchResult with keepRunning = false if quit was requested.
    */
-  EventBatchResult dispatchDiscreteEvent(
-    AppEvent event,
-    ref EventStepLists lists
-  ) {
+  void dispatchDiscreteEvent(AppEvent event, ref LoopStep step) {
     assert(
       event.getKind() != AppEvent.Kind.widgetSystem,
       "widgetSystem events bypass the controller stack"
     );
-    EventBatchResult batch;
-    batch.needRender = handleMainWindowEvent(event);
+    step.pipelinePass |= handleMainWindowEvent(event);
     if (event.getKind() == AppEvent.Kind.windowFocusLost &&
         fCapturedWidget !is null) {
       leaveCapturedMode();
@@ -846,87 +890,57 @@ private:
       event,
       fMainWindow
     );
-    batch.needRender |= captured.requestUpdateView;
+    step.pipelinePass |= captured.requestUpdateView;
     if (captured.consumed) {
-      return batch;
+      return;
     }
 
-    const ControllerPassResult ctrlRes = dispatchToControllers(
-      event,
-      lists
-    );
-    batch.updateRequested |= ctrlRes.update;
-    if (ctrlRes.quit) {
-      batch.keepRunning = false;
-      return batch;
-    }
-    if (ctrlRes.consumed) {
-      return batch;
+    if (dispatchToControllers(event, step)) {
+      return;
     }
 
-    batch.needRender |= pipeline.handleEvent(
+    step.pipelinePass |= pipeline.handleEvent(
       event,
       fMainWindow
     ).requestUpdateView;
     if (event.getKind() == AppEvent.Kind.windowClose ||
         event.getKind() == AppEvent.Kind.appQuit) {
-      batch.keepRunning = false;
+      step.keepRunning = false;
     }
-    return batch;
-  }
-
-  /// Outcome of the controller pass of `dispatchDiscreteEvent`.
-  struct ControllerPassResult {
-    /// A controller returned `Effects.quit` (the pass stopped there).
-    bool quit;
-    /// A controller consumed the event (the pass stopped there).
-    bool consumed;
-    /// A controller returned `Effects.update`.
-    bool update;
   }
 
   /**
-   * Runs `handleEvent` on the controllers from newest to oldest, stopping
-   * on `consume` or quit; records view and model update requests in `lists`.
+   * Runs `handleEvent` on controllers from newest to oldest, stopping on
+   * `consume` or quit; records effects in `step`. Returns true if handled
+   * (consumed or quit).
    */
-  ControllerPassResult dispatchToControllers(
-    AppEvent event,
-    ref EventStepLists lists
-  ) {
+  bool dispatchToControllers(AppEvent event, ref LoopStep step) {
     const bool inputBlocked = (event.isKeyboardEvent() ||
       event.isMouseEvent() || event.isGamepadEvent()) &&
       hasBlockingInputContext();
     if (inputBlocked) {
-      return ControllerPassResult(false, false, false);
+      return false;
     }
 
     SmallBuffer!(Controller, 16) activeBuf;
     snapshotControllers(activeBuf);
 
-    bool update = false;
     foreach_reverse (c; activeBuf[]) {
       if (c is null) {
         continue;
       }
 
       const Controller.HandleResult result = c.handleEvent(event);
-      update |= result.effects.update;
-      if (result.effects.view) {
-        lists.dirtyViews.addUnique(c);
-      }
-      if (result.effects.quit) {
-        return ControllerPassResult(true, result.consume, update);
-      }
-      if (result.consume) {
-        return ControllerPassResult(false, true, update);
+      step.applyEffects(c, result.effects);
+      if (!step.keepRunning || result.consume) {
+        return true;
       }
     }
-    return ControllerPassResult(false, false, update);
+    return false;
   }
 
-  EventBatchResult drainMessageBus(ref EventStepLists lists) {
+  void drainEventsPhase(ref LoopStep step) {
     enum size_t maxEventsPerStep = 256;
-    EventBatchResult batch;
     size_t processed = 0;
     while (processed < maxEventsPerStep) {
       if (processed > 0 && timerService.hasDueTimers(timerService.getNowNs())) {
@@ -939,34 +953,32 @@ private:
       processed++;
       AppEvent event = nullableEvent.get();
       if (event.getKind() == AppEvent.Kind.update) {
-        batch.updateRequested = true;
+        step.broadcastUpdate = true;
         continue;
       }
       if (event.getKind() == AppEvent.Kind.widgetSystem) {
         // Routed straight to its system; controllers never see it.
-        batch.needRender |= pipeline.runSystemEvent(
+        step.pipelinePass |= pipeline.runSystemEvent(
           event,
           fMainWindow
         ).requestUpdateView;
         continue;
       }
-      const EventBatchResult step = dispatchDiscreteEvent(event, lists);
-      batch.updateRequested |= step.updateRequested;
-      batch.needRender |= step.needRender;
+      dispatchDiscreteEvent(event, step);
       if (!step.keepRunning) {
-        batch.keepRunning = false;
-        return batch;
+        return;
       }
     }
-    return batch;
   }
 
-  bool runPhase2Updates(
-    ref EventStepLists lists,
-    bool updateRequested
-  ) {
-    bool keepRunning = true;
-    if (updateRequested) {
+  void flushUpdatesPhase(ref LoopStep step) {
+    if (!step.broadcastUpdate && !step.systemUpdate) {
+      return;
+    }
+    const bool runControllers = step.broadcastUpdate;
+    step.broadcastUpdate = false;
+    step.systemUpdate = false;
+    if (runControllers) {
       SmallBuffer!(Controller, 16) activeBuf;
       snapshotControllers(activeBuf);
       foreach_reverse (c; activeBuf[]) {
@@ -979,47 +991,52 @@ private:
           "Controller.update() must not return Effects.update; " ~
             "call requestUpdate() instead"
         );
-        if (eff.view) {
-          lists.dirtyViews.addUnique(c);
-        }
-        if (eff.quit) {
-          keepRunning = false;
+        step.applyEffects(c, eff);
+        if (!step.keepRunning) {
+          return;
         }
       }
-      pipeline.runUpdatePhase(fMainWindow);
     }
+    pipeline.runUpdatePhase(fMainWindow);
+  }
 
-    const long tickNowNs = timerService.getNowNs();
-    timerService.fireDueTimers(tickNowNs, (TimerEntry entry, float dt) {
+  void runTimedPhase(ref LoopStep step) {
+    const long nowNs = timerService.getNowNs();
+    timerService.fireDueTimers(nowNs, (TimerEntry entry, float dt) {
+      if (!step.keepRunning) {
+        return;
+      }
       if (auto ctrl = cast(Controller) entry.owner) {
-        const Effects eff = ctrl.onTimer(entry.id, dt);
-        keepRunning &= applyTimedEffects(ctrl, eff, lists);
+        step.applyEffects(ctrl, ctrl.onTimer(entry.id, dt));
       } else if (auto sys = cast(WidgetSystem) entry.owner) {
         pipeline.runSystemTimer(sys, fMainWindow, entry.id, dt);
       }
     });
-    return runRequestedFrames(lists) && keepRunning;
+    if (!step.keepRunning) {
+      return;
+    }
+    runRequestedFrames(step);
   }
 
-  /// Runs the due `onFrame` calls. Returns false if one of them quits.
-  bool runRequestedFrames(ref EventStepLists lists) {
+  void runRequestedFrames(ref LoopStep step) {
     const long nowNs = timerService.getNowNs();
     if (frameClock.nextWaitTimeoutMs(nowNs) < 0) {
-      return true;
+      return;
     }
-    bool keepRunning = true;
     frameClock.setRefreshHz(getFrameRateHz());
-    lists.frameRan = frameClock.runDueFrames(
+    step.frameRan = frameClock.runDueFrames(
       nowNs,
       (Object owner, in FrameTime time) {
+        if (!step.keepRunning) {
+          return;
+        }
         if (auto ctrl = cast(Controller) owner) {
-          keepRunning &= applyTimedEffects(ctrl, ctrl.onFrame(time), lists);
+          step.applyEffects(ctrl, ctrl.onFrame(time));
         } else if (auto sys = cast(WidgetSystem) owner) {
           pipeline.runSystemFrame(sys, fMainWindow, time);
         }
       }
     );
-    return keepRunning;
   }
 
   /// Display refresh rate, or a low rate while the window cannot be seen: just
@@ -1032,27 +1049,12 @@ private:
     return fMainWindow.isShown() ? fMainWindow.getRefreshHz() : hiddenHz;
   }
 
-  /// Applies the effects of `onTimer` or `onFrame` of `ctrl`. Returns false on
-  /// quit.
-  bool applyTimedEffects(
-    Controller ctrl,
-    in Effects eff,
-    ref EventStepLists lists
-  ) {
-    if (eff.update) {
-      sendAppEvent(AppEvent.makeNoRepeatUpdate());
-    }
-    if (eff.view) {
-      lists.dirtyViews.addUnique(ctrl);
-    }
-    return !eff.quit;
-  }
-
-  void runPhase3Render(ref const EventStepLists lists, bool needRender) {
-    const bool swapped = renderIfNeeded(lists.dirtyViews, needRender);
-    if (lists.frameRan) {
+  void presentPhase(ref LoopStep step) {
+    const bool swapped = renderIfNeeded(step.dirtyViews, step.pipelinePass);
+    if (step.frameRan) {
       frameClock.endFrame(
-        swapped && fMainWindow.isVsyncOn() && fMainWindow.isShown()
+        swapped && fMainWindow !is null &&
+        fMainWindow.isVsyncOn() && fMainWindow.isShown()
       );
     }
   }
@@ -1107,19 +1109,11 @@ private:
   bool runEventLoopStep() {
     waitForEventsIfIdle();
     drainSdlEvents();
-
-    EventStepLists lists;
-
-    const EventBatchResult batch = drainMessageBus(lists);
-    if (!batch.keepRunning) {
-      return false;
+    const bool keepRunning = runStepBody();
+    if (keepRunning) {
+      telemetrySampleHeap();
     }
-    if (!runPhase2Updates(lists, batch.updateRequested)) {
-      return false;
-    }
-    runPhase3Render(lists, batch.needRender);
-    telemetrySampleHeap();
-    return true;
+    return keepRunning;
   }
 
   Nullable!AppEvent nextAppEvent() {
@@ -2727,27 +2721,29 @@ unittest {
   ui.registerWidgetSystem(new OrderLogSystem(&log, capEv));
   auto ctrl = new OrderLogController(ui, &log, ctrlEv);
   ui.pushController(ctrl);
-  UiSystemImpl.EventStepLists dirty;
+  UiSystemImpl.LoopStep step;
 
-  auto res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(capEv)), dirty
+  ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(capEv)), step
   );
   assert(log == ["capture"]);
-  assert(res.keepRunning && res.needRender);
+  assert(step.keepRunning && step.pipelinePass);
 
   log = null;
-  res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(ctrlEv)), dirty
+  step = UiSystemImpl.LoopStep.init;
+  ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(ctrlEv)), step
   );
   assert(log == ["capture", "controller"]);
-  assert(res.keepRunning && !res.needRender);
+  assert(step.keepRunning && !step.pipelinePass);
 
   log = null;
-  res = ui.dispatchDiscreteEvent(
-    AppEvent.userEvent(AppEvent.UserData(bubEv)), dirty
+  step = UiSystemImpl.LoopStep.init;
+  ui.dispatchDiscreteEvent(
+    AppEvent.userEvent(AppEvent.UserData(bubEv)), step
   );
   assert(log == ["capture", "controller", "bubble"]);
-  assert(res.keepRunning && res.needRender);
+  assert(step.keepRunning && step.pipelinePass);
   ui.popController();
 }
 
@@ -2777,37 +2773,35 @@ import yguilib.settings : UiSettingsModel;
   auto edit = b.tracker(tracker)
     .contextMenu(false)
     .build(ui, root, RectF(10, 10, 100, 28));
-  UiSystemImpl.EventStepLists dirty;
 
   const AppEvent qDown = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.q, Scancode.q, 0, false)
   );
   // Unfocused: q reaches the controller.
-  ui.dispatchDiscreteEvent(qDown, dirty);
+  ui.dispatchForTest(qDown);
   assert(ctrl.seen == [AppEvent.Kind.keyDown]);
 
   // Focus (first seen by the capture pass) starts a session: captured.
   ui.focusWidget(edit);
   assert(ui.getTextInputActive());
   ctrl.seen = null;
-  ui.dispatchDiscreteEvent(qDown, dirty);
+  ui.dispatchForTest(qDown);
   assert(edit.components.textEdit.isEditing());
-  ui.dispatchDiscreteEvent(
-    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
-    dirty
+  ui.dispatchForTest(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q"))
   );
   assert(edit.components.textEdit.isEditing());
   assert(ctrl.seen.length == 0);
 
   // Return ends the session (focus stays): q is still captured.
-  ui.dispatchDiscreteEvent(AppEvent.keyEvent(
+  ui.dispatchForTest(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.return_, Scancode.return_, 0, false)
-  ), dirty);
+  ));
   assert(!edit.components.textEdit.isEditing());
   assert(ui.getFocusedWidget() is edit);
-  ui.dispatchDiscreteEvent(qDown, dirty);
+  ui.dispatchForTest(qDown);
   assert(!edit.components.textEdit.isEditing());
   // The commit's textEdited view event is queued, not dispatched here.
   assert(ctrl.seen.length == 0);
@@ -2821,28 +2815,31 @@ unittest {
   auto ui = new UiSystemImpl(null);
   auto ctrl = new OrderLogController(ui, &log, nullEventId);
   ui.pushController(ctrl);
-  UiSystemImpl.EventStepLists dirty;
+  UiSystemImpl.LoopStep step;
 
-  assert(!ui.dispatchDiscreteEvent(
-    AppEvent(AppEvent.Kind.appQuit), dirty
-  ).keepRunning);
-  assert(!ui.dispatchDiscreteEvent(
+  ui.dispatchDiscreteEvent(AppEvent(AppEvent.Kind.appQuit), step);
+  assert(!step.keepRunning);
+  step = UiSystemImpl.LoopStep.init;
+  ui.dispatchDiscreteEvent(
     AppEvent.windowEvent(
       AppEvent.Kind.windowClose,
       AppEvent.WindowData(0, 0, 0)
-    ), dirty
-  ).keepRunning);
+    ), step
+  );
+  assert(!step.keepRunning);
 
   ctrl.consumeQuit = true;
-  assert(ui.dispatchDiscreteEvent(
-    AppEvent(AppEvent.Kind.appQuit), dirty
-  ).keepRunning);
-  assert(ui.dispatchDiscreteEvent(
+  step = UiSystemImpl.LoopStep.init;
+  ui.dispatchDiscreteEvent(AppEvent(AppEvent.Kind.appQuit), step);
+  assert(step.keepRunning);
+  step = UiSystemImpl.LoopStep.init;
+  ui.dispatchDiscreteEvent(
     AppEvent.windowEvent(
       AppEvent.Kind.windowClose,
       AppEvent.WindowData(0, 0, 0)
-    ), dirty
-  ).keepRunning);
+    ), step
+  );
+  assert(step.keepRunning);
   assert(ctrl.seen == [
     AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
     AppEvent.Kind.appQuit, AppEvent.Kind.windowClose,
@@ -2927,7 +2924,6 @@ unittest {
   string[] log;
   auto plain = new OrderLogController(h.ui, &log, nullEventId);
   h.ui.pushController(plain);
-  UiSystemImpl.EventStepLists dirty;
 
   AppEvent[] inputs = [
     keyDownEvent(Keycode.q, Scancode.q, 0),
@@ -2953,7 +2949,7 @@ unittest {
   // No dialog: every event reaches the controller.
   assert(!h.ui.hasBlockingInputContext());
   foreach (ev; inputs ~ others) {
-    h.ui.dispatchDiscreteEvent(ev, dirty);
+    h.ui.dispatchForTest(ev);
   }
   assert(plain.seen.length == inputs.length + others.length);
 
@@ -2962,11 +2958,11 @@ unittest {
   assert(h.ui.hasBlockingInputContext());
   plain.seen = null;
   foreach (ev; inputs) {
-    h.ui.dispatchDiscreteEvent(ev, dirty);
+    h.ui.dispatchForTest(ev);
   }
   assert(plain.seen.length == 0);
   foreach (ev; others) {
-    h.ui.dispatchDiscreteEvent(ev, dirty);
+    h.ui.dispatchForTest(ev);
   }
   assert(plain.seen.length == others.length);
 
@@ -2978,7 +2974,7 @@ unittest {
   closeDialog(h.ui, h.a);
   assert(!h.ui.hasBlockingInputContext());
   plain.seen = null;
-  h.ui.dispatchDiscreteEvent(inputs[0], dirty);
+  h.ui.dispatchForTest(inputs[0]);
   assert(plain.seen == [AppEvent.Kind.keyDown]);
   h.ui.popController();
 }
@@ -2994,33 +2990,32 @@ unittest {
   string[] log;
   auto ctrl = new OrderLogController(h.ui, &log, nullEventId);
   h.ui.pushController(ctrl);
-  UiSystemImpl.EventStepLists dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
 
   showDialog(h.ui, h.a);
   showDialog(h.ui, h.b);
   drainCancelSenders(h.ui);
-  h.ui.dispatchDiscreteEvent(esc, dirty);
+  h.ui.dispatchForTest(esc);
   assert(drainCancelSenders(h.ui) == [h.b]);
   assert(activeDialog(h.ui) is h.b);
   assert(ctrl.seen.length == 0);
 
   // Esc with a modifier or as a repeat sends no cancel.
-  h.ui.dispatchDiscreteEvent(
-    keyDownEvent(Keycode.escape, Scancode.escape, Keymod.lshift), dirty
+  h.ui.dispatchForTest(
+    keyDownEvent(Keycode.escape, Scancode.escape, Keymod.lshift)
   );
-  h.ui.dispatchDiscreteEvent(AppEvent.keyEvent(
+  h.ui.dispatchForTest(AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.escape, Scancode.escape, 0, true)
-  ), dirty);
+  ));
   assert(drainCancelSenders(h.ui).length == 0);
 
   closeDialog(h.ui, h.b);
-  h.ui.dispatchDiscreteEvent(esc, dirty);
+  h.ui.dispatchForTest(esc);
   assert(drainCancelSenders(h.ui) == [h.a]);
 
   closeDialog(h.ui, h.a);
-  h.ui.dispatchDiscreteEvent(esc, dirty);
+  h.ui.dispatchForTest(esc);
   assert(drainCancelSenders(h.ui).length == 0);
   assert(ctrl.seen == [AppEvent.Kind.keyDown]);
   h.ui.popController();
@@ -3224,28 +3219,26 @@ import yguilib.settings : UiSettingsModel;
   auto edit = tb.tracker(tracker)
     .contextMenu(false)
     .build(h.ui, h.a, RectF(10, 10, 100, 28));
-  UiSystemImpl.EventStepLists dirty;
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
 
   showDialog(h.ui, h.a);
   h.ui.focusWidget(edit);
   assert(h.ui.getFocusedWidget() is edit);
-  h.ui.dispatchDiscreteEvent(keyDownEvent(Keycode.q, Scancode.q, 0), dirty);
-  h.ui.dispatchDiscreteEvent(
-    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q")),
-    dirty
+  h.ui.dispatchForTest(keyDownEvent(Keycode.q, Scancode.q, 0));
+  h.ui.dispatchForTest(
+    AppEvent.textEvent(AppEvent.Kind.textInput, AppEvent.TextData(1, "q"))
   );
   auto te = edit.components.textEdit;
   assert(te.isEditing());
   assert(te.getDisplayText() != "abc");
   drainCancelSenders(h.ui);
 
-  h.ui.dispatchDiscreteEvent(esc, dirty);
+  h.ui.dispatchForTest(esc);
   assert(!te.isEditing());
   assert(te.getDisplayText() == "abc");
   assert(drainCancelSenders(h.ui).length == 0);
 
-  h.ui.dispatchDiscreteEvent(esc, dirty);
+  h.ui.dispatchForTest(esc);
   assert(drainCancelSenders(h.ui) == [h.a]);
 }
 
@@ -3335,22 +3328,19 @@ unittest {
 
   void clickAt(float x, float y) {
     ui.pipeline.updateAndRender(window);
-    UiSystemImpl.EventStepLists dirty;
-    ui.dispatchDiscreteEvent(
+    ui.dispatchForTest(
       AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonDown,
         AppEvent.MouseData(0, x, y, 1, 0, 0, 1, true, 1)
-      ),
-      dirty
+      )
     );
-    ui.dispatchDiscreteEvent(
+    ui.dispatchForTest(
       AppEvent.mouseEvent(
         AppEvent.Kind.mouseButtonUp,
         AppEvent.MouseData(0, x, y, 0, 0, 0, 1, false, 1)
-      ),
-      dirty
+      )
     );
-    ui.drainMessageBus(dirty);
+    ui.stepForTest();
   }
 
   // Initial tree dispatches normally.
@@ -3451,16 +3441,14 @@ unittest {
   auto looks = ui.findWidgetSystem!StateLookSystem();
   ui.pipeline.updateAndRender(window);
 
-  /// Sends a primary button event at (`x`, 20) and runs the update phase.
+  /// Sends a primary button event at (`x`, 20) and runs the loop steps.
   void mouse(AppEvent.Kind kind, float x) {
     ui.sendAppEvent(AppEvent.mouseEvent(
       kind, AppEvent.MouseData(0, x, 20, 0, 0, 0, 1)
     ));
-    UiSystemImpl.EventStepLists lists;
-    // The second batch holds the update that the first one requested.
+    // The second step holds the follow-up event queued by the first.
     foreach (_; 0 .. 2) {
-      const batch = ui.drainMessageBus(lists);
-      ui.runPhase2Updates(lists, batch.updateRequested);
+      ui.stepForTest();
     }
   }
   void settle() {
@@ -3562,12 +3550,9 @@ unittest {
       AppEvent.Kind.keyDown,
       AppEvent.KeyData(1, Keycode.tab, Scancode.tab, Keymod.lctrl, repeat)
     ));
-    UiSystemImpl.EventStepLists lists;
-    // The second batch holds the update that the first one requested.
+    // The second step holds the update that the first one requested.
     foreach (_; 0 .. 2) {
-      const batch = ui.drainMessageBus(lists);
-      ui.runPhase2Updates(lists, batch.updateRequested);
-      ui.runPhase3Render(lists, batch.needRender);
+      ui.stepForTest();
     }
   }
 
@@ -3670,10 +3655,7 @@ unittest {
 
   void runSteps() {
     foreach (_; 0 .. 4) {
-      UiSystemImpl.EventStepLists lists;
-      const batch = ui.drainMessageBus(lists);
-      ui.runPhase2Updates(lists, batch.updateRequested);
-      ui.runPhase3Render(lists, batch.needRender);
+      ui.stepForTest();
     }
   }
 
@@ -3788,12 +3770,9 @@ import yguilib.settings : UiSettingsModel;
         AppEvent.KeyData(1, Keycode.j, Scancode.j, 0, repeat)
       ));
     }
-    UiSystemImpl.EventStepLists lists;
-    // The second batch holds the update that the first one requested.
+    // The second step holds the update that the first one requested.
     foreach (_; 0 .. 2) {
-      const batch = ui.drainMessageBus(lists);
-      ui.runPhase2Updates(lists, batch.updateRequested);
-      ui.runPhase3Render(lists, batch.needRender);
+      ui.stepForTest();
     }
   }
 
@@ -3885,16 +3864,14 @@ import yguilib.settings : UiSettingsModel;
   auto menu = findWidgetView!ComboBoxWidgetView(ui, comboBoxWidgetViewName)
     .findMenu(box);
 
-  /// Sends a primary button event at (`x`, 25) and runs the update phase.
+  /// Sends a primary button event at (`x`, 25) and runs the loop steps.
   void mouse(AppEvent.Kind kind) {
     ui.sendAppEvent(AppEvent.mouseEvent(
       kind, AppEvent.MouseData(0, x, 25, 0, 0, 0, 1)
     ));
-    UiSystemImpl.EventStepLists lists;
-    // Later batches hold the events that the earlier ones sent.
+    // Later steps hold the events that the earlier ones sent.
     foreach (_; 0 .. 3) {
-      const batch = ui.drainMessageBus(lists);
-      ui.runPhase2Updates(lists, batch.updateRequested);
+      ui.stepForTest();
     }
   }
   void settle() {
@@ -4003,10 +3980,7 @@ import yguilib.settings : UiSettingsModel;
   }
   /// The event loop steps without waiting for events.
   void step() {
-    UiSystemImpl.EventStepLists lists;
-    const batch = ui.drainMessageBus(lists);
-    ui.runPhase2Updates(lists, batch.updateRequested);
-    ui.runPhase3Render(lists, batch.needRender);
+    ui.stepForTest();
   }
   /// Delivers everything that earlier renders and syncs sent.
   void settle() {
@@ -4173,16 +4147,14 @@ unittest {
     fakeNowNs += 10_000_000L;
     assert(ui.runEventLoopStep());
     assert(tc.step == 1);
-    assert(tc.viewCalls == 1);
-    assert(tc.updateCalls == 0);
-
-    // Next step runs the update() scheduled by Effects.withUpdate(), then
-    // fires the timer again which returns Effects.withQuit().
-    fakeNowNs += 10_000_000L;
-    assert(!ui.runEventLoopStep());
     assert(tc.updateCalls == 1);
     assert(other.updateCalls == 1);
+    assert(tc.viewCalls == 1);
     assert(other.viewCalls == 0);
+
+    // Next step fires the timer again, which returns Effects.withQuit().
+    fakeNowNs += 10_000_000L;
+    assert(!ui.runEventLoopStep());
     assert(tc.step == 2);
   }
 
@@ -4393,21 +4365,19 @@ import yguilib.settings : UiSettingsModel;
 
   void step() {
     ui.pipeline.updateAndRender(window);
-    UiSystemImpl.EventStepLists dirty;
     for (auto next = ui.nextAppEvent(); !next.isNull;
         next = ui.nextAppEvent()) {
-      ui.dispatchDiscreteEvent(next.get(), dirty);
+      ui.dispatchForTest(next.get());
     }
     ui.pipeline.updateAndRender(window);
     for (auto next = ui.nextAppEvent(); !next.isNull;
         next = ui.nextAppEvent()) {
-      ui.dispatchDiscreteEvent(next.get(), dirty);
+      ui.dispatchForTest(next.get());
     }
   }
 
   void sendEv(AppEvent ev) {
-    UiSystemImpl.EventStepLists dirty;
-    ui.dispatchDiscreteEvent(ev, dirty);
+    ui.dispatchForTest(ev);
     step();
   }
 
@@ -4730,8 +4700,7 @@ unittest {
   window.rootWidget = root;
 
   void step() {
-    UiSystemImpl.EventStepLists lists;
-    ui.runPhase3Render(lists, false);
+    ui.presentForTest();
   }
   step();
   assert(!root.isTreeDirty());
@@ -4744,4 +4713,351 @@ unittest {
   root.update(WidgetUpdateScope.visuals);
   step();
   assert(!root.isTreeDirty());
+}
+
+// Same-step Effects.update from onTimer: both controllers update and render
+// in a single step with one pipeline render pass.
+unittest {
+  import yguilib.timers : invalidTimerId;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static final class RenderSpySystem : WidgetSystem {
+    int renders = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.render;
+    }
+
+    override void render(ref WidgetSystemContext ctx) {
+      renders++;
+    }
+  }
+
+  static final class TimerUpdaterCtrl : DefaultController {
+    TimerId tid = invalidTimerId;
+    int updateCalls = 0;
+    int viewCalls = 0;
+    Widget root;
+
+    this(UiSystem ui, Widget root) {
+      super(ui);
+      this.root = root;
+    }
+
+    override void onPush() {
+      tid = startTimer(10, TimerMode.oneShot);
+    }
+
+    override Effects onTimer(TimerId id, float dt) {
+      if (id == tid) {
+        return Effects.withUpdate();
+      }
+      return Effects();
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects.withView();
+    }
+
+    override void updateView() {
+      viewCalls++;
+      root.update(WidgetUpdateScope.visuals);
+    }
+  }
+
+  static final class FollowerCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects.withView();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+  auto window = new Window(100, 100, "timer_same_step_test");
+  window.create();
+  scope (exit) window.destroy();
+
+  auto ui = new UiSystemImpl(window);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  auto root = ui.makeWidget();
+  window.rootWidget = root;
+  auto spy = new RenderSpySystem();
+  ui.registerWidgetSystem(spy);
+  auto follower = new FollowerCtrl(ui);
+  auto timerCtrl = new TimerUpdaterCtrl(ui, root);
+  ui.pushController(follower);
+  ui.pushController(timerCtrl);
+
+  ui.pipeline.updateAndRender(window);
+  spy.renders = 0;
+
+  fakeNowNs += 10_000_000L;
+  assert(ui.stepForTest());
+  assert(timerCtrl.updateCalls == 1);
+  assert(follower.updateCalls == 1);
+  assert(timerCtrl.viewCalls == 1);
+  assert(follower.viewCalls == 1);
+  assert(spy.renders == 1);
+}
+
+// Same-step Effects.update from onFrame runs Controller.update() and
+// downstream updateView() in the same step.
+unittest {
+  import yguilib.timers : displayFps;
+
+  static final class FrameUpdaterCtrl : DefaultController {
+    int frameCalls = 0;
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      frameCalls++;
+      return Effects.withUpdate();
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects.withView();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  static final class DownstreamCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects.withView();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  auto down = new DownstreamCtrl(ui);
+  auto fc = new FrameUpdaterCtrl(ui);
+  ui.pushController(down);
+  ui.pushController(fc);
+
+  ui.requestControllerFrame(fc, displayFps);
+  fakeNowNs += 20_000_000L;
+  assert(ui.stepForTest());
+  assert(fc.frameCalls == 1);
+  assert(fc.updateCalls == 1);
+  assert(down.updateCalls == 1);
+  assert(fc.viewCalls == 1);
+  assert(down.viewCalls == 1);
+}
+
+// Uniform quit: Effects.withQuit() from update() stops older controllers,
+// skips pipeline update phase, skips due timers/frames, and skips updateView().
+unittest {
+  import yguilib.timers : displayFps, invalidTimerId;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static final class UpdateSpySystem : WidgetSystem {
+    int updates = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.update;
+    }
+
+    override void update(ref WidgetSystemContext ctx) {
+      updates++;
+    }
+  }
+
+  static final class QuitInUpdateCtrl : DefaultController {
+    int viewCalls = 0;
+    int timerCalls = 0;
+    int frameCalls = 0;
+    TimerId tid = invalidTimerId;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onPush() {
+      tid = startTimer(10, TimerMode.oneShot);
+    }
+
+    override Effects update() {
+      return Effects.withView() | Effects.withQuit();
+    }
+
+    override Effects onTimer(TimerId id, float dt) {
+      timerCalls++;
+      return Effects();
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      frameCalls++;
+      return Effects();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  static final class OlderCtrl : DefaultController {
+    int updateCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return Effects.withView();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  auto spy = new UpdateSpySystem();
+  ui.registerWidgetSystem(spy);
+  auto older = new OlderCtrl(ui);
+  auto quitter = new QuitInUpdateCtrl(ui);
+  ui.pushController(older);
+  ui.pushController(quitter);
+
+  ui.requestControllerFrame(quitter, displayFps);
+  quitter.requestUpdate();
+  fakeNowNs += 20_000_000L;
+  assert(!ui.stepForTest());
+  assert(older.updateCalls == 0);
+  assert(spy.updates == 0);
+  assert(quitter.timerCalls == 0);
+  assert(quitter.frameCalls == 0);
+  assert(quitter.viewCalls == 0);
+  assert(older.viewCalls == 0);
+}
+
+// Uniform quit: Effects.withQuit() from onTimer() stops remaining due timers
+// and skips due onFrame() callbacks and updateView().
+unittest {
+  import yguilib.timers : displayFps, invalidTimerId;
+
+  static final class TimerQuitCtrl : DefaultController {
+    TimerId t1 = invalidTimerId;
+    TimerId t2 = invalidTimerId;
+    int timerCalls = 0;
+    int frameCalls = 0;
+    int viewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onPush() {
+      t1 = startTimer(10, TimerMode.oneShot);
+      t2 = startTimer(10, TimerMode.oneShot);
+    }
+
+    override Effects onTimer(TimerId id, float dt) {
+      timerCalls++;
+      return Effects.withView() | Effects.withQuit();
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      frameCalls++;
+      return Effects();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  auto tc = new TimerQuitCtrl(ui);
+  ui.pushController(tc);
+  ui.requestControllerFrame(tc, displayFps);
+
+  fakeNowNs += 20_000_000L;
+  assert(!ui.stepForTest());
+  assert(tc.timerCalls == 1);
+  assert(tc.frameCalls == 0);
+  assert(tc.viewCalls == 0);
+}
+
+// Uniform quit: Effects.withQuit() from onFrame() stops remaining due
+// onFrame() callbacks and skips updateView().
+unittest {
+  import yguilib.timers : displayFps;
+
+  static final class FrameQuitCtrl : DefaultController {
+    int* sharedCalls;
+    int viewCalls = 0;
+
+    this(UiSystem ui, int* sharedCalls) {
+      super(ui);
+      this.sharedCalls = sharedCalls;
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      (*sharedCalls)++;
+      return Effects.withView() | Effects.withQuit();
+    }
+
+    override void updateView() {
+      viewCalls++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+  int calls = 0;
+  auto c1 = new FrameQuitCtrl(ui, &calls);
+  auto c2 = new FrameQuitCtrl(ui, &calls);
+  ui.pushController(c1);
+  ui.pushController(c2);
+  ui.requestControllerFrame(c1, displayFps);
+  ui.requestControllerFrame(c2, displayFps);
+
+  fakeNowNs += 20_000_000L;
+  assert(!ui.stepForTest());
+  assert(calls == 1);
+  assert(c1.viewCalls == 0);
+  assert(c2.viewCalls == 0);
 }

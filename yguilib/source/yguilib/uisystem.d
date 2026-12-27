@@ -217,16 +217,20 @@ WidgetSystem keyEventsSystem(UiSystem ui) {
   return ui.findWidgetSystem!KeyEventsSystem();
 }
 
-/**
- * Handles the queued events of a headless `ui` (from `makeHeadlessUiSystem`)
- * with the steps of the event loop, without rendering. For unit tests.
- */
-void runQueuedEvents(UiSystem ui) {
-  import yguilib.internal.uisystem_impl : UiSystemImpl;
+version (unittest) {
+  /**
+   * Handles the queued events of a headless `ui` (from `makeHeadlessUiSystem`)
+   * with the steps of the event loop, without rendering. For unit tests.
+   * Zero-arg template so external test targets instantiate it directly
+   * against non-unittest `libyguilib.a`.
+   */
+  void runQueuedEvents()(UiSystem ui) {
+    import yguilib.internal.uisystem_impl : UiSystemImpl;
 
-  auto impl = cast(UiSystemImpl) ui;
-  assert(impl !is null, "ui must be a UiSystemImpl");
-  impl.runQueuedSteps();
+    auto impl = cast(UiSystemImpl) ui;
+    assert(impl !is null, "ui must be a UiSystemImpl");
+    impl.runQueuedSteps();
+  }
 }
 
 /// Creates a headless `UiSystem` instance (with no main window) for

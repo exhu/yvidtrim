@@ -132,17 +132,19 @@ interface Controller {
    * controller.
    *
    * Return `Effects.withUpdate()` (or call `requestUpdate()`) to broadcast
-   * `update()` to all active controllers if model/logic recalculation is
-   * needed, `Effects.withView()` to request `updateView()` immediately
-   * during the current update step (e.g., preemptive animations),
-   * or `Effects.withQuit()` to exit the event loop.
+   * `update()` to all active controllers in the **same** loop step (before
+   * Phase 3 `updateView()` and rendering), just like `handleEvent()`.
+   * Return `Effects.withView()` to request `updateView()` in the current
+   * step, or `Effects.withQuit()` to exit the event loop and stop remaining
+   * callbacks in this step.
    */
   Effects onTimer(TimerId id, float dt);
 
   /// Called in Phase 2b, after the due timers, for a frame requested with
   /// `WidgetSystemHost.requestControllerFrame`. Step the animations by
-  /// `time.dtSec` and request again while some are running. Return as in
-  /// `onTimer`.
+  /// `time.dtSec` and request again while some are running. Return effects
+  /// as in `onTimer()`: `Effects.withUpdate()` broadcasts `update()` in the
+  /// same loop step before Phase 3 `updateView()` and rendering.
   Effects onFrame(in FrameTime time);
 
   void onPush();
