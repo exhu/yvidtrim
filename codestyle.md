@@ -64,7 +64,7 @@
     semantics are needed).
   - Permitted `ref` uses:
     - In-place mutation of an existing state, context, cache, or handle
-      (e.g., `ref WidgetSystemContext`, `ref ModelTracker!M`,
+      (e.g., `ref WidgetSystemContext`, `ModelHandle!M`, `ModelReader!M`,
       `stopTimer(ref TimerId)`).
     - Hot-path reusable buffers (`ref SmallBuffer`, `ref ReusableArray`,
       `ref Appender`).

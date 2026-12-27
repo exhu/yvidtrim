@@ -41,20 +41,25 @@ Phase 1: Drain SDL & MessageBus events (up to 256 per step)
   |                    consumed -> stop (never reaches controllers or bubble)
   |-- controller pass: active controllers newest -> oldest
   |                    (raw input skipped while blocking InputContext active;
-  |                     AppEvent.Kind.view always reaches controllers)
+  |                     AppEvent.Kind.view always reaches controllers;
+  |                     bool handleEvent(in AppEvent): true = consumed)
   |                    consumed -> stop
   +-- bubble pass:     SystemPhase.event (by priority)
+  (unconsumed windowClose/appQuit -> requestQuit())
 
-Phase 2a: Model updates (if any controller/event requested Effects.update)
-  |-- Controller.update() on all controllers (may mark view dirty)
-  +-- pipeline.runUpdatePhase() -> SystemPhase.update
+Phase 2a: Model convergence (bounded <= 4 passes; ModelStore dirty slots)
+  |-- onModelsChanged() on subscribed controllers & systems
+  +-- pipeline.runUpdatePhase() -> SystemPhase.update (only when
+      requestSystemUpdate() is pending)
 
-Phase 2b: Timers, then requested frames
-  |-- due controller timers (onTimer) & system timers (WidgetSystem.onTimer)
-  +-- requested frames (Controller.onFrame, WidgetSystem.onFrame)
+Phase 2b: Timers, then requested frames (+ guarded convergence pass)
+  |-- due controller timers (void onTimer) & system timers
+  |-- requested frames (void onFrame, WidgetSystem.onFrame)
+  +-- if timed work committed models -> Phase 2a convergence same step
 
-Phase 3: View sync & render (WidgetSystemPipeline.updateAndRenderTree)
-  |-- Controller.updateView() on dirty controllers (may set needRender)
+Phase 3: Presentation & render (WidgetSystemPipeline.updateAndRender)
+  |-- ModelStore dirty view callbacks (fInPresentViews assert blocks
+  |   registered model commits during presentation)
   |-- if needRender || root.isTreeDirty() || root.isTreeLayoutDirty():
   |     1. if preLayoutSystems, for each list that is empty or when
   |        treeLayoutDirty:
@@ -108,9 +113,9 @@ Key collection difference (`collect_visible.d`):
   revealed widgets from `postLayout` on.
 
 ### 3. Passes in unit tests, fails in the real app
-- **`ModelTracker` initial version trap**: `ModelTracker` starts with
+- **`ModelReader` initial version trap**: `ModelReader` starts with
   `lastSeenVersion = 0` while `VersionedModel` starts at `1`. If a test opens a
-  control before any `update()` cycle has run, the first `WidgetView.update()`
+  control before any convergence cycle has run, the first `WidgetView.update()`
   returns `true` (`0 != 1`) and forces an extra Frame 2 that never happens in
   the real app after startup.
 - **Non-zero test rects**: Tests that assign an explicit `RectF(0, 0, w, h)` to
@@ -145,21 +150,22 @@ Key collection difference (`collect_visible.d`):
   will render.
 
 ### 6. Control shows the old value until the next update
-- A shared model was changed in `updateView()` or a view's `update()`:
-  `updateView()` runs from the oldest controller on, and the standard controls
-  are the oldest, so they have already read the model. Move the change to an
-  event handler, `Controller.update()` or a timer (see `gui-widget`).
-- The change was made in a timer or handler that returned only `Effects.view`:
-  other controllers sync only on `Effects.update` or `requestUpdate()`.
+- A shared model was mutated during a Phase 3 view callback: `ModelStore`
+  debug-asserts via `fInPresentViews` against registered model commits during
+  presentation. Move the change to an event handler,
+  `Controller.onModelsChanged()`, or a timer (see `gui-widget`).
+- The view callback was not subscribed with `watchWidgetView` /
+  `watchControllerView` on the model's `ModelSlotId`, or the controller was
+  not subscribed with `watchController` to run `onModelsChanged()`.
 
 ## Single-Frame Repro Recipe
 
 When writing a regression test for a visual/layout bug, reproduce real-app
-conditions instead of letting timers or un-warmed trackers hide it:
+conditions instead of letting timers or un-warmed readers hide it:
 
-1. **Warm up first**: Run an initial `update()` + `updateAndRenderTree()`
+1. **Warm up first**: Run an initial convergence + `updateAndRender()`
    (with hidden dialogs/layers still at their real initial `RectF(0, 0, 0, 0)`)
-   so all `ModelTracker`s advance to `lastSeenVersion == 1`.
+   so all `ModelReader`s advance to `lastSeenVersion == 1`.
 2. **Trigger via one discrete event**: Dispatch the exact `keyDown` or command
    event (not a timer that overlaps window-exposed events).
 3. **Assert immediately after Frame 1**: Check child counts (e.g.

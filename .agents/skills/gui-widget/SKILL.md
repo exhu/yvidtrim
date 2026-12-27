@@ -3,10 +3,10 @@ name: gui-widget
 description: >-
   Define, scaffold, refactor, and audit GUI widgets, composite controls, and
   views (WidgetBuilder, fluent builders, ViewComponent event routing,
-  ModelTracker sync, ECS WidgetComponents), and write or change controllers.
+  ModelStore sync, ECS WidgetComponents), and write or change controllers.
   Use when constructing new widgets, pages, or views, when writing or editing
-  a Controller, its handleEvent/update/onTimer, View/Controller wiring, or
-  animation timers, when changing Widget, WidgetComponents, or constructor
+  a Controller, its handleEvent/onModelsChanged/onTimer, View/Controller wiring,
+  or animation timers, when changing Widget, WidgetComponents, or constructor
   signatures, or when moving yguilib tests to WidgetFixture.
 ---
 
@@ -54,7 +54,7 @@ Before writing code, select the pattern that matches the control's lifecycle:
 | status bar, or  |           | reusable multi- |           | input behavior  |
 | page section    |           | node control    |           | that any widget |
 | bound to page   |           | with a model &  |           | can have; never |
-| ModelTracker.   |           | declared events |           | one control.    |
+| ModelReader.    |           | declared events |           | one control.    |
 +-----------------+           +-----------------+           +-----------------+
 | Example:        |           | Example:        |           | Example:        |
 | DemoView.       |           | TabControl      |           | ShimmerSystem   |
@@ -84,11 +84,13 @@ Page class (see `source/guidemo/view.d`).
   change does not resize the widget.
 - Construct widgets with `WidgetBuilder.make(ui)`.
 - Store references only to widgets mutated in `update()`.
-- Synchronize state in `View.update()` using `ModelTracker!M.update()`.
-  Observed state lives in a `VersionedModel` (see `AGENTS.md`). Shared models
-  are changed in event handlers, `Controller.update()` and timers, never in
-  `updateView()` or a view's `update()`, which copy models to widgets. A view
-  may change there only a model that nothing else reads.
+- Synchronize state in `View.update()` using `ModelReader!M.changed()`.
+  Observed state lives in a `VersionedModel` registered in `ModelStore`
+  (`registerShared` / `registerForWidget`; see `AGENTS.md`). Writers hold
+  `ModelHandle!M` and change shared models in event handlers,
+  `Controller.onModelsChanged()`, and timers, never in Phase 3 view callbacks
+  (`watchWidgetView`, `watchControllerView`), which copy models to widgets.
+  A view may change there only a model that nothing else reads.
 - Wire the View to its Controller as described in
   [Controllers](#controllers-wiring-events--timers).
 
@@ -213,31 +215,35 @@ Use for generic per-widget behavior or animation that any widget can have
 ## Controllers: Wiring, Events & Timers
 
 ### View/Controller Wiring
-- Create `ModelTracker!M`, then `View(ui, tracker)`, then
-  `Controller(ui, tracker, view)`.
+- Register the model in `ModelStore` (`registerShared` / `registerForWidget`)
+  to obtain a `ModelHandle!M` (writer) and `.reader()` (`ModelReader!M`,
+  read-only). Create `View(ui, reader)`, then `Controller(ui, handle, view)`,
+  and subscribe with `watchController` / `watchWidgetView` /
+  `watchControllerView`.
 - Controllers never create their View or touch `App`/`Window`; `main()` calls
   `app.withRootWidget(view.getRootWidget())`. This keeps controllers
   headless-testable with `makeHeadlessUiSystem()` (`yguilib.uisystem`).
 
 ### Event Handling
-- A `DefaultController` subclass overriding `handleEvent(AppEvent ev)` must
-  return `super.handleEvent(ev)` for unhandled events, otherwise quit and
-  redraw are lost.
+- `Controller.handleEvent(in AppEvent ev)` returns `bool` (`true` = consumed,
+  stopping propagation to older controllers and bubble widget systems). Return
+  `false` for unhandled events.
+- Quit on unconsumed `windowClose`/`appQuit` is handled by the dispatcher; call
+  `requestQuit()` to stop the main loop explicitly.
 
 ### Update Phases
-- Phase 2a, model sync: `Controller.update()` and `WidgetSystem.update(ctx)`
-  (`SystemPhase.update`).
-  Any `Effects.update` or `requestUpdate()` broadcasts to all active
-  controllers (pull model): shared models need no targeted wakeups.
-  Change shared models here (or in event handlers / timers), never in
-  `updateView()` or a view's `update()`, which copy models to widgets.
-  Request `Effects.update` (`requestUpdate()`) if other controllers may depend
-  on the change, or only `Effects.view` if just your own view shows it.
+- Phase 2a, model convergence: `Controller.onModelsChanged()` and
+  `WidgetSystem.onModelsChanged()` (plus `SystemPhase.update` when
+  `requestSystemUpdate()` is pending). `ModelStore` selectively wakes only
+  subscribers of committed slots in bounded passes (max 4). Change shared
+  models here (or in event handlers / timers), never in Phase 3 view callbacks,
+  which copy models to widgets.
 - One-time requests in a model (scroll to X, items inserted): the model numbers
   them and each view remembers the last one it applied; views never clear them
   (examples: `VirtListModel`, `ScrollableTextBoxModel`).
-- Phase 2b, due timers, then requested frames: `onTimer` and `onFrame` of
-  `Controller` and `WidgetSystem`.
+- Phase 2b, due timers, then requested frames: `void onTimer` and
+  `void onFrame` of `Controller` and `WidgetSystem`, followed by a guarded
+  convergence pass for same-step timed mutations.
 
 ### Frames & Timers
 - Short, smooth animations (press, hover, fade) use `requestFrame(maxFps)`

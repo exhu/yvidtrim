@@ -52,18 +52,19 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks
   into a widget. Raised and sunken faces set `Background.relief`, which only
   the painter turns into shading (`ControlLook.relief`; `flat` ignores it).
 - **Observed UI state**: changing UI-related state that others monitor by
-  pulling lives in a `VersionedModel` (`yguilib.model`) and is watched with
-  a `ModelTracker`; no hand-rolled revision counters. Setters skip
-  `edit()`/`commit()` when the value is unchanged. Shared models (read by a
-  controller or another view) are changed in event handlers,
-  `Controller.update()` and timers, never in `updateView()` or a view's
-  `update()`, which copy models to widgets. The writer requests
-  `Effects.update` (`requestUpdate()`) if other controllers may depend on the
-  change, or only `Effects.view` if just its own view shows it. A view may
-  change in its `update()` only a model private to it (display state that
-  nothing else reads). One-time requests in a model (scroll to X, items
-  inserted) are numbered: each view remembers the last one it applied and
-  never clears them (see `VirtListModel`).
+  pulling lives in a `VersionedModel` (`yguilib.model`) registered in
+  `ModelStore` (`yguilib.model_store`); no hand-rolled revision counters.
+  Writers hold `ModelHandle!T` and read-only views hold `ModelReader!T`.
+  Setters skip `edit()`/`commit()` when the value is unchanged. Shared models
+  are changed in event handlers, `Controller.onModelsChanged()`, and timers,
+  never in Phase 3 view callbacks (`ModelStore` debug-asserts against
+  registered model commits during presentation). `ModelStore` converges dirty
+  slots in bounded passes (max 4) and selectively wakes only subscribed
+  controllers, systems, and views. A view may change in its `update()` only a
+  model private to it (display state that nothing else reads). One-time
+  requests in a model (scroll to X, items inserted) are numbered: each view
+  remembers the last one it applied and never clears them (see
+  `VirtListModel`).
 - **Threads**: GUI and graphics API on main thread only; cross-thread
   communication only via `sendAppEvent`.
 - **Pointer motion**: never coalesce `mouseMotion` events; hit-test every

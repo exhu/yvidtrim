@@ -276,13 +276,13 @@ string viewTemplatePart1() {
  */
 module __MOD__;
 
-import yguilib.controller : HandleResult;
 import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiSystem;
@@ -338,6 +338,12 @@ struct __NAME__Style {
 
 /// Shows the __NAME__Model of each bound __NAME__ root.
 final class __NAME__WidgetView : WidgetViewBase {
+  /// Sets the UiSystem used to subscribe bound entries in ModelStore.
+  void setUiSystem(UiSystem uiSystem) {
+    assert(uiSystem !is null, "uiSystem must not be null");
+    fUiSystem = uiSystem;
+  }
+
   /// Binds a root built with a __NAME__Model argument to its label.
   void bind__NAME__(Widget root, Widget label) {
     assert(root !is null, "root must not be null");
@@ -346,7 +352,13 @@ final class __NAME__WidgetView : WidgetViewBase {
       root.components.viewArgs.models[__CAMEL__ModelParam];
     assert(model !is null, "model argument is not a __NAME__Model");
     registerViewWidget(root);
-    entries[root] = new __NAME__Entry(model, label);
+    auto entry = new __NAME__Entry(model, label);
+    entries[root] = entry;
+    if (fUiSystem !is null && !model.getSlotId().isNull()) {
+      fUiSystem.getModelStore().watchWidgetView(
+        model.getSlotId(), root, &entry.syncVoid
+      );
+    }
   }
 
   override void unregisterViewWidget(Widget viewWidget) {
@@ -361,6 +373,7 @@ final class __NAME__WidgetView : WidgetViewBase {
   }
 
 private:
+  UiSystem fUiSystem;
   __NAME__Entry[Widget] entries;
 }
 
@@ -372,10 +385,10 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
     fEvents = uiSystem.getEvents().set!__NAME__Events();
   }
 
-  override HandleResult handleEvent(AppEvent ev) {
+  override bool handleEvent(in AppEvent ev) {
     if (ev.getKind() != AppEvent.Kind.view ||
         ev.getView().id != fEvents.press) {
-      return super.handleEvent(ev);
+      return false;
     }
     // It may have been disabled after the event was queued.
     Widget root = ev.getView().viewWidget;
@@ -388,7 +401,7 @@ final class __NAME__WidgetViewController : WidgetViewControllerBase {
           .build()
       );
     }
-    return HandleResult.consumed();
+    return true;
   }
 
 private:
@@ -407,6 +420,7 @@ __NAME__WidgetViewController register__NAME__(UiSystem ui) {
   ui.getEvents().registerSet!__NAME__Events("__CAMEL__");
   ui.getModels().register!__NAME__Model("__CAMEL__.model");
   auto view = new __NAME__WidgetView();
+  view.setUiSystem(ui);
   auto ctrl = new __NAME__WidgetViewController(ui);
   ctrl.registerWidgetView(view);
   ui.getWidgetViews().register(view.getWidgetViewName(), view);
@@ -530,22 +544,26 @@ final class __NAME__Entry {
   this(__NAME__Model model, Widget label) {
     assert(model !is null, "model must not be null");
     assert(label !is null, "label must not be null");
-    fTracker = ModelTracker!__NAME__Model(model);
+    fReader = ModelReader!__NAME__Model(model);
     fLabel = label;
   }
 
   /// Shows the model if it changed; returns true if it did.
   bool sync() {
-    if (!fTracker.update()) {
+    if (!fReader.changed()) {
       return false;
     }
-    fLabel.components.textLabel.caption = fTracker.getModel().getCaption();
+    fLabel.components.textLabel.caption = fReader.get().getCaption();
     fLabel.update(WidgetUpdateScope.content);
     return true;
   }
 
+  void syncVoid() {
+    sync();
+  }
+
 private:
-  ModelTracker!__NAME__Model fTracker;
+  ModelReader!__NAME__Model fReader;
   Widget fLabel;
 }
 `;
@@ -561,8 +579,10 @@ unittest {
   auto ctrl = register__NAME__(ui);
   const ev = ui.getEvents().set!__NAME__Events();
   const customEv = ui.getEvents().register("test.customEv");
+  // A model change reaches the label via ModelStore watch.
   auto model = new __NAME__Model();
-  model.setCaption("First");
+  auto hModel = ui.getModelStore().registerShared(model);
+  hModel.mutate((m) { m.setCaption("First"); });
 
   __NAME__Builder b;
   auto root = b
@@ -576,20 +596,18 @@ unittest {
   const user = root.components.viewArgs.events.lookup(ev.activated.id);
   assert(user !is null && *user == customEv);
 
-  // A model change reaches the label, once.
-  ctrl.updateView();
-  model.setCaption("Second");
-  assert(ctrl.updateView());
+  // A model change reaches the label when the loop runs.
+  hModel.mutate((m) { m.setCaption("Second"); });
+  ui.runQueuedEvents();
   assert(label.caption == "Second");
-  assert(!ctrl.updateView());
 
   // The internal event is consumed, others are not.
   const press = ViewAppEventBuilder(ev.press)
     .widget(root).viewWidget(root).build();
-  assert(ctrl.handleEvent(press).consume);
+  assert(ctrl.handleEvent(press));
   const other = ViewAppEventBuilder(customEv)
     .widget(root).viewWidget(root).build();
-  assert(!ctrl.handleEvent(other).consume);
+  assert(!ctrl.handleEvent(other));
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

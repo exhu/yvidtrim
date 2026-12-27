@@ -167,18 +167,22 @@ selection and sends `FileDialogEvents.result` once closed.
 ### 2. Phase 2 Sync, Timers & Model-View-Controller Loop
 ```
 EventLoop.runStep() (internal/event_loop.d; LoopStep state, uniform quit):
-  ├─► 1. drainEventsPhase(): capture -> ctrls -> bubble; systemUpdate wakes
-  │        SystemPhase.update only (StateLookSystem; no ctrl/system scan)
-  ├─► 2. flushUpdatesPhase(): bounded convergence draining ModelStore dirty
-  │        slots (ModelHandle/ModelReader lifetimes, removeController cleanup)
-  │        to subscribed systems (onModelsChanged), controllers, and views;
-  │        runs broadcast Controller.update()/SystemPhase.update when requested
-  ├─► 3. runTimedPhase(): TimerService.onTimer, FrameClock.onFrame -> Effects
-  ├─► 4. flushUpdatesPhase(): same-step sync for timed Effects.update (O(1))
+  ├─► 1. drainEventsPhase(): capture -> ctrls (bool handleEvent) -> bubble;
+  │        unconsumed windowClose/appQuit -> requestQuit();
+  │        requestSystemUpdate() wakes SystemPhase.update only (no ctrls)
+  ├─► 2. flushUpdatesPhase(): ModelStore bounded convergence (<= 4 passes)
+  │        draining dirty slots (ModelHandle/ModelReader, removeController
+  │        cleanup) -> onModelsChanged() on subscribed ctrls & systems;
+  │        SystemPhase.update only when requestSystemUpdate() is pending
+  ├─► 3. runTimedPhase(): TimerService.onTimer, FrameClock.onFrame
+  ├─► 4. flushUpdatesPhase(): guarded same-step sync for timed mutations
   ▼
-  5. presentPhase(): dirty Controller.updateView() (oldest first) + watched
-       ModelStore views -> tracker.update(), widget.update(scope)
+  5. presentPhase(): ModelStore dirty view callbacks (fInPresentViews assert
+       blocks registered commits) -> pipeline.updateAndRender()
 ```
+System models in `ModelStore`: `ThemeModel`, `UiSettingsModel`,
+`CommandStateModel`, `CommandBindingsModel`, `InputStateModel`
+(`ui.getInputState()`), and `WindowMetricsModel` (`ui.getWindowMetrics()`).
 
 ### 3. Layout & Render Pipeline Pass
 ```
@@ -244,11 +248,12 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
 ## Idiomatic Patterns
 - Null Safety: non-null by default; `assert(arg !is null)`, field invariants.
 - Zero-CPU Idle Sleep: `requestFrame` for short animations, timers for slow.
-- Models: shared ones are written by controllers (handlers, `update()`, timers)
-  with `Effects.update` if other controllers depend on them; views only read
-  them. A view may write a model that nothing else reads. One-time requests
-  (`VirtListModel` changes, scroll requests) are numbered, not cleared: each
-  view remembers the last one it applied.
+- Models: shared ones live in `ModelStore`; writers hold `ModelHandle!T`
+  (handlers, `onModelsChanged()`, timers) and views hold read-only
+  `ModelReader!T`. Subscriptions (`watchController`, `watchWidgetView`,
+  `watchControllerView`) wake only observers of committed slots in Phase 2/3.
+  One-time requests (`VirtListModel` changes, scroll requests) are numbered,
+  not cleared: each view remembers the last one it applied.
 - ECS Widgets: `Widget` + `WidgetComponents` (built-in `yguilib` components
   in `widgets/`, systems in `widgets/internal/`; `CustomDraw` & `set!C` are for
   user extensions; shared code: `internal.common`). `releaseWidget`: bottom-up.
@@ -256,8 +261,8 @@ play/seek/EOS. See documentation/video_playback_architecture.md.
   main thread, append-only); `XxxEvents` sets are `registerSet`ed at init.
   `ViewEventDef!T` binds id + `ViewPayload` (40B inline, GC-scanned): `.matches`
   / `.payload(ev)`. Views apply `renameIds`, then `ViewArguments.events`.
-- guidemo Page Wiring: `registerDemoPages` passes page trackers (`ModelTracker`,
-  `<Page>Trackers`) to the view and, via `PageControllerParams`, the controller.
+- guidemo Page Wiring: `registerDemoPages` passes `ModelHandle!T` writers and
+  `ModelReader!T` views (via `PageControllerParams`) wired by `ModelStore`.
 - `WidgetUpdateScope` limits relayout. `ThemeModel` (saved by `user_config`):
   `ThemeColor`s, `Background.relief` (`ControlLook`) resolve at paint, no layout
 ## Extension Recipes

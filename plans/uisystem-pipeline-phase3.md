@@ -67,7 +67,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-09.md](uisystem-pipeline-phase3-09.md):
   Collapse `Controller` contract & retire `Effects`, `HandleResult`,
   `AppEvent.Kind.update`, and `check_style.d` rule 13.
-- **Phase 10** (`pending`) —
+- **Phase 10** (`done`) —
   [uisystem-pipeline-phase3-10.md](uisystem-pipeline-phase3-10.md):
   Docs (`ARCHITECTURE.md`, `AGENTS.md`, `codestyle.md`, report), skills,
   `TODO.md` cleanup, and final verification.

@@ -8,18 +8,20 @@ control automatic view/controller updates with explicit ownership and lifetimes.
 Based on reading `yguilib/`, `source/yvidtrim/`, and `source/guidemo/` as of
 the current tree. All proposed APIs are design sketches (not yet implemented).
 
-> **Status:** **Phase 1 (Tier 1) and Phase 2 (Tier 2) are implemented** via
-> `plans/uisystem-pipeline-phase1.md` (phases 01-04) and
-> `plans/uisystem-pipeline-phase2.md` (phases 01-05): `LoopStep`, symmetric
-> pre/post-timed `flushUpdatesPhase()`, uniform `Effects.quit` stop behavior,
+> **Status:** **Phases 1, 2, and 3 (Tiers 1-3) are implemented** via
+> `plans/uisystem-pipeline-phase1.md`, `plans/uisystem-pipeline-phase2.md`, and
+> `plans/uisystem-pipeline-phase3.md`: `LoopStep`, symmetric pre/post-timed
+> `flushUpdatesPhase()`, uniform quit stop behavior via `requestQuit()`,
 > `WidgetSystemHost.requestSystemUpdate()`,
 > `SystemEventResult.requestPipelinePass`, `EventLoop`
 > (`yguilib/source/yguilib/internal/event_loop.d`), `ModelStore`
 > (`yguilib/source/yguilib/model_store.d`) with
 > `ModelHandle!T`/`ModelReader!T`, `removeController`, selective
-> `onModelsChanged` wakeups (system models, `PressActionSystem`,
-> `SwitcherSystem`, `TextEditSystem`), and registered production models.
-> Phase 3 (Tier 3) remains proposed.
+> `onModelsChanged` wakeups (system models including `InputStateModel` and
+> `WindowMetricsModel`, `PressActionSystem`, `SwitcherSystem`,
+> `TextEditSystem`), full `ModelTracker` retirement, and the collapsed
+> `Controller` contract (`bool handleEvent(in AppEvent)`,
+> `void onModelsChanged()`, `void onTimer`, `void onFrame`).
 
 ---
 
