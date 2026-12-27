@@ -309,6 +309,7 @@ version (unittest) {
     }
 
     override void requestQuit() {
+      quitSeen = true;
       inner.requestQuit();
     }
 
@@ -531,26 +532,37 @@ version (unittest) {
 unittest {
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
-  import guidemo.view : DemoView, createHeaderTabsModel;
+  import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
-  import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
 
   auto ui = new StackUi();
   const cmds = registerGuidemoCommands(ui);
+  auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.popupMenu;
+  auto demoHandle = store.registerShared(demoModel);
   auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto tabsTracker = ModelTracker!TabsModel(
-    createHeaderTabsModel(DemoPage.popupMenu)
-  );
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto tabsHandle =
+    store.registerShared(createHeaderTabsModel(DemoPage.popupMenu));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = DemoPage.popupMenu;
+  auto pagesHandle = store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
+
   DemoControllerParams demoParams;
   demoParams.withUi(ui)
-    .withTracker(demoTracker)
-    .withView(demoView)
-    .withTabsTracker(tabsTracker);
+    .withDemoHandle(demoHandle)
+    .withTabsHandle(tabsHandle)
+    .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(demoParams);
   ui.pushController(demoCtrl);
 

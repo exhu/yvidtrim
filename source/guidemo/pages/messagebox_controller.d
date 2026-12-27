@@ -151,25 +151,35 @@ private:
 // results pass through; switching pages closes the box.
 unittest {
   import guidemo.commands : registerGuidemoCommands;
-  import guidemo.view : DemoView, createHeaderTabsModel;
+  import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.controls.dialog : activeDialog, isDialogOpen;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.icon_comp : VectorIcon;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.widget_view : passViewEvent;
 
   auto ui = makeHeadlessUiSystem();
   registerStandardControls(ui);
   registerGuidemoCommands(ui);
+  auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.messageBox;
+  auto demoHandle = store.registerShared(demoModel);
   auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto tabsTracker = ModelTracker!TabsModel(
-    createHeaderTabsModel(DemoPage.messageBox)
-  );
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto tabsHandle =
+    store.registerShared(createHeaderTabsModel(DemoPage.messageBox));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = DemoPage.messageBox;
+  store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
   auto pageTracker =
     ModelTracker!MessageBoxPageModel(new MessageBoxPageModel());
   auto page =

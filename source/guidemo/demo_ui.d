@@ -5,12 +5,13 @@
 module guidemo.demo_ui;
 
 import yguilib.controls.register : registerStandardControls;
-import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.controls.scrollable_textbox :
   ScrollableTextBoxMenuLayerBuilder;
 import yguilib.controls.text_input : TextInputMenuLayerBuilder;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiSystem;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 import yguilib.widgets.widget : Widget;
 
 import guidemo.commands : registerGuidemoCommands;
@@ -62,12 +63,14 @@ import guidemo.pages.video_page : VideoPage, VideoPageTrackers;
 import guidemo.pages.virtlist_controller : VirtListPageController;
 import guidemo.pages.virtlist_page : VirtListPage, VirtListPageTrackers;
 import guidemo.shimmer_system : ShimmerSystem;
-import guidemo.view : DemoView, createHeaderTabsModel;
+import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
 
 /// The built guidemo UI.
 struct DemoUi {
   DemoView view;
   DemoModel model;
+  /// Handle to the registered `DemoModel`.
+  ModelHandle!DemoModel modelHandle;
   /// Page root widgets indexed by `DemoPage`.
   Widget[] pageRoots;
 }
@@ -88,26 +91,37 @@ DemoUi buildDemoUi(UiSystem ui, DemoPage startPage) {
   registerGuidemoCommands(ui);
 
   // Create models and shell view before DemoController.
+  auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = startPage;
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(startPage));
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto demoHandle = store.registerShared(demoModel);
+  auto tabsHandle = store.registerShared(createHeaderTabsModel(startPage));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = startPage;
+  auto pagesHandle = store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
 
   DemoControllerParams params;
   params.withUi(ui)
-    .withTracker(demoTracker)
-    .withView(demoView)
-    .withTabsTracker(tabsTracker);
+    .withDemoHandle(demoHandle)
+    .withTabsHandle(tabsHandle)
+    .withPagesHandle(pagesHandle);
   ui.pushController(new DemoController(params));
 
+  auto demoTracker = ModelTracker!DemoModel(demoModel);
   Widget[] pageRoots = registerDemoPages(
     ui, demoTracker, demoView.getPagesWidget(), hoverBtnController
   );
   TextInputMenuLayerBuilder textInputMenuBuilder;
   textInputMenuBuilder.name("demoTextInputMenu").build(ui);
   ScrollableTextBoxMenuLayerBuilder().name("demoTextBoxMenu").build(ui);
-  return DemoUi(demoView, demoModel, pageRoots);
+  return DemoUi(demoView, demoModel, demoHandle, pageRoots);
 }
 
 private:

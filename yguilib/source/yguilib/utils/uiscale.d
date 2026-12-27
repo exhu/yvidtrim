@@ -184,17 +184,17 @@ final class UiScaleController : DefaultController {
     if (fCommands.up.matches(ev)) {
       if (fCommands.up.payload(ev).phase == CommandPhase.press) {
         setPercent(stepUiScalePercent(fPercent, 1));
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     } else if (fCommands.down.matches(ev)) {
       if (fCommands.down.payload(ev).phase == CommandPhase.press) {
         setPercent(stepUiScalePercent(fPercent, -1));
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     } else if (fCommands.reset.matches(ev)) {
       if (fCommands.reset.payload(ev).phase == CommandPhase.press) {
         setPercent(defaultUiScalePercent);
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
     }
     return super.handleEvent(ev);

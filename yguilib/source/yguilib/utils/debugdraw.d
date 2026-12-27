@@ -12,9 +12,10 @@ module yguilib.utils.debugdraw;
 import yguilib.commands.context : globalInputContext;
 import yguilib.commands.registry : CommandDef, CommandInfo, CommandPhase,
   KeyBinding;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
+import yguilib.model_store : ModelSlotId;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.widgets.drawing_comp : DebugDrawComponent;
@@ -67,10 +68,10 @@ struct DebugDrawControllerBuilder {
   }
 
   /**
-   * Adds a target with a non-empty `name`. `resolver` is called on every
-   * `update()` and may return null, meaning nothing to draw now. May be
-   * called more than once; without any call the only target is `"all"`,
-   * the main window root widget.
+   * Adds a target with a non-empty `name`. `resolver` is called on
+   * shortcut changes and watched model updates, and may return null,
+   * meaning nothing to draw now. May be called more than once; without any
+   * call the only target is `"all"`, the main window root widget.
    */
   ref DebugDrawControllerBuilder withTarget(
     string name, Widget delegate() resolver
@@ -78,6 +79,15 @@ struct DebugDrawControllerBuilder {
     assert(name.length > 0, "name must not be empty");
     assert(resolver !is null, "resolver must not be null");
     fTargets ~= DebugDrawTarget(name, resolver);
+    return this;
+  }
+
+  /// Watches a registered model `slot` so changes re-resolve targets in
+  /// `onModelsChanged()`. Null slots are ignored.
+  ref DebugDrawControllerBuilder withWatchModel(ModelSlotId slot) return {
+    if (!slot.isNull) {
+      fWatchSlots ~= slot;
+    }
     return this;
   }
 
@@ -99,6 +109,7 @@ private:
   UiSystem fUiSystem;
   KeyChord[] fShortcuts;
   DebugDrawTarget[] fTargets;
+  ModelSlotId[] fWatchSlots;
   void delegate(DebugDrawState) fOnChange;
 
   this(UiSystem uiSystem) {
@@ -146,6 +157,9 @@ final class DebugDrawController : DefaultController {
     fComponent = new DebugDrawComponent();
     fComponent.enabled = true;
     fComponent.recursive = true;
+    foreach (slot; builder.fWatchSlots) {
+      builder.fUiSystem.getModelStore().watchController(slot, this);
+    }
   }
 
   invariant {
@@ -167,13 +181,13 @@ final class DebugDrawController : DefaultController {
     if (fCommands.cycle.matches(ev) &&
         fCommands.cycle.payload(ev).phase == CommandPhase.press) {
       cycleMode();
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
 
-  override Effects update() {
-    return syncTarget() ? Effects.withView() : Effects();
+  override void onModelsChanged() {
+    syncTarget();
   }
 
   override void onWidgetReleased(Widget w) {
@@ -206,6 +220,7 @@ private:
     if (fOnChange !is null) {
       fOnChange(s);
     }
+    syncTarget();
   }
 
   /// Resolves the current target and moves `fComponent` onto it if needed.
@@ -281,10 +296,9 @@ version (unittest) {
     }
   }
 
-  /// Presses Alt+F12 through `ui` and runs `ctrl.update()`.
-  void pressAndUpdate(UiSystemImpl ui, DebugDrawController ctrl) {
+  /// Presses Alt+F12 through `ui`.
+  void pressCycle(UiSystemImpl ui) {
     dispatchKey(ui, Keycode.f12, Scancode.f12, Keymod.lalt);
-    ctrl.update();
   }
 }
 
@@ -312,14 +326,14 @@ unittest {
   assert(!closeRes.consume);
   assert(!closeRes.isQuit());
 
-  pressAndUpdate(ui, ctrl);
+  pressCycle(ui);
   assert(ctrl.getState().getLabel() == "all");
   // Global command still fires while a blocking dialog context is active.
   ui.pushInputContext(dialogInputContext, true);
-  pressAndUpdate(ui, ctrl);
+  pressCycle(ui);
   assert(ctrl.getState().getLabel() == "all+hidden");
   ui.popInputContext(dialogInputContext);
-  pressAndUpdate(ui, ctrl);
+  pressCycle(ui);
   assert(ctrl.getState().getLabel() == "off");
 }
 
@@ -342,60 +356,71 @@ unittest {
   assert(ctrl.getState().getLabel() == "off");
 
   dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
-  assert(ctrl.update() == Effects.withView());
   auto comp = a.components.debugDraw;
   assert(comp !is null && comp.enabled && comp.recursive);
   assert(!comp.drawHidden);
   assert(b.components.debugDraw is null);
-  assert(ctrl.update() == Effects());
 
   dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
-  ctrl.update();
   assert(a.components.debugDraw is comp && comp.drawHidden);
 
   dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
-  ctrl.update();
   assert(a.components.debugDraw is null);
   assert(b.components.debugDraw is comp && !comp.drawHidden);
   assert(ctrl.getState().targetIndex == 1);
 
   dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
-  ctrl.update();
   assert(b.components.debugDraw is comp && comp.drawHidden);
 
   dispatchKey(ui, Keycode.f1, Scancode.f1, 0);
-  ctrl.update();
   assert(a.components.debugDraw is null);
   assert(b.components.debugDraw is null);
   assert(labels == ["all", "all+hidden", "pages", "pages+hidden", "off"]);
 }
 
-// Follows the resolver to another widget; a null resolver clears it.
+// Follows the resolver via watched model updates; a null resolver clears it.
 unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.uisystem : runQueuedEvents;
+
+  static final class PageModel : VersionedModel {
+    size_t index = 0;
+  }
+
   auto ui = new UiSystemImpl(null);
   auto p1 = new Widget(ui.nextWidgetId());
   auto p2 = new Widget(ui.nextWidgetId());
-  Widget current = p1;
+  Widget[] pages = [p1, p2];
+  auto pageHandle = ui.getModelStore().createShared!PageModel();
+  bool clearTarget = false;
   auto ctrl = DebugDrawControllerBuilder.make(ui)
-    .withTarget("page", () => current)
+    .withTarget("page", () {
+      if (clearTarget) {
+        return cast(Widget) null;
+      }
+      return pages[pageHandle.get().index];
+    })
+    .withWatchModel(pageHandle.getSlotId())
     .build();
   ui.pushController(ctrl);
 
-  pressAndUpdate(ui, ctrl);
+  pressCycle(ui);
   assert(p1.components.debugDraw !is null);
 
-  current = p2;
-  assert(ctrl.update() == Effects.withView());
+  pageHandle.mutate((m) { m.index = 1; });
+  runQueuedEvents(ui);
   assert(p1.components.debugDraw is null);
   assert(p2.components.debugDraw !is null);
 
-  current = null;
-  assert(ctrl.update() == Effects.withView());
+  clearTarget = true;
+  pageHandle.mutate((m) { m.index = 0; });
+  runQueuedEvents(ui);
   assert(p2.components.debugDraw is null);
-  assert(ctrl.update() == Effects());
+  assert(p1.components.debugDraw is null);
 
-  current = p1;
-  assert(ctrl.update() == Effects.withView());
+  clearTarget = false;
+  pageHandle.mutate((m) { m.index = 0; });
+  runQueuedEvents(ui);
   assert(p1.components.debugDraw !is null);
 }
 
@@ -410,21 +435,21 @@ unittest {
     .build();
   ui.pushController(ctrl);
 
-  pressAndUpdate(ui, ctrl);
+  pressCycle(ui);
   assert(w1.components.debugDraw !is null);
 
   w1.release();
   ctrl.onWidgetReleased(w1);
   ctrl.onWidgetReleased(w2);
   // The resolver still returns the released widget: nothing is applied.
-  assert(ctrl.update() == Effects());
+  assert(!ctrl.syncTarget());
 
   current = w2;
-  assert(ctrl.update() == Effects.withView());
+  assert(ctrl.syncTarget());
   assert(w2.components.debugDraw !is null);
 
   // Released without notification: detaching skips the released widget.
   w2.release();
   current = null;
-  assert(ctrl.update() == Effects.withView());
+  assert(ctrl.syncTarget());
 }

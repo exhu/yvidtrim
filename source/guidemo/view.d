@@ -13,9 +13,9 @@ import yguilib.controls.button : ButtonBuilder;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
-import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.theme : ColorRole, ThemeColor;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -41,25 +41,63 @@ TabsModel createHeaderTabsModel(size_t activeTab) {
   return new TabsModel(getHeaderTabNames(), activeTab);
 }
 
+/// Parameters for constructing `DemoView`.
+struct DemoViewParams {
+  UiSystem ui;
+  SwitcherModel pagesModel;
+
+  /// Returns the read-only demo model handle.
+  ModelReader!DemoModel getDemoReader() {
+    return fDemoReader.get;
+  }
+
+  /// Returns the header tab control model handle.
+  ModelHandle!TabsModel getTabsHandle() {
+    return fTabsHandle.get;
+  }
+
+  /// Sets the UI system.
+  ref DemoViewParams withUi(UiSystem ui) return {
+    this.ui = ui;
+    return this;
+  }
+
+  /// Sets the read-only demo model handle.
+  ref DemoViewParams withDemoReader(ModelReader!DemoModel reader) return {
+    fDemoReader = reader;
+    return this;
+  }
+
+  /// Sets the header tab control model handle.
+  ref DemoViewParams withTabsHandle(ModelHandle!TabsModel handle) return {
+    fTabsHandle = handle;
+    return this;
+  }
+
+  /// Sets the page switcher model (registered in `ModelStore` by caller).
+  ref DemoViewParams withPagesModel(SwitcherModel model) return {
+    pagesModel = model;
+    return this;
+  }
+
+private:
+  import std.typecons : Nullable;
+
+  Nullable!(ModelReader!DemoModel) fDemoReader;
+  Nullable!(ModelHandle!TabsModel) fTabsHandle;
+}
+
 /// Shell view building and updating the shared demo frame (header and footer).
 final class DemoView {
   @disable this();
 
-  /// Constructs DemoView with non-null `ui` and external trackers.
-  this(
-    UiSystem ui,
-    ref ModelTracker!DemoModel modelTracker,
-    ref ModelTracker!TabsModel tabsModelTracker
-  ) {
-    assert(ui !is null, "UiSystem must not be null");
-    this.ui = ui;
+  /// Constructs DemoView from fluent `params`.
+  this(ref DemoViewParams params) {
+    assert(params.ui !is null, "UiSystem must not be null");
+    assert(params.pagesModel !is null, "pagesModel must not be null");
+    this.ui = params.ui;
     fEvents = ui.getEvents().registerSet!DemoEvents("guidemo.shell");
-    tracker = ModelTracker!DemoModel.from(modelTracker);
-    modelsTracker = ModelTracker!DemoModel.from(modelTracker);
-    tabsTracker = ModelTracker!TabsModel.from(tabsModelTracker);
-    auto swModel = new SwitcherModel();
-    swModel.activeIndex = tracker.getModel().activePage;
-    pagesTracker = ModelTracker!SwitcherModel(swModel);
+    fDemoReader = params.getDemoReader();
 
     // Default root -> content | dialogLayer | popupMenuLayer | tooltipLayer.
     UiLayersBuilder layersBuilder;
@@ -73,11 +111,15 @@ final class DemoView {
     UiLayers layers = layersBuilder.build(this.ui);
     view = layers.root;
     content = layers.content;
-    ui.getModelStore().registerForWidget(content, swModel);
 
-    buildHeader(this.ui);
+    buildHeader(this.ui, params.getTabsHandle());
     buildStatusBar();
-    buildPagesContainer();
+    buildPagesContainer(params.pagesModel);
+    if (!fDemoReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(
+        fDemoReader.getSlotId(), view, &update
+      );
+    }
   }
 
   invariant {
@@ -90,18 +132,10 @@ final class DemoView {
     assert(hintLabel !is null);
   }
 
-  /// Shows the active page of the demo model through the page switcher model.
-  /// Call from `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    if (modelsTracker.update()) {
-      updateActivePage(modelsTracker.getModel().activePage);
-    }
-  }
-
   /// Syncs widgets from the demo model when it changed.
   void update() {
-    if (tracker.update()) {
-      const auto m = tracker.getModel();
+    if (fDemoReader.changed()) {
+      const auto m = fDemoReader.get();
       updateStatusBar(m.statusText);
       updateHints(m.debugDrawLabel);
     }
@@ -136,17 +170,8 @@ private:
     updateCaption(hintLabel, formatGlobalHints(debugDrawLabel));
   }
 
-  void updateActivePage(size_t pageIdx) {
-    if (pagesTracker.getModel().activeIndex != pageIdx ||
-        pagesTracker.getModel().selectNone ||
-        pagesTracker.getModel().activeName.length > 0) {
-      auto sm = pagesTracker.edit();
-      sm.selectIndex(pageIdx);
-      pagesTracker.commit(sm);
-    }
-  }
-
-  void buildPagesContainer() {
+  void buildPagesContainer(SwitcherModel pagesModel) {
+    auto pagesTracker = ModelTracker!SwitcherModel(pagesModel);
     pages = WidgetBuilder.make(ui)
       .parent(content)
       .name("pagesContainer")
@@ -159,7 +184,7 @@ private:
       .build();
   }
 
-  void buildHeader(UiRegistry registry) {
+  void buildHeader(UiRegistry registry, ModelHandle!TabsModel tabsHandle) {
     auto header = WidgetBuilder.make(ui)
       .parent(content)
       .name("header")
@@ -184,7 +209,7 @@ private:
     TabControlBuilder b;
     tabControl = b
       .name("headerTabControl")
-      .modelTracker(tabsTracker)
+      .modelHandle(tabsHandle)
       .event(fEvents.headerTabSwitch.id)
       .ctrlTabSwitch(true)
       .gap(10.0f)
@@ -259,7 +284,7 @@ private:
       .parent(footer)
       .name("statusLabel")
       .rect(RectF(14, 6, 1210, 20))
-      .text(tracker.getModel().statusText)
+      .text(fDemoReader.get().statusText)
       .textColor(highlightTextColor)
       .build();
 
@@ -268,7 +293,7 @@ private:
       .parent(footer)
       .name("hintLabel")
       .rect(RectF(14, 27, 1210, 20))
-      .text(formatGlobalHints(tracker.getModel().debugDrawLabel))
+      .text(formatGlobalHints(fDemoReader.get().debugDrawLabel))
       .textColor(hintTextColor)
       .build();
   }
@@ -278,10 +303,7 @@ private:
   Widget view;
   Widget content;
   Widget pages;
-  ModelTracker!DemoModel tracker;
-  ModelTracker!DemoModel modelsTracker;
-  ModelTracker!TabsModel tabsTracker;
-  ModelTracker!SwitcherModel pagesTracker;
+  ModelReader!DemoModel fDemoReader;
 
   Widget tabControl;
   Widget statusLabel;
@@ -291,15 +313,23 @@ private:
 // View header layout construction test
 unittest {
   import guidemo.commands : registerGuidemoCommands;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
 
   auto ui = makeHeadlessUiSystem();
   registerGuidemoCommands(ui);
-  auto model = new DemoModel();
-  auto tracker = ModelTracker!DemoModel(model);
-  auto tabsModel = createHeaderTabsModel(0);
-  auto tabsTracker = ModelTracker!TabsModel(tabsModel);
-  auto demoView = new DemoView(ui, tracker, tabsTracker);
+  auto store = ui.getModelStore();
+  auto demoHandle = store.createShared!DemoModel();
+  auto tabsHandle = store.registerShared(createHeaderTabsModel(0));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = demoHandle.get().activePage;
+  auto pagesHandle = store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
 
   auto root = demoView.getRootWidget();
   auto content = demoView.getContentWidget();
@@ -347,7 +377,7 @@ unittest {
   }
   verifyAllNamed(root);
 
-  // Status text, debug draw label, and activePage switcher sync from DemoModel
+  // Status text, debug draw label, and activePage switcher sync via ModelStore
   auto pages = demoView.getPagesWidget();
   assert(pages !is null && pages.components.switcher !is null);
   auto p0 = WidgetBuilder.make(ui).parent(pages).name("p0")
@@ -356,13 +386,12 @@ unittest {
     .rect(RectF(0, 0, 100, 100)).build();
   assert(pages.components.switcher.activeChild(pages) is p0);
 
-  auto m = tracker.edit();
-  m.debugDrawLabel = "page+hidden";
-  m.statusText = "Page 2 status";
-  m.activePage = 1;
-  tracker.commit(m);
-  demoView.syncModels();
-  demoView.update();
+  demoHandle.mutate((m) {
+    m.debugDrawLabel = "page+hidden";
+    m.statusText = "Page 2 status";
+  });
+  pagesHandle.mutate((m) { m.selectIndex(1); });
+  runQueuedEvents(ui);
   assert(demoView.statusLabel.components.textLabel.caption == "Page 2 status");
   assert(demoView.hintLabel.components.textLabel.caption ==
     formatGlobalHints("page+hidden"));

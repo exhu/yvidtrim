@@ -56,8 +56,9 @@ struct ModelHandle(T : VersionedModel) {
   this(T model) {
     assert(model !is null, "model must not be null");
     fModel = model;
-    fStore = model.fStore;
-    fSlot = model.fSlot;
+    VersionedModel base = model;
+    fStore = base.fStore;
+    fSlot = base.fSlot;
   }
 
   invariant {
@@ -135,8 +136,9 @@ struct ModelReader(T : VersionedModel) {
   this(const T model) {
     assert(model !is null, "model must not be null");
     fModel = rebindable(model);
-    fStore = rebindable(cast(const ModelStore) model.fStore);
-    fSlot = model.fSlot;
+    const VersionedModel base = model;
+    fStore = rebindable(base.fStore);
+    fSlot = base.fSlot;
   }
 
   invariant {
@@ -642,8 +644,9 @@ private:
     slot.systems.clear();
 
     const ModelSlotId id = ModelSlotId(idx, slot.generation);
-    model.fStore = this;
-    model.fSlot = id;
+    VersionedModel base = model;
+    base.fStore = this;
+    base.fSlot = id;
     fLiveCount++;
     return ModelHandle!T(model);
   }

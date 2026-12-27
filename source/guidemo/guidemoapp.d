@@ -116,7 +116,7 @@
 module guidemo.guidemoapp;
 
 import yguilib.app : App;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiSystem;
 import yguilib.utils.debugdraw : DebugDrawControllerBuilder, DebugDrawState;
 import yguilib.utils.screenshot : ScreenshotControllerBuilder;
@@ -138,8 +138,9 @@ void main() {
   app.withRootWidget(rootWidget);
 
   // Pushed last, so they see keys before the page controllers.
-  auto demoTracker = ModelTracker!DemoModel(demo.model);
-  pushDebugControllers(app.getUi(), demoTracker, rootWidget, demo.pageRoots);
+  pushDebugControllers(
+    app.getUi(), demo.modelHandle, rootWidget, demo.pageRoots
+  );
   demo.view.update();
   infof("ui = %s", app.getUi().dumpInfo());
   infof("root = %s", app.getUi().getMainWindow().rootWidget.dumpTree(true));
@@ -160,23 +161,20 @@ private:
  */
 void pushDebugControllers(
   UiSystem ui,
-  ref ModelTracker!DemoModel demoTracker,
+  ModelHandle!DemoModel demoHandle,
   Widget demoRoot,
   Widget[] pageRoots
 ) {
   assert(ui !is null, "UiSystem must not be null");
   assert(demoRoot !is null, "demoRoot must not be null");
-  auto tracker = ModelTracker!DemoModel.from(demoTracker);
 
   Widget getActivePageRoot() {
-    const size_t idx = tracker.getModel().activePage;
+    const size_t idx = demoHandle.get().activePage;
     return idx < pageRoots.length ? pageRoots[idx] : null;
   }
 
   void storeLabel(DebugDrawState s) {
-    auto m = tracker.edit();
-    m.debugDrawLabel = s.getLabel();
-    tracker.commit(m);
+    demoHandle.mutate((m) { m.debugDrawLabel = s.getLabel(); });
   }
 
   ui.pushController(UiScaleControllerBuilder.make(ui).build());
@@ -185,6 +183,7 @@ void pushDebugControllers(
     DebugDrawControllerBuilder.make(ui)
       .withTarget("all", () => demoRoot)
       .withTarget("page", &getActivePageRoot)
+      .withWatchModel(demoHandle.getSlotId())
       .withChangeCallback(&storeLabel)
       .build()
   );

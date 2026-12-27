@@ -3,7 +3,7 @@ module helloworld.view;
 import helloworld.model : HelloModel;
 import yguilib.events.event_id : EventId;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget, WidgetUpdateScope;
@@ -23,12 +23,15 @@ final class HelloView {
 public:
   @disable this();
 
-  this(UiSystem ui, ref ModelTracker!HelloModel otherTracker) {
+  this(UiSystem ui, ModelReader!HelloModel reader) {
     assert(ui !is null, "UiSystem must not be null");
     this.ui = ui;
-    tracker = ModelTracker!HelloModel.from(otherTracker);
+    fReader = reader;
     fEvents = ui.getEvents().registerSet!HelloEvents("helloworld");
     buildTree();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -40,10 +43,10 @@ public:
   }
 
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
-    const ColorF color = tracker.getModel().currentColor();
+    const ColorF color = fReader.get().currentColor();
     if (helloLabel.components.textLabel !is null &&
         helloLabel.components.textLabel.color != color) {
       helloLabel.components.textLabel.color = color;
@@ -89,7 +92,7 @@ private:
       .rect(RectF(0, 0, 0, 0))
       .autoSize()
       .text("Hello, World!")
-      .textColor(tracker.getModel().currentColor())
+      .textColor(fReader.get().currentColor())
       .fontSize(32.0f)
       .textAlign(TextLabel.Alignment.center)
       .build();
@@ -113,7 +116,7 @@ private:
 
   UiSystem ui;
   HelloEvents fEvents;
-  ModelTracker!HelloModel tracker;
+  ModelReader!HelloModel fReader;
   Widget root;
   Widget content;
   Widget helloLabel;
@@ -122,12 +125,12 @@ private:
 
 unittest {
   import helloworld.model : helloTextPalette;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.layout_comp : FlexDirection, SizingMode;
 
   auto ui = makeHeadlessUiSystem();
-  auto tracker = ModelTracker!HelloModel(new HelloModel());
-  auto view = new HelloView(ui, tracker);
+  auto handle = ui.getModelStore().createShared!HelloModel();
+  auto view = new HelloView(ui, handle.reader());
 
   Widget root = view.rootWidget();
   Widget content = view.contentWidget();
@@ -174,9 +177,7 @@ unittest {
   assert(btn.components.mouseEvent.mouseDown ==
     ui.getEvents().set!HelloEvents().cycleColor);
 
-  auto m = tracker.edit();
-  m.colorIndex = 1;
-  tracker.commit(m);
-  view.update();
+  handle.mutate((m) { m.colorIndex = 1; });
+  runQueuedEvents(ui);
   assert(label.components.textLabel.color == helloTextPalette[1]);
 }

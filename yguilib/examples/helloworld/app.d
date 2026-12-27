@@ -4,17 +4,15 @@ import helloworld.controller : HelloController;
 import helloworld.model : HelloModel;
 import helloworld.view : HelloView;
 import yguilib.app : App;
-import yguilib.model : ModelTracker;
 
 void main() {
   auto app = App.makeAppWithTitleWh("yguilib Hello World", 640, 480);
 
-  auto tracker = ModelTracker!HelloModel(new HelloModel());
-  auto view = new HelloView(app.getUi(), tracker);
+  auto handle = app.getUi().getModelStore().createShared!HelloModel();
+  auto view = new HelloView(app.getUi(), handle.reader());
   app.withRootWidget(view.rootWidget());
 
-  auto controller = new HelloController(app.getUi(), tracker, view);
+  auto controller = new HelloController(app.getUi(), handle, view);
   app.getUi().pushController(controller);
-  view.update();
   app.run();
 }

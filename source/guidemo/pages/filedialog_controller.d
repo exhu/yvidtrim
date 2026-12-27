@@ -175,15 +175,15 @@ unittest {
   import core.thread : Thread;
   import core.time : MonoTime, msecs, seconds;
   import guidemo.commands : registerGuidemoCommands;
-  import guidemo.view : createHeaderTabsModel, DemoView;
+  import guidemo.view : createHeaderTabsModel, DemoView, DemoViewParams;
   import std.file : exists, mkdir, rmdirRecurse, tempDir;
   import std.path : buildPath;
   import std.uuid : randomUUID;
   import yguilib.controls.dialog : activeDialog;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.widget_view : passViewEvent;
 
   const string dir =
@@ -194,13 +194,23 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   registerStandardControls(ui);
   registerGuidemoCommands(ui);
+  auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.fileDialogs;
+  auto demoHandle = store.registerShared(demoModel);
   auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto tabsTracker = ModelTracker!TabsModel(
-    createHeaderTabsModel(DemoPage.fileDialogs)
-  );
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto tabsHandle =
+    store.registerShared(createHeaderTabsModel(DemoPage.fileDialogs));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = DemoPage.fileDialogs;
+  store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
   auto pageModel = new FileDialogsPageModel();
   pageModel.directory = dir;
   auto pageTracker = ModelTracker!FileDialogsPageModel(pageModel);

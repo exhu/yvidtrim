@@ -235,30 +235,41 @@ private:
 unittest {
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
-  import guidemo.view : DemoView, createHeaderTabsModel;
+  import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.commands.registry : CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controls.register : registerStandardControls;
-  import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
 
   auto ui = makeHeadlessUiSystem();
   registerStandardControls(ui);
   const cmds = registerGuidemoCommands(ui);
+  auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.dialogs;
+  auto demoHandle = store.registerShared(demoModel);
   auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto tabsTracker = ModelTracker!TabsModel(
-    createHeaderTabsModel(DemoPage.dialogs)
-  );
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto tabsHandle =
+    store.registerShared(createHeaderTabsModel(DemoPage.dialogs));
+  auto pagesModel = new SwitcherModel();
+  pagesModel.activeIndex = DemoPage.dialogs;
+  auto pagesHandle = store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
+
   DemoControllerParams demoParams;
   demoParams.withUi(ui)
-    .withTracker(demoTracker)
-    .withView(demoView)
-    .withTabsTracker(tabsTracker);
+    .withDemoHandle(demoHandle)
+    .withTabsHandle(tabsHandle)
+    .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(demoParams);
 
   auto layer = ui.getDialogLayer();
@@ -385,7 +396,7 @@ unittest {
   ).command == cmds.quit.id);
   assert(dispatch(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
-  ))).isQuit());
+  ))).consume);
   assert(demoTracker.getModel().quitRequested);
 
   // Switching pages closes the page's open dialogs.

@@ -432,20 +432,12 @@ final class HoverButtonController : DefaultController {
   }
 
   override Effects onFrame(in FrameTime time) {
-    const bool anyChanged = stepAnimation(time.dtSec);
+    stepAnimation(time.dtSec);
+    flushDirtyVisuals();
     if (isAnyAnimating()) {
       requestFrame(displayFps);
     }
-    return anyChanged ? Effects.withView() : Effects();
-  }
-
-  override void updateView() {
-    foreach (ref entry; entries) {
-      if (entry.visualDirty) {
-        entry.visualDirty = false;
-        applyVisualState(entry);
-      }
-    }
+    return Effects();
   }
 
 private:
@@ -527,12 +519,11 @@ private:
     }
 
     if (consumed) {
+      flushDirtyVisuals();
       if (isAnyAnimating()) {
         requestFrame(displayFps);
       }
-      return entry.visualDirty
-        ? HandleResult.consumedView()
-        : HandleResult.consumed();
+      return HandleResult.consumed();
     }
 
     return super.handleEvent(ev);
@@ -592,6 +583,15 @@ private:
     }
 
     return anyChanged;
+  }
+
+  void flushDirtyVisuals() {
+    foreach (ref entry; entries) {
+      if (entry.visualDirty) {
+        entry.visualDirty = false;
+        applyVisualState(entry);
+      }
+    }
   }
 
   void applyVisualState(ref ButtonEntry entry) {
@@ -924,10 +924,10 @@ unittest {
   assert(controller.entries[0].isHovered);
   assert(testUi.isFrameRequested(controller));
 
-  // Advance animation step and sync view
-  assert(controller.onFrame(FrameTime(0, 0.016f)).view);
+  // Advance animation step and apply visual state immediately
+  assert(controller.onFrame(FrameTime(0, 0.016f)) == Effects());
   assert(controller.entries[0].hoverProgress > 0.0f);
-  controller.updateView();
+  assert(!controller.entries[0].visualDirty);
 
   // Dispatch leave event
   auto leaveEv = ViewAppEventBuilder(hoverEv.leave)
@@ -970,8 +970,7 @@ unittest {
 
   gradController.handleEvent(enterEv);
   assert(gradController.isAnyAnimating());
-  assert(gradController.onFrame(FrameTime(0, 0.016f)).view);
-  gradController.updateView();
+  assert(gradController.onFrame(FrameTime(0, 0.016f)) == Effects());
   assert(gradController.entries[0].animPhase > 0.0f);
 
   // Test mouseMove with cursor coordinate calculation
@@ -982,7 +981,7 @@ unittest {
     .payload(moveVal)
     .build();
   auto moveRes = gradController.handleEvent(moveEv);
-  assert(moveRes.effects.view);
+  assert(!moveRes.effects.view);
   assert(moveRes.consume);
 
   // Test 5: Sub-frame curved sweep (enter + leave before tick) latches hover
@@ -1013,7 +1012,6 @@ unittest {
   float[3] maxProgress = [0.0f, 0.0f, 0.0f];
   foreach (_; 0 .. 60) {
     sweepCtrl.onFrame(FrameTime(0, 0.016f));
-    sweepCtrl.updateView();
     foreach (i; 0 .. 3) {
       if (sweepCtrl.entries[i].hoverProgress > maxProgress[i]) {
         maxProgress[i] = sweepCtrl.entries[i].hoverProgress;
@@ -1087,7 +1085,6 @@ unittest {
   void run(size_t count) {
     foreach (_; 0 .. count) {
       ctrl.onFrame(FrameTime(0, 0.05f));
-      ctrl.updateView();
     }
   }
 

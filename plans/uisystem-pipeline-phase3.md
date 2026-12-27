@@ -44,7 +44,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-03.md](uisystem-pipeline-phase3-03.md):
   Composite controls part 2 (`Scrollbar`, `ScrollableTextBox`, `VirtList`,
   `FileDialog`, `TextInput`, `ResizeGrip`) & `WidgetViewControllerBase`.
-- **Phase 04** (`pending`) —
+- **Phase 04** (`done`) —
   [uisystem-pipeline-phase3-04.md](uisystem-pipeline-phase3-04.md):
   `yguilib` utils (`DebugDrawController`, `UiScaleController`), `helloworld`,
   and `guidemo` shell (`DemoView`, `DemoController`, `HoverButtonController`).

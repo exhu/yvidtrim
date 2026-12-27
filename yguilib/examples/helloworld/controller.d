@@ -2,9 +2,9 @@ module helloworld.controller;
 
 import helloworld.model : HelloModel, helloTextPalette;
 import helloworld.view : HelloEvents, HelloView;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.events.app_event : AppEvent;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiSystem;
 
 /// Controller cycling the Hello World text color when the button is pressed.
@@ -14,54 +14,45 @@ public:
 
   this(
     UiSystem ui,
-    ref ModelTracker!HelloModel otherTracker,
+    ModelHandle!HelloModel handle,
     HelloView view
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(view !is null, "HelloView must not be null");
     super(ui);
     this.view = view;
-    tracker = ModelTracker!HelloModel.from(otherTracker);
+    fHandle = handle;
   }
 
   invariant {
     assert(view !is null);
   }
 
-  override Effects update() {
-    return tracker.update() ? Effects.withView() : Effects();
-  }
-
-  override void updateView() {
-    view.update();
-  }
-
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view &&
         ev.getView().id == view.events.cycleColor) {
-      auto m = tracker.edit();
-      m.colorIndex = (m.colorIndex + 1) % helloTextPalette.length;
-      tracker.commit(m);
-      return HandleResult.consumedUpdate();
+      fHandle.mutate((m) {
+        m.colorIndex = (m.colorIndex + 1) % helloTextPalette.length;
+      });
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
 
 private:
   HelloView view;
-  ModelTracker!HelloModel tracker;
+  ModelHandle!HelloModel fHandle;
 }
 
 unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
 
   auto ui = makeHeadlessUiSystem();
-  auto tracker = ModelTracker!HelloModel(new HelloModel());
-  auto view = new HelloView(ui, tracker);
-  auto ctrl = new HelloController(ui, tracker, view);
+  auto handle = ui.getModelStore().createShared!HelloModel();
+  auto view = new HelloView(ui, handle.reader());
+  auto ctrl = new HelloController(ui, handle, view);
 
-  view.update();
   auto label = view.contentWidget().getChildren()[0];
   assert(label.components.textLabel.color == helloTextPalette[0]);
 
@@ -69,10 +60,8 @@ unittest {
     auto ev = ViewAppEventBuilder(ui.getEvents().set!HelloEvents().cycleColor)
       .build();
     auto hr = ctrl.handleEvent(ev);
-    assert(hr.effects.update);
     assert(hr.consume);
-    assert(ctrl.update() == Effects.withView());
-    ctrl.updateView();
+    runQueuedEvents(ui);
     assert(
       label.components.textLabel.color ==
         helloTextPalette[i % helloTextPalette.length]

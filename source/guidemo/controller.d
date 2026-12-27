@@ -3,32 +3,36 @@
  */
 module guidemo.controller;
 
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
+import yguilib.controls.tabcontrol : TabsModel;
 import yguilib.events.app_event : AppEvent;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.theme : ControlLook, ThemeKind;
 import yguilib.uisystem : UiSystem;
+import yguilib.widgets.switcher_comp : SwitcherModel;
 
 import guidemo.commands : GuidemoCommands, pageKeyCount;
 import guidemo.demo_model_helpers : getPageCount;
 import guidemo.model : DemoModel;
-import yguilib.controls.tabcontrol : TabsModel;
-import guidemo.view : DemoEvents, DemoView;
+import guidemo.view : DemoEvents;
 
 /// Parameters for constructing DemoController.
 struct DemoControllerParams {
   UiSystem ui;
-  const DemoEvents fEvents;
-  DemoView view;
 
-  /// Returns the shared demo model tracker (must be set via `withTracker`).
-  ref ModelTracker!DemoModel getTracker() return {
-    return fTracker.get;
+  /// Returns the shared demo model handle.
+  ModelHandle!DemoModel getDemoHandle() {
+    return fDemo.get;
   }
 
-  /// Returns the header tab control model tracker.
-  ref ModelTracker!TabsModel getTabsTracker() return {
-    return fTabsTracker.get;
+  /// Returns the header tab control model handle.
+  ModelHandle!TabsModel getTabsHandle() {
+    return fTabs.get;
+  }
+
+  /// Returns the page switcher model handle.
+  ModelHandle!SwitcherModel getPagesHandle() {
+    return fPages.get;
   }
 
   /// Sets the UI system.
@@ -37,33 +41,32 @@ struct DemoControllerParams {
     return this;
   }
 
-  /// Sets the shared demo model tracker.
-  ref DemoControllerParams withTracker(
-    ref ModelTracker!DemoModel otherTracker
-  ) return {
-    fTracker = ModelTracker!DemoModel.from(otherTracker);
+  /// Sets the shared demo model handle.
+  ref DemoControllerParams withDemoHandle(ModelHandle!DemoModel handle) return {
+    fDemo = handle;
     return this;
   }
 
-  /// Sets the demo shell view.
-  ref DemoControllerParams withView(DemoView view) return {
-    this.view = view;
+  /// Sets the header tab control model handle.
+  ref DemoControllerParams withTabsHandle(ModelHandle!TabsModel handle) return {
+    fTabs = handle;
     return this;
   }
 
-  /// Sets the header tab control model tracker.
-  ref DemoControllerParams withTabsTracker(
-    ref ModelTracker!TabsModel otherTabsTracker
+  /// Sets the page switcher model handle.
+  ref DemoControllerParams withPagesHandle(
+    ModelHandle!SwitcherModel handle
   ) return {
-    fTabsTracker = ModelTracker!TabsModel.from(otherTabsTracker);
+    fPages = handle;
     return this;
   }
 
 private:
   import std.typecons : Nullable;
 
-  Nullable!(ModelTracker!DemoModel) fTracker;
-  Nullable!(ModelTracker!TabsModel) fTabsTracker;
+  Nullable!(ModelHandle!DemoModel) fDemo;
+  Nullable!(ModelHandle!TabsModel) fTabs;
+  Nullable!(ModelHandle!SwitcherModel) fPages;
 }
 
 /// Shared controller handling quit, theme and page switching across guidemo
@@ -74,36 +77,40 @@ final class DemoController : DefaultController {
   /// Constructs DemoController from fluent `params`.
   this(ref DemoControllerParams params) {
     assert(params.ui !is null, "UiSystem must not be null");
-    assert(params.view !is null, "DemoView must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!DemoEvents();
     fCommands =
       params.ui.getCommands().getEventRegistry().set!GuidemoCommands();
-    this.view = params.view;
-    this.tracker = ModelTracker!DemoModel.from(params.getTracker());
-    this.tabsTracker = ModelTracker!TabsModel.from(params.getTabsTracker());
-  }
-
-  invariant {
-    assert(view !is null);
-  }
-
-  override void updateView() {
-    view.update();
-  }
-
-  override Effects update() {
-    if (tracker.getModel().quitRequested) {
-      return Effects.withQuit();
+    fDemo = params.getDemoHandle();
+    fTabs = params.getTabsHandle();
+    fPages = params.getPagesHandle();
+    if (!fDemo.getSlotId().isNull) {
+      params.ui.getModelStore().watchController(fDemo.getSlotId(), this);
     }
-    view.syncModels();
-    return tracker.update() ? Effects.withView() : Effects();
+  }
+
+  override void onModelsChanged() {
+    const auto dm = fDemo.get();
+    if (dm.quitRequested) {
+      getUiSystem().requestQuit();
+      return;
+    }
+    const size_t pageIdx = dm.activePage;
+    if (fTabs.get().activeTab != pageIdx) {
+      fTabs.mutate((tm) { tm.activeTab = pageIdx; });
+    }
+    const auto pm = fPages.get();
+    if (pm.activeIndex != pageIdx ||
+        pm.selectNone ||
+        pm.activeName.length > 0) {
+      fPages.mutate((sm) { sm.selectIndex(pageIdx); });
+    }
   }
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.view) {
       if (handleHeaderTabEvent(ev)) {
-        return HandleResult.consumedUpdate();
+        return HandleResult.consumed();
       }
       if (fCommands.quit.matches(ev)) {
         return handleQuit();
@@ -117,7 +124,7 @@ final class DemoController : DefaultController {
         return HandleResult.consumed();
       }
       if (handlePageCommand(ev)) {
-        return HandleResult.update();
+        return HandleResult.consumed();
       }
     }
 
@@ -129,17 +136,9 @@ private:
     if (!fEvents.headerTabSwitch.matches(ev)) {
       return false;
     }
-    auto model = tracker.edit();
-    const size_t prevPage = model.activePage;
     const size_t idx = fEvents.headerTabSwitch.payload(ev).index;
-    if (idx < getPageCount()) {
-      model.activePage = idx;
-    }
-    const size_t newPage = model.activePage;
-    tracker.commit(model);
-    if (newPage != prevPage) {
-      syncActiveTab(newPage);
-      requestUpdate();
+    if (idx < getPageCount() && fDemo.get().activePage != idx) {
+      fDemo.mutate((m) { m.activePage = idx; });
     }
     return true;
   }
@@ -159,60 +158,40 @@ private:
       : ControlLook.relief);
   }
 
-  /// Handles the quit command: flags the model and quits.
+  /// Handles the quit command: flags the model and requests quit.
   HandleResult handleQuit() {
-    auto model = tracker.edit();
-    model.quitRequested = true;
-    tracker.commit(model);
-    sendQuit();
-    return HandleResult.consumedQuit();
+    fDemo.mutate((m) { m.quitRequested = true; });
+    getUiSystem().requestQuit();
+    return HandleResult.consumed();
   }
 
   /// Handles the page switching commands (go to page N).
   /// Returns true if `ev` was one of them.
   bool handlePageCommand(in AppEvent ev) {
-    auto model = tracker.edit();
-    const size_t prevPage = model.activePage;
-    bool handled = false;
-
     const size_t count = getPageCount() < pageKeyCount
       ? getPageCount()
       : pageKeyCount;
     foreach (i; 0 .. count) {
       if (fCommands.goPage(i).matches(ev)) {
-        model.activePage = i;
-        handled = true;
-        break;
+        if (fDemo.get().activePage != i) {
+          fDemo.mutate((m) { m.activePage = i; });
+        }
+        return true;
       }
     }
-
-    const size_t newPage = model.activePage;
-    tracker.commit(model);
-    if (newPage != prevPage) {
-      syncActiveTab(newPage);
-      requestUpdate();
-    }
-    return handled;
-  }
-
-  void syncActiveTab(size_t pageIdx) {
-    if (tabsTracker.getModel().activeTab != pageIdx) {
-      auto tabsModel = tabsTracker.edit();
-      tabsModel.activeTab = pageIdx;
-      tabsTracker.commit(tabsModel);
-    }
+    return false;
   }
 
   const DemoEvents fEvents;
   const GuidemoCommands fCommands;
-  DemoView view;
-  ModelTracker!DemoModel tracker;
-  ModelTracker!TabsModel tabsTracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!TabsModel fTabs;
+  ModelHandle!SwitcherModel fPages;
 }
 
 unittest {
   import guidemo.commands : registerGuidemoCommands;
-  import guidemo.view : createHeaderTabsModel;
+  import guidemo.view : createHeaderTabsModel, DemoView, DemoViewParams;
   import yguilib.commands.registry : CommandDef, CommandPayload, CommandPhase,
     CommandSource;
   import yguilib.controls.tabcontrol : registerTabControl;
@@ -227,16 +206,26 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   ui.pushController(registerTabControl(ui));
   const cmds = registerGuidemoCommands(ui);
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+  auto store = ui.getModelStore();
+  auto demoHandle = store.createShared!DemoModel();
+  auto tabsHandle = store.registerShared(createHeaderTabsModel(0));
+  auto pagesModel = new SwitcherModel();
+  auto pagesHandle = store.registerShared(pagesModel);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
 
   DemoControllerParams params;
   params.withUi(ui)
-    .withTracker(demoTracker)
-    .withView(demoView)
-    .withTabsTracker(tabsTracker);
+    .withDemoHandle(demoHandle)
+    .withTabsHandle(tabsHandle)
+    .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(params);
+  ui.pushController(demoCtrl);
 
   AppEvent makeModKeyDown(Keycode k, Scancode sc, ushort mod) {
     return AppEvent.keyEvent(
@@ -283,26 +272,29 @@ unittest {
   const headerEv = ui.getEvents().set!DemoEvents().headerTabSwitch;
   auto evHeader = headerEv.make(null, TabIndex(3));
   auto hrHeader = demoCtrl.handleEvent(evHeader);
-  assert(hrHeader.effects.update);
   assert(hrHeader.consume);
-  assert(demoCtrl.tracker.getModel().activePage == 3);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == 3);
-  assert(demoCtrl.update() == Effects.withView());
-  assert(demoCtrl.update() == Effects());
+  runQueuedEvents(ui);
+  assert(demoHandle.get().activePage == 3);
+  assert(tabsHandle.get().activeTab == 3);
+  assert(pagesHandle.get().activeIndex == 3);
 
   // Page commands (the key 6 selects page 6, [0] page 10)
   assert(bound(makeKeyDown(Keycode.key6, Scancode.key6), cmds.goPage6));
-  assert(demoCtrl.handleEvent(fire(cmds.goPage6)).effects.update);
-  assert(demoCtrl.tracker.getModel().activePage == 5);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == 5);
+  assert(demoCtrl.handleEvent(fire(cmds.goPage6)).consume);
+  runQueuedEvents(ui);
+  assert(demoHandle.get().activePage == 5);
+  assert(tabsHandle.get().activeTab == 5);
+  assert(pagesHandle.get().activeIndex == 5);
   assert(bound(makeKeyDown(Keycode.key7, Scancode.key7), cmds.goPage7));
   demoCtrl.handleEvent(fire(cmds.goPage7));
-  assert(demoCtrl.tracker.getModel().activePage == 6);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == 6);
+  runQueuedEvents(ui);
+  assert(demoHandle.get().activePage == 6);
+  assert(tabsHandle.get().activeTab == 6);
   assert(bound(makeKeyDown(Keycode.key0, Scancode.key0), cmds.goPage10));
   demoCtrl.handleEvent(fire(cmds.goPage10));
-  assert(demoCtrl.tracker.getModel().activePage == 9);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == 9);
+  runQueuedEvents(ui);
+  assert(demoHandle.get().activePage == 9);
+  assert(tabsHandle.get().activeTab == 9);
 
   // Plain Tab / Shift+Tab and F6 are left to the FocusSystem
   assert(ui.getCommands().findKeyBinding(
@@ -320,7 +312,6 @@ unittest {
     Keycode.tab, Scancode.tab, Keymod.rctrl | Keymod.lshift).getKeyData(),
     false) is null);
 
-  ui.pushController(demoCtrl);
   WidgetSystemContext tabCtx;
   tabCtx.root = demoView.getRootWidget();
   tabCtx.host = ui;
@@ -341,17 +332,18 @@ unittest {
 
   const size_t last = getPageCount() - 1;
   dispatchCtrlTab(Keymod.lctrl);
-  assert(demoCtrl.tracker.getModel().activePage == 10);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == 10);
+  assert(demoHandle.get().activePage == 10);
+  assert(tabsHandle.get().activeTab == 10);
   dispatchCtrlTab(Keymod.rctrl | Keymod.lshift);
-  assert(demoCtrl.tracker.getModel().activePage == 9);
+  assert(demoHandle.get().activePage == 9);
   demoCtrl.handleEvent(fire(cmds.goPage1));
-  assert(demoCtrl.tracker.getModel().activePage == 0);
+  runQueuedEvents(ui);
+  assert(demoHandle.get().activePage == 0);
   dispatchCtrlTab(Keymod.rctrl | Keymod.lshift);
-  assert(demoCtrl.tracker.getModel().activePage == last);
-  assert(demoCtrl.tabsTracker.getModel().activeTab == last);
+  assert(demoHandle.get().activePage == last);
+  assert(tabsHandle.get().activeTab == last);
   dispatchCtrlTab(Keymod.lctrl);
-  assert(demoCtrl.tracker.getModel().activePage == 0);
+  assert(demoHandle.get().activePage == 0);
 
   // Ctrl+T cycles the themes.
   assert(bound(
@@ -379,10 +371,10 @@ unittest {
   assert(ui.getTheme().getLook() == ControlLook.relief);
   assert(ui.getTheme().getKind() == ThemeKind.lightContrast);
 
-  // Quit: Q and Esc are bound; the command quits
+  // Quit: Q and Esc are bound; the command requests quit
   assert(bound(makeKeyDown(Keycode.q, Scancode.q), cmds.quit));
   assert(bound(makeKeyDown(Keycode.escape, Scancode.escape), cmds.quit));
-  assert(!demoCtrl.tracker.getModel().quitRequested);
-  assert(demoCtrl.handleEvent(fire(cmds.quit)) == HandleResult.consumedQuit());
-  assert(demoCtrl.tracker.getModel().quitRequested);
+  assert(!demoHandle.get().quitRequested);
+  assert(demoCtrl.handleEvent(fire(cmds.quit)) == HandleResult.consumed());
+  assert(demoHandle.get().quitRequested);
 }

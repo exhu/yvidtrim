@@ -149,13 +149,13 @@ unittest {
   import std.algorithm.searching : canFind;
   import guidemo.commands : registerGuidemoCommands;
   import guidemo.controller : DemoController, DemoControllerParams;
-  import guidemo.view : DemoView, createHeaderTabsModel;
+  import guidemo.view : DemoView, DemoViewParams, createHeaderTabsModel;
   import yguilib.app : App;
-  import yguilib.controls.tabcontrol : TabsModel;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.model : ModelTracker;
   import yguilib.timers : TimerId, invalidTimerId;
   import yguilib.timers : TimerMode;
+  import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.widget : Widget;
 
   Widget findByName(Widget root, string targetName) {
@@ -175,22 +175,30 @@ unittest {
 
   auto app = App.makeAppWithTitleWh("button_controller_test", 640, 480);
   auto ui = app.getUi();
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto dmInit = demoTracker.edit();
-  dmInit.activePage = DemoPage.button;
-  demoTracker.commit(dmInit);
-
-  auto tabsTracker = ModelTracker!TabsModel(createHeaderTabsModel(0));
+  auto store = ui.getModelStore();
+  auto demoModel = new DemoModel();
+  demoModel.activePage = DemoPage.button;
+  auto demoHandle = store.registerShared(demoModel);
+  auto demoTracker = ModelTracker!DemoModel(demoModel);
+  auto tabsHandle = store.registerShared(createHeaderTabsModel(0));
+  auto pagesModel = new SwitcherModel();
+  auto pagesHandle = store.registerShared(pagesModel);
   registerGuidemoCommands(ui);
-  auto demoView = new DemoView(ui, demoTracker, tabsTracker);
+
+  DemoViewParams viewParams;
+  viewParams.withUi(ui)
+    .withDemoReader(demoHandle.reader())
+    .withTabsHandle(tabsHandle)
+    .withPagesModel(pagesModel);
+  auto demoView = new DemoView(viewParams);
   auto root = demoView.getRootWidget();
   app.withRootWidget(root);
 
   DemoControllerParams params;
   params.withUi(ui)
-    .withTracker(demoTracker)
-    .withView(demoView)
-    .withTabsTracker(tabsTracker);
+    .withDemoHandle(demoHandle)
+    .withTabsHandle(tabsHandle)
+    .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(params);
 
   auto pageTracker = ModelTracker!ButtonPageModel(new ButtonPageModel());
