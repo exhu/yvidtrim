@@ -10,13 +10,18 @@ yguilib does presentation only:
 - holds decoded frames in a bounded, thread-safe queue;
 - shows the frame that is due at a client-supplied media time;
 - uploads planes to GL textures and converts YUV to RGB in a shader;
-- fits the frame into a widget (contain, cover, stretch) with letterbox;
+- fits the frame into a widget (contain, cover, stretch, zoom) with
+  letterbox;
+- turns the frame upright and applies its pixel shape
+  (`VideoOrientation`), then crops, turns, mirrors and scales it per view
+  (`VideoTransform`);
 - shows one stream in any number of widgets (one upload per frame);
 - reports each presented frame to the controller as a view event.
 
-It also offers optional decoder-agnostic helpers: `VideoProducer` (a
-worker thread driving a client `FrameSource`) and `VideoTransport`
-(main-thread play/pause/seek/step/scrub/EOS over a `PlaybackClock`).
+It also offers an optional decoder-agnostic helper: `VideoProducer` (a
+worker thread driving a client `FrameSource`). guidemo adds
+`VideoTransport` (main-thread play/pause/seek/step/scrub/EOS over a
+`PlaybackClock`).
 
 yguilib does not:
 - decode (no FFmpeg; the `FrameSource` is the client's code);
@@ -42,18 +47,21 @@ yguilib/source/yguilib/
                          last presented frame; explicit destroy()
   render/internal/yuv_pipeline.d
                          YuvPipeline (yuv.frag.glsl), yuvCoefficients
-  render/renderer.d      Renderer.createVideoTexture, Renderer.drawVideo
-  widget/video_comp.d
+  render/renderer.d      Renderer.createVideoTexture, drawVideo,
+                         drawTurnedVideo
+  widgets/video_comp.d
                          VideoStream (queue consumer: pending, texture,
-                         timer), VideoSurface view (fit, letterbox,
-                         tint), VideoFit, notifyVideoClockChanged
-  widget/internal/video_system.d
+                         timer, orientation), VideoSurface view (fit,
+                         zoom, center, transform, letterbox, tint),
+                         VideoFit, VideoPlacement, videoRectFromArea,
+                         notifyVideoClockChanged
+  widgets/internal/video_system.d
                          VideoSystem (built in, priority -10): per
                          stream schedule, timer, wake, upload; per
                          view presented event
-  widget/internal/widget_painter.d
-                         painter hook: drawVideoSurface, fitRect
-  widget/builder.d       videoSurface(stream), videoFit, videoTint,
+  widgets/internal/widget_painter.d
+                         painter hook: drawVideoSurface
+  widgets/builder.d      videoSurface(stream), videoFit, videoTint,
                          videoPresentedEvent
   controls/scrollbars.d  dragEvent: thumb drag start/end view event
 source/guidemo/pages/
@@ -66,7 +74,7 @@ source/guidemo/pages/
 ```
 
 Ownership: the client creates the queue and clock (guidemo:
-`VideoPageTrackers`), wraps them in one `VideoStream` and passes that
+`VideoPageModels`), wraps them in one `VideoStream` and passes that
 stream to each `VideoSurface` view. `VideoSystem` fills the stream's
 `VideoTexture` and pending frame and destroys them when it forgets the
 last view of the stream (widget released, component removed or replaced,
@@ -98,10 +106,10 @@ window closed, system unregistered).
                             WidgetPainterSystem.drawVideoSurface
                                          |
                                          v
-                            Renderer.drawVideo -> YuvPipeline
+                            Renderer.drawTurnedVideo -> YuvPipeline
 ```
 
-The producer only touches the queue (`push`, `generation`, `isClosed`) and
+The producer only touches the queue (`push`, `getGeneration`) and
 `sendAppEvent` (in `VideoProducer`'s `onEnd` delegate). Everything else,
 including `flush`, `close`, all pops and `VideoTransport`, is main-thread
 only.
@@ -161,9 +169,10 @@ time but may differ in size, placement, fit, letterbox and tint.
 4. `VideoProducer`: frames still in flight with an older generation get
    `stale` and are released; it calls `FrameSource.seek(target)` and then
    pushes frames of generation `g`.
-5. `VideoSystem.takeFrame`: when `queue.generation() != seenGeneration`,
-   it takes the queue head with `popFirst`, ignoring pts and pause, so
-   the seek target shows at once even while paused. If `pending` already
+5. `VideoSystem.takeFrame`: when
+   `queue.getGeneration() != seenGeneration`, it takes the queue head with
+   `popFirst`, ignoring pts and pause, so the seek target shows at once
+   even while paused. If `pending` already
    holds a frame of the current generation it does not pop again (two
    reschedules before a render would otherwise skip the seek frame).
 6. Render: presenting the frame sets `seenGeneration = f.generation`;
@@ -189,12 +198,13 @@ visible view that drops its pending frame also updates `seenGeneration`.
   view for a visuals update. It runs on the wake event, on the stream's
   timer, in `preLayout` when `clockVersion` changed, and when the first
   visible view of a stream is discovered (later views just join).
-- Running clock: `popDue(clock.nowUs())` takes the newest due frame and
+- Running clock: `popDue(clock.getNowUs())` takes the newest due frame and
   drops older ones. Paused clock: nothing is popped (except a new
   generation's first frame).
 - `rearmTimer` stops the old timer and starts one one-shot timer at the
-  head pts (`(pts - now) / 1000` ms, at least 1). No timer while paused
-  and none while the queue is empty, so an idle player costs no CPU.
+  head pts (`(pts - now) / rate / 1000` ms, at least 1; `rate` is
+  `clock.getRate()`, at least 0.01). No timer while paused and none while
+  the queue is empty, so an idle player costs no CPU.
 - Empty queue: the next `push` that makes it non-empty calls `onWake`
   (once until `clearWakePending`, which `handleSystemEvent` calls); the
   wake event reschedules.
@@ -247,13 +257,16 @@ visible view that drops its pending frame also updates `seenGeneration`.
 - Painter hook (`WidgetPainterSystem.drawWidget`): after the background
   and before the text label, `drawVideoSurface` draws the stream's
   texture for each view with that view's settings: it fills the content
-  rect with `letterbox`, computes `fitRect` from `fit` and draws (with
-  `tint`) inside its own
-  `pushClipRect(content rect)` (so `cover` overflow is clipped). Nothing
-  is drawn before the first upload.
+  rect with `letterbox`, gets the video rect from `videoRectFromArea`
+  (display size after orientation and `transform`, plus `fit`, `zoom` and
+  `center`) and draws (with `tint`) inside its own
+  `pushClipRect(content rect)` (so `cover` and `zoom` overflow is
+  clipped). `zoom` snaps the rect to whole physical pixels. Nothing is
+  drawn before the first upload.
 - `Renderer.drawVideo(vt, dest, srcPx, tint)`: like `drawImageRegion`,
   ignores the Canvas transform and Canvas clip, honours `pushClipRect`.
-  It flushes batched text first.
+  It flushes batched text first. `drawTurnedVideo` adds clockwise quarter
+  turns; a negative `srcPx` width or height mirrors that axis.
 
 ## 8. Audio Sync for Clients
 
@@ -353,8 +366,9 @@ frees the `AVFrame` (or returns it to a pool), never calls the queue.
   small linear `KnownStream[]` (view lookup is linear over all views). A
   stream none of whose views was ever shown does not drain its queue; the
   producer then blocks on back-pressure.
-- Per-view effects are limited to `fit`, `letterbox` and `tint`; all
-  views share one texture, so other effects need a client draw hook.
+- Per-view effects are limited to placement (`fit`, `zoom`, `center`),
+  `transform`, `letterbox` and `tint`; all views share one texture, so
+  other effects need a client draw hook.
 - Timers have millisecond granularity (the interval rounds down); a timer
   that fires before the pts re-arms for 1 ms, so a frame can show about
   1 ms late.
@@ -363,7 +377,7 @@ frees the `AVFrame` (or returns it to a pool), never calls the queue.
 
 ## 13. Testing
 
-All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
+All tests are D unittests, run through `dub test --compiler=ldc2`.
 - `video/frame.d`, `frame_queue.d`, `clock.d`: release, plane sizes,
   FIFO, flush, stale, popDue, full/close (threaded), onWake, clock math,
   pts/frame conversions, `PlaybackClock`.
@@ -376,15 +390,15 @@ All tests run through `meson test` (`yguilib_test`, `guidemo_test`).
   (all formats, odd sizes, padded pitch, orientation, reallocation,
   release, no-ops) in a hidden `GlTestWindow`.
 - `render/internal/yuv_pipeline.d`: `yuvCoefficients`.
-- `widget/internal/video_system.d`: headless `VideoRig` tests (pause,
+- `widgets/internal/video_system.d`: headless `VideoRig` tests (pause,
   seek, timers, empty-queue wake, late and hidden frames, presented
   event, release); two views of one stream (one pop, one timer, seek
   updates both, view release re-points the wake, per-view presented
   events, one hidden view, announcing before showing); the debug
   shared-queue assert; one GL test of
   a pillarboxed main view plus a tinted stretch view of the same upload.
-- `widget/video_comp.d`, `widget/builder.d`, `widget_painter.d`
-  (`fitRect`), `controls/scrollbars.d` (drag events).
+- `widgets/video_comp.d` (`videoRectFromArea`), `widgets/builder.d`,
+  `controls/scrollbars.d` (drag events).
 - `source/guidemo/pages/video_*.d`: controller protocol, page sync and
   timecodes, mirror view on the same stream, `SyntheticFrameSource`
   frames and pool, a `VideoProducer` over it (fill, seek, release).

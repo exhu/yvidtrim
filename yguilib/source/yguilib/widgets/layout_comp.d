@@ -1,7 +1,8 @@
 /// Layout components for the CSS-inspired flexbox-lite engine.
 ///
 /// Provides the type vocabulary for the four-phase layout model
-/// described in `documentation/css_layout_essentials_for_a_c_gui_library.md`:
+/// described in
+/// `documentation/archive/css_layout_essentials_for_a_c_gui_library.md`:
 ///   Phase 1 - Insets & Constraints (Insets, Dimension, min/max)
 ///   Phase 2 - Direction & Spacing (FlexDirection, gap)
 ///   Phase 3 - Sizing Modes (SizingMode: auto_, fixed, fraction)

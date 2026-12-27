@@ -78,14 +78,9 @@ Read `codestyle.md` before writing code; follow it and `.editorconfig`.
 Keep existing comments and docstrings.
 
 ## Skills & Tooling
-- Skill helper scripts: D + stdlib, run with `rdmd .agents/skills/.../x.d`,
-  invoked directly (one script call per `run_command` — no shell `for` loops,
-  `&&`/`;` chains, `echo`/`awk`/`wc`/`sed`/`grep` wrappers, raw `find`/`ls`
-  instead of `inspect-tree`, raw `grep`/`rg` instead of `search-code`, or
-  `rm` on scratch files); extend the script if a flag or batch mode is
-  missing.
-- No inline `python3 -c`/`perl -e` to edit or inspect files; use file tools
-  or a D skill script.
+- Use skill helper scripts for code navigation and scaffolding: D + stdlib, run
+  with `rdmd .agents/skills/.../x.d`; propose to extend the skill's script if a
+  flag or batch mode is missing.
 
 ## Docs
 Markdown: ASCII diagrams, 80-col lines where possible.

@@ -1,4 +1,4 @@
-/** see ./documentation/gui-overview.adoc
+/** see ./documentation/yguilib-architecture-overview.md
 
  */
 module yguilib.app;

@@ -202,7 +202,7 @@ abstract class CheckboxModel : VersionedModel {
 - `CommandCheckboxModel` reads one command of `CommandStateModel`.
 
 `CheckboxWidgetView` (`controls/checkbox_view.d`), named in
-`ViewComponent.widgetViewName`, owns the trackers and updates the children. A
+`ViewComponent.widgetViewName`, owns the model readers and updates the children. A
 per-instance `Behavior` object (`archive/gui-arc-review.md`, section 4) was not
 added: it would be a second mechanism beside `WidgetView`.
 
@@ -286,7 +286,7 @@ That is fine for dialogs; rows in long lists should be measured first.
 ```
 declared event   TabControlEvents.switched --> the builder's .event(id)
 model "tabs"     TabsModel                  (required)
-model "switcher" SwitcherModel              (optional, .switcherTracker)
+model "switcher" SwitcherModel              (optional, .switcherHandle)
 ```
 
 `TabControlWidgetView.registerTabControl` reads the models from the root's

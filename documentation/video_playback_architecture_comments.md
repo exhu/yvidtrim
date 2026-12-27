@@ -1,7 +1,7 @@
 # Video playback: what `generation` means
 
 Notes on `yguilib/source/yguilib/video/frame_queue.d` and
-`yguilib/source/yguilib/widget/internal/video_system.d`.
+`yguilib/source/yguilib/widgets/internal/video_system.d`.
 
 A **generation** is an epoch number for the frame stream. It goes up by one
 on every discontinuity, which in practice means a seek. Any frame stamped
@@ -13,14 +13,14 @@ has to be thrown away, not shown.
 - `VideoFrameQueue.fGeneration` holds the current epoch. Only `flush()`
   increments it. Flushing also releases every queued frame and wakes any
   producer blocked on a full queue.
-- The producer reads `q.generation()` (an atomic read, safe from any
+- The producer reads `q.getGeneration()` (an atomic read, safe from any
   thread) and stamps each decoded frame with it in `VideoFrame.generation`.
 - The usual seek sequence:
 
 ```
   main thread                       producer thread
   -----------                       ---------------
-  gen = q.flush()   ---- gen+1 ---> sees q.generation() == gen
+  gen = q.flush()   ---- gen+1 ---> sees q.getGeneration() == gen
   (queue emptied,                   seeks decoder
    producers woken)                 pushes frames stamped `gen`
 ```
@@ -46,9 +46,11 @@ presented, or dropped while hidden. It starts as the sentinel
 
 ```d
 if (gen != s.seenGeneration && !seekTaken)
-  f = s.queue().popFirst();        // new epoch: show its first frame NOW
-else if (!s.clock().paused())
-  f = s.queue().popDue(nowUs);     // same epoch: normal pts-driven timing
+  // new epoch: show its first frame NOW
+  f = s.getQueue().popFirst();
+else if (!s.getClock().getPaused())
+  // same epoch: normal pts-driven timing
+  f = s.getQueue().popDue(s.getClock().getNowUs());
 ```
 
 - **A new generation means "show the seek target right away".** It doesn't
@@ -65,11 +67,12 @@ else if (!s.clock().paused())
 
 ## The presented event
 
-`sendPresented` puts `[ptsUs, generation]` in the event's `value`. A
-controller can compare that generation with the one `flush()` returned and
-ignore "presented" events for frames from before its latest seek. For
-example, it can update the playhead only once a frame from the seek
-generation has actually been shown.
+`sendPresented` sends a `VideoPresented(ptsUs, generation)` payload. The
+event is sent when the frame is taken from the queue, just before the render
+that shows it. A controller can compare that generation with the one
+`flush()` returned and ignore "presented" events for frames from before its
+latest seek. For example, it can update the playhead only once a frame from
+the seek generation is about to be shown.
 
 ## Doc fix
 

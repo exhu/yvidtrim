@@ -3,13 +3,14 @@
 How the decoder (producer) thread wakes the main thread when a starved
 `VideoFrameQueue` gets a frame again. Sources:
 `yguilib/source/yguilib/video/frame_queue.d` and
-`yguilib/source/yguilib/widget/internal/video_system.d`. See also
+`yguilib/source/yguilib/widgets/internal/video_system.d`. See also
 `video_playback_architecture.md`.
 
 ## Problem it solves
 
 `VideoSystem` schedules frames with **one-shot timers**: after each frame
-it peeks the next pts and arms a timer for `pts - now` (`rearmTimer`).
+it peeks the next pts and arms a timer for `(pts - now) / rate`
+(`rearmTimer`).
 It arms **no** timer when:
 
 - the clock is paused, or

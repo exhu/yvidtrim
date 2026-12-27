@@ -1,7 +1,7 @@
 # VideoSystem timer re-arm cost
 
 Question (from TODO.md): `VideoSystem.rearmTimer` in
-`yguilib/source/yguilib/widget/internal/video_system.d` starts a new
+`yguilib/source/yguilib/widgets/internal/video_system.d` starts a new
 one-shot timer in `TimerService` on every reschedule. Could it reuse the
 same timer entry instead, to avoid collection updates?
 
