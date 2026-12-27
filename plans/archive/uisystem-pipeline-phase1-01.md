@@ -12,6 +12,8 @@ render), `Effects.quit` stops remaining callbacks uniformly, and
 ## Scope & Files
 
 - `yguilib/source/yguilib/internal/uisystem_impl.d`
+- `yguilib/source/yguilib/uisystem.d` (`version (unittest)` on
+  `runQueuedEvents`)
 - `yguilib/source/yguilib/controller.d` (doc comments for `onTimer`/`onFrame`)
 
 Read `codestyle.md` before editing: 2-space indent, max 80 chars/line,
@@ -178,21 +180,49 @@ Split the loop body into five clear methods (each <= 50 lines):
        return keepRunning;
      }
      ```
-   - `runQueuedSteps()`:
+   - `runQueuedSteps()` (**tests only; compiled only under
+     `version (unittest)`**):
+     - Move `runQueuedSteps` under `package(yguilib): version (unittest)` and
+       document clearly that it is for tests only.
+     - Move its public wrapper `runQueuedEvents(UiSystem ui)` in
+       `yguilib/source/yguilib/uisystem.d` under `version (unittest)` as well
+       (all callers across `yguilib`, `yvidtrim`, and `guidemo` are in
+       `unittest` blocks).
+     - **Important DUB linking note:** when `dub test` builds `yvidtrim` or
+       `guidemo`, `yguilib` is linked as the `"library"` config built
+       *without* `-unittest` (see comment in `yguilib/widgets/test_fixture.d`).
+       A non-template `runQueuedSteps()` inside `version (unittest)` would
+       fail to link in `yvidtrim_test` / `guidemo_test`. Make both
+       `runQueuedEvents()(UiSystem ui)` and `runQueuedSteps()()` zero-arg
+       function templates inside `version (unittest)` so they are instantiated
+       in the test target's compilation unit (calling non-template
+       `runStepBody()` and `hasPendingQueuedWork()` in `libyguilib.a`) and are
+       never compiled into non-unittest (`debug`/`release`) builds. Call sites
+       (`runQueuedEvents(ui)` and `ui.runQueuedSteps()`) keep identical syntax.
      ```d
-     void runQueuedSteps() {
-       // Step 0 always runs (handles queued events, syncTheme, dirty tree).
-       // Step 1 drains follow-up events or updates queued during step 0.
-       foreach (i; 0 .. 2) {
-         if (i > 0 && !messageBus.hasPending()) {
-           break;
-         }
-         if (!runStepBody()) {
-           break;
+     version (unittest) {
+       /**
+        * Test-only helper: handles queued events with up to two non-blocking
+        * loop steps (without waiting for SDL events). Compiled only under
+        * `version (unittest)`; used by `runQueuedEvents`.
+        */
+       void runQueuedSteps()() {
+         // Step 0 always runs (handles queued events, syncTheme, dirty tree).
+         // Step 1 drains follow-up events or updates queued during step 0.
+         foreach (i; 0 .. 2) {
+           if (i > 0 && !hasPendingQueuedWork()) {
+             break;
+           }
+           if (!runStepBody()) {
+             break;
+           }
          }
        }
      }
      ```
+     (Where `package(yguilib) bool hasPendingQueuedWork()` returns
+     `messageBus.hasPending()`, and `package(yguilib) bool runStepBody()` is a
+     normal method compiled in `libyguilib.a`.)
 
 ### 3. Update `Controller` Doc Comments (`yguilib/source/yguilib/controller.d`)
 

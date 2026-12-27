@@ -67,8 +67,8 @@ In `yguilib/source/yguilib/widgets/system.d`:
        timers/frames runs in the second `flushUpdatesPhase`; and one called
        during Phase 3 `postLayout` wakes the next step with timeout 0 and
        cannot sleep indefinitely.)
-     - In `runQueuedSteps()`: keep step 1 running when
-       `messageBus.hasPending() || fPendingSystemUpdate`.
+     - In `hasPendingQueuedWork()` (used by test-only `runQueuedSteps()()`):
+       return `messageBus.hasPending() || fPendingSystemUpdate`.
   2. `MockWidgetSystemHost` (`yguilib/source/yguilib/widgets/test_fixture.d`):
      - Add `size_t systemUpdateRequests = 0;`.
      - `override void requestSystemUpdate() { systemUpdateRequests++; }`

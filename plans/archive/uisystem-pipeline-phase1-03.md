@@ -69,8 +69,10 @@ final class EventLoop {
   /// Returns false when quit was requested.
   bool runStepWithoutWait();
 
-  /// Runs up to 2 non-blocking steps (used by `runQueuedEvents`).
-  void runQueuedSteps();
+  /// Test-only: runs up to 2 non-blocking steps (used by `runQueuedEvents`).
+  /// Compiled only under `version (unittest)` as a template so downstream app
+  /// tests (`yvidtrim_test`, `guidemo_test`) link cleanly against `libyguilib`.
+  version (unittest) void runQueuedSteps()();
 
   /// Dispatches one discrete event (used by `dispatchForTest`).
   void dispatchDiscreteEventForTest(AppEvent event);
@@ -110,7 +112,8 @@ fields stay cleanly encapsulated).
 - Delegate:
   - `requestSystemUpdate()` -> `fLoop.requestSystemUpdate()`
   - `getNextWaitTimeoutMs()` -> `fLoop.getNextWaitTimeoutMs()`
-  - `runQueuedSteps()` -> `fLoop.runQueuedSteps()`
+  - `version (unittest) void runQueuedSteps()()` -> `fLoop.runQueuedSteps()`
+    (test-only, compiled only under `version (unittest)`)
   - `mainEventLoop()` -> calls `fLoop.syncTheme()`, `pipeline.updateAndRender`,
     `while (fLoop.runStep()) {}`
   - `version (unittest)` helpers on `UiSystemImpl` (under `package(yguilib):`):

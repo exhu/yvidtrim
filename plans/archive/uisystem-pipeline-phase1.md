@@ -24,6 +24,8 @@ architecture yet (Phases 2 and 3 remain future work).
 - Extract internal `EventLoop` (`yguilib.internal.event_loop`) from
   `UiSystemImpl` and move the ~3,600 lines of integration tests to
   `yguilib.internal.uisystem_test`.
+- Mark `runQueuedSteps` (and its public wrapper `runQueuedEvents`) as
+  test-only and compile them only under `version (unittest)`.
 
 ## Target Loop Flow
 
@@ -45,13 +47,13 @@ runEventLoopStep():
 ## Phases & Status
 
 - **01** ([uisystem-pipeline-phase1-01.md](uisystem-pipeline-phase1-01.md))
-  — `LoopStep`, symmetric sync & uniform quit — **Pending**
+  — `LoopStep`, symmetric sync & uniform quit — **Done**
 - **02** ([uisystem-pipeline-phase1-02.md](uisystem-pipeline-phase1-02.md))
-  — system-only update wakeup & rename `requestUpdateView` — **Pending**
+  — system-only update wakeup & rename `requestUpdateView` — **Done**
 - **03** ([uisystem-pipeline-phase1-03.md](uisystem-pipeline-phase1-03.md))
-  — extract `EventLoop` & split `uisystem_test.d` — **Pending**
+  — extract `EventLoop` & split `uisystem_test.d` — **Done**
 - **04** ([uisystem-pipeline-phase1-04.md](uisystem-pipeline-phase1-04.md))
-  — docs, `ARCHITECTURE.md`, `TODO.md` & verification — **Pending**
+  — docs, `ARCHITECTURE.md`, `TODO.md` & verification — **Done**
 
 ## Verification Gate (Every Phase)
 
