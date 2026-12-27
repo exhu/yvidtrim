@@ -2,6 +2,7 @@ module yguilib.widgets.system;
 
 import yguilib.controller : Controller;
 import yguilib.events.app_event : AppEvent;
+import yguilib.model_store : ModelStore;
 import yguilib.render.renderer : Renderer;
 import yguilib.style : lightContrastPalette;
 import yguilib.theme : ControlLook, ThemeModel, ThemePalette;
@@ -28,6 +29,11 @@ interface WidgetSystemHost : UiRegistry, FocusControl {
   /// Returns the current theme (never null). `getTheme().colorFrom(c)` gives
   /// the color to draw; `setKind` switches the theme. Main-thread only.
   ThemeModel getTheme();
+
+  /// Returns this host's `ModelStore` (allowed to be null only in minimal
+  /// isolated test doubles; non-null in `UiSystemImpl` and
+  /// `MockWidgetSystemHost`). Main-thread only.
+  ModelStore getModelStore();
 
   /// Puts UTF-8 `text` on the system text clipboard; empty text clears it.
   /// Headless (no main window) systems use an in-process clipboard.
@@ -314,6 +320,13 @@ abstract class WidgetSystem {
 
   /// Phase 2a: Non-timed model/data update.
   void update(ref WidgetSystemContext ctx) {}
+
+  /// Phase 2: called when one or more `ModelStore` slots watched by this
+  /// system committed. Return true to request a widget pipeline pass in
+  /// Phase 3 even when no widget has been marked dirty yet.
+  bool onModelsChanged(ref WidgetSystemContext ctx) {
+    return false;
+  }
 
   /// Phase 2b: Timer handler called independently for each due timer.
   void onTimer(ref WidgetSystemContext ctx, TimerId id, float dt) {}

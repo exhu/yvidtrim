@@ -74,7 +74,7 @@ must pass `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`.
 - **01** (`plans/uisystem-pipeline-phase2-01.md`) — `done`:
   `yguilib.model_store` (`ModelStore`, `ModelSlotId`, `ModelHandle!T`,
   `ModelReader!T`) + `VersionedModel` back-link.
-- **02** (`plans/uisystem-pipeline-phase2-02.md`) — `pending`:
+- **02** (`plans/uisystem-pipeline-phase2-02.md`) — `done`:
   `Controller.onModelsChanged`, `WidgetSystem.onModelsChanged`,
   `WidgetSystemHost.getModelStore`, `removeController`, and `UiSystemImpl`
   teardown wiring.

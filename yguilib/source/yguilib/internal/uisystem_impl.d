@@ -23,6 +23,7 @@ import yguilib.controls.internal.control_models : registerControlModels;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model_registry : ModelRegistry;
+import yguilib.model_store : ModelStore;
 import yguilib.events.internal.message_bus : MessageBus;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.model : ModelTracker;
@@ -66,6 +67,7 @@ import yguilib.internal.timer_service : TimerEntry, TimerService;
 class UiSystemImpl : UiSystem {
   /// Constructs UiSystemImpl. Window w is allowed to be null in headless tests.
   this(Window w) {
+    fModelStore = new ModelStore();
     fMainWindow = w;
     fThemeTracker = ModelTracker!ThemeModel(makeThemeModel());
     fThemeTracker.update();
@@ -124,6 +126,7 @@ class UiSystemImpl : UiSystem {
   }
 
   invariant {
+    assert(fModelStore !is null);
     assert(fSettings !is null);
     assert(fEvents !is null);
     assert(fModels !is null);
@@ -140,6 +143,10 @@ class UiSystemImpl : UiSystem {
 
   override ThemeModel getTheme() {
     return fThemeTracker.getSharedModel();
+  }
+
+  override ModelStore getModelStore() {
+    return fModelStore;
   }
 
   override EventRegistry getEvents() {
@@ -405,6 +412,7 @@ class UiSystemImpl : UiSystem {
     timerService.stopTimersForOwner(system);
     pipeline.unregisterSystem(system);
     frameClock.cancel(system);
+    fModelStore.onSystemUnregistered(system);
   }
 
   override void pushController(Controller c) {
@@ -414,12 +422,20 @@ class UiSystemImpl : UiSystem {
   override void popController() {
     Controller active = controllers.activeOrNull();
     if (active !is null) {
-      timerService.stopTimersForOwner(cast(Object) active);
+      removeController(active);
     }
-    controllers.pop();
-    if (active !is null) {
-      frameClock.cancel(cast(Object) active);
+  }
+
+  override bool removeController(Controller c) {
+    assert(c !is null, "Controller must not be null");
+    if (!controllers.contains(c)) {
+      return false;
     }
+    timerService.stopTimersForOwner(cast(Object) c);
+    controllers.remove(c);
+    frameClock.cancel(cast(Object) c);
+    fModelStore.onControllerRemoved(c);
+    return true;
   }
 
   override void focusWidget(Widget w) {
@@ -473,6 +489,7 @@ class UiSystemImpl : UiSystem {
       fMainWindow.rootWidget = null;
     }
     notifyReleaseListeners(w);
+    fModelStore.onWidgetReleased(w);
     foreach (ref layer; layerWidgets) {
       if (layer is w) {
         layer = null;
@@ -488,6 +505,9 @@ class UiSystemImpl : UiSystem {
       throw new Exception("Failed to initialize SDL3");
     }
     scope (exit) yguilib_sdl3_quit();
+
+    // Declared before window/controller cleanup so disposeAll() runs last.
+    scope (exit) fModelStore.disposeAll();
 
     // A theme set before the loop must show from the first frame.
     fLoop.syncTheme();
@@ -511,6 +531,8 @@ class UiSystemImpl : UiSystem {
 
     messageBus.bindMainThread();
     scope (exit) messageBus.unbindMainThread();
+    fModelStore.bindMainThread();
+    scope (exit) fModelStore.unbindMainThread();
 
     // Runs until quit (a controller's Effects.quit, or an unconsumed
     // windowClose/appQuit).
@@ -627,6 +649,11 @@ package(yguilib):
   /// Returns the top (newest) controller, or null when the stack is empty.
   Controller getActiveControllerOrNull() {
     return controllers.activeOrNull();
+  }
+
+  /// Returns true when `c` is currently in the controller list.
+  bool hasController(in Controller c) const {
+    return controllers.contains(c);
   }
 
   bool hasPendingQueuedWork() {
@@ -818,6 +845,7 @@ private:
   }
 
   EventLoop fLoop;
+  ModelStore fModelStore;
   ModelTracker!ThemeModel fThemeTracker;
   UiSettingsModel fSettings;
   EventRegistry fEvents;

@@ -91,6 +91,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
+import yguilib.model_store : ModelStore;
 import yguilib.object_registry : ObjectRegistry;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : makeThemeModel;
@@ -169,12 +170,15 @@ class MockWidgetSystemHost : WidgetSystemHost {
   EventRegistry registry;
   /// Theme returned by `getTheme`; starts with `defaultThemeKind`.
   ThemeModel theme;
+  /// ModelStore returned by `getModelStore`.
+  ModelStore modelStore;
 
   this() {
     controllers = new ObjectRegistry!WidgetViewController();
     views = new ObjectRegistry!WidgetView();
     registry = new EventRegistry();
     theme = makeThemeModel();
+    modelStore = new ModelStore();
   }
 
   /// Returns the id of the test event `name`, registering it on first use.
@@ -186,6 +190,7 @@ class MockWidgetSystemHost : WidgetSystemHost {
     assert(controllers !is null);
     assert(views !is null);
     assert(theme !is null);
+    assert(modelStore !is null);
   }
 
   override void sendAppEvent(AppEvent ev) {
@@ -198,6 +203,10 @@ class MockWidgetSystemHost : WidgetSystemHost {
 
   override ThemeModel getTheme() {
     return theme;
+  }
+
+  override ModelStore getModelStore() {
+    return modelStore;
   }
 
   override void setClipboardText(string text) {

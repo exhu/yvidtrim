@@ -346,6 +346,7 @@ unittest {
     }
     override void updateView() {}
     override Effects update() { return Effects(); }
+    override void onModelsChanged() {}
     override Effects onTimer(TimerId id, float dt) { return Effects(); }
     override Effects onFrame(in FrameTime time) { return Effects(); }
     override void onPush() {}

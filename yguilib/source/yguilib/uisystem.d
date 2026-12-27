@@ -47,9 +47,17 @@ interface UiSystem : WidgetSystemHost {
    * blocking input contexts (e.g. `dialogInputContext` pushed by the
    * dialog layer; see `hasBlockingInputContext()`).
    *
-   * Removes the newest controller (no-op when the list is empty).
+   * Removes the newest controller (no-op when the list is empty; equivalent
+   * to `removeController` on the top entry).
    */
   void popController();
+  /**
+   * Removes `c` from the controller list regardless of position, cancelling
+   * its timers, frame requests, owned models, and `ModelStore`
+   * subscriptions, and invoking `c.onPop()`. Returns `false` if `c` is not
+   * currently in the list.
+   */
+  bool removeController(Controller c);
   /// Adds `c` as the newest controller; `c` must not be in the list.
   void pushController(Controller c);
 

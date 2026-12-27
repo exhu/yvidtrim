@@ -646,6 +646,7 @@ unittest {
   import yguilib.controller : Controller;
   import yguilib.commands.context : InputContext, InputMode;
   import yguilib.model_registry : ModelRegistry;
+  import yguilib.model_store : ModelStore;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.style : makeThemeModel;
   import yguilib.theme : ThemeModel;
@@ -659,14 +660,20 @@ unittest {
     AppEvent[] sentEvents;
     ThemeModel theme;
     UiSettingsModel settings;
+    ModelStore modelStore;
 
     this() {
       theme = makeThemeModel();
       settings = new UiSettingsModel();
+      modelStore = new ModelStore();
     }
 
     override ThemeModel getTheme() {
       return theme;
+    }
+
+    override ModelStore getModelStore() {
+      return modelStore;
     }
 
     override UiSettingsModel getSettings() {
@@ -726,6 +733,9 @@ unittest {
       return null;
     }
     override void popController() {}
+    override bool removeController(Controller c) {
+      return false;
+    }
     override void pushController(Controller c) {}
     override void setSystemCursor(SystemCursor cursor) {}
     override SystemCursor getSystemCursor() const {

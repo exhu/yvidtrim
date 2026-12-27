@@ -127,6 +127,12 @@ interface Controller {
   /// Only `view` and `quit` are allowed; returning `update` asserts.
   Effects update();
 
+  /// Called in Phase 2 convergence when one or more `ModelStore` slots
+  /// watched by this controller committed. May commit derived models
+  /// (which trigger another convergence pass in the same step, bounded by
+  /// `maxSyncPasses`).
+  void onModelsChanged();
+
   /**
    * Called independently in Phase 2b for each due timer owned by this
    * controller.
@@ -168,6 +174,9 @@ class DefaultController : Controller {
 
   override Effects update() {
     return Effects();
+  }
+
+  override void onModelsChanged() {
   }
 
   override Effects onTimer(TimerId id, float dt) {

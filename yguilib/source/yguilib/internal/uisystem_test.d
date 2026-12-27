@@ -4082,3 +4082,204 @@ unittest {
   assert(ui.getNextWaitTimeoutMs() == -1);
   assert(!ui.hasPendingQueuedWork());
 }
+
+// removeController(c) removes a middle or bottom controller without
+// disturbing remaining order, calls onPop(), cancels its timers and frame
+// requests, disposes controller-owned models, drops ModelStore subscriptions,
+// and returns false for an absent controller.
+unittest {
+  import yguilib.internal.allochelpers : SmallBuffer;
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore, ViewWatch;
+  import yguilib.timers : displayFps;
+
+  static class TestModel : VersionedModel {
+    int v;
+  }
+
+  static final class TeardownCtrl : DefaultController {
+    string name;
+    string[]* log;
+
+    this(UiSystem ui, string name, string[]* log) {
+      super(ui);
+      this.name = name;
+      this.log = log;
+    }
+
+    override void onPop() {
+      *log ~= name ~ ":onPop";
+    }
+  }
+
+  string[] log;
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  assert(store !is null);
+
+  auto c1 = new TeardownCtrl(ui, "c1", &log);
+  auto c2 = new TeardownCtrl(ui, "c2", &log);
+  auto c3 = new TeardownCtrl(ui, "c3", &log);
+  auto absent = new TeardownCtrl(ui, "absent", &log);
+
+  ui.pushController(c1);
+  ui.pushController(c2);
+  ui.pushController(c3);
+
+  auto sharedH = store.createShared!TestModel();
+  auto c1Model = store.createForController!TestModel(c1);
+  auto c2Model = store.createForController!TestModel(c2);
+  auto c3Model = store.createForController!TestModel(c3);
+
+  store.watchController(sharedH.getSlotId(), c1);
+  store.watchController(sharedH.getSlotId(), c2);
+  store.watchController(sharedH.getSlotId(), c3);
+  int viewCbCalls = 0;
+  store.watchControllerView(sharedH.getSlotId(), c2, () { viewCbCalls++; });
+
+  const TimerId c2Timer = ui.startControllerTimer(c2, 50, TimerMode.repeat);
+  ui.requestControllerFrame(c2, displayFps);
+  assert(ui.isTimerActive(c2Timer));
+  assert(ui.isFrameRequested(c2));
+
+  // Absent returns false without side effects.
+  assert(!ui.removeController(absent));
+  assert(ui.hasController(c1) && ui.hasController(c2) && ui.hasController(c3));
+
+  // Remove middle controller c2.
+  assert(ui.removeController(c2));
+  assert(!ui.hasController(c2));
+  assert(!ui.isTimerActive(c2Timer));
+  assert(!ui.isFrameRequested(c2));
+  assert(!c2Model.isAlive());
+  assert(c1Model.isAlive() && c3Model.isAlive() && sharedH.isAlive());
+  assert(log == ["c2:onPop"]);
+
+  // Verify c2 subscriptions were dropped from sharedH while c1/c3 remain.
+  SmallBuffer!(Controller, 16) obsCtrls;
+  SmallBuffer!(ViewWatch, 16) obsViews;
+  SmallBuffer!(WidgetSystem, 8) obsSystems;
+  const uint[1] slotIdx = [sharedH.getSlotId().index];
+  store.collectDirtyObservers(slotIdx[], obsCtrls, obsViews, obsSystems);
+  assert(obsCtrls.length == 2);
+  assert(obsCtrls[0] is c1 && obsCtrls[1] is c3);
+  assert(obsViews.length == 0);
+
+  // Remaining order is [c1, c3].
+  SmallBuffer!(Controller, 16) snap;
+  ui.snapshotControllers(snap);
+  assert(snap.length == 2 && snap[0] is c1 && snap[1] is c3);
+
+  // Remove bottom controller c1.
+  assert(ui.removeController(c1));
+  assert(!c1Model.isAlive() && c3Model.isAlive());
+  assert(log == ["c2:onPop", "c1:onPop"]);
+
+  // Remaining is [c3]; popController() disposes c3's model & subscriptions.
+  ui.popController();
+  assert(!ui.hasController(c3));
+  assert(!c3Model.isAlive());
+  assert(log == ["c2:onPop", "c1:onPop", "c3:onPop"]);
+
+  obsCtrls.clear();
+  obsViews.clear();
+  obsSystems.clear();
+  store.collectDirtyObservers(slotIdx[], obsCtrls, obsViews, obsSystems);
+  assert(obsCtrls.length == 0);
+}
+
+// releaseWidget(w) disposes widget-owned models bottom-up across the subtree
+// and drops widget-owned view subscriptions, leaving unrelated ones intact.
+unittest {
+  import yguilib.internal.allochelpers : SmallBuffer;
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore, ViewWatch;
+
+  static class WModel : VersionedModel {
+    int v;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+
+  Widget parent = ui.makeWidget();
+  Widget child = ui.makeWidget();
+  parent.addChild(child);
+  Widget unrelated = ui.makeWidget();
+
+  auto sharedH = store.createShared!WModel();
+  auto parentH = store.createForWidget!WModel(parent);
+  auto childH = store.createForWidget!WModel(child);
+  auto unrelatedH = store.createForWidget!WModel(unrelated);
+
+  store.watchWidgetView(sharedH.getSlotId(), parent, () {});
+  store.watchWidgetView(sharedH.getSlotId(), child, () {});
+  store.watchWidgetView(sharedH.getSlotId(), unrelated, () {});
+
+  ui.releaseWidget(parent);
+  assert(!parentH.isAlive());
+  assert(!childH.isAlive());
+  assert(unrelatedH.isAlive());
+  assert(sharedH.isAlive());
+
+  SmallBuffer!(Controller, 16) obsCtrls;
+  SmallBuffer!(ViewWatch, 16) obsViews;
+  SmallBuffer!(WidgetSystem, 8) obsSystems;
+  const uint[1] slotIdx = [sharedH.getSlotId().index];
+  store.collectDirtyObservers(slotIdx[], obsCtrls, obsViews, obsSystems);
+  assert(obsViews.length == 1);
+  assert(obsViews[0].owner is unrelated);
+}
+
+// unregisterWidgetSystem(s) drops system subscriptions in ModelStore, and
+// WidgetSystemPipeline.runSystemModelsChanged invokes only registered systems.
+unittest {
+  import yguilib.internal.allochelpers : SmallBuffer;
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore, ViewWatch;
+  import yguilib.widgets.system : WidgetSystemContext;
+
+  static class SModel : VersionedModel {
+    int v;
+  }
+
+  static final class WatchSys : WidgetSystem {
+    int calls = 0;
+    bool requestPass = false;
+
+    override bool onModelsChanged(ref WidgetSystemContext ctx) {
+      calls++;
+      return requestPass;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  auto s1 = new WatchSys();
+  s1.requestPass = true;
+  auto s2 = new WatchSys();
+  ui.registerWidgetSystem(s1);
+  ui.registerWidgetSystem(s2);
+
+  auto sharedH = store.createShared!SModel();
+  store.watchSystem(sharedH.getSlotId(), s1);
+  store.watchSystem(sharedH.getSlotId(), s2);
+
+  auto pipeline = ui.getSystemPipeline();
+  assert(pipeline.runSystemModelsChanged(s1, null));
+  assert(s1.calls == 1);
+  assert(!pipeline.runSystemModelsChanged(s2, null));
+  assert(s2.calls == 1);
+
+  ui.unregisterWidgetSystem(s1);
+  assert(!pipeline.runSystemModelsChanged(s1, null));
+  assert(s1.calls == 1);
+
+  SmallBuffer!(Controller, 16) obsCtrls;
+  SmallBuffer!(ViewWatch, 16) obsViews;
+  SmallBuffer!(WidgetSystem, 8) obsSystems;
+  const uint[1] slotIdx = [sharedH.getSlotId().index];
+  store.collectDirtyObservers(slotIdx[], obsCtrls, obsViews, obsSystems);
+  assert(obsSystems.length == 1);
+  assert(obsSystems[0] is s2);
+}

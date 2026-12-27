@@ -194,6 +194,7 @@ version (unittest) {
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.model_registry : ModelRegistry;
+  import yguilib.model_store : ModelStore;
   import yguilib.object_registry : ObjectRegistry;
   import yguilib.timers : TimerId;
   import yguilib.theme : ThemeModel;
@@ -253,6 +254,18 @@ version (unittest) {
       stack = stack[0 .. $ - 1];
     }
 
+    override bool removeController(Controller c) {
+      import std.algorithm.mutation : remove;
+
+      foreach (i, entry; stack) {
+        if (entry is c) {
+          stack = stack.remove(i);
+          return true;
+        }
+      }
+      return false;
+    }
+
     override void pushController(Controller c) {
       stack ~= c;
     }
@@ -275,6 +288,10 @@ version (unittest) {
 
     override ThemeModel getTheme() {
       return inner.getTheme();
+    }
+
+    override ModelStore getModelStore() {
+      return inner.getModelStore();
     }
 
     override UiSettingsModel getSettings() {

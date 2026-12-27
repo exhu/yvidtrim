@@ -167,6 +167,19 @@ final class WidgetSystemPipeline {
     }
   }
 
+  /// Phase 2: calls `system.onModelsChanged(ctx)` when `system` is still
+  /// registered; returns false otherwise. Returns true to request a widget
+  /// pipeline pass in Phase 3 even when no widget has been marked dirty yet.
+  /// Note: `window` is allowed to be null in headless tests.
+  bool runSystemModelsChanged(WidgetSystem system, Window window) {
+    assert(system !is null);
+    if (!systems.contains(system)) {
+      return false;
+    }
+    WidgetSystemContext ctx = makeContext(window);
+    return system.onModelsChanged(ctx);
+  }
+
   /// Phase 2b: Invokes `system.onTimer(ctx, id, dt)` for a due timer.
   /// Note: `window` is allowed to be null in headless tests.
   void runSystemTimer(
