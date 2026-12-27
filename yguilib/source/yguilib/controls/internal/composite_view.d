@@ -4,8 +4,7 @@
  */
 module yguilib.controls.internal.composite_view;
 
-import std.typecons : Nullable;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -54,43 +53,18 @@ auto entryField(string field, Entry)(
   return typeof(__traits(getMember, Entry.init, field)).init;
 }
 
-/// Wraps `model` in a `ModelTracker!M` and binds it to `viewWidget` via `view`.
+/// Wraps `model` in a `ModelHandle!M` and binds it to `viewWidget` via `view`.
 void bindCompositeModel(V, M : VersionedModel)(
   V view,
   Widget viewWidget,
   M model
 ) if (is(typeof(
-  (V v, Widget w, ref ModelTracker!M t) { v.bindModel(w, t); }
+  (V v, Widget w, ModelHandle!M h) { v.bindModelHandle(w, h); }
 ))) {
   assert(view !is null, "view must not be null");
   assert(viewWidget !is null, "viewWidget must not be null");
   assert(model !is null, "model must not be null");
-  auto tracker = ModelTracker!M(model);
-  view.bindModel(viewWidget, tracker);
-}
-
-/// Updates every tracked entry in `entries`, invoking `onModelChanged` when
-/// its model version changes, and clears `viewDirty` flags.
-/// `onModelChanged` must not add to or remove from `entries` during iteration
-/// (for example, by releasing a widget).
-bool updateCompositeEntries(Entry)(
-  Entry[Widget] entries,
-  scope bool delegate(Entry) onModelChanged
-) if (is(Entry == class)) {
-  assert(onModelChanged !is null, "onModelChanged must not be null");
-  bool anyUpdated = false;
-  foreach (entry; entries) {
-    if (entry.tracker.update()) {
-      if (onModelChanged(entry)) {
-        anyUpdated = true;
-      }
-    }
-    if (entry.viewDirty) {
-      entry.viewDirty = false;
-      anyUpdated = true;
-    }
-  }
-  return anyUpdated;
+  view.bindModelHandle(viewWidget, ModelHandle!M(model));
 }
 
 /// Finds the first `V` in `views` that has registered `viewWidget`.
@@ -127,46 +101,6 @@ V findBuilderView(V : WidgetView)(
   return findWidgetView!V(resolveBuilderRegistry(ui, registry), viewName);
 }
 
-/// The model of a composite builder: not set, or held by a `ModelTracker!M`.
-struct ModelBinding(M : VersionedModel) {
-  /// Binds `model` (not null).
-  void setModel(M model) {
-    assert(model !is null, "model must not be null");
-    fTracker = ModelTracker!M(model);
-  }
-
-  /// Binds a copy of the initialized tracker `src`, so the next `update()`
-  /// reports a change.
-  void setTracker(ref ModelTracker!M src) {
-    assert(src.getModel() !is null, "src must be initialized");
-    fTracker = ModelTracker!M.from(src);
-  }
-
-  /// True when a model or tracker was set.
-  bool isBound() const nothrow @safe @nogc {
-    return !fTracker.isNull;
-  }
-
-  /// Returns the tracker, first binding the model of `makeDefault` when
-  /// unbound. `makeDefault` is required only in that case.
-  ref ModelTracker!M resolveOrCreate(scope M delegate() makeDefault) {
-    if (fTracker.isNull) {
-      assert(makeDefault !is null, "makeDefault must not be null");
-      setModel(makeDefault());
-    }
-    return fTracker.get;
-  }
-
-  /// Returns the tracker; asserts with `message` that it is bound.
-  ref ModelTracker!M require(string message) {
-    assert(!fTracker.isNull, message);
-    return fTracker.get;
-  }
-
-private:
-  Nullable!(ModelTracker!M) fTracker;
-}
-
 /// The model of a composite builder: not set, or held for registration with
 /// a `ModelStore` as a widget-owned model when not already registered.
 struct ModelHandleBinding(M : VersionedModel) {
@@ -182,13 +116,7 @@ struct ModelHandleBinding(M : VersionedModel) {
     fModel = handle.rawModel();
   }
 
-  /// Transitional: binds the model of initialized tracker `src`.
-  void setTracker(ref ModelTracker!M src) {
-    assert(src.getModel() !is null, "src must be initialized");
-    fModel = src.getSharedModel();
-  }
-
-  /// True when a model, handle, or tracker was set.
+  /// True when a model or handle was set.
   bool isBound() const nothrow @safe @nogc {
     return fModel !is null;
   }
@@ -248,14 +176,13 @@ unittest {
   }
 
   final class DummyEntry {
-    ModelTracker!DummyModel tracker;
+    ModelHandle!DummyModel handle;
     Widget part;
     string label;
     int tag = 0;
-    bool viewDirty = false;
 
-    this(ref ModelTracker!DummyModel tracker) {
-      this.tracker = ModelTracker!DummyModel.from(tracker);
+    this(ModelHandle!DummyModel handle) {
+      this.handle = handle;
     }
 
     int helperMethod() {
@@ -266,14 +193,13 @@ unittest {
   final class DummyView : WidgetViewBase {
     DummyEntry[Widget] entries;
     int bindCalls = 0;
-    bool onChangedResult = true;
 
-    void bindModel(Widget viewWidget, ref ModelTracker!DummyModel tracker) {
+    void bindModelHandle(Widget viewWidget, ModelHandle!DummyModel handle) {
       ensureViewWidgetRegistered(this, viewWidget);
       if (auto existing = findEntry(entries, viewWidget)) {
-        existing.tracker = ModelTracker!DummyModel.from(tracker);
+        existing.handle = handle;
       } else {
-        entries[viewWidget] = new DummyEntry(tracker);
+        entries[viewWidget] = new DummyEntry(handle);
       }
       bindCalls++;
     }
@@ -284,20 +210,12 @@ unittest {
     }
 
     override void update() {
-      updateCompositeEntries(entries, (DummyEntry e) {
-        return onChangedResult;
-      });
     }
   }
 
   final class UnrelatedView : WidgetViewBase {
     override void update() {
     }
-  }
-
-  struct ValueEntry {
-    ModelTracker!DummyModel tracker;
-    bool viewDirty = false;
   }
 
   auto ui = new UiSystemImpl(null);
@@ -309,10 +227,6 @@ unittest {
   auto unrelatedView = new UnrelatedView();
   auto model = new DummyModel();
 
-  ValueEntry[Widget] valueEntries;
-  static assert(!__traits(compiles,
-    updateCompositeEntries(valueEntries, (ValueEntry e) => true)
-  ));
   static assert(!__traits(compiles,
     entryField!"helperMethod"(view.entries, w1)
   ));
@@ -350,38 +264,13 @@ unittest {
   assert(findOwningView!DummyView(views, w2) is null);
   assert(findOwningView!DummyView(views, null) is null);
 
-  view.update();
-  view.update();
-
-  // Re-binding an already-bound widget reuses its entry and triggers update
+  // Re-binding an already-bound widget reuses its entry
   auto model2 = new DummyModel();
   bindCompositeModel(view, w1, model2);
   assert(view.bindCalls == 2);
   assert(findEntry(view.entries, w1) is e1);
   assert(e1.part is part1);
-  assert(e1.tracker.getModel() is model2);
-  view.update();
-  view.update();
-
-  auto editable = e1.tracker.edit();
-  editable.count = 7;
-  e1.tracker.commit(editable);
-  view.update();
-
-  // onModelChanged returning false keeps update() false unless viewDirty
-  view.onChangedResult = false;
-  editable = e1.tracker.edit();
-  editable.count = 8;
-  e1.tracker.commit(editable);
-  view.update();
-
-  editable = e1.tracker.edit();
-  editable.count = 9;
-  e1.tracker.commit(editable);
-  e1.viewDirty = true;
-  view.update();
-  assert(!e1.viewDirty);
-  view.update();
+  assert(e1.handle.get() is model2);
 
   // Unregistering null or unknown widget is a safe no-op
   view.unregisterViewWidget(null);
@@ -422,39 +311,6 @@ unittest {
   auto customReg = new DummyRegistry();
   assert(resolveBuilderRegistry(ui, null) is ui);
   assert(resolveBuilderRegistry(ui, customReg) is customReg);
-}
-
-unittest {
-  static final class BoundModel : VersionedModel {}
-
-  auto first = new BoundModel();
-  auto second = new BoundModel();
-
-  ModelBinding!BoundModel binding;
-  assert(!binding.isBound());
-  binding.setModel(first);
-  assert(binding.isBound());
-  assert(binding.require("unbound").getModel() is first);
-  assert(binding.resolveOrCreate(null).getModel() is first);
-
-  auto src = ModelTracker!BoundModel(second);
-  assert(src.update());
-  binding.setTracker(src);
-  assert(binding.require("unbound").getModel() is second);
-  // The copy has not seen the version; the returned tracker is the stored one.
-  assert(binding.require("unbound").update());
-  assert(!binding.require("unbound").update());
-
-  ModelBinding!BoundModel lazyBinding;
-  int made = 0;
-  BoundModel makeDefault() {
-    made++;
-    return first;
-  }
-  assert(lazyBinding.resolveOrCreate(&makeDefault).getModel() is first);
-  assert(lazyBinding.isBound());
-  assert(lazyBinding.resolveOrCreate(&makeDefault).getModel() is first);
-  assert(made == 1);
 }
 
 unittest {
@@ -527,8 +383,8 @@ unittest {
   assert(store.getOwnerKind(h2.getSlotId()) == ModelOwnerKind.app);
 
   auto m3 = new HandleBoundModel();
-  auto tr = ModelTracker!HandleBoundModel(m3);
-  b.setTracker(tr);
+  auto h3 = store.registerShared(m3);
+  b.setHandle(h3);
   assert(b.requireRaw("unbound") is m3);
 
   ModelHandleBinding!HandleBoundModel lazyB;

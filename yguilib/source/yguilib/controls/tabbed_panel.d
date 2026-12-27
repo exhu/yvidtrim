@@ -11,7 +11,6 @@ import yguilib.controls.options : SizeOptions;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlEvents,
   TabsModel;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
 import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : RectF;
 import yguilib.style : TabbedPanelStyle, TabControlStyle;
@@ -26,7 +25,7 @@ import yguilib.widgets.widget : Widget;
 
 /**
  * Constructed tabbed panel holding its outer flex container, tab strip,
- * switcher-backed content container, and synchronized model trackers.
+ * switcher-backed content container, and synchronized model handles.
  */
 struct TabbedPanel {
   /// Outer flex wrapper containing `tabControl` and `content`.
@@ -35,38 +34,38 @@ struct TabbedPanel {
   Widget tabControl;
   /// `SwitcherComponent` container holding tab page widgets as direct children.
   Widget content;
-  /// Tracker for the tab strip's `TabsModel`.
-  ModelTracker!TabsModel tabsTracker;
-  /// Tracker for the content container's `SwitcherModel`.
-  ModelTracker!SwitcherModel switcherTracker;
+  /// Handle for the tab strip's `TabsModel`.
+  ModelHandle!TabsModel tabs;
+  /// Handle for the content container's `SwitcherModel`.
+  ModelHandle!SwitcherModel switcher;
 
   /**
-   * Selects tab `index` across both `tabsTracker` and `switcherTracker`, and
+   * Selects tab `index` across both `tabs` and `switcher`, and
    * updates page visibility synchronously when `content !is null`.
    * Call from event handlers, `Controller.update()` or timers, not from
    * `updateView()`.
    * Returns true if `activeTab` or switcher selection state changed.
    */
   bool selectTab(size_t index) {
-    const auto tabsModel = tabsTracker.getModel();
+    const auto tabsModel = tabs.get();
     if (index >= tabsModel.tabNames.length) {
       return false;
     }
 
     bool changed = false;
     if (tabsModel.activeTab != index) {
-      auto editTabs = tabsTracker.edit();
+      auto editTabs = tabs.edit();
       editTabs.activeTab = index;
-      tabsTracker.commit(editTabs);
+      tabs.commit(editTabs);
       changed = true;
     }
 
-    const auto swModel = switcherTracker.getModel();
+    const auto swModel = switcher.get();
     if (swModel.selectNone || swModel.activeName.length > 0 ||
         swModel.activeIndex != index) {
-      auto editSw = switcherTracker.edit();
+      auto editSw = switcher.edit();
       editSw.selectIndex(index);
-      switcherTracker.commit(editSw);
+      switcher.commit(editSw);
       changed = true;
     }
 
@@ -119,14 +118,6 @@ struct TabbedPanelBuilder {
   /// Binds a `ModelHandle!TabsModel`.
   ref TabbedPanelBuilder modelHandle(ModelHandle!TabsModel h) return {
     fTabs.setHandle(h);
-    return this;
-  }
-
-  /// Binds an existing `ModelTracker!TabsModel`.
-  ref TabbedPanelBuilder modelTracker(
-    ref ModelTracker!TabsModel tracker
-  ) return {
-    fTabs.setTracker(tracker);
     return this;
   }
 
@@ -241,11 +232,9 @@ struct TabbedPanelBuilder {
     auto tabsHandle = fTabs.resolveOrCreateForWidget(
       ui, root, () => new TabsModel(fTabNames, fActiveTab)
     );
-    auto tabsTr = ModelTracker!TabsModel(fTabs.requireRaw("tabs unbound"));
     auto switcherModel = new SwitcherModel();
     switcherModel.selectIndex(tabsHandle.get().activeTab);
     auto swHandle = ui.getModelStore().registerForWidget(root, switcherModel);
-    auto swTr = ModelTracker!SwitcherModel(switcherModel);
 
     const ev = ui.getEvents().set!TabControlEvents();
     const EventId targetEvent = fEvent.resolve(ui.getEvents(), ev.switched.id);
@@ -264,12 +253,12 @@ struct TabbedPanelBuilder {
       .registry(fRegistry)
       .build(ui, root, RectF(0, 0, 0, 0));
 
-    Widget content = buildContent(ui, root, rootName, swTr);
+    Widget content = buildContent(ui, root, rootName, swHandle);
     if (rootSize.height.mode != SizingMode.auto_) {
       // Only `stretch` would not last: layout re-measures auto heights.
       content.components.size.height = Dimension(1.0f, SizingMode.fraction);
     }
-    return TabbedPanel(root, tabControl, content, tabsTr, swTr);
+    return TabbedPanel(root, tabControl, content, tabsHandle, swHandle);
   }
 
 private:
@@ -284,12 +273,12 @@ private:
     UiSystem ui,
     Widget root,
     string rootName,
-    ref ModelTracker!SwitcherModel swTr
+    ModelHandle!SwitcherModel swHandle
   ) {
     auto cb = WidgetBuilder.make(ui)
       .parent(root)
       .name(rootName ~ "Content")
-      .switcher(swTr)
+      .switcher(swHandle)
       .switcherSizeToLargest(fSizeToLargestPage)
       .flexDirection(FlexDirection.column)
       .alignItems(AlignItems.stretch)
@@ -368,8 +357,8 @@ unittest {
   assert(
     p1.tabControl.components.flexContainer.direction == FlexDirection.row
   );
-  assert(p1.tabsTracker.getModel().activeTab == 1);
-  assert(p1.switcherTracker.getModel().activeIndex == 1);
+  assert(p1.tabs.get().activeTab == 1);
+  assert(p1.switcher.get().activeIndex == 1);
   assert(p1.content.components.background !is null);
   assert(p1.content.components.background.style == Background.Style.rect);
   assert(p1.content.components.background.color == defStyle.contentBg);
@@ -484,8 +473,8 @@ unittest {
 
   HandleResult hr = ctrl.handleEvent(pressEv);
   assert(hr.consume);
-  assert(panel.tabsTracker.getModel().activeTab == 2);
-  assert(panel.switcherTracker.getModel().activeIndex == 2);
+  assert(panel.tabs.get().activeTab == 2);
+  assert(panel.switcher.get().activeIndex == 2);
 
   assert(ui.sentEvents.length == 1);
   assert(ui.sentEvents[0].getKind() == AppEvent.Kind.view);
@@ -501,8 +490,8 @@ unittest {
   // Programmatic selectTab(1) updates both models and toggles page visibility
   // synchronously without needing SwitcherSystem.preLayout.
   assert(panel.selectTab(1));
-  assert(panel.tabsTracker.getModel().activeTab == 1);
-  assert(panel.switcherTracker.getModel().activeIndex == 1);
+  assert(panel.tabs.get().activeTab == 1);
+  assert(panel.switcher.get().activeIndex == 1);
   assert(!page0.visible && page1.visible && !page2.visible);
 
   // Re-selecting the active tab or an out-of-range index returns false.
@@ -561,8 +550,8 @@ unittest {
   assert(keySys.handleEvent(ctrlTab, ctx).consumed);
   assert(ui.sentEvents.length == 1);
   assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
-  assert(panel.tabsTracker.getModel().activeTab == 1);
-  assert(panel.switcherTracker.getModel().activeIndex == 1);
+  assert(panel.tabs.get().activeTab == 1);
+  assert(panel.switcher.get().activeIndex == 1);
   assert(ui.sentEvents.length == 2);
   assert(ui.sentEvents[1].getView().id == customEv);
   assert(ui.sentEvents[1].getView().payload.get!TabIndex().index == 1);
@@ -583,7 +572,7 @@ unittest {
   ui.sentEvents = null;
   assert(keySys.handleEvent(ctrlShiftTab, ctx).consumed);
   assert(ctrl.handleEvent(ui.sentEvents[0]).consume);
-  assert(panel.tabsTracker.getModel().activeTab == 0);
+  assert(panel.tabs.get().activeTab == 0);
   ctrl.updateView();
   swSys.preLayout(ctx);
   assert(page0.visible && !page1.visible);
@@ -763,7 +752,7 @@ unittest {
   }
   runQueuedEvents(ui);
   assert(tc.components.widgetArray.modelChanged);
-  assert(panel.switcherTracker.getModel().activeIndex == 2);
+  assert(panel.switcher.get().activeIndex == 2);
 
   ui.releaseWidget(panel.root);
 }

@@ -125,7 +125,7 @@ unittest {
 unittest {
   import yguilib.commands.registry : CommandDef, CommandInfo;
   import yguilib.internal.uisystem_impl : UiSystemImpl;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelReader;
 
   struct Cmds {
     CommandDef first;
@@ -140,18 +140,18 @@ unittest {
   ]);
   auto state = reg.getStateModel();
   auto m = new CommandCheckboxModel(reg, cmds.first.id);
-  auto tracker = ModelTracker!CheckboxModel(m);
-  tracker.update();
+  auto reader = ModelReader!CheckboxModel(m);
+  reader.changed();
   assert(!m.getChecked() && m.getEnabled());
 
   state.setChecked(cmds.first.id, true);
-  assert(tracker.update() && m.getChecked());
+  assert(reader.changed() && m.getChecked());
   state.setEnabled(cmds.first.id, false);
-  assert(tracker.update() && !m.getEnabled());
+  assert(reader.changed() && !m.getEnabled());
   state.setEnabled(cmds.first.id, false);
-  assert(!tracker.update());
+  assert(!reader.changed());
   state.setChecked(cmds.second.id, true);
-  assert(tracker.update() && m.getChecked() && !m.getEnabled());
+  assert(reader.changed() && m.getChecked() && !m.getEnabled());
 
   const id = ui.getModels().find("yguilib.checkbox");
   assert(ui.getModels().isInstance(m, id));

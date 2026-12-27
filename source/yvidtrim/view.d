@@ -1798,11 +1798,9 @@ unittest {
     modelTracker.commit(mc);
   }
   view.syncForTest();
-  assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
-    .activeTab == 0);
+  assert(view.fWidgets.overlays.getOptionsTabs().tabs.get().activeTab == 0);
   assert(
-    view.fWidgets.overlays.getOptionsTabs().switcherTracker.getModel()
-      .activeIndex == 0
+    view.fWidgets.overlays.getOptionsTabs().switcher.get().activeIndex == 0
   );
   assert(view.fWidgets.overlays.optionsBasicPage.visible);
   assert(!view.fWidgets.overlays.optionsCropPage.visible);
@@ -1815,11 +1813,9 @@ unittest {
     modelTracker.commit(mc);
   }
   view.syncForTest();
-  assert(view.fWidgets.overlays.getOptionsTabs().tabsTracker.getModel()
-    .activeTab == 1);
+  assert(view.fWidgets.overlays.getOptionsTabs().tabs.get().activeTab == 1);
   assert(
-    view.fWidgets.overlays.getOptionsTabs().switcherTracker.getModel()
-      .activeIndex == 1
+    view.fWidgets.overlays.getOptionsTabs().switcher.get().activeIndex == 1
   );
   assert(!view.fWidgets.overlays.optionsBasicPage.visible);
   assert(view.fWidgets.overlays.optionsCropPage.visible);
@@ -1953,6 +1949,7 @@ unittest {
     bool encodeComboFits = false;
     bool tabStripFits = false;
     bool shortTabsNarrower = false;
+    size_t finalActiveIndex = 0;
     override void onPush() {
       openTid = startTimer(20, TimerMode.oneShot);
     }
@@ -2006,6 +2003,7 @@ unittest {
         sizeKeptAcrossTabs = ow.optionsCard.rect == basicCardRect
           && tabs.rect.width == basicTabsRect.width
           && tabs.rect.height == basicTabsRect.height;
+        finalActiveIndex = ow.getOptionsTabs().switcher.get().activeIndex;
         sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
       return Effects();
@@ -2072,7 +2070,7 @@ unittest {
     == TabbedPanelStyle.init.contentBg);
   assert(!ow.optionsBasicPage.visible);
   assert(ow.optionsEncodePage.visible);
-  assert(ow.getOptionsTabs().switcherTracker.getModel().activeIndex == 4);
+  assert(checkCtrl.finalActiveIndex == 4);
 }
 
 // The theme combobox follows the ThemeModel; its menu closes with its tab and

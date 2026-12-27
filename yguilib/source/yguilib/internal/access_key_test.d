@@ -27,7 +27,6 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.theme_test : CountingSystem;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
-import yguilib.model : ModelTracker;
 import yguilib.render.internal.gl_test_util : GlTestWindow, bounds, PixelBox;
 import yguilib.render.render_types : ColorF, PointF, RectF;
 import yguilib.widgets.builder : WidgetBuilder;
@@ -392,9 +391,8 @@ unittest {
   scope (exit) t.destroy();
   const edited = t.evId("test.edited");
   const ok = t.evId("test.ok");
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
   TextInputBuilder tb;
-  auto field = tb.name("field").tracker(tracker).editedEvent(edited)
+  auto field = tb.name("field").model(new TextEditModel()).editedEvent(edited)
     .contextMenu(false).build(t.ui, t.layers.content, t.rowRect(0));
   auto label = WidgetBuilder.make(t.ui)
     .parent(t.layers.content)

@@ -1083,7 +1083,7 @@ unittest {
 unittest {
   import yguilib.clibs.sdl3 : yguilib_sdl3_init, yguilib_sdl3_quit;
   import yguilib.events.event_id : EventRegistry;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.widgets.data_comp : WidgetArrayComponent,
     WidgetArrayProvider;
   import yguilib.widgets.internal.data_system : DataSystem;
@@ -1131,10 +1131,8 @@ unittest {
     .withLeft(0.0f).withTop(0.0f).withRight(0.0f).withBottom(0.0f);
   auto swModel = new SwitcherModel();
   swModel.selectNone = true;
-  auto swTracker = ModelTracker!SwitcherModel(swModel);
-  auto swComp = new SwitcherComponent(
-    ModelTracker!SwitcherModel.from(swTracker)
-  );
+  auto swHandle = ModelHandle!SwitcherModel(swModel);
+  auto swComp = new SwitcherComponent(swHandle);
   swComp.hideWhenEmpty = true;
   layer.components.switcher = swComp;
   root.addChild(layer);
@@ -1162,10 +1160,8 @@ unittest {
   edit.components.size = Size.fixed(80.0f, 24.0f);
   auto textModel = new TextEditModel();
   textModel.text = "hello";
-  auto textTracker = ModelTracker!TextEditModel(textModel);
-  edit.components.textEdit = new TextEditComponent(
-    ModelTracker!TextEditModel.from(textTracker)
-  );
+  auto textHandle = ModelHandle!TextEditModel(textModel);
+  edit.components.textEdit = new TextEditComponent(textHandle);
   card.addChild(edit);
 
   // Frame 0: layer stays hidden and unpopulated.
@@ -1174,9 +1170,9 @@ unittest {
 
   // Select card while root is clean: first pass must unhide, populate, sync,
   // and lay out to non-zero sizes immediately.
-  auto sm = swTracker.edit();
+  auto sm = swHandle.edit();
   sm.selectName("card");
-  swTracker.commit(sm);
+  swHandle.commit(sm);
   pipeline.updateAndRenderTree(win);
   assert(layer.visible && card.visible);
   assert(layer.rect == RectF(0, 0, 320, 240));
@@ -1186,20 +1182,20 @@ unittest {
 
   // Hide, mutate model and mark root layout-dirty before selecting again:
   // SwitcherSystem.preLayout must still trigger unclipped refresh.
-  sm = swTracker.edit();
+  sm = swHandle.edit();
   sm.clearSelection();
-  swTracker.commit(sm);
+  swHandle.commit(sm);
   pipeline.updateAndRenderTree(win);
   assert(!layer.visible);
 
-  auto tm = textTracker.edit();
+  auto tm = textHandle.edit();
   tm.text = "updated";
-  textTracker.commit(tm);
+  textHandle.commit(tm);
   arrComp.itemsCount = 3;
   root.update(WidgetUpdateScope.layout);
-  sm = swTracker.edit();
+  sm = swHandle.edit();
   sm.selectName("card");
-  swTracker.commit(sm);
+  swHandle.commit(sm);
   pipeline.updateAndRenderTree(win);
   assert(layer.visible && arrBox.getChildren().length == 3);
   assert(edit.components.textEdit.syncedText == "updated");

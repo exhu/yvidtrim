@@ -203,7 +203,7 @@ unittest {
 
 // PopupMenuSystem flips/clamps a visible panel using the layer's abs origin.
 unittest {
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
@@ -218,10 +218,8 @@ unittest {
   other.name = "other";
   auto swModel = new SwitcherModel();
   swModel.activeName = "panel";
-  auto swTracker = ModelTracker!SwitcherModel(swModel);
-  layer.components.switcher = new SwitcherComponent(
-    ModelTracker!SwitcherModel.from(swTracker)
-  );
+  auto swHandle = ModelHandle!SwitcherModel(swModel);
+  layer.components.switcher = new SwitcherComponent(swHandle);
   auto comp = new PopupMenuLayerComponent();
   comp.openPos = PointF(405, 315);
   layer.components.popupMenuLayer = comp;
@@ -249,9 +247,9 @@ unittest {
   assert(other.rect.x == 7.0f && other.rect.y == 9.0f);
 
   // No open menu: nothing is placed.
-  auto sm = swTracker.edit();
+  auto sm = swHandle.edit();
   sm.clearSelection();
-  swTracker.commit(sm);
+  swHandle.commit(sm);
   comp.clearActive();
   comp.openPos = PointF(200, 200);
   sys.layout(ctx);

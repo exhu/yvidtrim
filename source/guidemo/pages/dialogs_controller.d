@@ -480,7 +480,7 @@ unittest {
   alt('c');
   assert(ui.getFocusedWidget() is named("dialogsCheckAudioBtn"));
   assertLogged("A: title \"" ~ typed ~ "\"");
-  assert(field.components.textEdit.tracker.getModel().text == typed);
+  assert(field.components.textEdit.modelHandle.get().text == typed);
   alt('c');
   assert(ui.getFocusedWidget() is named("dialogsCheckVideoBtn"));
   assertLogged("A: title \"" ~ typed ~ "\"");

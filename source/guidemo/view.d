@@ -14,7 +14,6 @@ import yguilib.controls.tabcontrol : TabControlBuilder, TabIndex, TabsModel;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.controls.ui_layers : UiLayers, UiLayersBuilder;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker;
 import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.theme : ColorRole, ThemeColor;
@@ -171,7 +170,6 @@ private:
   }
 
   void buildPagesContainer(SwitcherModel pagesModel) {
-    auto pagesTracker = ModelTracker!SwitcherModel(pagesModel);
     pages = WidgetBuilder.make(ui)
       .parent(content)
       .name("pagesContainer")
@@ -180,7 +178,7 @@ private:
       .anchorTop(0.0f)
       .anchorRight(0.0f)
       .anchorBottom(0.0f)
-      .switcher(pagesTracker)
+      .switcherModel(pagesModel)
       .build();
   }
 

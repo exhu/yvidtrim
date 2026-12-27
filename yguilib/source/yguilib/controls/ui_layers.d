@@ -23,7 +23,6 @@ import yguilib.controls.internal.common : EventChoice,
   fullWindowLayerBuilder, orDefault;
 import yguilib.events.event_id : EventId, EventRegistry;
 import yguilib.controls.tooltip : TooltipLayerBuilder;
-import yguilib.model : ModelTracker;
 import yguilib.render.render_types : ColorF, RectF;
 import yguilib.style : defaultContentBgColor, defaultPopupMenuBackdropColor,
   DialogStyle;
@@ -328,14 +327,13 @@ struct OverlayLayerSpec {
     assert(ui !is null, "ui must not be null");
     auto switcherModel = new SwitcherModel();
     switcherModel.selectNone = true;
-    auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
     const clickEvent = fMouseDownEvent.resolve(
       ui.getEvents(), defaultBackdropEvent
     );
     auto b = fullWindowLayerBuilder(
       ui, parent, resolvedName(), RectF(0, 0, 0, 0), false
     ).handleInput(true)
-      .switcher(switcherTracker)
+      .switcherModel(switcherModel)
       .switcherHideWhenEmpty(true);
     if (fBackdrop.isVisible()) {
       b.bg(fBackdrop);
@@ -359,7 +357,7 @@ Widget finishLayer(C)(UiSystem ui, WidgetBuilder b, SwitcherModel swModel) {
   import yguilib.widgets.internal.switcher_system : SwitcherSystem;
 
   Widget layer = b.build();
-  ui.getModelStore().registerForWidget(layer, swModel);
+  ui.getModelStore().ensureRegisteredForWidget(layer, swModel);
   if (auto sys = ui.findWidgetSystem!SwitcherSystem()) {
     sys.watchWidget(layer);
   }

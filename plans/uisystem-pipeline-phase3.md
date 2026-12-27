@@ -59,7 +59,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-07.md](uisystem-pipeline-phase3-07.md):
   `yvidtrim` migration (`app.d`, `controller.d`, `view.d`, `uitree/*`,
   `WindowMetricsModel`).
-- **Phase 08** (`pending`) —
+- **Phase 08** (`done`) —
   [uisystem-pipeline-phase3-08.md](uisystem-pipeline-phase3-08.md):
   Retire `ModelTracker!T` completely (`SwitcherComponent`, `TextEditComponent`,
   `PressAction`, builders, `yguilib.model`).

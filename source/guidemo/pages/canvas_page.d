@@ -174,11 +174,6 @@ private:
     );
     addSection(0, 1, "5. Clip", "canvasClip", &drawClip);
     addSection(1, 1, "6. Gradients", "canvasGradients", &drawGradients);
-    import yguilib.model : ModelTracker;
-
-    auto swTracker = ModelTracker!SwitcherModel(
-      cast(SwitcherModel) fSlot7Handle.get()
-    );
     slot7Switcher = WidgetBuilder.make(ui)
       .parent(root)
       .name("canvasSlot7Switcher")
@@ -188,7 +183,7 @@ private:
         cardWidth,
         cardHeight
       ))
-      .switcher(swTracker)
+      .switcher(fSlot7Handle)
       .build();
     interopWidget = addSectionIn(
       slot7Switcher, RectF(0, 0, cardWidth, cardHeight),

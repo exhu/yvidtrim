@@ -135,7 +135,7 @@ private:
 
 // syncDialogLayer shows only the top dialog and the layer while non-empty.
 unittest {
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
   import yguilib.widgets.test_fixture : WidgetFixture;
@@ -149,7 +149,7 @@ unittest {
   layer.components.dialogLayer = comp;
   auto swModel = new SwitcherModel();
   swModel.selectNone = true;
-  auto sw = new SwitcherComponent(ModelTracker!SwitcherModel(swModel));
+  auto sw = new SwitcherComponent(ModelHandle!SwitcherModel(swModel));
   sw.hideWhenEmpty = true;
   layer.components.switcher = sw;
 

@@ -1,7 +1,7 @@
 module yguilib.widgets.builder;
 
 import yguilib.events.event_id : EventId, EventIdMap;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_registry : ModelId;
 import yguilib.model_store : ModelHandle;
 import yguilib.render.renderer : Renderer;
@@ -952,29 +952,32 @@ final class WidgetBuilder {
     return this;
   }
 
-  /// Attaches a `SwitcherComponent` tracking `tracker`'s `SwitcherModel`.
-  WidgetBuilder switcher(ref ModelTracker!SwitcherModel tracker) {
+  /// Attaches a `SwitcherComponent` backed by `handle`'s `SwitcherModel`.
+  WidgetBuilder switcher(ModelHandle!SwitcherModel handle) {
     import yguilib.widgets.internal.switcher_system : SwitcherSystem;
 
-    fWidget.components.switcher = new SwitcherComponent(
-      ModelTracker!SwitcherModel.from(tracker)
-    );
+    assert(handle.isAlive(), "switcher handle must be alive");
+    ModelHandle!SwitcherModel resolved = handle;
+    if (auto store = fUi.getModelStore()) {
+      resolved = store.ensureRegisteredForWidget(fWidget, handle.rawModel());
+    }
+    fWidget.components.switcher = new SwitcherComponent(resolved);
     if (auto sys = fUi.findWidgetSystem!SwitcherSystem()) {
       sys.watchWidget(fWidget);
     }
     return this;
   }
 
+  /// Attaches a `SwitcherComponent` backed by `model`, registering it as
+  /// widget-owned when `fUi.getModelStore()` is available.
+  WidgetBuilder switcherModel(SwitcherModel model) {
+    assert(model !is null, "switcher model must not be null");
+    return switcher(ModelHandle!SwitcherModel(model));
+  }
+
   /// Attaches a `SwitcherComponent` backed by `handle`'s `SwitcherModel`.
   WidgetBuilder switcherHandle(ModelHandle!SwitcherModel handle) {
-    import yguilib.widgets.internal.switcher_system : SwitcherSystem;
-
-    auto tracker = ModelTracker!SwitcherModel(handle.rawModel());
-    fWidget.components.switcher = new SwitcherComponent(tracker);
-    if (auto sys = fUi.findWidgetSystem!SwitcherSystem()) {
-      sys.watchWidget(fWidget);
-    }
-    return this;
+    return switcher(handle);
   }
 
   /// Sets whether `SwitcherComponent` hides the container when no valid

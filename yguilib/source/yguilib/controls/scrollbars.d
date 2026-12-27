@@ -21,7 +21,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : PointF, RectF, ReliefFill;
 import yguilib.style : ButtonStyle, reliefRaised, reliefSunken,
@@ -210,14 +210,14 @@ final class ScrollbarModel : VersionedModel {
   }
 }
 
-/// Returns a tracker of a new, empty `ScrollbarModel` stepping by `step`.
-package(yguilib) ModelTracker!ScrollbarModel makeScrollTracker(long step) {
+/// Returns a handle of a new, empty `ScrollbarModel` stepping by `step`.
+package(yguilib) ModelHandle!ScrollbarModel makeScrollHandle(long step) {
   auto m = new ScrollbarModel()
     .withRange(0, 0)
     .withValue(0)
     .withVisibleSize(1)
     .withStepSize(step);
-  return ModelTracker!ScrollbarModel(m);
+  return ModelHandle!ScrollbarModel(m);
 }
 
 /// Parameters for registering a constructed Scrollbar with
@@ -356,16 +356,6 @@ private final class ScrollbarEntry {
  * interactions, and synchronizing visuals with `ScrollbarModel`.
  */
 final class ScrollbarWidgetView : WidgetViewBase {
-  /// Registers a fully constructed Scrollbar composite with its parts.
-  void registerScrollbar(
-    Widget viewWidget,
-    ref ModelTracker!ScrollbarModel tracker,
-    ScrollbarRegistration reg
-  ) {
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
-    registerScrollbarWithHandle(viewWidget, handle, reg);
-  }
-
   /// Registers a fully constructed Scrollbar composite with a `ModelHandle`.
   void registerScrollbarWithHandle(
     Widget viewWidget,
@@ -389,14 +379,15 @@ final class ScrollbarWidgetView : WidgetViewBase {
     entry.reader.changed();
   }
 
-  /// Associates a `ScrollbarModel` with a registered or newly built root.
-  void bindModel(Widget viewWidget, ref ModelTracker!ScrollbarModel tracker) {
+  /// Associates a `ScrollbarModel` handle with a registered or newly built
+  /// root.
+  void bindModelHandle(Widget viewWidget, ModelHandle!ScrollbarModel handle) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
+    auto resolved = handleFromModel(viewWidget, handle.rawModel());
     if (auto entry = findEntry(entries, viewWidget)) {
-      entry.handle = handle;
-      entry.reader = handle.reader();
+      entry.handle = resolved;
+      entry.reader = resolved.reader();
       watchEntry(viewWidget, entry);
       ScrollbarWidgetView.syncEntryVisuals(entry);
       entry.reader.changed();
@@ -413,7 +404,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       if (viewWidget.components.flexContainer !is null) {
         reg.direction = viewWidget.components.flexContainer.direction;
       }
-      registerScrollbarWithHandle(viewWidget, handle, reg);
+      registerScrollbarWithHandle(viewWidget, resolved, reg);
     }
   }
 
@@ -1099,14 +1090,6 @@ struct ScrollbarBuilder {
     return this;
   }
 
-  /// Binds an existing `ModelTracker!ScrollbarModel`.
-  ref ScrollbarBuilder modelTracker(
-    ref ModelTracker!ScrollbarModel tracker
-  ) return {
-    fModel.setTracker(tracker);
-    return this;
-  }
-
   /// Sets the registry used to look up `ScrollbarWidgetView` (null = the
   /// `UiSystem` passed to `build`).
   ref ScrollbarBuilder registry(UiRegistry reg) return {
@@ -1414,7 +1397,7 @@ struct AttachedScrollbarSpec {
 Widget buildAttachedScrollbar(
   UiSystem ui,
   Widget parent,
-  ref ModelTracker!ScrollbarModel tracker,
+  ModelHandle!ScrollbarModel handle,
   AttachedScrollbarSpec spec
 ) {
   const bool isRow = Axis.of(spec.direction).isRow;
@@ -1429,7 +1412,7 @@ Widget buildAttachedScrollbar(
   ScrollbarBuilder sb;
   return sb
     .name(spec.name)
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(spec.event)
     .direction(spec.direction)
     .thickness(spec.thickness)
@@ -1500,12 +1483,12 @@ unittest {
     .withValue(0)
     .withVisibleSize(25)
     .withStepSize(10);
-  auto tracker = ModelTracker!ScrollbarModel(model);
+  auto handle = ModelHandle!ScrollbarModel(model);
 
   ScrollbarBuilder b;
   Widget sb = b
     .name("hScroll")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(ui.evId("hScrollPos"))
     .direction(FlexDirection.row)
     .build(ui, null, RectF(0, 0, 248, 22));
@@ -1658,13 +1641,13 @@ unittest {
     return ev;
   }
 
-  auto tracker = ModelTracker!ScrollbarModel(
+  auto handle = ModelHandle!ScrollbarModel(
     new ScrollbarModel().withRange(0, 100).withVisibleSize(25)
   );
   ScrollbarBuilder b;
   Widget sb = b
     .name("dragScroll")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(ui.evId("dragScrollPos"))
     .dragEvent(ui.evId("dragScrollDrag"))
     .build(ui, null, RectF(0, 0, 248, 22));
@@ -1714,16 +1697,16 @@ unittest {
   // A drag cancelled by a zero range (disable) ends with 0.
   ctrl.handleEvent(thumbEv(sbEv.thumbDown));
   ui.sentEvents = null;
-  auto ed = tracker.edit();
+  auto ed = handle.edit();
   ed.withRange(0, 0);
-  tracker.commit(ed);
+  handle.commit(ed);
   sbView.update();
   assert(sentDrag(0));
 
   // A drag cancelled by releasing the widget ends with 0.
-  ed = tracker.edit();
+  ed = handle.edit();
   ed.withRange(0, 100);
-  tracker.commit(ed);
+  handle.commit(ed);
   sbView.update();
   ctrl.handleEvent(thumbEv(sbEv.thumbDown));
   ui.sentEvents = null;
@@ -1733,7 +1716,7 @@ unittest {
   // Without a drag event name, thumb down sends no drag event.
   ScrollbarBuilder plain;
   Widget plainSb = plain.name("plainScroll")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .build(ui, null, RectF(0, 0, 248, 22));
   assert(sbView.dragEvent(plainSb).isNull);
   ui.sentEvents = null;
@@ -1772,11 +1755,11 @@ unittest {
     .withVisibleSize(25)
     .withStepSize(10)
     .withReportOnReleaseOnly(true);
-  auto relTracker = ModelTracker!ScrollbarModel(relModel);
+  auto relHandle = ModelHandle!ScrollbarModel(relModel);
   ScrollbarBuilder relBuilder;
   Widget relSb = relBuilder
     .name("relScroll")
-    .modelTracker(relTracker)
+    .modelHandle(relHandle)
     .event(ui.evId("relScrollPos"))
     .direction(FlexDirection.column)
     .build(ui, null, RectF(0, 0, 22, 248));
@@ -1819,9 +1802,9 @@ unittest {
   assert(ui.sentEvents.length == 0);
 
   // External model update mid-drag preserves visual drag offset
-  auto extEdit = relTracker.edit();
+  auto extEdit = relHandle.edit();
   extEdit.value = 10;
-  relTracker.commit(extEdit);
+  relHandle.commit(extEdit);
   sbView.update();
   assert(abs(relThumb.components.anchor.top.get - 80.0f) < 0.1f);
 
@@ -1884,11 +1867,11 @@ unittest {
     .withRange(0, 100)
     .withValue(20)
     .withVisibleSize(25);
-  auto tracker = ModelTracker!ScrollbarModel(model);
+  auto handle = ModelHandle!ScrollbarModel(model);
   ScrollbarBuilder vb;
   Widget vSb = vb
     .name("vScroll")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .direction(FlexDirection.column)
     .build(ui, null, RectF(0, 0, 22, 248));
   Widget vTrack = sbView.track(vSb);
@@ -1915,9 +1898,9 @@ unittest {
       ))
       .build()
   ));
-  auto ed = tracker.edit();
+  auto ed = handle.edit();
   ed.withRange(0, 0);
-  tracker.commit(ed);
+  handle.commit(ed);
   sbView.update();
   assert(!vThumb.inputEnabled);
   assert(!sbView.decButton(vSb).inputEnabled);
@@ -1939,8 +1922,7 @@ unittest {
   // Unregistered vertical tree bindModel infers FlexDirection.column
   sbView.unregisterViewWidget(vSb);
   auto m2 = new ScrollbarModel().withRange(0, 100).withValue(50);
-  auto t2 = ModelTracker!ScrollbarModel(m2);
-  sbView.bindModel(vSb, t2);
+  sbView.bindModelWithModel(vSb, m2);
   assert(sbView.isWidgetRegistered(vSb));
   assert(sbView.thumb(vSb) is vThumb);
   ctrl.handleEvent(translateChildEv(
@@ -2176,7 +2158,7 @@ unittest {
   auto view = new ScrollbarWidgetView();
   custom.getWidgetViews().register(scrollbarWidgetViewName, view);
 
-  auto tracker = makeScrollTracker(1);
+  auto handle = makeScrollHandle(1);
   foreach (dir; [FlexDirection.row, FlexDirection.column]) {
     const bool isRow = dir == FlexDirection.row;
     AttachedScrollbarSpec spec;
@@ -2185,7 +2167,7 @@ unittest {
     spec.thickness = 14.0f;
     spec.mainLength = 120.0f;
     spec.registry = custom;
-    Widget bar = buildAttachedScrollbar(ui, null, tracker, spec);
+    Widget bar = buildAttachedScrollbar(ui, null, handle, spec);
     auto size = bar.components.size;
     const fill = Dimension(1.0f, SizingMode.fraction);
     const cross = Dimension(14.0f, SizingMode.fixed);
@@ -2224,11 +2206,11 @@ unittest {
   auto model = new ScrollbarModel()
     .withRange(0, 179_500)
     .withVisibleSize(20_500);
-  auto tracker = ModelTracker!ScrollbarModel(model);
+  auto handle = ModelHandle!ScrollbarModel(model);
   ScrollbarBuilder b;
   Widget sb = b
     .name("pixelScroll")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .build(ui, null, RectF(0, 0, 248, 22));
   Widget thumb = sbView.thumb(sb);
 
@@ -2252,9 +2234,9 @@ unittest {
   auto checker = new UpdateChecker();
   float shownAt(long value) {
     checker.settle(sb);
-    auto m = tracker.edit();
+    auto m = handle.edit();
     m.value = value;
-    tracker.commit(m);
+    handle.commit(m);
     sbView.update();
     checker.assertNoneMissed(sb);
     return thumb.components.anchor.left.get;

@@ -59,7 +59,7 @@ final class TextEditSystem : WidgetSystem {
       return;
     }
     const ModelSlotId slot =
-      w.components.textEdit.tracker.getModel().getSlotId();
+      w.components.textEdit.modelHandle.getSlotId();
     if (slot.isNull) {
       return;
     }
@@ -514,13 +514,13 @@ private:
       return;
     }
     const ModelSlotId slot =
-      w.components.textEdit.tracker.getModel().getSlotId();
+      w.components.textEdit.modelHandle.getSlotId();
     if (slot.isNull || !host.getModelStore().isAlive(slot)) {
       return;
     }
     foreach (other; fWatched[]) {
       if (other.components.textEdit !is null &&
-          other.components.textEdit.tracker.getModel().getSlotId() == slot) {
+          other.components.textEdit.modelHandle.getSlotId() == slot) {
         return;
       }
     }
@@ -531,10 +531,10 @@ private:
   /// text replaces the draft (cursor or selection changes are ignored).
   void syncModel(Widget w, ref WidgetSystemContext ctx) {
     auto comp = w.components.textEdit;
-    if (comp is null || !comp.tracker.update()) {
+    if (comp is null || !comp.reader.changed()) {
       return;
     }
-    if (comp.editing && comp.tracker.getModel().text == comp.syncedText) {
+    if (comp.editing && comp.reader.get().text == comp.syncedText) {
       return;
     }
     comp.resetDraftFromModel();
@@ -770,10 +770,10 @@ private:
       return;
     }
     const CaretSnapshot after = caretSnapshot();
-    if (comp.tracker.getModel().cursor != after.cursor) {
-      auto m = comp.tracker.edit();
+    if (comp.modelHandle.get().cursor != after.cursor) {
+      auto m = comp.modelHandle.edit();
       m.cursor = after.cursor;
-      comp.tracker.commit(m);
+      comp.modelHandle.commit(m);
     }
     if (!selectionChanged(before, after)) {
       return;
@@ -1069,7 +1069,7 @@ RectF absContentRectFromContext(Widget w, ref WidgetSystemContext ctx) {
 }
 
 version (unittest) {
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.style : TextEditStyle;
   import yguilib.uisystem : makeHeadlessUiSystem, UiSystem;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -1123,11 +1123,11 @@ version (unittest) {
     this(string text) {
       ui = makeHeadlessUiSystem();
       model = modelWithText(text);
-      auto tracker = ModelTracker!TextEditModel(model);
-      comp = new TextEditComponent(ModelTracker!TextEditModel.from(tracker));
+      auto handle = ModelHandle!TextEditModel(model);
+      comp = new TextEditComponent(handle);
       TextEditStyle st;
       comp.style = st;
-      comp.tracker.update();
+      comp.reader.changed();
       comp.resetDraftFromModel();
       edit = WidgetBuilder.make(ui)
         .name("nameEdit")
@@ -1951,7 +1951,10 @@ unittest {
   auto f = new EditFixture("init");
   auto store = new ModelStore();
   f.host.modelStore = store;
-  store.registerForWidget(f.edit, f.model);
+  auto handle = store.registerForWidget(f.edit, f.model);
+  f.comp.modelHandle = handle;
+  f.comp.reader = handle.reader();
+  f.comp.reader.changed();
   f.sys.watchWidget(f.edit);
   assert((f.sys.getPhases() & SystemPhase.update) == 0);
 

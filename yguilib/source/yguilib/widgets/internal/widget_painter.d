@@ -1055,7 +1055,7 @@ unittest {
 // WidgetPainterSystem draws TextEditComponent selection, preedit and caret
 // directly without CustomDraw.
 unittest {
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.render.internal.gl_test_util : GlTestWindow, near;
   import yguilib.style : TextEditStyle;
   import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
@@ -1072,13 +1072,13 @@ unittest {
   model.cursor = 2;
   model.selStart = 0;
   model.selEnd = 2;
-  auto comp = new TextEditComponent(ModelTracker!TextEditModel(model));
+  auto comp = new TextEditComponent(ModelHandle!TextEditModel(model));
   TextEditStyle st;
   st.selectionBg = ColorF(0, 0, 1, 1);
   st.caret = ColorF(0, 1, 0, 1);
   st.caretWidth = 2.0f;
   comp.style = st;
-  comp.tracker.update();
+  comp.reader.changed();
   comp.resetDraftFromModel();
   comp.hasFocus = true;
   comp.editing = true;

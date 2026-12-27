@@ -6,7 +6,8 @@ module yguilib.widgets.text_edit_comp;
 
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.renderer : Renderer;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.style : TextEditStyle;
@@ -53,10 +54,12 @@ struct TextEditEvents {
 /// Component marking a widget as a text edit handled by `TextEditSystem`.
 final class TextEditComponent : WidgetComponent {
   /**
-   * Tracker of the shown model. The widget writes only `cursor` (on every
+   * Handle of the shown model. The widget writes only `cursor` (on every
    * caret move of a session); text and selection are the controller's.
    */
-  @SerIgnore ModelTracker!TextEditModel tracker;
+  @SerIgnore ModelHandle!TextEditModel modelHandle;
+  /// Reader tracking changes of `modelHandle`.
+  @SerIgnore ModelReader!TextEditModel reader;
   /// View event sent on commit; null = `TextEditEvents.edited`.
   EventId editedEvent;
   /// View event sent when the session's selection appeared, was cleared, or
@@ -77,8 +80,9 @@ final class TextEditComponent : WidgetComponent {
    */
   bool readOnly;
 
-  this(ModelTracker!TextEditModel tracker) {
-    this.tracker = tracker;
+  this(ModelHandle!TextEditModel handle) {
+    modelHandle = handle;
+    reader = handle.reader();
   }
 
   /// True while an edit session (a draft not yet committed) is running.
@@ -112,7 +116,7 @@ package(yguilib):
   /// Resets the draft from the model; a non-empty model selection keeps
   /// the cursor at the edge equal to `cursor` (at `selEnd` otherwise).
   void resetDraftFromModel() {
-    const m = tracker.getModel();
+    const m = reader.get();
     syncedText = m.text;
     size_t cursor = m.cursor;
     size_t anchor = m.cursor;

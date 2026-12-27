@@ -13,17 +13,17 @@ import std.logger : LogLevel;
 /** The only object you need to run a gui app with a window.
 
 final class MainController : DefaultController {
-  this(UiSystem ui, ref ModelTracker!MainModel tracker, MainView view) {
+  this(UiSystem ui, ModelHandle!MainModel handle, MainView view) {
   ...
   }
 }
 
 void main() {
   auto app = App.makeAppWithTitleWh("Hello World App", 1280, 720);
-  auto tracker = ModelTracker!MainModel(new MainModel());
-  auto view = new MainView(app.ui, tracker);
+  auto handle = app.ui.getModelStore().registerShared(new MainModel());
+  auto view = new MainView(app.ui, handle);
   app.withRootWidget(view.rootWidget());
-  app.ui.pushController(new MainController(app.ui, tracker, view));
+  app.ui.pushController(new MainController(app.ui, handle, view));
   app.run();
 }
  */

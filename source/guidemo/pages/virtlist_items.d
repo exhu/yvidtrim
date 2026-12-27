@@ -37,7 +37,7 @@ struct HorizontalItemData {
 
 /**
  * Item data for the vertical media & file browser VirtList. Mutating
- * methods must be called between `ModelTracker.edit()` and `commit()`.
+ * methods must be called between `ModelHandle.edit()` and `commit()`.
  */
 final class VerticalItemsModel : VersionedModel {
   VerticalItemData[] items;
@@ -123,7 +123,7 @@ private:
 
 /**
  * Item data for the horizontal filmstrip VirtList. Mutating methods must be
- * called between `ModelTracker.edit()` and `commit()`.
+ * called between `ModelHandle.edit()` and `commit()`.
  */
 final class HorizontalItemsModel : VersionedModel {
   HorizontalItemData[] items;

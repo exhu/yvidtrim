@@ -566,7 +566,7 @@ private:
 private:
 
 template AssignSliceSrc(T) {
-  static if (is(const(T) : T)) {
+  static if (is(const(T)[] : T[])) {
     alias AssignSliceSrc = const(T)[];
   } else {
     alias AssignSliceSrc = T[];

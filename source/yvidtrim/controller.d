@@ -5586,7 +5586,7 @@ unittest {
       AppEvent.Kind.textInput, AppEvent.TextData(1, text)
     ));
     assert(edit.getDisplayText() == text);
-    assert(edit.tracker.getModel().text != text);
+    assert(edit.modelHandle.get().text != text);
   }
 
   const long start = shuttle.getState().positionUs;
@@ -5597,7 +5597,7 @@ unittest {
 
   openAndType("1.5");
   press(Keycode.o, Scancode.o, Keymod.lalt);
-  assert(edit.tracker.getModel().text == "1.5");
+  assert(edit.modelHandle.get().text == "1.5");
   assert(mt.get().activeOverlay == OverlayKind.none);
   const long jumped = shuttle.getState().positionUs;
   assert(jumped >= 1_460_000 && jumped <= 1_540_000);

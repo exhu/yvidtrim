@@ -4,7 +4,7 @@ import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord;
 import yguilib.internal.serhelpers : SerIgnore;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.widgets.widget : Widget, WidgetComponent;
 
 /**
@@ -229,7 +229,7 @@ final class PressAction : WidgetComponent {
   /// Registry `command` belongs to; null without a command.
   CommandRegistry commandRegistry;
   /// Watches the state of `command`; null without a command.
-  Nullable!(ModelTracker!CommandStateModel) commandTracker;
+  Nullable!(ModelReader!CommandStateModel) commandReader;
   /// True if `command` is checkable: `StateLook.isChecked` follows it.
   bool isCheckable = false;
   PressTrigger trigger = PressTrigger.release;
@@ -247,8 +247,7 @@ final class PressAction : WidgetComponent {
     command = id;
     commandRegistry = registry;
     isCheckable = registry.isCheckable(id);
-    commandTracker =
-      ModelTracker!CommandStateModel(registry.getStateModel());
+    commandReader = ModelReader!CommandStateModel(registry.getStateModel());
   }
 }
 

@@ -1631,7 +1631,6 @@ unittest {
 unittest {
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -1647,9 +1646,8 @@ import yguilib.settings : UiSettingsModel;
     .build();
   auto model = new TextEditModel();
   model.text = "abc";
-  auto tracker = ModelTracker!TextEditModel(model);
   TextInputBuilder b;
-  auto edit = b.tracker(tracker)
+  auto edit = b.model(model)
     .contextMenu(false)
     .build(ui, root, RectF(10, 10, 100, 28));
 
@@ -2007,7 +2005,6 @@ unittest {
   import yguilib.controls.options : ActivationOptions;
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.events.event_id : EventId;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.text_edit_comp : TextEditModel;
@@ -2022,9 +2019,8 @@ import yguilib.settings : UiSettingsModel;
   const edited = h.ui.getEvents().register("test.default.edited");
   const okA = h.ui.getEvents().register("test.default.okA");
   const okB = h.ui.getEvents().register("test.default.okB");
-  auto tracker = ModelTracker!TextEditModel(new TextEditModel());
   TextInputBuilder tb;
-  auto edit = tb.tracker(tracker)
+  auto edit = tb.model(new TextEditModel())
     .editedEvent(edited)
     .contextMenu(false)
     .build(h.ui, h.a, RectF(10, 10, 100, 28));
@@ -2085,7 +2081,6 @@ import yguilib.settings : UiSettingsModel;
 unittest {
   import yguilib.controls.dialog : showDialog;
   import yguilib.controls.text_input : TextInputBuilder;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.text_edit_comp : TextEditModel;
@@ -2093,9 +2088,8 @@ import yguilib.settings : UiSettingsModel;
   auto h = makeModalHarness();
   auto model = new TextEditModel();
   model.text = "abc";
-  auto tracker = ModelTracker!TextEditModel(model);
   TextInputBuilder tb;
-  auto edit = tb.tracker(tracker)
+  auto edit = tb.model(model)
     .contextMenu(false)
     .build(h.ui, h.a, RectF(10, 10, 100, 28));
   const AppEvent esc = keyDownEvent(Keycode.escape, Scancode.escape, 0);
@@ -2437,12 +2431,12 @@ unittest {
 
   press(false);
   assert(counter.indexes == [1]);
-  assert(panel.tabsTracker.getModel().activeTab == 1);
+  assert(panel.tabs.get().activeTab == 1);
   assert(!pages[0].visible && pages[1].visible && !pages[2].visible);
 
   press(true);
   assert(counter.indexes == [1]);
-  assert(panel.tabsTracker.getModel().activeTab == 1);
+  assert(panel.tabs.get().activeTab == 1);
 }
 
 // In the event loop a controller that changes a widget for each video frame
@@ -2579,7 +2573,6 @@ unittest {
   import yguilib.events.keyboard : Keycode, Scancode;
   import yguilib.controls.text_input : registerTextInput, TextInputBuilder;
   import yguilib.widgets.text_edit_comp : TextEditModel;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -2633,11 +2626,9 @@ import yguilib.settings : UiSettingsModel;
   foreach (i; 0 .. 40) {
     text ~= "line\n";
   }
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
-    ScrollableTextBoxModel.withText(text)
-  );
+  auto stbModel = ScrollableTextBoxModel.withText(text);
   ScrollableTextBoxBuilder b;
-  auto box = b.name("box").modelTracker(tracker).event(scrolled)
+  auto box = b.name("box").model(stbModel).event(scrolled)
     .build(ui, root, RectF(0, 0, 200, 100));
   ui.getSystemPipeline().updateAndRender(window);
 
@@ -2657,7 +2648,7 @@ import yguilib.settings : UiSettingsModel;
 
   // Delivers the metrics of the first layout.
   press(0, false);
-  assert(tracker.getModel().contentHeight > 200.0f);
+  assert(stbModel.contentHeight > 200.0f);
   assert(app.offsets.length == 0);
 
   // Unfocused.
@@ -2667,26 +2658,25 @@ import yguilib.settings : UiSettingsModel;
   assert(app.offsets == [24, 48]);
   press(3, true);
   assert(app.offsets == [24, 48, 72, 96, 120]);
-  assert(tracker.getModel().scrollOffsetY == 120.0f);
+  assert(stbModel.scrollOffsetY == 120.0f);
 
   app.consumesKeys = true;
   press(1, false);
   assert(app.keys == 1);
-  assert(tracker.getModel().scrollOffsetY == 120.0f);
+  assert(stbModel.scrollOffsetY == 120.0f);
 
   // Focused.
   ui.focusWidget(box);
   press(1, false);
   press(2, true);
   assert(app.keys == 1);
-  assert(tracker.getModel().scrollOffsetY == 192.0f);
+  assert(stbModel.scrollOffsetY == 192.0f);
 
   // A focused text input inside the box keeps the keys that the box binds.
   ui.pushController(registerTextInput(ui));
   auto editModel = new TextEditModel();
-  auto editTracker = ModelTracker!TextEditModel(editModel);
   TextInputBuilder tb;
-  auto edit = tb.name("edit").tracker(editTracker)
+  auto edit = tb.name("edit").model(editModel)
     .build(ui, box, RectF(0, 0, 100, 30));
   ui.focusWidget(edit);
   press(0, false);
@@ -2695,7 +2685,7 @@ import yguilib.settings : UiSettingsModel;
     AppEvent.KeyData(1, Keycode.down, Scancode.down, 0, false)
   ));
   press(0, false);
-  assert(tracker.getModel().scrollOffsetY == 192.0f);
+  assert(stbModel.scrollOffsetY == 192.0f);
 }
 
 // A click on the combobox chevron in the event loop steps presses the box:
@@ -2704,7 +2694,6 @@ unittest {
   import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel,
     ComboBoxWidgetView, comboBoxWidgetViewName, registerComboBox;
   import yguilib.controls.ui_layers : createPopupMenuLayer;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -2731,9 +2720,8 @@ import yguilib.settings : UiSettingsModel;
   createPopupMenuLayer(ui, root);
   auto model = new ComboBoxModel();
   model.items = [".mp4", ".webm"];
-  auto tracker = ModelTracker!ComboBoxModel(model);
   ComboBoxBuilder b;
-  auto box = b.name("box").tracker(tracker)
+  auto box = b.name("box").model(model)
     .build(ui, root, RectF(10, 10, 90, 30));
   auto chevron = box.getChildren()[0];
   auto looks = ui.findWidgetSystem!StateLookSystem();
@@ -2781,7 +2769,6 @@ unittest {
   import yguilib.controls.tabbed_panel : TabbedPanel, TabbedPanelBuilder;
   import yguilib.controls.tabcontrol : registerTabControl, TabControlBuilder,
     TabControlWidgetView, tabControlWidgetViewName, TabsModel;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : RectF;
   import yguilib.style : tabActiveBg, TabbedPanelStyle, tabInactiveBg;
@@ -2823,16 +2810,19 @@ import yguilib.settings : UiSettingsModel;
     .name("root").rect(RectF(0, 0, 400, 400)).build();
   window.rootWidget = root;
 
-  auto tracker = ModelTracker!TabsModel(new TabsModel(["A", "B", "C"], 1));
-  auto swTracker = ModelTracker!SwitcherModel(new SwitcherModel());
+  auto tabsModel = new TabsModel(["A", "B", "C"], 1);
+  auto tabsHandle = ui.getModelStore().registerForWidget(root, tabsModel);
+  auto swModel = new SwitcherModel();
+  auto swHandle = ui.getModelStore().registerForWidget(root, swModel);
   TabControlBuilder tb;
-  auto tabs = tb.modelTracker(tracker).switcherTracker(swTracker)
+  auto tabs = tb.modelHandle(tabsHandle)
+    .switcherHandle(swHandle)
     .build(ui, root, RectF(0, 0, 400, 32));
   auto box = WidgetBuilder.make(ui)
     .parent(root)
     .name("box")
     .rect(RectF(0, 40, 400, 100))
-    .switcher(swTracker)
+    .switcher(swHandle)
     .build();
   Widget[] pages;
   foreach (name; ["p0", "p1", "p2"]) {
@@ -2875,9 +2865,9 @@ import yguilib.settings : UiSettingsModel;
   assert(isActiveOnly(selecting.panel.get.tabControl, 0));
 
   settle();
-  auto edit = tracker.edit();
+  auto edit = tabsHandle.edit();
   edit.activeTab = 2;
-  tracker.commit(edit);
+  tabsHandle.commit(edit);
   ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   step();
   assert(!pages[0].visible && !pages[1].visible && pages[2].visible);
@@ -2891,10 +2881,10 @@ import yguilib.settings : UiSettingsModel;
 
   // Tabs added past the viewport: the new active one is scrolled into view,
   // although its button does not exist yet when the views are synced.
-  auto more = tracker.edit();
+  auto more = tabsHandle.edit();
   more.tabNames = ["A", "B", "C", "D", "E", "F", "G"];
   more.activeTab = 6;
-  tracker.commit(more);
+  tabsHandle.commit(more);
   ui.sendAppEvent(AppEvent.makeNoRepeatUpdate());
   // Then the layout reports of the render and of the appearing arrows.
   settle();
@@ -3074,7 +3064,6 @@ unittest {
   import yguilib.controls.ui_layers : createDialogLayer;
   import yguilib.controls.virtlist : registerVirtList, VirtListBuilder,
     VirtListModel;
-  import yguilib.model : ModelTracker;
 import yguilib.settings : UiSettingsModel;
   import yguilib.render.render_types : PointF, RectF;
   import yguilib.widgets.builder : WidgetBuilder;
@@ -3157,34 +3146,30 @@ import yguilib.settings : UiSettingsModel;
   // Behind-dialog controls (left half: x = 10..350).
   auto behindStbModel = new ScrollableTextBoxModel();
   behindStbModel.text = longText;
-  auto behindStbTracker = ModelTracker!ScrollableTextBoxModel(behindStbModel);
   ScrollableTextBoxBuilder bStbB;
   auto behindStb = bStbB.name("behindStb")
-    .modelTracker(behindStbTracker)
+    .model(behindStbModel)
     .build(ui, content, RectF(10, 10, 200, 80));
 
   auto behindSbModel = new ScrollbarModel()
     .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
-  auto behindSbTracker = ModelTracker!ScrollbarModel(behindSbModel);
   ScrollbarBuilder bSbB;
   auto behindSb = bSbB.name("behindSb")
-    .modelTracker(behindSbTracker)
+    .model(behindSbModel)
     .direction(FlexDirection.row)
     .build(ui, content, RectF(10, 100, 200, 24));
 
   auto behindTabsModel = new TabsModel(["A", "B"], 0);
-  auto behindTabsTracker = ModelTracker!TabsModel(behindTabsModel);
   TabControlBuilder bTabB;
   auto behindTabs = bTabB.name("behindTabs")
-    .modelTracker(behindTabsTracker)
+    .model(behindTabsModel)
     .buttonSize(90.0f, 28.0f)
     .build(ui, content, RectF(10, 134, 240, 32));
 
   auto behindVlModel = VirtListModel.withCount(40);
-  auto behindVlTracker = ModelTracker!VirtListModel(behindVlModel);
   VirtListBuilder bVlB;
   auto behindVl = bVlB.name("behindVl")
-    .modelTracker(behindVlTracker)
+    .model(behindVlModel)
     .provider(new ModalRowProvider(ui))
     .direction(FlexDirection.column)
     .defaultItemSize(30.0f)
@@ -3192,43 +3177,38 @@ import yguilib.settings : UiSettingsModel;
 
   auto behindTiModel = new TextEditModel();
   behindTiModel.text = "behind";
-  auto behindTiTracker = ModelTracker!TextEditModel(behindTiModel);
   TextInputBuilder bTiB;
   auto behindTi = bTiB.name("behindTi")
-    .tracker(behindTiTracker)
+    .model(behindTiModel)
     .build(ui, content, RectF(10, 286, 200, 28));
 
   // Inside-dialog controls (inside card at x >= 400).
   auto modalStbModel = new ScrollableTextBoxModel();
   modalStbModel.text = longText;
-  auto modalStbTracker = ModelTracker!ScrollableTextBoxModel(modalStbModel);
   ScrollableTextBoxBuilder mStbB;
   auto modalStb = mStbB.name("modalStb")
-    .modelTracker(modalStbTracker)
+    .model(modalStbModel)
     .build(ui, card, RectF(0, 0, 200, 80));
 
   auto modalSbModel = new ScrollbarModel()
     .withRange(0, 100).withValue(0).withVisibleSize(20).withStepSize(10);
-  auto modalSbTracker = ModelTracker!ScrollbarModel(modalSbModel);
   ScrollbarBuilder mSbB;
   auto modalSb = mSbB.name("modalSb")
-    .modelTracker(modalSbTracker)
+    .model(modalSbModel)
     .direction(FlexDirection.row)
     .build(ui, card, RectF(0, 0, 200, 24));
 
   auto modalTabsModel = new TabsModel(["A", "B"], 0);
-  auto modalTabsTracker = ModelTracker!TabsModel(modalTabsModel);
   TabControlBuilder mTabB;
   auto modalTabs = mTabB.name("modalTabs")
-    .modelTracker(modalTabsTracker)
+    .model(modalTabsModel)
     .buttonSize(90.0f, 28.0f)
     .build(ui, card, RectF(0, 0, 240, 32));
 
   auto modalVlModel = VirtListModel.withCount(40);
-  auto modalVlTracker = ModelTracker!VirtListModel(modalVlModel);
   VirtListBuilder mVlB;
   auto modalVl = mVlB.name("modalVl")
-    .modelTracker(modalVlTracker)
+    .model(modalVlModel)
     .provider(new ModalRowProvider(ui))
     .direction(FlexDirection.column)
     .defaultItemSize(30.0f)
@@ -3236,10 +3216,9 @@ import yguilib.settings : UiSettingsModel;
 
   auto modalTiModel = new TextEditModel();
   modalTiModel.text = "modal";
-  auto modalTiTracker = ModelTracker!TextEditModel(modalTiModel);
   TextInputBuilder mTiB;
   auto modalTi = mTiB.name("modalTi")
-    .tracker(modalTiTracker)
+    .model(modalTiModel)
     .build(ui, card, RectF(0, 0, 200, 28));
 
   void step() {
@@ -4933,7 +4912,6 @@ unittest {
 // (requestSystemUpdate) runs StateLookSystem only.
 unittest {
   import yguilib.controls.text_input : TextInputBuilder;
-  import yguilib.model : ModelTracker;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.widgets.switcher_comp : SwitcherModel;
@@ -4981,14 +4959,13 @@ unittest {
 
   auto swModel = new SwitcherModel();
   swModel.selectNone = true;
-  ui.getModelStore().registerForWidget(root, swModel);
-  auto swTracker = ModelTracker!SwitcherModel(swModel);
+  auto swHandle = ui.getModelStore().registerForWidget(root, swModel);
 
   auto box = WidgetBuilder.make(ui)
     .parent(root)
     .name("swBox")
     .rect(RectF(0, 0, 120, 60))
-    .switcher(swTracker)
+    .switcher(swHandle)
     .switcherHideWhenEmpty(true)
     .build();
   auto childA = WidgetBuilder.make(ui)
@@ -4999,12 +4976,11 @@ unittest {
 
   auto teModel = new TextEditModel();
   teModel.text = "alpha";
-  ui.getModelStore().registerForWidget(root, teModel);
-  auto teTracker = ModelTracker!TextEditModel(teModel);
+  auto teHandle = ui.getModelStore().registerForWidget(root, teModel);
 
   TextInputBuilder tb;
   auto edit = tb.name("edit")
-    .tracker(teTracker)
+    .modelHandle(teHandle)
     .contextMenu(false)
     .build(ui, root, RectF(0, 80, 120, 30));
 
@@ -5019,21 +4995,21 @@ unittest {
   assert(!root.isTreeDirty());
 
   // 1. Committing SwitcherModel reveals hideWhenEmpty switcher in one step.
-  auto sm = swTracker.edit();
+  auto sm = swHandle.edit();
   sm.selectName("childA");
-  swTracker.commit(sm);
+  swHandle.commit(sm);
   assert(ui.stepForTest());
   assert(box.visible && childA.visible);
   assert(ctrlSpy.updates == 0);
   assert(!root.isTreeDirty());
 
   // 2. Committing TextEditModel refreshes the widget in one step.
-  auto tm = teTracker.edit();
+  auto tm = teHandle.edit();
   tm.text = "beta";
   tm.cursor = 4;
   tm.selStart = 4;
   tm.selEnd = 4;
-  teTracker.commit(tm);
+  teHandle.commit(tm);
   assert(ui.stepForTest());
   assert(edit.components.textEdit.getDisplayText() == "beta");
   assert(ctrlSpy.updates == 0);

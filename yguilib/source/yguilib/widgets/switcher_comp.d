@@ -5,7 +5,8 @@
  */
 module yguilib.widgets.switcher_comp;
 
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.widgets.widget : Widget, WidgetComponent;
 
@@ -54,8 +55,10 @@ final class SwitcherModel : VersionedModel {
  * child is selected and shown when one is selected.
  */
 final class SwitcherComponent : WidgetComponent {
-  /// Tracker of the `SwitcherModel` driving this switcher.
-  @SerIgnore ModelTracker!SwitcherModel tracker;
+  /// Handle of the `SwitcherModel` driving this switcher.
+  @SerIgnore ModelHandle!SwitcherModel modelHandle;
+  /// Reader tracking changes of `modelHandle`.
+  @SerIgnore ModelReader!SwitcherModel reader;
   /// When true, hides the container when no valid child is selected and
   /// shows it when one is selected.
   bool hideWhenEmpty = false;
@@ -67,11 +70,12 @@ final class SwitcherComponent : WidgetComponent {
 
   @disable this();
 
-  this(ModelTracker!SwitcherModel tracker) {
-    this.tracker = tracker;
+  this(ModelHandle!SwitcherModel handle) {
+    modelHandle = handle;
+    reader = handle.reader();
   }
 
-  /// Resolves the active direct child of `container` from `tracker.model`,
+  /// Resolves the active direct child of `container` from `modelHandle`,
   /// or returns null when `selectNone` is true or no matching live child
   /// exists.
   inout(Widget) activeChild(inout Widget container) const {
@@ -86,7 +90,7 @@ package(yguilib):
     const Widget excluded
   ) const {
     assert(container !is null, "container must not be null");
-    const auto m = tracker.getModel();
+    const auto m = reader.get();
     if (m.selectNone) {
       return null;
     }
@@ -137,63 +141,63 @@ unittest {
   b.name = "second";
 
   auto model = new SwitcherModel();
-  auto tracker = ModelTracker!SwitcherModel(model);
-  auto comp = new SwitcherComponent(ModelTracker!SwitcherModel.from(tracker));
+  auto handle = ModelHandle!SwitcherModel(model);
+  auto comp = new SwitcherComponent(handle);
 
   // Default: activeIndex = 0, activeName = null, selectNone = false -> first.
   assert(comp.activeChild(root) is a);
 
   // Switch by index.
-  auto m = tracker.edit();
+  auto m = handle.edit();
   m.selectIndex(1);
-  tracker.commit(m);
+  handle.commit(m);
   assert(comp.activeChild(root) is b);
 
   // Out-of-range index selects none.
-  m = tracker.edit();
+  m = handle.edit();
   m.selectIndex(5);
-  tracker.commit(m);
+  handle.commit(m);
   assert(comp.activeChild(root) is null);
 
   // Switch by name (takes precedence over activeIndex).
-  m = tracker.edit();
+  m = handle.edit();
   m.activeIndex = 0;
   m.activeName = "second";
   m.selectNone = false;
-  tracker.commit(m);
+  handle.commit(m);
   assert(comp.activeChild(root) is b);
 
   // Unknown name selects none (does not fall back to activeIndex = 0).
-  m = tracker.edit();
+  m = handle.edit();
   m.activeName = "missing";
-  tracker.commit(m);
+  handle.commit(m);
   assert(comp.activeChild(root) is null);
 
   // selectNone forces none even when activeIndex = 0 and activeName matches.
-  m = tracker.edit();
+  m = handle.edit();
   m.activeIndex = 0;
   m.activeName = "first";
   m.selectNone = true;
-  tracker.commit(m);
+  handle.commit(m);
   assert(comp.activeChild(root) is null);
 
   // selectName with empty string sets selectNone so index 0 is not selected.
-  m = tracker.edit();
+  m = handle.edit();
   m.selectName("");
-  tracker.commit(m);
-  assert(tracker.getModel().selectNone);
+  handle.commit(m);
+  assert(handle.get().selectNone);
   assert(comp.activeChild(root) is null);
 
   // selectName with valid name clears selectNone; clearSelection restores it.
-  m = tracker.edit();
+  m = handle.edit();
   m.selectName("first");
-  tracker.commit(m);
-  assert(!tracker.getModel().selectNone);
+  handle.commit(m);
+  assert(!handle.get().selectNone);
   assert(comp.activeChild(root) is a);
 
-  m = tracker.edit();
+  m = handle.edit();
   m.clearSelection();
-  tracker.commit(m);
-  assert(tracker.getModel().selectNone);
+  handle.commit(m);
+  assert(handle.get().selectNone);
   assert(comp.activeChild(root) is null);
 }

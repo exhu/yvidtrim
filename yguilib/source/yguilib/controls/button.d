@@ -298,7 +298,7 @@ private:
       action.bindCommand(ui.getCommands(), commandId);
       // `build` applies the current state; syncing it again would override
       // `enabled(false)`.
-      action.commandTracker.get.update();
+      action.commandReader.get.changed();
     }
     return action;
   }

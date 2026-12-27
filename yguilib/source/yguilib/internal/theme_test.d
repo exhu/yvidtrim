@@ -592,7 +592,6 @@ unittest {
   import yguilib.controls.text_input : TextInputBuilder;
   import yguilib.controls.ui_layers : UiLayersBuilder;
   import yguilib.controls.virtlist : VirtListBuilder, VirtListModel;
-  import yguilib.model : ModelTracker;
   import yguilib.widgets.test_fixture : fixedColorWidgets, WidgetFixture;
   import yguilib.widgets.text_edit_comp : TextEditModel;
 
@@ -607,18 +606,16 @@ unittest {
   button.build(ui, layers.content, rect);
   CheckboxBuilder checkbox;
   checkbox.model(new CheckboxStateModel()).build(ui, layers.content, rect);
-  auto comboTracker = ModelTracker!ComboBoxModel(new ComboBoxModel());
   ComboBoxBuilder combo;
-  combo.tracker(comboTracker).build(ui, layers.content, rect);
+  combo.model(new ComboBoxModel()).build(ui, layers.content, rect);
   ScrollbarBuilder scrollbar;
   scrollbar.model(new ScrollbarModel()).build(ui, layers.content, rect);
   ScrollableTextBoxBuilder textBox;
   textBox.text("a").build(ui, layers.content, rect);
   TabbedPanelBuilder tabs;
   tabs.tabs(["a", "b"]).build(ui, layers.content, rect);
-  auto textTracker = ModelTracker!TextEditModel(new TextEditModel());
   TextInputBuilder input;
-  input.tracker(textTracker).build(ui, layers.content, rect);
+  input.model(new TextEditModel()).build(ui, layers.content, rect);
   VirtListBuilder list;
   list.model(new VirtListModel()).build(ui, layers.content, rect);
   WidgetBuilder.make(ui).parent(layers.content).text("a")

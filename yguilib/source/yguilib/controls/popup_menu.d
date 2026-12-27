@@ -1577,17 +1577,14 @@ version (unittest) {
     }
 
     void buildEdit() {
-      import yguilib.model : ModelTracker;
-
       auto model = new TextEditModel();
       model.text = "hello";
       model.cursor = 5;
       model.selStart = 5;
       model.selEnd = 5;
-      auto tracker = ModelTracker!TextEditModel(model);
       TextInputBuilder b;
       edit = b.name("edit")
-        .tracker(tracker)
+        .model(model)
         .contextMenu(false)
         .build(ui, root, RectF(20, 250, 120, 28));
       editComp = edit.components.textEdit;

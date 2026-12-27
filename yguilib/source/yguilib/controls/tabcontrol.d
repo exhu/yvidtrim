@@ -22,7 +22,7 @@ import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle, ModelReader, ModelSlotId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : defaultTabGap, reliefFlat, TabButtonStyle,
@@ -1176,25 +1176,9 @@ struct TabControlBuilder {
     return this;
   }
 
-  /// Binds an existing `ModelTracker!TabsModel`.
-  ref TabControlBuilder modelTracker(
-    ref ModelTracker!TabsModel tracker
-  ) return {
-    fTabs.setTracker(tracker);
-    return this;
-  }
-
   /// Binds an optional `SwitcherModel` handle kept in sync with `activeTab`.
   ref TabControlBuilder switcherHandle(ModelHandle!SwitcherModel h) return {
     fSwitcher.setHandle(h);
-    return this;
-  }
-
-  /// Binds an optional `SwitcherModel` tracker kept in sync with `activeTab`.
-  ref TabControlBuilder switcherTracker(
-    ref ModelTracker!SwitcherModel tracker
-  ) return {
-    fSwitcher.setTracker(tracker);
     return this;
   }
 
@@ -1599,11 +1583,11 @@ unittest {
   );
 
   auto model = new TabsModel(["Overview", "Audio", "Video"], 0);
-  auto tracker = ModelTracker!TabsModel(model);
+  auto handle = ModelHandle!TabsModel(model);
 
   TabControlBuilder builder;
   Widget tabRoot = builder
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(ui.getEvents().register("customTabSwitch"))
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
@@ -1819,10 +1803,10 @@ unittest {
   assert(view !is null);
 
   auto model = new TabsModel(["A", "B", "C", "D", "E"], 0);
-  auto tracker = ModelTracker!TabsModel(model);
+  auto handle = ModelHandle!TabsModel(model);
   TabControlBuilder builder;
   Widget tabRoot = builder
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .buttonSize(120.0f, 28.0f)
     .gap(8.0f)
     .build(ui, null, RectF(0, 0, 400, 32));
@@ -1857,9 +1841,9 @@ unittest {
   assert(sa.offset.x == 0.0f);
 
   void activateTab(size_t idx) {
-    auto m = tracker.edit();
+    auto m = handle.edit();
     m.activeTab = idx;
-    tracker.commit(m);
+    handle.commit(m);
     findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   }
 
@@ -1956,10 +1940,10 @@ unittest {
   assert(view !is null);
 
   auto model = new TabsModel(["One", "Two", "Three"], 1);
-  auto tracker = ModelTracker!TabsModel(model);
+  auto handle = ModelHandle!TabsModel(model);
   TabControlBuilder builder;
   Widget tabRoot = builder
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(ui.getEvents().register("pressTabSwitch"))
     .build(ui, null, RectF(0, 0, 600, 40));
   Widget tabsContainer = view.tabsContainer(tabRoot);
@@ -2085,10 +2069,10 @@ unittest {
 
   // 1. A model with more tabs updates the tab buttons
   auto m1 = new TabsModel(["One", "Two"], 0);
-  auto t1 = ModelTracker!TabsModel(m1);
+  auto h1 = ModelHandle!TabsModel(m1);
   TabControlBuilder b1;
   Widget root1 = b1
-    .modelTracker(t1)
+    .modelHandle(h1)
     .event(ui.getEvents().register("tabPicked"))
     .build(ui, null, RectF(0, 0, 500, 32));
   Widget tc1 = view.tabsContainer(root1);
@@ -2099,10 +2083,10 @@ unittest {
   }
   assert(tc1.getChildren()[0].components.textLabel.caption == "One");
 
-  auto edit = t1.edit();
+  auto edit = h1.edit();
   edit.tabNames = ["Alpha", "Beta", "Gamma", "Delta"];
   edit.activeTab = 2;
-  t1.commit(edit);
+  h1.commit(edit);
   findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   assert(tc1.components.widgetArray.itemsCount == 4);
   foreach (i; 2 .. 4) {
@@ -2267,10 +2251,10 @@ unittest {
   auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
   assert(view !is null);
   auto model = new TabsModel(["A", "B", "C"], 0);
-  auto tracker = ModelTracker!TabsModel(model);
+  auto handle = ModelHandle!TabsModel(model);
   TabControlBuilder b;
   Widget tabRoot = b
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .event(customEv)
     .build(ui, null, RectF(0, 0, 400, 32));
 
@@ -2321,12 +2305,12 @@ unittest {
   auto tabsModel = new TabsModel(["One", "Two", "Three"], 1);
   auto switcherModel = new SwitcherModel();
   switcherModel.selectNone = true;
-  auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
+  auto switcherHandle = ModelHandle!SwitcherModel(switcherModel);
 
   TabControlBuilder b;
   Widget tabRoot = b
     .model(tabsModel)
-    .switcherTracker(switcherTracker)
+    .switcherHandle(switcherHandle)
     .build(ui, null, RectF(0, 0, 400, 32));
 
   assert(!switcherModel.selectNone);
@@ -2421,14 +2405,14 @@ unittest {
   assert(view !is null);
 
   auto tabsModel = new TabsModel(["X", "Y", "Z"], 0);
-  auto tabsTracker = ModelTracker!TabsModel(tabsModel);
+  auto tabsHandle = ModelHandle!TabsModel(tabsModel);
   auto switcherModel = new SwitcherModel();
-  auto switcherTracker = ModelTracker!SwitcherModel(switcherModel);
+  auto switcherHandle = ModelHandle!SwitcherModel(switcherModel);
 
   TabControlBuilder b;
   Widget tabRoot = b
-    .modelTracker(tabsTracker)
-    .switcherTracker(switcherTracker)
+    .modelHandle(tabsHandle)
+    .switcherHandle(switcherHandle)
     .event(nullEventId)
     .build(ui, null, RectF(0, 0, 400, 32));
 
@@ -2454,9 +2438,9 @@ unittest {
 
   // A tab set by the app reaches the switcher in onModelsChanged(), not
   // updateView().
-  auto edit = tabsTracker.edit();
+  auto edit = tabsHandle.edit();
   edit.activeTab = 1;
-  tabsTracker.commit(edit);
+  tabsHandle.commit(edit);
   ctrl.updateView();
   assert(switcherModel.activeIndex == 2);
   ctrl.onModelsChanged();
@@ -2527,12 +2511,12 @@ unittest {
   // Opt-in TabControl cycles forward and backward with wrap-around.
   auto m1 = new TabsModel(["One", "Two", "Three"], 0);
   auto sw1 = new SwitcherModel();
-  auto sw1Tr = ModelTracker!SwitcherModel(sw1);
+  auto sw1Handle = ModelHandle!SwitcherModel(sw1);
   TabControlBuilder b1;
   Widget tc1 = b1
     .name("tc1")
     .model(m1)
-    .switcherTracker(sw1Tr)
+    .switcherHandle(sw1Handle)
     .event(customEv)
     .ctrlTabSwitch(true)
     .build(ui, root, RectF(0, 0, 300, 32));
@@ -2566,10 +2550,10 @@ unittest {
 
   // With one tab the key is left alone.
   void setNames(string[] names) {
-    auto tracker = ModelTracker!TabsModel(m1);
-    auto edit = tracker.edit();
+    auto handle = ModelHandle!TabsModel(m1);
+    auto edit = handle.edit();
     edit.tabNames = names;
-    tracker.commit(edit);
+    handle.commit(edit);
     findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   }
   setNames(["One"]);

@@ -378,7 +378,7 @@ version (unittest) {
   import yguilib.events.event_id : EventRegistry;
   import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
   import yguilib.events.mouse : MouseButton, MouseChord;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelReader;
 
   struct JsonTestCommands {
     CommandDef play;
@@ -467,14 +467,14 @@ unittest {
   // Round-trip into a fresh registry with identical defaults.
   JsonTestCommands set2;
   auto reg2 = makeJsonTestRegistry(set2);
-  auto tracker = ModelTracker!CommandBindingsModel(reg2.getBindingsModel());
-  assert(tracker.update());
+  auto reader = ModelReader!CommandBindingsModel(reg2.getBindingsModel());
+  assert(reader.changed());
   const prevVer = reg2.getBindingsModel().getModelVersion();
 
   const res = importBindingOverridesJson(reg2, exported);
   assert(res.applied == 3 && res.skipped == 0);
   // Exactly one model notification for the whole import.
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg2.getBindingsModel().getModelVersion() == prevVer + 1);
 
   assert(reg2.shortcutText(set2.play.id) == "Ctrl+K / Shift+RMB");
@@ -492,18 +492,18 @@ unittest {
 unittest {
   JsonTestCommands set;
   auto reg = makeJsonTestRegistry(set);
-  auto tracker = ModelTracker!CommandBindingsModel(reg.getBindingsModel());
-  assert(tracker.update());
+  auto reader = ModelReader!CommandBindingsModel(reg.getBindingsModel());
+  assert(reader.changed());
 
   const badRes = importBindingOverridesJson(reg, "{not valid json");
   assert(badRes.applied == 0 && badRes.skipped == 1);
-  assert(!tracker.update());
+  assert(!reader.changed());
 
   const wrongVer = importBindingOverridesJson(
     reg, `{"version": 1, "overrides": {}}`
   );
   assert(wrongVer.applied == 0 && wrongVer.skipped == 1);
-  assert(!tracker.update());
+  assert(!reader.changed());
 
   const mixedJson = `{
     "version": 2,
@@ -522,7 +522,7 @@ unittest {
   }`;
   const mixRes = importBindingOverridesJson(reg, mixedJson);
   assert(mixRes.applied == 1 && mixRes.skipped == 7);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.shortcutText(set.play.id) == "Pad B");
 }
 

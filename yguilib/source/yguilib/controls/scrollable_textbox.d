@@ -16,13 +16,13 @@ import yguilib.controls.internal.composite_view : ModelHandleBinding,
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.controls.scrollbars : AttachedScrollbarSpec,
-  buildAttachedScrollbar, makeScrollTracker, ScrollbarModel,
+  buildAttachedScrollbar, makeScrollHandle, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : PopupMenuStyle, reliefSunken,
@@ -237,20 +237,6 @@ struct ScrollableTextBoxRegistration {
  */
 final class ScrollableTextBoxWidgetView : WidgetViewBase {
 public:
-  /// Registers a constructed `ScrollableTextBox` composite and its parts.
-  void registerTextBox(
-    Widget viewWidget,
-    ref ModelTracker!ScrollableTextBoxModel tracker,
-    ref ModelTracker!ScrollbarModel scrollbarTracker,
-    in ScrollableTextBoxRegistration reg
-  ) {
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
-    auto sbHandle = handleFromScrollbarModel(
-      viewWidget, scrollbarTracker.getSharedModel()
-    );
-    registerTextBoxWithHandles(viewWidget, handle, sbHandle, reg);
-  }
-
   /// Registers a constructed `ScrollableTextBox` using `ModelHandle`s.
   void registerTextBoxWithHandles(
     Widget viewWidget,
@@ -283,27 +269,27 @@ public:
     entry.reader.changed();
   }
 
-  /// Associates a `ModelTracker!ScrollableTextBoxModel` with `viewWidget`.
-  void bindModel(
+  /// Associates a `ModelHandle!ScrollableTextBoxModel` with `viewWidget`.
+  void bindModelHandle(
     Widget viewWidget,
-    ref ModelTracker!ScrollableTextBoxModel tracker
+    ModelHandle!ScrollableTextBoxModel handle
   ) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
+    auto resolved = handleFromModel(viewWidget, handle.rawModel());
     if (auto entry = findEntry(entries, viewWidget)) {
-      if (handle.get() !is entry.handle.get()) {
+      if (resolved.get() !is entry.handle.get()) {
         entry.appliedScrollRequests = 0;
       }
-      entry.handle = handle;
-      entry.reader = handle.reader();
+      entry.handle = resolved;
+      entry.reader = resolved.reader();
       watchEntry(viewWidget, entry);
       syncModelToWidgets(entry);
       entry.reader.changed();
       entry.viewDirty = true;
       return;
     }
-    bindNewEntryFromTree(viewWidget, handle);
+    bindNewEntryFromTree(viewWidget, resolved);
   }
 
   /// Associates a `ScrollableTextBoxModel` instance with `viewWidget`.
@@ -612,12 +598,11 @@ private:
       : null;
     auto sbModel = new ScrollbarModel();
     auto sbHandle = handleFromScrollbarModel(viewWidget, sbModel);
-    auto sbTracker = ModelTracker!ScrollbarModel(sbModel);
     if (sbWidget !is null) {
       if (auto sbv = findWidgetView!ScrollbarWidgetView(
           registry, scrollbarWidgetViewName
         )) {
-        sbv.bindModel(sbWidget, sbTracker);
+        sbv.bindModelHandle(sbWidget, sbHandle);
       }
     }
     auto reg = ScrollableTextBoxRegistration()
@@ -1136,14 +1121,6 @@ public:
     return this;
   }
 
-  /// Binds an existing `ModelTracker!ScrollableTextBoxModel`.
-  ref ScrollableTextBoxBuilder modelTracker(
-    ref ModelTracker!ScrollableTextBoxModel tracker
-  ) return {
-    fModel.setTracker(tracker);
-    return this;
-  }
-
   /// Sets the registry used to look up `ScrollableTextBoxWidgetView` and
   /// `ScrollbarWidgetView` (null = the `UiSystem` passed to `build`).
   ref ScrollableTextBoxBuilder registry(UiRegistry reg) return {
@@ -1151,7 +1128,7 @@ public:
     return this;
   }
 
-  /// Sets the initial text when no external model or tracker is supplied.
+  /// Sets the initial text when no external model or handle is supplied.
   ref ScrollableTextBoxBuilder text(string initialText) return {
     fInitialText = initialText;
     return this;
@@ -1263,11 +1240,9 @@ private:
       p, scrollArea, initWrapW, handle.get().text
     );
 
-    auto sbTracker = makeScrollTracker(max(1L, cast(long) round(cfg.lineStep)));
-    auto sbModel = sbTracker.getSharedModel();
-    ModelHandle!ScrollbarModel sbHandle = ModelHandle!ScrollbarModel(sbModel);
+    auto sbHandle = makeScrollHandle(max(1L, cast(long) round(cfg.lineStep)));
     if (auto store = p.ui.getModelStore()) {
-      sbHandle = store.registerForWidget(p.root, sbModel);
+      sbHandle = store.registerForWidget(p.root, sbHandle.rawModel());
     }
     AttachedScrollbarSpec sbSpec;
     sbSpec.name = p.rootName ~ "VScroll";
@@ -1276,7 +1251,7 @@ private:
     sbSpec.event = p.ev.scroll;
     sbSpec.style = cfg.scrollbarStyle;
     sbSpec.registry = fRegistry;
-    Widget vScroll = buildAttachedScrollbar(p.ui, p.root, sbTracker, sbSpec);
+    Widget vScroll = buildAttachedScrollbar(p.ui, p.root, sbHandle, sbSpec);
 
     p.root.update(WidgetUpdateScope.parentView);
     auto reg = ScrollableTextBoxRegistration()
@@ -1593,7 +1568,7 @@ unittest {
     ui, scrollableTextBoxWidgetViewName
   );
 
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
+  auto handle = ModelHandle!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText("Long text")
   );
   ScrollableTextBoxStyle st;
@@ -1603,7 +1578,7 @@ unittest {
   ScrollableTextBoxBuilder b;
   Widget box = b
     .name("keyBox")
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .style(st)
     .build(ui, null, RectF(10, 20, 400, 200));
 
@@ -1620,8 +1595,8 @@ unittest {
       .payload(initVal)
       .build()
   );
-  assert(tracker.getModel().contentHeight == 800.0f);
-  assert(tracker.getModel().viewportHeight == 200.0f);
+  assert(handle.get().contentHeight == 800.0f);
+  assert(handle.get().viewportHeight == 200.0f);
 
   AppEvent keyDown(Keycode kc, Scancode sc, ushort mod, bool rep) {
     return AppEvent.keyEvent(
@@ -1679,7 +1654,7 @@ unittest {
   // Ctrl+End jumps to last page (600); Ctrl+Home jumps to first page (0).
   assert(pressKey(Keycode.end, Scancode.end, Keymod.ctrl, false));
   assert(area.components.scrollableArea.offset.y == 600.0f);
-  assert(tracker.getModel().scrollOffsetY == 600.0f);
+  assert(handle.get().scrollOffsetY == 600.0f);
   assert(pressKey(Keycode.home, Scancode.home, Keymod.ctrl, false));
   assert(area.components.scrollableArea.offset.y == 0.0f);
   // The key is consumed at the end of the box as well.
@@ -1724,21 +1699,21 @@ unittest {
   box.inputEnabled = true;
 
   // Model scroll requests take effect on update().
-  auto ed = tracker.edit();
+  auto ed = handle.edit();
   ed.requestScrollToBottom();
-  tracker.commit(ed);
+  handle.commit(ed);
   stbv.update();
   assert(area.components.scrollableArea.offset.y == 600.0f);
 
-  auto ed2 = tracker.edit();
+  auto ed2 = handle.edit();
   ed2.requestScrollOffset(150.0f);
-  tracker.commit(ed2);
+  handle.commit(ed2);
   stbv.update();
   assert(area.components.scrollableArea.offset.y == 150.0f);
 
-  auto ed3 = tracker.edit();
+  auto ed3 = handle.edit();
   ed3.requestScrollToTop();
-  tracker.commit(ed3);
+  handle.commit(ed3);
   stbv.update();
   assert(area.components.scrollableArea.offset.y == 0.0f);
 }
@@ -2262,11 +2237,11 @@ unittest {
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName
   );
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
+  auto handle = ModelHandle!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText("one two\nthree")
   );
   Widget box = ScrollableTextBoxBuilder()
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .followTail(true)
     .build(ui, null, RectF(0, 0, 400, 200));
 
@@ -2298,9 +2273,9 @@ unittest {
   }
 
   void append(string more) {
-    auto edit = tracker.edit();
+    auto edit = handle.edit();
     edit.text ~= more;
-    tracker.commit(edit);
+    handle.commit(edit);
     stbv.update();
   }
 
@@ -2320,10 +2295,10 @@ unittest {
 
   // At the end again, a scroll request that comes with new text wins.
   layout(540, 340);
-  auto edit = tracker.edit();
+  auto edit = handle.edit();
   edit.text ~= "\nsix";
   edit.requestScrollToTop();
-  tracker.commit(edit);
+  handle.commit(edit);
   stbv.update();
   layout(560, area.offset.y);
   assert(area.offset.y == 0.0f);
@@ -2341,11 +2316,11 @@ unittest {
   auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
     ui, scrollableTextBoxWidgetViewName
   );
-  auto tracker = ModelTracker!ScrollableTextBoxModel(
+  auto handle = ModelHandle!ScrollableTextBoxModel(
     ScrollableTextBoxModel.withText("text")
   );
   Widget box = ScrollableTextBoxBuilder()
-    .modelTracker(tracker)
+    .modelHandle(handle)
     .build(ui, null, RectF(0, 0, 400, 200));
   auto area = stbv.scrollArea(box).components.scrollableArea;
   void reportLayout() {
@@ -2361,16 +2336,16 @@ unittest {
   }
   reportLayout();
 
-  auto edit = tracker.edit();
+  auto edit = handle.edit();
   edit.requestScrollOffset(120.0f);
-  tracker.commit(edit);
-  const requested = tracker.getModel().getModelVersion();
+  handle.commit(edit);
+  const requested = handle.get().getModelVersion();
   stbv.update();
   assert(area.offset.y == 120.0f);
-  assert(tracker.getModel().getModelVersion() == requested);
+  assert(handle.get().getModelVersion() == requested);
 
   reportLayout();
-  assert(tracker.getModel().scrollOffsetY == 120.0f);
+  assert(handle.get().scrollOffsetY == 120.0f);
   assert(stbv.entries[box].scrollbarHandle.get().value == 120);
 
   // The request is applied once: a later change keeps the user's position.

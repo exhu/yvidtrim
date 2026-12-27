@@ -6,7 +6,8 @@ alias ModelVersion = size_t;
 
 
 /// helps with versioning changes. Put code which updates fields between calls
-/// to edit() and commit().
+/// to edit() and commit(). Register models in a `ModelStore` and access them
+/// through `ModelHandle!T` (read/write) or `ModelReader!T` (read-only).
 ///
 /// A shared model (read by a controller or by another view) is changed in event
 /// handlers, `Controller.update()` and timers, never in
@@ -64,86 +65,4 @@ unittest {
   m.edit();
   m.commit();
   assert(m.fModelVersion == 2);
-}
-
-struct ModelTracker(T : VersionedModel) {
-  @disable this();
-
-  this(T m) {
-    assert(m !is null);
-    this.m = m;
-  }
-
-  invariant {
-    assert(m !is null);
-  }
-
-  static ModelTracker!T from(ref ModelTracker!T other) {
-    return ModelTracker!T(other.m);
-  }
-
-  const(T) getModel() const {
-    return m;
-  }
-
-  /// Returns the tracked model to hand it on (e.g. as a view argument);
-  /// change it only between `edit()` and `commit()`.
-  T getSharedModel() {
-    return m;
-  }
-
-  T edit() {
-    m.edit();
-    return m;
-  }
-
-  void commit(ref T pm) {
-    assert(pm is m);
-    m.commit();
-    pm = null;
-  }
-
-  /// true if new version
-  bool update() {
-    bool changed = getModel().getModelVersion() != lastSeenVersion;
-    if (changed)
-      lastSeenVersion = getModel().getModelVersion();
-
-    return changed;
-  }
-
-private:
-  T m;
-  ModelVersion lastSeenVersion;
-}
-
-unittest {
-  static class MyModel : VersionedModel {
-    int value;
-  }
-  auto m = new MyModel;
-  auto t = ModelTracker!MyModel(m);
-  assert(t.update());
-  assert(!t.update());
-  m.edit();
-  m.commit();
-  assert(t.update());
-  assert(!t.update());
-  assert(m.fModelVersion == 2);
-  assert(t.lastSeenVersion == 2);
-
-  // Test from, edit, and commit on tracker
-  auto t2 = ModelTracker!MyModel.from(t);
-  assert(t2.getModel() is m);
-  assert(t2.getSharedModel() is m);
-  assert(t2.update());
-  assert(!t2.update());
-  auto editable = t2.edit();
-  editable.value = 42;
-  t2.commit(editable);
-  assert(editable is null);
-  assert(t2.getModel().value == 42);
-  assert(m.fModelVersion == 3);
-  assert(t2.update());
-  assert(t.update());
 }

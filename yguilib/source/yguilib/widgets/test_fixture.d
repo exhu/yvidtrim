@@ -799,7 +799,7 @@ unittest {
   import yguilib.render.render_types : PointF;
   import yguilib.style : BoxShadow;
   import yguilib.theme : ColorRole, ThemeColor;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.widgets.state_look_comp : StateLook;
   import yguilib.widgets.text_edit_comp : TextEditComponent, TextEditModel;
 
@@ -844,7 +844,7 @@ unittest {
   check(false);
 
   auto edit = new TextEditComponent(
-    ModelTracker!TextEditModel(new TextEditModel())
+    ModelHandle!TextEditModel(new TextEditModel())
   );
   w.components.textEdit = edit;
   check(false);

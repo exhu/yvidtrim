@@ -198,10 +198,10 @@ private:
   }
 
   static void syncCommandState(Widget w, PressAction action) {
-    if (action.commandTracker.isNull || !action.commandTracker.get.update()) {
+    if (action.commandReader.isNull || !action.commandReader.get.changed()) {
       return;
     }
-    const model = action.commandTracker.get.getModel();
+    const model = action.commandReader.get.get();
     updateInputEnabled(w, model.getEnabled(action.command));
     if (action.isCheckable && w.components.stateLook !is null) {
       w.components.stateLook.isChecked = model.getChecked(action.command);

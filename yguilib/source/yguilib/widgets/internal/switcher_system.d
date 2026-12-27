@@ -33,7 +33,7 @@ bool syncSwitcherExcluding(Widget container, const Widget excluded) {
   if (comp is null) {
     return false;
   }
-  comp.tracker.update();
+  comp.reader.changed();
   Widget target = comp.activeChildExcluding(container, excluded);
   bool changed = false;
   foreach (child; container.getChildren()) {
@@ -66,7 +66,7 @@ void selectSwitcherChild(
   assert(container !is null, "container must not be null");
   auto sw = container.components.switcher;
   assert(sw !is null, "container lacks SwitcherComponent");
-  auto m = sw.tracker.edit();
+  auto m = sw.modelHandle.edit();
   if (child is null) {
     m.clearSelection();
   } else if (child.name.length > 0) {
@@ -90,7 +90,7 @@ void selectSwitcherChild(
       m.clearSelection();
     }
   }
-  sw.tracker.commit(m);
+  sw.modelHandle.commit(m);
   syncSwitcherExcluding(container, excluded);
 }
 
@@ -125,7 +125,7 @@ final class SwitcherSystem : WidgetSystem {
       return;
     }
     const ModelSlotId slot =
-      w.components.switcher.tracker.getModel().getSlotId();
+      w.components.switcher.modelHandle.getSlotId();
     if (slot.isNull) {
       return;
     }
@@ -173,13 +173,13 @@ private:
       return;
     }
     const ModelSlotId slot =
-      w.components.switcher.tracker.getModel().getSlotId();
+      w.components.switcher.modelHandle.getSlotId();
     if (slot.isNull || !host.getModelStore().isAlive(slot)) {
       return;
     }
     foreach (other; fWatched[]) {
       if (other.components.switcher !is null &&
-          other.components.switcher.tracker.getModel().getSlotId() == slot) {
+          other.components.switcher.modelHandle.getSlotId() == slot) {
         return;
       }
     }
@@ -215,8 +215,7 @@ private:
 // onModelsChanged (ModelStore-registered model), supports hideWhenEmpty
 // (including waking a hidden container), newly added children, and release.
 unittest {
-  import yguilib.model : ModelTracker;
-  import yguilib.model_store : ModelStore;
+  import yguilib.model_store : ModelHandle, ModelStore;
   import yguilib.render.render_types : RectF;
   import yguilib.widgets.switcher_comp : SwitcherModel;
   import yguilib.widgets.test_fixture : MockWidgetSystemHost, WidgetFixture;
@@ -231,8 +230,8 @@ unittest {
 
   auto model = new SwitcherModel();
   model.selectNone = true;
-  auto tracker = ModelTracker!SwitcherModel(model);
-  auto comp = new SwitcherComponent(ModelTracker!SwitcherModel.from(tracker));
+  auto handle = ModelHandle!SwitcherModel(model);
+  auto comp = new SwitcherComponent(handle);
   comp.hideWhenEmpty = true;
   box.components.switcher = comp;
 
@@ -248,9 +247,9 @@ unittest {
   assert(!box.visible && !a.visible && !b.visible);
 
   // Select "beta" while container is hidden -> wakes container and shows b.
-  auto m = tracker.edit();
+  auto m = handle.edit();
   m.selectName("beta");
-  tracker.commit(m);
+  handle.commit(m);
   sys.preLayout(ctx);
   assert(box.visible && !a.visible && b.visible);
 
@@ -275,9 +274,9 @@ unittest {
   // even when selectNone is true.
   comp.hideWhenEmpty = false;
   box.visible = true;
-  m = tracker.edit();
+  m = handle.edit();
   m.clearSelection();
-  tracker.commit(m);
+  handle.commit(m);
   sys.preLayout(ctx);
   assert(box.visible && !a.visible && !c.visible);
 
@@ -296,10 +295,8 @@ unittest {
   r1.name = "r1";
   auto regModel = new SwitcherModel();
   regModel.selectNone = true;
-  store.registerForWidget(regBox, regModel);
-  auto regTr = ModelTracker!SwitcherModel(regModel);
-  auto regComp =
-    new SwitcherComponent(ModelTracker!SwitcherModel.from(regTr));
+  auto regHandle = store.registerForWidget(regBox, regModel);
+  auto regComp = new SwitcherComponent(regHandle);
   regComp.hideWhenEmpty = true;
   regBox.components.switcher = regComp;
 
@@ -307,9 +304,9 @@ unittest {
   assert(!regSys.onModelsChanged(ctx));
   assert(!regBox.visible && !r0.visible && !r1.visible);
 
-  auto rm = regTr.edit();
+  auto rm = regHandle.edit();
   rm.selectName("r1");
-  regTr.commit(rm);
+  regHandle.commit(rm);
   assert(!regSys.onModelsChanged(ctx));
   assert(regBox.visible && !r0.visible && r1.visible);
 

@@ -28,7 +28,6 @@ import yguilib.controls.options : ControlOptions, SizeOptions;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
 import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -234,7 +233,8 @@ TextInputWidgetViewController registerTextInput(UiSystem ui) {
   )(ui);
 }
 
-/// Fluent builder for single-line text inputs; `tracker` is required.
+/// Fluent builder for single-line text inputs; `model` or `modelHandle` is
+/// required.
 struct TextInputBuilder {
   /// Sets the widget name (default `"textInput"`).
   ref TextInputBuilder name(string widgetName) return {
@@ -272,12 +272,6 @@ struct TextInputBuilder {
     return this;
   }
 
-  /// Sets the tracked model (a new tracker sharing `t`'s model).
-  ref TextInputBuilder tracker(ref ModelTracker!TextEditModel t) return {
-    fModel.setTracker(t);
-    return this;
-  }
-
   /// Sets the view event sent on commit (null = `TextEditEvents.edited`).
   ref TextInputBuilder editedEvent(EventId id) return {
     fEditedEvent = id;
@@ -310,7 +304,7 @@ struct TextInputBuilder {
   /// Builds the text input widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    auto rawModel = fModel.requireRaw("tracker() is required");
+    fModel.requireRaw("model() or modelHandle() is required");
     assertEventRegistered(
       ui.getEvents(),
       fEditedEvent,
@@ -321,12 +315,6 @@ struct TextInputBuilder {
       fSelectionEvent,
       "text input selectionEvent is not registered in this registry"
     );
-    auto comp = new TextEditComponent(ModelTracker!TextEditModel(rawModel));
-    comp.style = fStyle;
-    comp.editedEvent = fEditedEvent;
-    comp.selectionEvent = fSelectionEvent;
-    comp.tracker.update();
-    comp.resetDraftFromModel();
     Size resolvedSize = fBase.sizing.resolveFixedRect(rect);
     auto b = fBase.startRoot(ui, parent, rect, resolvedSize).builder;
     applyFace(b, FaceSpec(
@@ -339,9 +327,17 @@ struct TextInputBuilder {
       .clipContents(true)
       .handleInput(true)
       .cursorCapture(CursorCapture.capture)
-      .component(comp)
       .build();
-    fModel.requireForWidget(ui, w, "tracker() is required");
+    auto handle = fModel.requireForWidget(
+      ui, w, "model() or modelHandle() is required"
+    );
+    auto comp = new TextEditComponent(handle);
+    comp.style = fStyle;
+    comp.editedEvent = fEditedEvent;
+    comp.selectionEvent = fSelectionEvent;
+    comp.reader.changed();
+    comp.resetDraftFromModel();
+    w.components.textEdit = comp;
     if (auto sys = ui.findWidgetSystem!TextEditSystem()) {
       sys.watchWidget(w);
     }
@@ -510,13 +506,12 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   const selEv = ui.getEvents().register("test.nameSelected");
   auto m = makeTestModel("hello");
-  auto tracker = ModelTracker!TextEditModel(m);
   TextEditStyle st;
   st.fontSize = 18.0f;
   TextInputBuilder b;
   auto w = b.name("nameEdit")
     .style(st)
-    .tracker(tracker)
+    .model(m)
     .editedEvent(ui.getEvents().register("test.nameEdited"))
     .selectionEvent(selEv)
     .contextMenu(false)
@@ -539,16 +534,16 @@ unittest {
   assert(comp.style.fontSize == 18.0f);
   assert(comp.getDisplayText() == "hello" && !comp.isEditing());
   assert(comp.draft.cursor == 5);
-  assert(!comp.tracker.update());
+  assert(!comp.reader.changed());
 
   // Defaults: name; null events select the `TextEditEvents` ids.
   TextInputBuilder db;
-  auto d = db.tracker(tracker).build(ui, null, RectF(0, 0, 80, 24));
+  auto d = db.model(m).build(ui, null, RectF(0, 0, 80, 24));
   assert(d.name == "textInput");
 
   // Fluent single-axis sizing preserves fixed height and style padding.
   TextInputBuilder fb;
-  auto fw = fb.tracker(tracker)
+  auto fw = fb.model(m)
     .sizing(SizeOptions().withFractionWidth(1.0f))
     .contextMenu(false)
     .build(ui, null, RectF(0, 0, 80, 26));
@@ -569,10 +564,9 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   auto m = makeTestModel("abc");
-  auto tracker = ModelTracker!TextEditModel(m);
   auto anchor = new Anchor();
   TextInputBuilder b;
-  b.tracker(tracker).contextMenu(false);
+  b.model(m).contextMenu(false);
   auto plain = b.build(ui, null, RectF(0, 0, 80, 24));
   auto w = b.options(ControlOptions()
       .withVisible(false)
@@ -602,9 +596,8 @@ unittest {
     .rect(RectF(0, 0, 320, 240))
     .build();
   auto m = makeTestModel("abc");
-  auto tracker = ModelTracker!TextEditModel(m);
   TextInputBuilder b;
-  auto edit = b.tracker(tracker).build(ui, root, RectF(10, 10, 100, 28));
+  auto edit = b.model(m).build(ui, root, RectF(10, 10, 100, 28));
   auto other = WidgetBuilder.make(ui)
     .parent(root)
     .name("other")
@@ -642,7 +635,6 @@ unittest {
   auto r = gw.getRenderer();
 
   auto m = makeTestModel("Hi");
-  auto tracker = ModelTracker!TextEditModel(m);
   TextEditStyle st;
   st.bg = ColorF(0, 0, 0, 1);
   st.caret = ColorF(0, 1, 0, 1);
@@ -651,7 +643,7 @@ unittest {
   host.getModelStore().registerShared(m);
   TextInputBuilder b;
   auto edit = b.style(st)
-    .tracker(tracker)
+    .model(m)
     .contextMenu(false)
     .build(makeHeadlessUiSystem(), null, RectF(10, 10, 200, 30));
   auto sys = new TextEditSystem(host.registry);
@@ -707,13 +699,12 @@ unittest {
     .rect(RectF(0, 0, 640, 480))
     .build();
   auto model = makeTestModel("hello");
-  auto tracker = ModelTracker!TextEditModel(model);
   const searchEdited = ui.getEvents().register("test.searchEdited");
   const searchSelection = ui.getEvents().register("test.searchSelection");
 
   TextInputBuilder b;
   Widget input = b.name("searchInput")
-    .tracker(tracker)
+    .model(model)
     .editedEvent(searchEdited)
     .selectionEvent(searchSelection)
     .build(ui, root, RectF(10, 20, 200, 30));
@@ -757,10 +748,9 @@ unittest {
     .rect(RectF(0, 0, 640, 480))
     .build();
   auto rawModel = makeTestModel("raw text");
-  auto rawTracker = ModelTracker!TextEditModel(rawModel);
   Widget rawEdit = TextInputBuilder()
     .name("rawEdit")
-    .tracker(rawTracker)
+    .model(rawModel)
     .contextMenu(false)
     .build(ui, root, RectF(10, 50, 200, 30));
 
@@ -785,10 +775,9 @@ unittest {
   dialogLayer.components.focus.modalRoot = true;
 
   auto dlgModel = makeTestModel("modal text");
-  auto dlgTracker = ModelTracker!TextEditModel(dlgModel);
   Widget dlgInput = TextInputBuilder()
     .name("dlgInput")
-    .tracker(dlgTracker)
+    .model(dlgModel)
     .build(ui, dialogLayer, RectF(20, 20, 200, 30));
 
   startFocusSession(ui, dlgInput);
@@ -819,10 +808,9 @@ unittest {
     .rect(RectF(0, 0, 640, 480))
     .build();
   auto model = makeTestModel("abcdef");
-  auto tracker = ModelTracker!TextEditModel(model);
   TextInputBuilder b;
   Widget input = b.name("menuInput")
-    .tracker(tracker)
+    .model(model)
     .build(ui, root, RectF(10, 10, 200, 30));
 
   TextInputMenuLayerBuilder mb;

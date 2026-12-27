@@ -224,7 +224,7 @@ InputBinding inputBindingFromGamepad(in GamepadBinding b) {
 
 /**
  * Runtime state of the registered commands, owned by `CommandRegistry`
- * (`CommandRegistry.getStateModel()`); observe it with a `ModelTracker`.
+ * (`CommandRegistry.getStateModel()`); observe it with a `ModelReader`.
  * Setters edit and commit on their own (do not wrap them in `edit()`) and
  * leave the version unchanged when the value is. Main-thread only.
  */
@@ -301,7 +301,7 @@ private:
 /**
  * Change-notification model for active command bindings, owned by
  * `CommandRegistry` (`CommandRegistry.getBindingsModel()`); observe it with
- * a `ModelTracker!CommandBindingsModel` to react to binding additions,
+ * a `ModelReader!CommandBindingsModel` to react to binding additions,
  * rebinds, unbinds, resets, or imported overrides. Main-thread only.
  */
 final class CommandBindingsModel : VersionedModel {
@@ -977,7 +977,7 @@ CommandInfo commandInfoFromInfos(
 
 version (unittest) {
   import core.exception : AssertError;
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelReader;
 
   struct TestCommands {
     CommandDef play;
@@ -1053,15 +1053,15 @@ unittest {
   state.setEnabled(set.play.id, true);
   assert(state.getEnabled(set.play.id));
   // The version changes only on a real state change.
-  auto tracker = ModelTracker!CommandStateModel(state);
-  assert(tracker.update());
+  auto reader = ModelReader!CommandStateModel(state);
+  assert(reader.changed());
   state.setEnabled(set.play.id, true);
-  assert(!tracker.update());
+  assert(!reader.changed());
   state.setEnabled(set.play.id, false);
-  assert(tracker.update());
+  assert(reader.changed());
   // Re-registering keeps the state.
   reg.addCommand(set.play.id, "Play");
-  assert(!state.getEnabled(set.play.id) && !tracker.update());
+  assert(!state.getEnabled(set.play.id) && !reader.changed());
   state.setEnabled(set.play.id, true);
 
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
@@ -1130,20 +1130,20 @@ unittest {
     state.setChecked(set.action.id, true);
   }), "setChecked on non-checkable command must assert");
 
-  auto tracker = ModelTracker!CommandStateModel(state);
-  assert(tracker.update());
+  auto reader = ModelReader!CommandStateModel(state);
+  assert(reader.changed());
   state.setChecked(set.loop.id, false);
-  assert(!tracker.update(), "unchanged checked state must not bump version");
+  assert(!reader.changed(), "unchanged checked state must not bump version");
   state.setChecked(set.loop.id, true);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(state.getChecked(set.loop.id));
 
   // Re-registering preserves checked state.
   reg.addCommandWithCheckable(set.loop.id, "Loop", true);
   assert(state.getChecked(set.loop.id));
-  assert(!tracker.update());
+  assert(!reader.changed());
   state.setChecked(set.loop.id, false);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(!state.getChecked(set.loop.id));
 }
 
@@ -1339,14 +1339,14 @@ unittest {
   ) is null);
 }
 
-// Rebinding key/mouse/gamepad, conflict unbind vs swap, ModelTracker bumps.
+// Rebinding key/mouse/gamepad, conflict unbind vs swap, ModelReader bumps.
 unittest {
   import yguilib.commands.context : capturedInputContext;
 
   auto reg = new CommandRegistry(new EventRegistry(), (AppEvent) {});
   const set = reg.registerSet!TestCommands("test.rebind", testInfos);
-  auto tracker = ModelTracker!CommandBindingsModel(reg.getBindingsModel());
-  assert(tracker.update());
+  auto reader = ModelReader!CommandBindingsModel(reg.getBindingsModel());
+  assert(reader.changed());
 
   const ids = reg.registeredCommandIds();
   assert(ids.length == 2 && ids[0] == set.play.id && ids[1] == set.markIn.id);
@@ -1355,9 +1355,9 @@ unittest {
 
   // Initial defaults bump bindings model and keep hasCustomBindings false.
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
-  assert(tracker.update());
+  assert(reader.changed());
   reg.bindKey(bind(set.markIn.id, Keycode.i, Scancode.i, 0));
-  assert(tracker.update());
+  assert(reader.changed());
   assert(!reg.hasCustomBindings(set.play.id));
   assert(!reg.hasCustomBindings(set.markIn.id));
   assert(reg.defaultBindingsOf(set.play.id).length == 1);
@@ -1371,7 +1371,7 @@ unittest {
     false
   );
   assert(!noOp.applied && noOp.displacedCommand.isNull);
-  assert(!tracker.update());
+  assert(!reader.changed());
   assert(!reg.hasCustomBindings(set.play.id));
 
   // Conflict with swapOnConflict = false removes conflict from other command.
@@ -1383,7 +1383,7 @@ unittest {
     false
   );
   assert(displaced.applied && displaced.displacedCommand == set.markIn.id);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.shortcutText(set.play.id) == "I");
   assert(reg.bindings(set.markIn.id).length == 0);
   assert(reg.hasCustomBindings(set.play.id));
@@ -1398,7 +1398,7 @@ unittest {
     false
   );
   assert(mouseRes.applied && mouseRes.displacedCommand.isNull);
-  assert(tracker.update());
+  assert(reader.changed());
 
   const swapRes = reg.rebindCommand(
     InputBinding(
@@ -1408,7 +1408,7 @@ unittest {
     true
   );
   assert(swapRes.applied && swapRes.displacedCommand == set.markIn.id);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.shortcutText(set.play.id) == "RMB");
   assert(reg.shortcutText(set.markIn.id) == "I");
 
@@ -1421,7 +1421,7 @@ unittest {
     false
   );
   assert(padRes.applied && padRes.displacedCommand.isNull);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.bindings(set.play.id).length == 2);
   assert(reg.shortcutText(set.play.id) == "RMB / Pad A");
 
@@ -1440,24 +1440,24 @@ unittest {
   reg.bindKey(bind(set.play.id, Keycode.space, Scancode.space, 0));
   reg.bindKey(bind(set.markIn.id, Keycode.i, Scancode.i, 0));
 
-  auto tracker = ModelTracker!CommandBindingsModel(reg.getBindingsModel());
-  assert(tracker.update());
+  auto reader = ModelReader!CommandBindingsModel(reg.getBindingsModel());
+  assert(reader.changed());
 
   // No-op resets do not bump version.
   reg.resetCommandBindings(set.play.id);
   reg.resetAllBindings();
-  assert(!tracker.update());
+  assert(!reader.changed());
 
   // unbindTriggerInContext removes matching trigger; second call is no-op.
   const spaceTrig = InputTrigger.fromKey(
     KeyChord(Keycode.space, Scancode.space, 0)
   );
   assert(reg.unbindTriggerInContext(spaceTrig, mainInputContext, false));
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.bindings(set.play.id).length == 0);
   assert(reg.hasCustomBindings(set.play.id));
   assert(!reg.unbindTriggerInContext(spaceTrig, mainInputContext, false));
-  assert(!tracker.update());
+  assert(!reader.changed());
 
   // replaceCommandBindingsInContext resolves conflict and keeps other contexts.
   reg.rebindCommand(
@@ -1467,7 +1467,7 @@ unittest {
     ),
     false
   );
-  assert(tracker.update());
+  assert(reader.changed());
   reg.replaceCommandBindingsInContext(
     set.play.id,
     mainInputContext,
@@ -1478,27 +1478,27 @@ unittest {
       ),
     ]
   );
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.bindings(set.play.id).length == 2);
   assert(reg.bindings(set.markIn.id).length == 0);
 
   // unbindCommandInContext removes only that context.
   assert(reg.unbindCommandInContext(set.play.id, capturedInputContext));
-  assert(tracker.update());
+  assert(reader.changed());
   assert(reg.bindings(set.play.id).length == 1);
   assert(!reg.unbindCommandInContext(set.play.id, capturedInputContext));
-  assert(!tracker.update());
+  assert(!reader.changed());
 
   // resetCommandBindings restores markIn's default I and clears conflict.
   reg.resetCommandBindings(set.markIn.id);
-  assert(tracker.update());
+  assert(reader.changed());
   assert(!reg.hasCustomBindings(set.markIn.id));
   assert(reg.shortcutText(set.markIn.id) == "I");
   assert(reg.bindings(set.play.id).length == 0);
 
   // resetAllBindings restores play's default Space.
   reg.resetAllBindings();
-  assert(tracker.update());
+  assert(reader.changed());
   assert(!reg.hasCustomBindings(set.play.id));
   assert(!reg.hasCustomBindings(set.markIn.id));
   assert(reg.shortcutText(set.play.id) == "Space");

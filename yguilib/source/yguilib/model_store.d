@@ -834,9 +834,8 @@ unittest {
 }
 
 unittest {
-  // 4. Automatic dirty marking via edit/commit, mutate, ModelTracker, raw
+  // 4. Automatic dirty marking via edit/commit, mutate, raw
   // VersionedModel.commit(); idempotency; standalone handles.
-  import yguilib.model : ModelTracker;
 
   static class DirtyModel : VersionedModel {
     int value;
@@ -863,15 +862,6 @@ unittest {
   assert(dirty.length == 1);
   assert(dirty[0] == h.getSlotId().index);
   assert(!store.hasDirtySlots());
-
-  // ModelTracker commit also marks dirty.
-  auto tracker = ModelTracker!DirtyModel(raw);
-  auto tm = tracker.edit();
-  tm.value = 3;
-  tracker.commit(tm);
-  assert(store.hasDirtySlots());
-  store.takeDirtySlots(dirty);
-  assert(dirty.length == 1);
 
   // Raw VersionedModel.commit() marks dirty.
   raw.edit();

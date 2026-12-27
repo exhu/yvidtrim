@@ -31,7 +31,6 @@ import yguilib.controls.virtlist : VirtListBuilder, VirtListModel,
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.dir_reader : DirItem, labelFromName;
-import yguilib.model : ModelTracker;
 import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.style : FileDialogStyle, IconStyle, VirtListStyle;
@@ -869,10 +868,9 @@ private:
       e.filterModel.items ~= filter.getCaption();
     }
     e.filterModel.commit();
-    auto tracker = ModelTracker!ComboBoxModel(e.filterModel);
     ComboBoxBuilder b;
     Widget box = b.name(prefix ~ "FilterBox")
-      .tracker(tracker)
+      .model(e.filterModel)
       .changedEvent(events.filterChanged)
       .sizing(SizeOptions.fixed(look.filterWidth, look.buttonHeight))
       .build(ui, row, RectF(0, 0, look.filterWidth, look.buttonHeight));
@@ -994,10 +992,9 @@ private:
   Widget buildField(
     Widget row, string suffix, TextEditModel model, EventId edited
   ) {
-    auto tracker = ModelTracker!TextEditModel(model);
     TextInputBuilder b;
     return b.name(prefix ~ suffix)
-      .tracker(tracker)
+      .model(model)
       .editedEvent(edited)
       .sizing(SizeOptions()
         .withFractionWidth(1.0f)

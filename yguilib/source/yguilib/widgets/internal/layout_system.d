@@ -1069,7 +1069,7 @@ unittest {
 // A sizeToLargest switcher keeps the size of its largest child, hidden ones
 // included, and follows changes made inside a hidden child.
 unittest {
-  import yguilib.model : ModelTracker;
+  import yguilib.model_store : ModelHandle;
   import yguilib.widgets.internal.collect_visible : VisibleWidgetsCollector;
   import yguilib.widgets.switcher_comp : SwitcherComponent, SwitcherModel;
   import yguilib.widgets.test_fixture : WidgetFixture;
@@ -1082,8 +1082,8 @@ unittest {
   auto box = fix.makeChildWithRect(root, RectF(0, 0, 0, 0));
   box.components.size = Size.autoSize();
   box.components.flexContainer = FlexContainer.column(0.0f);
-  auto tracker = ModelTracker!SwitcherModel(new SwitcherModel());
-  auto sw = new SwitcherComponent(ModelTracker!SwitcherModel.from(tracker));
+  auto handle = ModelHandle!SwitcherModel(new SwitcherModel());
+  auto sw = new SwitcherComponent(handle);
   box.components.switcher = sw;
 
   auto shown = fix.makeChildWithRect(box, RectF(0, 0, 100, 30));

@@ -16,12 +16,12 @@ import yguilib.controls.internal.composite_view : ModelHandleBinding,
   findEntry, findOwningView;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.scrollbars : AttachedScrollbarSpec,
-  buildAttachedScrollbar, makeScrollTracker, ScrollbarModel,
+  buildAttachedScrollbar, makeScrollHandle, ScrollbarModel,
   ScrollbarWidgetView, ScrollPos, scrollbarWidgetViewName;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.style : defaultVirtListItemMainSize, reliefSunken,
@@ -183,10 +183,10 @@ private:
   size_t fScrollRequestIndex = 0;
 }
 
-/// Main and cross scrollbar trackers passed when registering a `VirtList`.
-struct VirtListScrollTrackers {
-  ModelTracker!ScrollbarModel main;
-  ModelTracker!ScrollbarModel cross;
+/// Main and cross scrollbar handles passed when registering a `VirtList`.
+struct VirtListScrollHandles {
+  ModelHandle!ScrollbarModel main;
+  ModelHandle!ScrollbarModel cross;
 }
 
 /// Parameters for registering a constructed `VirtList` with
@@ -303,25 +303,6 @@ private:
  * offsets back to the viewport.
  */
 final class VirtListWidgetView : WidgetViewBase {
-  /// Registers a fully constructed `VirtList` composite and its subparts.
-  void registerVirtList(
-    Widget viewWidget,
-    ref ModelTracker!VirtListModel tracker,
-    ref VirtListScrollTrackers scrollTrackers,
-    in VirtListRegistration reg
-  ) {
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
-    auto mainHandle = handleFromScrollbarModel(
-      viewWidget, scrollTrackers.main.getSharedModel()
-    );
-    auto crossHandle = handleFromScrollbarModel(
-      viewWidget, scrollTrackers.cross.getSharedModel()
-    );
-    registerVirtListWithHandles(
-      viewWidget, handle, mainHandle, crossHandle, reg
-    );
-  }
-
   /// Registers a constructed `VirtList` composite using `ModelHandle`s.
   void registerVirtListWithHandles(
     Widget viewWidget,
@@ -349,21 +330,21 @@ final class VirtListWidgetView : WidgetViewBase {
     entry.reader.changed();
   }
 
-  /// Associates a `ModelTracker!VirtListModel` with a registered or newly built
+  /// Associates a `ModelHandle!VirtListModel` with a registered or newly built
   /// `VirtList` root widget.
-  void bindModel(Widget viewWidget, ref ModelTracker!VirtListModel tracker) {
+  void bindModelHandle(Widget viewWidget, ModelHandle!VirtListModel handle) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
-    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
+    auto resolved = handleFromModel(viewWidget, handle.rawModel());
     if (auto entry = findEntry(entries, viewWidget)) {
-      entry.rebind(handle);
+      entry.rebind(resolved);
       watchEntry(viewWidget, entry);
       syncModelToViewport(entry);
       entry.reader.changed();
       entry.viewDirty = true;
       return;
     }
-    bindNewEntryFromTree(viewWidget, handle);
+    bindNewEntryFromTree(viewWidget, resolved);
   }
 
   /// Associates a `VirtListModel` instance with `viewWidget`.
@@ -565,16 +546,14 @@ private:
     auto crossModel = new ScrollbarModel();
     auto mainHandle = handleFromScrollbarModel(viewWidget, mainModel);
     auto crossHandle = handleFromScrollbarModel(viewWidget, crossModel);
-    auto mainTracker = ModelTracker!ScrollbarModel(mainModel);
-    auto crossTracker = ModelTracker!ScrollbarModel(crossModel);
     if (auto sbv = findWidgetView!ScrollbarWidgetView(
         registry, scrollbarWidgetViewName
       )) {
       if (parts.mainScrollbar !is null) {
-        sbv.bindModel(parts.mainScrollbar, mainTracker);
+        sbv.bindModelHandle(parts.mainScrollbar, mainHandle);
       }
       if (parts.crossScrollbar !is null) {
-        sbv.bindModel(parts.crossScrollbar, crossTracker);
+        sbv.bindModelHandle(parts.crossScrollbar, crossHandle);
       }
     }
     auto reg = VirtListRegistration()
@@ -861,14 +840,6 @@ struct VirtListBuilder {
     return this;
   }
 
-  /// Binds an existing `ModelTracker!VirtListModel`.
-  ref VirtListBuilder modelTracker(
-    ref ModelTracker!VirtListModel tracker
-  ) return {
-    fModel.setTracker(tracker);
-    return this;
-  }
-
   /// Sets the registry used to look up `VirtListWidgetView` and
   /// `ScrollbarWidgetView` (null = the `UiSystem` passed to `build`).
   ref VirtListBuilder registry(UiRegistry reg) return {
@@ -1013,29 +984,24 @@ private:
     );
 
     const long mainStep = max(1L, cast(long) round(getEffItemSize()));
-    auto trackers = VirtListScrollTrackers(
-      makeScrollTracker(mainStep),
-      makeScrollTracker(cast(long) defaultVirtListCrossStep)
-    );
-    auto mainModel = trackers.main.getSharedModel();
-    auto crossModel = trackers.cross.getSharedModel();
-    ModelHandle!ScrollbarModel mainHandle =
-      ModelHandle!ScrollbarModel(mainModel);
-    ModelHandle!ScrollbarModel crossHandle =
-      ModelHandle!ScrollbarModel(crossModel);
+    auto mainHandle = makeScrollHandle(mainStep);
+    auto crossHandle = makeScrollHandle(cast(long) defaultVirtListCrossStep);
     if (auto store = p.ui.getModelStore()) {
-      mainHandle = store.registerForWidget(p.root, mainModel);
-      crossHandle = store.registerForWidget(p.root, crossModel);
+      mainHandle = store.registerForWidget(p.root, mainHandle.rawModel());
+      crossHandle = store.registerForWidget(p.root, crossHandle.rawModel());
     }
+    auto scrollHandles = VirtListScrollHandles(mainHandle, crossHandle);
     Widget rightBar = hasRightBar
-      ? buildBar(p, topRow, FlexDirection.column, topH, trackers) : null;
+      ? buildBar(p, topRow, FlexDirection.column, topH, scrollHandles) : null;
     Widget bottomBar = null;
     Widget cornerBox = null;
     if (hasBottomBar) {
       Widget bottomRow = buildRow(p.ui, p.root, p.rootName, RowSpec(
         "BottomRow", p.rect.width, thickness, sbGap, true
       ));
-      bottomBar = buildBar(p, bottomRow, FlexDirection.row, vpW, trackers);
+      bottomBar = buildBar(
+        p, bottomRow, FlexDirection.row, vpW, scrollHandles
+      );
       if (hasRightBar) {
         cornerBox = buildCornerBox(p.ui, bottomRow, p.rootName, thickness);
       }
@@ -1068,7 +1034,7 @@ private:
     Widget row,
     FlexDirection barDirection,
     float mainLength,
-    ref VirtListScrollTrackers trackers
+    ref VirtListScrollHandles scrollHandles
   ) {
     const bool isMain = barDirection == listDirection;
     AttachedScrollbarSpec spec;
@@ -1081,7 +1047,7 @@ private:
     spec.registry = fRegistry;
     spec.event = isMain ? p.ev.mainScroll : p.ev.crossScroll;
     return buildAttachedScrollbar(
-      p.ui, row, isMain ? trackers.main : trackers.cross, spec
+      p.ui, row, isMain ? scrollHandles.main : scrollHandles.cross, spec
     );
   }
 
@@ -1282,14 +1248,14 @@ private:
     assert(vlView !is null && sbView !is null);
 
     auto model = VirtListModel.withCount(10000);
-    auto tracker = ModelTracker!VirtListModel(model);
+    auto tracker = ModelHandle!VirtListModel(model);
     auto provider = new DemoTestRowProvider(ui);
     provider.crossOverrides[0] = 600.0f;
 
     VirtListBuilder b;
     Widget vlRoot = b
       .name("pipelineList")
-      .modelTracker(tracker)
+      .modelHandle(tracker)
       .provider(provider)
       .event(ui.getEvents().register("myListChanged"))
       .direction(FlexDirection.column)
@@ -1327,7 +1293,7 @@ private:
     Widget vp;
     Widget mainSb;
     Widget crossSb;
-    ModelTracker!VirtListModel tracker;
+    ModelHandle!VirtListModel tracker;
     DemoTestRowProvider provider;
     int stage = 0;
     int retries = 0;
@@ -1335,10 +1301,10 @@ private:
     size_t externalEvents = 0;
     TimerId timerId = invalidTimerId;
 
-    this(UiSystem ui, ref ModelTracker!VirtListModel tracker) {
+    this(UiSystem ui, ModelHandle!VirtListModel tracker) {
       assert(ui !is null, "ui must not be null");
       super(ui);
-      this.tracker = ModelTracker!VirtListModel.from(tracker);
+      this.tracker = tracker;
     }
 
     override HandleResult handleEvent(AppEvent ev) {
@@ -1362,7 +1328,7 @@ private:
         return Effects();
       }
       if (stage == 2) {
-        if (tracker.getModel().scrollOffsetCross <= 0.0f) {
+        if (tracker.get().scrollOffsetCross <= 0.0f) {
           retries++;
           assert(retries < 30, "Timed out waiting for cross scroll offset");
           return Effects();
@@ -1386,7 +1352,7 @@ private:
           assert(retries < 30, "Timed out waiting for VirtList layout update");
           return Effects();
         }
-        assert(tracker.getModel().itemsCount == 10003);
+        assert(tracker.get().itemsCount == 10003);
         assert(vc.getAnchorIndex() >= 50);
         completed = true;
         stopTimer(timerId);
@@ -1399,14 +1365,14 @@ private:
 
     void advanceStage() {
       if (stage == 0) {
-        assert(tracker.getModel().firstVisibleIndex == 0);
-        assert(tracker.getModel().visibleItemsCount > 0);
+        assert(tracker.get().firstVisibleIndex == 0);
+        assert(tracker.get().visibleItemsCount > 0);
         assert(vp.components.virtList.getActiveWidgetsCount() <= 10);
         assert(provider.createCount <= 10);
         stage = 1;
         dragMainThumb();
       } else if (stage == 1) {
-        assert(tracker.getModel().firstVisibleIndex > 50);
+        assert(tracker.get().firstVisibleIndex > 50);
         assert(provider.recycleCount > 0);
         assert(provider.createCount <= 12);
         stage = 2;
@@ -1467,13 +1433,13 @@ unittest {
   );
 
   auto vModel = VirtListModel.withCount(50);
-  auto vTracker = ModelTracker!VirtListModel(vModel);
+  auto vHandle = ModelHandle!VirtListModel(vModel);
   auto vProvider = new DemoTestRowProvider(ui);
 
   VirtListBuilder vb;
   Widget vList = vb
     .name("vList")
-    .modelTracker(vTracker)
+    .modelHandle(vHandle)
     .provider(vProvider)
     .direction(FlexDirection.column)
     .gap(6.0f)
@@ -1515,12 +1481,12 @@ unittest {
   assert(hr.consume);
 
   // Model insert/remove/update/scrollToIndex synchronization
-  auto mEdit = vTracker.edit();
+  auto mEdit = vHandle.edit();
   mEdit.insertItems(2, 4);
   mEdit.removeItems(10, 3);
   mEdit.updateItem(5);
   mEdit.requestScrollToIndex(20);
-  vTracker.commit(mEdit);
+  vHandle.commit(mEdit);
   vlView.update();
   assert(vlView.viewport(vList).components.virtList.itemsCount == 51);
 
@@ -1545,11 +1511,11 @@ unittest {
   registerScrollbars(ui);
   auto ctrl = registerVirtList(ui);
   auto view = findWidgetView!VirtListWidgetView(ui, virtListWidgetViewName);
-  auto tracker = ModelTracker!VirtListModel(VirtListModel.withCount(50));
+  auto tracker = ModelHandle!VirtListModel(VirtListModel.withCount(50));
   VirtListComponent[] lists;
   foreach (name; ["listA", "listB"]) {
     VirtListBuilder b;
-    Widget root = b.name(name).modelTracker(tracker)
+    Widget root = b.name(name).modelHandle(tracker)
       .build(ui, null, RectF(0, 0, 300, 200));
     lists ~= view.viewport(root).components.virtList;
   }
@@ -1559,9 +1525,9 @@ unittest {
   m.insertItems(2, 4);
   m.requestScrollToIndex(20);
   tracker.commit(m);
-  const version0 = tracker.getModel().getModelVersion();
+  const version0 = tracker.get().getModelVersion();
   view.update();
-  assert(tracker.getModel().getModelVersion() == version0);
+  assert(tracker.get().getModelVersion() == version0);
   foreach (vc; lists) {
     assert(vc.itemsCount == 54);
     assert(vc.fPendingChanges[] ==
@@ -1632,16 +1598,16 @@ unittest {
 
   // 3. Rebinding existing registered VirtList syncs new model count
   auto reboundModel = VirtListModel.withCount(42);
-  auto reboundTracker = ModelTracker!VirtListModel(reboundModel);
-  vlView.bindModel(listRoot, reboundTracker);
+  auto reboundHandle = ModelHandle!VirtListModel(reboundModel);
+  vlView.bindModelHandle(listRoot, reboundHandle);
   assert(vlView.viewport(listRoot).components.virtList.itemsCount == 42);
 
-  // 4. Unregistered tree bindModel binds scrollbar trackers to ScrollbarView
+  // 4. Unregistered tree bindModelHandle binds scrollbar handles to view
   vlView.unregisterViewWidget(listRoot);
   assert(!vlView.isWidgetRegistered(listRoot));
   auto treeModel = VirtListModel.withCount(25);
-  auto treeTracker = ModelTracker!VirtListModel(treeModel);
-  vlView.bindModel(listRoot, treeTracker);
+  auto treeHandle = ModelHandle!VirtListModel(treeModel);
+  vlView.bindModelHandle(listRoot, treeHandle);
   assert(vlView.isWidgetRegistered(listRoot));
   assert(vlView.viewport(listRoot).components.virtList.itemsCount == 25);
 

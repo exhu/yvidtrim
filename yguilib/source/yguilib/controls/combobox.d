@@ -30,7 +30,7 @@ import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.internal.common : absOriginOf;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
 import yguilib.model_store : ModelHandle, ModelReader, ModelSlotId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ComboBoxArrowStyle, ComboBoxStyle, IconStyle,
@@ -251,7 +251,7 @@ void closeComboBoxMenu(UiSystem ui, Widget w) {
   }
 }
 
-/// Fluent builder for comboboxes; `tracker` is required.
+/// Fluent builder for comboboxes; `model` or `modelHandle` is required.
 struct ComboBoxBuilder {
   /// Sets the widget name (default `"comboBox"`); the menu appends `Menu`.
   ref ComboBoxBuilder name(string widgetName) return {
@@ -290,12 +290,6 @@ struct ComboBoxBuilder {
   /// Sets the model handle (auto-registered as widget-owned if standalone).
   ref ComboBoxBuilder modelHandle(ModelHandle!ComboBoxModel h) return {
     fModel.setHandle(h);
-    return this;
-  }
-
-  /// Sets the tracked model (a new tracker sharing `t`'s model).
-  ref ComboBoxBuilder tracker(ref ModelTracker!ComboBoxModel t) return {
-    fModel.setTracker(t);
     return this;
   }
 
@@ -485,7 +479,7 @@ version (unittest) {
   final class ComboFixture {
     UiSystemImpl ui;
     ComboBoxWidgetViewController ctrl;
-    ModelTracker!ComboBoxModel tracker;
+    ModelHandle!ComboBoxModel handle;
     Widget root;
     Widget box;
     PopupMenu menu;
@@ -500,10 +494,10 @@ version (unittest) {
       createPopupMenuLayer(ui, root);
       auto m = new ComboBoxModel();
       m.items = [".mp4", ".webm"];
-      tracker = ModelTracker!ComboBoxModel(m);
+      handle = ui.getModelStore().registerShared(m);
       ComboBoxBuilder b;
       box = b.name("box")
-        .tracker(tracker)
+        .modelHandle(handle)
         .build(ui, root, RectF(10, 20, 90, 28));
       menu = findWidgetView!ComboBoxWidgetView(ui, comboBoxWidgetViewName)
         .findMenu(box);
@@ -567,7 +561,7 @@ unittest {
   f.key(Keycode.return_, Scancode.return_);
   AppEvent[] changed = f.pump();
   assert(!f.menu.isOpen());
-  assert(f.tracker.getModel().selected == 1);
+  assert(f.handle.get().selected == 1);
   assert(f.box.components.textLabel.caption == ".webm");
   assert(changed.length == 1);
   assert(changed[0].getView().viewWidget is f.box);
@@ -590,9 +584,9 @@ unittest {
   f.press();
   assert(!f.menu.isOpen());
 
-  auto edit = f.tracker.edit();
+  auto edit = f.handle.edit();
   edit.selected = 1;
-  f.tracker.commit(edit);
+  f.handle.commit(edit);
   findWidgetView!ComboBoxWidgetView(f.ui, comboBoxWidgetViewName).update();
   assert(f.box.components.textLabel.caption == ".webm");
 }
@@ -617,7 +611,7 @@ unittest {
   ComboBoxBuilder fb;
   Widget fw = fb
     .name("fracCombo")
-    .tracker(f.tracker)
+    .modelHandle(f.handle)
     .sizing(SizeOptions().withFractionWidth(1.0f))
     .build(f.ui, null, RectF(0, 0, 120, 28));
   assert(fw.components.size !is null);
@@ -626,14 +620,14 @@ unittest {
 
   // An auto width takes the rect width as its default minimum.
   ComboBoxBuilder ab;
-  Widget aw = ab.tracker(f.tracker)
+  Widget aw = ab.modelHandle(f.handle)
     .sizing(SizeOptions().withAutoWidth())
     .build(f.ui, null, RectF(0, 0, 120, 28));
   assert(aw.name == "comboBox");
   assert(aw.components.size.width.mode == SizingMode.auto_);
   assert(aw.components.size.minWidth == 120.0f);
   ComboBoxBuilder mb;
-  Widget mw = mb.tracker(f.tracker)
+  Widget mw = mb.modelHandle(f.handle)
     .sizing(SizeOptions().withAutoWidth().withMinWidth(40.0f))
     .build(f.ui, null, RectF(0, 0, 120, 28));
   assert(mw.components.size.minWidth == 40.0f);
@@ -645,7 +639,7 @@ unittest {
   auto anchor = new Anchor();
   ComboBoxBuilder b;
   Widget w = b.name("optCombo")
-    .tracker(f.tracker)
+    .modelHandle(f.handle)
     .options(ControlOptions()
       .withVisible(false)
       .withFocusable(false)
@@ -677,9 +671,9 @@ version (unittest) {
     }
 
     void setItems(string[] items) {
-      auto edit = f.tracker.edit();
+      auto edit = f.handle.edit();
       edit.items = items;
-      f.tracker.commit(edit);
+      f.handle.commit(edit);
       findWidgetView!ComboBoxWidgetView(
         f.ui, comboBoxWidgetViewName
       ).update();
@@ -687,9 +681,9 @@ version (unittest) {
     }
 
     void select(size_t index) {
-      auto edit = f.tracker.edit();
+      auto edit = f.handle.edit();
       edit.selected = index;
-      f.tracker.commit(edit);
+      f.handle.commit(edit);
       findWidgetView!ComboBoxWidgetView(
         f.ui, comboBoxWidgetViewName
       ).update();
@@ -711,7 +705,7 @@ unittest {
   auto f = screen.f;
   ComboBoxBuilder b;
   Widget w = b.name("autoBox")
-    .tracker(f.tracker)
+    .modelHandle(f.handle)
     .sizing(SizeOptions().withAutoWidth())
     .build(f.ui, f.root, RectF(10, 100, 20, 28));
 
@@ -759,7 +753,7 @@ unittest {
   style.arrow = ComboBoxArrowStyle(20, 12, 4, 8);
   ComboBoxBuilder b;
   Widget w = b.name("bigBox")
-    .tracker(f.tracker)
+    .modelHandle(f.handle)
     .style(style)
     .build(f.ui, f.root, RectF(10, 100, 140, 40));
   screen.frame();
@@ -802,7 +796,7 @@ unittest {
   import yguilib.uisystem : runQueuedEvents;
 
   auto f = new ComboFixture(null);
-  auto handle = ModelHandle!ComboBoxModel(f.tracker.getSharedModel());
+  auto handle = f.handle;
   handle.mutate((ComboBoxModel m) {
     m.items = [".mkv", ".avi", ".mov"];
     m.selected = 2;
