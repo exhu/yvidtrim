@@ -402,6 +402,10 @@ public:
   }
 
   override void onPop() {
+    // The models are disposed soon after, so finish what needs them here.
+    // Quitting with the UI scale dialog open must not keep the previewed scale.
+    cancelUiScaleAdjust();
+    fExitDump = shouldDumpOnExit() ? formatExitDump() : "";
     stopAllTimers();
     if (fExportQueue.getCurrentStatus() == ExportStatus.running) {
       fExportRunner.requestCancel();
@@ -515,6 +519,13 @@ public:
     return formatPlanForStdout(buildCurrentExportPlan());
   }
 
+  /// Returns the export command(s) of marks left unexported when the
+  /// controller was popped; empty when there are none or before the pop.
+  /// Unlike `formatExitDump`, usable after the models are disposed.
+  string getExitDump() const {
+    return fExitDump;
+  }
+
 private:
   alias WindowMetricsModel = typeof(UiSystem.init.getWindowMetrics());
   ModelHandle!MainModel fModel;
@@ -555,6 +566,8 @@ private:
   string fJumpText;
   /// UI scale to restore when the adjustment dialog is cancelled.
   int fUiScaleBeforeAdjust;
+  /// Export command(s) captured by `onPop` for printing after the main loop.
+  string fExitDump;
   ExportEventQueue fExportQueue;
   ExportRunner fExportRunner;
   ScreenshotRunner fScreenshotRunner;
@@ -3262,7 +3275,13 @@ unittest {
   }
   assert(ctrl.shouldDumpOnExit());
   assert(ctrl.formatExitDump().canFind("/tmp/yvidtrim_test_outdir/sample-"));
-  ctrl.onPop();
+
+  // The dump outlives the models, which the main loop disposes on quit.
+  ui.pushController(ctrl);
+  assert(ctrl.getExitDump().length == 0);
+  ui.popController();
+  ui.getModelStore().disposeAll();
+  assert(ctrl.getExitDump().canFind("/tmp/yvidtrim_test_outdir/sample-"));
 }
 
 unittest {
@@ -5083,14 +5102,20 @@ unittest {
   click(events.uiScaleDown);
   assert(scale() == 50);
 
-  // Quitting with the dialog open cancels too; otherwise a no-op.
+  // Cancelling is a no-op once the dialog is closed.
   click(events.uiScaleUp);
   ctrl.cancelUiScaleAdjust();
   assert(scale() == 400);
   ctrl.cancelUiScaleAdjust();
   assert(overlay() == OverlayKind.options);
 
+  // Quitting with the dialog open cancels too.
+  click(events.uiScaleAdjust);
+  type("50");
+  assert(scale() == 50);
   ctrl.onPop();
+  assert(scale() == 400);
+  assert(loadUiScalePercent(path) == 400);
 }
 
 // Touch paths of the keyboard actions: zoom toggle, step mode, Export button

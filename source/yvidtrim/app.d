@@ -260,12 +260,12 @@ void runPlayerApp(in ProbeResult probed, in CliOptions opts) {
     markTutorialShown(configPath);
   }
   app.run();
-  // Quitting with the UI scale dialog open must not keep the previewed scale.
-  controller.cancelUiScaleAdjust();
 
-  if (controller.shouldDumpOnExit()) {
+  // The models are disposed by now: use only what the controller saved.
+  const string exitDump = controller.getExitDump();
+  if (exitDump.length > 0) {
     writeln("# Unexported In/Out marks -- export command(s):");
-    write(controller.formatExitDump());
+    write(exitDump);
     stdout.flush();
   }
 }
