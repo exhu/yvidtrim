@@ -2107,7 +2107,7 @@ unittest {
 }
 
 // Keyboard scrolling (`j`/`k`) moves the vertical scrollbar thumb once the
-// controllers run their `update()` + `updateView()` steps.
+// model watches run.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars, ScrollbarEvents,
     ScrollbarWidgetView, scrollbarWidgetViewName;

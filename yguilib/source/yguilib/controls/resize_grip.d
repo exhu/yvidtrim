@@ -110,10 +110,6 @@ final class ResizeGripWidgetViewController : WidgetViewControllerBase {
 
   override bool handleEvent(in AppEvent ev) {
     pruneStaleState();
-    if (ev.getKind() == AppEvent.Kind.windowResized) {
-      clampAllToParentBounds();
-      return false;
-    }
     if (ev.getKind() != AppEvent.Kind.view) {
       return false;
     }
@@ -655,8 +651,11 @@ unittest {
 }
 
 // Non-centered panel uses 1x delta; minFromInitialSize latches first size;
-// windowResized clamps oversized targets to parent bounds.
+// a WindowMetricsModel change clamps oversized targets to parent bounds.
 unittest {
+  import yguilib.uisystem : runQueuedEvents;
+  import yguilib.window : WindowMetricsSnapshot;
+
   auto f = new ResizeGripFixture(false);
   Widget panel = WidgetBuilder.make(f.ui)
     .parent(f.root)
@@ -680,19 +679,17 @@ unittest {
   assert(panel.components.size.width.value == 450.0f);
   assert(panel.components.size.height.value == 330.0f);
 
-  // Grow near parent edge, then shrink window: windowResized clamps it.
+  // Grow near parent edge, then shrink window: the metrics watch clamps it.
   f.sendMouse(grip, f.events.mouseDrag, 900, 700, 1);
   f.sendMouse(grip, f.events.mouseUp, 900, 700, 1);
   assert(panel.components.size.width.value == 885.0f);
   assert(panel.components.size.height.value == 685.0f);
 
+  f.ui.pushController(f.ctrl);
   f.root.rect = RectF(0, 0, 600, 400);
-  const res = f.ctrl.handleEvent(
-    AppEvent.windowEvent(
-      AppEvent.Kind.windowResized, AppEvent.WindowData(1, 600, 400)
-    )
-  );
-  assert(!res);
+  f.ui.getWindowMetrics()
+    .sync(WindowMetricsSnapshot(600, 400, 600, 400, 1.0f, 1.0f, 1.0f, false));
+  runQueuedEvents(f.ui);
   const float margin = 2.0f * DialogStyle.init.resizeMargin;
   assert(panel.components.size.width.value == 600.0f - margin);
   assert(panel.components.size.height.value == 400.0f - margin);

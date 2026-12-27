@@ -397,10 +397,9 @@ Not planned:
   called.
 - `yvidtrim` sets its checkboxes only through the command state
   (`MainController.syncOptionsCommandState`); `MainView` no longer writes them.
-- Late sync: the apps push the standard controls before their own controllers,
-  and `updateView()` runs oldest first. Change checkbox models in
-  `handleEvent()` or `update()`; a commit made in an app's `updateView()` is
-  shown only on the next update.
+- Model writes: change checkbox models in `handleEvent()`,
+  `onModelsChanged()` or `onTimer()`, and `ModelStore` updates the view in the
+  same step. A commit from a view callback asserts in debug builds.
 - The caption and the box can be 1 px lower than before: a flex row rounds a
   half pixel up, the old painter rounded it down.
 

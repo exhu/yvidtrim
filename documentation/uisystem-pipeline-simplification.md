@@ -5,12 +5,15 @@ widget-systems pipeline in `yguilib/source/yguilib/internal/uisystem_impl.d`,
 and evaluating a `UiSystem`-managed `VersionedModel` instance registry to
 control automatic view/controller updates with explicit ownership and lifetimes.
 
-Based on reading `yguilib/`, `source/yvidtrim/`, and `source/guidemo/` as of
-the current tree. All proposed APIs are design sketches (not yet implemented).
+Based on reading `yguilib/`, `source/yvidtrim/`, and `source/guidemo/` before
+the refactoring: "today" and "current" below mean that older code. API snippets
+are the original design sketches; the implemented names can differ.
 
 > **Status:** **Phases 1, 2, and 3 (Tiers 1-3) are implemented** via
-> `plans/uisystem-pipeline-phase1.md`, `plans/uisystem-pipeline-phase2.md`, and
-> `plans/uisystem-pipeline-phase3.md`: `LoopStep`, symmetric pre/post-timed
+> `plans/archive/uisystem-pipeline-phase1.md`,
+> `plans/archive/uisystem-pipeline-phase2.md`, and
+> `plans/archive/uisystem-pipeline-phase3.md`:
+> `LoopStep`, symmetric pre/post-timed
 > `flushUpdatesPhase()`, uniform quit stop behavior via `requestQuit()`,
 > `WidgetSystemHost.requestSystemUpdate()`,
 > `SystemEventResult.requestPipelinePass`, `EventLoop`

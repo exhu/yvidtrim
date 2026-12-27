@@ -42,8 +42,8 @@ struct TabbedPanel {
   /**
    * Selects tab `index` across both `tabs` and `switcher`, and
    * updates page visibility synchronously when `content !is null`.
-   * Call from event handlers, `Controller.update()` or timers, not from
-   * `updateView()`.
+   * Call from event handlers, `Controller.onModelsChanged()` or timers, not
+   * from view callbacks.
    * Returns true if `activeTab` or switcher selection state changed.
    */
   bool selectTab(size_t index) {
@@ -398,7 +398,7 @@ unittest {
 }
 
 // Verify clicking a tab button (PressActionSystem ->
-// TabControlWidgetViewController -> updateView() + SwitcherSystem)
+// TabControlWidgetViewController -> view watches + SwitcherSystem)
 // updates TabsModel, SwitcherModel, page visibility, and emits the public
 // event; also verify selectTab() syncs both models and visibility
 // synchronously.

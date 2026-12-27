@@ -18,7 +18,7 @@ import yguilib.uisystem : UiRegistry, UiSystem;
  */
 
 /// This reacts to top view events (after translation). Views update in
-/// response to `ModelStore` watches rather than polling in `updateView()`.
+/// response to `ModelStore` watches rather than polling.
 interface WidgetViewController {
   string getControllerName();
   void registerWidgetView(WidgetView v);
@@ -81,9 +81,8 @@ interface WidgetView {
   /// `sourceEvent.view.payload` in place.
   void translateEventForViewWidget(ref AppEvent sourceEvent, Widget viewWidget);
   /// Populate widgets with data from models. In the `ModelStore` pipeline,
-  /// views subscribe callbacks via `ModelStore.watchWidgetView` rather than
-  /// relying on `WidgetViewControllerBase.updateView()`. This method remains
-  /// for direct sync calls and isolated unit tests.
+  /// views subscribe callbacks via `ModelStore.watchWidgetView`. This method
+  /// remains for direct sync calls and isolated unit tests.
   void update();
 }
 

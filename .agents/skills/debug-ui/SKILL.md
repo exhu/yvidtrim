@@ -145,9 +145,9 @@ Key collection difference (`collect_visible.d`):
 - Check `WidgetUpdateScope`: `visuals` does not mark layout dirty; `layout`
   marks subtree layout dirty; `content` / `all` marks both.
 - `ScrollSystem.postLayout` posts `scrollChanged` via `passViewEvent`, which is
-  processed on the **next** event-loop step. If the receiving view controller's
-  `updateView()` returns `false` and no widget was marked dirty, no Frame 2
-  will render.
+  processed on the **next** event-loop step. If the receiving controller
+  neither commits a watched model nor marks a widget dirty, no Frame 2 will
+  render.
 
 ### 6. Control shows the old value until the next update
 - A shared model was mutated during a Phase 3 view callback: `ModelStore`

@@ -1,4 +1,4 @@
-- documentation/cut-boilerplate-tips.md
+- documentation/archive/cut-boilerplate-tips.md
 - main loop step of app:
 onEvent (can request update, or render e.g. for window resize events)
 [onUpdate if requested by onEvent, or any other handler, e.g. onTimer, onFrame]

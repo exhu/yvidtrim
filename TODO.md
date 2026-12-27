@@ -1,4 +1,5 @@
-- reevaluate after pipeline simplification: remove boilerplate (@documentation/cut-boilerplate-tips.md)
+- reevaluate after pipeline simplification: remove boilerplate
+(@documentation/archive/cut-boilerplate-tips.md)
 partially done: updateView returns void. Other points are debatable.
 
 measure performance before and after boilerplate changes,
