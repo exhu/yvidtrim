@@ -246,29 +246,28 @@ struct RunTargetParams {
   bool testOnly;
 }
 
+string normalizeTargetName(string name) {
+  return name.startsWith(":") ? name[1 .. $] : name;
+}
+
 int buildSingleApp(
   string targetName,
   string compiler,
   bool reconfigure,
   bool clean
 ) {
+  const string normalized = normalizeTargetName(targetName);
   const int cRes = buildClibs("debug", reconfigure, clean);
   if (cRes != 0) {
     return cRes;
   }
   foreach (t; dAppTargets) {
-    if (t.name == targetName) {
+    if (t.name == normalized) {
       return runCommand(makeDubCmd("build", t, compiler, null, clean));
     }
   }
-  // Fallback: build all default D apps
-  foreach (t; dAppTargets) {
-    const int r = runCommand(makeDubCmd("build", t, compiler, null, clean));
-    if (r != 0) {
-      return r;
-    }
-  }
-  return 0;
+  stderr.writefln("Unknown app target: %s", targetName);
+  return 1;
 }
 
 int runBuiltTarget(in RunTargetParams p) {
@@ -353,6 +352,7 @@ int main(string[] args) {
   bool optAuditWidgets = false;
   bool optKeepGoing = false;
   string optTestName = null;
+  string optTarget = null;
   int optTimeout = 0;
   string optBench = null;
   string[] optBenchArgs;
@@ -383,6 +383,9 @@ int main(string[] args) {
       "keep-going", "Run all static checkers instead of stopping early",
         &optKeepGoing,
       "test", "Run a specific C or D test suite", &optTestName,
+      "target",
+        "Build only a specific D app target (yvidtrim, guidemo, helloworld)",
+        &optTarget,
       "timeout",
         "Timeout in seconds (default: 300 tests, 120 bench, 30 run)",
         &optTimeout,
@@ -442,6 +445,32 @@ int main(string[] args) {
     );
     return 1;
   }
+  if (optTarget !is null && (optTestOnly || optChecksOnly || optBench !is null
+      || optRun !is null || optTestName !is null)) {
+    stderr.writeln(
+      "Error: --target cannot be combined with --test-only, --checks-only, "
+      ~ "--bench, --run, or --test."
+    );
+    return 1;
+  }
+  if (optTarget !is null) {
+    const string normalized = normalizeTargetName(optTarget);
+    bool found = false;
+    foreach (t; dAppTargets) {
+      if (t.name == normalized) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      stderr.writefln(
+        "Error: unknown --target '%s' (expected yvidtrim, guidemo, "
+        ~ "or helloworld).",
+        optTarget
+      );
+      return 1;
+    }
+  }
 
   if (optChecks || optChecksOnly) {
     const int checkRes = runChecks(optStyleAll, optAuditWidgets, optKeepGoing);
@@ -483,16 +512,33 @@ int main(string[] args) {
 
   // 2. Build D executables
   if (!optTestOnly && optTestName is null) {
-    foreach (t; dAppTargets) {
-      const int bRes = runCommand(
-        makeDubCmd("build", t, optCompiler, null, optClean)
-      );
-      if (bRes != 0) {
-        stderr.writefln("DUB build failed for %s.", t.name);
-        return bRes;
+    if (optTarget !is null) {
+      const string normalized = normalizeTargetName(optTarget);
+      foreach (t; dAppTargets) {
+        if (t.name == normalized) {
+          const int bRes = runCommand(
+            makeDubCmd("build", t, optCompiler, null, optClean)
+          );
+          if (bRes != 0) {
+            stderr.writefln("DUB build failed for %s.", t.name);
+            return bRes;
+          }
+          writeln("Build succeeded.");
+          break;
+        }
       }
+    } else {
+      foreach (t; dAppTargets) {
+        const int bRes = runCommand(
+          makeDubCmd("build", t, optCompiler, null, optClean)
+        );
+        if (bRes != 0) {
+          stderr.writefln("DUB build failed for %s.", t.name);
+          return bRes;
+        }
+      }
+      writeln("All builds succeeded.");
     }
-    writeln("All builds succeeded.");
   }
 
   // 3. Test step

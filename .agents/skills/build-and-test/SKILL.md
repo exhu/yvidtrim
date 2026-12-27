@@ -69,6 +69,12 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d \
 rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks-only
 ```
 
+### Build a Specific D App Target
+```bash
+rdmd .agents/skills/build-and-test/scripts/run_verify.d \
+  --build-only --target helloworld
+```
+
 ### Run a Specific Test Suite
 ```bash
 rdmd .agents/skills/build-and-test/scripts/run_verify.d --test yguilib
@@ -110,6 +116,8 @@ rdmd .agents/skills/build-and-test/scripts/run_verify.d --reconfigure --clean
 - `--audit-widgets`: Include `gui_widget.d --audit` in `--checks`.
 - `--keep-going`: Run all static checkers instead of stopping early.
 - `--test <name>`: Run a specific C or D test suite.
+- `--target <name>`: Build only a specific D app target (`yvidtrim`, `guidemo`,
+  `helloworld`; leading `:` is ignored).
 - `--timeout <sec>`: Timeout in seconds (default: `300` tests, `120` bench,
   `30` run).
 - `--run <path>`: Build and run binary under `_build/<path>`.
