@@ -37,6 +37,7 @@
       "excludedSourceFiles": [
         "source/yguilib/internal/access_key_test.d",
         "source/yguilib/internal/theme_test.d",
+        "source/yguilib/internal/uisystem_test.d",
         "source/yguilib/render/canvas_test.d",
         "source/yguilib/render/renderer_test.d",
         "source/yguilib/render/video_test.d",
