@@ -4283,3 +4283,457 @@ unittest {
   assert(obsSystems.length == 1);
   assert(obsSystems[0] is s2);
 }
+
+// Selective controller wakeup: only controllers subscribed to a dirty slot
+// receive onModelsChanged(), and legacy update() is not invoked.
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore;
+
+  static class WakeModel : VersionedModel {
+    int val;
+  }
+
+  static final class WatchCtrl : DefaultController {
+    int modelChanges = 0;
+    int legacyUpdates = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onModelsChanged() {
+      modelChanges++;
+    }
+
+    override Effects update() {
+      legacyUpdates++;
+      return Effects();
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  auto ctrlA = new WatchCtrl(ui);
+  auto ctrlB = new WatchCtrl(ui);
+  auto ctrlC = new WatchCtrl(ui);
+  ui.pushController(ctrlA);
+  ui.pushController(ctrlB);
+  ui.pushController(ctrlC);
+
+  auto m1 = store.createShared!WakeModel();
+  auto m2 = store.createShared!WakeModel();
+  store.watchController(m1.getSlotId(), ctrlA);
+  store.watchController(m2.getSlotId(), ctrlB);
+
+  m1.mutate((WakeModel m) { m.val = 1; });
+  assert(ui.stepForTest());
+
+  assert(ctrlA.modelChanges == 1);
+  assert(ctrlB.modelChanges == 0);
+  assert(ctrlC.modelChanges == 0);
+  assert(ctrlA.legacyUpdates == 0);
+  assert(ctrlB.legacyUpdates == 0);
+  assert(ctrlC.legacyUpdates == 0);
+}
+
+// Multi-pass convergence: m1 -> A -> m2 -> B -> m3 -> view converges in one
+// stepForTest() and invokes the view callback once.
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelHandle, ModelStore;
+
+  static class ChainModel : VersionedModel {
+    int val;
+  }
+
+  static final class ForwardCtrl : DefaultController {
+    ModelHandle!ChainModel src;
+    ModelHandle!ChainModel dst;
+    int calls = 0;
+
+    this(UiSystem ui, ModelHandle!ChainModel src, ModelHandle!ChainModel dst) {
+      super(ui);
+      this.src = src;
+      this.dst = dst;
+    }
+
+    override void onModelsChanged() {
+      calls++;
+      const int nextVal = src.get().val + 1;
+      dst.mutate((ChainModel m) { m.val = nextVal; });
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  auto m1 = store.createShared!ChainModel();
+  auto m2 = store.createShared!ChainModel();
+  auto m3 = store.createShared!ChainModel();
+
+  auto ctrlA = new ForwardCtrl(ui, m1, m2);
+  auto ctrlB = new ForwardCtrl(ui, m2, m3);
+  ui.pushController(ctrlA);
+  ui.pushController(ctrlB);
+  store.watchController(m1.getSlotId(), ctrlA);
+  store.watchController(m2.getSlotId(), ctrlB);
+
+  int viewCalls = 0;
+  int seenVal = -1;
+  store.watchSystemView(m3.getSlotId(), () {
+    viewCalls++;
+    seenVal = m3.get().val;
+  });
+
+  m1.mutate((ChainModel m) { m.val = 10; });
+  assert(ui.stepForTest());
+
+  assert(ctrlA.calls == 1);
+  assert(ctrlB.calls == 1);
+  assert(m3.get().val == 12);
+  assert(viewCalls == 1);
+  assert(seenVal == 12);
+}
+
+// Cycle detection: cyclic controller writes assert after maxSyncPasses in
+// debug builds.
+unittest {
+  debug {
+    import core.exception : AssertError;
+    import std.exception : collectException;
+    import std.string : indexOf;
+    import yguilib.model : VersionedModel;
+    import yguilib.model_store : ModelHandle, ModelStore;
+
+    static class CycleModel : VersionedModel {
+      int val;
+    }
+
+    static final class PingPongCtrl : DefaultController {
+      ModelHandle!CycleModel dst;
+
+      this(UiSystem ui, ModelHandle!CycleModel dst) {
+        super(ui);
+        this.dst = dst;
+      }
+
+      override void onModelsChanged() {
+        dst.mutate((CycleModel m) { m.val++; });
+      }
+    }
+
+    auto ui = new UiSystemImpl(null);
+    ModelStore store = ui.getModelStore();
+    auto m1 = store.createShared!CycleModel();
+    auto m2 = store.createShared!CycleModel();
+
+    auto ctrlA = new PingPongCtrl(ui, m2);
+    auto ctrlB = new PingPongCtrl(ui, m1);
+    ui.pushController(ctrlA);
+    ui.pushController(ctrlB);
+    store.watchController(m1.getSlotId(), ctrlA);
+    store.watchController(m2.getSlotId(), ctrlB);
+
+    m1.mutate((CycleModel m) { m.val = 1; });
+    auto err = collectException!AssertError(ui.stepForTest());
+    assert(err !is null);
+    assert(err.msg.indexOf("Cyclic model update") >= 0);
+  }
+}
+
+// Same-step convergence after onTimer and onFrame: model committed during
+// timed callbacks wakes subscribed controller, system, and view in the same
+// stepForTest().
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelHandle, ModelStore;
+  import yguilib.timers : displayFps;
+  import yguilib.widgets.system : WidgetSystemContext;
+
+  static class TimedModel : VersionedModel {
+    int count;
+  }
+
+  static final class CommitCtrl : DefaultController {
+    ModelHandle!TimedModel model;
+    int timerCalls = 0;
+    int frameCalls = 0;
+
+    this(UiSystem ui, ModelHandle!TimedModel model) {
+      super(ui);
+      this.model = model;
+    }
+
+    override Effects onTimer(TimerId id, float dt) {
+      timerCalls++;
+      model.mutate((TimedModel m) { m.count++; });
+      return Effects();
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      frameCalls++;
+      model.mutate((TimedModel m) { m.count++; });
+      return Effects();
+    }
+  }
+
+  static final class ObserverCtrl : DefaultController {
+    int calls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onModelsChanged() {
+      calls++;
+    }
+  }
+
+  static final class ObserverSys : WidgetSystem {
+    int calls = 0;
+
+    override bool onModelsChanged(ref WidgetSystemContext ctx) {
+      calls++;
+      return false;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  long fakeNowNs = 1_000_000_000L;
+  ui.timerClock(() => fakeNowNs);
+
+  ModelStore store = ui.getModelStore();
+  auto model = store.createShared!TimedModel();
+  auto producer = new CommitCtrl(ui, model);
+  auto observer = new ObserverCtrl(ui);
+  auto obsSys = new ObserverSys();
+  ui.pushController(producer);
+  ui.pushController(observer);
+  ui.registerWidgetSystem(obsSys);
+
+  int viewCalls = 0;
+  store.watchController(model.getSlotId(), observer);
+  store.watchSystem(model.getSlotId(), obsSys);
+  store.watchSystemView(model.getSlotId(), () { viewCalls++; });
+
+  // Timer commit converges in the same step.
+  ui.startControllerTimer(producer, 16, TimerMode.oneShot);
+  fakeNowNs += 16_000_000L;
+  assert(ui.stepForTest());
+  assert(producer.timerCalls == 1);
+  assert(observer.calls == 1);
+  assert(obsSys.calls == 1);
+  assert(viewCalls == 1);
+
+  // Frame commit converges in the same step.
+  ui.requestControllerFrame(producer, displayFps);
+  fakeNowNs += 16_000_000L;
+  assert(ui.stepForTest());
+  assert(producer.frameCalls == 1);
+  assert(observer.calls == 2);
+  assert(obsSys.calls == 2);
+  assert(viewCalls == 2);
+}
+
+// Phase 3 write guard: committing a ModelStore-registered model inside
+// Controller.updateView() or a ViewWatch callback throws AssertError in debug.
+unittest {
+  debug {
+    import core.exception : AssertError;
+    import std.exception : assertThrown;
+    import yguilib.model : VersionedModel;
+    import yguilib.model_store : ModelHandle, ModelStore;
+
+    static class GuardModel : VersionedModel {
+      int val;
+    }
+
+    static final class BadViewCtrl : DefaultController {
+      ModelHandle!GuardModel model;
+
+      this(UiSystem ui, ModelHandle!GuardModel model) {
+        super(ui);
+        this.model = model;
+      }
+
+      override Effects update() {
+        return Effects.withView();
+      }
+
+      override void updateView() {
+        model.mutate((GuardModel m) { m.val++; });
+      }
+    }
+
+    // Case 1: Controller.updateView() commits a registered model.
+    {
+      auto ui = new UiSystemImpl(null);
+      ModelStore store = ui.getModelStore();
+      auto m = store.createShared!GuardModel();
+      ui.pushController(new BadViewCtrl(ui, m));
+      ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+      assertThrown!AssertError(ui.stepForTest());
+    }
+
+    // Case 2: ViewWatch callback commits a registered model.
+    {
+      auto ui = new UiSystemImpl(null);
+      ModelStore store = ui.getModelStore();
+      auto m = store.createShared!GuardModel();
+      store.watchSystemView(m.getSlotId(), () {
+        m.mutate((GuardModel gm) { gm.val++; });
+      });
+      m.mutate((GuardModel gm) { gm.val = 1; });
+      assertThrown!AssertError(ui.stepForTest());
+    }
+  }
+}
+
+// View callback deduplication and stale-owner skip: a view watching m1 and m2
+// with the same callback runs once when both commit; callbacks whose Widget
+// owner is released or Controller owner is removed before Phase 3 are skipped.
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore;
+
+  static class ViewModel : VersionedModel {
+    int val;
+  }
+
+  static final class RemoverCtrl : DefaultController {
+    UiSystem ui;
+    Widget targetWidget;
+    Controller targetCtrl;
+
+    this(UiSystem ui, Widget targetWidget, Controller targetCtrl) {
+      super(ui);
+      this.ui = ui;
+      this.targetWidget = targetWidget;
+      this.targetCtrl = targetCtrl;
+    }
+
+    override void onModelsChanged() {
+      ui.releaseWidget(targetWidget);
+      ui.removeController(targetCtrl);
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  auto m1 = store.createShared!ViewModel();
+  auto m2 = store.createShared!ViewModel();
+
+  int dedupCalls = 0;
+  void delegate() dedupCb = () { dedupCalls++; };
+  store.watchSystemView(m1.getSlotId(), dedupCb);
+  store.watchSystemView(m2.getSlotId(), dedupCb);
+
+  Widget ownedW = ui.makeWidget();
+  auto ownedC = new DefaultController(ui);
+  ui.pushController(ownedC);
+  int staleWidgetCalls = 0;
+  int staleCtrlCalls = 0;
+  store.watchWidgetView(m1.getSlotId(), ownedW, () { staleWidgetCalls++; });
+  store.watchControllerView(m1.getSlotId(), ownedC, () { staleCtrlCalls++; });
+
+  auto remover = new RemoverCtrl(ui, ownedW, ownedC);
+  ui.pushController(remover);
+  store.watchController(m1.getSlotId(), remover);
+
+  m1.mutate((ViewModel m) { m.val = 1; });
+  m2.mutate((ViewModel m) { m.val = 2; });
+  assert(ui.stepForTest());
+
+  assert(dedupCalls == 1);
+  assert(staleWidgetCalls == 0);
+  assert(staleCtrlCalls == 0);
+}
+
+// Idle sleep timeout: -1 when clean, 0 when a registered model is dirty, and
+// -1 again after stepForTest().
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore;
+
+  static class IdleModel : VersionedModel {
+    int val;
+  }
+
+  auto ui = new UiSystemImpl(null);
+  ModelStore store = ui.getModelStore();
+  auto m = store.createShared!IdleModel();
+
+  assert(ui.getNextWaitTimeoutMs() == -1);
+  m.mutate((IdleModel im) { im.val = 1; });
+  assert(ui.getNextWaitTimeoutMs() == 0);
+  assert(ui.hasPendingQueuedWork());
+  assert(ui.stepForTest());
+  assert(ui.getNextWaitTimeoutMs() == -1);
+}
+
+// Subscribed WidgetSystem.onModelsChanged fires only when its watched slot
+// commits, and returning true triggers updateAndRender even on a clean tree.
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.model_store : ModelStore;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.system : SystemPhase, WidgetSystemContext;
+
+  static class SysSyncModel : VersionedModel {
+    int val;
+  }
+
+  static final class CountingSyncSys : WidgetSystem {
+    int modelCalls = 0;
+    int preLayoutCalls = 0;
+
+    override SystemPhase getPhases() const nothrow @safe {
+      return SystemPhase.preLayout;
+    }
+
+    override bool onModelsChanged(ref WidgetSystemContext ctx) {
+      modelCalls++;
+      return true;
+    }
+
+    override void preLayout(ref WidgetSystemContext ctx) {
+      preLayoutCalls++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(200, 200, "test_sys_models_changed");
+  win.create();
+  scope (exit) win.destroy();
+
+  auto ui = new UiSystemImpl(win);
+  auto root = new Widget(ui.nextWidgetId());
+  root.rect = RectF(0, 0, 200, 200);
+  win.rootWidget = root;
+
+  auto sys = new CountingSyncSys();
+  ui.registerWidgetSystem(sys);
+  ui.getSystemPipeline().updateAndRender(win);
+  assert(sys.preLayoutCalls == 1);
+  assert(sys.modelCalls == 0);
+
+  ModelStore store = ui.getModelStore();
+  auto watched = store.createShared!SysSyncModel();
+  auto unwatched = store.createShared!SysSyncModel();
+  store.watchSystem(watched.getSlotId(), sys);
+
+  // Committing unwatched slot does not invoke onModelsChanged or preLayout.
+  unwatched.mutate((SysSyncModel m) { m.val = 1; });
+  assert(ui.stepForTest());
+  assert(sys.modelCalls == 0);
+  assert(sys.preLayoutCalls == 1);
+
+  // Committing watched slot invokes onModelsChanged; returning true triggers
+  // a pipeline pass on the otherwise clean tree.
+  watched.mutate((SysSyncModel m) { m.val = 2; });
+  assert(ui.stepForTest());
+  assert(sys.modelCalls == 1);
+  assert(sys.preLayoutCalls == 2);
+}

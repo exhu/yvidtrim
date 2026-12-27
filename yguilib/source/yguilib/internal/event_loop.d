@@ -18,9 +18,10 @@ import yguilib.internal.frame_clock : fallbackRefreshHz;
 import yguilib.internal.memstats : telemetrySampleHeap;
 import yguilib.internal.timer_service : TimerEntry;
 import yguilib.internal.uisystem_impl : UiSystemImpl;
+import yguilib.model_store : ModelStore, ViewWatch;
 import yguilib.timers : FrameTime;
 import yguilib.widgets.system : SystemEventResult, WidgetSystem;
-import yguilib.widgets.widget : WidgetUpdateScope;
+import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 import yguilib.window : Window;
 
 final class EventLoop {
@@ -91,6 +92,17 @@ final class EventLoop {
     presentPhase(step);
   }
 
+  /// Converges models committed before the main loop starts and updates
+  /// their views (used before creating the main window).
+  void flushInitialModels() {
+    if (!fHost.getModelStore().hasDirtySlots()) {
+      return;
+    }
+    LoopStep step;
+    flushUpdatesPhase(step);
+    runDirtyViews(step);
+  }
+
   /// Syncs `ThemeModel` changes into the clear color, systems, and root tree.
   void syncTheme() {
     if (!fHost.updateThemeTracker()) {
@@ -109,7 +121,7 @@ final class EventLoop {
   int getNextWaitTimeoutMs() const {
     import std.algorithm.comparison : min;
 
-    if (fPendingSystemUpdate) {
+    if (fPendingSystemUpdate || fHost.getModelStoreConst().hasDirtySlots()) {
       return 0;
     }
     const long nowNs = fHost.getNowNs();
@@ -135,6 +147,7 @@ final class EventLoop {
     /// True when FrameClock ran at least one onFrame callback in this step.
     bool frameRan = false;
     ControllerDirtyList dirtyViews;
+    SmallBuffer!(ViewWatch, 16) dirtyViewCallbacks;
 
     void applyEffects(Controller ctrl, in Effects eff) {
       assert(ctrl !is null);
@@ -235,7 +248,7 @@ private:
   }
 
   void waitForEventsIfIdle() {
-    if (fPendingSystemUpdate) {
+    if (fPendingSystemUpdate || fHost.getModelStore().hasDirtySlots()) {
       return;
     }
     if (!fHost.prepareBusToWait()) {
@@ -354,10 +367,13 @@ private:
       step.systemUpdate = true;
       fPendingSystemUpdate = false;
     }
-    if (!step.broadcastUpdate && !step.systemUpdate) {
+    ModelStore store = fHost.getModelStore();
+    if (!step.broadcastUpdate && !step.systemUpdate &&
+        !store.hasDirtySlots()) {
       return;
     }
     const bool runControllers = step.broadcastUpdate;
+    const bool runSystemUpdate = step.systemUpdate;
     step.broadcastUpdate = false;
     step.systemUpdate = false;
     if (runControllers) {
@@ -379,7 +395,58 @@ private:
         }
       }
     }
-    fHost.getSystemPipeline().runUpdatePhase(fHost.getMainWindow());
+    runModelConvergence(step);
+    if (runControllers || runSystemUpdate) {
+      fHost.getSystemPipeline().runUpdatePhase(fHost.getMainWindow());
+    }
+  }
+
+  void runModelConvergence(ref LoopStep step) {
+    enum size_t maxSyncPasses = 4;
+    ModelStore store = fHost.getModelStore();
+    if (!store.hasDirtySlots()) {
+      return;
+    }
+    SmallBuffer!(WidgetSystem, 8) dirtySystems;
+    SmallBuffer!(uint, 32) dirtySlots;
+    SmallBuffer!(Controller, 16) subscribedCtrls;
+    SmallBuffer!(Controller, 16) activeBuf;
+
+    foreach (_; 0 .. maxSyncPasses) {
+      if (!store.hasDirtySlots()) {
+        break;
+      }
+      store.takeDirtySlots(dirtySlots);
+      subscribedCtrls.clear();
+      store.collectDirtyObservers(
+        dirtySlots[],
+        subscribedCtrls,
+        step.dirtyViewCallbacks,
+        dirtySystems
+      );
+      if (!subscribedCtrls.empty) {
+        fHost.snapshotControllers(activeBuf);
+        foreach_reverse (c; activeBuf[]) {
+          if (c !is null && subscribedCtrls.contains(c)) {
+            c.onModelsChanged();
+          }
+        }
+      }
+    }
+    debug {
+      assert(
+        !store.hasDirtySlots(),
+        "Cyclic model update detected after 4 passes: " ~
+          store.describeDirtySlots()
+      );
+    }
+    Window win = fHost.getMainWindow();
+    auto pipeline = fHost.getSystemPipeline();
+    foreach (sys; dirtySystems[]) {
+      if (sys !is null) {
+        step.pipelinePass |= pipeline.runSystemModelsChanged(sys, win);
+      }
+    }
   }
 
   void runTimedPhase(ref LoopStep step) {
@@ -437,7 +504,7 @@ private:
   }
 
   void presentPhase(ref LoopStep step) {
-    const bool swapped = renderIfNeeded(step.dirtyViews, step.pipelinePass);
+    const bool swapped = renderIfNeeded(step);
     if (step.frameRan) {
       Window win = fHost.getMainWindow();
       fHost.endFrameClock(
@@ -446,28 +513,50 @@ private:
     }
   }
 
-  /// Updates the dirty views and renders. Returns true if it swapped buffers.
-  bool renderIfNeeded(
-    ref const ControllerDirtyList dirtyViews,
-    bool needRender
-  ) {
-    if (!dirtyViews.empty) {
+  void runDirtyViews(ref LoopStep step) {
+    ModelStore store = fHost.getModelStore();
+    store.setInPresentViews(true);
+    scope (exit) store.setInPresentViews(false);
+
+    if (!step.dirtyViews.empty) {
       SmallBuffer!(Controller, 16) activeBuf;
       fHost.snapshotControllers(activeBuf);
       foreach (c; activeBuf[]) {
-        if (c !is null && dirtyViews.contains(c)) {
+        if (c !is null && step.dirtyViews.contains(c)) {
           c.updateView();
         }
       }
     }
+    foreach (ref watch; step.dirtyViewCallbacks[]) {
+      if (isViewWatchAlive(watch)) {
+        watch.callback();
+      }
+    }
+  }
 
+  bool isViewWatchAlive(in ViewWatch watch) const {
+    if (watch.owner is null) {
+      return true;
+    }
+    if (auto w = cast(const Widget) watch.owner) {
+      return !w.getReleased();
+    }
+    if (auto c = cast(const Controller) watch.owner) {
+      return fHost.hasController(c);
+    }
+    return true;
+  }
+
+  /// Updates the dirty views and renders. Returns true if it swapped buffers.
+  bool renderIfNeeded(ref LoopStep step) {
+    runDirtyViews(step);
     syncTheme();
     Window win = fHost.getMainWindow();
     auto pipeline = fHost.getSystemPipeline();
     const bool treeNeedsRender = win !is null &&
       win.rootWidget !is null &&
       (win.rootWidget.isTreeDirty() || win.rootWidget.isTreeLayoutDirty());
-    if (needRender || treeNeedsRender) {
+    if (step.pipelinePass || treeNeedsRender) {
       return pipeline.updateAndRender(win);
     }
     pipeline.checkMissedUpdates(win);

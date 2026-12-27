@@ -78,7 +78,7 @@ must pass `rdmd .agents/skills/build-and-test/scripts/run_verify.d --checks`.
   `Controller.onModelsChanged`, `WidgetSystem.onModelsChanged`,
   `WidgetSystemHost.getModelStore`, `removeController`, and `UiSystemImpl`
   teardown wiring.
-- **03** (`plans/uisystem-pipeline-phase2-03.md`) — `pending`:
+- **03** (`plans/uisystem-pipeline-phase2-03.md`) — `done`:
   `EventLoop` bounded convergence, Phase 3 write guard, idle wakeups, and
   integration tests.
 - **04** (`plans/uisystem-pipeline-phase2-04.md`) — `pending`:

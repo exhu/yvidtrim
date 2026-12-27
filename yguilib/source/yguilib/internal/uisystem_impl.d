@@ -642,6 +642,10 @@ package(yguilib):
     return fMainWindow;
   }
 
+  const(ModelStore) getModelStoreConst() const {
+    return fModelStore;
+  }
+
   int getNextWaitTimeoutMs() const {
     return fLoop.getNextWaitTimeoutMs();
   }
@@ -657,7 +661,9 @@ package(yguilib):
   }
 
   bool hasPendingQueuedWork() {
-    return messageBus.hasPending() || fLoop.hasPendingSystemUpdate();
+    return messageBus.hasPending() ||
+      fLoop.hasPendingSystemUpdate() ||
+      fModelStore.hasDirtySlots();
   }
 
   bool updateThemeTracker() {
