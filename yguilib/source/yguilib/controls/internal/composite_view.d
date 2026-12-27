@@ -6,6 +6,7 @@ module yguilib.controls.internal.composite_view;
 
 import std.typecons : Nullable;
 import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model_store : ModelHandle;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_view : findWidgetView, WidgetView;
@@ -164,6 +165,78 @@ struct ModelBinding(M : VersionedModel) {
 
 private:
   Nullable!(ModelTracker!M) fTracker;
+}
+
+/// The model of a composite builder: not set, or held for registration with
+/// a `ModelStore` as a widget-owned model when not already registered.
+struct ModelHandleBinding(M : VersionedModel) {
+  /// Binds `model` (not null).
+  void setModel(M model) {
+    assert(model !is null, "model must not be null");
+    fModel = model;
+  }
+
+  /// Binds the model referenced by `handle` (must be alive).
+  void setHandle(ModelHandle!M handle) {
+    assert(handle.isAlive(), "handle must be alive");
+    fModel = handle.rawModel();
+  }
+
+  /// Transitional: binds the model of initialized tracker `src`.
+  void setTracker(ref ModelTracker!M src) {
+    assert(src.getModel() !is null, "src must be initialized");
+    fModel = src.getSharedModel();
+  }
+
+  /// True when a model, handle, or tracker was set.
+  bool isBound() const nothrow @safe @nogc {
+    return fModel !is null;
+  }
+
+  /// Returns the raw model; asserts with `message` that it is bound.
+  M requireRaw(string message) {
+    assert(fModel !is null, message);
+    return fModel;
+  }
+
+  /// Resolves the model (calling `makeDefault` when unbound) and ensures it
+  /// is registered for `owner` when `ui.getModelStore()` is non-null.
+  ModelHandle!M resolveOrCreateForWidget(
+    UiSystem ui,
+    Widget owner,
+    scope M delegate() makeDefault
+  ) {
+    assert(ui !is null, "ui must not be null");
+    assert(owner !is null, "owner must not be null");
+    if (fModel is null) {
+      assert(makeDefault !is null, "makeDefault must not be null");
+      setModel(makeDefault());
+    }
+    return ensureRegistered(ui, owner, fModel);
+  }
+
+  /// Asserts with `message` that a model is bound, and ensures it is
+  /// registered for `owner` when `ui.getModelStore()` is non-null.
+  ModelHandle!M requireForWidget(
+    UiSystem ui,
+    Widget owner,
+    string message
+  ) {
+    assert(ui !is null, "ui must not be null");
+    assert(owner !is null, "owner must not be null");
+    assert(fModel !is null, message);
+    return ensureRegistered(ui, owner, fModel);
+  }
+
+private:
+  M fModel;
+
+  static ModelHandle!M ensureRegistered(UiSystem ui, Widget owner, M model) {
+    if (auto store = ui.getModelStore()) {
+      return store.ensureRegisteredForWidget(owner, model);
+    }
+    return ModelHandle!M(model);
+  }
 }
 
 unittest {
@@ -424,4 +497,50 @@ unittest {
   assert(findBuilderView!FoundView(ui, null, "test.found") is inUi);
   assert(findBuilderView!FoundView(ui, custom, "test.found") is inCustom);
   assert(findBuilderView!FoundView(ui, custom, "test.missing") is null);
+}
+
+unittest {
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.model_store : ModelOwnerKind;
+
+  static final class HandleBoundModel : VersionedModel {}
+
+  auto ui = new UiSystemImpl(null);
+  auto store = ui.getModelStore();
+  auto owner = ui.makeWidget();
+  auto m1 = new HandleBoundModel();
+  auto m2 = new HandleBoundModel();
+
+  ModelHandleBinding!HandleBoundModel b;
+  assert(!b.isBound());
+  b.setModel(m1);
+  assert(b.isBound());
+  assert(b.requireRaw("unbound") is m1);
+  auto h1 = b.requireForWidget(ui, owner, "unbound");
+  assert(h1.isAlive() && !h1.getSlotId().isNull);
+  assert(store.getOwnerKind(h1.getSlotId()) == ModelOwnerKind.widget);
+
+  auto sharedHandle = store.registerShared(m2);
+  b.setHandle(sharedHandle);
+  auto h2 = b.requireForWidget(ui, owner, "unbound");
+  assert(h2.getSlotId() == sharedHandle.getSlotId());
+  assert(store.getOwnerKind(h2.getSlotId()) == ModelOwnerKind.app);
+
+  auto m3 = new HandleBoundModel();
+  auto tr = ModelTracker!HandleBoundModel(m3);
+  b.setTracker(tr);
+  assert(b.requireRaw("unbound") is m3);
+
+  ModelHandleBinding!HandleBoundModel lazyB;
+  int created = 0;
+  auto hLazy = lazyB.resolveOrCreateForWidget(ui, owner, () {
+    created++;
+    return new HandleBoundModel();
+  });
+  assert(created == 1 && hLazy.isAlive() && !hLazy.getSlotId().isNull);
+  auto hLazy2 = lazyB.resolveOrCreateForWidget(ui, owner, () {
+    created++;
+    return new HandleBoundModel();
+  });
+  assert(created == 1 && hLazy2.getSlotId() == hLazy.getSlotId());
 }

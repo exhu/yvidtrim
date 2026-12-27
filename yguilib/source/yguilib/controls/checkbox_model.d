@@ -8,12 +8,18 @@ module yguilib.controls.checkbox_model;
 import yguilib.commands.registry : CommandRegistry, CommandStateModel;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelVersion, VersionedModel;
+import yguilib.model_store : ModelSlotId;
 
 /// Checked and enabled state shown by a checkbox. Registered in
 /// `UiSystem.getModels()` as `"yguilib.checkbox"`. Main-thread only.
 abstract class CheckboxModel : VersionedModel {
   bool getChecked() const;
   bool getEnabled() const;
+
+  /// Returns the `ModelStore` slot to watch for changes to this checkbox.
+  ModelSlotId watchSlotId() const nothrow @safe @nogc {
+    return getSlotId();
+  }
 }
 
 /// A `CheckboxModel` that owns its values; starts unchecked and enabled.
@@ -89,6 +95,10 @@ final class CommandCheckboxModel : CheckboxModel {
 
   override void commit() {
     assert(false, "read-only: edit CommandStateModel instead");
+  }
+
+  override ModelSlotId watchSlotId() const nothrow @safe @nogc {
+    return fState.getSlotId();
   }
 
 private:

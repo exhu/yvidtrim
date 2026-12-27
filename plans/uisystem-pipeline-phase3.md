@@ -36,7 +36,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-01.md](uisystem-pipeline-phase3-01.md):
   Core `UiSystem` primitives (`requestQuit`, `InputStateModel`,
   `WindowMetricsModel`, `ensureRegisteredForWidget`, `check_null_safety.d`).
-- **Phase 02** (`pending`) —
+- **Phase 02** (`done`) —
   [uisystem-pipeline-phase3-02.md](uisystem-pipeline-phase3-02.md):
   Composite controls part 1 (`Checkbox`, `ComboBox`, `TabControl`,
   `TabbedPanel`).

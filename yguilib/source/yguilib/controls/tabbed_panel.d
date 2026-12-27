@@ -6,13 +6,13 @@ module yguilib.controls.tabbed_panel;
 
 import yguilib.controls.internal.common : applyFace, ControlBase, EventChoice,
   FaceSpec;
-import yguilib.controls.internal.composite_view : ModelBinding;
+import yguilib.controls.internal.composite_view : ModelHandleBinding;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.tabcontrol : TabControlBuilder, TabControlEvents,
   TabsModel;
-import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : RectF;
 import yguilib.style : TabbedPanelStyle, TabControlStyle;
 import yguilib.uisystem : UiRegistry, UiSystem;
@@ -44,8 +44,7 @@ struct TabbedPanel {
    * Selects tab `index` across both `tabsTracker` and `switcherTracker`, and
    * updates page visibility synchronously when `content !is null`.
    * Call from event handlers, `Controller.update()` or timers, not from
-   * `updateView()`. A changed `TabsModel` requests an update, so that the tab
-   * strip shows it when called from a timer too.
+   * `updateView()`.
    * Returns true if `activeTab` or switcher selection state changed.
    */
   bool selectTab(size_t index) {
@@ -59,7 +58,6 @@ struct TabbedPanel {
       auto editTabs = tabsTracker.edit();
       editTabs.activeTab = index;
       tabsTracker.commit(editTabs);
-      fUi.sendAppEvent(AppEvent.makeNoRepeatUpdate());
       changed = true;
     }
 
@@ -77,9 +75,6 @@ struct TabbedPanel {
     }
     return changed;
   }
-
-private:
-  UiSystem fUi;
 }
 
 /**
@@ -118,6 +113,12 @@ struct TabbedPanelBuilder {
   /// Binds an explicit `TabsModel`.
   ref TabbedPanelBuilder model(TabsModel m) return {
     fTabs.setModel(m);
+    return this;
+  }
+
+  /// Binds a `ModelHandle!TabsModel`.
+  ref TabbedPanelBuilder modelHandle(ModelHandle!TabsModel h) return {
+    fTabs.setHandle(h);
     return this;
   }
 
@@ -224,13 +225,6 @@ struct TabbedPanelBuilder {
    */
   TabbedPanel build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    auto tabsTr = fTabs.resolveOrCreate(
-      () => new TabsModel(fTabNames, fActiveTab)
-    );
-    auto switcherModel = new SwitcherModel();
-    switcherModel.selectIndex(tabsTr.getModel().activeTab);
-    auto swTr = ModelTracker!SwitcherModel(switcherModel);
-
     const string rootName = fBase.resolvedName();
     const FlexDirection wrapperDir = (fDirection == FlexDirection.row)
       ? FlexDirection.column
@@ -243,7 +237,15 @@ struct TabbedPanelBuilder {
       .gap(fStyle.panelGap)
       .alignItems(AlignItems.stretch)
       .build();
-    ui.getModelStore().registerForWidget(root, switcherModel);
+
+    auto tabsHandle = fTabs.resolveOrCreateForWidget(
+      ui, root, () => new TabsModel(fTabNames, fActiveTab)
+    );
+    auto tabsTr = ModelTracker!TabsModel(fTabs.requireRaw("tabs unbound"));
+    auto switcherModel = new SwitcherModel();
+    switcherModel.selectIndex(tabsHandle.get().activeTab);
+    auto swHandle = ui.getModelStore().registerForWidget(root, switcherModel);
+    auto swTr = ModelTracker!SwitcherModel(switcherModel);
 
     const ev = ui.getEvents().set!TabControlEvents();
     const EventId targetEvent = fEvent.resolve(ui.getEvents(), ev.switched.id);
@@ -251,8 +253,8 @@ struct TabbedPanelBuilder {
     TabControlBuilder tcBuilder;
     Widget tabControl = tcBuilder
       .name(rootName ~ "TabControl")
-      .modelTracker(tabsTr)
-      .switcherTracker(swTr)
+      .modelHandle(tabsHandle)
+      .switcherHandle(swHandle)
       .direction(fDirection)
       .style(isJoined() ? fStyle.joinedTabs() : fStyle.tabs)
       .gap(fStyle.tabGap)
@@ -267,7 +269,7 @@ struct TabbedPanelBuilder {
       // Only `stretch` would not last: layout re-measures auto heights.
       content.components.size.height = Dimension(1.0f, SizingMode.fraction);
     }
-    return TabbedPanel(root, tabControl, content, tabsTr, swTr, ui);
+    return TabbedPanel(root, tabControl, content, tabsTr, swTr);
   }
 
 private:
@@ -313,7 +315,7 @@ private:
   }
 
   ControlBase fBase = ControlBase.withDefaultName("tabbedPanel");
-  ModelBinding!TabsModel fTabs;
+  ModelHandleBinding!TabsModel fTabs;
   UiRegistry fRegistry;
   string[] fTabNames = null;
   size_t fActiveTab = 0;
@@ -482,7 +484,6 @@ unittest {
 
   HandleResult hr = ctrl.handleEvent(pressEv);
   assert(hr.consume);
-  assert(hr.effects.update);
   assert(panel.tabsTracker.getModel().activeTab == 2);
   assert(panel.switcherTracker.getModel().activeIndex == 2);
 
@@ -731,4 +732,38 @@ unittest {
     .sizing(SizeOptions().withFractionWidth(1.0f).withFractionHeight(1.0f))
     .build(ui, null, RectF(0, 0, 500, 300));
   assert(p.content.components.size.height.mode == SizingMode.fraction);
+}
+
+// selectTab() posts zero Kind.update events and updates TabControl +
+// SwitcherModel via ModelStore and runQueuedEvents().
+unittest {
+  import yguilib.controls.tabcontrol : registerTabControl,
+    TabControlWidgetView, tabControlWidgetViewName;
+  import yguilib.events.app_event : AppEvent;
+  import yguilib.internal.uisystem_impl : UiSystemImpl;
+  import yguilib.uisystem : runQueuedEvents;
+  import yguilib.widgets.widget_view : findWidgetView;
+
+  auto ui = new UiSystemImpl(null);
+  auto ctrl = registerTabControl(ui);
+  ui.pushController(ctrl);
+  auto view = findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName);
+
+  TabbedPanelBuilder b;
+  auto panel = b
+    .tabs(["One", "Two", "Three"])
+    .build(ui, null, RectF(0, 0, 500, 300));
+  Widget tc = view.tabsContainer(panel.tabControl);
+  tc.components.widgetArray.modelChanged = false;
+  ui.takeQueuedForTest();
+
+  assert(panel.selectTab(2));
+  foreach (ev; ui.takeQueuedForTest()) {
+    assert(ev.getKind() != AppEvent.Kind.update);
+  }
+  runQueuedEvents(ui);
+  assert(tc.components.widgetArray.modelChanged);
+  assert(panel.switcherTracker.getModel().activeIndex == 2);
+
+  ui.releaseWidget(panel.root);
 }

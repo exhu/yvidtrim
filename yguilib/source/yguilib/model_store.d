@@ -108,6 +108,13 @@ struct ModelHandle(T : VersionedModel) {
     return ModelReader!T(fModel);
   }
 
+package(yguilib):
+  /// Returns the underlying mutable model for internal composite helpers.
+  T rawModel() {
+    assertAlive();
+    return fModel;
+  }
+
 private:
   void assertAlive() const {
     assert(isAlive(), "ModelHandle used after model was disposed");

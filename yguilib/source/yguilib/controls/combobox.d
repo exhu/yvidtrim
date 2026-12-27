@@ -22,7 +22,7 @@ import yguilib.controls.options : ActivationOptions, ControlOptions,
   SizeOptions;
 import yguilib.controls.internal.common : ControlBase, EventChoice,
   attachRenamedView, emitViewPayloadEvent, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ModelBinding,
+import yguilib.controls.internal.composite_view : ModelHandleBinding,
   findBuilderView, findEntry, findOwningView;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
@@ -31,6 +31,7 @@ import yguilib.events.event_id : EventId, nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.internal.common : absOriginOf;
 import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model_store : ModelHandle, ModelReader, ModelSlotId;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : ComboBoxArrowStyle, ComboBoxStyle, IconStyle,
   PopupMenuStyle;
@@ -91,9 +92,7 @@ final class ComboBoxWidgetView : WidgetViewBase {
 
   override void update() {
     foreach (e; entries) {
-      if (e.tracker.update()) {
-        syncEntry(e);
-      }
+      e.syncView();
     }
   }
 
@@ -103,8 +102,14 @@ private:
   void addEntry(ComboBoxEntry e) {
     registerViewWidget(e.widget);
     entries[e.widget] = e;
-    e.tracker.update();
+    e.reader.changed();
     syncEntry(e);
+    const ModelSlotId slot = e.handle.getSlotId();
+    if (auto store = e.ui.getModelStore()) {
+      if (!slot.isNull) {
+        store.watchWidgetView(slot, e.widget, &e.syncView);
+      }
+    }
   }
 
   /// Returns the entry whose menu panel is `panel`, or null.
@@ -127,7 +132,7 @@ private:
   }
 
   static void syncEntry(ComboBoxEntry e) {
-    const ComboBoxModel m = e.tracker.getModel();
+    const ComboBoxModel m = e.handle.get();
     PopupMenuItem[] items;
     items.reserve(m.items.length);
     foreach (caption; m.items) {
@@ -178,7 +183,7 @@ private:
     if (e is null) {
       return super.handleEvent(ev);
     }
-    const ComboBoxModel m = e.tracker.getModel();
+    const ComboBoxModel m = e.handle.get();
     if (!isEffectivelyEnabled(target) || m.items.length == 0) {
       return HandleResult.consumed();
     }
@@ -191,7 +196,7 @@ private:
     if (m.selected < m.items.length) {
       e.menu.setHighlighted(Nullable!size_t(m.selected));
     }
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   HandleResult handleMenuAction(AppEvent ev) {
@@ -208,20 +213,19 @@ private:
       return super.handleEvent(ev);
     }
     const size_t index = ev.getView().payload.get!MenuItem().index;
-    const ComboBoxModel m = e.tracker.getModel();
+    const ComboBoxModel m = e.handle.get();
     if (!isEffectivelyEnabled(e.widget) || index >= m.items.length
         || index == m.selected) {
       return HandleResult.consumed();
     }
-    auto edit = e.tracker.edit();
+    auto edit = e.handle.edit();
     edit.selected = index;
-    e.tracker.commit(edit);
-    // `commit` marks the version as seen by this tracker: sync here.
+    e.handle.commit(edit);
     ComboBoxWidgetView.syncEntry(e);
     emitViewPayloadEvent(
       getUiSystem(), e.changedEvent, e.widget, ComboBoxSelection(index)
     );
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 }
 
@@ -277,6 +281,18 @@ struct ComboBoxBuilder {
     return this;
   }
 
+  /// Sets the model directly (auto-registered as widget-owned if needed).
+  ref ComboBoxBuilder model(ComboBoxModel m) return {
+    fModel.setModel(m);
+    return this;
+  }
+
+  /// Sets the model handle (auto-registered as widget-owned if standalone).
+  ref ComboBoxBuilder modelHandle(ModelHandle!ComboBoxModel h) return {
+    fModel.setHandle(h);
+    return this;
+  }
+
   /// Sets the tracked model (a new tracker sharing `t`'s model).
   ref ComboBoxBuilder tracker(ref ModelTracker!ComboBoxModel t) return {
     fModel.setTracker(t);
@@ -300,20 +316,21 @@ struct ComboBoxBuilder {
   /// already exist.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    auto tr = fModel.require("tracker() is required");
+    const ComboBoxModel rawModel = fModel.requireRaw("model() is required");
     assert(rect.width > 0.0f && rect.height > 0.0f, "rect must have a size");
     const ev = ui.getEvents().set!ComboBoxEvents();
     const string rootName = fBase.resolvedName();
     ButtonBuilder bb;
     Widget w = bb.name(rootName)
       .style(fStyle.button)
-      .text(captionFromModel(tr.getModel()))
+      .text(captionFromModel(rawModel))
       .sizing(SizeOptions.fromSize(sizeFor(rect)))
       .options(fOptions)
       .activation(ActivationOptions.fromAction(ev.pressInternal))
       .build(ui, parent, rect);
+    auto handle = fModel.requireForWidget(ui, w, "model() is required");
     w.components.pressAction.yieldsEnter = true;
-    w.components.textLabel.sizeCaptions = tr.getModel().items.dup;
+    w.components.textLabel.sizeCaptions = handle.get().items.dup;
     buildArrow(ui, w);
     attachRenamedView(w, comboBoxWidgetViewName, ev.pressInternal, ev.press);
 
@@ -321,7 +338,7 @@ struct ComboBoxBuilder {
     if (auto view = findBuilderView!ComboBoxWidgetView(
       ui, fRegistry, comboBoxWidgetViewName
     )) {
-      auto e = new ComboBoxEntry(ui, w, menu, tr);
+      auto e = new ComboBoxEntry(ui, w, menu, handle);
       e.changedEvent = fChanged.resolve(ui.getEvents(), ev.changed.id);
       view.addEntry(e);
     }
@@ -330,7 +347,7 @@ struct ComboBoxBuilder {
 
 private:
   ComboBoxStyle fStyle;
-  ModelBinding!ComboBoxModel fModel;
+  ModelHandleBinding!ComboBoxModel fModel;
   ControlBase fBase = ControlBase.withDefaultName("comboBox");
   ControlOptions fOptions;
   EventChoice fChanged;
@@ -386,8 +403,7 @@ private:
     menuStyle.minWidth = width;
     menuStyle.cursorOffset = PointF(0.0f, 0.0f);
     PopupMenuBuilder mb;
-    const ComboBoxModel model =
-      fModel.require("tracker() is required").getModel();
+    const ComboBoxModel model = fModel.requireRaw("model() is required");
     foreach (caption; model.items) {
       mb.item(caption, caption, "");
     }
@@ -409,7 +425,7 @@ final class ComboBoxEntry {
     UiSystem ui,
     Widget widget,
     PopupMenu menu,
-    ref ModelTracker!ComboBoxModel source
+    ModelHandle!ComboBoxModel handle
   ) {
     assert(ui !is null);
     assert(widget !is null);
@@ -417,13 +433,21 @@ final class ComboBoxEntry {
     this.ui = ui;
     this.widget = widget;
     this.menu = menu;
-    tracker = ModelTracker!ComboBoxModel.from(source);
+    this.handle = handle;
+    reader = handle.reader();
+  }
+
+  void syncView() {
+    if (reader.changed()) {
+      ComboBoxWidgetView.syncEntry(this);
+    }
   }
 
   UiSystem ui;
   Widget widget;
   PopupMenu menu;
-  ModelTracker!ComboBoxModel tracker;
+  ModelHandle!ComboBoxModel handle;
+  ModelReader!ComboBoxModel reader;
   EventId changedEvent;
 }
 
@@ -766,4 +790,20 @@ unittest {
     screen.frame();
     assert(chevron.components.textLabel.color == normal);
   }
+}
+
+// Committing ComboBoxModel updates caption and menu items via ModelStore
+// without calling updateView().
+unittest {
+  import yguilib.uisystem : runQueuedEvents;
+
+  auto f = new ComboFixture(null);
+  auto handle = ModelHandle!ComboBoxModel(f.tracker.getSharedModel());
+  handle.mutate((ComboBoxModel m) {
+    m.items = [".mkv", ".avi", ".mov"];
+    m.selected = 2;
+  });
+  runQueuedEvents(f.ui);
+  assert(f.box.components.textLabel.caption == ".mov");
+  assert(f.menu.getItemCount() == 3);
 }

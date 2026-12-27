@@ -25,7 +25,7 @@ import yguilib.controls.internal.composite_view : ensureViewWidgetRegistered,
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader, ModelSlotId;
 import yguilib.style : ButtonStyle, CheckboxStyle, CheckmarkStyle,
   reliefRaised, WidgetColors;
 import yguilib.uisystem : UiSystem;
@@ -78,11 +78,13 @@ package(yguilib):
    * `ViewArguments`; `label` needs a `TextLabel`.
    */
   void bindCheckbox(
+    UiSystem ui,
     Widget root,
     Widget box,
     Widget label,
     in CheckboxStyle style
   ) {
+    assert(ui !is null, "ui must not be null");
     assert(root !is null, "root must not be null");
     const ViewArguments args = root.components.viewArgs;
     assert(args !is null, "a checkbox needs ViewArguments");
@@ -96,6 +98,12 @@ package(yguilib):
     e.setStyle(style);
     e.sync();
     entries[root] = e;
+    const ModelSlotId slot = model.watchSlotId();
+    if (auto store = ui.getModelStore()) {
+      if (!slot.isNull) {
+        store.watchWidgetView(slot, root, &e.syncFromModel);
+      }
+    }
   }
 
   /// True if `w` (allowed to be null) is a bound checkbox root.
@@ -164,7 +172,7 @@ final class CheckboxEntry {
 
   this(CheckboxModel model) {
     assert(model !is null, "model must not be null");
-    fTracker = ModelTracker!CheckboxModel(model);
+    fReader = ModelReader!CheckboxModel(model);
   }
 
   void setWidgets(Widget root, Widget box, Widget label) {
@@ -196,17 +204,22 @@ final class CheckboxEntry {
     }
     auto look = new StateLook();
     look.style = boxLookFromStyle(style);
-    look.isChecked = fTracker.getModel().getChecked();
+    look.isChecked = fReader.get().getChecked();
     fBox.components.stateLook = look;
     look.reset(fBox);
+
+    auto labelLook = new StateLook();
+    labelLook.style = labelLookFromStyle(style);
+    fLabel.components.stateLook = labelLook;
+    labelLook.reset(fLabel);
   }
 
   /// Applies the model and the enabled state of the ancestors to the widgets;
   /// the `StateLook` of the box shows its colours and the press. Returns true
   /// if something changed.
   bool sync() {
-    const CheckboxModel m = fTracker.getModel();
-    if (fTracker.update()) {
+    const CheckboxModel m = fReader.get();
+    if (fReader.changed()) {
       updateInputEnabled(fRoot, m.getEnabled());
     }
     const bool checked = m.getChecked();
@@ -221,8 +234,12 @@ final class CheckboxEntry {
     return true;
   }
 
+  void syncFromModel() {
+    sync();
+  }
+
 private:
-  ModelTracker!CheckboxModel fTracker;
+  ModelReader!CheckboxModel fReader;
   CheckboxStyle fStyle;
   VectorIcon fMark;
   Widget fRoot;
@@ -264,6 +281,18 @@ ButtonStyle boxLookFromStyle(in CheckboxStyle style) {
   s.sinkPx = 0.0f;
   // The mark shows the checked state; the box only sinks while pressed.
   s.checkedRelief = reliefRaised;
+  return s;
+}
+
+/// Returns the label text colours of `style` by state.
+ButtonStyle labelLookFromStyle(in CheckboxStyle style) {
+  ButtonStyle s;
+  s.normal.text = style.textColor;
+  s.checked.text = style.textColor;
+  s.hovered.text = style.textColor;
+  s.pressed.text = style.textColor;
+  s.disabled.text = style.disabledTextColor;
+  s.sinkPx = 0.0f;
   return s;
 }
 
@@ -337,6 +366,9 @@ version (unittest) package(yguilib) {
       foreach (cb; panel.getChildren()) {
         ctx.visibleWidgets ~= VisibleWidget(
           boxOf(cb), boxOf(cb).rect, false, RectF.init
+        );
+        ctx.visibleWidgets ~= VisibleWidget(
+          labelOf(cb), labelOf(cb).rect, false, RectF.init
         );
       }
       looks.preLayout(ctx);
@@ -545,4 +577,31 @@ unittest {
   f.showChanges();
   assert(box.components.background.color == f.style.pressedBoxBg);
   assert(box.components.border.color == f.style.boxBorder);
+}
+
+// Committing CheckboxStateModel updates the checkbox via ModelStore without
+// calling updateView() or ctrl.update().
+unittest {
+  import yguilib.uisystem : runQueuedEvents;
+
+  auto f = new CheckboxFixture();
+  f.ui.pushController(f.ctrl);
+  assert(!f.hasMark(f.root));
+
+  f.model.setChecked(true);
+  runQueuedEvents(f.ui);
+  assert(f.hasMark(f.root));
+
+  f.model.setEnabled(false);
+  runQueuedEvents(f.ui);
+  assert(!f.root.inputEnabled);
+  assert(
+    f.labelOf(f.root).components.textLabel.color == f.style.disabledTextColor
+  );
+
+  // Releasing the checkbox unsubscribes it cleanly.
+  f.ui.releaseWidget(f.root);
+  assert(!f.view.isBound(f.root));
+  f.model.setChecked(false);
+  runQueuedEvents(f.ui);
 }

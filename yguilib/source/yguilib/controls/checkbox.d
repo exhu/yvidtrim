@@ -144,7 +144,11 @@ struct CheckboxBuilder {
     if (fAccessKey != '\0') {
       label.components.accessKey = AccessKey.activating(fAccessKey, root);
     }
-    view.bindCheckbox(root, box, label, checkboxStyle);
+    if (cast(CommandCheckboxModel) userModel is null &&
+        ui.getModelStore() !is null) {
+      ui.getModelStore().ensureRegisteredForWidget(root, userModel);
+    }
+    view.bindCheckbox(ui, root, box, label, checkboxStyle);
     return root;
   }
 
@@ -397,4 +401,34 @@ unittest {
   // Disabled checkbox ignores clicks.
   f.click(w);
   assert(f.pump().length == 0);
+}
+
+// Command-bound checkbox updates via ModelStore without calling updateView().
+unittest {
+  import yguilib.uisystem : runQueuedEvents;
+
+  struct ReactiveCmds {
+    CommandDef syncFlag;
+  }
+
+  auto f = new CheckboxFixture();
+  f.ui.pushController(f.ctrl);
+  auto reg = f.ui.getCommands();
+  const cmds = reg.registerSet!ReactiveCmds("test.cbcmd.reactive", [
+    CommandInfo("syncFlag", "Sync flag", true),
+  ]);
+  auto state = reg.getStateModel();
+  CheckboxBuilder cb;
+  auto w = cb.name("cbSyncFlag")
+    .activation(ActivationOptions.fromCommand(cmds.syncFlag))
+    .build(f.ui, f.panel, RectF(0, 0, 140, 28));
+  assert(!f.hasMark(w));
+
+  state.setChecked(cmds.syncFlag.id, true);
+  runQueuedEvents(f.ui);
+  assert(f.hasMark(w));
+
+  state.setEnabled(cmds.syncFlag.id, false);
+  runQueuedEvents(f.ui);
+  assert(!w.inputEnabled);
 }
