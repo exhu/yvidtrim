@@ -2649,8 +2649,8 @@ unittest {
   assert(colTab.components.size.height.value == 28.0f);
 }
 
-// Committing TabsModel updates TabControl and linked SwitcherModel via
-// ModelStore and runQueuedEvents() with zero Kind.update events posted.
+// Committing TabsModel updates TabControl and linked SwitcherModel through
+// ModelStore alone: it still works with all queued events dropped.
 unittest {
   import yguilib.internal.uisystem_impl : UiSystemImpl;
   import yguilib.uisystem : runQueuedEvents;

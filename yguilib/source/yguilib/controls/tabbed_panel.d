@@ -719,8 +719,8 @@ unittest {
   assert(p.content.components.size.height.mode == SizingMode.fraction);
 }
 
-// selectTab() posts zero Kind.update events and updates TabControl +
-// SwitcherModel via ModelStore and runQueuedEvents().
+// selectTab() updates TabControl + SwitcherModel through ModelStore alone: it
+// still works with all queued events dropped.
 unittest {
   import yguilib.controls.tabcontrol : registerTabControl,
     TabControlWidgetView, tabControlWidgetViewName;

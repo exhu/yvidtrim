@@ -789,8 +789,8 @@ unittest {
   }
 }
 
-// Committing ComboBoxModel updates caption and menu items via ModelStore
-// without calling updateView().
+// Committing ComboBoxModel updates caption and menu items through its
+// ModelStore watch.
 unittest {
   import yguilib.uisystem : runQueuedEvents;
 

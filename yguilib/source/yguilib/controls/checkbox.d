@@ -403,7 +403,7 @@ unittest {
   assert(f.pump().length == 0);
 }
 
-// Command-bound checkbox updates via ModelStore without calling updateView().
+// Command-bound checkbox updates through its ModelStore watch.
 unittest {
   import yguilib.uisystem : runQueuedEvents;
 

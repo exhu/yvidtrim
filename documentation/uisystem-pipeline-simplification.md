@@ -811,7 +811,8 @@ composite's root `Widget`.
      `yguilib`, `yvidtrim`, `guidemo`, plus unit-test controllers). Do not mix
      Option C into the same phase as Tier 1 or Tier 2.
 2. **Keep pull-based coarse versions — do NOT add per-field observables:**
-   - Consistent with `documentation/gui-arc-review.md` (Section 2), models keep
+   - Consistent with `documentation/archive/gui-arc-review.md`
+     (Section 2), models keep
      a single `ModelVersion` incremented by `edit()`/`commit()`, and views keep
      `assignIfChanged` + `Widget.update(scope)` verified by `UpdateChecker`.
    - `ModelStore` only tracks **which model instances committed**, not which

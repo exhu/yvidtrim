@@ -945,7 +945,7 @@ unittest {
 }
 
 // Verifies a Controller with two independent timers (10 ms and 25 ms)
-// receives distinct TimerIds, runs updateView() at most once per step, and
+// receives distinct TimerIds, gets one onTimer() call per due timer, and
 // stops all timers on popController().
 unittest {
   import yguilib.timers : invalidTimerId;
@@ -954,7 +954,7 @@ unittest {
     TimerId fastId = invalidTimerId;
     TimerId slowId = invalidTimerId;
     TimerId[] firedIds;
-    int viewCount = 0;
+    int callCount = 0;
 
     this(UiSystem ui) {
       assert(ui !is null);
@@ -968,7 +968,7 @@ unittest {
 
     override void onTimer(TimerId id, float dt) {
       firedIds ~= id;
-      viewCount++;
+      callCount++;
     }
   }
 
@@ -992,26 +992,26 @@ unittest {
   fakeNowNs += 10_000_000L;
   assert(ui.runEventLoopStep());
   assert(ctrl.firedIds == [ctrl.fastId]);
-  assert(ctrl.viewCount == 1);
+  assert(ctrl.callCount == 1);
 
   // t = 20 ms: only fastId fires
   fakeNowNs += 10_000_000L;
   assert(ui.runEventLoopStep());
   assert(ctrl.firedIds == [ctrl.fastId, ctrl.fastId]);
-  assert(ctrl.viewCount == 2);
+  assert(ctrl.callCount == 2);
 
   // t = 25 ms: only slowId fires (fastId next due at 30 ms)
   fakeNowNs += 5_000_000L;
   assert(ui.runEventLoopStep());
   assert(ctrl.firedIds == [ctrl.fastId, ctrl.fastId, ctrl.slowId]);
-  assert(ctrl.viewCount == 3);
+  assert(ctrl.callCount == 3);
 
   // t = 30 ms: fastId fires (next due at 40 ms)
   fakeNowNs += 5_000_000L;
   assert(ui.runEventLoopStep());
   assert(ctrl.firedIds.length == 4);
   assert(ctrl.firedIds[3] == ctrl.fastId);
-  assert(ctrl.viewCount == 4);
+  assert(ctrl.callCount == 4);
 
   // t = 50 ms: both fastId (40 ms) and slowId (50 ms) due in same step.
   fakeNowNs += 20_000_000L;
@@ -1019,7 +1019,7 @@ unittest {
   assert(ctrl.firedIds.length == 6);
   assert(ctrl.firedIds[4] == ctrl.fastId);
   assert(ctrl.firedIds[5] == ctrl.slowId);
-  assert(ctrl.viewCount == 6);
+  assert(ctrl.callCount == 6);
 
   // popController() cancels all timers owned by this controller
   ui.popController();
@@ -4455,7 +4455,7 @@ unittest {
 }
 
 // Registered SwitcherModel & TextEditModel wake their systems via
-// onModelsChanged on a clean tree without Effects.update; hover
+// onModelsChanged on a clean tree through their watches alone; hover
 // (requestSystemUpdate) runs StateLookSystem only.
 unittest {
   import yguilib.controls.text_input : TextInputBuilder;

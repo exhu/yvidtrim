@@ -203,8 +203,8 @@ abstract class CheckboxModel : VersionedModel {
 
 `CheckboxWidgetView` (`controls/checkbox_view.d`), named in
 `ViewComponent.widgetViewName`, owns the trackers and updates the children. A
-per-instance `Behavior` object (`gui-arc-review.md`, section 4) was not added:
-it would be a second mechanism beside `WidgetView`.
+per-instance `Behavior` object (`archive/gui-arc-review.md`, section 4) was not
+added: it would be a second mechanism beside `WidgetView`.
 
 ### 5. Enabled state for a whole view (done)
 

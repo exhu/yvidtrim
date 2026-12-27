@@ -2554,7 +2554,7 @@ unittest {
     assert(state.byMouse && state.isPressed() && !state.byKey);
   }
   /// Asserts the flag and the number of system update requests since the last
-  /// call, with no `AppEvent.Kind.update` posted.
+  /// call, with no event posted.
   void check(bool pressed, size_t updates) {
     assert(state.byMouse == pressed);
     assert(host.systemUpdateRequests == updates);

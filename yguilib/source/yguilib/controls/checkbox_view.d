@@ -578,8 +578,8 @@ unittest {
   assert(box.components.border.color == f.style.boxBorder);
 }
 
-// Committing CheckboxStateModel updates the checkbox via ModelStore without
-// calling updateView() or ctrl.update().
+// Committing CheckboxStateModel updates the checkbox through its ModelStore
+// watch.
 unittest {
   import yguilib.uisystem : runQueuedEvents;
 
