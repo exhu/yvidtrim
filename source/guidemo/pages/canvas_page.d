@@ -24,7 +24,7 @@ module guidemo.pages.canvas_page;
 import guidemo.assets : sampleImagePng;
 import guidemo.common : makeSectionCard;
 import guidemo.model : CanvasPageModel, CanvasSlot7;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
@@ -44,30 +44,34 @@ import yguilib.widgets.switcher_comp : SwitcherModel;
 final class CanvasPage {
   @disable this();
 
-  /// Constructs CanvasPage with an externally created `modelTracker`.
+  /// Constructs CanvasPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!CanvasPageModel modelTracker
+    ModelReader!CanvasPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    tracker = ModelTracker!CanvasPageModel.from(modelTracker);
+    fReader = reader;
     auto swModel = new SwitcherModel();
-    swModel.activeIndex = cast(size_t) tracker.getModel().slot7;
-    slot7Tracker = ModelTracker!SwitcherModel(swModel);
+    swModel.activeIndex = cast(size_t) fReader.get().slot7;
     root = new Widget(ui.nextWidgetId());
     root.name = "canvasPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
-    ui.getModelStore().registerForWidget(root, swModel);
+    fSlot7Handle = ui.getModelStore().registerForWidget(root, swModel);
 
     // logs an error and returns null on failure; drawImages handles it
     sampleImage = Image.loadFromMemory(sampleImagePng);
     buildPaths();
     buildPaints();
     buildSections();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(
+        fReader.getSlotId(), root, () { update(); }
+      );
+    }
   }
 
   invariant {
@@ -75,9 +79,15 @@ final class CanvasPage {
   }
 
   /// Selects the slot 7 card from the model in `slot7Switcher`.
-  /// Call from `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    syncSlot7();
+  /// Call from `Controller.onModelsChanged()`, never from view `update()`.
+  void syncSlot7() {
+    const size_t targetIdx = cast(size_t) fReader.get().slot7;
+    const auto cur = fSlot7Handle.get();
+    if (cur.activeIndex != targetIdx ||
+        cur.selectNone ||
+        cur.activeName.length > 0) {
+      fSlot7Handle.mutate((sm) { sm.selectIndex(targetIdx); });
+    }
   }
 
   /**
@@ -85,7 +95,7 @@ final class CanvasPage {
    * Returns true if they were invalidated.
    */
   bool update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return false;
     }
     strokesWidget.update(WidgetUpdateScope.visuals);
@@ -101,7 +111,7 @@ final class CanvasPage {
 
   /// Returns the status bar text (key hints) for this page.
   string formatStatus() {
-    const string anim = tracker.getModel().animating
+    const string anim = fReader.get().animating
       ? "[Space] Pause animation"
       : "[Space] Resume animation";
     static immutable string[CanvasSlot7.max + 1] next = [
@@ -111,7 +121,7 @@ final class CanvasPage {
       CanvasSlot7.patterns: " | [I] Show text",
       CanvasSlot7.text: " | [I] Show interop",
     ];
-    return anim ~ next[tracker.getModel().slot7] ~ statusTail;
+    return anim ~ next[fReader.get().slot7] ~ statusTail;
   }
 
   /**
@@ -164,6 +174,11 @@ private:
     );
     addSection(0, 1, "5. Clip", "canvasClip", &drawClip);
     addSection(1, 1, "6. Gradients", "canvasGradients", &drawGradients);
+    import yguilib.model : ModelTracker;
+
+    auto swTracker = ModelTracker!SwitcherModel(
+      cast(SwitcherModel) fSlot7Handle.get()
+    );
     slot7Switcher = WidgetBuilder.make(ui)
       .parent(root)
       .name("canvasSlot7Switcher")
@@ -173,7 +188,7 @@ private:
         cardWidth,
         cardHeight
       ))
-      .switcher(slot7Tracker)
+      .switcher(swTracker)
       .build();
     interopWidget = addSectionIn(
       slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
@@ -200,18 +215,6 @@ private:
       slot7Switcher, RectF(0, 0, cardWidth, cardHeight),
       "12. Text (fillText)", "canvasText", &drawText
     );
-  }
-
-  /// Selects the slot 7 card from the model in `slot7Switcher`.
-  void syncSlot7() {
-    const size_t targetIdx = cast(size_t) tracker.getModel().slot7;
-    if (slot7Tracker.getModel().activeIndex != targetIdx ||
-        slot7Tracker.getModel().selectNone ||
-        slot7Tracker.getModel().activeName.length > 0) {
-      auto sm = slot7Tracker.edit();
-      sm.selectIndex(targetIdx);
-      slot7Tracker.commit(sm);
-    }
   }
 
   Widget addSection(
@@ -550,7 +553,7 @@ private:
   }
 
   void drawDashSamples(Canvas c) {
-    const float offset = tracker.getModel().dashOffset;
+    const float offset = fReader.get().dashOffset;
     static immutable float[2] dash0 = [14.0f, 6.0f];
     static immutable float[4] dash1 = [2.0f, 6.0f, 10.0f, 6.0f];
     c.save();
@@ -580,7 +583,7 @@ private:
     auto c = r.getCanvas();
     c.save();
     c.translate(PointF(70, 85));
-    c.rotate(tracker.getModel().rotation);
+    c.rotate(fReader.get().rotation);
     c.setFillStyle(FillStyle.solid(ColorF(0.35f, 0.75f, 0.95f, 1)));
     c.fill(arrow);
     c.restore();
@@ -594,7 +597,7 @@ private:
 
     c.save();
     c.translate(PointF(133, 180));
-    c.rotate(-tracker.getModel().rotation);
+    c.rotate(-fReader.get().rotation);
     c.scale(PointF(1.1f, 0.5f));
     c.setFillStyle(FillStyle.solid(ColorF(0.60f, 0.90f, 0.50f, 1)));
     c.fill(arrow);
@@ -683,7 +686,7 @@ private:
 
     Shadow hard;
     hard.offset = PointF(8, 8);
-    hard.blur = tracker.getModel().hardShadowBlur;
+    hard.blur = fReader.get().hardShadowBlur;
     hard.color = ColorF(0.95f, 0.45f, 0.25f, 0.9f);
     c.setShadow(hard);
     c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.85f, 0.35f, 1)));
@@ -708,7 +711,7 @@ private:
   string getHardBlurLabel() {
     import std.conv : to;
 
-    const int blur = tracker.getModel().hardShadowBlur;
+    const int blur = fReader.get().hardShadowBlur;
     if (hardBlurText is null || hardBlurTextValue != blur) {
       hardBlurText = "blur " ~ blur.to!string;
       hardBlurTextValue = blur;
@@ -791,7 +794,7 @@ private:
     labelAt(r, "rotate", PointF(150, 0));
     c.save();
     c.translate(PointF(186, 70));
-    c.rotate(tracker.getModel().rotation);
+    c.rotate(fReader.get().rotation);
     c.drawImage(t, RectF(-40, -40, offscreenSize, offscreenSize));
     c.restore();
 
@@ -873,7 +876,7 @@ private:
     // 3. animated rotated pattern with a blue-ish tint
     labelAt(r, "rot+tint", PointF(8, 98));
     const Transform2d rotXf = Transform2d.translation(PointF(46, 152))
-      * Transform2d.rotation(tracker.getModel().rotation)
+      * Transform2d.rotation(fReader.get().rotation)
       * Transform2d.scaling(PointF(0.45f, 0.45f));
     auto rotPat = Pattern.fromTexture(sampleTexture, PatternRepeat.repeat)
       .withTransform(rotXf)
@@ -959,7 +962,7 @@ private:
     // rotated text around its anchor
     c.save();
     c.translate(PointF(60, 160));
-    c.rotate(tracker.getModel().rotation);
+    c.rotate(fReader.get().rotation);
     c.setFillStyle(FillStyle.solid(ColorF(0.95f, 0.80f, 0.30f, 1)));
     c.fillText("Rotate", PointF(0, 0));
     c.restore();
@@ -1045,12 +1048,12 @@ private:
   void saveOffscreenIfRequested() {
     import std.logger : errorf, infof;
 
-    const uint serial = tracker.getModel().offscreenSaveSerial;
+    const uint serial = fReader.get().offscreenSaveSerial;
     if (serial == savedSerial) {
       return;
     }
     savedSerial = serial;
-    const string path = tracker.getModel().offscreenSavePath;
+    const string path = fReader.get().offscreenSavePath;
     auto img = offscreen.toImage();
     if (img is null || !img.savePng(path)) {
       errorf("offscreen: failed to save %s", path);
@@ -1098,8 +1101,8 @@ private:
   enum float offscreenSize = 80;
 
   UiSystem ui;
-  ModelTracker!CanvasPageModel tracker;
-  ModelTracker!SwitcherModel slot7Tracker;
+  ModelReader!CanvasPageModel fReader;
+  ModelHandle!SwitcherModel fSlot7Handle;
   Widget root;
   Widget slot7Switcher;
   Widget strokesWidget;
@@ -1170,8 +1173,8 @@ unittest {
 
   auto ui = makeHeadlessUiSystem();
   auto root = new Widget(ui.nextWidgetId());
-  auto tracker = ModelTracker!CanvasPageModel(new CanvasPageModel());
-  auto page = new CanvasPage(ui, root, tracker);
+  auto handle = ui.getModelStore().createShared!CanvasPageModel();
+  auto page = new CanvasPage(ui, root, handle.reader());
   assert(page.getRootWidget().getParent() is root);
   assert(page.getDrawWidgets().length == 12);
   foreach (w; page.getDrawWidgets()) {
@@ -1207,55 +1210,43 @@ unittest {
   // a model change marks the animated widgets dirty
   page.update();
   assert(!page.update());
-  auto m = tracker.edit();
-  m.rotation = 1.0f;
-  tracker.commit(m);
+  handle.mutate((m) { m.rotation = 1.0f; });
   assert(page.update());
   assert(!page.update());
 
   // the slot 7 model value selects exactly one card
-  m = tracker.edit();
-  m.slot7 = CanvasSlot7.interop;
-  tracker.commit(m);
-  page.syncModels();
+  handle.mutate((m) { m.slot7 = CanvasSlot7.interop; });
+  page.syncSlot7();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is interopCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show images"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
   );
-  m = tracker.edit();
-  m.slot7 = CanvasSlot7.offscreen;
-  tracker.commit(m);
-  page.syncModels();
+  handle.mutate((m) { m.slot7 = CanvasSlot7.offscreen; });
+  page.syncSlot7();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is offscreenCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show patterns"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
   );
-  m = tracker.edit();
-  m.slot7 = CanvasSlot7.patterns;
-  tracker.commit(m);
-  page.syncModels();
+  handle.mutate((m) { m.slot7 = CanvasSlot7.patterns; });
+  page.syncSlot7();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is patternsCard);
   assert(
     page.formatStatus() == "[Space] Pause animation | [I] Show text"
       ~ " | [P] Save offscreen PNG | [S] Shadow blur"
   );
-  m = tracker.edit();
-  m.slot7 = CanvasSlot7.text;
-  tracker.commit(m);
-  page.syncModels();
+  handle.mutate((m) { m.slot7 = CanvasSlot7.text; });
+  page.syncSlot7();
   assert(page.update());
   assert(slot7Sw.activeChild(page.slot7Switcher) is textCard);
 
   // the hard shadow label follows the model blur
   assert(page.getHardBlurLabel() == "blur 0");
-  m = tracker.edit();
-  m.hardShadowBlur = 12;
-  tracker.commit(m);
+  handle.mutate((m) { m.hardShadowBlur = 12; });
   assert(page.update());
   assert(page.getHardBlurLabel() == "blur 12");
   assert(

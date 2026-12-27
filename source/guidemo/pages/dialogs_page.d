@@ -24,7 +24,7 @@ import yguilib.controls.resize_grip : ResizeGripBuilder,
   resizeGripWidgetViewName;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -55,35 +55,37 @@ enum string dialogsSampleFileName = "clip-001.mp4";
 final class DialogsPage {
   @disable this();
 
-  /// Constructs DialogsPage with an externally created `modelTracker`.
+  /// Constructs DialogsPage with a read-only model `reader`.
   /// The dialogs are built on `ui.getDialogLayer()`, which must exist, as
   /// must the standard controls.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!DialogsPageModel modelTracker
+    ModelReader!DialogsPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     assert(ui.getDialogLayer() !is null, "the dialog layer must exist");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!DialogsPageEvents("guidemo.dialogs");
-    tracker = ModelTracker!DialogsPageModel.from(modelTracker);
+    fReader = reader;
     auto titleModel = new TextEditModel();
-    titleTracker = ModelTracker!TextEditModel(titleModel);
     keepModel = new CheckboxStateModel();
-    copyToControlModels(tracker.getModel(), titleTracker, keepModel);
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("dialogsPage")
       .rect(RectF(0, 0, 1280, 720))
       .build();
-    ui.getModelStore().registerForWidget(root, titleModel);
+    fTitleHandle = ui.getModelStore().registerForWidget(root, titleModel);
+    copyToControlModels(fReader.get(), fTitleHandle, keepModel);
 
     buildOpenSection();
     buildLogSection();
     buildExportDialog();
     buildFileDialog();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -94,14 +96,14 @@ final class DialogsPage {
   }
 
   /// Sets the models of the title field and the checkbox from the page model.
-  /// Call from `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    copyToControlModels(tracker.getModel(), titleTracker, keepModel);
+  /// Call from `Controller.onModelsChanged()`, never from view `update()`.
+  void syncControlModels() {
+    copyToControlModels(fReader.get(), fTitleHandle, keepModel);
   }
 
   /// Syncs the log label and the export dialog's file label from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
     updateCaption(logLabel, getLogText());
@@ -117,7 +119,7 @@ final class DialogsPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format(
       "Last: %s | Backdrop click: %s",
       m.lastEvent,
@@ -159,26 +161,26 @@ private:
   /// Static, as the constructor calls it before the invariant holds.
   static void copyToControlModels(
     const DialogsPageModel m,
-    ref ModelTracker!TextEditModel titleTracker,
+    ref ModelHandle!TextEditModel titleHandle,
     CheckboxStateModel keepModel
   ) {
     keepModel.setChecked(m.keepSubtitles);
-    if (titleTracker.getModel().text == m.title) {
+    if (titleHandle.get().text == m.title) {
       return;
     }
-    auto edit = titleTracker.edit();
-    edit.text = m.title;
-    edit.cursor = m.title.length;
-    edit.selStart = m.title.length;
-    edit.selEnd = m.title.length;
-    titleTracker.commit(edit);
+    titleHandle.mutate((edit) {
+      edit.text = m.title;
+      edit.cursor = m.title.length;
+      edit.selStart = m.title.length;
+      edit.selEnd = m.title.length;
+    });
   }
 
   /// `formatLog` without the invariant check (usable while building).
   string getLogText() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format(
       "Last event: %s\nBackdrop click: %s\nFile name: %s",
       m.lastEvent,
@@ -188,7 +190,7 @@ private:
   }
 
   string getExportFileText() {
-    return "Output file: " ~ fileNameText(tracker.getModel().fileName);
+    return "Output file: " ~ fileNameText(fReader.get().fileName);
   }
 
   static string fileNameText(string fileName) {
@@ -312,7 +314,7 @@ private:
       .build();
     TextInputBuilder b;
     auto field = b.name("dialogsTitleEdit")
-      .tracker(titleTracker)
+      .modelHandle(fTitleHandle)
       .editedEvent(fEvents.titleEdited)
       .contextMenu(false)
       .sizing(SizeOptions().withFractionWidth(1.0f).withFixedHeight(32.0f))
@@ -431,8 +433,8 @@ private:
 
   UiSystem ui;
   const DialogsPageEvents fEvents;
-  ModelTracker!DialogsPageModel tracker;
-  ModelTracker!TextEditModel titleTracker;
+  ModelReader!DialogsPageModel fReader;
+  ModelHandle!TextEditModel fTitleHandle;
   CheckboxStateModel keepModel;
   Widget root;
   Widget logLabel;
@@ -456,8 +458,8 @@ unittest {
     .rect(RectF(0, 0, 1280, 720))
     .build();
   auto layer = createDialogLayer(ui, parent);
-  auto tracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
-  auto page = new DialogsPage(ui, parent, tracker);
+  auto handle = ui.getModelStore().createShared!DialogsPageModel();
+  auto page = new DialogsPage(ui, parent, handle.reader());
   assert(page.getExportDialog().getParent() is layer);
   assert(page.getFileDialog().getParent() is layer);
   assert(!page.getExportDialog().visible && !page.getFileDialog().visible);

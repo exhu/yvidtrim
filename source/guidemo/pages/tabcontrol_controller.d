@@ -3,7 +3,7 @@
  */
 module guidemo.pages.tabcontrol_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, TabControlPageModel;
 import guidemo.pages.tabcontrol_page : TabControlPage, TabControlPageEvents,
   TabControlPageModels, getDefaultDynamicTabNames;
@@ -15,7 +15,7 @@ import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing TabControlPageController.
 alias TabControlPageControllerParams =
-  PageModelParams!(TabControlPage, TabControlPageModels);
+  PageControllerParams!(TabControlPage, TabControlPageModels);
 
 /// Maximum number of dynamic tabs.
 enum size_t maxDynamicTabs = 10;
@@ -51,7 +51,7 @@ final class TabControlPageController : DefaultController {
     if (!fDynamicTabs.getSlotId().isNull) {
       store.watchController(fDynamicTabs.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.tabControl, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.tabControl, page.formatStatus());
   }
 
   invariant {
@@ -59,7 +59,7 @@ final class TabControlPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.tabControl, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.tabControl, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

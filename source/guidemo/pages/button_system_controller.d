@@ -3,7 +3,7 @@
  */
 module guidemo.pages.button_system_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonSystemPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_system_page : ButtonSystemPage,
   ButtonSystemPageEvents;
@@ -14,7 +14,7 @@ import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing ButtonSystemPageController.
 alias ButtonSystemPageControllerParams =
-  PageModelParams!(ButtonSystemPage, ModelHandle!ButtonSystemPageModel);
+  PageControllerParams!(ButtonSystemPage, ModelHandle!ButtonSystemPageModel);
 
 /// Controller handling Page 4 system-driven button action and reset events.
 final class ButtonSystemPageController : DefaultController {
@@ -36,7 +36,7 @@ final class ButtonSystemPageController : DefaultController {
     if (!fModel.getSlotId().isNull) {
       store.watchController(fModel.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.buttonSystem, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.buttonSystem, page.formatStatus());
   }
 
   invariant {
@@ -44,7 +44,7 @@ final class ButtonSystemPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.buttonSystem, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.buttonSystem, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

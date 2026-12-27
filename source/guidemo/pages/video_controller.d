@@ -14,24 +14,24 @@ import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VideoPageModel;
 import guidemo.pages.video_page : VideoPage, VideoPageEvents,
-  VideoPageTrackers, nextVideoFit;
+  VideoPageModels, nextVideoFit;
 import guidemo.pages.video_producer : SyntheticFrameSource,
   SyntheticVideoFormat;
 import guidemo.pages.video_transport : TransportState, VideoTransport,
   VideoTransportParams;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.scrollbars : ScrollbarModel;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : Keycode, Scancode;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.video.frame_queue : VideoFrameQueue;
 import yguilib.video.producer : VideoProducer;
 import yguilib.widgets.video_comp : notifyVideoClockChanged;
 
 /// Parameters for constructing VideoPageController.
 alias VideoPageControllerParams =
-  PageControllerParams!(VideoPage, VideoPageTrackers);
+  PageControllerParams!(VideoPage, VideoPageModels);
 
 /// Seek distance of the -5 s / +5 s buttons in microseconds.
 enum long videoSeekStepUs = 5_000_000;
@@ -46,22 +46,31 @@ final class VideoPageController : DefaultController {
     assert(params.page !is null, "page must not be null");
     super(params.ui);
     fEvents = params.ui.getEvents().set!VideoPageEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker = ModelTracker!VideoPageModel.from(params.getTrackers().page);
-    this.progressTracker = ModelTracker!ScrollbarModel.from(
-      params.getTrackers().progress
-    );
-    this.page = params.page;
-    this.queue = params.getTrackers().queue;
-    const auto m = tracker.getModel();
+    fDemo = params.getDemo();
+    auto models = params.getModels();
+    fModel = models.page;
+    fProgress = models.progress;
+    page = params.page;
+    queue = models.queue;
+    const auto m = fModel.get();
     VideoTransportParams tp;
-    tp.withQueue(params.getTrackers().queue)
-      .withClock(params.getTrackers().clock)
+    tp.withQueue(models.queue)
+      .withClock(models.clock)
       .withDurationUs(m.durationUs)
       .withFrameDurationUs(1_000_000 / m.fps)
       .withOnClockChanged(() => notifyVideoClockChanged(page.getVideoWidget()));
-    this.transport = new VideoTransport(tp);
-    syncPageStatus(this.demoTracker, DemoPage.video, page.formatStatus());
+    transport = new VideoTransport(tp);
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    if (!fProgress.getSlotId().isNull) {
+      store.watchController(fProgress.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.video, page.formatStatus());
   }
 
   invariant {
@@ -80,47 +89,24 @@ final class VideoPageController : DefaultController {
     transport.close();
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    if (demoChanged) {
-      syncActivation();
-    }
-    const bool pageChanged = tracker.update();
-    const bool progressChanged = progressTracker.update();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.video,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || progressChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+  override void onModelsChanged() {
+    syncActivation();
+    syncPageStatus(fDemo, DemoPage.video, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
     if (ev.getKind() == AppEvent.Kind.keyDown
-        && isPageActive(demoTracker.getModel(), DemoPage.video)
+        && isPageActive(fDemo.get(), DemoPage.video)
         && isKey(ev, Keycode.c, Scancode.c)) {
-      auto m = tracker.edit();
-      m.mirrorFit = nextVideoFit(m.mirrorFit);
-      tracker.commit(m);
-      return HandleResult.consumedUpdate();
+      fModel.mutate((m) { m.mirrorFit = nextVideoFit(m.mirrorFit); });
+      return HandleResult.consumed();
     }
     if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
     }
     if (handleTransport(ev.getView().id) || handleStream(ev)) {
       syncModel();
-      requestUpdate();
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
@@ -169,7 +155,7 @@ private:
 
   /// Starts the producer on the first activation; pauses when leaving.
   void syncActivation() {
-    const bool active = isPageActive(demoTracker.getModel(), DemoPage.video);
+    const bool active = isPageActive(fDemo.get(), DemoPage.video);
     if (active && transport.getProducer() is null) {
       startProducer();
     } else if (!active && transport.getState().playing) {
@@ -184,7 +170,7 @@ private:
     import yguilib.events.app_event : ViewAppEventBuilder;
     import yguilib.uisystem : UiSystem;
 
-    const auto m = tracker.getModel();
+    const auto m = fModel.get();
     SyntheticVideoFormat fmt;
     fmt.withFps(m.fps).withDurationUs(m.durationUs);
     auto source = new SyntheticFrameSource(fmt);
@@ -208,30 +194,27 @@ private:
   /// Copies the transport state into the page and progress models.
   void syncModel() {
     const TransportState s = transport.getState();
-    auto m = tracker.edit();
-    m.playing = s.playing;
-    m.positionUs = s.positionUs;
-    m.pendingGeneration = s.pendingGeneration;
-    m.dragging = s.dragging;
-    m.resumeAfterDrag = s.resumeAfterDrag;
-    m.endOfStream = s.endOfStream;
-    tracker.commit(m);
+    fModel.mutate((m) {
+      m.playing = s.playing;
+      m.positionUs = s.positionUs;
+      m.pendingGeneration = s.pendingGeneration;
+      m.dragging = s.dragging;
+      m.resumeAfterDrag = s.resumeAfterDrag;
+      m.endOfStream = s.endOfStream;
+    });
 
     if (!s.dragging) {
-      const long ms =
-        progressTracker.getModel().clampValue(s.positionUs / 1000);
-      if (progressTracker.getModel().value != ms) {
-        auto pm = progressTracker.edit();
-        pm.value = ms;
-        progressTracker.commit(pm);
+      const long ms = fProgress.get().clampValue(s.positionUs / 1000);
+      if (fProgress.get().value != ms) {
+        fProgress.mutate((pm) { pm.value = ms; });
       }
     }
   }
 
   const VideoPageEvents fEvents;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!VideoPageModel tracker;
-  ModelTracker!ScrollbarModel progressTracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!VideoPageModel fModel;
+  ModelHandle!ScrollbarModel fProgress;
   VideoFrameQueue queue;
   VideoPage page;
   VideoTransport transport;
@@ -239,27 +222,29 @@ private:
 
 unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.builder : WidgetBuilder;
   import yguilib.render.render_types : RectF;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = WidgetBuilder.make(ui).name("testRoot")
     .rect(RectF(0, 0, 1280, 720)).build();
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto trackers = VideoPageTrackers.make();
-  auto page = new VideoPage(ui, root, trackers);
+  auto demoHandle = store.createShared!DemoModel();
+  auto models = VideoPageModels.make(store);
+  auto page = new VideoPage(ui, root, models);
   VideoPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(trackers)
+    .withDemo(demoHandle)
+    .withModels(models)
     .withPage(page);
   auto ctrl = new VideoPageController(params);
+  ui.pushController(ctrl);
   scope (exit) ctrl.onPop();
-  auto clock = trackers.clock;
+  auto clock = models.clock;
   long fakeUs = 0;
   clock.nowUsSource(() => fakeUs);
-  const auto m = trackers.page.getModel();
+  const auto m = models.page.get();
 
   import yguilib.controls.scrollbars : DragState, ScrollPos;
   import yguilib.video.frame : VideoEos;
@@ -282,15 +267,15 @@ unittest {
   assert(clock.getPaused() && !m.playing);
 
   // +5 s seeks: position, clock and a new pending generation.
-  const uint g0 = trackers.queue.getGeneration();
+  const uint g0 = models.queue.getGeneration();
   assert(sendAction(events.fwd5));
   assert(m.positionUs == 5_000_000);
   assert(clock.getNowUs() == 5_000_000);
   assert(m.pendingGeneration == g0 + 1);
-  assert(trackers.progress.getModel().value == 5_000);
+  assert(models.progress.get().value == 5_000);
   assert(sendAction(events.back5));
   assert(m.positionUs == 0);
-  assert(trackers.progress.getModel().value == 0);
+  assert(models.progress.get().value == 0);
   assert(sendAction(events.back5));
   assert(m.positionUs == 0, "clamped at 0");
 
@@ -300,17 +285,17 @@ unittest {
   assert(clock.getPaused() && !m.playing);
   assert(m.positionUs == 40_000);
   assert(clock.getNowUs() == 40_000);
-  assert(trackers.progress.getModel().value == 40);
+  assert(models.progress.get().value == 40);
   assert(sendAction(events.frameBack));
   assert(m.positionUs == 0);
-  assert(trackers.progress.getModel().value == 0);
+  assert(models.progress.get().value == 0);
   const uint gStep = m.pendingGeneration;
-  assert(gStep == trackers.queue.getGeneration());
+  assert(gStep == models.queue.getGeneration());
 
   // Scrollbar seek is in milliseconds.
   assert(sendEv(events.seek.make(null, ScrollPos(12_000))));
   assert(m.positionUs == 12_000_000);
-  assert(trackers.progress.getModel().value == 12_000);
+  assert(models.progress.get().value == 12_000);
 
   // Drag start pauses a playing clock; drag end resumes it and syncs
   // progress when clamped or mismatched.
@@ -320,11 +305,10 @@ unittest {
   assert(sendEv(
     events.presented.make(null, VideoPresented(15_000_000, m.pendingGeneration))
   ));
-  assert(trackers.progress.getModel().value
-    == 12_000, "deferred while dragging");
+  assert(models.progress.get().value == 12_000, "deferred while dragging");
   assert(sendEv(events.drag.make(null, DragState(false))));
   assert(!clock.getPaused() && m.playing && !m.dragging);
-  assert(trackers.progress.getModel().value == 15_000, "synced on drag end");
+  assert(models.progress.get().value == 15_000, "synced on drag end");
   assert(sendEv(events.seek.make(null, ScrollPos(12_000))));
   // A drag while paused stays paused.
   assert(sendAction(events.play));
@@ -336,10 +320,10 @@ unittest {
   const uint g = m.pendingGeneration;
   assert(sendEv(events.presented.make(null, VideoPresented(7_000_000, g - 1))));
   assert(m.positionUs == 12_000_000);
-  assert(trackers.progress.getModel().value == 12_000);
+  assert(models.progress.get().value == 12_000);
   assert(sendEv(events.presented.make(null, VideoPresented(12_040_000, g))));
   assert(m.positionUs == 12_040_000);
-  assert(trackers.progress.getModel().value == 12_040);
+  assert(models.progress.get().value == 12_040);
 
   // videoEos pauses once the last frame is shown.
   assert(sendEv(events.seek.make(null, ScrollPos(59_920))));
@@ -354,9 +338,8 @@ unittest {
     events.presented.make(null, VideoPresented(59_960_000, m.pendingGeneration))
   ));
   assert(clock.getPaused() && !m.playing);
-  assert(trackers.progress.getModel().value == 59_960);
-  assert(trackers.progress.getModel().value
-    == trackers.progress.getModel().getEffMax());
+  assert(models.progress.get().value == 59_960);
+  assert(models.progress.get().value == models.progress.get().getEffMax());
   // A seek clears the end-of-stream flag.
   assert(sendAction(events.frameBack));
   assert(!m.endOfStream && m.positionUs == 59_920_000);
@@ -379,10 +362,9 @@ unittest {
   );
   assert(!ctrl.handleEvent(keyC).consume, "page inactive");
   assert(m.mirrorFit == VideoFit.cover);
-  auto dmActive = demoTracker.edit();
-  dmActive.activePage = DemoPage.video;
-  // No ctrl.update(): activation would start the producer thread.
-  demoTracker.commit(dmActive);
+  // Set activePage directly on the model to avoid running onModelsChanged
+  // (which would start the producer thread).
+  (cast(DemoModel) demoHandle.get()).activePage = DemoPage.video;
   assert(ctrl.handleEvent(keyC).consume);
   assert(m.mirrorFit == VideoFit.stretch);
   assert(ctrl.handleEvent(keyC).consume);
@@ -392,20 +374,17 @@ unittest {
 
   // Leaving the page pauses; no producer was started.
   assert(ctrl.transport.getProducer() is null);
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.layoutPainter;
-  demoTracker.commit(dm);
-  ctrl.update();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.layoutPainter; });
+  runQueuedEvents(ui);
   assert(clock.getPaused() && !m.playing);
 }
 
-// Phase 3 oldest-to-newest order: ScrollbarWidgetViewController.updateView()
-// runs before VideoPageController.updateView() and still sees EOS at once.
+// ModelStore notifications sync scrollbar state at EOS immediately.
 unittest {
   import yguilib.controls.scrollbars : registerScrollbars;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.render.render_types : RectF;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
   import yguilib.widgets.builder : WidgetBuilder;
 
@@ -422,17 +401,18 @@ unittest {
   }
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto sbCtrl = registerScrollbars(ui);
   ui.pushController(sbCtrl);
   auto root = WidgetBuilder.make(ui).name("testRoot")
     .rect(RectF(0, 0, 1280, 720)).build();
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto trackers = VideoPageTrackers.make();
-  auto page = new VideoPage(ui, root, trackers);
+  auto demoHandle = store.createShared!DemoModel();
+  auto models = VideoPageModels.make(store);
+  auto page = new VideoPage(ui, root, models);
   VideoPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(trackers)
+    .withDemo(demoHandle)
+    .withModels(models)
     .withPage(page);
   auto ctrl = new VideoPageController(params);
   scope (exit) ctrl.onPop();
@@ -456,18 +436,12 @@ unittest {
 
   assert(sendEv(events.seek.make(null, ScrollPos(59_920))));
   assert(sendAction(events.play));
-  const uint gen = trackers.page.getModel().pendingGeneration;
+  const uint gen = models.page.get().pendingGeneration;
   assert(sendEv(events.eos.make(null, VideoEos(gen))));
   assert(sendEv(
     events.presented.make(null, VideoPresented(59_960_000, gen))
   ));
 
-  // Scrollbar view updates before ctrl.updateView() in Phase 3.
-  assert(ctrl.update() == Effects.withView());
-  import yguilib.controls.scrollbars : ScrollbarWidgetView,
-    scrollbarWidgetViewName;
-  import yguilib.widgets.widget_view : findWidgetView;
-  findWidgetView!ScrollbarWidgetView(ui, scrollbarWidgetViewName).update();
+  runQueuedEvents(ui);
   assert(!incBtn.inputEnabled, "increment arrow disables at EOS");
-  ctrl.updateView();
 }

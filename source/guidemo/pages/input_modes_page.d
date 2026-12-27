@@ -8,7 +8,7 @@ module guidemo.pages.input_modes_page;
 import guidemo.common : bodyTextColor, frameBorderColor, highlightTextColor,
   hintTextColor, makeSectionCard, noteBgColor, noteBorderColor,
   positiveTextColor, tintBg, tintLine, tintText;
-import yguilib.commands.context : InputContext, InputMode,
+import yguilib.commands.context : InputContext, InputMode, InputStateModel,
   capturedInputContext;
 import yguilib.commands.registry : CommandBindingsModel, CommandDef,
   CommandInfo, CommandRegistry, GamepadBinding, InputTrigger, KeyBinding,
@@ -20,7 +20,8 @@ import yguilib.events.gamepad : GamepadButton;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.mouse : MouseButton, MouseChord;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model : VersionedModel;
+import yguilib.model_store : ModelReader;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.canvas_types : FillStyle, LineCap, StrokeStyle;
 import yguilib.render.path2d : Path2d;
@@ -216,11 +217,11 @@ final class InputModesPageModel : VersionedModel {
 final class InputModesPage {
   @disable this();
 
-  /// Constructs InputModesPage with an externally created `modelTracker`.
+  /// Constructs InputModesPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!InputModesPageModel modelTracker
+    ModelReader!InputModesPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -229,8 +230,9 @@ final class InputModesPage {
     fEvents = ui.getEvents().registerSet!InputModesPageEvents(
       "guidemo.inputmodes"
     );
-    tracker = ModelTracker!InputModesPageModel.from(modelTracker);
-    bindingsTracker = ModelTracker!CommandBindingsModel(
+    fReader = reader;
+    fInputReader = ModelReader!InputStateModel(ui.getInputState());
+    fBindingsReader = ModelReader!CommandBindingsModel(
       ui.getCommands().getBindingsModel()
     );
 
@@ -247,6 +249,17 @@ final class InputModesPage {
     syncBindingsDisplay();
     syncHudDisplay();
     syncOverlayDisplay();
+
+    auto store = ui.getModelStore();
+    foreach (slot; [
+      fReader.getSlotId(),
+      fInputReader.getSlotId(),
+      fBindingsReader.getSlotId(),
+    ]) {
+      if (!slot.isNull) {
+        store.watchWidgetView(slot, root, &update);
+      }
+    }
   }
 
   invariant {
@@ -255,10 +268,14 @@ final class InputModesPage {
     assert(modeLabel !is null);
   }
 
-  /// Syncs page widgets from model, command bindings, and live InputMode.
+  /// Syncs page widgets from model, command bindings, and InputStateModel.
   void update() {
-    const bool modelChanged = tracker.update();
-    const bool bindingsChanged = bindingsTracker.update();
+    const bool modelChanged = fReader.changed();
+    const bool inputChanged = fInputReader.changed();
+    const bool bindingsChanged = fBindingsReader.changed();
+    if (!modelChanged && !inputChanged && !bindingsChanged) {
+      return;
+    }
     if (modelChanged) {
       arenaViewport.update(WidgetUpdateScope.visuals);
       syncOverlayDisplay();
@@ -274,11 +291,12 @@ final class InputModesPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
+    const auto inp = fInputReader.get();
     return format(
       "Mode: %s | Contexts: %s | Last: %s",
-      inputModeName(ui.getInputMode()),
-      formatContextChain(ui.getInputContexts()),
+      inputModeName(inp.getInputMode()),
+      formatContextChain(inp.getInputContexts()),
       m.lastCommandName
     );
   }
@@ -487,7 +505,7 @@ private:
       .parent(card)
       .name("rebindStatusLabel")
       .rect(RectF(14, 240, 456, 20))
-      .text(tracker.getModel().rebindStatus)
+      .text(fReader.get().rebindStatus)
       .textColor(highlightTextColor)
       .fontSize(11.5f)
       .build();
@@ -517,7 +535,7 @@ private:
       .parent(card)
       .name("jsonStatusLabel")
       .rect(RectF(14, 308, 456, 22))
-      .text(tracker.getModel().jsonStatus)
+      .text(fReader.get().jsonStatus)
       .textColor(hintTextColor)
       .fontSize(11.5f)
       .build();
@@ -720,7 +738,7 @@ private:
 
   void syncBindingsDisplay() {
     auto reg = ui.getCommands();
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     foreach (i; 0 .. rebindableCommandCount) {
       const string sc = reg.shortcutText(fCommands.rebindableAt(i).id);
       const string shown = sc.length > 0 ? sc : "(unbound)";
@@ -733,7 +751,7 @@ private:
   }
 
   void syncRebindStatusDisplay() {
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     updateCaption(rebindStatusLabel, m.rebindStatus);
     updateCaption(jsonStatusLabel, m.jsonStatus);
   }
@@ -741,11 +759,12 @@ private:
   void syncHudDisplay() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
+    const auto inp = fInputReader.get();
     const string modeLine = format(
       "InputMode: %s   |   Contexts: %s",
-      inputModeName(ui.getInputMode()),
-      formatContextChain(ui.getInputContexts())
+      inputModeName(inp.getInputMode()),
+      formatContextChain(inp.getInputContexts())
     );
     updateCaption(modeLabel, modeLine);
 
@@ -778,7 +797,7 @@ private:
   void syncOverlayDisplay() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     const bool showInv = m.activeOverlay == InputModesOverlay.inventory;
     const bool showSpells = m.activeOverlay == InputModesOverlay.spells;
     updateVisibility(overlayIdleLabel, !showInv && !showSpells);
@@ -814,7 +833,7 @@ private:
 
   void drawArena(Renderer renderer, in Widget w) {
     auto c = renderer.getCanvas();
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     drawArenaGrid(c);
     drawArenaEffects(c, m);
     drawArenaPlayerAndAim(c, m);
@@ -949,8 +968,9 @@ private:
   UiSystem ui;
   const InputModesCommands fCommands;
   const InputModesPageEvents fEvents;
-  ModelTracker!InputModesPageModel tracker;
-  ModelTracker!CommandBindingsModel bindingsTracker;
+  ModelReader!InputModesPageModel fReader;
+  ModelReader!InputStateModel fInputReader;
+  ModelReader!CommandBindingsModel fBindingsReader;
 
   Widget root;
   Widget arenaViewport;

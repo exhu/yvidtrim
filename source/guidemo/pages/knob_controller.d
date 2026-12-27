@@ -4,7 +4,7 @@
  */
 module guidemo.pages.knob_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, KnobPageModel;
 import guidemo.pages.knob_page : KnobPage, KnobPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
@@ -18,7 +18,7 @@ enum float knobSensitivity = 0.01f;
 
 /// Parameters for constructing KnobPageController.
 alias KnobPageControllerParams =
-  PageModelParams!(KnobPage, ModelHandle!KnobPageModel);
+  PageControllerParams!(KnobPage, ModelHandle!KnobPageModel);
 
 /// Controller translating locked-cursor drag deltas into knob value changes.
 final class KnobPageController : DefaultController {
@@ -40,7 +40,7 @@ final class KnobPageController : DefaultController {
     if (!fModel.getSlotId().isNull) {
       store.watchController(fModel.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.knob, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.knob, page.formatStatus());
   }
 
   invariant {
@@ -48,7 +48,7 @@ final class KnobPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.knob, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.knob, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

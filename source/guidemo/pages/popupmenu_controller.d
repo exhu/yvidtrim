@@ -9,17 +9,17 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, PopupMenuPageModel;
 import guidemo.pages.popupmenu_page : PopupMenuDemoCommands, PopupMenuPage,
   PopupMenuPageEvents;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventRegistry;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : PointF;
 import yguilib.widgets.input_comp : MouseEvent;
 
 /// Parameters for constructing PopupMenuPageController.
 alias PopupMenuPageControllerParams =
-  PageControllerParams!(PopupMenuPage, ModelTracker!PopupMenuPageModel);
+  PageControllerParams!(PopupMenuPage, ModelHandle!PopupMenuPageModel);
 
 /// Mouse button that opens the menus (right).
 enum ubyte menuMouseButton = 3;
@@ -36,44 +36,34 @@ final class PopupMenuPageController : DefaultController {
     fEvents = params.ui.getEvents().set!PopupMenuPageEvents();
     fCommands =
       params.ui.getCommands().getEventRegistry().set!PopupMenuDemoCommands();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker = ModelTracker!PopupMenuPageModel.from(params.getTrackers());
-    this.page = params.page;
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
     params.ui.getCommands().getStateModel().setChecked(
-      fCommands.wordWrap.id, this.tracker.getModel().wordWrap
+      fCommands.wordWrap.id, fModel.get().wordWrap
     );
-    syncPageStatus(this.demoTracker, DemoPage.popupMenu, page.formatStatus());
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.popupMenu, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    if (!isPageActive(demoTracker.getModel(), DemoPage.popupMenu)) {
+  override void onModelsChanged() {
+    if (!isPageActive(fDemo.get(), DemoPage.popupMenu)) {
       // An open menu keeps its controller on the stack: close it with the
       // page.
       page.getEditMenu().close();
       page.getFileMenu().close();
     }
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.popupMenu,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+    syncPageStatus(fDemo, DemoPage.popupMenu, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -144,46 +134,46 @@ private:
   }
 
   HandleResult toggleClipboard() {
-    auto m = tracker.edit();
-    m.clipboardHasText = !m.clipboardHasText;
-    m.lastEvent = m.clipboardHasText
-      ? "clipboard: has text"
-      : "clipboard: empty";
-    tracker.commit(m);
-    return updated();
+    fModel.mutate((m) {
+      m.clipboardHasText = !m.clipboardHasText;
+      m.lastEvent = m.clipboardHasText
+        ? "clipboard: has text"
+        : "clipboard: empty";
+    });
+    return HandleResult.consumed();
   }
 
   HandleResult toggleWordWrap() {
-    auto m = tracker.edit();
-    m.wordWrap = !m.wordWrap;
-    m.lastEvent = m.wordWrap ? "wordWrap: ON" : "wordWrap: OFF";
-    m.activations++;
-    tracker.commit(m);
+    fModel.mutate((m) {
+      m.wordWrap = !m.wordWrap;
+      m.lastEvent = m.wordWrap ? "wordWrap: ON" : "wordWrap: OFF";
+      m.activations++;
+    });
     getUiSystem().getCommands().getStateModel().setChecked(
-      fCommands.wordWrap.id, tracker.getModel().wordWrap
+      fCommands.wordWrap.id, fModel.get().wordWrap
     );
     actedSinceOpen = true;
-    return updated();
+    return HandleResult.consumed();
   }
 
   /// Records `description` as the last event; counts it when `activation`.
   void logEvent(string description, bool activation) {
-    auto m = tracker.edit();
-    m.lastEvent = description;
-    if (activation) {
-      m.activations++;
-    }
-    tracker.commit(m);
+    fModel.mutate((m) {
+      m.lastEvent = description;
+      if (activation) {
+        m.activations++;
+      }
+    });
   }
 
   static HandleResult updated() {
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   const PopupMenuPageEvents fEvents;
   const PopupMenuDemoCommands fCommands;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!PopupMenuPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!PopupMenuPageModel fModel;
   PopupMenuPage page;
   /// True after an activation until the following closed event.
   bool actedSinceOpen;
@@ -538,13 +528,19 @@ unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.widgets.switcher_comp : SwitcherModel;
 
+  void drainModels(StackUi stackUi, PopupMenuPageController pageCtrl) {
+    import yguilib.uisystem : runQueuedEvents;
+
+    pageCtrl.onModelsChanged();
+    runQueuedEvents(stackUi.inner);
+  }
+
   auto ui = new StackUi();
   const cmds = registerGuidemoCommands(ui);
   auto store = ui.getModelStore();
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.popupMenu;
   auto demoHandle = store.registerShared(demoModel);
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
   auto tabsHandle =
     store.registerShared(createHeaderTabsModel(DemoPage.popupMenu));
   auto pagesModel = new SwitcherModel();
@@ -567,12 +563,14 @@ unittest {
   ui.pushController(demoCtrl);
 
   auto menuLayer = ui.getPopupMenuLayer();
-  auto pageTracker = ModelTracker!PopupMenuPageModel(new PopupMenuPageModel());
-  auto page = new PopupMenuPage(ui, demoView.getContentWidget(), pageTracker);
+  auto pageHandle = store.createShared!PopupMenuPageModel();
+  auto page = new PopupMenuPage(
+    ui, demoView.getContentWidget(), pageHandle.reader()
+  );
   PopupMenuPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new PopupMenuPageController(params);
   ui.pushController(ctrl);
@@ -590,20 +588,19 @@ unittest {
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 100, 150));
   assert(edit.isOpen() && ui.stack.length == 3);
   assert(!page.getFileMenu().isOpen());
-  assert(pageTracker.getModel().lastEvent == "edit: opened");
+  assert(pageHandle.get().lastEvent == "edit: opened");
 
   // Down + Enter activates Cut: logged by id and counted.
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.return_, Scancode.return_));
   assert(!edit.isOpen() && ui.stack.length == 2);
-  assert(pageTracker.getModel().lastEvent == "edit: cut");
-  assert(pageTracker.getModel().activations == 1);
+  assert(pageHandle.get().lastEvent == "edit: cut");
+  assert(pageHandle.get().activations == 1);
 
   // The clipboard toggle disables Paste: Up from End skips it.
   ui.send(ViewAppEventBuilder(events.clipboardToggle).build());
-  assert(!pageTracker.getModel().clipboardHasText);
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  assert(!pageHandle.get().clipboardHasText);
+  drainModels(ui, ctrl);
   assert(!edit.getItemEnabled(2));
   ui.send(pressEvent(events.editAreaDown, menuMouseButton, 90, 90));
   ui.send(keyDownEvent(Keycode.end, Scancode.end));
@@ -616,9 +613,9 @@ unittest {
   // Esc while open closes the menu only; guidemo does not quit.
   ui.send(keyDownEvent(Keycode.escape, Scancode.escape));
   assert(!edit.isOpen() && ui.stack.length == 2);
-  assert(!ui.quitSeen && !demoTracker.getModel().quitRequested);
-  assert(pageTracker.getModel().lastEvent == "edit: closed");
-  assert(pageTracker.getModel().activations == 1);
+  assert(!ui.quitSeen && !demoHandle.get().quitRequested);
+  assert(pageHandle.get().lastEvent == "edit: closed");
+  assert(pageHandle.get().activations == 1);
 
   // The File menu logs its item ids; Save is permanently disabled.
   auto file = page.getFileMenu();
@@ -629,27 +626,23 @@ unittest {
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.down, Scancode.down));
   ui.send(keyDownEvent(Keycode.return_, Scancode.return_));
-  assert(pageTracker.getModel().lastEvent == "file: saveAs");
-  assert(pageTracker.getModel().activations == 2);
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  assert(pageHandle.get().lastEvent == "file: saveAs");
+  assert(pageHandle.get().activations == 2);
+  drainModels(ui, ctrl);
   assert(page.getLogLabelWidget().components.textLabel.caption ==
     "Last event: file: saveAs\nActivations: 2\n" ~
     "Clipboard: empty (Paste disabled)");
-  assert(demoTracker.getModel().statusText ==
+  assert(demoHandle.get().statusText ==
     "Page 14: Popup Menu | Activations: 2 | Last: file: saveAs");
 
   // Switching pages while a menu is open closes it with the page.
   ui.send(pressEvent(events.fileAreaDown, menuMouseButton, 50, 50));
   assert(file.isOpen() && ui.stack.length == 3);
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.textEdit;
-  demoTracker.commit(dm);
-  ctrl.update();
-  ctrl.updateView();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.textEdit; });
+  drainModels(ui, ctrl);
   assert(!file.isOpen() && ui.stack.length == 2);
   ui.send(AppEvent(AppEvent.Kind.update));
-  assert(pageTracker.getModel().lastEvent == "file: closed");
+  assert(pageHandle.get().lastEvent == "file: closed");
 
   // Without an open menu Esc (bound to quit) quits guidemo.
   assert(ui.getCommands().findKeyBinding(
@@ -658,5 +651,5 @@ unittest {
   ui.send(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
   )));
-  assert(ui.quitSeen && demoTracker.getModel().quitRequested);
+  assert(ui.quitSeen && demoHandle.get().quitRequested);
 }

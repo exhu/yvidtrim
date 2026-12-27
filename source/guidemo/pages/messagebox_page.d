@@ -21,7 +21,7 @@ import yguilib.controls.message_box : MessageBoxBuilder, MessageBoxButtons,
   MessageBoxIcon;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -61,13 +61,13 @@ enum string messageBoxLongMessage =
 final class MessageBoxPage {
   @disable this();
 
-  /// Constructs MessageBoxPage with an externally created `modelTracker`.
+  /// Constructs MessageBoxPage with a read-only model `reader`.
   /// The standard controls, the popup menu layer and the dialog layer must
   /// exist.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!MessageBoxPageModel modelTracker
+    ModelReader!MessageBoxPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -76,12 +76,12 @@ final class MessageBoxPage {
     fEvents = ui.getEvents().registerSet!MessageBoxPageEvents(
       "guidemo.messagebox"
     );
-    tracker = ModelTracker!MessageBoxPageModel.from(modelTracker);
+    fReader = reader;
     helpModel = new CheckboxStateModel();
     longModel = new CheckboxStateModel();
-    // Not `syncModels()`: the invariant does not hold yet.
-    helpModel.setChecked(tracker.getModel().helpButton);
-    longModel.setChecked(tracker.getModel().longMessage);
+    // Not `syncControlModels()`: the invariant does not hold yet.
+    helpModel.setChecked(fReader.get().helpButton);
+    longModel.setChecked(fReader.get().longMessage);
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("messageBoxPage")
@@ -90,6 +90,9 @@ final class MessageBoxPage {
 
     buildOptionsSection();
     buildLogSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -100,15 +103,15 @@ final class MessageBoxPage {
   }
 
   /// Sets the checkbox models from the page model. Call from
-  /// `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    helpModel.setChecked(tracker.getModel().helpButton);
-    longModel.setChecked(tracker.getModel().longMessage);
+  /// `Controller.onModelsChanged()`, never from view `update()`.
+  void syncControlModels() {
+    helpModel.setChecked(fReader.get().helpButton);
+    longModel.setChecked(fReader.get().longMessage);
   }
 
   /// Syncs the log label from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
     updateCaption(logLabel, getLogText());
@@ -122,7 +125,7 @@ final class MessageBoxPage {
     if (box !is null && !box.getReleased()) {
       ui.releaseWidget(box);
     }
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     MessageBoxBuilder b;
     box = b.namePrefix(messageBoxPagePrefix)
       .title(m.longMessage ? "Export failed" : "guidemo")
@@ -143,7 +146,7 @@ final class MessageBoxPage {
 
   /// Returns the status bar text for this page.
   string formatStatus() {
-    return "Last result: " ~ tracker.getModel().lastResult;
+    return "Last result: " ~ fReader.get().lastResult;
   }
 
   /// Returns the page root widget.
@@ -163,7 +166,7 @@ final class MessageBoxPage {
 
 private:
   string getLogText() {
-    return "Last result: " ~ tracker.getModel().lastResult;
+    return "Last result: " ~ fReader.get().lastResult;
   }
 
   void buildOptionsSection() {
@@ -174,7 +177,7 @@ private:
       "1. Message box options",
       "messageBoxOptionsCard"
     );
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     buildPick(card, "messageBoxButtonsPick", "Buttons", 40.0f, [
       "OK", "OK / Cancel", "Abort / Retry / Ignore", "Yes / No / Cancel",
       "Yes / No", "Retry / Cancel", "Cancel / Try Again / Continue"
@@ -223,10 +226,10 @@ private:
     auto model = new ComboBoxModel();
     model.items = items;
     model.selected = selected;
-    auto boxTracker = ModelTracker!ComboBoxModel(model);
+    auto boxHandle = ui.getModelStore().registerShared(model);
     ComboBoxBuilder pick;
     pick.name(pickName)
-      .tracker(boxTracker)
+      .modelHandle(boxHandle)
       .changedEvent(changed)
       .build(ui, card, RectF(150, top, 260, 30));
   }
@@ -279,7 +282,7 @@ private:
 
   UiSystem ui;
   const MessageBoxPageEvents fEvents;
-  ModelTracker!MessageBoxPageModel tracker;
+  ModelReader!MessageBoxPageModel fReader;
   CheckboxStateModel helpModel;
   CheckboxStateModel longModel;
   Widget root;
@@ -305,19 +308,19 @@ unittest {
     .build();
   auto layer = createDialogLayer(ui, parent);
   createPopupMenuLayer(ui, parent);
-  auto tracker = ModelTracker!MessageBoxPageModel(new MessageBoxPageModel());
-  auto page = new MessageBoxPage(ui, parent, tracker);
+  auto handle = ui.getModelStore().createShared!MessageBoxPageModel();
+  auto page = new MessageBoxPage(ui, parent, handle.reader());
   assert(page.getBox() is null);
 
   auto first = page.rebuildBox();
   assert(first.getParent() is layer && !first.visible);
   assert(first.name == "demoMessageBoxCard");
 
-  auto m = tracker.edit();
-  m.buttons = MessageBoxButtons.ok;
-  m.icon = MessageBoxIcon.none;
-  m.helpButton = true;
-  tracker.commit(m);
+  handle.mutate((m) {
+    m.buttons = MessageBoxButtons.ok;
+    m.icon = MessageBoxIcon.none;
+    m.helpButton = true;
+  });
   auto second = page.rebuildBox();
   assert(first.getReleased() && page.getBox() is second);
   assert(layer.getChildren().length == 1);

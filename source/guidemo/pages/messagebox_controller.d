@@ -8,19 +8,19 @@ import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, MessageBoxPageModel;
 import guidemo.pages.messagebox_page : MessageBoxPage, MessageBoxPageEvents;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.combobox : ComboBoxSelection;
 import yguilib.controls.dialog : closeDialog, showDialog;
 import yguilib.controls.message_box : MessageBoxButtons, MessageBoxEvents,
   MessageBoxIcon;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.widgets.widget : Widget;
 
 /// Parameters for constructing MessageBoxPageController.
 alias MessageBoxPageControllerParams =
-  PageControllerParams!(MessageBoxPage, ModelTracker!MessageBoxPageModel);
+  PageControllerParams!(MessageBoxPage, ModelHandle!MessageBoxPageModel);
 
 /// Controller driving the Page 17 options and message box.
 final class MessageBoxPageController : DefaultController {
@@ -33,47 +33,31 @@ final class MessageBoxPageController : DefaultController {
     super(params.ui);
     fEvents = params.ui.getEvents().set!MessageBoxPageEvents();
     fBoxEvents = params.ui.getEvents().set!MessageBoxEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker =
-      ModelTracker!MessageBoxPageModel.from(params.getTrackers());
-    this.page = params.page;
-    syncPageStatus(
-      this.demoTracker, DemoPage.messageBox, page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.messageBox, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    if (pageChanged) {
-      page.syncModels();
-    }
+  override void onModelsChanged() {
+    page.syncControlModels();
     Widget box = page.getBox();
-    if (box !is null &&
-        !isPageActive(demoTracker.getModel(), DemoPage.messageBox)) {
+    if (box !is null && !isPageActive(fDemo.get(), DemoPage.messageBox)) {
       // The dialog layer is shared: close this page's box with it.
       closeDialog(getUiSystem(), box);
     }
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.messageBox,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+    syncPageStatus(fDemo, DemoPage.messageBox, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -83,7 +67,7 @@ final class MessageBoxPageController : DefaultController {
     const EventId id = ev.getView().id;
     if (id == fEvents.show) {
       showDialog(getUiSystem(), page.rebuildBox());
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (id == fEvents.buttonsChanged || id == fEvents.iconChanged ||
         id == fEvents.defaultChanged) {
@@ -102,46 +86,44 @@ final class MessageBoxPageController : DefaultController {
 
 private:
   HandleResult pick(EventId id, size_t index) {
-    auto m = tracker.edit();
-    if (id == fEvents.buttonsChanged) {
-      m.buttons = cast(MessageBoxButtons) index;
-    } else if (id == fEvents.iconChanged) {
-      m.icon = cast(MessageBoxIcon) index;
-    } else {
-      m.defaultButton = cast(int) index + 1;
-    }
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) {
+      if (id == fEvents.buttonsChanged) {
+        m.buttons = cast(MessageBoxButtons) index;
+      } else if (id == fEvents.iconChanged) {
+        m.icon = cast(MessageBoxIcon) index;
+      } else {
+        m.defaultButton = cast(int) index + 1;
+      }
+    });
+    return HandleResult.consumed();
   }
 
   HandleResult toggle(EventId id) {
-    auto m = tracker.edit();
-    if (id == fEvents.helpToggle) {
-      m.helpButton = !m.helpButton;
-    } else {
-      m.longMessage = !m.longMessage;
-    }
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) {
+      if (id == fEvents.helpToggle) {
+        m.helpButton = !m.helpButton;
+      } else {
+        m.longMessage = !m.longMessage;
+      }
+    });
+    return HandleResult.consumed();
   }
 
   HandleResult logResult(AppEvent ev) {
     import std.conv : to;
 
     const string result = fBoxEvents.result.payload(ev).to!string;
-    if (tracker.getModel().lastResult == result) {
+    if (fModel.get().lastResult == result) {
       return HandleResult.consumed();
     }
-    auto m = tracker.edit();
-    m.lastResult = result;
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) { m.lastResult = result; });
+    return HandleResult.consumed();
   }
 
   const MessageBoxPageEvents fEvents;
   const MessageBoxEvents fBoxEvents;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!MessageBoxPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!MessageBoxPageModel fModel;
   MessageBoxPage page;
 }
 
@@ -167,7 +149,6 @@ unittest {
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.messageBox;
   auto demoHandle = store.registerShared(demoModel);
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
   auto tabsHandle =
     store.registerShared(createHeaderTabsModel(DemoPage.messageBox));
   auto pagesModel = new SwitcherModel();
@@ -180,14 +161,13 @@ unittest {
     .withTabsHandle(tabsHandle)
     .withPagesModel(pagesModel);
   auto demoView = new DemoView(viewParams);
-  auto pageTracker =
-    ModelTracker!MessageBoxPageModel(new MessageBoxPageModel());
+  auto pageHandle = store.createShared!MessageBoxPageModel();
   auto page =
-    new MessageBoxPage(ui, demoView.getContentWidget(), pageTracker);
+    new MessageBoxPage(ui, demoView.getContentWidget(), pageHandle.reader());
   MessageBoxPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new MessageBoxPageController(params);
   ui.pushController(ctrl);
@@ -244,7 +224,7 @@ unittest {
   send(events.helpToggle);
   send(events.longToggle);
   assert(hasMark("messageBoxHelpCb") && hasMark("messageBoxLongCb"));
-  const m = pageTracker.getModel();
+  const m = pageHandle.get();
   assert(m.buttons == MessageBoxButtons.okCancel);
   assert(m.icon == MessageBoxIcon.error && m.defaultButton == 2);
   assert(m.helpButton && m.longMessage);
@@ -261,11 +241,10 @@ unittest {
   assert(m.lastResult == "help" && activeDialog(ui) is box);
   press("demoMessageBoxCancelBtn");
   assert(m.lastResult == "cancel" && activeDialog(ui) is null);
-  ctrl.update();
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getLogLabelWidget().components.textLabel.caption ==
     "Last result: cancel");
-  assert(demoTracker.getModel().statusText ==
+  assert(demoHandle.get().statusText ==
     "Page 17: Message Box | Last result: cancel");
 
   // Another owner's result is left alone.
@@ -276,9 +255,7 @@ unittest {
   // "Show" again replaces the box; switching pages closes it.
   send(events.show);
   assert(box.getReleased() && activeDialog(ui) is page.getBox());
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.dialogs;
-  demoTracker.commit(dm);
-  ctrl.update();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.dialogs; });
+  runQueuedEvents(ui);
   assert(!isDialogOpen(ui, page.getBox()));
 }

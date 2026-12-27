@@ -10,7 +10,7 @@ import guidemo.model : TextEditPageModel;
 import yguilib.controls.text_input : TextInputBuilder;
 import yguilib.events.event_id : EventId;
 import yguilib.widgets.text_edit_comp : TextEditModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle, ModelReader, ModelStore;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -29,37 +29,27 @@ struct TextEditPageEvents {
   EventId clipboardSelection;
 }
 
-/// Trackers shared by the Page 13 view and controller.
-struct TextEditPageTrackers {
-  ModelTracker!TextEditPageModel page;
-  ModelTracker!TextEditModel any;
-  ModelTracker!TextEditModel timecode;
-  ModelTracker!TextEditModel fileName;
-  ModelTracker!TextEditModel clipboard;
+/// Models shared by the Page 13 view and controller.
+struct TextEditPageModels {
+  ModelHandle!TextEditPageModel page;
+  ModelHandle!TextEditModel any;
+  ModelHandle!TextEditModel timecode;
+  ModelHandle!TextEditModel fileName;
+  ModelHandle!TextEditModel clipboard;
 
-  /// Creates trackers with the initial models.
-  static TextEditPageTrackers make() {
-    return TextEditPageTrackers(
-      ModelTracker!TextEditPageModel(new TextEditPageModel()),
-      ModelTracker!TextEditModel(
+  /// Creates and registers the initial models in `store`.
+  static TextEditPageModels make(ModelStore store) {
+    assert(store !is null, "store must not be null");
+    return TextEditPageModels(
+      store.createShared!TextEditPageModel(),
+      store.registerShared(
         editModelWithText("Hello, 日本語 한국어 Ελληνικά 😀")
       ),
-      ModelTracker!TextEditModel(editModelWithText("00:01:23.500")),
-      ModelTracker!TextEditModel(editModelWithText("clip-001.mp4")),
-      ModelTracker!TextEditModel(
+      store.registerShared(editModelWithText("00:01:23.500")),
+      store.registerShared(editModelWithText("clip-001.mp4")),
+      store.registerShared(
         editModelWithText("Right-click or Ctrl+C/V/X")
       )
-    );
-  }
-
-  /// Copies `other` with independent per-holder versions.
-  static TextEditPageTrackers from(ref TextEditPageTrackers other) {
-    return TextEditPageTrackers(
-      ModelTracker!TextEditPageModel.from(other.page),
-      ModelTracker!TextEditModel.from(other.any),
-      ModelTracker!TextEditModel.from(other.timecode),
-      ModelTracker!TextEditModel.from(other.fileName),
-      ModelTracker!TextEditModel.from(other.clipboard)
     );
   }
 }
@@ -68,42 +58,28 @@ struct TextEditPageTrackers {
 final class TextEditPage {
   @disable this();
 
-  /// Constructs TextEditPage sharing models with `trackers`.
-  this(UiSystem ui, Widget parent, ref TextEditPageTrackers trackers) {
+  /// Constructs TextEditPage sharing models with `models`.
+  this(UiSystem ui, Widget parent, TextEditPageModels models) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
     fEvents = ui.getEvents().registerSet!TextEditPageEvents("guidemo.textEdit");
-    this.trackers = TextEditPageTrackers.from(trackers);
+    fPageReader = models.page.reader();
+    fAnyReader = models.any.reader();
+    fTimecodeReader = models.timecode.reader();
+    fFileNameReader = models.fileName.reader();
+    fClipboardReader = models.clipboard.reader();
     root = new Widget(ui.nextWidgetId());
     root.name = "textEditPage";
     root.rect = RectF(0, 0, 1280, 720);
     parent.addChild(root);
-    import yguilib.model_store : ModelStore;
-
-    auto store = ui.getModelStore();
-    static void registerTracker(
-      ModelStore s,
-      Widget owner,
-      ref ModelTracker!TextEditModel tr
-    ) {
-      if (!tr.getModel().isRegisteredInStore()) {
-        auto m = tr.edit();
-        s.registerForWidget(owner, m);
-        tr.commit(m);
-      }
-    }
-    registerTracker(store, root, this.trackers.any);
-    registerTracker(store, root, this.trackers.timecode);
-    registerTracker(store, root, this.trackers.fileName);
-    registerTracker(store, root, this.trackers.clipboard);
 
     auto anyW = buildEditSection(
       EditSection(
         RectF(20, 68, 605, 170), "1. Any text", "textEditAny",
         "Accepts any text; Enter or focus loss commits it to the model."
       ),
-      this.trackers.any,
+      models.any,
       fEvents.anyEdited,
       fEvents.anySelection
     );
@@ -114,7 +90,7 @@ final class TextEditPage {
         RectF(20, 252, 605, 170), "2. Timecode", "textEditTimecode",
         "Only digits, ':' and '.' (e.g. 00:01:23.500); else rejected."
       ),
-      this.trackers.timecode,
+      models.timecode,
       fEvents.timecodeEdited,
       fEvents.timecodeSelection
     );
@@ -125,7 +101,7 @@ final class TextEditPage {
         RectF(20, 436, 605, 170), "3. File name", "textEditFileName",
         "The characters / \\ : * ? \" < > | are stripped on commit."
       ),
-      this.trackers.fileName,
+      models.fileName,
       fEvents.fileNameEdited,
       fEvents.fileNameSelection
     );
@@ -137,13 +113,26 @@ final class TextEditPage {
         "textInputClipboard",
         "Composite TextInput: right-click menu + Ctrl+C/V/X/Ins, Shift+Ins/Del."
       ),
-      this.trackers.clipboard,
+      models.clipboard,
       fEvents.clipboardEdited,
       fEvents.clipboardSelection
     );
     clipboardEdit = clipboardW.edit;
     clipboardValue = clipboardW.value;
     buildLogSection();
+
+    auto store = ui.getModelStore();
+    foreach (slot; [
+      fPageReader.getSlotId(),
+      fAnyReader.getSlotId(),
+      fTimecodeReader.getSlotId(),
+      fFileNameReader.getSlotId(),
+      fClipboardReader.getSlotId(),
+    ]) {
+      if (!slot.isNull) {
+        store.watchWidgetView(slot, root, &update);
+      }
+    }
   }
 
   invariant {
@@ -152,18 +141,18 @@ final class TextEditPage {
 
   /// Syncs value and log labels from the models.
   void update() {
-    bool changed = trackers.page.update();
-    changed = trackers.any.update() || changed;
-    changed = trackers.timecode.update() || changed;
-    changed = trackers.fileName.update() || changed;
-    changed = trackers.clipboard.update() || changed;
+    bool changed = fPageReader.changed();
+    changed = fAnyReader.changed() || changed;
+    changed = fTimecodeReader.changed() || changed;
+    changed = fFileNameReader.changed() || changed;
+    changed = fClipboardReader.changed() || changed;
     if (!changed) {
       return;
     }
-    updateCaption(anyValue, formatValue(trackers.any.getModel()));
-    updateCaption(timecodeValue, formatValue(trackers.timecode.getModel()));
-    updateCaption(fileNameValue, formatValue(trackers.fileName.getModel()));
-    updateCaption(clipboardValue, formatValue(trackers.clipboard.getModel()));
+    updateCaption(anyValue, formatValue(fAnyReader.get()));
+    updateCaption(timecodeValue, formatValue(fTimecodeReader.get()));
+    updateCaption(fileNameValue, formatValue(fFileNameReader.get()));
+    updateCaption(clipboardValue, formatValue(fClipboardReader.get()));
     updateCaption(logLabel, formatLog());
   }
 
@@ -171,7 +160,7 @@ final class TextEditPage {
   string formatLog() {
     import std.format : format;
 
-    const auto m = trackers.page.getModel();
+    const auto m = fPageReader.get();
     return format(
       "Last event: %s\nAccepted: %d | Rejected: %d",
       m.lastEvent,
@@ -184,7 +173,7 @@ final class TextEditPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = trackers.page.getModel();
+    const auto m = fPageReader.get();
     return format(
       "Accepted: %d | Rejected: %d | Last: %s",
       m.accepted,
@@ -247,7 +236,7 @@ private:
   /// Builds a card with a caption, a text edit and a value label.
   EditWidgets buildEditSection(
     in EditSection s,
-    ref ModelTracker!TextEditModel editTracker,
+    ModelHandle!TextEditModel handle,
     EventId editedEvent,
     EventId selectionEvent
   ) {
@@ -260,7 +249,7 @@ private:
     TextInputBuilder b;
     EditWidgets res;
     res.edit = b.name(s.baseName ~ "Edit")
-      .tracker(editTracker)
+      .modelHandle(handle)
       .editedEvent(editedEvent)
       .selectionEvent(selectionEvent)
       .contextMenu(false)
@@ -269,7 +258,7 @@ private:
       card,
       s.baseName ~ "Value",
       RectF(16, 112, 570, 40),
-      formatValue(editTracker.getModel())
+      formatValue(handle.get())
     );
     return res;
   }
@@ -277,7 +266,7 @@ private:
   /// Builds a card with a caption, a composite `TextInput` and a value label.
   EditWidgets buildInputSection(
     in EditSection s,
-    ref ModelTracker!TextEditModel editTracker,
+    ModelHandle!TextEditModel handle,
     EventId editedEvent,
     EventId selectionEvent
   ) {
@@ -290,7 +279,7 @@ private:
     TextInputBuilder b;
     EditWidgets res;
     res.edit = b.name(s.baseName ~ "Edit")
-      .tracker(editTracker)
+      .modelHandle(handle)
       .editedEvent(editedEvent)
       .selectionEvent(selectionEvent)
       .build(ui, card, RectF(16, 68, 420, 32));
@@ -298,7 +287,7 @@ private:
       card,
       s.baseName ~ "Value",
       RectF(16, 112, 570, 40),
-      formatValue(editTracker.getModel())
+      formatValue(handle.get())
     );
     return res;
   }
@@ -349,7 +338,11 @@ private:
 
   UiSystem ui;
   const TextEditPageEvents fEvents;
-  TextEditPageTrackers trackers;
+  ModelReader!TextEditPageModel fPageReader;
+  ModelReader!TextEditModel fAnyReader;
+  ModelReader!TextEditModel fTimecodeReader;
+  ModelReader!TextEditModel fFileNameReader;
+  ModelReader!TextEditModel fClipboardReader;
   Widget root;
   Widget anyEdit;
   Widget timecodeEdit;

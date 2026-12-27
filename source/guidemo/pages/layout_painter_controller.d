@@ -3,7 +3,7 @@
  */
 module guidemo.pages.layout_painter_controller;
 
-import guidemo.common : PageModelParams, isKey, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, LayoutPainterPageModel;
 import guidemo.pages.layout_painter_page : LayoutPainterPage;
@@ -16,7 +16,7 @@ import yguilib.widgets.layout_comp : AlignItems, FlexDirection, FlexWrap,
   JustifyContent;
 
 /// Parameters for constructing LayoutPainterPageController.
-alias LayoutPainterPageControllerParams = PageModelParams!(
+alias LayoutPainterPageControllerParams = PageControllerParams!(
   LayoutPainterPage,
   ModelHandle!LayoutPainterPageModel
 );
@@ -45,7 +45,7 @@ final class LayoutPainterPageController : DefaultController {
     alphaTimer.setPaused(!onPage);
     wasOnPage1 = onPage;
     syncAlphaPulse();
-    syncPageStatusHandle(fDemo, DemoPage.layoutPainter, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.layoutPainter, page.formatStatus());
   }
 
   invariant {
@@ -54,7 +54,7 @@ final class LayoutPainterPageController : DefaultController {
 
   override void onModelsChanged() {
     syncAlphaPulse();
-    syncPageStatusHandle(fDemo, DemoPage.layoutPainter, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.layoutPainter, page.formatStatus());
   }
 
   override Effects onFrame(in FrameTime time) {

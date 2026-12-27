@@ -51,7 +51,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
 - **Phase 05** (`done`) —
   [uisystem-pipeline-phase3-05.md](uisystem-pipeline-phase3-05.md):
   `guidemo` pages 1-9 migration to `ModelHandle` / `ModelReader` & `ModelStore`.
-- **Phase 06** (`pending`) —
+- **Phase 06** (`done`) —
   [uisystem-pipeline-phase3-06.md](uisystem-pipeline-phase3-06.md):
   `guidemo` pages 10-18 migration (incl. `InputModesPage` on `InputStateModel`)
   and `guidemo` cleanup.

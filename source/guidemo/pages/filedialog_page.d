@@ -22,7 +22,7 @@ import yguilib.controls.file_dialog : FileDialogBuilder, FileDialogMode,
   FileFilter, FileTypeIcon, videoFileIcon;
 import yguilib.controls.options : ActivationOptions, SizeOptions;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.theme : ThemeColor;
 import yguilib.uisystem : UiSystem;
@@ -46,13 +46,13 @@ enum string fileDialogsPagePrefix = "demoFileDialog";
 final class FileDialogsPage {
   @disable this();
 
-  /// Constructs FileDialogsPage with an externally created `modelTracker`.
+  /// Constructs FileDialogsPage with a read-only model `reader`.
   /// The standard controls, the popup menu layer and the dialog layer must
   /// exist.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!FileDialogsPageModel modelTracker
+    ModelReader!FileDialogsPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -61,12 +61,12 @@ final class FileDialogsPage {
     fEvents = ui.getEvents().registerSet!FileDialogsPageEvents(
       "guidemo.filedialogs"
     );
-    tracker = ModelTracker!FileDialogsPageModel.from(modelTracker);
+    fReader = reader;
     newFolderModel = new CheckboxStateModel();
     previewModel = new CheckboxStateModel();
-    // Not `syncModels()`: the invariant does not hold yet.
-    newFolderModel.setChecked(tracker.getModel().newFolderButton);
-    previewModel.setChecked(tracker.getModel().previewPane);
+    // Not `syncControlModels()`: the invariant does not hold yet.
+    newFolderModel.setChecked(fReader.get().newFolderButton);
+    previewModel.setChecked(fReader.get().previewPane);
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("fileDialogsPage")
@@ -76,6 +76,9 @@ final class FileDialogsPage {
     buildOptionsSection();
     buildLogSection();
     buildKeysSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -86,18 +89,18 @@ final class FileDialogsPage {
   }
 
   /// Sets the checkbox models from the page model. Call from
-  /// `Controller.update()`, never from `updateView()`.
-  void syncModels() {
-    newFolderModel.setChecked(tracker.getModel().newFolderButton);
-    previewModel.setChecked(tracker.getModel().previewPane);
+  /// `Controller.onModelsChanged()`, never from view `update()`.
+  void syncControlModels() {
+    newFolderModel.setChecked(fReader.get().newFolderButton);
+    previewModel.setChecked(fReader.get().previewPane);
   }
 
   /// Syncs the log label from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
-    updateCaption(logLabel, tracker.getModel().lastResult);
+    updateCaption(logLabel, fReader.get().lastResult);
   }
 
   /**
@@ -106,7 +109,7 @@ final class FileDialogsPage {
    */
   Widget rebuildDialog(FileDialogMode mode) {
     releaseDialog();
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     FileDialogBuilder b;
     dialog = b.namePrefix(fileDialogsPagePrefix)
       .mode(mode)
@@ -155,7 +158,7 @@ final class FileDialogsPage {
 
   /// Returns the status bar text for this page.
   string formatStatus() {
-    return "Last result: " ~ tracker.getModel().lastResult;
+    return "Last result: " ~ fReader.get().lastResult;
   }
 
   /// Returns the page root widget.
@@ -232,7 +235,7 @@ private:
       "fileDialogsLogCard"
     );
     logLabel = makeLabel(card, "fileDialogsLogLabel",
-      RectF(16, 40, 573, 126), tracker.getModel().lastResult, bodyTextColor);
+      RectF(16, 40, 573, 126), fReader.get().lastResult, bodyTextColor);
   }
 
   void buildKeysSection() {
@@ -280,7 +283,7 @@ private:
 
   UiSystem ui;
   const FileDialogsPageEvents fEvents;
-  ModelTracker!FileDialogsPageModel tracker;
+  ModelReader!FileDialogsPageModel fReader;
   CheckboxStateModel newFolderModel;
   CheckboxStateModel previewModel;
   Widget root;
@@ -307,9 +310,8 @@ unittest {
     .build();
   auto layer = createDialogLayer(ui, parent);
   createPopupMenuLayer(ui, parent);
-  auto tracker =
-    ModelTracker!FileDialogsPageModel(new FileDialogsPageModel());
-  auto page = new FileDialogsPage(ui, parent, tracker);
+  auto handle = ui.getModelStore().createShared!FileDialogsPageModel();
+  auto page = new FileDialogsPage(ui, parent, handle.reader());
   assert(page.getDialog() is null);
 
   static bool hasNamed(Widget w, string name) {
@@ -339,10 +341,10 @@ unittest {
   verifyAllNamed(page.getRootWidget());
   verifyAllNamed(layer);
 
-  auto m = tracker.edit();
-  m.newFolderButton = false;
-  m.previewPane = false;
-  tracker.commit(m);
+  handle.mutate((m) {
+    m.newFolderButton = false;
+    m.previewPane = false;
+  });
   auto second = page.rebuildDialog(FileDialogMode.saveFile);
   assert(first.getReleased() && page.getDialog() is second);
   assert(layer.getChildren().length == 1);

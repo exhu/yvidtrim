@@ -10,19 +10,19 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, DialogsPageModel;
 import guidemo.pages.dialogs_page : DialogsPage, DialogsPageEvents,
   dialogsSampleFileName;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.dialog : activeDialog, closeDialog, showDialog;
 import yguilib.controls.ui_layers : UiLayerEvents;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.dialog_layer_comp : DialogLayerEvents;
 import yguilib.widgets.text_edit_comp : TextEditPayload;
 
 /// Parameters for constructing DialogsPageController.
 alias DialogsPageControllerParams =
-  PageControllerParams!(DialogsPage, ModelTracker!DialogsPageModel);
+  PageControllerParams!(DialogsPage, ModelHandle!DialogsPageModel);
 
 /// Controller driving the Page 15 dialogs and logging their events.
 final class DialogsPageController : DefaultController {
@@ -37,43 +37,31 @@ final class DialogsPageController : DefaultController {
     fDialogCancelEvent = params.ui.getEvents().set!DialogLayerEvents().cancel;
     fBackdropDownEvent =
       params.ui.getEvents().set!UiLayerEvents().dialogBackdropDown;
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker = ModelTracker!DialogsPageModel.from(params.getTrackers());
-    this.page = params.page;
-    syncPageStatus(this.demoTracker, DemoPage.dialogs, page.formatStatus());
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.dialogs, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    if (pageChanged) {
-      page.syncModels();
-    }
-    if (!isPageActive(demoTracker.getModel(), DemoPage.dialogs)) {
+  override void onModelsChanged() {
+    page.syncControlModels();
+    if (!isPageActive(fDemo.get(), DemoPage.dialogs)) {
       // The dialog layer is shared: close this page's dialogs with it.
       closeDialog(getUiSystem(), page.getFileDialog());
       closeDialog(getUiSystem(), page.getExportDialog());
     }
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.dialogs,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+    syncPageStatus(fDemo, DemoPage.dialogs, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -110,23 +98,24 @@ private:
   HandleResult handleExportControl(AppEvent ev) {
     const EventId id = ev.getView().id;
     if (id == fEvents.titleEdited) {
-      auto m = tracker.edit();
-      m.title = ev.getView().payload.get!TextEditPayload().text;
-      m.lastEvent = "A: title \"" ~ m.title ~ "\"";
-      tracker.commit(m);
-      return updated();
+      const string text = ev.getView().payload.get!TextEditPayload().text;
+      fModel.mutate((m) {
+        m.title = text;
+        m.lastEvent = "A: title \"" ~ text ~ "\"";
+      });
+      return HandleResult.consumed();
     }
     if (id == fEvents.keepToggle) {
-      auto m = tracker.edit();
-      m.keepSubtitles = !m.keepSubtitles;
-      m.lastEvent = m.keepSubtitles
-        ? "A: keep subtitles on" : "A: keep subtitles off";
-      tracker.commit(m);
-      return updated();
+      fModel.mutate((m) {
+        m.keepSubtitles = !m.keepSubtitles;
+        m.lastEvent = m.keepSubtitles
+          ? "A: keep subtitles on" : "A: keep subtitles off";
+      });
+      return HandleResult.consumed();
     }
     if (id == fEvents.checkAudio || id == fEvents.checkVideo) {
       logEvent(id == fEvents.checkAudio ? "A: check audio" : "A: check video");
-      return updated();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
@@ -172,7 +161,7 @@ private:
     if (!ownsTopDialog()) {
       return super.handleEvent(ev);
     }
-    if (tracker.getModel().backdropCloses) {
+    if (fModel.get().backdropCloses) {
       return closeTop("backdrop");
     }
     logEvent(dialogLetter(activeDialog(getUiSystem())) ~ ": backdrop ignored");
@@ -182,21 +171,22 @@ private:
   /// Stores the sample file name and closes dialog B, showing A again.
   HandleResult chooseFile() {
     closeDialog(getUiSystem(), page.getFileDialog());
-    auto m = tracker.edit();
-    m.fileName = dialogsSampleFileName;
-    m.lastEvent = "B: chose " ~ dialogsSampleFileName ~ getShownSuffix();
-    tracker.commit(m);
-    return updated();
+    const string suffix = getShownSuffix();
+    fModel.mutate((m) {
+      m.fileName = dialogsSampleFileName;
+      m.lastEvent = "B: chose " ~ dialogsSampleFileName ~ suffix;
+    });
+    return HandleResult.consumed();
   }
 
   HandleResult toggleBackdrop() {
-    auto m = tracker.edit();
-    m.backdropCloses = !m.backdropCloses;
-    m.lastEvent = m.backdropCloses
-      ? "backdrop click closes"
-      : "backdrop click ignored";
-    tracker.commit(m);
-    return updated();
+    fModel.mutate((m) {
+      m.backdropCloses = !m.backdropCloses;
+      m.lastEvent = m.backdropCloses
+        ? "backdrop click closes"
+        : "backdrop click ignored";
+    });
+    return HandleResult.consumed();
   }
 
   /// Returns "A" or "B" for one of this page's dialogs.
@@ -211,20 +201,18 @@ private:
   }
 
   void logEvent(string description) {
-    auto m = tracker.edit();
-    m.lastEvent = description;
-    tracker.commit(m);
+    fModel.mutate((m) { m.lastEvent = description; });
   }
 
   static HandleResult updated() {
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   const DialogsPageEvents fEvents;
   const EventId fDialogCancelEvent;
   const EventId fBackdropDownEvent;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!DialogsPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!DialogsPageModel fModel;
   DialogsPage page;
 }
 
@@ -241,7 +229,7 @@ unittest {
   import yguilib.controls.register : registerStandardControls;
   import yguilib.events.app_event : ViewAppEventBuilder;
   import yguilib.events.keyboard : Keycode, Scancode;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.switcher_comp : SwitcherModel;
 
   auto ui = makeHeadlessUiSystem();
@@ -251,7 +239,6 @@ unittest {
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.dialogs;
   auto demoHandle = store.registerShared(demoModel);
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
   auto tabsHandle =
     store.registerShared(createHeaderTabsModel(DemoPage.dialogs));
   auto pagesModel = new SwitcherModel();
@@ -271,16 +258,20 @@ unittest {
     .withTabsHandle(tabsHandle)
     .withPagesHandle(pagesHandle);
   auto demoCtrl = new DemoController(demoParams);
+  ui.pushController(demoCtrl);
 
   auto layer = ui.getDialogLayer();
-  auto pageTracker = ModelTracker!DialogsPageModel(new DialogsPageModel());
-  auto page = new DialogsPage(ui, demoView.getContentWidget(), pageTracker);
+  auto pageHandle = store.createShared!DialogsPageModel();
+  auto page = new DialogsPage(
+    ui, demoView.getContentWidget(), pageHandle.reader()
+  );
   DialogsPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new DialogsPageController(params);
+  ui.pushController(ctrl);
   auto a = page.getExportDialog();
   auto b = page.getFileDialog();
 
@@ -335,36 +326,35 @@ unittest {
   // A -> B (A hidden) -> Close shows A again -> Close hides the layer.
   view(events.openExport);
   assertTop(a);
-  assert(pageTracker.getModel().lastEvent == "A: opened");
+  assert(pageHandle.get().lastEvent == "A: opened");
   view(events.openFile);
   assertTop(b);
-  assert(pageTracker.getModel().lastEvent == "B: opened (A hidden)");
+  assert(pageHandle.get().lastEvent == "B: opened (A hidden)");
   view(events.close);
   assertTop(a);
-  assert(pageTracker.getModel().lastEvent == "B: closed by Close, A shown");
+  assert(pageHandle.get().lastEvent == "B: closed by Close, A shown");
   view(events.close);
   assertTop(null);
-  assert(pageTracker.getModel().lastEvent == "A: closed by Close");
+  assert(pageHandle.get().lastEvent == "A: closed by Close");
 
   // Esc closes the top dialog only, without quitting.
   view(events.openExport);
   view(events.openFile);
   assert(pressEsc().consume);
   assertTop(a);
-  assert(pageTracker.getModel().lastEvent == "B: closed by Esc, A shown");
+  assert(pageHandle.get().lastEvent == "B: closed by Esc, A shown");
   // A cancel that is not from this page's dialogs is left alone.
   assert(!view(dialogCancelEv).consume);
   assertTop(a);
-  assert(!demoTracker.getModel().quitRequested);
+  assert(!demoHandle.get().quitRequested);
 
   // "Use" stores the file name and returns to A, which shows it.
   view(events.openFile);
   view(events.chooseFile);
   assertTop(a);
-  assert(pageTracker.getModel().fileName == dialogsSampleFileName);
-  assert(pageTracker.getModel().lastEvent == "B: chose clip-001.mp4, A shown");
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  assert(pageHandle.get().fileName == dialogsSampleFileName);
+  assert(pageHandle.get().lastEvent == "B: chose clip-001.mp4, A shown");
+  runQueuedEvents(ui);
   assert(page.getExportFileLabelWidget().components.textLabel.caption ==
     "Output file: clip-001.mp4");
 
@@ -372,22 +362,28 @@ unittest {
   view(events.openFile);
   view(backdropDownEv);
   assertTop(a);
-  assert(pageTracker.getModel().lastEvent == "B: closed by backdrop, A shown");
+  assert(pageHandle.get().lastEvent == "B: closed by backdrop, A shown");
   view(events.backdropToggle);
-  assert(!pageTracker.getModel().backdropCloses);
+  assert(!pageHandle.get().backdropCloses);
   view(backdropDownEv);
   assertTop(a);
-  assert(pageTracker.getModel().lastEvent == "A: backdrop ignored");
+  assert(pageHandle.get().lastEvent == "A: backdrop ignored");
   assert(pressEsc().consume);
   assertTop(null);
 
-  ctrl.update();
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getLogLabelWidget().components.textLabel.caption ==
     "Last event: A: closed by Esc\nBackdrop click: ignored\n" ~
     "File name: clip-001.mp4");
-  assert(demoTracker.getModel().statusText ==
+  assert(demoHandle.get().statusText ==
     "Page 15: Dialogs | Last: A: closed by Esc | Backdrop click: ignored");
+
+  // Switching pages closes the page's open dialogs.
+  view(events.openExport);
+  view(events.openFile);
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.popupMenu; });
+  runQueuedEvents(ui);
+  assertTop(null);
 
   // Without an open dialog Esc (bound to quit) quits via DemoController.
   assert(!ui.hasBlockingInputContext());
@@ -397,17 +393,7 @@ unittest {
   assert(dispatch(cmds.quit.make(null, CommandPayload(
     CommandPhase.press, false, CommandSource.key
   ))).consume);
-  assert(demoTracker.getModel().quitRequested);
-
-  // Switching pages closes the page's open dialogs.
-  view(events.openExport);
-  view(events.openFile);
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.popupMenu;
-  demoTracker.commit(dm);
-  ctrl.update();
-  ctrl.updateView();
-  assertTop(null);
+  assert(demoHandle.get().quitRequested);
 }
 
 // The access keys of both dialogs in the full demo, through the event loop:

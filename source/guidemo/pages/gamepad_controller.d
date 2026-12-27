@@ -6,12 +6,12 @@ module guidemo.pages.gamepad_controller;
 import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, GamepadPageModel;
 import guidemo.pages.gamepad_page : GamepadPage;
-import yguilib.controller : DefaultController, Effects, HandleResult;
-import yguilib.model : ModelTracker;
+import yguilib.controller : DefaultController;
+import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing GamepadPageController.
 alias GamepadPageControllerParams =
-  PageControllerParams!(GamepadPage, ModelTracker!GamepadPageModel);
+  PageControllerParams!(GamepadPage, ModelHandle!GamepadPageModel);
 
 /// Controller synchronizing Page 11 visibility and status bar text.
 final class GamepadPageController : DefaultController {
@@ -22,76 +22,58 @@ final class GamepadPageController : DefaultController {
     assert(params.ui !is null, "ui must not be null");
     assert(params.page !is null, "page must not be null");
     super(params.ui);
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker = ModelTracker!GamepadPageModel.from(params.getTrackers());
-    this.page = params.page;
-    syncPageStatus(
-      this.demoTracker,
-      DemoPage.gamepad,
-      page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.gamepad, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.gamepad,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+  override void onModelsChanged() {
+    syncPageStatus(fDemo, DemoPage.gamepad, page.formatStatus());
   }
 
 private:
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!GamepadPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!GamepadPageModel fModel;
   GamepadPage page;
 }
 
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = new Widget(ui.nextWidgetId());
-  auto demoTracker = ModelTracker!DemoModel(new DemoModel());
-  auto pageTracker = ModelTracker!GamepadPageModel(new GamepadPageModel());
-  auto page = new GamepadPage(ui, root, pageTracker);
+  auto demoHandle = store.createShared!DemoModel();
+  auto pageHandle = store.createShared!GamepadPageModel();
+  auto page = new GamepadPage(ui, root, pageHandle.reader());
   GamepadPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new GamepadPageController(params);
+  ui.pushController(ctrl);
 
-  assert(demoTracker.getModel().statusText == "");
+  assert(demoHandle.get().statusText == "");
 
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.gamepad;
-  demoTracker.commit(dm);
-  assert(ctrl.update() == Effects.withView());
-  assert(demoTracker.getModel().statusText ==
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.gamepad; });
+  runQueuedEvents(ui);
+  assert(demoHandle.get().statusText ==
     "Page 11: Gamepad | Path2d SVG & color helpers (600x400)");
-  ctrl.updateView();
 
-  dm = demoTracker.edit();
-  dm.activePage = DemoPage.canvas;
-  demoTracker.commit(dm);
-  assert(ctrl.update() == Effects.withView());
-  ctrl.updateView();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.canvas; });
+  runQueuedEvents(ui);
 }

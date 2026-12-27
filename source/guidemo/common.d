@@ -7,7 +7,6 @@ import guidemo.demo_model_helpers : formatPageStatus, isPageActive;
 import guidemo.model : DemoModel, DemoPage;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.keyboard : Keycode, Scancode;
-import yguilib.model : ModelTracker;
 import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : ColorF, lerpColor, RectF;
 import yguilib.style : darkPalette, lightPalette;
@@ -89,65 +88,12 @@ ThemeColor lerpThemeColor(in ThemeColor a, in ThemeColor b, float t) {
 }
 
 /**
- * Parameters for constructing a page controller.
- *
- * `P` is the page view class; `T` is the page model tracker or a
- * `<Page>Trackers` struct exposing `static T from(ref T)`.
- */
-struct PageControllerParams(P, T) {
-  UiSystem ui;
-  P page;
-
-  /// Returns the shared demo model tracker (must be set via `withDemoTracker`).
-  ref ModelTracker!DemoModel getDemoTracker() return {
-    return fDemoTracker.get;
-  }
-
-  /// Returns the page tracker(s) (must be set via `withTrackers`).
-  ref T getTrackers() return {
-    return fTrackers.get;
-  }
-
-  /// Sets the UI system.
-  ref PageControllerParams withUi(UiSystem ui) return {
-    this.ui = ui;
-    return this;
-  }
-
-  /// Sets the shared demo model tracker.
-  ref PageControllerParams withDemoTracker(
-    ref ModelTracker!DemoModel otherTracker
-  ) return {
-    fDemoTracker = ModelTracker!DemoModel.from(otherTracker);
-    return this;
-  }
-
-  /// Sets the page tracker(s), sharing models with `otherTrackers`.
-  ref PageControllerParams withTrackers(ref T otherTrackers) return {
-    fTrackers = T.from(otherTrackers);
-    return this;
-  }
-
-  /// Sets the page view.
-  ref PageControllerParams withPage(P page) return {
-    this.page = page;
-    return this;
-  }
-
-private:
-  import std.typecons : Nullable;
-
-  Nullable!(ModelTracker!DemoModel) fDemoTracker;
-  Nullable!T fTrackers;
-}
-
-/**
  * Parameters for constructing a model-driven page controller.
  *
  * `P` is the page view class; `H` is a `ModelHandle!M` or a `<Page>Models`
  * struct holding handles.
  */
-struct PageModelParams(P, H) {
+struct PageControllerParams(P, H) {
   UiSystem ui;
   P page;
 
@@ -162,25 +108,25 @@ struct PageModelParams(P, H) {
   }
 
   /// Sets the UI system.
-  ref PageModelParams withUi(UiSystem ui) return {
+  ref PageControllerParams withUi(UiSystem ui) return {
     this.ui = ui;
     return this;
   }
 
   /// Sets the shared demo model handle.
-  ref PageModelParams withDemo(ModelHandle!DemoModel demo) return {
+  ref PageControllerParams withDemo(ModelHandle!DemoModel demo) return {
     fDemo = demo;
     return this;
   }
 
   /// Sets the page model handle(s).
-  ref PageModelParams withModels(H models) return {
+  ref PageControllerParams withModels(H models) return {
     fModels = models;
     return this;
   }
 
   /// Sets the page view.
-  ref PageModelParams withPage(P page) return {
+  ref PageControllerParams withPage(P page) return {
     this.page = page;
     return this;
   }
@@ -261,30 +207,9 @@ void markFocusGroup(Widget w, string groupName) {
   w.components.focus.focusGroupName = groupName;
 }
 
-/// Synchronizes the shared `DemoModel.statusText` for an active page.
-/// Returns true if `statusText` was updated.
-bool syncPageStatus(
-  ref ModelTracker!DemoModel demoTracker,
-  DemoPage page,
-  string statusDetails
-) {
-  const auto m = demoTracker.getModel();
-  if (!isPageActive(m, page)) {
-    return false;
-  }
-  const string statusText = formatPageStatus(page, statusDetails);
-  if (m.statusText == statusText) {
-    return false;
-  }
-  auto dm = demoTracker.edit();
-  dm.statusText = statusText;
-  demoTracker.commit(dm);
-  return true;
-}
-
 /// Synchronizes the shared `DemoModel.statusText` for an active page using
 /// `ModelHandle`. Returns true if `statusText` was updated.
-bool syncPageStatusHandle(
+bool syncPageStatus(
   ref ModelHandle!DemoModel demo,
   DemoPage page,
   string statusDetails
@@ -302,30 +227,6 @@ bool syncPageStatusHandle(
 }
 
 unittest {
-  auto demoModel = new DemoModel();
-  auto tracker = ModelTracker!DemoModel(demoModel);
-
-  const string expectedStatus = formatPageStatus(
-    DemoPage.layoutPainter,
-    "status"
-  );
-
-  // Initially active (layoutPainter): status published
-  assert(syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  assert(tracker.getModel().statusText == expectedStatus);
-
-  // Second call with same statusDetails does not re-dirty
-  assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-
-  // Switch activePage away from layoutPainter: status untouched
-  auto m = tracker.edit();
-  m.activePage = DemoPage.textLabel;
-  tracker.commit(m);
-  assert(!syncPageStatus(tracker, DemoPage.layoutPainter, "status"));
-  assert(tracker.getModel().statusText == expectedStatus);
-}
-
-unittest {
   import yguilib.model_store : ModelStore;
 
   auto store = new ModelStore();
@@ -335,12 +236,12 @@ unittest {
     "status"
   );
 
-  assert(syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+  assert(syncPageStatus(demo, DemoPage.layoutPainter, "status"));
   assert(demo.get().statusText == expectedStatus);
-  assert(!syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+  assert(!syncPageStatus(demo, DemoPage.layoutPainter, "status"));
 
   demo.mutate((m) { m.activePage = DemoPage.textLabel; });
-  assert(!syncPageStatusHandle(demo, DemoPage.layoutPainter, "status"));
+  assert(!syncPageStatus(demo, DemoPage.layoutPainter, "status"));
   assert(demo.get().statusText == expectedStatus);
 }
 

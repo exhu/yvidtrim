@@ -3,7 +3,7 @@
  */
 module guidemo.pages.scrollbars_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, ScrollbarsPageModel;
 import guidemo.pages.scrollbars_page : ScrollbarsPage, ScrollbarsPageEvents,
   ScrollbarsPageModels, playgroundDefaultWidth;
@@ -15,7 +15,7 @@ import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing ScrollbarsPageController.
 alias ScrollbarsPageControllerParams =
-  PageModelParams!(ScrollbarsPage, ScrollbarsPageModels);
+  PageControllerParams!(ScrollbarsPage, ScrollbarsPageModels);
 
 /// Minimum playground scrollbar width in pixels.
 enum float playgroundMinWidth = 260.0f;
@@ -47,7 +47,7 @@ final class ScrollbarsPageController : DefaultController {
     if (!fPlayground.getSlotId().isNull) {
       store.watchController(fPlayground.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.scrollbars, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.scrollbars, page.formatStatus());
   }
 
   invariant {
@@ -55,7 +55,7 @@ final class ScrollbarsPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.scrollbars, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.scrollbars, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

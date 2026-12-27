@@ -4,7 +4,7 @@
  */
 module guidemo.pages.simple_button_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : DemoModel, DemoPage, SimpleButtonPageModel;
 import guidemo.pages.simple_button_page : SimpleButtonPage,
   SimpleButtonPageEvents;
@@ -15,7 +15,7 @@ import yguilib.model_store : ModelHandle;
 
 /// Parameters for constructing SimpleButtonPageController.
 alias SimpleButtonPageControllerParams =
-  PageModelParams!(SimpleButtonPage, ModelHandle!SimpleButtonPageModel);
+  PageControllerParams!(SimpleButtonPage, ModelHandle!SimpleButtonPageModel);
 
 /// Controller counting button clicks and toggling the target button.
 final class SimpleButtonPageController : DefaultController {
@@ -37,7 +37,7 @@ final class SimpleButtonPageController : DefaultController {
     if (!fModel.getSlotId().isNull) {
       store.watchController(fModel.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.simpleButton, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.simpleButton, page.formatStatus());
   }
 
   invariant {
@@ -45,7 +45,7 @@ final class SimpleButtonPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.simpleButton, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.simpleButton, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

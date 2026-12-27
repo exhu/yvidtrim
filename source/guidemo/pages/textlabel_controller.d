@@ -3,7 +3,7 @@
  */
 module guidemo.pages.textlabel_controller;
 
-import guidemo.common : PageModelParams, isKey, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, isKey, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, TextLabelPageModel;
 import guidemo.pages.textlabel_page : TextLabelPage;
@@ -15,7 +15,7 @@ import yguilib.widgets.drawing_comp : TextLabel;
 
 /// Parameters for constructing TextLabelPageController.
 alias TextLabelPageControllerParams =
-  PageModelParams!(TextLabelPage, ModelHandle!TextLabelPageModel);
+  PageControllerParams!(TextLabelPage, ModelHandle!TextLabelPageModel);
 
 /// Controller handling Page 2 keyboard shortcuts for TextLabel options.
 final class TextLabelPageController : DefaultController {
@@ -36,7 +36,7 @@ final class TextLabelPageController : DefaultController {
     if (!fModel.getSlotId().isNull) {
       store.watchController(fModel.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.textLabel, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.textLabel, page.formatStatus());
   }
 
   invariant {
@@ -44,7 +44,7 @@ final class TextLabelPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.textLabel, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.textLabel, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

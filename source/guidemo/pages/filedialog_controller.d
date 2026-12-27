@@ -9,17 +9,17 @@ import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, FileDialogsPageModel;
 import guidemo.pages.filedialog_page : FileDialogsPage, FileDialogsPageEvents;
 import guidemo.pages.filedialog_preview : safeTextFromPath;
-import yguilib.controller : DefaultController, Effects, HandleResult;
+import yguilib.controller : DefaultController, HandleResult;
 import yguilib.controls.file_dialog : FileDialogEvents, FileDialogMode,
   FileDialogResult, showFileDialog;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.widgets.widget : Widget;
 
 /// Parameters for constructing FileDialogsPageController.
 alias FileDialogsPageControllerParams =
-  PageControllerParams!(FileDialogsPage, ModelTracker!FileDialogsPageModel);
+  PageControllerParams!(FileDialogsPage, ModelHandle!FileDialogsPageModel);
 
 /// Controller driving the Page 18 options and file dialogs.
 final class FileDialogsPageController : DefaultController {
@@ -32,45 +32,30 @@ final class FileDialogsPageController : DefaultController {
     super(params.ui);
     fEvents = params.ui.getEvents().set!FileDialogsPageEvents();
     fDialogEvents = params.ui.getEvents().set!FileDialogEvents();
-    this.demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    this.tracker =
-      ModelTracker!FileDialogsPageModel.from(params.getTrackers());
-    this.page = params.page;
-    syncPageStatus(
-      this.demoTracker, DemoPage.fileDialogs, page.formatStatus()
-    );
+    fDemo = params.getDemo();
+    fModel = params.getModels();
+    page = params.page;
+    auto store = params.ui.getModelStore();
+    if (!fDemo.getSlotId().isNull) {
+      store.watchController(fDemo.getSlotId(), this);
+    }
+    if (!fModel.getSlotId().isNull) {
+      store.watchController(fModel.getSlotId(), this);
+    }
+    syncPageStatus(fDemo, DemoPage.fileDialogs, page.formatStatus());
   }
 
   invariant {
     assert(page !is null);
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    if (pageChanged) {
-      page.syncModels();
-    }
-    if (!isPageActive(demoTracker.getModel(), DemoPage.fileDialogs)) {
+  override void onModelsChanged() {
+    page.syncControlModels();
+    if (!isPageActive(fDemo.get(), DemoPage.fileDialogs)) {
       // The dialog layer is shared: close this page's dialogs with it.
       page.releaseDialog();
     }
-    const bool statusChanged = syncPageStatus(
-      demoTracker,
-      DemoPage.fileDialogs,
-      page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    return (demoChanged || pageChanged || statusChanged)
-      ? Effects.withView()
-      : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+    syncPageStatus(fDemo, DemoPage.fileDialogs, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -103,20 +88,20 @@ private:
   HandleResult showWithMode(FileDialogMode mode, string fileName) {
     Widget dialog = page.rebuildDialog(mode);
     showFileDialog(
-      getUiSystem(), dialog, tracker.getModel().directory, fileName
+      getUiSystem(), dialog, fModel.get().directory, fileName
     );
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   HandleResult toggle(EventId id) {
-    auto m = tracker.edit();
-    if (id == fEvents.newFolderToggle) {
-      m.newFolderButton = !m.newFolderButton;
-    } else {
-      m.previewPane = !m.previewPane;
-    }
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) {
+      if (id == fEvents.newFolderToggle) {
+        m.newFolderButton = !m.newFolderButton;
+      } else {
+        m.previewPane = !m.previewPane;
+      }
+    });
+    return HandleResult.consumed();
   }
 
   HandleResult logResult(in FileDialogResult result) {
@@ -124,7 +109,7 @@ private:
 
     const FileDialogMode mode = page.getDialogMode();
     const string text = textFromResult(mode, result);
-    const model = tracker.getModel();
+    const model = fModel.get();
     string directory = model.directory;
     if (result.accepted) {
       directory = mode == FileDialogMode.selectDirectory
@@ -133,11 +118,11 @@ private:
     if (model.lastResult == text && model.directory == directory) {
       return HandleResult.consumed();
     }
-    auto m = tracker.edit();
-    m.lastResult = text;
-    m.directory = directory;
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fModel.mutate((m) {
+      m.lastResult = text;
+      m.directory = directory;
+    });
+    return HandleResult.consumed();
   }
 
   /// The path comes first, so that the status bar shows it.
@@ -161,8 +146,8 @@ private:
 
   const FileDialogsPageEvents fEvents;
   const FileDialogEvents fDialogEvents;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!FileDialogsPageModel tracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!FileDialogsPageModel fModel;
   FileDialogsPage page;
 }
 
@@ -198,7 +183,6 @@ unittest {
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.fileDialogs;
   auto demoHandle = store.registerShared(demoModel);
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
   auto tabsHandle =
     store.registerShared(createHeaderTabsModel(DemoPage.fileDialogs));
   auto pagesModel = new SwitcherModel();
@@ -213,20 +197,20 @@ unittest {
   auto demoView = new DemoView(viewParams);
   auto pageModel = new FileDialogsPageModel();
   pageModel.directory = dir;
-  auto pageTracker = ModelTracker!FileDialogsPageModel(pageModel);
+  auto pageHandle = store.registerShared(pageModel);
   auto page =
-    new FileDialogsPage(ui, demoView.getContentWidget(), pageTracker);
+    new FileDialogsPage(ui, demoView.getContentWidget(), pageHandle.reader());
   FileDialogsPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new FileDialogsPageController(params);
   ui.pushController(ctrl);
 
   const events = ui.getEvents().set!FileDialogsPageEvents();
   const dialogEvents = ui.getEvents().set!FileDialogEvents();
-  const m = pageTracker.getModel();
+  const m = pageHandle.get();
 
   void send(EventId id) {
     ui.sendAppEvent(ViewAppEventBuilder(id).build());
@@ -286,11 +270,9 @@ unittest {
   }
   runQueuedEvents(ui);
   assert(m.lastResult == "Select directory: " ~ dir, m.lastResult);
-  ctrl.update();
-  ctrl.updateView();
   assert(page.getLogLabelWidget().components.textLabel.caption ==
     m.lastResult);
-  assert(demoTracker.getModel().statusText ==
+  assert(demoHandle.get().statusText ==
     "Page 18: File Dialogs | Last result: " ~ m.lastResult);
 
   // Saving only logs the path; the bytes of the name are kept for the next
@@ -311,10 +293,8 @@ unittest {
   send(events.openFile);
   Widget last = page.getDialog();
   assert(activeDialog(ui) is last);
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.dialogs;
-  demoTracker.commit(dm);
-  ctrl.update();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.dialogs; });
+  runQueuedEvents(ui);
   assert(last.getReleased() && activeDialog(ui) is null);
   assert(page.getDialog() is null);
 }

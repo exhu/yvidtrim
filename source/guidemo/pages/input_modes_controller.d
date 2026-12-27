@@ -15,8 +15,8 @@ import guidemo.pages.input_modes_page : InputModesCommands, InputModesOverlay,
 import yguilib.commands.bindings_json : exportBindingOverridesJson,
   importBindingOverridesJson;
 import yguilib.commands.context : InputMode, capturedInputContext;
-import yguilib.commands.registry : CommandBindingsModel, CommandPayload,
-  CommandPhase, CommandSource, InputBinding, InputTrigger;
+import yguilib.commands.registry : CommandPayload, CommandPhase,
+  CommandSource, InputBinding, InputTrigger;
 import yguilib.controller : DefaultController, Effects, HandleResult;
 import yguilib.events.app_event : AppEvent, ViewAppEventBuilder;
 import yguilib.events.event_id : EventId;
@@ -24,7 +24,7 @@ import yguilib.events.gamepad : GamepadAxis, GamepadButton;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.events.mouse : MouseButton, MouseChord;
 import yguilib.events.payload : ViewEventDef;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.timers : TimerId, TimerMode, invalidTimerId;
 import yguilib.widgets.input_comp : MouseEvent;
 import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
@@ -32,7 +32,7 @@ import yguilib.widgets.system : SystemEventResult, SystemPhase, WidgetSystem,
 
 /// Parameters for constructing `InputModesPageController`.
 alias InputModesPageControllerParams =
-  PageControllerParams!(InputModesPage, ModelTracker!InputModesPageModel);
+  PageControllerParams!(InputModesPage, ModelHandle!InputModesPageModel);
 
 /// Controller driving Page 16 (Input Modes showcase).
 final class InputModesPageController : DefaultController {
@@ -49,17 +49,21 @@ final class InputModesPageController : DefaultController {
       fEvents.rebindCaptured, fEvents.rebindCancelled
     );
     params.ui.registerWidgetSystem(fRebindCapture);
-    demoTracker = ModelTracker!DemoModel.from(params.getDemoTracker());
-    tracker = ModelTracker!InputModesPageModel.from(params.getTrackers());
-    bindingsTracker = ModelTracker!CommandBindingsModel(
-      params.ui.getCommands().getBindingsModel()
-    );
+    fDemo = params.getDemo();
+    fPage = params.getModels();
     page = params.page;
-    lastInputMode = params.ui.getInputMode();
-    lastContextChain = InputModesPage.formatContextChain(
-      params.ui.getInputContexts()
-    );
-    syncPageStatus(demoTracker, DemoPage.inputModes, page.formatStatus());
+    auto store = params.ui.getModelStore();
+    foreach (slot; [
+      fDemo.getSlotId(),
+      fPage.getSlotId(),
+      params.ui.getInputState().getSlotId(),
+      params.ui.getCommands().getBindingsModel().getSlotId(),
+    ]) {
+      if (!slot.isNull) {
+        store.watchController(slot, this);
+      }
+    }
+    syncPageStatus(fDemo, DemoPage.inputModes, page.formatStatus());
   }
 
   invariant {
@@ -73,36 +77,11 @@ final class InputModesPageController : DefaultController {
     super.onPop();
   }
 
-  override Effects update() {
-    const bool demoChanged = demoTracker.update();
-    const bool pageChanged = tracker.update();
-    const bool bindingsChanged = bindingsTracker.update();
-    if (!isPageActive(demoTracker.getModel(), DemoPage.inputModes)) {
+  override void onModelsChanged() {
+    if (!isPageActive(fDemo.get(), DemoPage.inputModes)) {
       cleanupActiveModes();
     }
-    const auto curMode = getUiSystem().getInputMode();
-    const string curChain = InputModesPage.formatContextChain(
-      getUiSystem().getInputContexts()
-    );
-    const bool hudChanged = curMode != lastInputMode ||
-      curChain != lastContextChain;
-    lastInputMode = curMode;
-    lastContextChain = curChain;
-
-    const bool statusChanged = syncPageStatus(
-      demoTracker, DemoPage.inputModes, page.formatStatus()
-    );
-    if (statusChanged) {
-      demoTracker.update();
-      requestUpdate();
-    }
-    const bool needView = demoChanged || pageChanged || bindingsChanged ||
-      hudChanged || statusChanged;
-    return needView ? Effects.withView() : Effects();
-  }
-
-  override void updateView() {
-    page.update();
+    syncPageStatus(fDemo, DemoPage.inputModes, page.formatStatus());
   }
 
   override Effects onTimer(TimerId id, float dt) {
@@ -114,11 +93,11 @@ final class InputModesPageController : DefaultController {
     if (!needsAnimation()) {
       stopAnimTimer();
     }
-    return Effects.withView();
+    return Effects();
   }
 
   override HandleResult handleEvent(AppEvent ev) {
-    if (!isPageActive(demoTracker.getModel(), DemoPage.inputModes)) {
+    if (!isPageActive(fDemo.get(), DemoPage.inputModes)) {
       return super.handleEvent(ev);
     }
     const auto kind = ev.getKind();
@@ -152,7 +131,7 @@ private:
         getUiSystem().getFocusedWidget() is page.getArenaViewport() &&
         getUiSystem().getCapturedWidget() is null) {
       getUiSystem().enterCapturedMode(page.getArenaViewport());
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
@@ -162,33 +141,37 @@ private:
     const float val = absFloat(a.normalized) < stickDeadzone
       ? 0.0f
       : a.normalized;
-    auto m = tracker.edit();
     bool changed = false;
     switch (a.axis) {
     case GamepadAxis.leftX:
-      changed = m.padLeftX != val;
-      m.padLeftX = val;
+      changed = fPage.get().padLeftX != val;
+      if (changed) {
+        fPage.mutate((m) { m.padLeftX = val; });
+      }
       break;
     case GamepadAxis.leftY:
-      changed = m.padLeftY != val;
-      m.padLeftY = val;
+      changed = fPage.get().padLeftY != val;
+      if (changed) {
+        fPage.mutate((m) { m.padLeftY = val; });
+      }
       break;
     case GamepadAxis.rightX:
-      changed = m.padRightX != val;
-      m.padRightX = val;
+      changed = fPage.get().padRightX != val;
+      if (changed) {
+        fPage.mutate((m) { m.padRightX = val; });
+      }
       break;
     case GamepadAxis.rightY:
-      changed = m.padRightY != val;
-      m.padRightY = val;
+      changed = fPage.get().padRightY != val;
+      if (changed) {
+        fPage.mutate((m) { m.padRightY = val; });
+      }
       break;
     default:
-      tracker.commit(m);
       return super.handleEvent(ev);
     }
-    tracker.commit(m);
     if (changed) {
       ensureAnimTimer();
-      return HandleResult.consumedUpdate();
     }
     return HandleResult.consumed();
   }
@@ -197,11 +180,11 @@ private:
     const EventId id = ev.getView().id;
     if (id == fEvents.viewportEnter) {
       setCapturedState(true);
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (id == fEvents.viewportLeave) {
       setCapturedState(false);
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (id == fEvents.viewportMove) {
       return handleViewportRelativeMove(ev);
@@ -209,26 +192,26 @@ private:
     if (id == fEvents.enterCaptureBtn) {
       closeActiveOverlay();
       getUiSystem().enterCapturedMode(page.getArenaViewport());
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (handleOverlayButtonEvents(id)) {
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (fEvents.rebindCaptured.matches(ev)) {
-      if (tracker.getModel().rebindTargetIndex >= 0) {
+      if (fPage.get().rebindTargetIndex >= 0) {
         applyRebindTrigger(fEvents.rebindCaptured.payload(ev));
       }
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (id == fEvents.rebindCancelled) {
       cancelRebindListening(true);
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (handleRebindButtonEvents(id)) {
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (handleArenaCommandEvent(ev)) {
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
   }
@@ -238,13 +221,15 @@ private:
     if (val.relX == 0.0f && val.relY == 0.0f) {
       return HandleResult.consumed();
     }
-    auto m = tracker.edit();
-    m.aimX = clampFloat(m.aimX + val.relX, arenaMargin, arenaWidth - arenaMargin);
-    m.aimY = clampFloat(
-      m.aimY + val.relY, arenaMargin, arenaHeight - arenaMargin
-    );
-    tracker.commit(m);
-    return HandleResult.consumedUpdate();
+    fPage.mutate((m) {
+      m.aimX = clampFloat(
+        m.aimX + val.relX, arenaMargin, arenaWidth - arenaMargin
+      );
+      m.aimY = clampFloat(
+        m.aimY + val.relY, arenaMargin, arenaHeight - arenaMargin
+      );
+    });
+    return HandleResult.consumed();
   }
 
   bool handleOverlayButtonEvents(EventId id) {
@@ -289,9 +274,7 @@ private:
     if (id == fEvents.resetDefaultsBtn) {
       cancelRebindListening(false);
       getUiSystem().getCommands().resetAllBindings();
-      auto m = tracker.edit();
-      m.rebindStatus = "All bindings reset to defaults.";
-      tracker.commit(m);
+      fPage.mutate((m) { m.rebindStatus = "All bindings reset to defaults."; });
       return true;
     }
     if (id == fEvents.exportJsonBtn) {
@@ -402,15 +385,15 @@ private:
   }
 
   void setCapturedState(bool isCaptured) {
-    auto m = tracker.edit();
-    m.captured = isCaptured;
-    if (!isCaptured) {
-      m.moveUp = false;
-      m.moveDown = false;
-      m.moveLeft = false;
-      m.moveRight = false;
-    }
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.captured = isCaptured;
+      if (!isCaptured) {
+        m.moveUp = false;
+        m.moveDown = false;
+        m.moveLeft = false;
+        m.moveRight = false;
+      }
+    });
     if (!needsAnimation()) {
       stopAnimTimer();
     }
@@ -419,18 +402,18 @@ private:
   void setMoveFlag(
     size_t dir, bool held, string cmdName, in CommandPayload p
   ) {
-    auto m = tracker.edit();
-    if (dir == 0) {
-      m.moveUp = held;
-    } else if (dir == 1) {
-      m.moveDown = held;
-    } else if (dir == 2) {
-      m.moveLeft = held;
-    } else {
-      m.moveRight = held;
-    }
-    applyCommandLog(m, cmdName, p);
-    tracker.commit(m);
+    fPage.mutate((m) {
+      if (dir == 0) {
+        m.moveUp = held;
+      } else if (dir == 1) {
+        m.moveDown = held;
+      } else if (dir == 2) {
+        m.moveLeft = held;
+      } else {
+        m.moveRight = held;
+      }
+      applyCommandLog(m, cmdName, p);
+    });
     if (needsAnimation()) {
       ensureAnimTimer();
     } else {
@@ -440,28 +423,28 @@ private:
 
   void castSpell(size_t idx, string cmdName, in CommandPayload p) {
     static immutable float[arenaSpellCount] maxCd = [1.5f, 2.0f, 2.5f, 3.0f];
-    auto m = tracker.edit();
-    m.cooldowns[idx] = maxCd[idx];
-    m.spellFlash[idx] = 0.45f;
-    applyCommandLog(m, cmdName, p);
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.cooldowns[idx] = maxCd[idx];
+      m.spellFlash[idx] = 0.45f;
+      applyCommandLog(m, cmdName, p);
+    });
     ensureAnimTimer();
   }
 
   void triggerFire(bool primary, string cmdName, in CommandPayload p) {
-    auto m = tracker.edit();
-    if (primary) {
-      m.primaryFlash = 0.20f;
-    } else {
-      m.secondaryFlash = 0.35f;
-    }
-    applyCommandLog(m, cmdName, p);
-    tracker.commit(m);
+    fPage.mutate((m) {
+      if (primary) {
+        m.primaryFlash = 0.20f;
+      } else {
+        m.secondaryFlash = 0.35f;
+      }
+      applyCommandLog(m, cmdName, p);
+    });
     ensureAnimTimer();
   }
 
   void toggleInventory() {
-    if (tracker.getModel().activeOverlay == InputModesOverlay.inventory) {
+    if (fPage.get().activeOverlay == InputModesOverlay.inventory) {
       closeInventory();
       return;
     }
@@ -470,22 +453,18 @@ private:
       getUiSystem().leaveCapturedMode();
     }
     getUiSystem().pushInputContext(inventoryInputContext, true);
-    auto m = tracker.edit();
-    m.activeOverlay = InputModesOverlay.inventory;
-    tracker.commit(m);
+    fPage.mutate((m) { m.activeOverlay = InputModesOverlay.inventory; });
   }
 
   void closeInventory() {
     getUiSystem().popInputContext(inventoryInputContext);
-    if (tracker.getModel().activeOverlay == InputModesOverlay.inventory) {
-      auto m = tracker.edit();
-      m.activeOverlay = InputModesOverlay.none;
-      tracker.commit(m);
+    if (fPage.get().activeOverlay == InputModesOverlay.inventory) {
+      fPage.mutate((m) { m.activeOverlay = InputModesOverlay.none; });
     }
   }
 
   void toggleSpells() {
-    if (tracker.getModel().activeOverlay == InputModesOverlay.spells) {
+    if (fPage.get().activeOverlay == InputModesOverlay.spells) {
       closeSpells();
       return;
     }
@@ -494,22 +473,18 @@ private:
       getUiSystem().leaveCapturedMode();
     }
     getUiSystem().pushInputContext(spellsInputContext, true);
-    auto m = tracker.edit();
-    m.activeOverlay = InputModesOverlay.spells;
-    tracker.commit(m);
+    fPage.mutate((m) { m.activeOverlay = InputModesOverlay.spells; });
   }
 
   void closeSpells() {
     getUiSystem().popInputContext(spellsInputContext);
-    if (tracker.getModel().activeOverlay == InputModesOverlay.spells) {
-      auto m = tracker.edit();
-      m.activeOverlay = InputModesOverlay.none;
-      tracker.commit(m);
+    if (fPage.get().activeOverlay == InputModesOverlay.spells) {
+      fPage.mutate((m) { m.activeOverlay = InputModesOverlay.none; });
     }
   }
 
   void closeActiveOverlay() {
-    const auto ov = tracker.getModel().activeOverlay;
+    const auto ov = fPage.get().activeOverlay;
     if (ov == InputModesOverlay.inventory) {
       closeInventory();
     } else if (ov == InputModesOverlay.spells) {
@@ -520,23 +495,23 @@ private:
   void useInventoryItem(
     string cmdName, CommandSource src, CommandPhase phase
   ) {
-    auto m = tracker.edit();
-    if (m.potionCount > 0) {
-      m.potionCount -= 1;
-    }
-    applyCommandLog(m, cmdName, CommandPayload(phase, false, src));
-    tracker.commit(m);
+    fPage.mutate((m) {
+      if (m.potionCount > 0) {
+        m.potionCount -= 1;
+      }
+      applyCommandLog(m, cmdName, CommandPayload(phase, false, src));
+    });
   }
 
   void stepSpellPage(int delta, string cmdName, CommandSource src) {
-    auto m = tracker.edit();
-    const size_t next = (m.spellPage + spellbookPageCount + delta) %
-      spellbookPageCount;
-    m.spellPage = next;
-    applyCommandLog(
-      m, cmdName, CommandPayload(CommandPhase.press, false, src)
-    );
-    tracker.commit(m);
+    fPage.mutate((m) {
+      const size_t next = (m.spellPage + spellbookPageCount + delta) %
+        spellbookPageCount;
+      m.spellPage = next;
+      applyCommandLog(
+        m, cmdName, CommandPayload(CommandPhase.press, false, src)
+      );
+    });
   }
 
   void beginRebindListening(size_t index) {
@@ -552,32 +527,32 @@ private:
     const string label = getUiSystem().getCommands().label(
       fCommands.rebindableAt(index).id
     );
-    auto m = tracker.edit();
-    m.rebindTargetIndex = cast(int) index;
-    m.rebindStatus = format(
-      "Listening for '%s': press key, mouse, or pad button (Esc cancels)...",
-      label
-    );
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.rebindTargetIndex = cast(int) index;
+      m.rebindStatus = format(
+        "Listening for '%s': press key, mouse, or pad button (Esc cancels)...",
+        label
+      );
+    });
   }
 
   void cancelRebindListening(bool updateStatus) {
     fRebindCapture.setListening(false);
     getUiSystem().popInputContext(rebindInputContext);
-    if (tracker.getModel().rebindTargetIndex >= 0 || updateStatus) {
-      auto m = tracker.edit();
-      m.rebindTargetIndex = -1;
-      if (updateStatus) {
-        m.rebindStatus = "Rebind cancelled.";
-      }
-      tracker.commit(m);
+    if (fPage.get().rebindTargetIndex >= 0 || updateStatus) {
+      fPage.mutate((m) {
+        m.rebindTargetIndex = -1;
+        if (updateStatus) {
+          m.rebindStatus = "Rebind cancelled.";
+        }
+      });
     }
   }
 
   void applyRebindTrigger(in InputTrigger trigger) {
     import std.format : format;
 
-    const int targetIdx = tracker.getModel().rebindTargetIndex;
+    const int targetIdx = fPage.get().rebindTargetIndex;
     assert(targetIdx >= 0 && targetIdx < cast(int) rebindableCommandCount);
     auto reg = getUiSystem().getCommands();
     const EventId cmdId = fCommands.rebindableAt(cast(size_t) targetIdx).id;
@@ -590,90 +565,90 @@ private:
 
     getUiSystem().popInputContext(rebindInputContext);
     fRebindCapture.setListening(false);
-    auto m = tracker.edit();
-    m.rebindTargetIndex = -1;
-    if (!res.displacedCommand.isNull) {
-      m.rebindStatus = format(
-        "Rebound '%s' to %s (swapped with '%s').",
-        reg.label(cmdId), trigger.displayName(),
-        reg.label(res.displacedCommand)
-      );
-    } else {
-      m.rebindStatus = format(
-        "Rebound '%s' to %s.", reg.label(cmdId), trigger.displayName()
-      );
-    }
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.rebindTargetIndex = -1;
+      if (!res.displacedCommand.isNull) {
+        m.rebindStatus = format(
+          "Rebound '%s' to %s (swapped with '%s').",
+          reg.label(cmdId), trigger.displayName(),
+          reg.label(res.displacedCommand)
+        );
+      } else {
+        m.rebindStatus = format(
+          "Rebound '%s' to %s.", reg.label(cmdId), trigger.displayName()
+        );
+      }
+    });
   }
 
   void exportOverrides() {
     import std.format : format;
 
     const string json = exportBindingOverridesJson(getUiSystem().getCommands());
-    auto m = tracker.edit();
-    m.exportedJson = json;
-    m.jsonStatus = format(
-      "Exported %d bytes of override JSON.", json.length
-    );
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.exportedJson = json;
+      m.jsonStatus = format(
+        "Exported %d bytes of override JSON.", json.length
+      );
+    });
   }
 
   void importOverrides() {
     import std.format : format;
 
-    const string json = tracker.getModel().exportedJson;
+    const string json = fPage.get().exportedJson;
     if (json.length == 0) {
-      auto m = tracker.edit();
-      m.jsonStatus = "Nothing exported yet: click Export JSON first.";
-      tracker.commit(m);
+      fPage.mutate((m) {
+        m.jsonStatus = "Nothing exported yet: click Export JSON first.";
+      });
       return;
     }
     const auto res = importBindingOverridesJson(
       getUiSystem().getCommands(), json
     );
-    auto m = tracker.edit();
-    m.jsonStatus = format(
-      "Re-imported JSON (%d bytes): %d applied, %d skipped.",
-      json.length, res.applied, res.skipped
-    );
-    tracker.commit(m);
+    fPage.mutate((m) {
+      m.jsonStatus = format(
+        "Re-imported JSON (%d bytes): %d applied, %d skipped.",
+        json.length, res.applied, res.skipped
+      );
+    });
   }
 
   void stepArenaSimulation(float dtSec) {
-    auto m = tracker.edit();
-    float vx = (m.moveRight ? 1.0f : 0.0f) - (m.moveLeft ? 1.0f : 0.0f);
-    float vy = (m.moveDown ? 1.0f : 0.0f) - (m.moveUp ? 1.0f : 0.0f);
-    vx += m.padLeftX;
-    vy += m.padLeftY;
-    m.playerX = clampFloat(
-      m.playerX + vx * playerSpeed * dtSec,
-      arenaMargin, arenaWidth - arenaMargin
-    );
-    m.playerY = clampFloat(
-      m.playerY + vy * playerSpeed * dtSec,
-      arenaMargin, arenaHeight - arenaMargin
-    );
-    if (m.padRightX != 0.0f || m.padRightY != 0.0f) {
-      m.aimX = clampFloat(
-        m.aimX + m.padRightX * padAimSpeed * dtSec,
+    fPage.mutate((m) {
+      float vx = (m.moveRight ? 1.0f : 0.0f) - (m.moveLeft ? 1.0f : 0.0f);
+      float vy = (m.moveDown ? 1.0f : 0.0f) - (m.moveUp ? 1.0f : 0.0f);
+      vx += m.padLeftX;
+      vy += m.padLeftY;
+      m.playerX = clampFloat(
+        m.playerX + vx * playerSpeed * dtSec,
         arenaMargin, arenaWidth - arenaMargin
       );
-      m.aimY = clampFloat(
-        m.aimY + m.padRightY * padAimSpeed * dtSec,
+      m.playerY = clampFloat(
+        m.playerY + vy * playerSpeed * dtSec,
         arenaMargin, arenaHeight - arenaMargin
       );
-    }
-    foreach (i; 0 .. arenaSpellCount) {
-      m.cooldowns[i] = maxFloat(0.0f, m.cooldowns[i] - dtSec);
-      m.spellFlash[i] = maxFloat(0.0f, m.spellFlash[i] - dtSec);
-    }
-    m.primaryFlash = maxFloat(0.0f, m.primaryFlash - dtSec);
-    m.secondaryFlash = maxFloat(0.0f, m.secondaryFlash - dtSec);
-    tracker.commit(m);
+      if (m.padRightX != 0.0f || m.padRightY != 0.0f) {
+        m.aimX = clampFloat(
+          m.aimX + m.padRightX * padAimSpeed * dtSec,
+          arenaMargin, arenaWidth - arenaMargin
+        );
+        m.aimY = clampFloat(
+          m.aimY + m.padRightY * padAimSpeed * dtSec,
+          arenaMargin, arenaHeight - arenaMargin
+        );
+      }
+      foreach (i; 0 .. arenaSpellCount) {
+        m.cooldowns[i] = maxFloat(0.0f, m.cooldowns[i] - dtSec);
+        m.spellFlash[i] = maxFloat(0.0f, m.spellFlash[i] - dtSec);
+      }
+      m.primaryFlash = maxFloat(0.0f, m.primaryFlash - dtSec);
+      m.secondaryFlash = maxFloat(0.0f, m.secondaryFlash - dtSec);
+    });
   }
 
   bool needsAnimation() const {
-    const auto m = tracker.getModel();
+    const auto m = fPage.get();
     if (m.moveUp || m.moveDown || m.moveLeft || m.moveRight) {
       return true;
     }
@@ -712,26 +687,24 @@ private:
     getUiSystem().popInputContext(spellsInputContext);
     getUiSystem().popInputContext(rebindInputContext);
 
-    const auto cur = tracker.getModel();
+    const auto cur = fPage.get();
     if (cur.captured || cur.activeOverlay != InputModesOverlay.none ||
         cur.rebindTargetIndex >= 0 || cur.moveUp || cur.moveDown ||
         cur.moveLeft || cur.moveRight) {
-      auto m = tracker.edit();
-      m.captured = false;
-      m.activeOverlay = InputModesOverlay.none;
-      m.rebindTargetIndex = -1;
-      m.moveUp = false;
-      m.moveDown = false;
-      m.moveLeft = false;
-      m.moveRight = false;
-      tracker.commit(m);
+      fPage.mutate((m) {
+        m.captured = false;
+        m.activeOverlay = InputModesOverlay.none;
+        m.rebindTargetIndex = -1;
+        m.moveUp = false;
+        m.moveDown = false;
+        m.moveLeft = false;
+        m.moveRight = false;
+      });
     }
   }
 
   void recordCommand(string cmdName, in CommandPayload p) {
-    auto m = tracker.edit();
-    applyCommandLog(m, cmdName, p);
-    tracker.commit(m);
+    fPage.mutate((m) { applyCommandLog(m, cmdName, p); });
   }
 
   static void applyCommandLog(
@@ -768,13 +741,10 @@ private:
   const InputModesCommands fCommands;
   const InputModesPageEvents fEvents;
   RebindCaptureSystem fRebindCapture;
-  ModelTracker!DemoModel demoTracker;
-  ModelTracker!InputModesPageModel tracker;
-  ModelTracker!CommandBindingsModel bindingsTracker;
+  ModelHandle!DemoModel fDemo;
+  ModelHandle!InputModesPageModel fPage;
   InputModesPage page;
   TimerId animTimer = invalidTimerId;
-  InputMode lastInputMode;
-  string lastContextChain;
 }
 
 private:
@@ -883,19 +853,18 @@ private:
 // Headless test: capture entry/leave, movement, spells, mouse, gamepad, timer.
 unittest {
   import yguilib.events.app_event : ViewAppEventBuilder;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
   import yguilib.widgets.widget : Widget;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = ui.makeWidget();
   root.name = "testRoot";
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.inputModes;
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto pageTracker = ModelTracker!InputModesPageModel(
-    new InputModesPageModel()
-  );
-  auto page = new InputModesPage(ui, root, pageTracker);
+  auto demoHandle = store.registerShared(demoModel);
+  auto pageHandle = store.createShared!InputModesPageModel();
+  auto page = new InputModesPage(ui, root, pageHandle.reader());
 
   // Verify every widget in the page tree is named.
   void verifyAllNamed(Widget w) {
@@ -908,8 +877,8 @@ unittest {
 
   InputModesPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new InputModesPageController(params);
   ui.pushController(ctrl);
@@ -926,84 +895,85 @@ unittest {
   assert(ui.hasInputContext(capturedInputContext));
   // Simulate viewportEnter view event.
   ctrl.handleEvent(ViewAppEventBuilder(events.viewportEnter).build());
-  assert(pageTracker.getModel().captured);
+  assert(pageHandle.get().captured);
 
   // Relative mouse aim updates aim coordinates.
-  const float aimX0 = pageTracker.getModel().aimX;
-  const float aimY0 = pageTracker.getModel().aimY;
+  const float aimX0 = pageHandle.get().aimX;
+  const float aimY0 = pageHandle.get().aimY;
   auto moveVal = MouseEvent.AppEventViewValue.pack(
     MouseEvent.PackParams(10, 10, 0, true, 25.0f, -15.0f, 10, 10)
   );
   ctrl.handleEvent(
     ViewAppEventBuilder(events.viewportMove).payload(moveVal).build()
   );
-  assert(pageTracker.getModel().aimX == aimX0 + 25.0f);
-  assert(pageTracker.getModel().aimY == aimY0 - 15.0f);
+  assert(pageHandle.get().aimX == aimX0 + 25.0f);
+  assert(pageHandle.get().aimY == aimY0 - 15.0f);
 
   // Movement press starts timer; timer advances player; release stops timer.
-  const float px0 = pageTracker.getModel().playerX;
+  const float px0 = pageHandle.get().playerX;
   ctrl.handleEvent(cmds.moveRight.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.key)
   ));
-  assert(pageTracker.getModel().moveRight);
+  assert(pageHandle.get().moveRight);
   assert(ctrl.animTimer != invalidTimerId);
-  assert(ctrl.onTimer(ctrl.animTimer, 0.05f).view);
-  assert(pageTracker.getModel().playerX > px0);
+  ctrl.onTimer(ctrl.animTimer, 0.05f);
+  assert(pageHandle.get().playerX > px0);
 
   ctrl.handleEvent(cmds.moveRight.make(
     null, CommandPayload(CommandPhase.release, false, CommandSource.key)
   ));
-  assert(!pageTracker.getModel().moveRight);
+  assert(!pageHandle.get().moveRight);
   assert(ctrl.animTimer == invalidTimerId);
 
   // Spell cast (gamepad), primary fire (mouse), secondary fire.
   ctrl.handleEvent(cmds.spell1.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.gamepad)
   ));
-  assert(pageTracker.getModel().cooldowns[0] > 0.0f);
-  assert(pageTracker.getModel().lastCommandName == "spell1");
-  assert(pageTracker.getModel().lastCommandSource == "gamepad");
+  assert(pageHandle.get().cooldowns[0] > 0.0f);
+  assert(pageHandle.get().lastCommandName == "spell1");
+  assert(pageHandle.get().lastCommandSource == "gamepad");
 
   ctrl.handleEvent(cmds.primaryFire.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.mouse)
   ));
-  assert(pageTracker.getModel().primaryFlash > 0.0f);
-  assert(pageTracker.getModel().lastCommandSource == "mouse");
+  assert(pageHandle.get().primaryFlash > 0.0f);
+  assert(pageHandle.get().lastCommandSource == "mouse");
 
   // Gamepad axis updates stick readout.
   auto axisEv = AppEvent.gamepadAxisEvent(
     AppEvent.GamepadAxisData(1, GamepadAxis.leftX, 16384, 0.5f)
   );
   assert(ctrl.handleEvent(axisEv).consume);
-  assert(pageTracker.getModel().padLeftX == 0.5f);
+  assert(pageHandle.get().padLeftX == 0.5f);
 
   // Leave capture.
   ui.leaveCapturedMode();
   ctrl.handleEvent(ViewAppEventBuilder(events.viewportLeave).build());
-  assert(!pageTracker.getModel().captured);
+  assert(!pageHandle.get().captured);
   assert(ui.getCapturedWidget() is null);
+  runQueuedEvents(ui);
 }
 
 // Headless test: Inventory & Spellbook blocking contexts + page switch cleanup.
 unittest {
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = ui.makeWidget();
   root.name = "testRoot";
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.inputModes;
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto pageTracker = ModelTracker!InputModesPageModel(
-    new InputModesPageModel()
-  );
-  auto page = new InputModesPage(ui, root, pageTracker);
+  auto demoHandle = store.registerShared(demoModel);
+  auto pageHandle = store.createShared!InputModesPageModel();
+  auto page = new InputModesPage(ui, root, pageHandle.reader());
   InputModesPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new InputModesPageController(params);
+  ui.pushController(ctrl);
   const cmds = page.getCommands();
 
   // Start in capture, then toggleInventory leaves capture & pushes inventory.
@@ -1014,22 +984,22 @@ unittest {
   ));
   assert(ui.getCapturedWidget() is null);
   assert(ui.hasInputContext(inventoryInputContext));
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.isInventoryVisible());
   assert(!page.isSpellsVisible());
 
   // useItem decrements potionCount; closeInventory pops inventory context.
-  const int beforePotions = pageTracker.getModel().potionCount;
+  const int beforePotions = pageHandle.get().potionCount;
   ctrl.handleEvent(cmds.useItem.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.key)
   ));
-  assert(pageTracker.getModel().potionCount == beforePotions - 1);
+  assert(pageHandle.get().potionCount == beforePotions - 1);
 
   ctrl.handleEvent(cmds.closeInventory.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.key)
   ));
   assert(!ui.hasInputContext(inventoryInputContext));
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(!page.isInventoryVisible());
 
   // Open Spellbook, cycle page, then switch DemoPage away to verify cleanup.
@@ -1040,36 +1010,33 @@ unittest {
   ctrl.handleEvent(cmds.nextSpellPage.make(
     null, CommandPayload(CommandPhase.press, false, CommandSource.key)
   ));
-  assert(pageTracker.getModel().spellPage == 1);
+  assert(pageHandle.get().spellPage == 1);
 
-  auto dm = demoTracker.edit();
-  dm.activePage = DemoPage.dialogs;
-  demoTracker.commit(dm);
-  ctrl.update();
+  demoHandle.mutate((dm) { dm.activePage = DemoPage.dialogs; });
+  runQueuedEvents(ui);
   assert(!ui.hasInputContext(spellsInputContext));
-  assert(pageTracker.getModel().activeOverlay == InputModesOverlay.none);
+  assert(pageHandle.get().activeOverlay == InputModesOverlay.none);
 }
 
 // Headless test: interactive rebind capture (key/mouse/gamepad/cancel),
 // reset, JSON round-trip, and unregister on controller pop.
 unittest {
   import std.algorithm.searching : canFind;
-  import yguilib.uisystem : makeHeadlessUiSystem;
+  import yguilib.uisystem : makeHeadlessUiSystem, runQueuedEvents;
 
   auto ui = makeHeadlessUiSystem();
+  auto store = ui.getModelStore();
   auto root = ui.makeWidget();
   root.name = "testRoot";
   auto demoModel = new DemoModel();
   demoModel.activePage = DemoPage.inputModes;
-  auto demoTracker = ModelTracker!DemoModel(demoModel);
-  auto pageTracker = ModelTracker!InputModesPageModel(
-    new InputModesPageModel()
-  );
-  auto page = new InputModesPage(ui, root, pageTracker);
+  auto demoHandle = store.registerShared(demoModel);
+  auto pageHandle = store.createShared!InputModesPageModel();
+  auto page = new InputModesPage(ui, root, pageHandle.reader());
   InputModesPageControllerParams params;
   params.withUi(ui)
-    .withDemoTracker(demoTracker)
-    .withTrackers(pageTracker)
+    .withDemo(demoHandle)
+    .withModels(pageHandle)
     .withPage(page);
   auto ctrl = new InputModesPageController(params);
   ui.pushController(ctrl);
@@ -1093,7 +1060,7 @@ unittest {
   assert(ui.hasInputContext(rebindInputContext));
   assert(ui.hasBlockingInputContext());
   assert(capSys.getListening());
-  assert(pageTracker.getModel().rebindTargetIndex == 0);
+  assert(pageHandle.get().rebindTargetIndex == 0);
   const auto shiftDown = AppEvent.keyEvent(
     AppEvent.Kind.keyDown,
     AppEvent.KeyData(1, Keycode.lshift, Scancode.lshift, Keymod.lshift, false)
@@ -1110,7 +1077,7 @@ unittest {
   assert(!capSys.getListening());
   ctrl.handleEvent(ViewAppEventBuilder(events.rebindCancelled).build());
   assert(!ui.hasInputContext(rebindInputContext));
-  assert(pageTracker.getModel().rebindTargetIndex == -1);
+  assert(pageHandle.get().rebindTargetIndex == -1);
 
   // Rebind Spell 1 to key 'Q' through capture -> view event.
   ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
@@ -1121,7 +1088,7 @@ unittest {
     null, InputTrigger.fromKey(KeyChord(Keycode.q, Scancode.q, Keymod.none))
   ));
   assert(!ui.hasInputContext(rebindInputContext));
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getShortcutCaption(0).canFind("Q"));
 
   // Rebind Spell 1 to mouse RMB and gamepad X through capture.
@@ -1135,7 +1102,7 @@ unittest {
   ctrl.handleEvent(events.rebindCaptured.make(
     null, InputTrigger.fromMouse(MouseChord(MouseButton.right, Keymod.none))
   ));
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getShortcutCaption(0).canFind("RMB"));
 
   ctrl.handleEvent(ViewAppEventBuilder(events.rebind0).build());
@@ -1148,7 +1115,7 @@ unittest {
   ctrl.handleEvent(events.rebindCaptured.make(
     null, InputTrigger.fromGamepad(GamepadButton.west)
   ));
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getShortcutCaption(0).canFind("Pad X"));
 
   // Rebind back to 'Q', export override JSON, reset defaults, then re-import.
@@ -1157,15 +1124,15 @@ unittest {
     null, InputTrigger.fromKey(KeyChord(Keycode.q, Scancode.q, Keymod.none))
   ));
   ctrl.handleEvent(ViewAppEventBuilder(events.exportJsonBtn).build());
-  assert(pageTracker.getModel().exportedJson.length > 0);
+  assert(pageHandle.get().exportedJson.length > 0);
 
   ctrl.handleEvent(ViewAppEventBuilder(events.resetDefaultsBtn).build());
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getShortcutCaption(0).canFind("1"));
   assert(!page.getShortcutCaption(0).canFind("Q"));
 
   ctrl.handleEvent(ViewAppEventBuilder(events.importJsonBtn).build());
-  ctrl.updateView();
+  runQueuedEvents(ui);
   assert(page.getShortcutCaption(0).canFind("Q"));
 
   // Popping the controller unregisters the capture system.

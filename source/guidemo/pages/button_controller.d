@@ -3,7 +3,7 @@
  */
 module guidemo.pages.button_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.model : ButtonPageModel, DemoModel, DemoPage;
 import guidemo.pages.button_page : ButtonPage, ButtonPageEvents;
 import yguilib.controller : DefaultController, HandleResult;
@@ -14,7 +14,7 @@ import yguilib.uisystem : UiSystem;
 
 /// Parameters for constructing ButtonPageController.
 alias ButtonPageControllerParams =
-  PageModelParams!(ButtonPage, ModelHandle!ButtonPageModel);
+  PageControllerParams!(ButtonPage, ModelHandle!ButtonPageModel);
 
 /// Controller handling Page 3 button action and reset events.
 final class ButtonPageController : DefaultController {
@@ -36,7 +36,7 @@ final class ButtonPageController : DefaultController {
     if (!fModel.getSlotId().isNull) {
       store.watchController(fModel.getSlotId(), this);
     }
-    syncPageStatusHandle(fDemo, DemoPage.button, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.button, page.formatStatus());
   }
 
   invariant {
@@ -44,7 +44,7 @@ final class ButtonPageController : DefaultController {
   }
 
   override void onModelsChanged() {
-    syncPageStatusHandle(fDemo, DemoPage.button, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.button, page.formatStatus());
   }
 
   override HandleResult handleEvent(AppEvent ev) {

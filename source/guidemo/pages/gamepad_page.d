@@ -7,7 +7,7 @@ module guidemo.pages.gamepad_page;
 
 import guidemo.common : frameBorderColor, makeSectionCard, noteBgColor;
 import guidemo.model : GamepadPageModel;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.canvas : Canvas;
 import yguilib.render.path2d : Path2d;
@@ -23,16 +23,16 @@ import yguilib.widgets.drawing_comp : Border;
 final class GamepadPage {
   @disable this();
 
-  /// Constructs GamepadPage with an externally created `modelTracker`.
+  /// Constructs GamepadPage with a read-only model `reader`.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!GamepadPageModel modelTracker
+    ModelReader!GamepadPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
     this.ui = ui;
-    tracker = ModelTracker!GamepadPageModel.from(modelTracker);
+    fReader = reader;
     root = new Widget(ui.nextWidgetId());
     root.name = "gamepadPage";
     root.rect = RectF(0, 0, 1280, 720);
@@ -40,6 +40,9 @@ final class GamepadPage {
 
     buildPaths();
     buildSection();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -49,7 +52,7 @@ final class GamepadPage {
 
   /// Syncs page state from the model.
   void update() {
-    tracker.update();
+    fReader.changed();
   }
 
   /// Returns the status bar text for this page.
@@ -237,7 +240,7 @@ private:
   }
 
   UiSystem ui;
-  ModelTracker!GamepadPageModel tracker;
+  ModelReader!GamepadPageModel fReader;
   Widget root;
   Widget canvasWidget;
 
@@ -258,8 +261,8 @@ unittest {
   auto ui = makeHeadlessUiSystem();
   auto parent = new Widget(ui.nextWidgetId());
   parent.name = "testParent";
-  auto tracker = ModelTracker!GamepadPageModel(new GamepadPageModel());
-  auto page = new GamepadPage(ui, parent, tracker);
+  auto handle = ui.getModelStore().createShared!GamepadPageModel();
+  auto page = new GamepadPage(ui, parent, handle.reader());
 
   void verifyAllNamed(Widget w) {
     assert(w.name.length > 0, "Widget missing name");

@@ -17,7 +17,7 @@ import yguilib.controls.combobox : ComboBoxBuilder, ComboBoxModel;
 import yguilib.controls.popup_menu : PopupMenu, PopupMenuBuilder,
   PopupMenuItem;
 import yguilib.events.event_id : EventId;
-import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.uisystem : UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -49,12 +49,12 @@ enum size_t editMenuPasteIndex = 2;
 final class PopupMenuPage {
   @disable this();
 
-  /// Constructs PopupMenuPage with an externally created `modelTracker`.
+  /// Constructs PopupMenuPage with a read-only model `reader`.
   /// The menus are built on `ui.getPopupMenuLayer()`, which must exist.
   this(
     UiSystem ui,
     Widget parent,
-    ref ModelTracker!PopupMenuPageModel modelTracker
+    ModelReader!PopupMenuPageModel reader
   ) {
     assert(ui !is null, "UiSystem must not be null");
     assert(parent !is null, "parent must not be null");
@@ -64,7 +64,7 @@ final class PopupMenuPage {
     fCommands = ui.getCommands().registerSet!PopupMenuDemoCommands(
       "guidemo.popupMenuCmd", [CommandInfo("wordWrap", "Word wrap", true)]
     );
-    tracker = ModelTracker!PopupMenuPageModel.from(modelTracker);
+    fReader = reader;
     root = WidgetBuilder.make(ui)
       .parent(parent)
       .name("popupMenuPage")
@@ -79,6 +79,9 @@ final class PopupMenuPage {
     buildMenus();
     buildComboBox();
     syncPasteEnabled();
+    if (!fReader.getSlotId().isNull) {
+      ui.getModelStore().watchWidgetView(fReader.getSlotId(), root, &update);
+    }
   }
 
   invariant {
@@ -89,7 +92,7 @@ final class PopupMenuPage {
 
   /// Syncs the log label and the Paste item enabled state from the model.
   void update() {
-    if (!tracker.update()) {
+    if (!fReader.changed()) {
       return;
     }
     updateCaption(logLabel, formatLog());
@@ -105,7 +108,7 @@ final class PopupMenuPage {
   string formatStatus() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format(
       "Activations: %d | Last: %s",
       m.activations,
@@ -153,7 +156,7 @@ private:
   string getLogText() {
     import std.format : format;
 
-    const auto m = tracker.getModel();
+    const auto m = fReader.get();
     return format(
       "Last event: %s\nActivations: %d\nClipboard: %s",
       m.lastEvent,
@@ -202,10 +205,10 @@ private:
   void buildComboBox() {
     auto model = new ComboBoxModel();
     model.items = ["Small", "Medium", "Large"];
-    auto boxTracker = ModelTracker!ComboBoxModel(model);
+    auto boxHandle = ui.getModelStore().registerShared(model);
     ComboBoxBuilder box;
     box.name("popupMenuComboBox")
-      .tracker(boxTracker)
+      .modelHandle(boxHandle)
       .build(ui, editCard, RectF(485, 208, 100, 30));
   }
 
@@ -284,8 +287,10 @@ private:
   }
 
   void syncPasteEnabled() {
-    editPopup.setItemEnabled(editMenuPasteIndex,
-      tracker.getModel().clipboardHasText);
+    editPopup.setItemEnabled(
+      editMenuPasteIndex,
+      fReader.get().clipboardHasText
+    );
   }
 
   /// Builds a right-clickable area sending `downEvent` on mouse presses.
@@ -342,7 +347,7 @@ private:
   UiSystem ui;
   const PopupMenuPageEvents fEvents;
   const PopupMenuDemoCommands fCommands;
-  ModelTracker!PopupMenuPageModel tracker;
+  ModelReader!PopupMenuPageModel fReader;
   Widget root;
   Widget editCard;
   Widget editAreaW;

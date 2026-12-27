@@ -3,7 +3,7 @@
  */
 module guidemo.pages.virtlist_controller;
 
-import guidemo.common : PageModelParams, syncPageStatusHandle;
+import guidemo.common : PageControllerParams, syncPageStatus;
 import guidemo.demo_model_helpers : isPageActive;
 import guidemo.model : DemoModel, DemoPage, VirtListPageModel;
 import guidemo.pages.virtlist_items : HorizontalItemsModel,
@@ -21,7 +21,7 @@ import yguilib.uisystem : UiSystem;
 
 /// Parameters for constructing VirtListPageController.
 alias VirtListPageControllerParams =
-  PageModelParams!(VirtListPage, VirtListPageModels);
+  PageControllerParams!(VirtListPage, VirtListPageModels);
 
 /// Minimum horizontal VirtList viewport width in pixels.
 enum float hViewportMinWidth = 300.0f;
@@ -70,7 +70,7 @@ final class VirtListPageController : DefaultController {
     }
     syncTelemetry();
     syncAnimTimer();
-    syncPageStatusHandle(fDemo, DemoPage.virtList, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.virtList, page.formatStatus());
   }
 
   invariant {
@@ -84,7 +84,7 @@ final class VirtListPageController : DefaultController {
   override void onModelsChanged() {
     syncTelemetry();
     syncAnimTimer();
-    syncPageStatusHandle(fDemo, DemoPage.virtList, page.formatStatus());
+    syncPageStatus(fDemo, DemoPage.virtList, page.formatStatus());
   }
 
   override Effects onTimer(TimerId id, float dt) {
