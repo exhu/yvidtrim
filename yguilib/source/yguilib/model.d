@@ -1,5 +1,6 @@
 module yguilib.model;
 
+import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.model_store : ModelSlotId, ModelStore, nullModelSlotId;
 
 alias ModelVersion = size_t;
@@ -49,7 +50,9 @@ abstract class VersionedModel {
   }
 
 package(yguilib):
-  ModelStore fStore; // allowed to be null when unregistered/standalone
+  /// Null when unregistered (standalone). Not dumped: the store refers back
+  /// to its models.
+  @SerIgnore ModelStore fStore;
   ModelSlotId fSlot = nullModelSlotId;
 
 private:

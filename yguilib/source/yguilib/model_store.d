@@ -5,6 +5,7 @@ module yguilib.model_store;
 import std.typecons : rebindable, Rebindable;
 import yguilib.controller : Controller;
 import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
+import yguilib.internal.serhelpers : SerIgnore;
 import yguilib.model : ModelVersion, VersionedModel;
 import yguilib.widgets.system : WidgetSystem;
 import yguilib.widgets.widget : Widget;
@@ -123,7 +124,7 @@ private:
   }
 
   T fModel;
-  ModelStore fStore;
+  @SerIgnore ModelStore fStore;
   ModelSlotId fSlot = nullModelSlotId;
 }
 
@@ -178,7 +179,7 @@ private:
   }
 
   Rebindable!(const T) fModel;
-  Rebindable!(const ModelStore) fStore;
+  @SerIgnore Rebindable!(const ModelStore) fStore;
   ModelSlotId fSlot = nullModelSlotId;
   ModelVersion fLastSeen = 0;
 }
@@ -1089,4 +1090,23 @@ unittest {
   store.onWidgetReleased(widget);
   assert(!hWidget.isAlive());
   assert(hSharedOrig.isAlive());
+}
+
+// Dumping a registered model or its handles stops at the store, which refers
+// back to every model.
+unittest {
+  import yguilib.internal.serhelpers : toJsonValue;
+
+  static class DumpedModel : VersionedModel {
+    int value = 7;
+  }
+  auto store = new ModelStore();
+  auto handle = store.registerShared(new DumpedModel());
+  auto reader = handle.reader();
+
+  const modelJson = toJsonValue(handle.get());
+  assert(modelJson["fields"]["value"].integer == 7);
+  assert("fStore" !in modelJson["fields"]);
+  assert("fStore" !in toJsonValue(handle)["fields"]);
+  assert("fStore" !in toJsonValue(reader)["fields"]);
 }
