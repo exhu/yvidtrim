@@ -1,59 +1,9 @@
-- remove boilerplate (@documentation/cut-boilerplate-tips.md)
+- implement @documentation/uisystem-pipeline-simplification.md
+- reevaluate after pipeline simplification: remove boilerplate (@documentation/cut-boilerplate-tips.md)
+partially done: updateView returns void. Other points are debatable.
 
 measure performance before and after boilerplate changes,
 e.g. changing updateView to return void.
-
-```
-so it is costly to remove bool type for updateView
-
-  Actually, the opposite — removing the bool return value from updateView() makes things less costly, not more.
-
-  Right now:
-
-  • Returning true from updateView() when no widget is dirty forces UiSystem to enter updateAndRender(), which runs all 11+
-  preLayout scans (and debug update-checker snapshots) even though layout and render are immediately skipped.
-  • Returning false skips updateAndRender() — which is the exact same thing that happens with void updateView() when no widget was
-  marked dirty via Widget.update(...).
-
-  With void updateView():
-
-  • Widget changed? Widget.update(...) sets isTreeDirty() / isTreeLayoutDirty() -> treeNeedsRender is true -> preLayout, layout (if
-  needed), and render run.
-  • Nothing changed? Neither isTreeDirty() nor isTreeLayoutDirty() is set -> updateAndRender() is skipped completely (zero
-  preLayout cost).
-
-  The only case you'd want to preserve is something that genuinely needs preLayout without calling Widget.update(...) (if any
-  exists) — otherwise removing bool only removes wasted preLayout passes.
-
-
-  Window resize and other window redraw events are handled directly by UiSystem before controllers even see them, and do not
-  depend on Controller.updateView()'s return value.
-
-  In handleMainWindowEvent, whenever event.isWindowRedrawEvent() is true:
-
-  1. fMainWindow.handleWindowEvent(event) updates the window state.
-  2. fMainWindow.rootWidget.update(WidgetUpdateScope.all) marks the entire widget tree dirty (both layout and visuals).
-  3. It returns true, setting batch.needRender = true.
-
-  The events covered by isWindowRedrawKind are:
-
-  • windowResized
-  • windowExposed
-  • windowRedraw
-  • windowDisplayScaleChanged
-  • windowEnterFullscreen
-  • windowLeaveFullscreen
-
-  Other system events behave the same way:
-
-  • Theme changes: syncTheme() calls rootWidget.update(WidgetUpdateScope.visuals).
-  • Widget system events: handleCaptureEvent, handleEvent, and handleSystemEvent return SystemEventResult(..., requestUpdateView)
-  and/or call Widget.update(...) directly.
-
-  So making Controller.updateView() return void will not break resizing, exposure, fullscreen, DPI scaling, theme switches, or
-  widget system redraws.
-
-```
 
 - ping-pong preview loop, export: makes video loop (no sound) -- normal in-out
   video + backwards
