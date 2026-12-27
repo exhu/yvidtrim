@@ -5,6 +5,7 @@
 module yguilib.commands.context;
 
 import yguilib.internal.allochelpers : SmallBuffer;
+import yguilib.model : VersionedModel;
 
 /// Always-active context evaluated last; never blocked by lower barriers.
 enum string globalInputContext = "global";
@@ -140,6 +141,88 @@ private:
   InputContext[] fEntries;
 }
 
+/**
+ * System-owned `VersionedModel` tracking the current input mode, active
+ * `InputContext` stack, blocking barrier, viewport capture, and focus state.
+ * Main-thread only.
+ */
+final class InputStateModel : VersionedModel {
+  /// Returns the coarse classification of the current UI input mode.
+  InputMode getInputMode() const nothrow @safe @nogc {
+    return fInputMode;
+  }
+
+  /// Returns the active input context stack entries from bottom to top.
+  const(InputContext)[] getInputContexts() const nothrow @safe @nogc {
+    return fContexts;
+  }
+
+  /// Returns true if any entry on the stack has `blocksLower == true`.
+  bool hasBlockingInputContext() const nothrow @safe @nogc {
+    return fHasBlocking;
+  }
+
+  /// Returns true while a viewport has captured input.
+  bool isViewportCaptured() const nothrow @safe @nogc {
+    return fCaptured;
+  }
+
+  /// Returns true while a widget holds keyboard focus.
+  bool hasFocusedWidget() const nothrow @safe @nogc {
+    return fHasFocus;
+  }
+
+package(yguilib):
+  /// Sets initial state during `UiSystemImpl` construction without marking
+  /// the store slot dirty.
+  void setInitial(
+    InputMode mode,
+    const(InputContext)[] contexts,
+    bool hasBlocking,
+    bool captured,
+    bool hasFocus
+  ) {
+    fInputMode = mode;
+    fContexts = contexts.dup;
+    fHasBlocking = hasBlocking;
+    fCaptured = captured;
+    fHasFocus = hasFocus;
+  }
+
+  /// Updates stored input state and commits only when a field changes.
+  void sync(
+    InputMode mode,
+    const(InputContext)[] contexts,
+    bool hasBlocking,
+    bool captured,
+    bool hasFocus
+  ) {
+    if (
+      fInputMode == mode &&
+      fHasBlocking == hasBlocking &&
+      fCaptured == captured &&
+      fHasFocus == hasFocus &&
+      fContexts == contexts
+    ) {
+      return;
+    }
+    edit();
+    fInputMode = mode;
+    fContexts = contexts.dup;
+    fHasBlocking = hasBlocking;
+    fCaptured = captured;
+    fHasFocus = hasFocus;
+    commit();
+  }
+
+private:
+  InputMode fInputMode = InputMode.normal;
+  InputContext[] fContexts;
+  bool fHasBlocking = false;
+  bool fCaptured = false;
+  bool fHasFocus = false;
+}
+
 // Base main context, push/pop, and refusal to pop base main.
 unittest {
   auto stack = new InputContextStack();
@@ -236,4 +319,48 @@ unittest {
   assert(stack.pop(mainInputContext));
   assert(!stack.pop(mainInputContext));
   assert(stack.getEntries()[0].name == mainInputContext);
+}
+
+// InputStateModel no-op skip on unchanged sync and version bump on changes.
+unittest {
+  auto model = new InputStateModel();
+  const auto v0 = model.getModelVersion();
+  const InputContext[] base = [InputContext(mainInputContext, false)];
+
+  model.sync(InputMode.normal, base, false, false, false);
+  const auto v1 = model.getModelVersion();
+  assert(v1 > v0);
+  assert(model.getInputMode() == InputMode.normal);
+  assert(model.getInputContexts() == base);
+  assert(!model.hasBlockingInputContext());
+  assert(!model.isViewportCaptured());
+  assert(!model.hasFocusedWidget());
+
+  // Identical sync skips edit()/commit().
+  const InputContext[] baseCopy = [InputContext(mainInputContext, false)];
+  model.sync(InputMode.normal, baseCopy, false, false, false);
+  assert(model.getModelVersion() == v1);
+
+  // Focus change bumps version.
+  model.sync(InputMode.widgetFocus, base, false, false, true);
+  const auto v2 = model.getModelVersion();
+  assert(v2 > v1);
+  assert(model.getInputMode() == InputMode.widgetFocus);
+  assert(model.hasFocusedWidget());
+
+  // Context stack / blocking change bumps version.
+  const InputContext[] withDialog = [
+    InputContext(mainInputContext, false),
+    InputContext(dialogInputContext, true),
+  ];
+  model.sync(InputMode.modalDialog, withDialog, true, false, false);
+  const auto v3 = model.getModelVersion();
+  assert(v3 > v2);
+  assert(model.hasBlockingInputContext());
+  assert(model.getInputContexts() == withDialog);
+
+  // Capture change bumps version.
+  model.sync(InputMode.capturedViewport, withDialog, true, true, false);
+  assert(model.getModelVersion() > v3);
+  assert(model.isViewportCaptured());
 }

@@ -230,6 +230,21 @@ final class ModelStore {
     return registerImpl!T(model, ModelOwnerKind.widget, owner);
   }
 
+  /// Registers `model` owned by `owner` if not already registered in a store;
+  /// otherwise returns a handle to its existing slot (keeping its owner
+  /// scope).
+  ModelHandle!T ensureRegisteredForWidget(T : VersionedModel)(
+    Widget owner,
+    T model
+  ) {
+    assert(owner !is null, "owner widget must not be null");
+    assert(model !is null, "model must not be null");
+    if (model.isRegisteredInStore()) {
+      return ModelHandle!T(model);
+    }
+    return registerForWidget!T(owner, model);
+  }
+
   /// Allocates and registers a default-constructible system-owned model.
   ModelHandle!T createSystem(T : VersionedModel)()
   if (is(typeof(new T()))) {
@@ -1044,4 +1059,33 @@ unittest {
   assert(store.describeDirtySlots() == "AlphaModel");
   hB.mutate((BetaModel m) { m.b = 2; });
   assert(store.describeDirtySlots() == "AlphaModel, BetaModel");
+}
+
+unittest {
+  // 9. ensureRegisteredForWidget registers unregistered models as widget-owned
+  // and preserves existing ownership scope on already-registered models.
+  import yguilib.widgets.widget : Widget;
+
+  static class EnsureModel : VersionedModel {
+    int v;
+  }
+
+  auto store = new ModelStore();
+  auto widget = new Widget(4);
+
+  auto rawWidget = new EnsureModel();
+  auto hWidget = store.ensureRegisteredForWidget(widget, rawWidget);
+  assert(hWidget.isAlive());
+  assert(store.getOwnerKind(hWidget.getSlotId()) == ModelOwnerKind.widget);
+
+  auto rawShared = new EnsureModel();
+  auto hSharedOrig = store.registerShared(rawShared);
+  auto hSharedEnsure = store.ensureRegisteredForWidget(widget, rawShared);
+  assert(hSharedEnsure.getSlotId() == hSharedOrig.getSlotId());
+  assert(store.getOwnerKind(hSharedEnsure.getSlotId()) == ModelOwnerKind.app);
+
+  // Releasing widget disposes widget-owned model but leaves shared model alive.
+  store.onWidgetReleased(widget);
+  assert(!hWidget.isAlive());
+  assert(hSharedOrig.isAlive());
 }

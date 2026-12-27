@@ -41,6 +41,21 @@ final class EventLoop {
     fPendingSystemUpdate = true;
   }
 
+  /// Requests immediate loop termination after the current callback returns.
+  void requestQuit() {
+    fQuitRequested = true;
+  }
+
+  /// True when `requestQuit()` has been called for the current loop run.
+  bool isQuitRequested() const nothrow @safe @nogc {
+    return fQuitRequested;
+  }
+
+  /// Clears a prior quit request (called at the start of `mainEventLoop()`).
+  void resetQuitRequested() {
+    fQuitRequested = false;
+  }
+
   /// True when a system-only update is pending.
   bool hasPendingSystemUpdate() const nothrow @safe @nogc {
     return fPendingSystemUpdate;
@@ -197,25 +212,28 @@ final class EventLoop {
 private:
 
   bool runStepBody() {
+    if (fQuitRequested) {
+      return false;
+    }
     LoopStep step;
     drainEventsPhase(step);
-    if (!step.keepRunning) {
+    if (!step.keepRunning || fQuitRequested) {
       return false;
     }
     flushUpdatesPhase(step);
-    if (!step.keepRunning) {
+    if (!step.keepRunning || fQuitRequested) {
       return false;
     }
     runTimedPhase(step);
-    if (!step.keepRunning) {
+    if (!step.keepRunning || fQuitRequested) {
       return false;
     }
     flushUpdatesPhase(step);
-    if (!step.keepRunning) {
+    if (!step.keepRunning || fQuitRequested) {
       return false;
     }
     presentPhase(step);
-    return true;
+    return !fQuitRequested;
   }
 
   void enqueueSdlEvent(in yguilib_sdl3_Event sdlEv) {
@@ -271,12 +289,21 @@ private:
   }
 
   bool handleMainWindowEvent(in AppEvent event) {
+    if (!event.isWindowEvent()) {
+      return false;
+    }
     Window win = fHost.getMainWindow();
-    if (win is null || !event.isWindowEvent()) {
+    if (win is null) {
+      if (event.getKind() == AppEvent.Kind.windowEnterFullscreen) {
+        fHost.setFullscreen(true);
+      } else if (event.getKind() == AppEvent.Kind.windowLeaveFullscreen) {
+        fHost.setFullscreen(false);
+      }
       return false;
     }
     if (isMainWindowEvent(event.getWindow().windowId)) {
       win.handleWindowEvent(event);
+      fHost.syncWindowMetricsModel();
       if (win.rootWidget !is null && event.isWindowRedrawEvent()) {
         win.rootWidget.update(WidgetUpdateScope.all);
         return true;
@@ -308,7 +335,7 @@ private:
 
       const Controller.HandleResult result = c.handleEvent(event);
       step.applyEffects(c, result.effects);
-      if (!step.keepRunning || result.consume) {
+      if (!step.keepRunning || fQuitRequested || result.consume) {
         return true;
       }
     }
@@ -343,7 +370,7 @@ private:
         continue;
       }
       dispatchDiscreteEvent(event, step);
-      if (!step.keepRunning) {
+      if (!step.keepRunning || fQuitRequested) {
         return;
       }
     }
@@ -377,12 +404,15 @@ private:
             "call requestUpdate() instead"
         );
         step.applyEffects(c, eff);
-        if (!step.keepRunning) {
+        if (!step.keepRunning || fQuitRequested) {
           return;
         }
       }
     }
     runModelConvergence(step);
+    if (!step.keepRunning || fQuitRequested) {
+      return;
+    }
     if (runControllers || runSystemUpdate) {
       fHost.getSystemPipeline().runUpdatePhase(fHost.getMainWindow());
     }
@@ -414,6 +444,9 @@ private:
       if (!subscribedCtrls.empty) {
         fHost.snapshotControllers(activeBuf);
         foreach_reverse (c; activeBuf[]) {
+          if (!step.keepRunning || fQuitRequested) {
+            return;
+          }
           if (c !is null && subscribedCtrls.contains(c)) {
             c.onModelsChanged();
           }
@@ -441,7 +474,7 @@ private:
     Window win = fHost.getMainWindow();
     auto pipeline = fHost.getSystemPipeline();
     fHost.fireDueTimers(nowNs, (TimerEntry entry, float dt) {
-      if (!step.keepRunning) {
+      if (!step.keepRunning || fQuitRequested) {
         return;
       }
       if (auto ctrl = cast(Controller) entry.owner) {
@@ -450,7 +483,7 @@ private:
         pipeline.runSystemTimer(sys, win, entry.id, dt);
       }
     });
-    if (!step.keepRunning) {
+    if (!step.keepRunning || fQuitRequested) {
       return;
     }
     runRequestedFrames(step);
@@ -467,7 +500,7 @@ private:
     step.frameRan = fHost.runDueFrames(
       nowNs,
       (Object owner, in FrameTime time) {
-        if (!step.keepRunning) {
+        if (!step.keepRunning || fQuitRequested) {
           return;
         }
         if (auto ctrl = cast(Controller) owner) {
@@ -552,4 +585,5 @@ private:
   UiSystemImpl fHost;
   TouchPinch fTouchPinch;
   bool fPendingSystemUpdate = false;
+  bool fQuitRequested = false;
 }

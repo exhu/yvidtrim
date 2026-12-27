@@ -644,7 +644,7 @@ private:
 unittest {
   import yguilib.commands.registry : CommandRegistry;
   import yguilib.controller : Controller;
-  import yguilib.commands.context : InputContext, InputMode;
+  import yguilib.commands.context : InputContext, InputMode, InputStateModel;
   import yguilib.model_registry : ModelRegistry;
   import yguilib.model_store : ModelStore;
   import yguilib.object_registry : ObjectRegistry;
@@ -654,17 +654,21 @@ unittest {
   import yguilib.timers : TimerId, TimerMode;
   import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
   import yguilib.widgets.system : WidgetSystem;
-  import yguilib.window : SystemCursor, Window;
+  import yguilib.window : SystemCursor, Window, WindowMetricsModel;
 
   class TestUiSystem : UiSystem {
     AppEvent[] sentEvents;
     ThemeModel theme;
     UiSettingsModel settings;
+    InputStateModel inputState;
+    WindowMetricsModel windowMetrics;
     ModelStore modelStore;
 
     this() {
       theme = makeThemeModel();
       settings = new UiSettingsModel();
+      inputState = new InputStateModel();
+      windowMetrics = new WindowMetricsModel();
       modelStore = new ModelStore();
     }
 
@@ -679,6 +683,16 @@ unittest {
     override UiSettingsModel getSettings() {
       return settings;
     }
+
+    override InputStateModel getInputState() {
+      return inputState;
+    }
+
+    override WindowMetricsModel getWindowMetrics() {
+      return windowMetrics;
+    }
+
+    override void requestQuit() {}
     bool[TimerId] activeTimers;
     TimerId nextTimerId = 1;
 

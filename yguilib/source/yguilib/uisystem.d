@@ -1,6 +1,6 @@
 module yguilib.uisystem;
 import yguilib.controller : Controller;
-import yguilib.commands.context : InputContext, InputMode;
+import yguilib.commands.context : InputContext, InputMode, InputStateModel;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.events.event_id : EventRegistry;
 import yguilib.model_registry : ModelRegistry;
@@ -8,7 +8,7 @@ import yguilib.settings : UiSettingsModel;
 import yguilib.widgets.widget : Widget;
 import yguilib.widgets.widget_view : WidgetViewController, WidgetView;
 import yguilib.widgets.system : WidgetSystem, WidgetSystemHost;
-import yguilib.window : SystemCursor, Window;
+import yguilib.window : SystemCursor, Window, WindowMetricsModel;
 import yguilib.object_registry : ObjectRegistry;
 
 interface UiRegistry {
@@ -89,6 +89,18 @@ interface UiSystem : WidgetSystemHost {
   /// Returns this instance's global UI behavior settings (never null).
   /// Main-thread only.
   UiSettingsModel getSettings();
+
+  /// Returns the system-owned `InputStateModel` (never null).
+  /// Main-thread only.
+  InputStateModel getInputState();
+
+  /// Returns the system-owned `WindowMetricsModel` (never null).
+  /// Main-thread only.
+  WindowMetricsModel getWindowMetrics();
+
+  /// Stops the main event loop immediately after the current callback
+  /// returns, skipping remaining callbacks in this step. Main-thread only.
+  void requestQuit();
 
   /// Pushes an input context onto the context stack. Asserts `name` is
   /// non-empty and not `globalInputContext`. Releases held key bindings

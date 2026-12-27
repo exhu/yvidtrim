@@ -61,7 +61,10 @@ bool isValueType(string typeName) {
     case "HoverAnimConfig":
       return true;
     default:
-      return typeName.startsWith("ModelTracker");
+      return typeName.startsWith("ModelTracker")
+        || typeName.startsWith("ModelHandle")
+        || typeName.startsWith("ModelReader")
+        || typeName == "ModelSlotId";
   }
 }
 

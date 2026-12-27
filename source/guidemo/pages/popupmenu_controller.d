@@ -199,7 +199,7 @@ version (unittest) {
   import yguilib.timers : TimerId;
   import yguilib.theme : ThemeModel;
   import yguilib.timers : TimerMode;
-  import yguilib.commands.context : InputContext, InputMode;
+  import yguilib.commands.context : InputContext, InputMode, InputStateModel;
   import yguilib.settings : UiSettingsModel;
   import yguilib.uisystem : UiSystem;
   import yguilib.widgets.widget : Widget;
@@ -211,6 +211,8 @@ version (unittest) {
   alias MainWindowType = ReturnType!(UiSystem.getMainWindow);
   /// The system cursor type, named without importing the window module.
   alias SystemCursorType = ReturnType!(UiSystem.getSystemCursor);
+  /// The window metrics model type, named without importing the window module.
+  alias WindowMetricsModelType = ReturnType!(UiSystem.getWindowMetrics);
 
   /**
    * Headless `UiSystem` mirroring the controller stack and queueing sent
@@ -296,6 +298,18 @@ version (unittest) {
 
     override UiSettingsModel getSettings() {
       return inner.getSettings();
+    }
+
+    override InputStateModel getInputState() {
+      return inner.getInputState();
+    }
+
+    override WindowMetricsModelType getWindowMetrics() {
+      return inner.getWindowMetrics();
+    }
+
+    override void requestQuit() {
+      inner.requestQuit();
     }
 
     override TimerId startControllerTimer(

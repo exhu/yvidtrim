@@ -6,6 +6,7 @@ import std.math : isFinite;
 import glad2.gles2;
 import yguilib.clibs.sdl3;
 import yguilib.events.app_event : AppEvent;
+import yguilib.model : VersionedModel;
 import yguilib.render.internal.system_fonts : systemFontFromCodePoint;
 import yguilib.render.renderer : Renderer;
 import yguilib.render.render_types : ColorF, RectF;
@@ -15,6 +16,84 @@ import yguilib.widgets.widget : Widget, WidgetUpdateScope;
 enum SystemCursor {
   default_,
   nwseResize,
+}
+
+/// Snapshot of main window dimensions, scaling factors, and fullscreen state.
+struct WindowMetricsSnapshot {
+  int width = 0;
+  int height = 0;
+  int pixelWidth = 0;
+  int pixelHeight = 0;
+  float pixelScaling = 1.0f;
+  float displayScaling = 1.0f;
+  float unitsScaling = 1.0f;
+  bool fullscreen = false;
+}
+
+/**
+ * System-owned `VersionedModel` tracking main window size, scaling factors,
+ * and fullscreen state. Main-thread only.
+ */
+final class WindowMetricsModel : VersionedModel {
+  /// Returns logical viewport width.
+  int getWidth() const nothrow @safe @nogc {
+    return fSnap.width;
+  }
+
+  /// Returns logical viewport height.
+  int getHeight() const nothrow @safe @nogc {
+    return fSnap.height;
+  }
+
+  /// Returns physical pixel width.
+  int getPixelWidth() const nothrow @safe @nogc {
+    return fSnap.pixelWidth;
+  }
+
+  /// Returns physical pixel height.
+  int getPixelHeight() const nothrow @safe @nogc {
+    return fSnap.pixelHeight;
+  }
+
+  /// Returns physical pixels per logical unit.
+  float getPixelScaling() const nothrow @safe @nogc {
+    return fSnap.pixelScaling;
+  }
+
+  /// Returns display scaling factor.
+  float getDisplayScaling() const nothrow @safe @nogc {
+    return fSnap.displayScaling;
+  }
+
+  /// Returns user units scaling factor.
+  float getUnitsScaling() const nothrow @safe @nogc {
+    return fSnap.unitsScaling;
+  }
+
+  /// Returns true when the window is fullscreen.
+  bool isFullscreen() const nothrow @safe @nogc {
+    return fSnap.fullscreen;
+  }
+
+package(yguilib):
+  /// Sets initial metrics during `UiSystemImpl` construction without marking
+  /// the store slot dirty.
+  void setInitial(in WindowMetricsSnapshot snap) {
+    fSnap = snap;
+  }
+
+  /// Updates stored metrics and commits only when a field changes.
+  void sync(in WindowMetricsSnapshot snap) {
+    if (fSnap == snap) {
+      return;
+    }
+    edit();
+    fSnap = snap;
+    commit();
+  }
+
+private:
+  WindowMetricsSnapshot fSnap;
 }
 
 // TODO support minimum width and height based on view's Size component.
@@ -380,6 +459,20 @@ package(yguilib):
     return fCurrentCursor;
   }
 
+  /// Returns the current dimensions, scaling factors, and fullscreen state.
+  WindowMetricsSnapshot getMetricsSnapshot() const {
+    return WindowMetricsSnapshot(
+      width,
+      height,
+      pixelWidth,
+      pixelHeight,
+      getPixelScaling(),
+      getDisplayScaling(),
+      getUnitsScaling(),
+      fFullscreen
+    );
+  }
+
   Renderer renderer;
   uint id;
   int width;
@@ -597,4 +690,52 @@ unittest {
   assertThrown!AssertError(window.resize(0, 100));
   assertThrown!AssertError(window.setUnitsScaling(0.0f));
   assertThrown!AssertError(window.setUnitsScaling(float.nan));
+}
+
+// WindowMetricsModel no-op skip on unchanged sync and version bump on changes.
+unittest {
+  auto model = new WindowMetricsModel();
+  const auto v0 = model.getModelVersion();
+
+  // Default snapshot matches initial state, so sync skips commit.
+  model.sync(WindowMetricsSnapshot());
+  assert(model.getModelVersion() == v0);
+
+  // Size change bumps version.
+  const auto s1 = WindowMetricsSnapshot(
+    800, 600, 1600, 1200, 2.0f, 2.0f, 1.0f, false
+  );
+  model.sync(s1);
+  const auto v1 = model.getModelVersion();
+  assert(v1 > v0);
+  assert(model.getWidth() == 800);
+  assert(model.getHeight() == 600);
+  assert(model.getPixelWidth() == 1600);
+  assert(model.getPixelHeight() == 1200);
+  assert(model.getPixelScaling() == 2.0f);
+  assert(model.getDisplayScaling() == 2.0f);
+  assert(model.getUnitsScaling() == 1.0f);
+  assert(!model.isFullscreen());
+
+  // Identical sync skips edit()/commit().
+  model.sync(s1);
+  assert(model.getModelVersion() == v1);
+
+  // Scale change bumps version.
+  const auto s2 = WindowMetricsSnapshot(
+    800, 600, 1600, 1200, 2.5f, 2.0f, 1.25f, false
+  );
+  model.sync(s2);
+  const auto v2 = model.getModelVersion();
+  assert(v2 > v1);
+  assert(model.getPixelScaling() == 2.5f);
+  assert(model.getUnitsScaling() == 1.25f);
+
+  // Fullscreen change bumps version.
+  const auto s3 = WindowMetricsSnapshot(
+    800, 600, 1600, 1200, 2.5f, 2.0f, 1.25f, true
+  );
+  model.sync(s3);
+  assert(model.getModelVersion() > v2);
+  assert(model.isFullscreen());
 }

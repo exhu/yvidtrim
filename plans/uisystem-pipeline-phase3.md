@@ -32,7 +32,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
 
 ## Phases & Status
 
-- **Phase 01** (`pending`) —
+- **Phase 01** (`done`) —
   [uisystem-pipeline-phase3-01.md](uisystem-pipeline-phase3-01.md):
   Core `UiSystem` primitives (`requestQuit`, `InputStateModel`,
   `WindowMetricsModel`, `ensureRegisteredForWidget`, `check_null_safety.d`).

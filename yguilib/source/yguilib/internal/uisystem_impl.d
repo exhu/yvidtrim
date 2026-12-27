@@ -7,7 +7,7 @@ import std.typecons : Nullable;
 import yguilib.internal.allochelpers : SmallBuffer;
 import yguilib.clibs.sdl3;
 import yguilib.commands.context : capturedInputContext, dialogInputContext,
-  InputContext, InputContextStack, InputMode;
+  InputContext, InputContextStack, InputMode, InputStateModel;
 import yguilib.commands.registry : CommandRegistry;
 import yguilib.commands.internal.command_key_system : CommandKeySystem;
 import yguilib.internal.event_loop : EventLoop;
@@ -59,7 +59,8 @@ import yguilib.widgets.internal.tooltip_system : TooltipSystem;
 import yguilib.widgets.internal.virtlist_system : VirtListSystem;
 import yguilib.widgets.internal.video_system : VideoSystem;
 import yguilib.widgets.system : WidgetSystem;
-import yguilib.window : SystemCursor, Window;
+import yguilib.window : SystemCursor, Window, WindowMetricsModel,
+  WindowMetricsSnapshot;
 import yguilib.internal.frame_clock : FrameClock;
 import yguilib.internal.timer_service : TimerEntry, TimerService;
 
@@ -72,6 +73,10 @@ class UiSystemImpl : UiSystem {
     fModelStore.registerSystem(fTheme);
     fSettings = new UiSettingsModel();
     fModelStore.registerSystem(fSettings);
+    fInputState = new InputStateModel();
+    fModelStore.registerSystem(fInputState);
+    fWindowMetrics = new WindowMetricsModel();
+    fModelStore.registerSystem(fWindowMetrics);
     // First: systems register their event sets in their constructors.
     fEvents = new EventRegistry();
     fModels = new ModelRegistry();
@@ -83,6 +88,7 @@ class UiSystemImpl : UiSystem {
     messageBus = MessageBus(this);
     pipeline = new WidgetSystemPipeline(this);
     focusSystem = new FocusSystem();
+    focusSystem.onFocusChanged = &syncInputStateModel;
     inputSystem = new InputSystem(this);
     fCommandKeySystem = new CommandKeySystem(fCommands, fInputContexts);
     fWidgetViewControllers = new ObjectRegistry!WidgetViewController();
@@ -126,6 +132,7 @@ class UiSystemImpl : UiSystem {
     pipeline.registerSystem(fCommandKeySystem);
     registerControlEvents(fEvents);
     registerControlModels(fModels);
+    initSystemModels();
     applyClearColor();
   }
 
@@ -133,6 +140,8 @@ class UiSystemImpl : UiSystem {
     assert(fModelStore !is null);
     assert(fTheme !is null);
     assert(fSettings !is null);
+    assert(fInputState !is null);
+    assert(fWindowMetrics !is null);
     assert(fEvents !is null);
     assert(fModels !is null);
     assert(fCommands !is null);
@@ -170,15 +179,29 @@ class UiSystemImpl : UiSystem {
     return fSettings;
   }
 
+  override InputStateModel getInputState() {
+    return fInputState;
+  }
+
+  override WindowMetricsModel getWindowMetrics() {
+    return fWindowMetrics;
+  }
+
+  override void requestQuit() {
+    fLoop.requestQuit();
+  }
+
   override void pushInputContext(string name, bool blocksLower) {
     fInputContexts.push(name, blocksLower);
     fCommandKeySystem.releaseInactiveHeld();
+    syncInputStateModel();
   }
 
   override bool popInputContext(string name) {
     const bool popped = fInputContexts.pop(name);
     if (popped) {
       fCommandKeySystem.releaseInactiveHeld();
+      syncInputStateModel();
     }
     return popped;
   }
@@ -196,16 +219,7 @@ class UiSystemImpl : UiSystem {
   }
 
   override InputMode getInputMode() {
-    if (hasInputContext(dialogInputContext)) {
-      return InputMode.modalDialog;
-    }
-    if (fCapturedWidget !is null || hasInputContext(capturedInputContext)) {
-      return InputMode.capturedViewport;
-    }
-    if (getFocusedWidget() !is null) {
-      return InputMode.widgetFocus;
-    }
-    return InputMode.normal;
+    return computeInputMode();
   }
 
   override void enterCapturedMode(Widget target) {
@@ -244,6 +258,7 @@ class UiSystemImpl : UiSystem {
         ViewAppEventBuilder(vp.captureEntered).widget(target).build()
       );
     }
+    syncInputStateModel();
   }
 
   override void leaveCapturedMode() {
@@ -279,6 +294,7 @@ class UiSystemImpl : UiSystem {
           .build()
       );
     }
+    syncInputStateModel();
   }
 
   override Widget getCapturedWidget() {
@@ -357,6 +373,7 @@ class UiSystemImpl : UiSystem {
     } else {
       fHeadlessFullscreen = enabled;
     }
+    syncWindowMetricsModel();
   }
 
   override void setWindowTitle(string title) {
@@ -506,6 +523,7 @@ class UiSystemImpl : UiSystem {
   }
 
   override void mainEventLoop() {
+    fLoop.resetQuitRequested();
     if (yguilib_sdl3_init() != 0) {
       throw new Exception("Failed to initialize SDL3");
     }
@@ -518,6 +536,7 @@ class UiSystemImpl : UiSystem {
     fLoop.flushInitialModels();
     if (fMainWindow !is null) {
       fMainWindow.create();
+      syncWindowMetricsModel();
     }
     scope (exit) {
       if (fMainWindow !is null) {
@@ -631,6 +650,32 @@ protected:
   }
 
 package(yguilib):
+  void syncInputStateModel() {
+    if (fModelStore.isInPresentViews()) {
+      return;
+    }
+    fInputState.sync(
+      computeInputMode(),
+      fInputContexts.getEntries(),
+      fInputContexts.hasBlocking(),
+      fCapturedWidget !is null,
+      focusSystem.getFocusedWidget() !is null
+    );
+  }
+
+  void syncWindowMetricsModel() {
+    if (fModelStore.isInPresentViews()) {
+      return;
+    }
+    if (fMainWindow !is null) {
+      fWindowMetrics.sync(fMainWindow.getMetricsSnapshot());
+    } else {
+      fWindowMetrics.sync(WindowMetricsSnapshot(
+        0, 0, 0, 0, 1.0f, 1.0f, 1.0f, fHeadlessFullscreen
+      ));
+    }
+  }
+
   InputContextStack getInputContextStack() {
     return fInputContexts;
   }
@@ -786,6 +831,37 @@ package(yguilib):
   }
 
 private:
+  void initSystemModels() {
+    fInputState.setInitial(
+      computeInputMode(),
+      fInputContexts.getEntries(),
+      fInputContexts.hasBlocking(),
+      fCapturedWidget !is null,
+      focusSystem.getFocusedWidget() !is null
+    );
+    if (fMainWindow !is null) {
+      fWindowMetrics.setInitial(fMainWindow.getMetricsSnapshot());
+    } else {
+      fWindowMetrics.setInitial(WindowMetricsSnapshot(
+        0, 0, 0, 0, 1.0f, 1.0f, 1.0f, fHeadlessFullscreen
+      ));
+    }
+  }
+
+  InputMode computeInputMode() {
+    if (fInputContexts.has(dialogInputContext)) {
+      return InputMode.modalDialog;
+    }
+    if (fCapturedWidget !is null ||
+        fInputContexts.has(capturedInputContext)) {
+      return InputMode.capturedViewport;
+    }
+    if (focusSystem.getFocusedWidget() !is null) {
+      return InputMode.widgetFocus;
+    }
+    return InputMode.normal;
+  }
+
   /// Registers the systems of presses and their look. `PressActionSystem`
   /// comes before `StateLookSystem`, which shows the command state it copies.
   void registerPressSystems() {
@@ -863,6 +939,8 @@ private:
   ModelStore fModelStore;
   ThemeModel fTheme;
   UiSettingsModel fSettings;
+  InputStateModel fInputState;
+  WindowMetricsModel fWindowMetrics;
   EventRegistry fEvents;
   ModelRegistry fModels;
   CommandRegistry fCommands;

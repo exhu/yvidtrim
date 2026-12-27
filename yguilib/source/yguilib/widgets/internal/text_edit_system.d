@@ -338,7 +338,7 @@ private:
   }
 
   /// Applies a clipboard shortcut on the focused edit; a repeat is consumed
-  /// as a no-op. Requests a view update when the draft changed.
+  /// as a no-op.
   SystemEventResult handleClipboardKey(
     in AppEvent.KeyData k,
     ClipboardAction action,
@@ -348,12 +348,6 @@ private:
       return SystemEventResult(true, false);
     }
     const bool changed = applyClipboardAction(focused, action);
-    if (changed) {
-      WidgetSystemHost h = ctx.host !is null ? ctx.host : host;
-      if (h !is null) {
-        h.sendAppEvent(AppEvent.makeNoRepeatUpdate());
-      }
-    }
     return SystemEventResult(true, changed);
   }
 

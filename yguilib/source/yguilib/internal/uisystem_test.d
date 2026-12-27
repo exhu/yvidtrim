@@ -5046,3 +5046,261 @@ unittest {
   assert(sysSpy.updates == prevSysUpdates + 1);
   assert(ctrlSpy.updates == 0);
 }
+
+// ui.requestQuit() stops remaining callbacks in handleEvent, onModelsChanged,
+// onTimer, and onFrame, returning false from runStepWithoutWait().
+unittest {
+  import yguilib.model : VersionedModel;
+  import yguilib.timers : displayFps;
+
+  static final class QuitModel : VersionedModel {
+    int v = 0;
+  }
+
+  static final class QuitCtrl : DefaultController {
+    string mode;
+    int* calls;
+    bool didQuit = false;
+    TimerId tid;
+
+    this(UiSystem ui, string mode, int* calls) {
+      assert(ui !is null);
+      assert(calls !is null);
+      super(ui);
+      this.mode = mode;
+      this.calls = calls;
+    }
+
+    override HandleResult handleEvent(AppEvent ev) {
+      (*calls)++;
+      if (mode == "handleEvent" && !didQuit) {
+        didQuit = true;
+        getUiSystem().requestQuit();
+      }
+      return HandleResult.nothing();
+    }
+
+    override void onModelsChanged() {
+      (*calls)++;
+      if (mode == "onModelsChanged" && !didQuit) {
+        didQuit = true;
+        getUiSystem().requestQuit();
+      }
+    }
+
+    override Effects onTimer(TimerId id, float dt) {
+      (*calls)++;
+      if (mode == "onTimer" && !didQuit) {
+        didQuit = true;
+        getUiSystem().requestQuit();
+      }
+      return Effects();
+    }
+
+    override Effects onFrame(in FrameTime time) {
+      (*calls)++;
+      if (mode == "onFrame" && !didQuit) {
+        didQuit = true;
+        getUiSystem().requestQuit();
+      }
+      return Effects();
+    }
+  }
+
+  // handleEvent
+  {
+    auto ui = new UiSystemImpl(null);
+    int calls = 0;
+    ui.pushController(new QuitCtrl(ui, "other", &calls));
+    ui.pushController(new QuitCtrl(ui, "handleEvent", &calls));
+    const ev = ui.getEvents().register("test.reqQuit.ev");
+    ui.sendAppEvent(AppEvent.userEvent(AppEvent.UserData(ev)));
+    assert(!ui.stepForTest());
+    assert(calls == 1);
+  }
+
+  // onModelsChanged
+  {
+    auto ui = new UiSystemImpl(null);
+    int calls = 0;
+    auto cOld = new QuitCtrl(ui, "other", &calls);
+    auto cNew = new QuitCtrl(ui, "onModelsChanged", &calls);
+    ui.pushController(cOld);
+    ui.pushController(cNew);
+    auto h = ui.getModelStore().createShared!QuitModel();
+    ui.getModelStore().watchController(h.getSlotId(), cOld);
+    ui.getModelStore().watchController(h.getSlotId(), cNew);
+    h.mutate((QuitModel m) { m.v = 1; });
+    assert(!ui.stepForTest());
+    assert(calls == 1);
+  }
+
+  // onTimer
+  {
+    auto ui = new UiSystemImpl(null);
+    long fakeNowNs = 1_000_000_000L;
+    ui.timerClock(() => fakeNowNs);
+    int calls = 0;
+    auto c1 = new QuitCtrl(ui, "onTimer", &calls);
+    auto c2 = new QuitCtrl(ui, "other", &calls);
+    ui.pushController(c1);
+    ui.pushController(c2);
+    ui.startControllerTimer(c1, 10, TimerMode.oneShot);
+    ui.startControllerTimer(c2, 10, TimerMode.oneShot);
+    fakeNowNs += 20_000_000L;
+    assert(!ui.stepForTest());
+    assert(calls == 1);
+  }
+
+  // onFrame
+  {
+    auto ui = new UiSystemImpl(null);
+    long fakeNowNs = 1_000_000_000L;
+    ui.timerClock(() => fakeNowNs);
+    int calls = 0;
+    auto c1 = new QuitCtrl(ui, "onFrame", &calls);
+    auto c2 = new QuitCtrl(ui, "other", &calls);
+    ui.pushController(c1);
+    ui.pushController(c2);
+    ui.requestControllerFrame(c1, displayFps);
+    ui.requestControllerFrame(c2, displayFps);
+    fakeNowNs += 20_000_000L;
+    assert(!ui.stepForTest());
+    assert(calls == 1);
+  }
+}
+
+// ui.getInputState() commits and notifies ModelStore watchers on context,
+// capture, and focus changes.
+unittest {
+  import yguilib.widgets.input_comp : Focus, ViewportCapture;
+
+  static final class WatchCtrl : DefaultController {
+    int changes = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onModelsChanged() {
+      changes++;
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto watcher = new WatchCtrl(ui);
+  ui.pushController(watcher);
+  auto state = ui.getInputState();
+  ui.getModelStore().watchController(state.getSlotId(), watcher);
+  ui.stepForTest();
+  watcher.changes = 0;
+
+  // Push / pop input context.
+  ui.pushInputContext("customCtx", true);
+  assert(state.hasBlockingInputContext());
+  assert(ui.stepForTest());
+  assert(watcher.changes == 1);
+
+  assert(ui.popInputContext("customCtx"));
+  assert(!state.hasBlockingInputContext());
+  assert(ui.stepForTest());
+  assert(watcher.changes == 2);
+
+  // Focus change via FocusSystem.
+  auto root = ui.makeWidget();
+  auto child = ui.makeWidget();
+  child.components.focus = new Focus();
+  root.addChild(child);
+  ui.focusWidget(child);
+  assert(state.hasFocusedWidget());
+  assert(state.getInputMode() == InputMode.widgetFocus);
+  assert(ui.stepForTest());
+  assert(watcher.changes == 3);
+
+  ui.clearFocus();
+  assert(!state.hasFocusedWidget());
+  assert(ui.stepForTest());
+  assert(watcher.changes == 4);
+
+  // Enter / leave capture mode.
+  child.components.viewportCapture = new ViewportCapture();
+  ui.enterCapturedMode(child);
+  assert(state.isViewportCaptured());
+  assert(state.getInputMode() == InputMode.capturedViewport);
+  assert(ui.stepForTest());
+  assert(watcher.changes == 5);
+
+  ui.leaveCapturedMode();
+  assert(!state.isViewportCaptured());
+  assert(ui.stepForTest());
+  assert(watcher.changes == 6);
+}
+
+// ui.getWindowMetrics() commits and notifies ModelStore watchers on resize,
+// scale change, fullscreen events, and setFullscreen().
+unittest {
+  static final class MetricsWatcher : DefaultController {
+    int changes = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override void onModelsChanged() {
+      changes++;
+    }
+  }
+
+  yguilib_sdl3_init();
+  scope (exit) yguilib_sdl3_quit();
+
+  auto win = new Window(320, 240, "test_metrics_model");
+  win.create();
+  scope (exit) win.destroy();
+
+  auto ui = new UiSystemImpl(win);
+  auto watcher = new MetricsWatcher(ui);
+  ui.pushController(watcher);
+  auto metrics = ui.getWindowMetrics();
+  ui.getModelStore().watchController(metrics.getSlotId(), watcher);
+  ui.stepForTest();
+  watcher.changes = 0;
+
+  ui.sendAppEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowResized,
+    AppEvent.WindowData(win.id, 640, 480, 1.0f)
+  ));
+  assert(ui.stepForTest());
+  assert(metrics.getPixelWidth() == 640);
+  assert(metrics.getPixelHeight() == 480);
+  assert(watcher.changes == 1);
+
+  ui.sendAppEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowDisplayScaleChanged,
+    AppEvent.WindowData(win.id, 640, 480, 2.0f)
+  ));
+  assert(ui.stepForTest());
+  assert(metrics.getDisplayScaling() == 2.0f);
+  assert(watcher.changes == 2);
+
+  ui.sendAppEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowEnterFullscreen,
+    AppEvent.WindowData(win.id, 1280, 720, 2.0f)
+  ));
+  assert(ui.stepForTest());
+  assert(metrics.isFullscreen());
+  assert(watcher.changes == 3);
+
+  ui.sendAppEvent(AppEvent.windowEvent(
+    AppEvent.Kind.windowLeaveFullscreen,
+    AppEvent.WindowData(win.id, 640, 480, 2.0f)
+  ));
+  assert(ui.stepForTest());
+  assert(!metrics.isFullscreen());
+  assert(watcher.changes == 4);
+
+  ui.setFullscreen(true);
+  assert(metrics.isFullscreen());
+  assert(ui.stepForTest());
+  assert(watcher.changes == 5);
+}

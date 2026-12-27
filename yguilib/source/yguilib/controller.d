@@ -222,6 +222,11 @@ class DefaultController : Controller {
     sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
   }
 
+  /// Stops the main event loop immediately after the current callback.
+  void requestQuit() {
+    fUiSystem.requestQuit();
+  }
+
 protected:
   UiSystem getUiSystem() {
     return fUiSystem;

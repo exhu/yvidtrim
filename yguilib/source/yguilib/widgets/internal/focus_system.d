@@ -128,6 +128,9 @@ final class FocusSystem : WidgetSystem {
       fFocused = null;
       fFocusVisible = false;
       markForRepaint(w);
+      if (onFocusChanged !is null) {
+        onFocusChanged();
+      }
     }
   }
 
@@ -334,8 +337,15 @@ private:
       showFocusVisible(w);
       markForRepaint(w);
     }
+    if (onFocusChanged !is null) {
+      onFocusChanged();
+    }
     return true;
   }
+
+  /// Optional callback invoked whenever `fFocused` changes. Allowed to be
+  /// null for standalone tests.
+  package(yguilib) void delegate() onFocusChanged;
 
   /// Copies the focus visibility of `w` to its `Focus`.
   void showFocusVisible(Widget w) {
