@@ -54,7 +54,7 @@ final class FileDialogWidgetViewController : WidgetViewControllerBase {
         finishRead(e, result.listing);
         refresh(e);
       }
-      return HandleResult.consumedUpdate();
+      return HandleResult.consumed();
     }
     if (ev.getKind() != AppEvent.Kind.view) {
       return super.handleEvent(ev);
@@ -74,7 +74,7 @@ final class FileDialogWidgetViewController : WidgetViewControllerBase {
       handleFolderEvent(e, ev);
     }
     refresh(e);
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
 package(yguilib):
@@ -102,7 +102,6 @@ package(yguilib):
     getUiSystem().focusWidget(
       e.nameField !is null ? e.nameField : e.list
     );
-    requestUpdate();
   }
 
   /// Milliseconds of a steady clock; tests replace it.

@@ -416,7 +416,10 @@ unittest {
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build()).consume
   );
-  vlCtrl.updateView();
+  import yguilib.controls.virtlist : VirtListWidgetView,
+    virtListWidgetViewName;
+  import yguilib.widgets.widget_view : findWidgetView;
+  findWidgetView!VirtListWidgetView(ui, virtListWidgetViewName).update();
 
   assert(
     ctrl.handleEvent(

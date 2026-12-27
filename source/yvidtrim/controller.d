@@ -3587,7 +3587,7 @@ unittest {
   view.syncForTest();
   assert(dialogLayer.visible && helpCard.visible);
   // As the loop does after the key: applies the pending scroll to top.
-  stbCtrl.updateView();
+  stbv.update();
   assert(dispatch(keyEv(Keycode.j, Scancode.j, 0)).consume);
   assert(area.components.scrollableArea.offset.y == 24.0f);
   assert(shuttle.getState().speed == 0.0);
@@ -3849,13 +3849,16 @@ unittest {
     host.nowUs = 1_500_000;
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
     assert(sbTracker.getModel().value == 1_500);
-    assert(sbCtrl.update().view);
-    sbCtrl.updateView();
+    import yguilib.controls.scrollbars : ScrollbarWidgetView,
+      scrollbarWidgetViewName;
+    import yguilib.widgets.widget_view : findWidgetView;
+    findWidgetView!ScrollbarWidgetView(
+      ui, scrollbarWidgetViewName
+    ).update();
 
     host.nowUs = 4_250_000;
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
     assert(sbTracker.getModel().value == 4_250);
-    assert(sbCtrl.update().view);
 
     // While dragging, controller does not overwrite ScrollbarModel.
     import yguilib.controls.scrollbars : DragState, ScrollPos;
@@ -3935,19 +3938,16 @@ unittest {
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     const size_t seeksAfterFirst = host.seeks.length;
     assert(sbTracker.getModel().value == 17_000);
-    assert(sbCtrl.update().view);
 
     // Subsequent ticks stay within the same 10s..20s GOP (no new seek),
     // yet ScrollbarModel still advances smoothly on every tick.
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
     assert(sbTracker.getModel().value == 16_000);
-    assert(sbCtrl.update().view);
 
     assert(ctrl.onTimer(ctrl.fShuttleTimerId, 0.5f).view);
     assert(host.seeks.length == seeksAfterFirst);
     assert(sbTracker.getModel().value == 15_000);
-    assert(sbCtrl.update().view);
 
     ctrl.onPop();
   }
@@ -4282,7 +4282,10 @@ unittest {
     const stA = uiA.getCommands().getStateModel();
     assert(!stA.getEnabled(cmdsA.crop.id));
     assert(!stA.getEnabled(cmdsA.cropPadEven.id));
-    checkboxesA.updateView();
+    import yguilib.controls.checkbox_view : CheckboxWidgetView,
+      checkboxWidgetViewName;
+    import yguilib.widgets.widget_view : findWidgetView;
+    findWidgetView!CheckboxWidgetView(uiA, checkboxWidgetViewName).update();
     foreach (name; ["optionsCropCheckbox", "optionsCropPadCheckbox",
         "optionsScaleCheckbox", "optionsScaleAspectCheckbox",
         "optionsFlipHorizontalCheckbox", "optionsRotateCheckbox"]) {
@@ -4340,7 +4343,10 @@ unittest {
 
   // The checkboxes show the command state after an update.
   bool isShownChecked(string name) {
-    checkboxes.updateView();
+    import yguilib.controls.checkbox_view : CheckboxWidgetView,
+      checkboxWidgetViewName;
+    import yguilib.widgets.widget_view : findWidgetView;
+    findWidgetView!CheckboxWidgetView(ui, checkboxWidgetViewName).update();
     return view.getRootWidget().findByName(name ~ "Box")
       .components.icon.getIcon().stroke.length > 0;
   }

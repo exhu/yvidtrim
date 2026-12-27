@@ -17,8 +17,8 @@ import yguilib.uisystem : UiRegistry, UiSystem;
     - Widget with ViewComponent
  */
 
-/// This reacts to top view events (after translation). Requests
-/// `Effects.view` in `update()` and calls `WidgetView.update()`.
+/// This reacts to top view events (after translation). Views update in
+/// response to `ModelStore` watches rather than polling in `updateView()`.
 interface WidgetViewController {
   string getControllerName();
   void registerWidgetView(WidgetView v);
@@ -27,8 +27,8 @@ interface WidgetViewController {
 }
 
 /// Base `WidgetViewController`: composite controllers rely on
-/// `AppEvent.Kind.view` events (which bypass blocking input contexts) and
-/// `WidgetSystem`s for raw input.
+/// `AppEvent.Kind.view` events (which bypass blocking input contexts),
+/// `ModelStore` watches, and `WidgetSystem`s for raw input.
 abstract class WidgetViewControllerBase :
   DefaultController, WidgetViewController {
   @disable this();
@@ -64,17 +64,6 @@ abstract class WidgetViewControllerBase :
     import yguilib.internal.serhelpers : shortTypeName;
     return shortTypeName(this);
   }
-
-  override Effects update() {
-    // WidgetView will check models
-    return Effects.withView();
-  }
-
-  override void updateView() {
-    foreach (v; views) {
-      v.update();
-    }
-  }
 protected:
   WidgetView[] views;
 }
@@ -91,14 +80,10 @@ interface WidgetView {
   /// `sourceEvent.view.id`, `sourceEvent.view.viewWidget`, and
   /// `sourceEvent.view.payload` in place.
   void translateEventForViewWidget(ref AppEvent sourceEvent, Widget viewWidget);
-  /// Populate widgets with data; must be called by any controller in its
-  /// updateView method.
-  /// Controller.updateView is only called for the controller whose
-  /// `handleEvent`, `update`, or `onTimer` requested `Effects.view`.
-  /// Shared models need no extra wakeup: any `Effects.update` or
-  /// `requestUpdate()` runs `update()` on all active controllers, so every
-  /// controller syncs its views.
-  /// See UiSystemImpl.dispatchEvent for events, controller and view updates.
+  /// Populate widgets with data from models. In the `ModelStore` pipeline,
+  /// views subscribe callbacks via `ModelStore.watchWidgetView` rather than
+  /// relying on `WidgetViewControllerBase.updateView()`. This method remains
+  /// for direct sync calls and isolated unit tests.
   void update();
 }
 
@@ -292,13 +277,13 @@ unittest {
   auto ctrl = new TestViewController(ui);
   auto view = new TestView();
   assert(ctrl.getControllerName() == "TestViewController");
-  assert(ctrl.update() == Effects.withView());
+  assert(ctrl.update() == Effects());
 
   // Deduplicated registration on controller and view
   ctrl.registerWidgetView(view);
   ctrl.registerWidgetView(view);
   ctrl.updateView();
-  assert(view.updateCalls == 1);
+  assert(view.updateCalls == 0);
 
   auto w1 = ui.makeWidget();
   w1.components.view = new ViewComponent();
@@ -349,7 +334,7 @@ unittest {
 
   ctrl.unregisterWidgetView(view);
   ctrl.updateView();
-  assert(view.updateCalls == 1);
+  assert(view.updateCalls == 0);
 }
 
 // ViewArguments.events: declared events become user events, both when a child

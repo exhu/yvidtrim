@@ -462,10 +462,12 @@ unittest {
     events.presented.make(null, VideoPresented(59_960_000, gen))
   ));
 
-  // Scrollbar updateView() runs before ctrl.updateView() in Phase 3.
+  // Scrollbar view updates before ctrl.updateView() in Phase 3.
   assert(ctrl.update() == Effects.withView());
-  assert(sbCtrl.update() == Effects.withView());
-  sbCtrl.updateView();
+  import yguilib.controls.scrollbars : ScrollbarWidgetView,
+    scrollbarWidgetViewName;
+  import yguilib.widgets.widget_view : findWidgetView;
+  findWidgetView!ScrollbarWidgetView(ui, scrollbarWidgetViewName).update();
   assert(!incBtn.inputEnabled, "increment arrow disables at EOS");
   ctrl.updateView();
 }

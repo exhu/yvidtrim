@@ -695,7 +695,7 @@ unittest {
     const RectF strip = p.tabControl.rect;
     const RectF content = p.content.rect;
     assert(p.selectTab(2));
-    ctrl.updateView();
+    view.update();
     layoutTree(root);
     check(p, isRow, 2);
     assert(p.tabControl.rect == strip && p.content.rect == content);

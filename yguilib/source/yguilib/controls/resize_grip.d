@@ -96,6 +96,17 @@ final class ResizeGripWidgetViewController : WidgetViewControllerBase {
     assert(ui !is null, "ui must not be null");
     super(ui);
     fEvents = ui.getEvents().set!ResizeGripEvents();
+    if (auto store = ui.getModelStore()) {
+      auto slot = ui.getWindowMetrics().getSlotId();
+      if (!slot.isNull) {
+        store.watchController(slot, this);
+      }
+    }
+  }
+
+  override void onModelsChanged() {
+    pruneStaleState();
+    clampAllToParentBounds();
   }
 
   override HandleResult handleEvent(AppEvent ev) {

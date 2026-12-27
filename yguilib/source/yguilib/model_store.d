@@ -2,6 +2,7 @@
 /// handles, and zero-GC dirty/observer tracking for `VersionedModel`.
 module yguilib.model_store;
 
+import std.typecons : rebindable, Rebindable;
 import yguilib.controller : Controller;
 import yguilib.internal.allochelpers : ReusableArray, SmallBuffer;
 import yguilib.model : ModelVersion, VersionedModel;
@@ -133,18 +134,18 @@ struct ModelReader(T : VersionedModel) {
   /// Wraps `model`, picking up its store/slot link if registered.
   this(const T model) {
     assert(model !is null, "model must not be null");
-    fModel = model;
-    fStore = model.fStore;
+    fModel = rebindable(model);
+    fStore = rebindable(cast(const ModelStore) model.fStore);
     fSlot = model.fSlot;
   }
 
   invariant {
-    assert(fModel !is null);
+    assert(fModel.get !is null);
   }
 
   /// Returns true if unregistered (standalone) or its store slot is alive.
   bool isAlive() const nothrow @safe @nogc {
-    return fStore is null ? true : fStore.isAlive(fSlot);
+    return fStore.get is null ? true : fStore.get.isAlive(fSlot);
   }
 
   /// Returns the backing slot id, or `nullModelSlotId` if standalone.
@@ -155,13 +156,13 @@ struct ModelReader(T : VersionedModel) {
   /// Returns a read-only reference to the underlying model.
   const(T) get() const {
     assertAlive();
-    return fModel;
+    return fModel.get;
   }
 
   /// Returns true if the model version changed since the previous call.
   bool changed() {
     assertAlive();
-    const ModelVersion ver = fModel.getModelVersion();
+    const ModelVersion ver = fModel.get.getModelVersion();
     if (ver != fLastSeen) {
       fLastSeen = ver;
       return true;
@@ -174,8 +175,8 @@ private:
     assert(isAlive(), "ModelReader used after model was disposed");
   }
 
-  const(T) fModel;
-  const(ModelStore) fStore;
+  Rebindable!(const T) fModel;
+  Rebindable!(const ModelStore) fStore;
   ModelSlotId fSlot = nullModelSlotId;
   ModelVersion fLastSeen = 0;
 }

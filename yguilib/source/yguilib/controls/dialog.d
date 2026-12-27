@@ -35,6 +35,7 @@ import yguilib.controls.scrollable_textbox : ScrollableTextBoxBuilder,
   ScrollableTextBoxModel;
 import yguilib.events.event_id : EventId, EventRegistry, nullEventId;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : ColorF, RectF, ReliefFill;
 import yguilib.style : BoxShadow, DialogStyle, IconStyle, reliefRaised;
 import yguilib.theme : isThemeColorArg, ThemeColor;
@@ -444,6 +445,14 @@ struct TextDialogBuilder {
   /// Sets the initial text when no model tracker is bound.
   ref TextDialogBuilder text(string initialText) return {
     textBoxBuilder.text(initialText);
+    return this;
+  }
+
+  /// Binds the text box to an existing `ModelHandle`.
+  ref TextDialogBuilder modelHandle(
+    ModelHandle!ScrollableTextBoxModel handle
+  ) return {
+    textBoxBuilder.modelHandle(handle);
     return this;
   }
 

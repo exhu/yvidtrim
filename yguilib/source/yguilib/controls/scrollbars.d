@@ -14,14 +14,15 @@ import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   assertEventRegistered, decArrowIcon, emitViewPayloadEvent,
   findArrowComposite, firstPositive, identityEventMap, incArrowIcon,
   registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ModelBinding,
+import yguilib.controls.internal.composite_view : ModelHandleBinding,
   bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
-  findEntry, findOwningView, updateCompositeEntries;
+  findEntry, findOwningView;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId, EventIdMap, EventRegistry,
   nullEventId;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : PointF, RectF, ReliefFill;
 import yguilib.style : ButtonStyle, reliefRaised, reliefSunken,
   ScrollbarStyle;
@@ -300,7 +301,11 @@ struct ScrollbarDragChange {
 
 /// Internal bookkeeping entry tracking a registered Scrollbar composite.
 private final class ScrollbarEntry {
-  ModelTracker!ScrollbarModel tracker;
+  ModelHandle!ScrollbarModel handle;
+  ModelReader!ScrollbarModel reader;
+  /// Owning UiSystem; allowed to be null in isolated non-UiSystem tests.
+  UiSystem ui;
+  Widget viewWidget;
   Widget decBtn;
   Widget track;
   Widget thumb;
@@ -324,8 +329,24 @@ private final class ScrollbarEntry {
 
   bool viewDirty = false;
 
-  this(ref ModelTracker!ScrollbarModel tracker) {
-    this.tracker = ModelTracker!ScrollbarModel.from(tracker);
+  this(ModelHandle!ScrollbarModel handle, Widget viewWidget, UiSystem ui) {
+    assert(viewWidget !is null, "viewWidget must not be null");
+    this.handle = handle;
+    this.reader = handle.reader();
+    this.viewWidget = viewWidget;
+    this.ui = ui;
+  }
+
+  void syncFromModel() {
+    if (!reader.changed()) {
+      return;
+    }
+    const bool wasDragging = isDragging;
+    ScrollbarWidgetView.syncEntryVisuals(this);
+    if (wasDragging && !isDragging && !dragEvent.isNull && ui !is null) {
+      reportedDragging = false;
+      emitViewPayloadEvent(ui, dragEvent, viewWidget, DragState(false));
+    }
   }
 }
 
@@ -341,9 +362,19 @@ final class ScrollbarWidgetView : WidgetViewBase {
     ref ModelTracker!ScrollbarModel tracker,
     ScrollbarRegistration reg
   ) {
+    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
+    registerScrollbarWithHandle(viewWidget, handle, reg);
+  }
+
+  /// Registers a fully constructed Scrollbar composite with a `ModelHandle`.
+  void registerScrollbarWithHandle(
+    Widget viewWidget,
+    ModelHandle!ScrollbarModel handle,
+    ScrollbarRegistration reg
+  ) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
-    auto entry = new ScrollbarEntry(tracker);
+    auto entry = new ScrollbarEntry(handle, viewWidget, ui);
     entry.decBtn = reg.decBtn;
     entry.track = reg.track;
     entry.thumb = reg.thumb;
@@ -353,16 +384,22 @@ final class ScrollbarWidgetView : WidgetViewBase {
     entry.event = reg.event;
     entry.dragEvent = reg.dragEvent;
     entries[viewWidget] = entry;
-    syncEntryVisuals(entry);
+    watchEntry(viewWidget, entry);
+    ScrollbarWidgetView.syncEntryVisuals(entry);
+    entry.reader.changed();
   }
 
   /// Associates a `ScrollbarModel` with a registered or newly built root.
   void bindModel(Widget viewWidget, ref ModelTracker!ScrollbarModel tracker) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
+    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
     if (auto entry = findEntry(entries, viewWidget)) {
-      entry.tracker = ModelTracker!ScrollbarModel.from(tracker);
-      syncEntryVisuals(entry);
+      entry.handle = handle;
+      entry.reader = handle.reader();
+      watchEntry(viewWidget, entry);
+      ScrollbarWidgetView.syncEntryVisuals(entry);
+      entry.reader.changed();
     } else {
       auto found = findArrowComposite(viewWidget);
       ScrollbarRegistration reg;
@@ -376,7 +413,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       if (viewWidget.components.flexContainer !is null) {
         reg.direction = viewWidget.components.flexContainer.direction;
       }
-      registerScrollbar(viewWidget, tracker, reg);
+      registerScrollbarWithHandle(viewWidget, handle, reg);
     }
   }
 
@@ -457,7 +494,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const long step = max(1L, m.stepSize);
     return applyModelValue(entry, m.value + cast(long) dir * step);
   }
@@ -492,7 +529,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null || entry.track is null) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     if (m.getRange() <= 0) {
       return Nullable!long.init;
     }
@@ -532,7 +569,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null) {
       return false;
     }
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     if (m.getRange() <= 0) {
       return false;
     }
@@ -553,7 +590,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
     if (entry is null || !entry.isDragging) {
       return Nullable!long.init;
     }
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const ThumbMetrics tm = computeThumbMetrics(entry);
     const float draggedOffset = computeDraggedOffset(
       entry, mouseVal, tm.maxTravel
@@ -588,7 +625,7 @@ final class ScrollbarWidgetView : WidgetViewBase {
       return Nullable!long.init;
     }
     entry.isDragging = false;
-    const bool reportOnRelease = entry.tracker.getModel().reportOnReleaseOnly;
+    const bool reportOnRelease = entry.handle.get().reportOnReleaseOnly;
     const long targetVal = entry.pendingValue;
 
     Nullable!long newValue = Nullable!long.init;
@@ -616,13 +653,39 @@ final class ScrollbarWidgetView : WidgetViewBase {
   }
 
   override void update() {
-    updateCompositeEntries(entries, (ScrollbarEntry entry) {
-      syncEntryVisuals(entry);
-      return true;
-    });
+    foreach (entry; entries) {
+      entry.syncFromModel();
+      if (entry.viewDirty) {
+        entry.viewDirty = false;
+      }
+    }
   }
 
+package(yguilib):
+  UiSystem ui = null;
+
 private:
+  ModelHandle!ScrollbarModel handleFromModel(
+    Widget viewWidget, ScrollbarModel model
+  ) {
+    if (ui !is null) {
+      if (auto store = ui.getModelStore()) {
+        return store.ensureRegisteredForWidget(viewWidget, model);
+      }
+    }
+    return ModelHandle!ScrollbarModel(model);
+  }
+
+  static void watchEntry(Widget viewWidget, ScrollbarEntry entry) {
+    if (entry.ui is null || entry.handle.getSlotId().isNull) {
+      return;
+    }
+    if (auto store = entry.ui.getModelStore()) {
+      store.watchWidgetView(
+        entry.handle.getSlotId(), viewWidget, &entry.syncFromModel
+      );
+    }
+  }
   struct ThumbMetrics {
     long effMin;
     long effMax;
@@ -638,7 +701,7 @@ private:
 
   static ThumbMetrics computeThumbMetrics(ScrollbarEntry entry) {
     assert(entry !is null, "entry must not be null");
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const long effMin = m.min;
     const long effMax = m.getEffMax();
     const long range = m.getRange();
@@ -661,7 +724,7 @@ private:
     in MouseEvent.AppEventViewValue mouseVal,
     float startOffset
   ) {
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const Axis ax = Axis.of(entry.direction);
     entry.isDragging = true;
     entry.dragStartWindowPos = ax.mainCoord(
@@ -705,15 +768,15 @@ private:
   }
 
   Nullable!long applyModelValue(ScrollbarEntry entry, long candidateVal) {
-    auto m = entry.tracker.getModel();
+    auto m = entry.handle.get();
     const long clamped = m.clampValue(candidateVal);
     if (clamped == m.value) {
       return Nullable!long.init;
     }
 
-    auto editable = entry.tracker.edit();
+    auto editable = entry.handle.edit();
     editable.value = clamped;
-    entry.tracker.commit(editable);
+    entry.handle.commit(editable);
     syncEntryVisuals(entry);
     entry.viewDirty = true;
     return Nullable!long(clamped);
@@ -721,7 +784,7 @@ private:
 
   static void syncEntryVisuals(ScrollbarEntry entry) {
     assert(entry !is null, "entry must not be null");
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const ThumbMetrics tm = computeThumbMetrics(entry);
     const long val = m.clampValue(m.value);
     if (tm.range == 0) {
@@ -931,15 +994,9 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
       findOwningView!ScrollbarWidgetView(views, ev.getView().viewWidget);
     if (sbv !is null && handleScrollbarViewEvent(sbv, ev)) {
       emitDragChanges();
-      return HandleResult.consumedView();
+      return HandleResult.consumed();
     }
     return super.handleEvent(ev);
-  }
-
-  /// Syncs the views, then emits drag ends caused by model changes.
-  override void updateView() {
-    super.updateView();
-    emitDragChanges();
   }
 
   /// Unregisters `viewWidget` (also on release), emitting the drag end
@@ -1036,6 +1093,12 @@ struct ScrollbarBuilder {
     return this;
   }
 
+  /// Binds an existing `ModelHandle!ScrollbarModel`.
+  ref ScrollbarBuilder modelHandle(ModelHandle!ScrollbarModel h) return {
+    fModel.setHandle(h);
+    return this;
+  }
+
   /// Binds an existing `ModelTracker!ScrollbarModel`.
   ref ScrollbarBuilder modelTracker(
     ref ModelTracker!ScrollbarModel tracker
@@ -1089,7 +1152,6 @@ struct ScrollbarBuilder {
    */
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    fModel.resolveOrCreate(() => new ScrollbarModel());
 
     const string rootName = fBase.resolvedName();
     const Axis ax = Axis.of(flexDir);
@@ -1205,9 +1267,10 @@ private:
     if (auto sbv = findBuilderView!ScrollbarWidgetView(
         p.ui, fRegistry, scrollbarWidgetViewName
       )) {
-      sbv.registerScrollbar(
-        p.root, fModel.require("scrollbar model is not bound"), reg
+      auto handle = fModel.resolveOrCreateForWidget(
+        p.ui, p.root, () => new ScrollbarModel()
       );
+      sbv.registerScrollbarWithHandle(p.root, handle, reg);
     }
   }
 
@@ -1322,7 +1385,7 @@ private:
   }
 
   ControlBase fBase = ControlBase.withDefaultName("scrollbar");
-  ModelBinding!ScrollbarModel fModel;
+  ModelHandleBinding!ScrollbarModel fModel;
   UiRegistry fRegistry;
   EventId fEventId;
   EventId fDragEventId;
@@ -1384,10 +1447,15 @@ public:
  */
 ScrollbarWidgetViewController registerScrollbars(UiSystem ui) {
   assert(ui !is null, "ui must not be null");
-  return registerWidgetViewPair!(
+  auto ctrl = registerWidgetViewPair!(
     ScrollbarWidgetView,
     ScrollbarWidgetViewController
   )(ui);
+  if (auto sbv = cast(ScrollbarWidgetView)
+      ui.getWidgetViews().findByName(scrollbarWidgetViewName)) {
+    sbv.ui = ui;
+  }
+  return ctrl;
 }
 
 // ScrollbarModel helpers (effMax, range, clampValue, updateMetrics).
@@ -1649,14 +1717,14 @@ unittest {
   auto ed = tracker.edit();
   ed.withRange(0, 0);
   tracker.commit(ed);
-  ctrl.updateView();
+  sbView.update();
   assert(sentDrag(0));
 
   // A drag cancelled by releasing the widget ends with 0.
   ed = tracker.edit();
   ed.withRange(0, 100);
   tracker.commit(ed);
-  ctrl.updateView();
+  sbView.update();
   ctrl.handleEvent(thumbEv(sbEv.thumbDown));
   ui.sentEvents = null;
   ui.releaseWidget(sb);
@@ -1754,7 +1822,7 @@ unittest {
   auto extEdit = relTracker.edit();
   extEdit.value = 10;
   relTracker.commit(extEdit);
-  ctrl.updateView();
+  sbView.update();
   assert(abs(relThumb.components.anchor.top.get - 80.0f) < 0.1f);
 
   ui.sentEvents = null;
@@ -1850,7 +1918,7 @@ unittest {
   auto ed = tracker.edit();
   ed.withRange(0, 0);
   tracker.commit(ed);
-  ctrl.updateView();
+  sbView.update();
   assert(!vThumb.inputEnabled);
   assert(!sbView.decButton(vSb).inputEnabled);
   assert(!sbView.incButton(vSb).inputEnabled);

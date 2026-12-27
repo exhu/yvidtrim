@@ -593,7 +593,7 @@ unittest {
   auto edit = f.tracker.edit();
   edit.selected = 1;
   f.tracker.commit(edit);
-  f.ctrl.updateView();
+  findWidgetView!ComboBoxWidgetView(f.ui, comboBoxWidgetViewName).update();
   assert(f.box.components.textLabel.caption == ".webm");
 }
 
@@ -680,7 +680,9 @@ version (unittest) {
       auto edit = f.tracker.edit();
       edit.items = items;
       f.tracker.commit(edit);
-      f.ctrl.updateView();
+      findWidgetView!ComboBoxWidgetView(
+        f.ui, comboBoxWidgetViewName
+      ).update();
       frame();
     }
 
@@ -688,7 +690,9 @@ version (unittest) {
       auto edit = f.tracker.edit();
       edit.selected = index;
       f.tracker.commit(edit);
-      f.ctrl.updateView();
+      findWidgetView!ComboBoxWidgetView(
+        f.ui, comboBoxWidgetViewName
+      ).update();
       frame();
     }
   }

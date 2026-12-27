@@ -22,13 +22,14 @@ module yguilib.controls.text_input;
 import yguilib.controller : HandleResult;
 import yguilib.controls.internal.common : ControlBase, FaceSpec, applyFace,
   assertEventRegistered, attachRenamedView, orDefault, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ModelBinding,
+import yguilib.controls.internal.composite_view : ModelHandleBinding,
   ensureViewWidgetRegistered, findBuilderView, findOwningView;
 import yguilib.controls.options : ControlOptions, SizeOptions;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.events.app_event : AppEvent;
 import yguilib.events.event_id : EventId;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelHandle;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.uisystem : UiRegistry, UiSystem;
 import yguilib.widgets.widget : Widget;
@@ -159,7 +160,7 @@ private:
     syncMenuEnabled(menu, target);
     menuTarget = target;
     menu.open(PointF(val.windowX, val.windowY));
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   HandleResult handleMenuAction(AppEvent ev) {
@@ -173,9 +174,10 @@ private:
     }
     const ClipboardAction action = clipboardActionFromItemId(menu.itemId(idx));
     auto sys = getUiSystem().findWidgetSystem!TextEditSystem();
-    const bool changed = sys !is null &&
+    if (sys !is null) {
       sys.applyClipboardAction(menuTarget, action);
-    return changed ? HandleResult.consumedUpdate() : HandleResult.consumed();
+    }
+    return HandleResult.consumed();
   }
 
   HandleResult handleMenuClosed(AppEvent ev) {
@@ -258,6 +260,18 @@ struct TextInputBuilder {
     return this;
   }
 
+  /// Sets the model instance.
+  ref TextInputBuilder model(TextEditModel m) return {
+    fModel.setModel(m);
+    return this;
+  }
+
+  /// Sets the model handle.
+  ref TextInputBuilder modelHandle(ModelHandle!TextEditModel h) return {
+    fModel.setHandle(h);
+    return this;
+  }
+
   /// Sets the tracked model (a new tracker sharing `t`'s model).
   ref TextInputBuilder tracker(ref ModelTracker!TextEditModel t) return {
     fModel.setTracker(t);
@@ -296,7 +310,7 @@ struct TextInputBuilder {
   /// Builds the text input widget; `parent` may be null.
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    auto tr = fModel.require("tracker() is required");
+    auto rawModel = fModel.requireRaw("tracker() is required");
     assertEventRegistered(
       ui.getEvents(),
       fEditedEvent,
@@ -307,7 +321,7 @@ struct TextInputBuilder {
       fSelectionEvent,
       "text input selectionEvent is not registered in this registry"
     );
-    auto comp = new TextEditComponent(ModelTracker!TextEditModel.from(tr));
+    auto comp = new TextEditComponent(ModelTracker!TextEditModel(rawModel));
     comp.style = fStyle;
     comp.editedEvent = fEditedEvent;
     comp.selectionEvent = fSelectionEvent;
@@ -327,6 +341,7 @@ struct TextInputBuilder {
       .cursorCapture(CursorCapture.capture)
       .component(comp)
       .build();
+    fModel.requireForWidget(ui, w, "tracker() is required");
     if (auto sys = ui.findWidgetSystem!TextEditSystem()) {
       sys.watchWidget(w);
     }
@@ -337,7 +352,7 @@ struct TextInputBuilder {
   }
 
 private:
-  ModelBinding!TextEditModel fModel;
+  ModelHandleBinding!TextEditModel fModel;
   ControlBase fBase = ControlBase.withDefaultName("textInput");
   ControlOptions fOptions;
   TextEditStyle fStyle;
@@ -632,13 +647,13 @@ unittest {
   st.bg = ColorF(0, 0, 0, 1);
   st.caret = ColorF(0, 1, 0, 1);
   st.caretWidth = 2.0f;
+  auto host = new MockWidgetSystemHost();
+  host.getModelStore().registerShared(m);
   TextInputBuilder b;
   auto edit = b.style(st)
     .tracker(tracker)
     .contextMenu(false)
     .build(makeHeadlessUiSystem(), null, RectF(10, 10, 200, 30));
-
-  auto host = new MockWidgetSystemHost();
   auto sys = new TextEditSystem(host.registry);
   sys.onRegister(host);
   WidgetSystemContext ctx;

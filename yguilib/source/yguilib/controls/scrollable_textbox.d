@@ -10,9 +10,9 @@ module yguilib.controls.scrollable_textbox;
 import yguilib.controller : Effects, HandleResult;
 import yguilib.controls.internal.common : ControlBase, EventChoice, FaceSpec,
   applyFace, emitViewPayloadEvent, identityEventMap, registerWidgetViewPair;
-import yguilib.controls.internal.composite_view : ModelBinding,
+import yguilib.controls.internal.composite_view : ModelHandleBinding,
   bindCompositeModel, ensureViewWidgetRegistered, entryField, findBuilderView,
-  findEntry, findOwningView, updateCompositeEntries;
+  findEntry, findOwningView;
 import yguilib.controls.options : SizeOptions;
 import yguilib.controls.popup_menu : MenuItem, PopupMenu, PopupMenuBuilder;
 import yguilib.controls.scrollbars : AttachedScrollbarSpec,
@@ -23,6 +23,7 @@ import yguilib.events.event_id : EventId, EventIdMap, EventRegistry;
 import yguilib.events.payload : ViewEventDef;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.model : ModelTracker, VersionedModel;
+import yguilib.model_store : ModelHandle, ModelReader;
 import yguilib.render.render_types : PointF, RectF;
 import yguilib.style : PopupMenuStyle, reliefSunken,
   ScrollableTextBoxStyle;
@@ -243,11 +244,25 @@ public:
     ref ModelTracker!ScrollbarModel scrollbarTracker,
     in ScrollableTextBoxRegistration reg
   ) {
+    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
+    auto sbHandle = handleFromScrollbarModel(
+      viewWidget, scrollbarTracker.getSharedModel()
+    );
+    registerTextBoxWithHandles(viewWidget, handle, sbHandle, reg);
+  }
+
+  /// Registers a constructed `ScrollableTextBox` using `ModelHandle`s.
+  void registerTextBoxWithHandles(
+    Widget viewWidget,
+    ModelHandle!ScrollableTextBoxModel handle,
+    ModelHandle!ScrollbarModel scrollbarHandle,
+    in ScrollableTextBoxRegistration reg
+  ) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
     removeScrollbarMapping(viewWidget);
 
-    auto entry = new ScrollableTextBoxEntry(tracker, scrollbarTracker);
+    auto entry = new ScrollableTextBoxEntry(handle, scrollbarHandle);
     entry.scrollArea = cast(Widget) reg.scrollArea;
     entry.textView = cast(Widget) reg.textView;
     entry.followTail = reg.followTail;
@@ -263,7 +278,9 @@ public:
     if (entry.scrollbar !is null) {
       scrollbarToRoot[entry.scrollbar] = viewWidget;
     }
+    watchEntry(viewWidget, entry);
     syncModelToWidgets(entry);
+    entry.reader.changed();
   }
 
   /// Associates a `ModelTracker!ScrollableTextBoxModel` with `viewWidget`.
@@ -273,16 +290,20 @@ public:
   ) {
     assert(viewWidget !is null, "viewWidget must not be null");
     ensureViewWidgetRegistered(this, viewWidget);
+    auto handle = handleFromModel(viewWidget, tracker.getSharedModel());
     if (auto entry = findEntry(entries, viewWidget)) {
-      if (tracker.getModel() !is entry.tracker.getModel()) {
+      if (handle.get() !is entry.handle.get()) {
         entry.appliedScrollRequests = 0;
       }
-      entry.tracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
+      entry.handle = handle;
+      entry.reader = handle.reader();
+      watchEntry(viewWidget, entry);
       syncModelToWidgets(entry);
+      entry.reader.changed();
       entry.viewDirty = true;
       return;
     }
-    bindNewEntryFromTree(viewWidget, tracker);
+    bindNewEntryFromTree(viewWidget, handle);
   }
 
   /// Associates a `ScrollableTextBoxModel` instance with `viewWidget`.
@@ -409,7 +430,7 @@ public:
 
     const float effY = resolveAreaOffsetY(entry, val);
     syncScrollbarMetrics(
-      entry.scrollbarTracker, val.contentSize.y, val.viewportSize.y,
+      entry.scrollbarHandle, val.contentSize.y, val.viewportSize.y,
       entry.style.lineStep, effY
     );
     return updateModelMetrics(
@@ -505,15 +526,51 @@ public:
   }
 
   override void update() {
-    updateCompositeEntries(entries, (ScrollableTextBoxEntry entry) {
-      return syncModelToWidgets(entry);
-    });
+    foreach (entry; entries) {
+      entry.syncFromModel();
+      if (entry.viewDirty) {
+        entry.viewDirty = false;
+      }
+    }
   }
 
 package(yguilib):
   UiRegistry registry = null;
+  UiSystem ui = null;
 
 private:
+  ModelHandle!ScrollableTextBoxModel handleFromModel(
+    Widget viewWidget, ScrollableTextBoxModel model
+  ) {
+    if (ui !is null) {
+      if (auto store = ui.getModelStore()) {
+        return store.ensureRegisteredForWidget(viewWidget, model);
+      }
+    }
+    return ModelHandle!ScrollableTextBoxModel(model);
+  }
+
+  ModelHandle!ScrollbarModel handleFromScrollbarModel(
+    Widget viewWidget, ScrollbarModel model
+  ) {
+    if (ui !is null) {
+      if (auto store = ui.getModelStore()) {
+        return store.ensureRegisteredForWidget(viewWidget, model);
+      }
+    }
+    return ModelHandle!ScrollbarModel(model);
+  }
+
+  void watchEntry(Widget viewWidget, ScrollableTextBoxEntry entry) {
+    if (ui is null || entry.handle.getSlotId().isNull) {
+      return;
+    }
+    if (auto store = ui.getModelStore()) {
+      store.watchWidgetView(
+        entry.handle.getSlotId(), viewWidget, &entry.syncFromModel
+      );
+    }
+  }
   ScrollableTextBoxEntry[Widget] entries;
   Widget[Widget] scrollbarToRoot;
   Widget fActiveWidget;
@@ -541,7 +598,7 @@ private:
 
   void bindNewEntryFromTree(
     Widget viewWidget,
-    ref ModelTracker!ScrollableTextBoxModel tracker
+    ModelHandle!ScrollableTextBoxModel handle
   ) {
     Widget scrollAreaWidget = viewWidget.getChildren().length >= 1
       ? viewWidget.getChildren()[0]
@@ -553,7 +610,9 @@ private:
     Widget sbWidget = viewWidget.getChildren().length >= 2
       ? viewWidget.getChildren()[1]
       : null;
-    auto sbTracker = ModelTracker!ScrollbarModel(new ScrollbarModel());
+    auto sbModel = new ScrollbarModel();
+    auto sbHandle = handleFromScrollbarModel(viewWidget, sbModel);
+    auto sbTracker = ModelTracker!ScrollbarModel(sbModel);
     if (sbWidget !is null) {
       if (auto sbv = findWidgetView!ScrollbarWidgetView(
           registry, scrollbarWidgetViewName
@@ -565,7 +624,7 @@ private:
       .withScrollArea(scrollAreaWidget)
       .withTextView(labelWidget)
       .withScrollbar(sbWidget);
-    registerTextBox(viewWidget, tracker, sbTracker, reg);
+    registerTextBoxWithHandles(viewWidget, handle, sbHandle, reg);
   }
 
   static float resolveAreaOffsetY(
@@ -615,7 +674,7 @@ private:
   /// `followTail`. Only reads the model: `handleScrollChanged` writes the
   /// metrics when the layout reports the new offset.
   static bool syncModelToWidgets(ScrollableTextBoxEntry entry) {
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     bool updated = syncText(entry, m.text);
     if (m.getScrollRequestsCount() != entry.appliedScrollRequests) {
       entry.appliedScrollRequests = m.getScrollRequestsCount();
@@ -694,7 +753,7 @@ private:
     const float offsetY =
       entry.scrollArea.components.scrollableArea.offset.y;
     syncScrollbarMetrics(
-      entry.scrollbarTracker, effectiveContentHeight(entry),
+      entry.scrollbarHandle, effectiveContentHeight(entry),
       effectiveViewportHeight(entry), entry.style.lineStep, offsetY
     );
     updateModelOffsetOnly(entry, offsetY);
@@ -725,7 +784,7 @@ private:
   }
 
   static void syncScrollbarMetrics(
-    ref ModelTracker!ScrollbarModel sbTracker,
+    ref ModelHandle!ScrollbarModel sbHandle,
     float contentH,
     float vpH,
     float lineStep,
@@ -739,14 +798,14 @@ private:
     const long step = max(1L, cast(long) round(lineStep));
     const long curVal = clamp(cast(long) round(offsetY), 0L, maxScroll);
 
-    const auto cur = sbTracker.getModel();
+    const auto cur = sbHandle.get();
     if (cur.min == 0 && cur.max == maxScroll && cur.visibleSize == visSize &&
         cur.stepSize == step && cur.value == curVal) {
       return;
     }
-    auto edit = sbTracker.edit();
+    auto edit = sbHandle.edit();
     edit.updateMetrics(0, maxScroll, visSize, step, curVal);
-    sbTracker.commit(edit);
+    sbHandle.commit(edit);
   }
 
   static bool updateModelMetrics(
@@ -755,17 +814,17 @@ private:
     float contentH,
     float vpH
   ) {
-    const auto m = entry.tracker.getModel();
+    const auto m = entry.handle.get();
     const bool offsetChanged = (m.scrollOffsetY != offsetY);
     if (!offsetChanged && m.contentHeight == contentH &&
         m.viewportHeight == vpH) {
       return false;
     }
-    auto edit = entry.tracker.edit();
+    auto edit = entry.handle.edit();
     edit.scrollOffsetY = offsetY;
     edit.contentHeight = contentH;
     edit.viewportHeight = vpH;
-    entry.tracker.commit(edit);
+    entry.handle.commit(edit);
     return offsetChanged;
   }
 
@@ -773,12 +832,12 @@ private:
     ScrollableTextBoxEntry entry,
     float offsetY
   ) {
-    if (entry.tracker.getModel().scrollOffsetY == offsetY) {
+    if (entry.handle.get().scrollOffsetY == offsetY) {
       return;
     }
-    auto edit = entry.tracker.edit();
+    auto edit = entry.handle.edit();
     edit.scrollOffsetY = offsetY;
-    entry.tracker.commit(edit);
+    entry.handle.commit(edit);
   }
 
   static float effectiveContentHeight(ScrollableTextBoxEntry entry) {
@@ -874,8 +933,8 @@ private:
         return handleMouseWheelViewEvent(stbv, ev);
       }
       if (ev.getView().id == fEvents.selectAll) {
-        return stbv.selectAll(ev.getView().viewWidget)
-          ? HandleResult.consumedView() : HandleResult.consumed();
+        stbv.selectAll(ev.getView().viewWidget);
+        return HandleResult.consumed();
       }
       if (ev.getView().id == fEvents.copy) {
         copySelection(stbv, ev.getView().viewWidget);
@@ -905,7 +964,7 @@ private:
           ) {
             emitScrolledEvent(stbv, root);
           }
-          return HandleResult.consumedView();
+          return HandleResult.consumed();
         }
       }
     }
@@ -923,12 +982,12 @@ private:
     PopupMenu menu = findContextMenu();
     if (val.buttons != rightMouseButton || menu is null ||
         !stbv.hasContextMenu(root)) {
-      return HandleResult.consumedView();
+      return HandleResult.consumed();
     }
     menu.setItemEnabled(copyMenuIndex, stbv.selectedText(root).length > 0);
     menuTarget = root;
     menu.open(PointF(val.windowX, val.windowY));
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   HandleResult handleMenuAction(AppEvent ev) {
@@ -945,8 +1004,8 @@ private:
       copySelection(stbv, menuTarget);
       return HandleResult.consumed();
     }
-    return stbv.selectAll(menuTarget)
-      ? HandleResult.consumedView() : HandleResult.consumed();
+    stbv.selectAll(menuTarget);
+    return HandleResult.consumed();
   }
 
   /// Copies the selection of `root`; without one the clipboard is kept.
@@ -977,7 +1036,7 @@ private:
     if (stbv.handleScrollChanged(ev.getView().viewWidget, val)) {
       emitScrolledEvent(stbv, ev.getView().viewWidget);
     }
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 
   void emitScrolledEvent(ScrollableTextBoxWidgetView stbv, Widget root) {
@@ -1010,9 +1069,7 @@ private:
     if (changed) {
       emitScrolledEvent(stbv, root);
     }
-    return changed
-      ? HandleResult.consumedUpdate()
-      : HandleResult.consumedView();
+    return HandleResult.consumed();
   }
 
   /// Scrolls for the event of a scroll key; nothing for other events.
@@ -1042,7 +1099,7 @@ private:
       return HandleResult.consumed();
     }
     emitScrolledEvent(stbv, root);
-    return HandleResult.consumedUpdate();
+    return HandleResult.consumed();
   }
 }
 
@@ -1068,6 +1125,14 @@ public:
   /// Binds a `ScrollableTextBoxModel` instance.
   ref ScrollableTextBoxBuilder model(ScrollableTextBoxModel m) return {
     fModel.setModel(m);
+    return this;
+  }
+
+  /// Binds an existing `ModelHandle!ScrollableTextBoxModel`.
+  ref ScrollableTextBoxBuilder modelHandle(
+    ModelHandle!ScrollableTextBoxModel h
+  ) return {
+    fModel.setHandle(h);
     return this;
   }
 
@@ -1136,9 +1201,6 @@ public:
    */
   Widget build(UiSystem ui, Widget parent, RectF rect) {
     assert(ui !is null, "ui must not be null");
-    fModel.resolveOrCreate(
-      () => ScrollableTextBoxModel.withText(fInitialText)
-    );
 
     const string rootName = fBase.resolvedName();
     const ev = ui.getEvents().set!ScrollableTextBoxEvents();
@@ -1194,12 +1256,19 @@ private:
     const float padW = cfg.viewportPadding.left + cfg.viewportPadding.right +
       max(0.0f, cfg.borderWidth) * 2.0f;
     const float initWrapW = max(1.0f, vpW - padW);
-    auto tracker = &fModel.require("text box model is not bound");
+    auto handle = fModel.resolveOrCreateForWidget(
+      p.ui, p.root, () => ScrollableTextBoxModel.withText(fInitialText)
+    );
     Widget textView = buildTextView(
-      p, scrollArea, initWrapW, tracker.getModel().text
+      p, scrollArea, initWrapW, handle.get().text
     );
 
     auto sbTracker = makeScrollTracker(max(1L, cast(long) round(cfg.lineStep)));
+    auto sbModel = sbTracker.getSharedModel();
+    ModelHandle!ScrollbarModel sbHandle = ModelHandle!ScrollbarModel(sbModel);
+    if (auto store = p.ui.getModelStore()) {
+      sbHandle = store.registerForWidget(p.root, sbModel);
+    }
     AttachedScrollbarSpec sbSpec;
     sbSpec.name = p.rootName ~ "VScroll";
     sbSpec.thickness = thickness;
@@ -1222,7 +1291,7 @@ private:
     if (auto stbv = findBuilderView!ScrollableTextBoxWidgetView(
         p.ui, fRegistry, scrollableTextBoxWidgetViewName
       )) {
-      stbv.registerTextBox(p.root, *tracker, sbTracker, reg);
+      stbv.registerTextBoxWithHandles(p.root, handle, sbHandle, reg);
     }
   }
 
@@ -1297,7 +1366,7 @@ private:
   }
 
   ControlBase fBase = ControlBase.withDefaultName("scrollableTextBox");
-  ModelBinding!ScrollableTextBoxModel fModel;
+  ModelHandleBinding!ScrollableTextBoxModel fModel;
   UiRegistry fRegistry;
   string fInitialText = "";
   EventChoice fEvent;
@@ -1320,6 +1389,7 @@ ScrollableTextBoxWidgetViewController registerScrollableTextBox(UiSystem ui) {
       ui, scrollableTextBoxWidgetViewName
     )) {
     stbv.registry = ui;
+    stbv.ui = ui;
   }
   return ctrl;
 }
@@ -1387,8 +1457,9 @@ enum size_t copyMenuIndex = 0;
 enum float bottomSlack = 2.0f;
 
 final class ScrollableTextBoxEntry {
-  ModelTracker!ScrollableTextBoxModel tracker;
-  ModelTracker!ScrollbarModel scrollbarTracker;
+  ModelHandle!ScrollableTextBoxModel handle;
+  ModelReader!ScrollableTextBoxModel reader;
+  ModelHandle!ScrollbarModel scrollbarHandle;
   Widget scrollArea;
   Widget textView;
   Widget scrollbar;
@@ -1405,12 +1476,18 @@ final class ScrollableTextBoxEntry {
   bool viewDirty = false;
 
   this(
-    ref ModelTracker!ScrollableTextBoxModel tracker,
-    ref ModelTracker!ScrollbarModel scrollbarTracker
+    ModelHandle!ScrollableTextBoxModel handle,
+    ModelHandle!ScrollbarModel scrollbarHandle
   ) {
-    this.tracker = ModelTracker!ScrollableTextBoxModel.from(tracker);
-    this.scrollbarTracker =
-      ModelTracker!ScrollbarModel.from(scrollbarTracker);
+    this.handle = handle;
+    this.reader = handle.reader();
+    this.scrollbarHandle = scrollbarHandle;
+  }
+
+  void syncFromModel() {
+    if (reader.changed()) {
+      ScrollableTextBoxWidgetView.syncModelToWidgets(this);
+    }
   }
 }
 
@@ -1486,10 +1563,10 @@ unittest {
   );
   assert(area.components.scrollableArea.offset.y == 120.0f);
 
-  // Re-binding a new model updates TextLabel caption on updateView().
+  // Re-binding a new model updates TextLabel caption on view update().
   auto m2 = ScrollableTextBoxModel.withText("Updated content");
   stbv.bindModelWithModel(box, m2);
-  ctrl.updateView();
+  stbv.update();
   assert(label.components.textView.getText() == "Updated content");
 
   // Releasing cleans up view registration and scrollbar mapping.
@@ -1650,19 +1727,19 @@ unittest {
   auto ed = tracker.edit();
   ed.requestScrollToBottom();
   tracker.commit(ed);
-  ctrl.updateView();
+  stbv.update();
   assert(area.components.scrollableArea.offset.y == 600.0f);
 
   auto ed2 = tracker.edit();
   ed2.requestScrollOffset(150.0f);
   tracker.commit(ed2);
-  ctrl.updateView();
+  stbv.update();
   assert(area.components.scrollableArea.offset.y == 150.0f);
 
   auto ed3 = tracker.edit();
   ed3.requestScrollToTop();
   tracker.commit(ed3);
-  ctrl.updateView();
+  stbv.update();
   assert(area.components.scrollableArea.offset.y == 0.0f);
 }
 
@@ -1878,8 +1955,7 @@ unittest {
       ? keySys.handleCaptureEvent(jDown, ctx)
       : keySys.handleEvent(jDown, ctx)).consumed;
     foreach (sent; ui.sentEvents) {
-      // A model sync is requested.
-      assert(ctrl.handleEvent(sent).effects.update);
+      assert(ctrl.handleEvent(sent).consume);
     }
     return consumed;
   }
@@ -2109,19 +2185,17 @@ unittest {
       .build()
   );
   sbCtrl.update();
-  sbCtrl.updateView();
+  sbv.update();
   const float initialThumbY = thumb.rect.y;
 
   WidgetSystemContext ctx;
   ctx.host = ui;
   ctx.visibleWidgets = [VisibleWidget(box, RectF(0, 0, 200, 150))];
 
-  // Runs the controller steps the event loop performs after `Effects.update`.
+  // Runs the view sync steps.
   void runUpdateStep() {
-    ctrl.update();
-    sbCtrl.update();
-    ctrl.updateView();
-    sbCtrl.updateView();
+    stbv.update();
+    sbv.update();
   }
 
   const AppEvent jDown = AppEvent.keyEvent(
@@ -2227,7 +2301,7 @@ unittest {
     auto edit = tracker.edit();
     edit.text ~= more;
     tracker.commit(edit);
-    ctrl.updateView();
+    stbv.update();
   }
 
   // At the end: the next layout follows the appended text.
@@ -2250,7 +2324,7 @@ unittest {
   edit.text ~= "\nsix";
   edit.requestScrollToTop();
   tracker.commit(edit);
-  ctrl.updateView();
+  stbv.update();
   layout(560, area.offset.y);
   assert(area.offset.y == 0.0f);
 }
@@ -2291,18 +2365,18 @@ unittest {
   edit.requestScrollOffset(120.0f);
   tracker.commit(edit);
   const requested = tracker.getModel().getModelVersion();
-  ctrl.updateView();
+  stbv.update();
   assert(area.offset.y == 120.0f);
   assert(tracker.getModel().getModelVersion() == requested);
 
   reportLayout();
   assert(tracker.getModel().scrollOffsetY == 120.0f);
-  assert(stbv.entries[box].scrollbarTracker.getModel().value == 120);
+  assert(stbv.entries[box].scrollbarHandle.get().value == 120);
 
   // The request is applied once: a later change keeps the user's position.
   area.offset.y = 40.0f;
   reportLayout();
-  ctrl.updateView();
+  stbv.update();
   assert(area.offset.y == 40.0f);
 }
 

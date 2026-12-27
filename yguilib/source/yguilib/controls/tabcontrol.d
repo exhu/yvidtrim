@@ -1716,7 +1716,7 @@ unittest {
 
   // View update marks widgetArray.modelChanged
   tabsContainer.components.widgetArray.modelChanged = false;
-  ctrl.updateView();
+  findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   assert(tabsContainer.components.widgetArray.modelChanged);
 
   // Re-apply provider update to verify button highlight switched to index 2
@@ -1860,7 +1860,7 @@ unittest {
     auto m = tracker.edit();
     m.activeTab = idx;
     tracker.commit(m);
-    ctrl.updateView();
+    findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   }
 
   // Tab 2 (256..376) is partially hidden: scroll to the next origin >= 40
@@ -1932,7 +1932,7 @@ unittest {
 
   reportLayout(400.0f);
   assert(view.leftButton(tabRoot).visible);
-  ctrl.updateView();
+  view.update();
   reportLayout(336.0f);
   // Tab 3 (384..504): next origin >= 168
   assert(sa.offset.x == 256.0f);
@@ -2103,7 +2103,7 @@ unittest {
   edit.tabNames = ["Alpha", "Beta", "Gamma", "Delta"];
   edit.activeTab = 2;
   t1.commit(edit);
-  ctrl.updateView();
+  findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   assert(tc1.components.widgetArray.itemsCount == 4);
   foreach (i; 2 .. 4) {
     prov1.addWidget(tc1);
@@ -2299,8 +2299,8 @@ unittest {
   assert(appCtrl.receivedIndex == 2);
   assert(model.activeTab == 2);
 
-  // The controller syncs the views: button visuals reflect tab 2.
-  tabCtrl.updateView();
+  // Sync the view: button visuals reflect tab 2.
+  findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   foreach (i, child; tc.getChildren()) {
     prov.updateWidgetAt(child, i);
   }
@@ -2570,7 +2570,7 @@ unittest {
     auto edit = tracker.edit();
     edit.tabNames = names;
     tracker.commit(edit);
-    ctrl.updateView();
+    findWidgetView!TabControlWidgetView(ui, tabControlWidgetViewName).update();
   }
   setNames(["One"]);
   assert(!pressTab(Keymod.lctrl, false));

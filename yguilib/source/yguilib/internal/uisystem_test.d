@@ -5304,3 +5304,77 @@ unittest {
   assert(ui.stepForTest());
   assert(watcher.changes == 5);
 }
+
+// Phase 03: Kind.update no longer broadcasts updateView() on
+// WidgetViewControllerBase, and committing a control model wakes only that
+// control's view callback.
+unittest {
+  import yguilib.controls.scrollbars : registerScrollbars, ScrollbarBuilder,
+    ScrollbarModel, ScrollbarWidgetView, scrollbarWidgetViewName;
+  import yguilib.render.render_types : RectF;
+  import yguilib.widgets.widget_view : findWidgetView,
+    WidgetViewControllerBase;
+
+  static final class SpyViewController : WidgetViewControllerBase {
+    int updateCalls = 0;
+    int updateViewCalls = 0;
+
+    this(UiSystem ui) {
+      super(ui);
+    }
+
+    override Effects update() {
+      updateCalls++;
+      return super.update();
+    }
+
+    override void updateView() {
+      updateViewCalls++;
+      super.updateView();
+    }
+  }
+
+  auto ui = new UiSystemImpl(null);
+  auto sbCtrl = registerScrollbars(ui);
+  ui.pushController(sbCtrl);
+  auto spy = new SpyViewController(ui);
+  ui.pushController(spy);
+
+  auto sbView = findWidgetView!ScrollbarWidgetView(
+    ui, scrollbarWidgetViewName
+  );
+  assert(sbView !is null);
+
+  auto m1 = new ScrollbarModel().withRange(0, 100).withValue(0);
+  auto m2 = new ScrollbarModel().withRange(0, 100).withValue(0);
+  auto h1 = ui.getModelStore().registerShared(m1);
+  auto h2 = ui.getModelStore().registerShared(m2);
+
+  ScrollbarBuilder b1;
+  Widget sb1 = b1.name("sb1").modelHandle(h1)
+    .build(ui, null, RectF(0, 0, 200, 20));
+  ScrollbarBuilder b2;
+  Widget sb2 = b2.name("sb2").modelHandle(h2)
+    .build(ui, null, RectF(0, 0, 200, 20));
+  assert(sbView.isWidgetRegistered(sb1));
+  assert(sbView.isWidgetRegistered(sb2));
+
+  int sb1Wakes = 0;
+  int sb2Wakes = 0;
+  ui.getModelStore().watchWidgetView(h1.getSlotId(), sb1, () { sb1Wakes++; });
+  ui.getModelStore().watchWidgetView(h2.getSlotId(), sb2, () { sb2Wakes++; });
+
+  // Kind.update calls update(), which returns Effects() (no updateView()).
+  ui.sendAppEvent(AppEvent.makeNoRepeat(AppEvent.Kind.update));
+  assert(ui.stepForTest());
+  assert(spy.updateCalls == 1);
+  assert(spy.updateViewCalls == 0);
+  assert(sb1Wakes == 0 && sb2Wakes == 0);
+
+  // Committing m1 wakes ONLY sb1's view callback, not sb2's or updateView().
+  h1.mutate((ScrollbarModel m) { m.withValue(50); });
+  assert(ui.stepForTest());
+  assert(sb1Wakes == 1);
+  assert(sb2Wakes == 0);
+  assert(spy.updateViewCalls == 0);
+}

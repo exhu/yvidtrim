@@ -40,7 +40,7 @@ Phase 1 (`LoopStep`, symmetric `flushUpdatesPhase`, `EventLoop`) and Phase 2
   [uisystem-pipeline-phase3-02.md](uisystem-pipeline-phase3-02.md):
   Composite controls part 1 (`Checkbox`, `ComboBox`, `TabControl`,
   `TabbedPanel`).
-- **Phase 03** (`pending`) —
+- **Phase 03** (`done`) —
   [uisystem-pipeline-phase3-03.md](uisystem-pipeline-phase3-03.md):
   Composite controls part 2 (`Scrollbar`, `ScrollableTextBox`, `VirtList`,
   `FileDialog`, `TextInput`, `ResizeGrip`) & `WidgetViewControllerBase`.

@@ -1492,7 +1492,10 @@ unittest {
   m.infoText = "Stream #0: h264";
   modelTracker.commit(m);
   view.syncForTest();
-  stbCtrl.updateView();
+  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
+    ui, scrollableTextBoxWidgetViewName
+  );
+  stbv.update();
   assert(view.fWidgets.dialogLayer.visible);
   assert(!view.fWidgets.overlays.helpCard.visible);
   assert(view.fWidgets.overlays.infoCard.visible);
@@ -1500,9 +1503,6 @@ unittest {
   assert(activeDialog(ui) is view.fWidgets.overlays.infoCard);
   assert(view.fWidgets.overlays.getInfoTextBoxTracker().getModel().text
     == "Stream #0: h264");
-  auto stbv = findWidgetView!ScrollableTextBoxWidgetView(
-    ui, scrollableTextBoxWidgetViewName
-  );
   assert(stbv.textView(view.fWidgets.overlays.infoTextBox)
     .components.textView.getText() == "Stream #0: h264");
 

@@ -32,6 +32,7 @@ import yguilib.events.event_id : EventId;
 import yguilib.events.keyboard : KeyChord, Keycode, Keymod, Scancode;
 import yguilib.internal.dir_reader : DirItem, labelFromName;
 import yguilib.model : ModelTracker;
+import yguilib.model_store : ModelReader;
 import yguilib.render.render_types : RectF;
 import yguilib.style : FileDialogStyle, IconStyle, VirtListStyle;
 import yguilib.theme : ThemeColor;
@@ -129,15 +130,32 @@ final class FileDialogEntry {
     pathText = new TextEditModel();
     nameText = new TextEditModel();
     folderName = new TextEditModel();
-    auto store = ui.getModelStore();
-    store.registerForWidget(card, pathText);
-    store.registerForWidget(card, nameText);
-    store.registerForWidget(card, folderName);
     filterModel = new ComboBoxModel();
     hiddenModel = new CheckboxStateModel();
     listModel = new VirtListModel();
-    modelTracker = ModelTracker!FileDialogModel(model);
-    folderTracker = ModelTracker!NewFolderModel(folderModel);
+    auto store = ui.getModelStore();
+    store.registerForWidget(card, model);
+    store.registerForWidget(card, folderModel);
+    store.registerForWidget(card, pathText);
+    store.registerForWidget(card, nameText);
+    store.registerForWidget(card, folderName);
+    store.registerForWidget(card, filterModel);
+    store.registerForWidget(card, hiddenModel);
+    store.registerForWidget(card, listModel);
+    modelReader = ModelReader!FileDialogModel(model);
+    folderReader = ModelReader!NewFolderModel(folderModel);
+  }
+
+  void syncDialogView() {
+    if (modelReader.changed()) {
+      FileDialogWidgetView.syncDialog(this);
+    }
+  }
+
+  void syncFolderView() {
+    if (folderReader.changed()) {
+      FileDialogWidgetView.syncFolderDialog(this);
+    }
   }
 
   UiSystem ui;
@@ -207,8 +225,8 @@ final class FileDialogEntry {
   bool hasUserSize;
 
 private:
-  ModelTracker!FileDialogModel modelTracker;
-  ModelTracker!NewFolderModel folderTracker;
+  ModelReader!FileDialogModel modelReader;
+  ModelReader!NewFolderModel folderReader;
 }
 
 /// WidgetView holding the bound file dialogs.
@@ -217,6 +235,13 @@ final class FileDialogWidgetView : WidgetViewBase {
     assert(entry !is null, "entry must not be null");
     ensureViewWidgetRegistered(this, entry.card);
     entries[entry.card] = entry;
+    auto store = entry.ui.getModelStore();
+    store.watchWidgetView(
+      entry.model.getSlotId(), entry.card, &entry.syncDialogView
+    );
+    store.watchWidgetView(
+      entry.folderModel.getSlotId(), entry.card, &entry.syncFolderView
+    );
   }
 
   /// Releases the nested dialogs along with a card.
@@ -262,12 +287,8 @@ final class FileDialogWidgetView : WidgetViewBase {
 
   override void update() {
     foreach (e; entries) {
-      if (e.modelTracker.update()) {
-        syncDialog(e);
-      }
-      if (e.folderTracker.update()) {
-        syncFolderDialog(e);
-      }
+      e.syncDialogView();
+      e.syncFolderView();
     }
   }
 
