@@ -32,9 +32,8 @@ public:
     return tracker.update() ? Effects.withView() : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     view.update();
-    return true;
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -73,7 +72,7 @@ unittest {
     assert(hr.effects.update);
     assert(hr.consume);
     assert(ctrl.update() == Effects.withView());
-    assert(ctrl.updateView());
+    ctrl.updateView();
     assert(
       label.components.textLabel.color ==
         helloTextPalette[i % helloTextPalette.length]

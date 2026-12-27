@@ -109,8 +109,7 @@ unittest {
       return HandleResult.nothing();
     }
 
-    override bool updateView() {
-      return false;
+    override void updateView() {
     }
 
     override Effects update() {

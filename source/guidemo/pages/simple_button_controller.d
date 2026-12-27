@@ -59,9 +59,8 @@ final class SimpleButtonPageController : DefaultController {
       : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override HandleResult handleEvent(AppEvent ev) {

@@ -354,12 +354,10 @@ final class __NAME__WidgetView : WidgetViewBase {
     super.unregisterViewWidget(viewWidget);
   }
 
-  override bool update() {
-    bool changed = false;
+  override void update() {
     foreach (e; entries) {
-      changed = e.sync() || changed;
+      e.sync();
     }
-    return changed;
   }
 
 private:

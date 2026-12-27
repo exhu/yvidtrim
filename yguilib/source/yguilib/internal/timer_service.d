@@ -344,7 +344,7 @@ unittest {
     override HandleResult handleEvent(AppEvent ev) {
       return HandleResult.nothing();
     }
-    override bool updateView() { return false; }
+    override void updateView() {}
     override Effects update() { return Effects(); }
     override Effects onTimer(TimerId id, float dt) { return Effects(); }
     override Effects onFrame(in FrameTime time) { return Effects(); }

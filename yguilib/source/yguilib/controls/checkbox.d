@@ -385,10 +385,12 @@ unittest {
 
   // Command state changes propagate on update.
   state.setChecked(cmds.keepAudio.id, false);
-  assert(f.view.update() && !f.hasMark(w));
+  f.view.update();
+  assert(!f.hasMark(w));
 
   state.setEnabled(cmds.keepAudio.id, false);
-  assert(f.view.update() && !w.inputEnabled);
+  f.view.update();
+  assert(!w.inputEnabled);
   assert(
     f.labelOf(w).components.textLabel.color == f.style.disabledTextColor
   );

@@ -576,8 +576,8 @@ final class TabControlWidgetView : WidgetViewBase {
     return (entry !is null) && revealActiveTabForEntry(entry);
   }
 
-  override bool update() {
-    return updateCompositeEntries(tabEntries, (TabControlEntry entry) {
+  override void update() {
+    updateCompositeEntries(tabEntries, (TabControlEntry entry) {
       const bool synced = syncTabsCount(entry);
       const size_t active = entry.tracker.getModel().activeTab;
       if (active != entry.lastActiveTab) {
@@ -1648,7 +1648,7 @@ unittest {
 
   // View update marks widgetArray.modelChanged
   tabsContainer.components.widgetArray.modelChanged = false;
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(tabsContainer.components.widgetArray.modelChanged);
 
   // Re-apply provider update to verify button highlight switched to index 2
@@ -2236,7 +2236,7 @@ unittest {
   assert(model.activeTab == 2);
 
   // The controller syncs the views: button visuals reflect tab 2.
-  assert(tabCtrl.updateView());
+  tabCtrl.updateView();
   foreach (i, child; tc.getChildren()) {
     prov.updateWidgetAt(child, i);
   }

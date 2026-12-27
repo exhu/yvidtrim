@@ -89,15 +89,12 @@ final class ComboBoxWidgetView : WidgetViewBase {
     super.unregisterViewWidget(viewWidget);
   }
 
-  override bool update() {
-    bool changed = false;
+  override void update() {
     foreach (e; entries) {
       if (e.tracker.update()) {
         syncEntry(e);
-        changed = true;
       }
     }
-    return changed;
   }
 
 private:
@@ -572,7 +569,7 @@ unittest {
   auto edit = f.tracker.edit();
   edit.selected = 1;
   f.tracker.commit(edit);
-  assert(f.ctrl.updateView());
+  f.ctrl.updateView();
   assert(f.box.components.textLabel.caption == ".webm");
 }
 

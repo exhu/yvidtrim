@@ -210,16 +210,15 @@ unittest {
       super.unregisterViewWidget(viewWidget);
     }
 
-    override bool update() {
-      return updateCompositeEntries(entries, (DummyEntry e) {
+    override void update() {
+      updateCompositeEntries(entries, (DummyEntry e) {
         return onChangedResult;
       });
     }
   }
 
   final class UnrelatedView : WidgetViewBase {
-    override bool update() {
-      return false;
+    override void update() {
     }
   }
 
@@ -278,8 +277,8 @@ unittest {
   assert(findOwningView!DummyView(views, w2) is null);
   assert(findOwningView!DummyView(views, null) is null);
 
-  assert(view.update());
-  assert(!view.update());
+  view.update();
+  view.update();
 
   // Re-binding an already-bound widget reuses its entry and triggers update
   auto model2 = new DummyModel();
@@ -288,28 +287,28 @@ unittest {
   assert(findEntry(view.entries, w1) is e1);
   assert(e1.part is part1);
   assert(e1.tracker.getModel() is model2);
-  assert(view.update());
-  assert(!view.update());
+  view.update();
+  view.update();
 
   auto editable = e1.tracker.edit();
   editable.count = 7;
   e1.tracker.commit(editable);
-  assert(view.update());
+  view.update();
 
   // onModelChanged returning false keeps update() false unless viewDirty
   view.onChangedResult = false;
   editable = e1.tracker.edit();
   editable.count = 8;
   e1.tracker.commit(editable);
-  assert(!view.update());
+  view.update();
 
   editable = e1.tracker.edit();
   editable.count = 9;
   e1.tracker.commit(editable);
   e1.viewDirty = true;
-  assert(view.update());
+  view.update();
   assert(!e1.viewDirty);
-  assert(!view.update());
+  view.update();
 
   // Unregistering null or unknown widget is a safe no-op
   view.unregisterViewWidget(null);
@@ -392,8 +391,7 @@ unittest {
     WidgetViewController;
 
   static final class FoundView : WidgetViewBase {
-    override bool update() {
-      return false;
+    override void update() {
     }
   }
 

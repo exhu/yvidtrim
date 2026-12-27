@@ -492,7 +492,7 @@ unittest {
   assert(ui.sentEvents[0].getView().payload.get!TabIndex().index == 2);
 
   // The view sync and SwitcherSystem flip page visibility to page2.
-  assert(ctrl.updateView());
+  ctrl.updateView();
   swSys.preLayout(swCtx);
   assert(!page0.visible && !page1.visible && page2.visible);
 

@@ -256,19 +256,15 @@ final class FileDialogWidgetView : WidgetViewBase {
     return null;
   }
 
-  override bool update() {
-    bool changed = false;
+  override void update() {
     foreach (e; entries) {
       if (e.modelTracker.update()) {
         syncDialog(e);
-        changed = true;
       }
       if (e.folderTracker.update()) {
         syncFolderDialog(e);
-        changed = true;
       }
     }
-    return changed;
   }
 
 private:

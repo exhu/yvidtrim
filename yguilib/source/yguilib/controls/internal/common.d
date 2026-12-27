@@ -451,8 +451,7 @@ unittest {
     WidgetViewControllerBase;
 
   static final class SampleView : WidgetViewBase {
-    override bool update() {
-      return false;
+    override void update() {
     }
   }
 

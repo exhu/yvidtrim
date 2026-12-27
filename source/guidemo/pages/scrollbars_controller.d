@@ -69,9 +69,8 @@ final class ScrollbarsPageController : DefaultController {
       : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override HandleResult handleEvent(AppEvent ev) {

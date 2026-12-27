@@ -101,9 +101,8 @@ final class VideoPageController : DefaultController {
       : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override HandleResult handleEvent(AppEvent ev) {
@@ -466,7 +465,7 @@ unittest {
   // Scrollbar updateView() runs before ctrl.updateView() in Phase 3.
   assert(ctrl.update() == Effects.withView());
   assert(sbCtrl.update() == Effects.withView());
-  assert(sbCtrl.updateView());
+  sbCtrl.updateView();
   assert(!incBtn.inputEnabled, "increment arrow disables at EOS");
-  assert(ctrl.updateView());
+  ctrl.updateView();
 }

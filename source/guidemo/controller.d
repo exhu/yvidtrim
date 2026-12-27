@@ -88,9 +88,8 @@ final class DemoController : DefaultController {
     assert(view !is null);
   }
 
-  override bool updateView() {
+  override void updateView() {
     view.update();
-    return true;
   }
 
   override Effects update() {

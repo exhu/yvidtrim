@@ -1067,9 +1067,7 @@ private:
       snapshotControllers(activeBuf);
       foreach (c; activeBuf[]) {
         if (c !is null && dirtyViews.contains(c)) {
-          if (c.updateView()) {
-            needRender = true;
-          }
+          c.updateView();
         }
       }
     }
@@ -1245,13 +1243,12 @@ unittest {
       return Effects();
     }
 
-    override bool updateView() {
+    override void updateView() {
       viewTicks++;
       if (viewTicks >= 2) {
         stopTimer(timerId);
         ui.sendAppEvent(AppEvent(AppEvent.Kind.appQuit));
       }
-      return true;
     }
   }
 
@@ -1310,7 +1307,7 @@ unittest {
       return super.handleEvent(ev);
     }
 
-    override bool updateView() {
+    override void updateView() {
       updateCount++;
       if (!sentResize) {
         sentResize = true;
@@ -1324,7 +1321,6 @@ unittest {
         sentQuit = true;
         sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
-      return true;
     }
   }
 
@@ -1377,12 +1373,11 @@ unittest {
 
     bool sawExposed = false;
 
-    override bool updateView() {
+    override void updateView() {
       updateCount++;
       if (updateCount == 1) {
         sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
-      return true;
     }
   }
 
@@ -1514,12 +1509,11 @@ unittest {
       return super.handleEvent(ev);
     }
 
-    override bool updateView() {
+    override void updateView() {
       *log ~= name ~ ":updateView";
       if (quitAfterUpdate) {
         sendAppEvent(AppEvent.userEvent(AppEvent.UserData(quitId)));
       }
-      return true;
     }
   }
 
@@ -1575,9 +1569,8 @@ unittest {
       return Effects.withView();
     }
 
-    override bool updateView() {
+    override void updateView() {
       data.shown = data.written;
-      return true;
     }
   }
 
@@ -1593,9 +1586,8 @@ unittest {
       return Effects.withView();
     }
 
-    override bool updateView() {
+    override void updateView() {
       data.written = 1;
-      return true;
     }
   }
 
@@ -1736,9 +1728,8 @@ unittest {
       return Effects.withView();
     }
 
-    override bool updateView() {
+    override void updateView() {
       viewCount++;
-      return true;
     }
   }
 
@@ -2300,9 +2291,8 @@ unittest {
       return Effects.withView();
     }
 
-    override bool updateView() {
+    override void updateView() {
       viewCount++;
-      return false;
     }
   }
 
@@ -3633,9 +3623,8 @@ unittest {
       return Effects(false, true);
     }
 
-    override bool updateView() {
+    override void updateView() {
       label.update(WidgetUpdateScope.visuals);
-      return true;
     }
   }
 
@@ -4094,9 +4083,8 @@ unittest {
       return Effects();
     }
 
-    override bool updateView() {
+    override void updateView() {
       viewCalls++;
-      return false;
     }
   }
 
@@ -4169,9 +4157,8 @@ unittest {
         return Effects();
       }
 
-      override bool updateView() {
+      override void updateView() {
         viewCalls++;
-        return false;
       }
     }
 

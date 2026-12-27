@@ -439,16 +439,13 @@ final class HoverButtonController : DefaultController {
     return anyChanged ? Effects.withView() : Effects();
   }
 
-  override bool updateView() {
-    bool anyUpdated = false;
+  override void updateView() {
     foreach (ref entry; entries) {
       if (entry.visualDirty) {
         entry.visualDirty = false;
         applyVisualState(entry);
-        anyUpdated = true;
       }
     }
-    return anyUpdated;
   }
 
 private:
@@ -905,7 +902,7 @@ unittest {
   // Advance animation step and sync view
   assert(controller.onFrame(FrameTime(0, 0.016f)).view);
   assert(controller.entries[0].hoverProgress > 0.0f);
-  assert(controller.updateView());
+  controller.updateView();
 
   // Dispatch leave event
   auto leaveEv = ViewAppEventBuilder(hoverEv.leave)
@@ -949,7 +946,7 @@ unittest {
   gradController.handleEvent(enterEv);
   assert(gradController.isAnyAnimating());
   assert(gradController.onFrame(FrameTime(0, 0.016f)).view);
-  assert(gradController.updateView());
+  gradController.updateView();
   assert(gradController.entries[0].animPhase > 0.0f);
 
   // Test mouseMove with cursor coordinate calculation

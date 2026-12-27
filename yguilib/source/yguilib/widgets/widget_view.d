@@ -70,12 +70,10 @@ abstract class WidgetViewControllerBase :
     return Effects.withView();
   }
 
-  override bool updateView() {
-    bool shouldUpdate = false;
-    foreach(v; views) {
-      shouldUpdate = v.update() || shouldUpdate;
+  override void updateView() {
+    foreach (v; views) {
+      v.update();
     }
-    return shouldUpdate;
   }
 protected:
   WidgetView[] views;
@@ -101,7 +99,7 @@ interface WidgetView {
   /// `requestUpdate()` runs `update()` on all active controllers, so every
   /// controller syncs its views.
   /// See UiSystemImpl.dispatchEvent for events, controller and view updates.
-  bool update();
+  void update();
 }
 
 /// Renames `event` to `newId` and sets its view widget.
@@ -151,8 +149,7 @@ public:
     }
   }
 
-  override bool update() {
-    return false;
+  override void update() {
   }
 
 protected:
@@ -269,7 +266,7 @@ unittest {
 
   auto view = new SampleWidgetView();
   assert(view.getWidgetViewName() == "SampleWidgetView");
-  assert(!view.update());
+  view.update();
 }
 
 unittest {
@@ -280,9 +277,8 @@ unittest {
   final class TestView : WidgetViewBase {
     int updateCalls = 0;
 
-    override bool update() {
+    override void update() {
       updateCalls++;
-      return true;
     }
   }
 
@@ -301,7 +297,7 @@ unittest {
   // Deduplicated registration on controller and view
   ctrl.registerWidgetView(view);
   ctrl.registerWidgetView(view);
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(view.updateCalls == 1);
 
   auto w1 = ui.makeWidget();
@@ -352,7 +348,7 @@ unittest {
   assert(!view.isWidgetRegistered(w1));
 
   ctrl.unregisterWidgetView(view);
-  assert(!ctrl.updateView());
+  ctrl.updateView();
   assert(view.updateCalls == 1);
 }
 

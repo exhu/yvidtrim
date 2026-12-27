@@ -403,9 +403,8 @@ public:
       ? Effects.withView() : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     fView.update();
-    return true;
   }
 
   override Effects onTimer(TimerId id, float dt) {
@@ -3851,7 +3850,7 @@ unittest {
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);
     assert(sbTracker.getModel().value == 1_500);
     assert(sbCtrl.update().view);
-    assert(sbCtrl.updateView());
+    sbCtrl.updateView();
 
     host.nowUs = 4_250_000;
     assert(ctrl.onTimer(ctrl.fAudioUiTimerId, 0.033f).view);

@@ -615,8 +615,8 @@ final class ScrollbarWidgetView : WidgetViewBase {
     return true;
   }
 
-  override bool update() {
-    return updateCompositeEntries(entries, (ScrollbarEntry entry) {
+  override void update() {
+    updateCompositeEntries(entries, (ScrollbarEntry entry) {
       syncEntryVisuals(entry);
       return true;
     });
@@ -937,10 +937,9 @@ final class ScrollbarWidgetViewController : WidgetViewControllerBase {
   }
 
   /// Syncs the views, then emits drag ends caused by model changes.
-  override bool updateView() {
-    const bool changed = super.updateView();
+  override void updateView() {
+    super.updateView();
     emitDragChanges();
-    return changed;
   }
 
   /// Unregisters `viewWidget` (also on release), emitting the drag end
@@ -1755,7 +1754,7 @@ unittest {
   auto extEdit = relTracker.edit();
   extEdit.value = 10;
   relTracker.commit(extEdit);
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(abs(relThumb.components.anchor.top.get - 80.0f) < 0.1f);
 
   ui.sentEvents = null;
@@ -1851,7 +1850,7 @@ unittest {
   auto ed = tracker.edit();
   ed.withRange(0, 0);
   tracker.commit(ed);
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(!vThumb.inputEnabled);
   assert(!sbView.decButton(vSb).inputEnabled);
   assert(!sbView.incButton(vSb).inputEnabled);

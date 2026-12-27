@@ -504,8 +504,8 @@ public:
     return scrollBy(viewWidget, -wheelY * step);
   }
 
-  override bool update() {
-    return updateCompositeEntries(entries, (ScrollableTextBoxEntry entry) {
+  override void update() {
+    updateCompositeEntries(entries, (ScrollableTextBoxEntry entry) {
       return syncModelToWidgets(entry);
     });
   }
@@ -2291,7 +2291,7 @@ unittest {
   edit.requestScrollOffset(120.0f);
   tracker.commit(edit);
   const requested = tracker.getModel().getModelVersion();
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(area.offset.y == 120.0f);
   assert(tracker.getModel().getModelVersion() == requested);
 

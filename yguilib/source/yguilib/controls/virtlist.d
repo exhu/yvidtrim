@@ -428,8 +428,8 @@ final class VirtListWidgetView : WidgetViewBase {
     return applyScrollOffset(viewWidget, value, false);
   }
 
-  override bool update() {
-    return updateCompositeEntries(entries, (VirtListEntry entry) {
+  override void update() {
+    updateCompositeEntries(entries, (VirtListEntry entry) {
       return syncModelToViewport(entry);
     });
   }
@@ -1428,7 +1428,7 @@ unittest {
   mEdit.updateItem(5);
   mEdit.requestScrollToIndex(20);
   vTracker.commit(mEdit);
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(vlView.viewport(vList).components.virtList.itemsCount == 51);
 
   ui.releaseWidget(vList);
@@ -1467,7 +1467,7 @@ unittest {
   m.requestScrollToIndex(20);
   tracker.commit(m);
   const version0 = tracker.getModel().getModelVersion();
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(tracker.getModel().getModelVersion() == version0);
   foreach (vc; lists) {
     assert(vc.itemsCount == 54);
@@ -1478,7 +1478,7 @@ unittest {
   }
 
   // Applied once.
-  assert(!ctrl.updateView());
+  ctrl.updateView();
   assert(!lists[0].fHasTargetIndex && lists[0].fPendingChanges.length == 1);
 
   m = tracker.edit();
@@ -1487,7 +1487,7 @@ unittest {
   }
   tracker.commit(m);
   assert(m is null);
-  assert(ctrl.updateView());
+  ctrl.updateView();
   foreach (vc; lists) {
     assert(vc.itemsCount == 54 + 3 * VirtListModel.keptChanges);
     assert(vc.modelChanged && vc.fPendingChanges.length == 1);
@@ -1565,7 +1565,7 @@ unittest {
     ))
     .build();
   vlCtrl.handleEvent(metricsEv);
-  assert(sbCtrl.updateView());
+  sbCtrl.updateView();
   assert(sbView.incButton(mainSb).inputEnabled);
 
   ui.releaseWidget(listRoot);

@@ -101,9 +101,8 @@ final class InputModesPageController : DefaultController {
     return needView ? Effects.withView() : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override Effects onTimer(TimerId id, float dt) {

@@ -65,12 +65,10 @@ final class CheckboxWidgetView : WidgetViewBase {
     super.unregisterViewWidget(viewWidget);
   }
 
-  override bool update() {
-    bool changed = false;
+  override void update() {
     foreach (e; entries) {
-      changed = e.sync() || changed;
+      e.sync();
     }
-    return changed;
   }
 
 package(yguilib):
@@ -331,10 +329,9 @@ version (unittest) package(yguilib) {
     }
 
     /// Updates the view, then shows the state of the boxes as the systems do,
-    /// with the press animation run to its end. Returns true if the view
-    /// changed.
-    bool showChanges() {
-      const bool changed = view.update();
+    /// with the press animation run to its end.
+    void showChanges() {
+      view.update();
       WidgetSystemContext ctx;
       ctx.host = ui;
       foreach (cb; panel.getChildren()) {
@@ -347,7 +344,6 @@ version (unittest) package(yguilib) {
         looks.onFrame(ctx, FrameTime(0, 0.016f));
       }
       assert(!looks.isAnyAnimating());
-      return changed;
     }
 
     static bool hasMark(Widget w) {
@@ -416,19 +412,19 @@ unittest {
   assert(box.components.background.color == f.style.boxBg);
   assert(box.components.border.color == f.style.boxBorder);
   assert(!f.hasMark(f.root));
-  assert(!f.view.update());
+  f.view.update();
 
   f.model.setChecked(true);
-  assert(f.ctrl.updateView());
+  f.ctrl.updateView();
   f.showChanges();
   assert(box.components.background.color == f.style.checkedBoxBg);
   assert(box.components.border.color == f.style.checkedBoxBorder);
   assert(box.components.textLabel.color == f.style.checkColor);
   assert(f.hasMark(f.root));
-  assert(!f.view.update());
+  f.view.update();
 
   f.model.setChecked(false);
-  assert(f.view.update());
+  f.view.update();
   assert(!f.hasMark(f.root));
 }
 
@@ -475,7 +471,7 @@ unittest {
   f.view.update();
 
   void checkDisabled() {
-    assert(f.showChanges());
+    f.showChanges();
     Widget box = f.boxOf(f.root);
     assert(box.components.background.color == f.style.disabledBoxBg);
     assert(box.components.border.color == f.style.disabledBoxBorder);
@@ -492,7 +488,8 @@ unittest {
   checkDisabled();
   assert(!f.root.inputEnabled);
   f.model.setEnabled(true);
-  assert(f.view.update() && f.root.inputEnabled);
+  f.view.update();
+  assert(f.root.inputEnabled);
 
   // Disabled between the click and its delivery.
   f.click(f.root);
@@ -501,7 +498,7 @@ unittest {
 
   checkDisabled();
   f.panel.inputEnabled = true;
-  assert(f.view.update());
+  f.view.update();
   assert(f.labelOf(f.root).components.textLabel.color == f.style.textColor);
 }
 
@@ -511,14 +508,14 @@ unittest {
   auto otherModel = new CheckboxStateModel();
   Widget other = f.makeCheckbox(otherModel, f.userToggled);
   otherModel.setChecked(true);
-  assert(f.view.update());
+  f.view.update();
   assert(f.hasMark(other) && !f.hasMark(f.root));
 
   f.ui.releaseWidget(other);
   assert(!f.view.isBound(other) && !f.view.isWidgetRegistered(other));
   assert(f.view.isBound(f.root));
   otherModel.setChecked(false);
-  assert(!f.view.update());
+  f.view.update();
 }
 
 // The pressed look keeps the border; it does not show while disabled.
@@ -526,26 +523,26 @@ unittest {
   auto f = new CheckboxFixture();
   Widget box = f.boxOf(f.root);
   f.model.setChecked(true);
-  assert(f.showChanges());
+  f.showChanges();
 
   f.root.components.pressState.byMouse = true;
-  assert(!f.showChanges());
+  f.showChanges();
   assert(box.components.background.color == f.style.pressedBoxBg);
   assert(box.components.border.color == f.style.checkedBoxBorder);
   assert(f.hasMark(f.root) && box.contentOffset.y == 0.0f);
 
   f.model.setEnabled(false);
-  assert(f.showChanges());
+  f.showChanges();
   assert(box.components.background.color == f.style.disabledBoxBg);
   f.model.setEnabled(true);
   f.root.components.pressState.byMouse = false;
-  assert(f.showChanges());
+  f.showChanges();
   assert(box.components.background.color == f.style.checkedBoxBg);
 
   // Pressed while unchecked keeps the unchecked border.
   f.model.setChecked(false);
   f.root.components.pressState.byKey = true;
-  assert(f.showChanges());
+  f.showChanges();
   assert(box.components.background.color == f.style.pressedBoxBg);
   assert(box.components.border.color == f.style.boxBorder);
 }

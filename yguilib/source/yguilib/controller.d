@@ -116,11 +116,10 @@ interface Controller {
   /// Move complex event handling to `update` method.
   HandleResult handleEvent(AppEvent ev);
 
-  /// Called once, and then uisystem is called to recheck models and update if
-  /// true.
-  /// Put view model update code (or calls to ui) there.
-  /// Returns true if ui layer should be redrawn.
-  bool updateView();
+  /// Called once per step when `Effects.view` was requested for this
+  /// controller. Put view-model-to-widget update code here, marking mutated
+  /// widgets dirty via `Widget.update(...)`.
+  void updateView();
 
   /// Called in Phase 2a on every active controller (newest to oldest)
   /// when any model-sync update is requested (`Effects.update`,
@@ -185,8 +184,7 @@ class DefaultController : Controller {
     return HandleResult.nothing();
   }
 
-  override bool updateView() {
-    return true;
+  override void updateView() {
   }
 
   override void onPush() {
@@ -296,7 +294,7 @@ unittest {
   assert(ctrl.update() == Effects());
   assert(ctrl.onTimer(invalidTimerId, 0.016f) == Effects());
   assert(ctrl.onFrame(FrameTime(0, 0.016f)) == Effects());
-  assert(ctrl.updateView());
+  ctrl.updateView();
 
   // Quit is the dispatcher's default, not the controller's.
   const HandleResult closeRes = ctrl.handleEvent(

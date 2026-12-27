@@ -54,9 +54,8 @@ final class LayoutPainterPageController : DefaultController {
     assert(page !is null);
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override Effects update() {
@@ -198,7 +197,7 @@ unittest {
   assert(pageTracker.getModel().direction == FlexDirection.column);
   assert(ctrl.update() == Effects.withView());
   assert(ctrl.update() == Effects());
-  assert(ctrl.updateView());
+  ctrl.updateView();
   assert(demoTracker.getModel().statusText.length > 0);
 
   // Page 1 active: [M] is unrelated and must not be consumed or trigger update

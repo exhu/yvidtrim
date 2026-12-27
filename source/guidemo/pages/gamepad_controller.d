@@ -53,9 +53,8 @@ final class GamepadPageController : DefaultController {
       : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
 private:

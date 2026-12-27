@@ -95,9 +95,8 @@ final class VirtListPageController : DefaultController {
       : Effects();
   }
 
-  override bool updateView() {
+  override void updateView() {
     page.update();
-    return true;
   }
 
   override Effects onTimer(TimerId id, float dt) {
@@ -417,7 +416,7 @@ unittest {
   assert(
     ctrl.handleEvent(ViewAppEventBuilder(events.expandRow).build()).consume
   );
-  assert(vlCtrl.updateView());
+  vlCtrl.updateView();
 
   assert(
     ctrl.handleEvent(
